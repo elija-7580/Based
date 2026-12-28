@@ -309,6 +309,34 @@ test("Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, �
 // Titel live, Backlink und Papierkorb, Gliederung, Synced Block über drei Seiten mit Unsync und Papierkorb-Hinweis,
 // Blockmenü- und Auswahl-Abläufe, Toggles, Nummerierung und Spalten, Callout-Icon, Datei-Uploads, Seiten-Optionen.
 
+// CI-Lauf 52083770497: Kam die Suche dem letzten Buchstaben nicht nach, schluckte die Erwähnung beide Enter und das
+// „/File“ danach und legte eine Seite „Zepp/File“ an.
+test("@ mit Enter vor den Treffern: weiter schreiben geht, die Erwähnung kommt an ihre Stelle", async ({ page }) => {
+  const zeppelin = await createPage(page, "Project Zeppelin");
+  await createPage(page, "Fast notes");
+  await openBlockPage(page, "Fast notes");
+  await page.evaluate(() => {
+    const client = (globalThis as unknown as { __based: { client: { findPages: (text: string, limit: number) => Promise<unknown> } } }).__based.client, find = client.findPages.bind(client);
+    client.findPages = async (text, limit) => { if (text === "Zepp") await new Promise((r) => setTimeout(r, 700)); return find(text, limit); };
+  });
+  await focusEditorEnd(page);
+  await page.keyboard.type("See @Zep");
+  const option = page.getByTestId("mention-menu").getByRole("option", { name: /Project Zeppelin/ });
+  await expect(option).toBeVisible();
+  await page.keyboard.type("p");
+  // Ohne zu warten: Nach 700 ms wären die Treffer da, und es ginge auch so.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" today");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Next");
+  const mention = editor(page).locator(".bx2-mention[data-page]");
+  await expect(mention).toHaveAttribute("data-page", zeppelin);
+  await page.keyboard.type(" line");
+  const lines = editor(page).locator("[data-editable-id]");
+  await expect(lines.filter({ hasText: "See" })).toHaveText(/^See\s+Project Zeppelin\s+today$/);
+  await expect(lines.filter({ hasText: "Next" })).toHaveText("Next line");
+});
+
 test("@ erwähnt Seiten: Titel live, Klick navigiert, Backlink sichtbar, Papierkorb markiert", async ({ page }) => {
   const zeppelin = await createPage(page, "Project Zeppelin");
   await createPage(page, "Notes");
@@ -771,57 +799,6 @@ test("Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre", async ({ 
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(article).not.toHaveAttribute("data-locked", "");
   await expectEditable(page);
-});
-
-// BSD-407 Teil 4 Checkliste: Synced-Block-Kopie mit Leiste und Papierkorb-Hinweis, Hinweis-Leiste des Editors
-// (nur mit BASED_SCREENSHOTS=1, Chromium) in 1280 × 820, 900 × 600 und 1728 × 1000, hell und dunkel.
-test("Fotos: Synced-Block-Kopie, Hinweis am Editor", async ({ page, browserName }) => {
-  test.skip(!SHOTS || browserName !== "chromium");
-  test.setTimeout(240_000);
-  const source = await createPage(page, "Source page");
-  await createPage(page, "Mirror page");
-  await openBlockPage(page, "Source page");
-  await focusEditorEnd(page);
-  await page.keyboard.type("Shared launch checklist");
-  await settled(page);
-  await blockMenu(page, "Shared launch checklist");
-  await page.getByTestId("block-menu").getByRole("menuitem", { name: "Copy and sync" }).click();
-  const originalID = (await editor(page).locator('.bx2-block[data-type="syncedBlock"]').getAttribute("data-block-id"))!;
-  await settled(page);
-  await openBlockPage(page, "Mirror page");
-  await focusEditorEnd(page);
-  await paste(page, { "text/plain": "based-sync:" + originalID });
-  await settled(page);
-  const copy = editor(page).locator(".bx2-synced[data-synced-copy]");
-  const shoot = async (name: string, prepare: () => Promise<void>) => {
-    for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-      for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-        await page.setViewportSize({ width: w, height: h });
-        await page.reload();
-        await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-        await openBlockPage(page, "Mirror page");
-        await prepare();
-        await page.waitForTimeout(300);
-        await page.screenshot({ path: `test-results/screens/web-block-editor-${name}-${theme}-${w}x${h}.png` });
-      }
-    }
-    await page.evaluate(() => localStorage.removeItem("based.appearance"));
-  };
-  await shoot("synced-copy", async () => {
-    // BSD-429: über dem Kind, damit „+“ und Griff neben der Randlinie im Foto stehen
-    await copy.locator(".bx2-block > .bx2-row").first().hover();
-    await expect(copy.getByRole("button", { name: "Unsync" })).toBeVisible();
-  });
-  await shoot("notice", async () => {
-    await editor(page).locator("[data-editable-id]").first().click();
-    await paste(page, { "text/plain": "based-sync:" + originalID });
-    await expect(page.getByTestId("editor-notice")).toBeVisible();
-  });
-  await command(page, { op: "trash", ids: [source] });
-  await shoot("synced-trashed", async () => {
-    await expect(copy.locator(".bx2-synced-note")).toBeVisible();
-  });
 });
 
 // BSD-358: „Paste“ im Based-Kontextmenü fügt mit Formatierung ein (HTML aus der Zwischenablage) – wie ⌘V. In der

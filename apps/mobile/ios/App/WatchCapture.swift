@@ -57,6 +57,8 @@ extension CaptureQueue {
             return values.isRegularFile == true && values.isSymbolicLink == false && size > 0 && size <= limit
         }
         let queued = try pending()
+        // One note that can't be taken over now must not hold back the ones behind it. It is tried again the next time.
+        var failure: Error?
         for url in urls where url.pathExtension == "json" {
             let stem = url.deletingPathExtension().lastPathComponent
             guard let uuid = UUID(uuidString: stem), regular(url, limit: 4096),
@@ -72,16 +74,19 @@ extension CaptureQueue {
             let marker = url.appendingPathExtension("transferred")
             guard !fs.fileExists(atPath: marker.path),
                   let bytes = try? Data(contentsOf: source, options: .mappedIfSafe) else { continue }
-            if let existing = queued.first(where: { $0.id == uuid }) {
-                guard existing.source == .watch, try read(uuid) == bytes else { continue }
-            } else {
-                let batch = try Batch(in: self)
-                try batch.append(item, data: bytes)
-                try batch.commit()
-            }
-            try fs.moveItem(at: url, to: marker)
+            do {
+                if let existing = queued.first(where: { $0.id == uuid }) {
+                    guard existing.source == .watch, try read(uuid) == bytes else { continue }
+                } else {
+                    let batch = try Batch(in: self)
+                    try batch.append(item, data: bytes)
+                    try batch.commit()
+                }
+                try fs.moveItem(at: url, to: marker)
+            } catch { failure = failure ?? error; continue }
             // The plug-in's originals stay as they were. What `keep` put here has done its work.
             if meta["kept"] != nil { try? fs.removeItem(at: source) }
         }
+        if let failure { throw failure }
     }
 }

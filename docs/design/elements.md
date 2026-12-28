@@ -364,6 +364,9 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
    die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Open in Chat“. Fehlt ein Modell,
    sagt es schon das Feld auf Home („No model yet“). Auf einer Seite fragt das Blatt zu dieser Seite.
+   Klappt jemand ein Falt-Telefon auf oder zu, bleibt alles Angefangene stehen: dieses Blatt (`PhoneAskSheet`), die Notiz und
+   die laufende Aufnahme (`PhoneCaptureHost`; ohne Leiste steht die Aufnahme unten rechts, `.phone-capture-free`) und auf
+   einer langen Seite die Zeile, in der man war (`keepPlace`). Neue Blätter hängen deshalb nie an der Leiste.
 6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
    Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
    gibt kein „More“ in der Leiste.
@@ -464,6 +467,8 @@ beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was dari
 - **Alles Übrige hinter dem Zeichen des Workspace** (Menü `places`), Settings und Trash zuletzt. Kein „More“, kein zweiter Weg.
 - **Eine Ebene tiefer** steht an Stelle der Kapseln der Weg zurück; gehalten führt er nach Home.
 - **Unten genau eine Zeile:** Suche, „Ask Based…“ mit Mikrofon, Neu (52 pt, Glas ab iOS 26, davor Material mit Schatten).
+  Hinter der Zeile liegt nichts: keine Fläche, keine Linie, kein Verlauf. Nur die drei Knöpfe schweben über dem Inhalt (Elijá,
+  27. 12. 2026: „Da ist dahinter noch ein Element unten …, das nicht sein muss.“); auch die Leiste oben zieht keine Linie.
   „Neu“ macht, was zum Schirm passt (der Knopf im Kopf, der etwas anlegt, `CREATES` in `nativeBars.ts`), sonst öffnet es das Menü. In einem Gespräch entfällt
   die Zeile: Es hat sein eigenes Feld.
 - **Höchstens eine Zeile Bedienung je Schirm:** links die Ansicht als Kapsel (`ShowMenu`), rechts Suche und „View options“.
@@ -523,6 +528,9 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 |---|---|
 | Home, Inbox, Suche | `List` in Gruppen (`insetGrouped`) auf `--phone-ground`, Gruppen auf `--phone-card` |
 | Titel | am Anfang eines Ortes in der Kapsel, eine Ebene tiefer im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
+| Home ist der Maßstab | Elijá, 27. 12. 2026: „Der home screen ist Mega nice und gut gemacht aber andere Sachen wirken dann nicht gut adaptiert“. Jeder Schirm nimmt deshalb, was Home nimmt: Grund `phone-ground`, Flächen `phone-card` ohne Kante, Überschriften einer Gruppe 15 pt halbfett in `Palette.quiet`, Namen `.title` fett, Zeilen ab 44 pt. Beige (`phone-panel-well`) steht nur in einer Karte, nie als Grund eines Schirms |
+| Farbe einer Seite | Eine Seite oder Datenbank trägt in Library, Suche, Links und Graph die Farbe ihrer Karte auf Home (`pageTone`): ihr Zeichen in Tinte auf einem Feld `desk-*`, Radius 9 (`LeadView`, `tone` aus `pageLead(…, id)`). Die Seiten der Einstellungen haben je Gruppe eine Farbe (`data-native-tone`). Alles andere bleibt ohne Farbe: Mail, Aufgaben, Freigaben |
+| Umschalter in einem Schirm | `TabLine`: Kapseln nebeneinander wie die Orte oben, 34 pt hoch, Tippfläche 44; nur die offene hat eine Fläche (`Palette.chosenColor`, weicher Schatten). Passen sie nicht, rollt die Reihe. Kein `UISegmentedControl` und keine schwarze Kapsel daneben; Segmente gibt es nur als Feld in einem Blatt |
 | Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit, mit sehr großer Schrift untereinander |
 | Agenten in „Chats“ | unter der Überschrift „Agents“ runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
 | Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
@@ -585,10 +593,12 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Zeile einer Datenbank | eine Seite, die sich hereinschiebt (kein Peek): Titel, Eigenschaften, Text, darunter Unteraufgaben, Connected, Activity, Backlinks |
 | GitHub-Issue einer Zeile | Abschnitt „GitHub“ zwischen Unteraufgaben und Connected: Issue und Pull Requests als Zeilen mit Kreis, ein Tipp öffnet GitHub; Labels als graue Marken, Hinweise leise. Kommentieren, Labels und Schließen stehen unter „…“ und öffnen ein Blatt |
 | Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
+| Name und Wert (`NameAndValue`: Einstellungen, Blätter, Zeilen mit Angabe rechts) | Nebeneinander, solange der Wert ganz in einer Zeile steht und dem Namen 120 pt (mit der Schrift wachsend) oder 40 % der Breite bleiben. Sonst steht der Wert darunter. Keiner von beiden wird gekürzt |
+| Breites iPad | Zeigt die Fassung vom Rechner. Alles beginnt unter der Statuszeile (`--safe-top`), die Flächen der Spalten reichen bis oben |
 | Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
 | Bereich Kalender | vier Ansichten: Day, „3 days“ (2 bis 7 unter „Calendars and display“), Month, List. Titel ist der Monat; „Today“ steht nur da, wenn ein anderer Tag gewählt ist |
-| Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf `phone-card`; außerhalb der Arbeitszeit `phone-panel-well`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |
-| Termin im Raster | Fläche `block-*` seines Kalenders, links 3 pt `block-*-text`, Radius 8; ohne belegte Zeit nur ein Rand, bei Überschneidung der Strich in `danger`. Halten und ziehen verschiebt in Viertelstunden, Halten auf freier Stelle legt an |
+| Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf einer Karte (`phone-card`, oben Radius 22, bis zum unteren Rand); außerhalb der Arbeitszeit `phone-ground`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |
+| Termin im Raster | Fläche `block-*` seines Kalenders, links 3 pt `block-*-text`, Radius 8; ohne belegte Zeit nur ein Rand, bei Überschneidung der Strich in `danger`. Unter 44 pt Breite steht der Name in einer Zeile und endet an der Kante. Halten und ziehen verschiebt in Viertelstunden, Halten auf freier Stelle legt an |
 | Termin öffnen | Blatt auf halber Höhe zum Lesen (Zeit, Ort, Gäste, „Join …“ als einzige blaue Schaltfläche); „Edit“ oben rechts macht daraus das Formular über die ganze Höhe |
 | Mail, Liste | drei Zeilen: Name (ungelesen halbfett, davor ein Punkt 9 pt in `button`) mit Zeichen und Uhrzeit, Betreff, Anfang der Mail. Tage teilen nur, sie zählen und klappen nicht. Postfächer sind die Ansichten, das Konto wählt der Knopf neben dem Titel. Wischen links Archive, rechts Read/Unread |
 | Hinweis mit Knöpfen | Text in 15 pt, darunter Kapseln (34 pt hoch, 44 pt Tippfläche) auf `phone-panel-raised`, höchstens eine in `button`. In der Liste eine eigene Gruppe, in einer Nachricht eine Fläche `phone-panel-well`, Radius 14 |
@@ -876,7 +886,7 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 | Tooltip | 500 ms nach dem Überfahren, 120 ms einblenden; beim Weiterwandern zum Nachbarn sofort | 80 ms | Verlassen, Escape, Klick |
 | Menü, Popover | sofort, 120 ms einblenden + 4 px vom Auslöser weg | 80 ms | Auswahl, Klick daneben, Escape |
 | Dialog, Seitenblatt | 180 ms einblenden + 8 px (Blatt: von rechts) | 120 ms | Aktion, Escape; Klick daneben nur ohne Eingaben |
-| Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, oder wenn der Anlass endet (Taste losgelassen) |
+| Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, mit Knopf am Touchscreen nach 8 s (dort gibt es kein ⌘Z), oder wenn der Anlass endet (Taste losgelassen) |
 
 - Nur in der iPhone-App kommen zwei Wege über den ganzen Schirm dazu, Seite und Blatt, mit `duration-page` (350 ms) und
   `ease-page` („Gefühl und Bewegung in der iPhone-App“). Sonst benutzt diese Werte niemand.
@@ -920,6 +930,11 @@ Eine einzige CSS-Regel kann jede Eingabe der App bremsen, auch auf Seiten, auf d
   im Platzhalter mit `var()` lesen (`--hint-wrap` in `chat/artifacts.css`). Diese eine Regel kostete im langen Chat 400 ms je Taste.
 - `p + *` und `strong + button:not(:last-of-type)`: links vom `+` steht dann nichts mit Klasse, und jedes eingefügte
   Element der App wird daran geprüft.
+
+- Kein SVG an jedem Block oder jeder Zeile einer langen Liste, wenn es eine Maske tut (`.bx2-gutter-plus`): WebKit sucht für
+  jedes Teil eines SVGs alle Regeln der App neu ab (Seite mit 2 000 Blöcken: halbe Rechenzeit beim Öffnen).
+- Kein `@scope` mit `:where(p)` und Ähnlichem ohne Klasse: WebKit prüft das an jedem Element der App. Die Textregeln der
+  Astryx-Themes schreibt `apps/web/src/themeStyles.ts` deshalb um.
 
 Stattdessen: dem Ziel eine Klasse geben, am Vorfahren ein Attribut setzen (`shell/markAncestors.ts`) oder den Zustand als
 Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.

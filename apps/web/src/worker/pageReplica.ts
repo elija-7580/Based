@@ -3,7 +3,7 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { recordKey, setRowContentsLoader, subtree, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { withEdit } from "./apart.js";
@@ -34,6 +34,8 @@ export class PageReplica {
   // Records are immutable. Retain references, send only prior versions of edited records.
   private baseline = new Map<RecordKeyString, WireRecord>();
   private inflight = new Map<RecordKeyString, number>();
+  /** Zu dem, was unterwegs ist: der letzte Stand, den der Worker wirklich hat (`undefined`: noch keiner). */
+  private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
@@ -43,6 +45,7 @@ export class PageReplica {
     for (const r of data.records) this.baseline.set(recordKey(r), r);
     // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
     this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
+    if (data.flat) setRowContentsLoader(this.store, (ids) => this.loadRows(ids));
     this.unobserve = this.store.observe((c) => {
       if (c.origin !== "local" && c.origin !== "undo" && c.origin !== "redo" && c.origin !== "derived") return;
       const upserts: WireRecord[] = [];
@@ -55,17 +58,19 @@ export class PageReplica {
         // kopiert ohnehin (bei 100 000 Zeilen kostete die doppelte Kopie ~150 ms am Stück)
         if (r) upserts.push(r);
         else deletions.push(key);
+        if (!this.inflight.has(key)) this.confirmed.set(key, this.baseline.get(key));
         this.inflight.set(key, (this.inflight.get(key) ?? 0) + 1);
       }
       const done = () => {
         for (const key of sent) {
           const n = (this.inflight.get(key) ?? 1) - 1;
-          if (n <= 0) this.inflight.delete(key);
+          if (n <= 0) { this.inflight.delete(key); this.confirmed.delete(key); }
           else this.inflight.set(key, n);
         }
       };
       const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
-      for (const r of upserts) this.baseline.set(recordKey(r), r);
+      const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
+      for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
       if (this.applying) req.apart = this.applying;
@@ -78,15 +83,19 @@ export class PageReplica {
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
+          for (const key of sent) this.confirmed.set(key, mine.get(key));
           done();
         },
         (e: Error) => {
           this.lastError = e.message;
           // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
-          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert.
-          for (const before of expected) {
-            const key = recordKey(before);
-            if (upserts.includes(this.baseline.get(key)!)) this.baseline.set(key, before);
+          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
+          // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
+          for (const key of sent) {
+            if (this.baseline.get(key) !== mine.get(key)) continue;
+            const last = this.confirmed.get(key);
+            if (last) this.baseline.set(key, last);
+            else this.baseline.delete(key);
           }
           done();
         },
@@ -141,6 +150,15 @@ export class PageReplica {
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
+  /** Den Inhalt von Zeilen nachholen, die ohne ihn gekommen sind. Was es dort nicht mehr gibt, geht auch hier. */
+  private async loadRows(ids: readonly string[]) {
+    const records = await this.client.request<WireRecord[]>({ type: "rowContents", pageID: this.pageID, ids: [...ids] });
+    const have = new Set(records.map(recordKey));
+    const gone: RecordKeyString[] = [];
+    for (const row of ids) for (const id of subtree(this.store, row)) if (!have.has(`block:${id}`)) gone.push(`block:${id}`);
+    this.receive(records, gone);
+  }
+
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
   reset(records: WireRecord[]) {
     const have = new Set(records.map(recordKey));
@@ -151,6 +169,7 @@ export class PageReplica {
     for (const v of s.views.values()) gone.push(recordKey({ kind: "view", data: v }));
     for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
     this.receive(records, gone.filter((k) => !have.has(k)));
+    setRowContentsLoader(this.store, undefined);
   }
 
   /** Noch einmal offen halten (laufendes Hochladen); das Ergebnis lässt genau einmal los. */

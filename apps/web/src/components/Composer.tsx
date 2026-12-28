@@ -2,6 +2,7 @@
 // BSD-159: mit `onSubmit` wird er zum echten Eingabefeld des Chats (mehrzeilig, Enter sendet, Shift+Enter bricht um,
 // Stop-Knopf während einer Antwort); Optionen und Auswahl der Pillen können von außen kommen. Ohne `onSubmit`
 // bleibt er die Vorschau auf Home wie bisher.
+import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { useDictation } from "./useDictation.js";
@@ -304,7 +305,7 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
                 ref.current?.querySelector<HTMLButtonElement>(".based-quick-trigger")?.click();
                 return;
               }
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && !e.shiftKey && !composing(e)) {
                 e.preventDefault();
                 submit();
               }

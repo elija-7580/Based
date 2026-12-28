@@ -171,7 +171,7 @@ struct GraphScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     Haptics.shared.play(.soft)
-                    store.act(.graph, seat: store.graph?.seat, "tap", "")
+                    store.act(.graph, seat: store.graph?.seat, "close", node.id)
                 } label: { ControlSymbol(name: "xmark") }
                     .buttonStyle(PressStyle()).padding(.top, -10).padding(.trailing, -8)
                     .accessibilityLabel("Close").accessibilityIdentifier("graph-close")
@@ -193,10 +193,16 @@ struct GraphScreen: View {
                 ForEach(node.links) { row in
                     Button { show(row) } label: {
                         HStack(spacing: 6) {
-                            if let emoji = row.lead?.emoji { Text(emoji).font(.footnote) } else if let symbol = row.lead?.symbol { SignView(name: symbol, size: 16).foregroundStyle(Palette.quiet) }
+                            // The colour of the page, as on Home and in the card above.
+                            let tone = row.lead?.tone
+                            Group {
+                                if let emoji = row.lead?.emoji { Text(emoji).font(.footnote) } else if let symbol = row.lead?.symbol { SignView(name: symbol, size: 16).foregroundStyle(tone == nil ? Palette.quiet : Color(uiColor: Palette.inkColor)) }
+                            }
+                            .frame(minWidth: 24, minHeight: 24)
+                            .background { if let tone { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.desk(tone)) } }
                             Text(short(row.title)).font(.subheadline).foregroundStyle(Color.primary).lineLimit(1)
                         }
-                        .padding(.horizontal, 12).frame(minHeight: 34).background(Palette.well, in: Capsule())
+                        .padding(.leading, 8).padding(.trailing, 12).frame(minHeight: 34).background(Palette.well, in: Capsule())
                         .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle()).accessibilityLabel(row.title).modifier(HoldMenu(store: store, part: .graph, row: row))

@@ -15,7 +15,7 @@ import { canCaptureSystemAudio, canRecordAudio, startBrowserCapture } from "./ca
 import { nativeSystemAudioReady, probeNativeSystemAudio } from "./nativeSystemAudio.js";
 import { isTauri } from "../desktop.js";
 import { AI_OPTION } from "../shell/ai.js";
-import { MeetingPlayer } from "./player.js";
+import { MeetingPlayer, soundBlob } from "./player.js";
 import { onBattery, watchPower } from "./power.js";
 import { activeMeetings, deviceNode, meetingTranscribePref, pendingTranscripts, syncConfig } from "../shell/storage.js";
 import { isGuest } from "../shell/guest.js";
@@ -274,7 +274,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       if (known) return known;
       const r = await client.assetGet(id);
       if (!r.ok) throw new Error(r.message);
-      const u = URL.createObjectURL(new Blob([r.bytes]));
+      const u = URL.createObjectURL(soundBlob(r.bytes));
       urls.set(id, u);
       return u;
     },

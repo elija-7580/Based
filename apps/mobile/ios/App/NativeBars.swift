@@ -22,6 +22,8 @@ struct BarsState: Decodable, Equatable {
     let back: String?
     let actions: [Action]
     let covered: Bool
+    /// Something lies above the screen already, but it isn't clear yet who draws it. Until then no tap counts.
+    let settles: Bool?
     let ask: String?
     let speak: String?
     /// A typed note goes to the inbox too: the microphone offers it when held.
@@ -46,6 +48,8 @@ struct BarsState: Decodable, Equatable {
     let root: Bool?
     /// Something new can be made (menu "create").
     let creates: Bool?
+    /// The workspace on this device: what was begun belongs to it (BegunTexts).
+    let room: String?
 }
 
 struct BarsMenuItem: Decodable, Equatable {
@@ -169,6 +173,17 @@ final class AskAccessory: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// Large type leaves no room for "Recording" beside its time. Then it goes whole: the red dot, the time and Stop say
+    /// it, and "Re…" says nothing (Astra F133).
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !live.isHidden, bounds.width > 0, let words = status.text, let font = status.font else { return }
+        let others = [time, end].filter { !$0.isHidden }.reduce(CGFloat(0)) { $0 + ceil($1.intrinsicContentSize.width) + live.spacing }
+        let room = bounds.width - 24 - 10 - live.spacing - others
+        let hides = !time.isHidden && ceil((words as NSString).size(withAttributes: [.font: font]).width) * status.minimumScaleFactor > room
+        if status.isHidden != hides { status.isHidden = hides }
+    }
+
     /// Hold for the typed note. The tap keeps recording at once.
     private lazy var kinds = UIMenu(children: [
         UIAction(title: "Record an idea", image: Sign.image("mic")) { [weak self] _ in self?.speak?("voice") },
@@ -188,6 +203,8 @@ final class AskAccessory: UIView {
         status.text = recording.label
         time.text = recording.time
         time.isHidden = recording.time == nil
+        time.accessibilityLabel = recording.time.map { "\(recording.label), \($0)" }
+        setNeedsLayout()
         dot.backgroundColor = recording.live ? .systemRed : .tertiaryLabel
         end.isHidden = recording.action == nil
         end.configuration?.title = recording.action
@@ -258,6 +275,8 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private let page = BarsPage()
     private let capsules = CapsuleRow()
     private let row = BottomRow()
+    /// The row stands below the screen that is open, or was open when the search came up.
+    private var stands = false
     private let field = SearchField()
     private lazy var place = SearchPlace(field)
     /// The title as a view of its own: after the wide search, iOS 26 sets a plain title beside the way back, not in the middle.
@@ -265,8 +284,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private var state: BarsState?
     private var pinned: NSKeyValueObservation?
     private var ground: NSLayoutConstraint?
-    /// Lets the content fade below the bottom row (iOS 26).
-    private var fade: UIInteraction?
     /// A tap on the clock scrolls to the top. iOS offers it to the one scroll view that asks for it, and the workspace
     /// scrolls inside its page, so an empty one behind it takes the tap and passes it on. It lies behind the page, not
     /// inside it: UIKit takes the first scroll view of a page for its content and ties bars and safe area to it.
@@ -289,7 +306,15 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.beside = { [weak self] in self?.step($0) }
         capsules.choose = { [weak self] in self?.choose($0) }
         capsules.workspace.menu = menu("places")
-        row.search.addAction(UIAction { [weak self] _ in Haptics.shared.play(.soft); self?.send("tab", ["search"]) }, for: .touchUpInside)
+        row.search.addAction(UIAction { [weak self] _ in
+            Haptics.shared.play(.soft)
+            self?.send("tab", ["search"])
+            // As in `choose`: a tap that arrived here and led nowhere must not look like one that never came.
+            let was = self?.state?.screen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                if let state = self?.state, state.screen == was, was != "search" { NativeBars.log.fault("A tap on the search led nowhere") }
+            }
+        }, for: .touchUpInside)
         row.create.menu = menu("create")
         row.create.addAction(UIAction { [weak self] _ in
             guard let id = self?.row.makes else { return }
@@ -319,6 +344,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             browser.scrollView.topEdgeEffect.isHidden = true
             browser.scrollView.bottomEdgeEffect.isHidden = true
         }
+        // Nor does the bar lay a ground or a line of its own over the content, as it does with "Reduce Transparency" for one.
+        let clear = UINavigationBarAppearance()
+        clear.configureWithTransparentBackground()
+        navigationBar.standardAppearance = clear
+        navigationBar.scrollEdgeAppearance = clear
+        navigationBar.compactAppearance = clear
         clock.delegate = self
         clock.isAccessibilityElement = false
         clock.showsVerticalScrollIndicator = false
@@ -332,12 +363,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             row.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             row.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16), bottom
         ])
-        if #available(iOS 26, *) {
-            let edge = UIScrollEdgeElementContainerInteraction()
-            edge.edge = .bottom
-            row.addInteraction(edge)
-            fade = edge
-        }
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
             swipe.direction = direction
@@ -364,7 +389,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private func settle() {
         let safe = view.safeAreaInsets.bottom, lift = max(safe - 10, 10)
         if ground?.constant != -lift { ground?.constant = -lift }
-        let room = row.isHidden ? 0 : lift + BottomRow.height + 8 - safe
+        // The search takes the row away for a moment only. The list below keeps its room, or it would lose its place at the
+        // end; the search itself uses the whole height.
+        let searches = state?.screen == "search"
+        if !searches { stands = !row.isHidden }
+        let room = stands ? lift + BottomRow.height + 8 - safe : 0
+        stage.free(searches && row.isHidden ? room : 0)
         if page.additionalSafeAreaInsets.bottom != room { page.additionalSafeAreaInsets.bottom = room }
     }
 
@@ -399,6 +429,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.show(next.screen, step: step, beside: beside)
         if next.screen == nil || next.covered { stage.view.endWriting() }
         browser.gives = next.screen != nil && !next.covered
+        browser.settles = next.settles == true
         // Enlarged on a page of its own, the workspace would lay its hints beside the places it tells.
         if browser.gives, browser.scrollView.zoomScale != 1 { browser.scrollView.setZoomScale(1, animated: false) }
         browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }
@@ -472,9 +503,10 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         let list = native ? stage.list : nil
         page.setContentScrollView(list ?? browser.scrollView)
         if #available(iOS 26, *) {
-            (fade as? UIScrollEdgeElementContainerInteraction)?.scrollView = list
-            // The screens bring their own upper edge (ScreenEdge).
+            // The screens bring their own upper edge (ScreenEdge). At the bottom only the three buttons float over the list: the
+            // edge of iOS is a solid strip with a line on some devices, and cuts off what lies below.
             list?.topEdgeEffect.isHidden = true
+            list?.bottomEdgeEffect.isHidden = true
         }
         stage.list?.scrollsToTop = native
         clock.scrollsToTop = !native
@@ -527,7 +559,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             let empty = name.text?.isEmpty != false
             name.text = title
             name.sizeToFit()
-            if !root, empty { item.titleView = nil; item.titleView = name }
+            if !root, empty || searched { item.titleView = nil; item.titleView = name }
+        } else if searched, !root, !title.isEmpty {
+            // The same words as before the search: the bar gave them no width when it took them back (Astra F136).
+            name.sizeToFit()
+            item.titleView = nil
+            item.titleView = name
         }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }
         if old == nil || turned || old?.actions != state.actions || old?.screen != state.screen {
@@ -673,6 +710,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// The page starts anew: what it said before no longer has anyone who answers. Its bars go too, and with them what was
     /// searched and who gets the taps, until the new page asks for its own. It may be one without any.
     func pageReset() {
+        pages += 1
         remove()
         store.reset(anew: true)
         store.endStart()
@@ -702,6 +740,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 guard let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty else { reply(nil, "Unreadable bars."); return }
                 // On the root, so the status bar, alerts and menus follow a look chosen in Settings. Otherwise iOS decides.
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
+                BegunTexts.room = state.room
                 install().show(state)
                 covered = state.covered
                 searches = state.screen == "search"
@@ -712,6 +751,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             reply(true, nil)
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
+            // Only a section of a page that is still open: gone for good, not covered by the next screen.
+            if body["model"] is NSNull, let page = body["page"] as? String { store.drop(part, of: page) }
             sheets.update()
             if part == ScreenStore.Part.frame.rawValue { lay() }
             self.controller?.redrawn()
@@ -727,14 +768,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             choose(items, at: at, in: webView) { reply($0, nil) }
         case "confirm":
             guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]) else { reply(false, nil); return }
-            let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
-            alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
-            whenFree { top in
-                guard let top else { reply(false, nil); return }
-                if ask.danger { Haptics.shared.play(.warning) }
-                top.present(alert, animated: true)
-            }
+            confirm(ask) { reply($0, nil) }
         case "signin":
             // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
             guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
@@ -743,6 +777,20 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             guard let html = body["html"] as? String else { reply(false, nil); return }
             PrintSheet.shared.print(html, title: body["title"] as? String ?? "", ended: { reply($0, nil) })
         default: reply(nil, "Unknown request.")
+        }
+    }
+
+    private func confirm(_ ask: BarsConfirm, again: Bool = false, _ done: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(false) })
+        alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in done(true) })
+        whenFree { [weak self] top in
+            guard let top else { done(false); return }
+            if ask.danger, !again { Haptics.shared.play(.warning) }
+            alert.returns(with: top.view.window) { _ in
+                if let self { self.confirm(ask, again: true, done) } else { done(false) }
+            }
+            top.present(alert, animated: !again)
         }
     }
 
@@ -759,12 +807,17 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return at.presentedViewController == nil && !at.isBeingPresented && at.viewIfLoaded?.window != nil ? at : nil
     }
 
+    /// Counts the pages the web view has loaded.
+    private var pages = 0
+
     /// Waits a moment for that. Nil if nobody could, so that whoever asked gets an answer in any case.
     private func whenFree(_ tries: Int = 30, _ run: @escaping (UIViewController?) -> Void) {
         if let at = free() { run(at); return }
         guard tries > 0 else { run(nil); return }
+        let page = pages
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { run(nil); return }
+            // Whoever asked is gone with the page: its question doesn't belong above the next one.
+            guard let self, self.pages == page else { run(nil); return }
             self.whenFree(tries - 1, run)
         }
     }

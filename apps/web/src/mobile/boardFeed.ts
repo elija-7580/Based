@@ -141,7 +141,7 @@ const REACH = 12;
 
 type BoardEdit = NonNullable<BoardController["editing"]>;
 /** Text, den noch niemand übernommen hat, mit dem Feld, in dem er stand. */
-export interface BoardDraft { of: BoardEdit; text: string; height: number }
+export interface BoardDraft { of: BoardEdit; text: string; height: number; /** Das Board war gesperrt, als sein Feld zuging. */ locked?: true }
 /** Wo Texte liegen, solange das Board nichts annimmt: Sie überdauern Seite und App. */
 export interface BoardDrafts { read(): BoardDraft[]; write(drafts: BoardDraft[]): void }
 const trimmed = (text: string) => text.replace(/\s+$/, "");
@@ -190,11 +190,11 @@ export class BoardHand {
     try {
       for (const late of all) {
         const { of, text, height } = late, o = of.id === undefined ? undefined : session.get(of.id);
-        // Ist das Objekt weg, bleibt es weg.
-        if (of.id !== undefined && !o) continue;
+        // Ist das Objekt weg, bleibt es weg. Was wegen einer Sperre wartete, wollte aber niemand löschen: Es wird ein eigener Text.
+        if (of.id !== undefined && !o && !late.locked) continue;
         const now = o && ((isConnector(o) ? o.label : o.text) ?? "");
         // Steht dort inzwischen etwas anderes, überschreibt es niemand: Der Text kommt daneben.
-        ctl.editing = now === undefined || trimmed(now) === trimmed(of.text) ? of : { id: undefined, kind: "text", rect: { ...of.rect, y: of.rect.y + of.rect.h + 16 }, text: "", n: of.n };
+        ctl.editing = of.id !== undefined && !o ? { id: undefined, kind: "text", rect: of.rect, text: "", n: of.n } : now === undefined || trimmed(now) === trimmed(of.text) ? of : { id: undefined, kind: "text", rect: { ...of.rect, y: of.rect.y + of.rect.h + 16 }, text: "", n: of.n };
         this.commit(of, text, height);
       }
       // Was gerade geschrieben wird, bleibt offen.
@@ -205,8 +205,9 @@ export class BoardHand {
   }
   private wait(draft: BoardDraft) {
     if (trimmed(draft.text) === trimmed(draft.of.text)) return;
-    this.waiting = [...this.waiting.filter((d) => d.of !== draft.of), draft];
-    if (this.session.readOnly) this.drafts?.write(this.waiting);
+    const locked = this.session.readOnly;
+    this.waiting = [...this.waiting.filter((d) => d.of !== draft.of), locked ? { ...draft, locked: true } : draft];
+    if (locked) this.drafts?.write(this.waiting);
   }
   /** Übernimmt, was im offenen Feld stand. */
   private commit(of: BoardEdit, text: string, height: number, next = false) {

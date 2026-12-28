@@ -1,4 +1,5 @@
 // Settings are driven by the section registry. Compact widths show one level at a time.
+import { composing } from "../shell/composing.js";
 import { deviceIcon } from "./settings/device.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Layout, LayoutContent, LayoutPanel, VStack } from "@astryxdesign/core/Layout";
@@ -32,6 +33,7 @@ import "../desktop/AIRequestsSection.js";
 // BSD-595: bis 19.11.2026 in App.tsx (zog den Hauptagenten in den Start-Chunk)
 import "../tasks/AgentSettingsSection.js";
 import "./settings/settings.css";
+import { PAGE_TONES } from "../home/pageTone.js";
 
 registerBuiltinSettings();
 
@@ -102,9 +104,11 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     onNavigate({ name: "settings", page: pairing ? "pair" : hit.page });
   };
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Beim Schreiben mit einer Eingabehilfe gehören Pfeile, Enter und Escape ihr.
+    if (composing(e)) return;
     // A search result can focus an action immediately. Enter must never activate
     // that action as a side effect (for example, issuing a pairing invitation).
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
       const hit = hits[cur];
@@ -213,13 +217,13 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
         <BasedField label="Search settings" labelHidden type="search" placeholder="Search settings" value={query}
           onChange={(v) => { setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
       </span>
-      {searching ? <div ref={resultList}>{results}</div> : groups.map((g) => (
+      {searching ? <div ref={resultList}>{results}</div> : groups.map((g, group) => (
         <List key={g.id} density={narrow ? "balanced" : "compact"} {...(g.title ? { header: <Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">{g.title}</Text> } : {})}>
           {g.pages.map((p) => (
             <ListItem
               key={p.id}
               data-testid={"settings-link-" + p.id}
-              startContent={<span className="settings-nav-icon" aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
+              startContent={<span className="settings-nav-icon" data-native-tone={PAGE_TONES[group % PAGE_TONES.length]} aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
               label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
               description={phoneHints[p.id]}
               isSelected={!kit && p.id === selected}

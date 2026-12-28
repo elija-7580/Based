@@ -6,6 +6,11 @@ const key = (key: string, mods: Partial<{ meta: boolean; ctrl: boolean; shift: b
 });
 
 describe("Tastaturkürzel (BSD-204)", () => {
+  it("C16-5: am Mac gehört ⌃ dem Text, sonst gilt Strg wie ⌘", () => {
+    for (const k of ["k", "p", "n", "f", "t"]) expect(matchShortcut(key(k, { meta: false, ctrl: true }), { apple: true })).toBeUndefined();
+    expect(matchShortcut(key("k"), { apple: true })).toEqual({ kind: "quickFind" });
+    expect(matchShortcut(key("k", { meta: false, ctrl: true }), { apple: false })).toEqual({ kind: "quickFind" });
+  });
   it("ordnet ⌘-Kürzel Aktionen zu (Strg gilt wie ⌘)", () => {
     expect(matchShortcut(key("k"))).toEqual({ kind: "quickFind" });
     expect(matchShortcut(key("p"))).toEqual({ kind: "quickFind" });

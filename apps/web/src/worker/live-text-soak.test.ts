@@ -19,7 +19,7 @@ import { StoreHost } from "./host.js";
 import { LIVE_TEXT_WAIT_MS, type Endpoint, type Event, type RequestMessage } from "./protocol.js";
 
 // Der echte Server, ohne ihn mit den Typen der App zu prüfen
-interface TestServer { sync: { store: WorkspaceStore }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
+interface TestServer { share: { createLink(kind: "access", page: string, role: "edit", by: { kind: "owner" }): { secret?: string } }; sync: { store: WorkspaceStore; first(page?: string): unknown[] }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
 const { createApp } = await vi.importActual<{ createApp(opts: Record<string, unknown>): TestServer }>("../../../server/src/app.ts");
 const { silentLogger } = await vi.importActual<{ silentLogger: unknown }>("../../../server/src/log.ts");
 const TOKEN = "test-token-0123456789";
@@ -29,6 +29,10 @@ const SEED = Number(process.env.BASED_SOAK_SEED ?? 1);
 const AGENTS = Number(process.env.BASED_SOAK_AGENTS ?? 0.1);
 /** Wie oft das Netz ausfällt: selten heißt mehr Zeit mit offener Verbindung. */
 const CUTS = Number(process.env.BASED_SOAK_CUTS ?? 0.04);
+/** Zwei der drei Geräte kommen über eine Freigabe (`1`), keines (`0`), ohne Angabe beides nacheinander. */
+const GUESTS = process.env.BASED_SOAK_GUESTS === undefined ? [false, true] : [process.env.BASED_SOAK_GUESTS === "1"];
+/** `1`: jede Runde, in der etwas fehlt, holt die offene Seite vorweg (`first`), wie sonst nur ein neues Gerät. */
+const FIRST = process.env.BASED_SOAK_FIRST === "1";
 const LINES = ["line1", "line2"];
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -57,11 +61,14 @@ async function network(target: number) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, cut, restore: () => { down = false; } };
 }
 
-it("Echtzeit-Text gemischt, mit Funklöchern: kein Zeichen fehlt, keines steht doppelt", async () => {
+it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s: kein Zeichen fehlt, keines steht doppelt", async (guests) => {
   let state = SEED * 7919;
   const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200 });
   cleanup.push(() => app.close());
+  let ahead = 0;
+  const { first } = app.sync;
+  app.sync.first = (page) => { if (page) ahead++; return first.call(app.sync, page); };
   const { port } = await app.listen(0, "127.0.0.1");
   const page = createPage(app.sync.store, { title: "Soak" });
   const now = app.sync.store.now();
@@ -73,7 +80,8 @@ it("Echtzeit-Text gemischt, mit Funklöchern: kein Zeichen fehlt, keines steht d
   const typed = new Map<string, string>(), removed = new Set<string>();
   let cuts = 0, opened = 0;
 
-  const device = async (name: string, live: boolean) => {
+  const token = (invited: boolean) => (invited ? app.share.createLink("access", page, "edit", { kind: "owner" }).secret! : TOKEN);
+  const device = async (name: string, live: boolean, token: string) => {
     const net = await network(port);
     let worker!: WorkspaceStore;
     const toHost = new Set<(e: { data: RequestMessage }) => void>(), toClient = new Set<(e: { data: Event }) => void>();
@@ -85,18 +93,18 @@ it("Echtzeit-Text gemischt, mit Funklöchern: kein Zeichen fehlt, keines steht d
     const host = new StoreHost({
       post: (e) => { const copy = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: copy }))); },
       open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; return { ...ws, persistent: true }; },
-      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300 },
+      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300, ...(FIRST && { firstMissing: 0 }) },
       migrateDelayMs: 600_000,
     });
     let queue = Promise.resolve();
     toHost.add((e) => { queue = queue.then(() => host.handle(e.data)); });
     const client = new StoreClient(endpoint);
-    await client.init({ sync: { url: net.url, token: TOKEN, collab: live } });
+    await client.init({ sync: { url: net.url, token, collab: live } });
     await expect.poll(async () => { await client.syncNow().catch(() => undefined); return worker.blocks.has(LINES[1]!); }, { timeout: 15_000 }).toBe(true);
 
     // Wie `connectEditor`
     let repeat: ReturnType<typeof setTimeout> | undefined;
-    const binder: CollabBinder = createCollab(new MemoryYDocStore(), () => ({ url: net.url, token: TOKEN, collab: live }), (root) => client.pendingLocal(root), textDocName, (waiting) => {
+    const binder: CollabBinder = createCollab(new MemoryYDocStore(), () => ({ url: net.url, token, collab: live }), (root) => client.pendingLocal(root), textDocName, (waiting) => {
       clearTimeout(repeat);
       const report = (ms: number) => { client.liveTextWaiting(name, waiting).catch(() => undefined); if (waiting) repeat = setTimeout(() => report(Math.min(ms * 2, 15_000)), ms); };
       report(1000);
@@ -145,7 +153,7 @@ it("Echtzeit-Text gemischt, mit Funklöchern: kein Zeichen fehlt, keines steht d
     cleanup.push(() => { closePage(); clearTimeout(repeat); client.dispose(); host.stop(); });
     return { agent: () => type(worker), name, sync: () => client.syncNow().catch(() => undefined), worker, net, openPage, closePage, type, text: () => LINES.map((id) => plainText(store.blocks.get(id)?.text)) };
   };
-  const devices = [await device("AAAA0001", true), await device("BBBB0002", true), await device("CCCC0003", false)];
+  const devices = [await device("AAAA0001", true, TOKEN), await device("BBBB0002", true, token(guests)), await device("CCCC0003", false, token(guests))];
 
   const end = Date.now() + SECONDS * 1000;
   // Höchstens so viele Zeichen, wie es eigene gibt (danach nur noch Ausfälle).
@@ -181,7 +189,8 @@ it("Echtzeit-Text gemischt, mit Funklöchern: kein Zeichen fehlt, keines steht d
   const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
-  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${opened} live opens, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  if (FIRST) expect(ahead).toBeGreaterThan(0);
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
   expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();
 }, (SECONDS + 60) * 1000);

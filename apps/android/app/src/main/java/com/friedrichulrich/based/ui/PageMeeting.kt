@@ -97,7 +97,7 @@ private fun MeetingHead(shell: Shell, thing: PageLine.Thing, model: MeetingModel
         }
         val tabs = model.tabs.orEmpty()
         // The line of tabs has a margin of its own.
-        if (tabs.size > 1) TabLine(shell, tabs.map { it.copy(on = it.id == model.tab) }) { act("tab", it) }
+        if (tabs.size > 1) TabLine(shell, tabs.map { it.copy(on = it.id == model.tab) }, wraps = true) { act("tab", it) }
         if (!model.voices.isNullOrEmpty()) FlowRow(inside, Arrangement.spacedBy(6.dp)) { model.voices.distinctBy { it.id }.forEach { chip -> key(chip.id) { MeetingChip(chip, "voice", act) } } }
         MeetingNotes(model.under.orEmpty(), inside, act)
     }

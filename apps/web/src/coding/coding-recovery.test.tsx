@@ -13,7 +13,7 @@ const state = {
   inbox: [{ id: "request", agent: "Test", title: "cat notes.txt", argument: "cat notes.txt", options: [] }],
 };
 const model = {
-  client: { opts: { ...connection, fetch } }, start: async () => {}, refreshSessions: vi.fn(),
+  client: { opts: { ...connection, fetch } }, watch: () => () => undefined, refreshSessions: vi.fn(),
   getState: () => state, subscribe: () => () => {},
 };
 vi.mock("./connection.js", () => ({

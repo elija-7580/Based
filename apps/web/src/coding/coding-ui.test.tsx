@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CodingSessionView, FileMatch } from "@based/brain";
-import { CodingScreen, optionLabel } from "./CodingScreen.js";
+import { CodingScreen, optionLabel, startOf } from "./CodingScreen.js";
 import { Composer } from "./Composer.js";
 import type { CodingModel } from "./model.js";
 import { TerminalView } from "./TerminalView.js";
@@ -39,7 +39,7 @@ it("ein anderer Server zeigt kein CLI-Gespräch des vorigen und setzt es dort ni
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], error: undefined, loading: false };
   const model = (title: string) => {
     const s = { tool: "codex", id: title, title, cwd: "/w", updatedAt: 1 };
-    return { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, create: vi.fn(),
+    return { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, watch: () => () => undefined, create: vi.fn(),
       client: { history: async () => [s], historyTranscript: async () => ({ session: s, events: [] }) } };
   };
   now.models = { "http://a": model("Talk on A"), "http://b": model("Talk on B") };
@@ -109,7 +109,7 @@ it("Freigabe: die erste Antwort sperrt die Frage, das Argument steht immer da", 
   const ask = { id: "q", agent: "Fake", title: "Run rm safely", argument: "rm", options: [
     { optionId: "y", name: "Allow", kind: "allow_once" }, { optionId: "n", name: "Reject", kind: "reject_once" }] };
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [ask], error: undefined, loading: false };
-  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, answer } };
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, watch: () => () => undefined, answer } };
   now.connection = { url: "http://a", token: "t" };
   await act(async () => root.render(<CodingScreen />));
   expect(host.querySelector("[data-testid=coding-permission] .coding-mono")?.textContent).toBe("rm");
@@ -131,6 +131,29 @@ it("Freigabe: widerspricht der Name der Art, nennt der Knopf die Art", () => {
     ["reject_once", "Reject"], ["reject_once", "No, and tell Claude what to do differently"], ["reject_always", "Never allow"]] as const) expect(optionLabel({ kind, name })).toBe(name);
 });
 
+it("C02-6: zweimal ⌘↩ sendet einmal, und was beim Senden dazukommt, bleibt stehen", async () => {
+  sessionStorage.clear();
+  let done!: (ok: boolean) => void;
+  const send = vi.fn(() => new Promise<boolean>((r) => { done = r; }));
+  const model = { send, searchFiles: async () => [] } as unknown as CodingModel;
+  await act(async () => root.render(<Composer model={model} session={{ id: "s", state: "idle" } as unknown as CodingSessionView} />));
+  const area = () => host.querySelector("textarea")!;
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const press = () => area().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+  await type("First");
+  await act(async () => { press(); press(); });
+  expect(send).toHaveBeenCalledTimes(1);
+  await type("First and more");
+  await act(async () => done(true));
+  expect(area().value).toBe("First and more");
+  await act(async () => press());
+  await act(async () => done(true));
+  expect(area().value).toBe("");
+});
+
 it("refreshes the session list once after the server resumes a scheduled session", async () => {
   vi.useFakeTimers();
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], loading: false };
@@ -139,7 +162,7 @@ it("refreshes the session list once after the server resumes a scheduled session
   const fetch = async (url: string) => Response.json(url.endsWith("/resets")
     ? queued ? [{ id: "original", at: Date.now() + 5000, agentId: "codex" }] : [] : { accounts: [] });
   now.connection = { url: "http://a", token: "t" };
-  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => {},
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, watch: () => () => undefined,
     refreshSessions, client: { opts: { ...now.connection, fetch } } } };
   await act(async () => root.render(<CodingScreen />));
   expect(host.textContent).toContain("Waiting for a reset");
@@ -148,4 +171,15 @@ it("refreshes the session list once after the server resumes a scheduled session
   await act(async () => vi.advanceTimersByTimeAsync(60_000));
   expect(refreshSessions).toHaveBeenCalledOnce();
   expect(host.textContent).not.toContain("Waiting for a reset");
+});
+
+it("zwei Sitzungen mit demselben Agenten im selben Ordner unterscheidet ihr Beginn (Astra F137)", () => {
+  const at = new Date(); at.setHours(9, 5, 7, 0);
+  const one = { id: "1", agentName: "Fake", cwd: "/w/code", createdAt: at.getTime() } as CodingSessionView;
+  const two = { ...one, id: "2", createdAt: at.getTime() + 3_600_000 }, soon = { ...one, id: "3", createdAt: at.getTime() + 20_000 }, other = { ...one, id: "4", cwd: "/w/notes" };
+  expect(startOf(one, [one, other])).toBeUndefined();
+  expect(startOf(one, [one, two])).toBe("Started 09:05");
+  expect(startOf(two, [one, two])).toBe("Started 10:05");
+  // In derselben Minute begonnen: Dann sagen es die Sekunden.
+  expect([one, soon].map((x) => startOf(x, [one, soon]))).toEqual(["Started 09:05:07", "Started 09:05:27"]);
 });

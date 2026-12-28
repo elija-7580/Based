@@ -68,4 +68,37 @@ describe("PageHistory", () => {
     expect(h.list("P").error).toBeUndefined(); // nächster Versuch klappt
     expect(h.history.versions("P").length).toBe(1);
   });
+
+  it("beim Öffnen aufgeschoben: der Stand von vor der Änderung steht trotzdem im Verlauf, vor ihr gespeichert", () => {
+    const { store, h, advance } = setup();
+    h.pageOpenedLater("P");
+    h.pageOpenedLater("S");
+    expect(h.history.versions("P")).toEqual([]);
+    const steps = h.openedSteps();
+    steps.next(); // angefangen, nicht fertig
+    advance(500);
+    store.setText("t", "neu");
+    const [opened] = h.history.versions("P");
+    expect(opened).toMatchObject({ reason: "opened", at: 1000 });
+    expect(h.history.blocksOf(opened!).blocks.find((b) => b.id === "t")?.text).toBe("t");
+    expect(h.history.versions("S")).toEqual([]);
+    while (!steps.next().done);
+    expect(h.opening).toBe(false);
+    expect(h.history.versions("S").map((v) => v.reason)).toEqual(["opened"]);
+    expect(h.list("P").versions.map((v) => v.reason)).toEqual(["edit", "opened"]);
+  });
+
+  it("aufgeschobene Version: endgültig gelöscht heißt auch hier gelöscht; ein Schreibfehler wird nachgeholt", () => {
+    const { h } = setup();
+    h.pageOpenedLater("P");
+    h.forget(["P"]);
+    while (!h.openedSteps().next().done);
+    expect(h.history.versions("P")).toEqual([]);
+    h.pageOpenedLater("P");
+    (h.history.storage as MemoryHistoryStorage).failNextPut = new Error("quota exceeded");
+    h.finishOpened();
+    expect(h.lastError).toBe("quota exceeded");
+    h.flush();
+    expect(h.history.versions("P").length).toBe(1);
+  });
 });

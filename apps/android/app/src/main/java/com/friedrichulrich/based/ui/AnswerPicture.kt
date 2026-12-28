@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +94,7 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
                 val made = withContext(Dispatchers.IO) { runCatching { keep(context, title, data, seen) }.getOrNull() }
                 sharing = false
                 // Closed meanwhile, nobody waits for it any more.
-                if (large && made != null) MainActivity.send(context, made.first, made.second)
+                if (large && (made == null || !MainActivity.send(context, made.first, made.second))) Toast.makeText(context, "This image could not be shared. Try again.", Toast.LENGTH_SHORT).show()
             }
         }) { large = false }
     } else Row(Modifier.fillMaxWidth().background(palette.well, shape).padding(start = 14.dp, end = 8.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

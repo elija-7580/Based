@@ -118,3 +118,33 @@ test("solange der Agent arbeitet, wird nur gewartet; eine spätere Antwort über
   await expect.poll(async () => (await all(page)).map((t) => [t.pages?.rows.length ?? 0, t.asks.length])).toEqual([[2, 0], [0, 1]]);
   expect(await status(page, asked)).toEqual(["needsYou", "needsYou", "needsYou"]);
 });
+
+test("Tasks → Requests: Jede Anfrage sagt, worum es geht, und eine Antwort steht als Satz da, ohne Zeichen (F163, F164)", async ({ page }) => {
+  await openShell(page);
+  await page.waitForFunction(() => "__basedChat" in globalThis || "__based" in globalThis);
+  await requests(page, ["Garden sketch", "Museum tips"]);
+  await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const task = await client.agents({ op: "createTask", input: "When does the lease end?", source: "composer" });
+    const plan = { actions: [{ type: "answer", id: "a1", text: "x", reason: "", confidence: 1 }] }, answer = "It ends on **31 March**. See [Launch plan](based://page/0a1b2c3d-1111-4222-8333-444455556666) for the rest.";
+    for (const event of [{ type: "understand" }, { type: "planned", plan, decisions: { a1: "auto" }, next: "executing" }, { type: "executed", applied: ["a1"], undo: [], result: "Answered", answer }]) await client.agents({ op: "apply", id: task.id, event });
+    location.hash = "tasks~requests";
+  });
+  // Alles, was die Hülle dort zu lesen bekommt.
+  const words = async () => {
+    const said: string[] = [], walk = (x: unknown) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) if (typeof v === "string") { if (/^(label|title|detail|text|value)$/.test(k)) said.push(v); } else walk(v); };
+    walk(((await part(page, "panel")) as { sections?: unknown } | null)?.sections);
+    return said.join("\n");
+  };
+  await expect.poll(words, { timeout: 20000 }).toContain("Move to Trash: “Garden sketch”");
+  expect(await words()).toContain("Move to Trash: “Museum tips”");
+  // Fett liest die Hülle selbst, wie im Chat. Der Satz bleibt ganz, und der Link führt darunter auch hin.
+  await expect.poll(words).toContain("It ends on **31 March**. See Launch plan for the rest.");
+  const all = (await words()).split("\n");
+  expect(all).toContain("When does the lease end?");
+  expect(all).toContain("Launch plan");
+  expect(all).not.toContain("31 March");
+  // Der Punkt davor heißt wie das Wort: Es steht je Karte einmal da.
+  expect(all.filter((x) => x === "Needs you")).toHaveLength(2);
+  expect(all.join("\n")).not.toContain("based://");
+});

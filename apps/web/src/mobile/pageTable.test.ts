@@ -3,7 +3,7 @@
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type WireRecord } from "@based/core";
 import { slashItemsFor } from "@based/editor";
 import { describe, expect, it } from "vitest";
-import type { NativeTableRow, TablePatch } from "./pageTable.js";
+import { unnamedRow, type NativeTableRow, type TablePatch } from "./pageTable.js";
 import { PageText, type NativeLine, type PageEdit, type PagePatch } from "./pageText.js";
 
 const block = (id: string, type: string, parent: string, sk: string, more: Partial<Block> = {}): WireRecord =>
@@ -225,5 +225,28 @@ describe("Spalten in der Seite der iPhone-App", () => {
     const e = open([block("T", "table", "b:P", "a1", { props: { tableColumns: 1 } })]);
     e.edit({ op: "cell", id: "T", row: 0, col: 0, rows: 1, was: [""], text: "First" });
     expect(grid(e.store, "T")).toEqual(["First"]);
+  });
+
+  it("hält eine kurze Zeile nicht für eine längere, und eine leere Tabelle hat eine erste Zeile (B2-013)", () => {
+    const table = (...rows: string[][]) => ({ cols: 2, rows: rows.map((cells) => ({ cells })) }) as unknown as cmd.TableModel;
+    // Dieselbe Zeile, nur verschieden lang geschrieben: Was fehlt, ist leer.
+    expect(unnamedRow(table(["A", "1"], ["B"]), { row: 1, rows: 2, was: ["B", ""] })).toBe(1);
+    expect(unnamedRow(table(["A", "1"], ["B", ""]), { row: 1, rows: 2, was: ["B"] })).toBe(1);
+    // In der zweiten Zelle stand etwas, das diese nicht hat.
+    expect(unnamedRow(table(["A", "1"], ["B"]), { row: 1, rows: 2, was: ["B", "2"] })).toBe(-1);
+    expect(unnamedRow(table(), { row: 3, rows: 4, was: ["B", "2"] })).toBe(0);
+    // Ein anderes Gerät hat alle Zeilen gelöscht: Was hier geschrieben wurde, geht nicht verloren.
+    const p = open([block("T", "table", "b:P", "a1", { props: { tableColumns: 2 } })]);
+    p.edit({ op: "cell", id: "T", row: 2, col: 0, cols: 2, rows: 3, was: ["B", "2"], text: "BX" });
+    expect(grid(p.store, "T")).toEqual(["BX|"]);
+  });
+
+  it("nimmt eine Zelle an, wo sie nach dem Befehl davor steht (B2-011, B2-014)", () => {
+    const p = open([block("T", "table", "b:P", "a1", { props: { tableColumns: 2, cells: ["A", "1", "B", "2", "C", "3"] } as never })]);
+    p.edit({ op: "table", id: "T", do: "column", row: 1, col: 0, cols: 2, rows: 3, was: ["B", "2"], write: true });
+    p.edit({ op: "cell", id: "T", row: 1, col: 0, cols: 3, rows: 3, was: ["B", "", "2"], text: "BX" });
+    p.edit({ op: "table", id: "T", do: "deleteRow", row: 0, col: 0, cols: 3, rows: 3, was: ["A", "", "1"], write: true });
+    p.edit({ op: "cell", id: "T", row: 0, col: 0, cols: 3, rows: 2, was: ["BX", "", "2"], text: "BXY" });
+    expect(grid(p.store, "T")).toEqual(["BXY||2", "C||3"]);
   });
 });

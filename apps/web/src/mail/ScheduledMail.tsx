@@ -3,7 +3,7 @@
 import type { DeliveryEntry, DeliveryState, MailDeliveryApi } from "@based/brain/mail";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { BasedButton, BasedDialog, BasedField, BasedPicker, BasedToast } from "@based/ui/astryx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deliveryDate, deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
 import type { MailStore } from "./store.js";
 import "./scheduled.css";
@@ -82,7 +82,18 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
     void fetch();
     return () => { active = false; clearTimeout(timer); };
   }, [queue, busy, revision]);
+  // Der gedrückte Knopf ist währenddessen gesperrt und verliert den Fokus. Läge er danach auf der Seite, träfe Esc das
+  // Gespräch hinter dem Dialog (Astra, 27.12.2026, M211).
+  const list = useRef<HTMLDivElement>(null), acted = useRef<string>(undefined);
+  useEffect(() => {
+    if (busy || !acted.current) return;
+    const row = list.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(acted.current)}"] button`);
+    acted.current = undefined;
+    const now = document.activeElement;
+    if (!now || now === document.body || now instanceof HTMLDialogElement) (row ?? list.current?.querySelector<HTMLElement>("button"))?.focus();
+  }, [busy]);
   const act = async (entry: DeliveryEntry) => {
+    acted.current = entry.id;
     setBusy(entry.id);
     setError("");
     try {
@@ -93,20 +104,20 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
           setEntries(rows => rows.map(row => row.id === entry.id ? { ...row, state: "cancelled" } : row));
         }
       } else {
-        await store.restoreDelivery(entry.id);
+        await store.copyDelivery(entry.id, entry.state === "failed");
         onClose();
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(""); refresh(n => n + 1); }
   };
   return <BasedDialog open title="Scheduled mail" subtitle="All accounts · Upcoming and the past seven days" width={600} busy={!!busy} onClose={onClose} testID="mail-scheduled-dialog">
-    <div className="mail-delivery-list">
+    <div className="mail-delivery-list" ref={list}>
       {error && <p className="mail-form-alert" role="alert">{error}</p>}
       {loading ? <p className="t-desc" role="status">Loading scheduled messages…</p> :
         !entries.length && !error ? <p className="t-desc">No scheduled messages. Choose Delivery → Send later in a draft.</p> : null}
       {entries.map(entry => {
         const canCopy = entry.state === "cancelled" || entry.state === "failed";
-        return <article className="mail-delivery-item" key={entry.id} data-state={entry.state}>
+        return <article className="mail-delivery-item" key={entry.id} data-entry={entry.id} data-state={entry.state}>
           <div className="mail-delivery-detail">
             <p className="t-meta">{states[entry.state]} · {deliveryDate(entry.at, entry.zone)}</p>
             {entry.zone !== deliveryZone() && <p className="t-meta">Your time · {deliveryDate(entry.at)}</p>}

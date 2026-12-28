@@ -144,12 +144,19 @@ async function math(tex: string): Promise<Painted> {
   try {
     const root = host.querySelector<HTMLElement>(".katex-html");
     if (!root) throw new Error("This formula could not be drawn.");
+    // Lädt daneben noch ein anderes Stylesheet, meldet Safari das von KaTeX als geladen, bevor es gilt: Die Formel wurde ein
+    // Strich von mehreren tausend Punkten (Astra C4-004). Gemalt wird erst, wenn die Regeln da sind.
+    for (let tries = 0; getComputedStyle(root.querySelector(".base") ?? root).position !== "relative"; tries++) {
+      if (tries === 100) throw new Error("This formula could not be drawn.");
+      await new Promise((go) => setTimeout(go, 50));
+    }
     const words: { node: Text; el: Element }[] = [];
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/[^\s\u200b]/.test(n.nodeValue ?? "") && n.parentElement && !n.parentElement.closest("svg")) words.push({ node: n as Text, el: n.parentElement });
     const font = (el: Element) => { const c = getComputedStyle(el); return `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; };
-    // Die Schriften kommen erst, wenn sie jemand braucht; vorher stünden falsche Buchstaben an falschen Stellen.
-    await Promise.all([...new Set(words.map((w) => font(w.el)))].map((f) => document.fonts.load(f).catch(() => undefined)));
+    // Die Schriften kommen erst, wenn sie jemand braucht; vorher stünden falsche Buchstaben an falschen Stellen. Lädt eine
+    // nicht, ist das ein Fehler, der vorübergeht (`AGAIN`): Ein Bild mit Ersatzzeichen bliebe für immer.
+    await Promise.all([...new Set(words.map((w) => font(w.el)))].map((f) => document.fonts.load(f).catch(() => { throw new Error("This formula could not be drawn."); })));
     await document.fonts.ready;
     const marks = [...root.querySelectorAll("*")];
     const box = root.getBoundingClientRect(), pad = 4;

@@ -10,6 +10,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type
 import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
+import { memoryLine, undoable } from "../brain/memoryLine.js";
 import type { BrainChat } from "../brain/runtime.js";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
@@ -170,6 +171,8 @@ interface TurnsInput {
 }
 /** So viel einer Ausgabe geht gleich mit, den Rest gibt es auf Wunsch. */
 const OUTPUT = 4000;
+/** Der Anfang einer Ausgabe, ohne ein Zeichen aus zwei Hälften zu zerteilen. */
+const startOf = (text: string) => text.slice(0, /[\uD800-\uDBFF]/.test(text[OUTPUT - 1] ?? "") ? OUTPUT - 1 : OUTPUT);
 /** Eine Nachricht heißt in jedem Gespräch gleich („a1“). In der Hülle trägt sie ihr Gespräch mit, sonst gälte ein Menü, das beim Wechsel noch offen steht, der gleichen Stelle im nächsten. */
 const turnKey = (chat: string, id: string) => chat + "/" + id;
 /** Der Verlauf als Stücke. Ändert sich nur die laufende Antwort, geht auch nur sie an die Hülle. */
@@ -200,7 +203,7 @@ function useNativeTurns(input: TurnsInput) {
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
       return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
-        ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? output.slice(0, OUTPUT) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
+        ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? startOf(output) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
         ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
@@ -243,12 +246,14 @@ function useNativeTurns(input: TurnsInput) {
       return { id: item.id, kind: "answer", pieces, ...(count > 1 && turn.done ? { version: { at, count, ...(label ? { label } : {}) } } : {}),
         ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
-        lines: [...turn.notices, ...(turn.error && turn.stopped ? ["Stopped."] : []), ...(turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
-          ...memories.filter((m) => m.state !== "pending").map((m) => (m.state === "saved" ? "Saved to memories: " : "Not saved: ") + m.suggestion.title)],
+        lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
+          ...memories.filter((m) => m.state !== "pending" && !undoable(m)).map(memoryLine)],
         notes: [
-          ...(turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
+          // Was scheiterte, war die neueste Fassung. Unter einer älteren stünde es an der falschen Antwort.
+          ...(!viewing && turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
           ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
-          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+          ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
         tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
@@ -312,7 +317,7 @@ function useNativeTurns(input: TurnsInput) {
     note: (id: string, note: string, button: string) => {
       if (note === "error") { if (find(id)) input.onRetry(); return; }
       const n = find(id)?.n, m = memorySuggestionsOf(brainEvents?.get(n ?? -1) ?? []).find((x) => "memory:" + x.id === note);
-      if (m) void (button === "save" ? brain?.saveMemory(m) : brain?.dismissMemory(m));
+      if (m) void (button === "save" ? brain?.saveMemory(m) : button === "undo" ? brain?.undoMemory(m) : brain?.dismissMemory(m));
     },
     open: (id: string, step: string) => { const part = partOf(id, step), page = part && stepPage(part); if (page) go({ name: "page", id: page }); },
     undo: (id: string, step: string) => { const token = partOf(id, step)?.undo; if (token) input.onUndo(step, token); },
@@ -416,7 +421,7 @@ export function NativeConversation(p: NativeConversationProps) {
     if (c.skill) brain?.swapChip(undefined, c.skill); else if (c.hint) field.put(`/${c.name} ${field.latest.current}`); else p.submit("/" + c.name);
   } })) }] } : undefined, () => setCommanding(false));
 
-  const missing = p.settled && !s.ready && !p.model.checking, offline = missing && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
+  const missing = p.settled && !s.ready && !p.model.checking, /* Nur ein eingetragener Server kann fehlen; ohne ihn führt der Knopf zu den Modellen und heißt auch so (Astra F149). */ offline = missing && config.serverModel() !== undefined && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
   const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
   const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
   const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -429,7 +434,7 @@ export function NativeConversation(p: NativeConversationProps) {
   };
   const notes: (NativeNote & { press: Record<string, () => void> })[] = [
     ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
-    ...(p.elsewhere ? [{ id: "elsewhere", symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
+    ...(p.elsewhere ? [{ /* Je Gespräch eine: Ein später Tipp meint das, das dastand. */ id: "elsewhere:" + p.elsewhere.id, symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
     ...(plan ? [{ id: "plan:" + serial(plan), symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
     ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
     ...(check ? [{ id: "privacy:" + serial(check), symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
@@ -458,7 +463,7 @@ export function NativeConversation(p: NativeConversationProps) {
     ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
     // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
-    { id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } },
+    ...(s.loading ? [] : [{ id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } }]),
     // Nach dem Namen, nicht nach dem Platz: Kommt ein Knopf dazu, während das Menü offen steht, träfe ein Tipp sonst den Nachbarn.
     ...found.map((label) => ({ id: "extra:" + label, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => [...extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button") ?? []].find((b) => b.textContent?.trim() === label)?.click() })),
   ];

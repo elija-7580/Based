@@ -78,6 +78,37 @@ public final class WatchOutbox: @unchecked Sendable {
             // Only items whose file is still there.
             items = saved.filter { FileManager.default.fileExists(atPath: directory.appendingPathComponent($0.file).path) }
         }
+        let known = Set(items.map(\.file)), lost = Self.strays(in: directory).filter { !known.contains($0.file) }
+        if !lost.isEmpty { items = (items + lost).sorted { $0.meta.capturedAt < $1.meta.capturedAt }; save() }
+    }
+
+    /// Notes whose file is here without an entry: the watch was full, or the app ended, before the index was written.
+    /// The file is made when the recording begins and changed for the last time when it ends.
+    private static func strays(in directory: URL) -> [Item] {
+        let keys: Set<URLResourceKey> = [.creationDateKey, .contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? []
+        return files.compactMap { url -> Item? in
+            let id = url.deletingPathExtension().lastPathComponent, kind = url.pathExtension
+            guard UUID(uuidString: id) != nil, ["m4a", WatchCaptureMeta.textExtension].contains(kind),
+                  let found = try? url.resourceValues(forKeys: keys), (found.fileSize ?? 0) > 0 else { return nil }
+            let begin = found.creationDate ?? Date(), end = found.contentModificationDate ?? begin
+            let length = kind == WatchCaptureMeta.textExtension ? 0 : max(0, end.timeIntervalSince(begin))
+            return Item(meta: WatchCaptureMeta(id: id, capturedAt: begin, duration: length, fileExtension: kind), file: url.lastPathComponent, attempts: 0)
+        }
+    }
+
+    /// The iPhone takes up to 32 MB for one note, about 93 minutes. A recording goes on in a new note well before that.
+    public static let longest: TimeInterval = 60 * 60
+
+    /// Seconds of a recording. A recorder that something else ended says 0, then its file knows. A file that can't be
+    /// measured counts as long as it was recorded: rather a note with a wrong length than none.
+    public static func length(recorder: Double, file: Double, since start: Double) -> Double {
+        [recorder, file, start].first { $0.isFinite && $0 > 0 } ?? 0
+    }
+
+    public enum StoreError: LocalizedError {
+        case empty
+        public var errorDescription: String? { "Nothing was recorded." }
     }
 
     private var indexURL: URL { directory.appendingPathComponent("outbox.json") }
@@ -93,6 +124,11 @@ public final class WatchOutbox: @unchecked Sendable {
         guard meta.duration >= minimumSeconds else {
             try? FileManager.default.removeItem(at: recording)
             return nil
+        }
+        // The iPhone can't take a file without content, and the watch would never hear why.
+        guard let size = try recording.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else {
+            try? FileManager.default.removeItem(at: recording)
+            throw StoreError.empty
         }
         let name = "\(meta.id).\(meta.fileExtension)"
         let dest = directory.appendingPathComponent(name)

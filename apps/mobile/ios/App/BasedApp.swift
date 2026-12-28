@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import os
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 @main
@@ -56,10 +58,12 @@ final class BasedWebView: WKWebView {
 
     /// Over a screen of SwiftUI the workspace is transparent and lets taps through, except where it shows something.
     var gives = false
+    /// For a tenth of a second it isn't clear whose a tap is. Then it stops here and reaches neither side.
+    var settles = false
     var islands: [CGRect] = []
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        givesWay(at: point) ? nil : super.hitTest(point, with: event)
+        givesWay(at: point) ? (settles && bounds.contains(point) ? self : nil) : super.hitTest(point, with: event)
     }
 
     /// VoiceOver asks on its own way. Without this it finds the empty workspace instead of the row below the finger.
@@ -88,6 +92,10 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     private var opening: Task<Void, Never>?
     /// Counts the pages that began to load. The table is only taken away for the one it was meant for.
     private var loads = 0
+    /// When the page process ended lately. iOS ends one that needs too much memory. Without a limit it would reload for ever.
+    private var deaths: [Date] = []
+    /// One more try after a load that found nobody there, before the hand is asked.
+    private var tried = false
 
     /// Tables are light in the dark too.
     override var preferredStatusBarStyle: UIStatusBarStyle { table != nil || bars.isStarting ? .darkContent : .default }
@@ -148,8 +156,12 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
             browser.topAnchor.constraint(equalTo: view.topAnchor), browser.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor), browser.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+        NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.willEnterForegroundNotification, object: nil)
         start()
     }
+
+    /// While the app slept, iOS may have closed the door the workspace loads its parts through.
+    @objc private func wake() { host.whenOpen { _ in } }
 
     /// The first question comes up on the table that lies here since the first frame, with the figure at its place.
     private func lay(_ tone: String) {
@@ -199,6 +211,8 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     /// For good. The web view holds those who hear its messages, and the bars hold the web view: one of the two has to let go.
     func leave() {
         guard isViewLoaded else { return }
+        // A start still under way would open the workspace once more.
+        opening?.cancel()
         inbox.enabled = false
         bars.remove()
         bars.enabled = false
@@ -260,6 +274,9 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         if let script = ProcessInfo.processInfo.environment["BASED_UI_TEST_SCRIPT"] {
             browser.configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            // On the window, so that taps in sheets are seen as well. It is there once the first screen stands.
+            DispatchQueue.main.async { [view] in (view?.window ?? view)?.addGestureRecognizer(TouchWitness(first: 400)) }
+            StandstillWitness.start()
         }
         #endif
         browser.load(URLRequest(url: AppRoutes.origin))
@@ -290,6 +307,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        tried = false
         inbox.pageReset()
         progress.stopAnimating()
         browser.isHidden = false
@@ -299,16 +317,45 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { failed() }
+        lost(error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { failed() }
+        lost(error)
+    }
+
+    private func lost(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        guard inbox.enabled, !tried else { failed(); return }
+        tried = true
+        let mine = loads
+        // After a long sleep iOS says a moment later that the socket is gone. Then the host opens it again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.inbox.enabled, self.loads == mine else { return }
+            self.load()
+        }
+    }
+
+    /// The page once more, where it was.
+    private func load() {
+        host.whenOpen { [weak self] opened in
+            guard let self, self.inbox.enabled else { return }
+            guard opened else { self.failed(); return }
+            if let place = self.browser.url, AppRoutes.isLocal(place) { self.browser.reload() } else { self.browser.load(URLRequest(url: AppRoutes.origin)) }
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         inbox.pageReset()
-        if inbox.enabled { webView.reload() }
+        guard inbox.enabled else { return }
+        deaths = deaths.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
+        guard deaths.count < 4 else {
+            deaths = []
+            failed()
+            message.text = "This page kept closing, so Based stopped opening it. Your data is still on this device."
+            return
+        }
+        load()
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -420,3 +467,82 @@ extension BasedViewController: WKDownloadDelegate {
         Task { [weak self] in await self?.free()?.present(alert, animated: true) }
     }
 }
+
+#if DEBUG
+/// Says what the first touches of a UI test landed on. On a new device the very first tap got lost now and then, and a tap
+/// that no button felt leaves nothing else behind (testCalendar, 27.12.2026). A drag that moved nothing (testStart) says here
+/// how many moves the app got. It never recognizes anything itself.
+private final class TouchWitness: UIGestureRecognizer {
+    private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "touch")
+    private var left: Int
+    private var moves = 0
+    /// What was shown above everything else when the finger came down.
+    private weak var shown: UIViewController?
+
+    init(first touches: Int) {
+        left = touches
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { moves = 0; shown = top; tell("began", touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { moves += 1 }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { tell("ended", touches); left -= 1; state = .failed }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { tell("cancelled", touches); why(touches); left -= 1; state = .failed }
+
+    private var top: UIViewController? {
+        var at = (view as? UIWindow ?? view?.window)?.rootViewController
+        while let next = at?.presentedViewController { at = next }
+        return at
+    }
+
+    /// A tap that iOS takes away says why: the app was no longer in front, something was shown, or a gesture won. If nothing
+    /// in the app did it, the finger of the test itself went missing, and the test hears of it (`tap` in BasedUITests).
+    private func why(_ touches: Set<UITouch>) {
+        guard left > 0, let touch = touches.first else { return }
+        let app = UIApplication.shared.applicationState, now = top
+        let others = (touch.gestureRecognizers ?? []).filter { $0 !== self }
+        let gestures = others.map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: " ")
+        Self.log.fault("Cancelled in app state \(app.rawValue), shows \(now.map { String(describing: type(of: $0)) } ?? "nothing", privacy: .public) as before \(now === self.shown), window \(touch.window != nil), gestures \(gestures, privacy: .public)")
+        // The gate of iOS for its own gestures at the edges ends with every touch, and glass gives way under every finger.
+        let always = ["_UISystemGestureGate", "_UIFlexInteraction"]
+        let won = others.contains { one in [.began, .changed, .ended].contains(one.state) && !always.contains { String(describing: type(of: one)).hasPrefix($0) } }
+        guard moves == 0, app == .active, now === shown, !won, touch.view?.window != nil else { return }
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.friedrich-ulrich.based.next.finger-lost" as CFString), nil, nil, true)
+    }
+
+    private func tell(_ what: String, _ touches: Set<UITouch>) {
+        guard left > 0, let touch = touches.first else { return }
+        let at = touch.location(in: nil), on = touch.view.map { "\(type(of: $0)) \($0.accessibilityIdentifier ?? "")" } ?? "nothing"
+        Self.log.fault("Touch \(what, privacy: .public) at \(Int(at.x)),\(Int(at.y)) after \(self.moves) moves on \(on, privacy: .public)")
+    }
+}
+
+/// Says when the app stood still for more than two seconds, and when it stepped back for something of iOS. A test that waits
+/// too long then shows whether the app or the machine was slow.
+@MainActor
+private enum StandstillWitness {
+    nonisolated private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "still")
+    private static var watches: [NSObjectProtocol] = []
+
+    static func start() {
+        guard watches.isEmpty else { return }
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification] {
+            watches.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                log.fault("\(note.name.rawValue, privacy: .public)")
+            })
+        }
+        Thread.detachNewThread {
+            while true {
+                Thread.sleep(forTimeInterval: 1)
+                let asked = Date.now, answered = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { answered.signal() }
+                answered.wait()
+                let still = -asked.timeIntervalSinceNow
+                if still > 2 { log.fault("The app stood still for \(still, format: .fixed(precision: 1)) s") }
+            }
+        }
+    }
+}
+#endif

@@ -19,10 +19,14 @@ export function ComputerAccessPanel({ client }: { client: StoreClient }) {
   const [agents, setAgents] = useState<Selection[]>([]);
   const [root, select] = useState("");
   const [user, choose] = useState(CHAT);
-  const [mode, update] = useState<AccessMode>("off");
+  /** Noch nicht gespeicherte Änderungen je Person und Ordner. */
+  const [changes, setChanges] = useState<ReadonlyMap<string, { user: string; root: string; mode: AccessMode }>>(new Map());
+  const pair = JSON.stringify([user, root]);
+  const mode = changes.get(pair)?.mode ?? (binding ? grants(binding.key, user).get(root) : undefined) ?? "off";
+  const update = (next: AccessMode) => setChanges((all) => new Map(all).set(pair, { user, root, mode: next }));
   const [error, setError] = useState("");
   const load = async () => {
-    setBusy(true); show(true); setError(""); bind(undefined);
+    setBusy(true); show(true); setError(""); bind(undefined); setChanges(new Map());
     try {
       const active = await computerBinding();
       if (!active) throw new Error();
@@ -36,7 +40,7 @@ export function ComputerAccessPanel({ client }: { client: StoreClient }) {
       })));
       setAgents([{ id: CHAT, label: "Personal chat" }, { id: agentKey(MAIN_AGENT_ID), label: "Main agent" },
         ...(snapshot.agents ?? []).filter(a => a.id !== MAIN_AGENT_ID).map(a => ({ id: agentKey(a.id), label: a.name }))]);
-      select(first.id); choose(CHAT); update(grants(active.key, CHAT).get(first.id) ?? "off");
+      select(first.id); choose(CHAT);
     } catch {
       setError("Check your server and connected folders, then try again.");
     } finally { setBusy(false); }
@@ -45,9 +49,13 @@ export function ComputerAccessPanel({ client }: { client: StoreClient }) {
     if (!binding || busy) return;
     setBusy(true);
     try {
-      if (mode !== "off" && !(await computerRoots(binding.server)).some(r => r.id === root)) throw new Error();
+      const open = [...changes.values()].filter((c) => c.mode !== "off");
+      if (open.length) {
+        const known = new Set((await computerRoots(binding.server)).map((r) => r.id));
+        if (open.some((c) => !known.has(c.root))) throw new Error();
+      }
       if (!await sameComputer(binding.server) || client.getState().status.state === "readonly") throw new Error();
-      setGrant(binding.key, user, root, mode);
+      for (const c of changes.values()) setGrant(binding.key, c.user, c.root, c.mode);
       show(false);
     } catch { setError("Could not update permissions. Reopen folder access and check your server."); }
     finally { setBusy(false); }
@@ -58,12 +66,8 @@ export function ComputerAccessPanel({ client }: { client: StoreClient }) {
       actions={<><BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => show(false)} />
         {binding && <BasedButton label="Save access" variant="primary" busy={busy} onClick={() => void save()} />}</>}>
       {binding && <section className="fields">
-        <BasedPicker label="Folder" options={folders} value={root} onChange={id => {
-          select(id); update(grants(binding.key, user).get(id) ?? "off");
-        }} />
-        <BasedPicker label="Allow" options={agents} value={user} onChange={id => {
-          choose(id); update(grants(binding.key, id).get(root) ?? "off");
-        }} />
+        <BasedPicker label="Folder" options={folders} value={root} onChange={select} />
+        <BasedPicker label="Allow" options={agents} value={user} onChange={choose} />
         <BasedSwitcher label="Permission" items={modes} value={mode} onChange={v => update(v as AccessMode)} fill disabled={busy} />
         <p className="t-desc">Access includes subfolders. Names and file contents may be sent to your AI provider.
           {mode === "create" && " Create includes reading. New text files always need your confirmation. Existing files stay unchanged."}</p>

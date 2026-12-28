@@ -158,7 +158,7 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 
 ## Workspace-Kalender und Inbox-Übertragungen (16.12.2026)
 
-- Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte unterliegen anschließend dem normalen Merge der Workspace-Records.
+- Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Merge der Workspace-Records Feld für Feld zusammen (seit 27. 12. 2026, vorher galt der spätere Termin als Ganzes); die Zeit samt Wiederholung kommt als Ganzes von einer Seite. Am Format ändert das nichts.
 - Optional enthält der Termin Notizen (`notes`), einen HTTP- oder HTTPS-Link (`url`), die IANA-Zeitzone (`zone`) und die Verfügbarkeit (`free`). Nur `free: true` gibt den Zeitraum für Buchungen frei. Bei neuen ganztägigen Terminen bestimmen `day` und `endDay` die Kalendertage in der jeweiligen Anzeigezone. Das Ende ist exklusiv. Ältere Einträge behalten ihre gespeicherten Zeiten bis zur nächsten Bearbeitung.
 - Eigene Erinnerung (23. 12. 2026): optional trägt der Termin `remind`, ganze Minuten vor dem Beginn (0 bis 40 320), `-1` heißt keine Erinnerung. Fehlt das Feld, gilt die Einstellung des Geräts (`based.calendar.remind`, steht nicht im Workspace). Das Feld wird nur geschrieben, wenn jemand im Termin eine eigene Zeit wählt; „Default“ nimmt es wieder weg. Bestehende Termine werden nicht umgeschrieben, ältere Apps lassen das Feld stehen und erinnern nach ihrer Geräte-Einstellung. Ein bearbeiteter Einzeltermin einer Serie (`exceptions`) kann seinen eigenen Wert tragen. Verbundene Kalender (CalDAV) bekommen das Feld nicht.
 - Herkunft (26. 12. 2026): optional trägt der Termin `outside: true`, wenn ihn jemand anderes geschrieben hat (Buchung über einen Link, importierte Kalenderdatei). Das Feld entsteht nur beim Anlegen und bleibt beim Bearbeiten stehen. Agenten behandeln solche Termine als fremden Text. Bestehende Termine werden nicht umgeschrieben: ältere Buchungen erkennt Based am Titel („… · Name (Adresse)“), ältere Importe gelten weiter als eigene. Ältere Apps lassen das Feld stehen.
@@ -208,6 +208,21 @@ Einträge mit gespeicherter Agentenkennung. Bestehende Zeilen werden nicht umges
 Seit 26.12.2026 trägt eine Zeile, die eine verbundene KI-App über MCP speichert, optional `props.memoryApp`: der Name der
 App aus ihrer Anmeldung am Server, nie aus dem Aufruf. Der Eintrag bleibt gemeinsam (`memoryAgentID` leer). Ohne das Feld
 ist die App unbekannt; ältere Apps lassen es stehen. Nichts wird nachgetragen.
+
+### 28.12.2026 · Ein Gedächtnis für Chat und Agenten
+
+- Die Spalte „Type“ in Memories kennt zusätzlich `Decision`. In einer vorhandenen Datenbank entsteht die Option
+  erst mit der ersten Entscheidung. Ältere Apps zeigen sie als gewöhnliche Auswahl.
+- `props.memoryOrigin: "user"` (optional) an einer Zeile in Memories heißt: eigene Worte des Nutzers oder von ihm
+  bestätigt. Nur solche Zeilen gelten in Chats und Läufen als Entscheidung. Hat ein Agent die Zeile angelegt oder
+  geändert (`origin` „ai“ oder „mixed“), zählt sie nicht mehr dazu. Fehlt das Feld (Zeilen von vorher), gilt als eigen,
+  was weder `memoryAgentID` noch eine Zeile „Learned from“ trägt. Nichts wird nachgetragen.
+- Eine neue Entscheidung setzt die alte auf den vorhandenen Status „Superseded“; Undo setzt ihn zurück auf „Active“.
+- `run.decisions?: { id, title, tool }[]` (höchstens 12) nennt die Entscheidungen, auf die sich ein Lauf berufen hat.
+- Im Transkript kennt `memorySuggestion.suggestion` zusätzlich `replaces`, `quote` und `clear`, `memoryDecision` die Felder
+  `auto` und `replacedID` und den Wert `decision: "undone"`. Ältere Apps zeigen für „undone“ „Not saved“.
+- Aus gewöhnlichen Seiten werden keine Tatsachen mehr gelernt. Früher Gelerntes („Learned from“) bleibt lesbar und lässt
+  sich in den Einstellungen gesammelt entfernen. Das Feld `pages` im Lesestand des Geräts (localStorage) entfällt.
 
 ### 17.12.2026 · Herkunft gespeicherter Aufgabenaufträge
 

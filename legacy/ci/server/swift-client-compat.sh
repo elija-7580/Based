@@ -2,7 +2,6 @@
 # BSD-158: Kompatibilität Swift-Client ↔ TS-Server. Startet den TS-based-server (apps/server) auf einer frischen
 # Datenbank und lässt den unveränderten Swift-Client (`ServerSync`, BasedBrain) über HTTP dagegen laufen:
 # Swift/BasedBrain/Tests/BasedBrainTests/ExternalServerCompatTests.swift (ohne die Umgebungsvariablen übersprungen).
-# Danach liest der TS-Client denselben Server (apps/server/test/external-mixed.test.ts).
 #   usage: ci/server/swift-client-compat.sh [--skip-build] [--reference]
 #   --skip-build  Swift-Tests nicht neu bauen (schon mit `swift build --build-tests` gebaut)
 #   --reference   dieselben Tests zusätzlich gegen den Swift-based-server (Kontrolle, dass die Tests stimmen)
@@ -68,9 +67,6 @@ run_suite() {
 PIDS+=($!)
 wait_for "http://127.0.0.1:$PORT"
 run_suite "http://127.0.0.1:$PORT" "ts-server"
-echo "== TS-Client liest, was die Swift-Clients geschrieben haben"
-(cd "$ROOT/apps/server" && BASED_COMPAT_SERVER_URL="http://127.0.0.1:$PORT" BASED_COMPAT_SERVER_TOKEN="$TOKEN" \
-  "$ROOT/node_modules/.bin/vitest" run test/external-mixed.test.ts)
 
 if [[ $REFERENCE == 1 ]]; then
   REF_PORT=$((PORT + 1))

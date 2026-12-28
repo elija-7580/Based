@@ -121,6 +121,13 @@ describe("BSD-220 Teil 3: Gerät an /collab", () => {
     expect(await binder.open("P")).toBeUndefined();
     expect(connects).toBe(0);
     expect(asked).toEqual(["P"]);
+    // Auch mit gespeichertem Stand vom Server: Er ist womöglich älter als das hier Getippte.
+    const docs = new MemoryYDocStore(), server = new Y.Doc();
+    server.getMap("based").set("origin", "server");
+    docs.save("P", Y.encodeStateAsUpdate(server));
+    const cached = new CollabBinder({ connect: () => { connects++; return undefined; }, docStore: docs, unsynced: async () => true });
+    expect(await cached.open("P")).toBeUndefined();
+    expect(connects).toBe(0);
     // Fehler bei der Rückfrage zählt wie „noch offen“ (lieber ohne /collab als Text verlieren).
     const failing = new CollabBinder({ connect: () => { connects++; return undefined; }, docStore: new MemoryYDocStore(), unsynced: async () => { throw new Error("worker gone"); } });
     expect(await failing.open("P")).toBeUndefined();

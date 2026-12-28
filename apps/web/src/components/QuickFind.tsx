@@ -1,6 +1,7 @@
 // Quick Find (⌘K): sucht im Store-Worker über den Volltextindex (Titel, Inhalt mit Snippet, Zeilen). Jede Eingabe bricht die vorige
 // Suche ab; ohne Eingabe stehen die zuletzt geöffneten Seiten da. Pfeiltasten wählen, Enter öffnet, Esc schließt.
 // BSD-206: Filter wie in Notion – nur Titel, in der aktuellen Seite, Zeitraum, Sortierung (shell/quickFindFilters.ts).
+import { composing } from "../shell/composing.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedIconButton, BasedKeys } from "@based/ui/astryx";
@@ -9,6 +10,7 @@ import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { Icon, type IconName } from "../icons.js";
+import { useShell } from "../shell/shellState.js";
 import { aiSetting } from "../shell/ai.js";
 import { diagnosticsLog } from "../shell/diagnostics.js";
 import { NAV, navAvailable, matchCommands, type NavCommand } from "../shell/sidebarNav.js";
@@ -212,6 +214,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
 
   const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
@@ -405,7 +408,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const kind: string | undefined = command ? ("noun" in command ? String(command.noun) : undefined) : object ? object.noun : page!.task ? "Task" : page!.libraryType?.name ?? KIND_NOUN[page!.kind];
     const place = command && further.find((p) => p.id === command.id);
     return nativeList.row({ id: identity(it), title: (command?.label ?? object?.title ?? page!.title) || "Untitled", ...(detail ? { detail } : {}), ...(q && kind ? { end: kind } : {}),
-      lead: page ? pageLead(outline?.nodes[page.pageID]?.icon, page.kind !== "page") : symbolLead(object ? OBJECT_ICON[ref?.type ?? ""] ?? "page" : place ? place.icon : command && "icon" in command ? command.icon as IconName : COMMAND_ICON[command!.id] ?? "right", command?.label) }, () => open(i));
+      lead: page ? pageLead(outline?.nodes[page.pageID]?.icon, page.kind !== "page", page.pageID) : symbolLead(object ? OBJECT_ICON[ref?.type ?? ""] ?? "page" : place ? place.icon : command && "icon" in command ? command.icon as IconName : COMMAND_ICON[command!.id] ?? "right", command?.label) }, () => open(i));
   };
   const nativeItems = native ? items.map(nativeRow) : [], split = items.length - further.length;
   useNativePart("search", !native ? undefined : {
@@ -447,7 +450,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             value={query}
             onChange={(e) => { setQuery(e.target.value); setSelected(undefined); setActions(undefined); pendingEnter.current = undefined; }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
+              if (composing(e)) return;
               if (desktop && !actions && !e.altKey && !e.metaKey && e.ctrlKey && e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
                 const i = Number(e.code.slice(-1)) - 1;
                 if (items[i]) { e.preventDefault(); pendingEnter.current = undefined; open(i); return; }

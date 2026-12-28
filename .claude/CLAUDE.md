@@ -45,8 +45,16 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
   Pushes auf `nightly/**` unter `branch-<name>/`). Den vollen Lauf (`--e2e`, ~20 min) nicht in jeder Schicht
   wiederholen: in der CI läuft er als Matrix (Chromium/WebKit × 3 Shards), Ergebnis in `ts/status.txt`
   (grün | rot | abgebrochen).
+- **Pull Requests als Entwurf öffnen**, solange noch Pushes folgen: ein Entwurf bekommt nur den Merge-Check. „Ready for
+  review“ startet den vollen Browser-Lauf (rund 150 Rechenminuten); vor dem Merge muss er grün sein. Kommen danach größere
+  Änderungen, zurück auf Entwurf stellen.
+- **Hell und dunkel:** Prüft ein Test in beiden Designs denselben Ablauf und keine Farbe, gehört sein Titel in
+  `ci/e2e-theme-split.json`. Im Pull Request läuft er dann hell in Chromium und dunkel in WebKit, auf main alle vier Fälle.
+  Nicht hinein gehören Dateien mit gemeinsamem Zustand (`beforeAll`, `serial`) und Tests, die je Design etwas anderes prüfen.
+- **Voller Umfang nur auf main:** Ein grüner Pull Request reicht für den Merge, aber nicht für den Schnitt eines Updates.
+  Dafür zählt der Lauf auf main (`ts/status.txt`, „Umfang: voll“) oder ci.yml von Hand auf dem Branch (ohne „only“).
 - **Zeitmessungen** (`@perf` in Playwright, `expectWithinBudget` aus `packages/core/test/perf-budget.ts` in
-  Unit-Tests): lokal gelten die Schwellen, in der CI nur Warnung. Eine rote Zeitmessung erst wiederholen und
+  Unit-Tests): lokal gelten die Schwellen, in der CI nur Warnung, `@perf` läuft dort nur auf main und von Hand. Eine rote Zeitmessung erst wiederholen und
   dann die Ursache ansehen, nicht die Schwelle anheben.
 - `@smoke` nur für Kernfälle vergeben (Seite anlegen, tippen, Slash, Datenbank, Sidebar, ⌘K, Neuladen; ~20 Tests).
 - Swift (`legacy/`) nur prüfen, wenn Swift-Code oder `fixtures/` berührt sind.

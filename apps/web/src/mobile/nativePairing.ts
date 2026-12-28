@@ -42,7 +42,9 @@ export function subscribeNativePairing(onPair: (link: string) => void): () => vo
   window.addEventListener("pageshow", receive);
   void receive();
   return () => {
-    if (listener === onPair) listener = undefined;
+    // Hört inzwischen ein anderer zu, gehören ihm auch die beiden Ereignisse.
+    if (listener !== onPair) return;
+    listener = undefined;
     window.removeEventListener("based:pair", receive);
     window.removeEventListener("pageshow", receive);
   };

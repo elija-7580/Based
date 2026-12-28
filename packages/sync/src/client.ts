@@ -191,6 +191,10 @@ export interface SyncClientOptions {
    * dieses Geräts hinaus, also auch jede Datei, die der vorige Server schon hatte.
    */
   beforePush?: (everything: boolean) => Promise<void>;
+  /** Die Seite, die der Nutzer gerade offen hat: Fehlt viel, kommt sie vor dem Rest (`first`, siehe auch `want`). */
+  openPage?: () => string | undefined;
+  /** Ab so vielen fehlenden Einträgen (Standard `FIRST_MISSING`); Dauertests setzen es auf 0. */
+  firstMissing?: number;
   /** Ein Serverwechsel wartet auf Zustimmung (`ServerChange`) bzw. ist erledigt (`undefined`). */
   onServerChange?: (change: ServerChange | undefined) => void;
   /** BSD-286: Die eigene Uhr weicht um `skewMs` (Server minus Gerät) ab bzw. stimmt wieder (`undefined`). */
@@ -404,7 +408,7 @@ export interface ServerInfo {
   /** Der mitgeschickte Punkt (`boot`, `at`) gehört nicht zum Verlauf dieses Servers: aus einer Sicherung zurückgespielt oder neu aufgesetzt. */
   restored?: boolean;
   /** ADR 0017 A2: Zusatzfähigkeiten des Servers (fehlt bei älteren Servern). */
-  sync?: { maxPage?: number; pageBytes?: boolean; gzip?: boolean; /** kennt die Datenbank „Runs“: ihre Zeilen lösen dort keine Routinen aus */ runs?: boolean; /** kennt `seen` im Push und nennt `blind` */ seen?: boolean };
+  sync?: { maxPage?: number; pageBytes?: boolean; gzip?: boolean; /** kennt die Datenbank „Runs“: ihre Zeilen lösen dort keine Routinen aus */ runs?: boolean; /** kennt `seen` im Push und nennt `blind` */ seen?: boolean; /** kennt `first`: Gliederung und einzelne Seiten vor dem Rest */ first?: boolean };
 }
 
 /** Zielgröße einer Pull-Seite (ADR 0017 A2): groß genug für wenige Anfragen, klein genug für eine Transaktion. */
@@ -418,10 +422,14 @@ export const PULL_PAGE_MAX = 5000;
 export const PUSH_PAGE_MAX = 2000;
 export const PUSH_PAGE_CHARS = 1024 * 1024;
 const GZIP_MIN_CHARS = 1024;
+/** Fehlt so viel, holt das Gerät zuerst die Gliederung und die offene Seite (`first`); sonst ist der Pull schnell genug. */
+export const FIRST_MISSING = 2 * PULL_PAGE_MAX;
+/** So lange wartet der Pull höchstens auf Gliederung und offene Seite; danach laufen sie neben ihm weiter. */
+const FIRST_WAIT_MS = 10_000;
 /** Der Server antwortet auf `wait` nach der vereinbarten Zeit; so viel länger wartet das Gerät höchstens. */
 const WAIT_SLACK_MS = 20_000;
 
-export interface SyncCapabilities { pullLimit: number; pullBytes: number | undefined; pushLimit: number; gzip: boolean; seen: boolean }
+export interface SyncCapabilities { pullLimit: number; pullBytes: number | undefined; pushLimit: number; gzip: boolean; seen: boolean; first?: true }
 
 /**
  * Was der Client in dieser Runde nutzt. Ohne Angaben des Servers genau das Bisherige: Seiten zu `pageSize`, kein
@@ -440,6 +448,7 @@ export function syncCapabilities(info: ServerInfo | undefined, pageSize: number,
     pushLimit: byBytes && s.gzip === true ? Math.max(pageSize, Math.min(PUSH_PAGE_MAX, max)) : pageSize,
     gzip: s.gzip === true,
     seen: s.seen === true,
+    ...(s.first === true ? { first: true } : {}),
   };
 }
 
@@ -487,6 +496,8 @@ export class SyncClient {
   private epoch = 0;
   /** Bricht die laufenden Anfragen einer Runde ab, wenn die Sitzung endet. */
   private roundAbort: AbortController | undefined;
+  /** Solange ein großer Pull läuft: holt eine Seite vorweg. */
+  private early: ((page: string) => Promise<void>) | undefined;
   /** Der geschuldete Voll-Pull (`FULL_PULL_OWED_KEY`) wurde in dieser Sitzung schon versucht. */
   private owedTried = false;
   /**
@@ -584,6 +595,46 @@ export class SyncClient {
     }
   }
 
+  /**
+   * Der Nutzer öffnet eine Seite. Fehlt diesem Gerät noch viel (neues Gerät, lange weg), kommt sie vor dem Rest; sonst
+   * geschieht nichts. Scheitert es, bringt sie der laufende Pull.
+   */
+  want(page: string): void {
+    void this.early?.(page);
+  }
+
+  /**
+   * Gliederung und Seiten vor dem Rest. Es sind dieselben Records, die der Pull später noch einmal bringt (gleicher
+   * Stempel, dann ändern sie nichts); der Cursor bleibt stehen. Bricht es ab, fehlt also nichts. `deleted`: was der Pull
+   * dieser Runde schon als gelöscht gemeldet hat. Das Gerät merkt sich keine Löschung von etwas, das es nie hatte; eine
+   * ältere, verspätete Antwort brächte es sonst zurück.
+   *
+   * Kein eigenes `requestStarts`: Der Pull der Runde hat es vor jeder dieser Anfragen gerufen. Ein zweites vergäße, was
+   * der Server bestätigte, während eine Seite des Pulls unterwegs ist, und deren Antwort löschte es hier.
+   */
+  private earlyPages(cursorSaved: Promise<void>, deleted: ReadonlySet<RecordKeyString>, signal: AbortSignal, epoch: number): (page?: string) => Promise<void> {
+    const asked = new Set<string | undefined>();
+    const early = async (page?: string) => {
+      if (asked.has(page)) return;
+      asked.add(page);
+      try {
+        const reply = await this.request<{ records?: unknown; boot?: unknown; had?: unknown; blind?: unknown } | null>("GET", `sync/v2/first?${page === undefined ? "" : `page=${encodeURIComponent(page)}&`}boot=1`, undefined, signal, false, epoch);
+        await cursorSaved;
+        if (epoch !== this.epoch || this.early !== early || this.store.isReadOnly || !Array.isArray(reply?.records)) return;
+        this.checkBoot(reply.boot);
+        // Was hier noch wartet und nicht lesbar ist, entscheidet der Pull (`heldBack`).
+        const guarded = new Set(this.deferredKeys());
+        const records = decodeRecords(reply.records).filter((r) => !guarded.has(recordKey(r)) && !deleted.has(recordKey(r)));
+        this.store.applyRemote(this.mergeIncoming(records, reply), []);
+      } catch (e) {
+        if (e instanceof SyncStoppedError) return;
+        asked.delete(page);
+        this.opts.log?.("info", "Sync: couldn't fetch a page ahead of the rest");
+      }
+    };
+    return early;
+  }
+
   // MARK: Runden
 
   /** Eine Sync-Runde; läuft schon eine, geht diese danach noch einmal herum (BSD-72). */
@@ -622,6 +673,8 @@ export class SyncClient {
     try {
       const r = await this.syncOnce();
       if (epoch !== this.epoch) return;
+      // Nach einem Ausfall gleich wieder warten: Die Pause in `listen` ist sonst bis zu einer Minute lang.
+      if (this.lastError !== undefined) this.waitAbort?.abort();
       this.lastError = undefined;
       this.lastSync = Date.now();
       this.opts.onStatus?.(`Synced · live (protocol v${this.store.propertyRecords ? 3 : 2})${r.received > 0 ? ` · ${r.received} changes` : ""}`);
@@ -650,6 +703,14 @@ export class SyncClient {
    * `SyncStoppedError`, wenn die Sitzung währenddessen beendet wurde (dann ist nichts mehr geändert worden).
    */
   async syncOnce(): Promise<SyncRoundResult> {
+    try {
+      return await this.round();
+    } finally {
+      this.early = undefined;
+    }
+  }
+
+  private async round(): Promise<SyncRoundResult> {
     const result: SyncRoundResult = { pushed: 0, received: 0, fullPull: false };
     const log = this.opts.log;
     // Alles, was nach einem `await` Store, Cursor oder Status anfasst, gehört zu dieser Sitzung – oder unterbleibt.
@@ -806,6 +867,7 @@ export class SyncClient {
       const seen = this.seenStates(records);
       // Vorher: Geht die Antwort verloren, war der Stand trotzdem beim Server
       this.noteSent(records, this.store.clock.wallClock());
+      this.persistence.requestStarts();
       const body = new JSONText(`{"records":[${records.map(textOf).join(",")}],"deletions":${JSON.stringify(deletions)}${seen ? `,"seen":${JSON.stringify(seen)}` : ""}}`);
       try {
         reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), body, signal, caps.gzip && !this.gzipRefused, epoch);
@@ -1019,16 +1081,19 @@ export class SyncClient {
     // sein (älterer) Stand darf sie nicht ersetzen.
     const guarded = new Set(this.deferredKeys());
     type PullReply = { records?: unknown; deletions?: unknown; next?: unknown; more?: unknown; unreadable?: unknown; incomplete?: unknown; boot?: unknown; blind?: unknown; had?: unknown } | null;
-    const fetchPage = (from: number) => this.request<PullReply>(
+    const fetchPage = (from: number, limit = caps.pullLimit) => this.request<PullReply>(
       "GET",
-      `sync/v2/pull?after=${from}&limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}${this.boot ? "&boot=1" : ""}`,
+      `sync/v2/pull?after=${from}&limit=${limit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}${this.boot ? "&boot=1" : ""}`,
       undefined,
       signal,
       false,
       epoch,
     );
+    this.persistence.requestStarts();
     /** Die nächste Seite, schon unterwegs, während die vorige angewendet wird. Angewendet wird streng nacheinander. */
     let ahead: { from: number; page: Promise<PullReply> } | undefined;
+    /** Von dieser Runde gemeldete Löschungen, solange Seiten vorgezogen werden (`earlyPages`). */
+    const deletedHere = new Set<RecordKeyString>();
     /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. */
     const readPage = async (from: number, prefetch = false) => {
       const early = ahead?.from === from ? ahead.page : undefined;
@@ -1072,6 +1137,7 @@ export class SyncClient {
       if (page.incomplete === true) unknown += 1;
       let records = decoded.records;
       let removed = deletions.keys;
+      if (this.early) for (const k of removed) deletedHere.add(k);
       const present = fullPull ? records.map((r) => keyOf(r.kind, r.data.id)) : [];
       let uncertain = 0;
       const known = candidates.length;
@@ -1100,9 +1166,33 @@ export class SyncClient {
     // Bereiche, die frühere Runden nicht ganz lesen konnten; was diese Runde dazukommt, steht in `fresh`.
     const skippedBefore = fullPull ? [] : this.skippedRanges();
     const fresh: SkippedRange[] = [];
+    /** Sehr viel fehlt: Gliederung und offene Seite kommen vor dem Rest. */
+    const muchMissing = this.opts.openPage && caps.first && !fullPull && typeof info?.seq === "number" && info.seq - after > (this.opts.firstMissing ?? FIRST_MISSING);
+    let started: Promise<unknown> | undefined, cursorSaved = () => {};
+    if (muchMissing) {
+      // Angewendet wird erst mit einem Cursor über 0: Nur dann merkt ein abgebrochener erster Abgleich später, dass der
+      // Server inzwischen Löschungen entfernt hat (`oldestSeq`), und räumt auf. Dafür genügt ein Eintrag.
+      const saved = new Promise<void>((done) => { cursorSaved = done; });
+      const early = (this.early = this.earlyPages(saved, deletedHere, signal, epoch));
+      const open = this.opts.openPage!();
+      started = Promise.all([open === undefined ? undefined : early(open), early()]);
+      if (after === 0) {
+        const page = fetchPage(0, 1);
+        page.catch(() => {});
+        ahead = { from: 0, page };
+      } else cursorSaved();
+    }
+    const waitForEarly = async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([started, new Promise((done) => { timer = setTimeout(done, FIRST_WAIT_MS); })]);
+      clearTimeout(timer);
+      started = undefined;
+      alive();
+    };
+    if (started && after > 0) await waitForEarly();
     for (;;) {
       const from = after;
-      const p = await readPage(from, true);
+      const p = await readPage(from, started === undefined);
       if (fullPull) {
         for (const k of p.present) seen.add(k);
         for (const k of p.missing) unreadable.add(k);
@@ -1121,6 +1211,10 @@ export class SyncClient {
       const waitingOrphans = orphans.length > 0 ? { [ORPHANS_WAITING_KEY]: JSON.stringify([...new Set([...this.waitingOrphans(), ...orphans])]) } : {};
       this.persistence.setMetas({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...waitingOrphans, ...this.seenHistory(p.boot, after) });
       if (!p.more) break;
+      if (started) {
+        cursorSaved();
+        await waitForEarly();
+      }
     }
     // Nachholen: je Sitzung einmal (nach einem Update ist das die erste Runde), danach höchstens stündlich. Jede
     // Seite ist der heutige Stand des Servers und wird wie jede andere angewendet (Last-Writer-Wins) – was hier
@@ -1206,6 +1300,7 @@ export class SyncClient {
     // haben. Also noch einmal nachsehen, bis nichts dazwischenkam (begrenzt: der Pull danach holt den Rest).
     for (let tries = 0; tries < MERGE_LOOKS; tries++) {
       since = this.store.clock.wallClock();
+      this.persistence.requestStarts();
       for (;;) {
         const reply = await this.request<{ records?: unknown; next?: unknown; more?: unknown; boot?: unknown; blind?: unknown; had?: unknown } | null>("GET", `sync/v2/pull?after=${from}&${page}${this.boot ? "&boot=1" : ""}`, undefined, signal, false, epoch);
         // Eine kaputte Seite meldet der Pull danach
@@ -1365,7 +1460,7 @@ export class SyncClient {
       const ours = this.store.record(key);
       if (!ours || forced?.has(key) || WorkspaceStore.sameContent(ours, theirs)) return true;
       const stamp = theirs.data.stamp as Stamp | undefined;
-      const bases = this.persistence.bases(theirs.data.id);
+      const bases = this.persistence.basesForReply(theirs.data.id);
       // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
       // sagt sein Stempel das nicht (die Uhr kann vorgehen, und der Server hat ihn dann neu gestempelt).
       const first = bases[0]?.record.data.stamp as Stamp | undefined;
@@ -1703,8 +1798,13 @@ export class SyncClient {
         if (r.seq <= pulled && Date.now() - started < 1_000) await new Promise((res) => setTimeout(res, 1_000));
       } catch {
         if (this.stopped || epoch !== this.epoch) return;
-        await new Promise((res) => setTimeout(res, backoff));
-        backoff = Math.min(backoff * 2, 60_000);
+        const recovered = this.waitAbort.signal;
+        await new Promise<void>((res) => {
+          if (recovered.aborted) return res();
+          const timer = setTimeout(res, backoff);
+          recovered.addEventListener("abort", () => { clearTimeout(timer); res(); }, { once: true });
+        });
+        backoff = recovered.aborted ? 2_000 : Math.min(backoff * 2, 60_000);
       }
     }
   }

@@ -63,7 +63,7 @@ export function dec(s: string): string {
 }
 
 /** Weg zu einer Ansicht. `up`: ihre Liste oder ihr Bereich, aus einem „Back“ oder Escape der Ansicht selbst (kein neuer Schritt). */
-export type Navigate = (r: Route, opts?: { up?: boolean }) => void;
+export type Navigate = (r: Route, opts?: { up?: boolean; then?: () => void }) => void;
 
 /** Ort im Bereich hinter „~“: `#tasks~requests`, `#mail~sent`. Nur diese Bereiche haben welche. */
 const PLACE = /^(tasks|mail|foryou|notifications)~(.+)$/;
@@ -480,11 +480,13 @@ export class History {
     return [this.activeID, ...(other && sameRoute(other.route, to) ? [other.id] : [])];
   }
 
-  navigate(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
-    if (sameRoute(r, this.route) && !opts.replace) return;
+  /** `then`: sobald gewechselt ist (oder man schon da war), nicht bei „Keep editing“. */
+  navigate(r: Route, opts: { replace?: boolean; up?: boolean; then?: () => void } = {}) {
+    if (sameRoute(r, this.route) && !opts.replace) return opts.then?.();
     // Ersetzen (dieselbe Ansicht schreibt nur ihre Adresse fort) lässt den Entwurf stehen.
-    if (!opts.replace) return this.guarded(this.leaving(r), () => this.go(r, opts));
+    if (!opts.replace) return this.guarded(this.leaving(r), () => { this.go(r, opts); opts.then?.(); });
     this.go(r, opts);
+    opts.then?.();
   }
 
   private go(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {

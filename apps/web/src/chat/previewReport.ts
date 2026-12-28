@@ -48,8 +48,10 @@ export function previewProblem({ error, blocked, blank }: PreviewState): { whole
 // Die Meldung „ResizeObserver loop …“ ist ein Hinweis des Browsers zum Layout, kein Fehler im Skript der Datei.
 // WebKit schwärzt in diesem Rahmen jede Meldung zu „Script error.“: dort zählt, ob gerade ein ResizeObserver lief.
 // Wirft dessen Funktion selbst, wird das gemeldet, bevor der Hinweis verschluckt wird.
-/** Läuft in der Vorschau vor dem Code der Seite. */
-export const REPORT_SCRIPT = '<script>{const tell=said=>parent.postMessage({basedPreview:said},"*");let sent=false,sizing=false;const send=()=>{if(sent)return;sent=true;tell({kind:"error"})};' +
+/** Läuft in der Vorschau vor dem Code der Seite. Die Farben des anderen Modus kommen nach, ohne die Seite neu zu laden (F131). */
+export const REPORT_SCRIPT = '<script>{addEventListener("message",e=>{const css=e.source===parent&&e.data&&e.data.basedLook;if(typeof css!=="string")return;e.stopImmediatePropagation();' +
+  'const at=document.querySelector("style[data-based-look]");if(at)at.textContent=css});' +
+  'const tell=said=>parent.postMessage({basedPreview:said},"*");let sent=false,sizing=false;const send=()=>{if(sent)return;sent=true;tell({kind:"error"})};' +
   'addEventListener("error",e=>{if(/ResizeObserver loop/.test(e.message||"")||(sizing&&!e.error&&!e.lineno))return;send()});' +
   'addEventListener("unhandledrejection",send);' +
   'const RO=window.ResizeObserver;if(RO)window.ResizeObserver=class ResizeObserver extends RO{constructor(run){' +

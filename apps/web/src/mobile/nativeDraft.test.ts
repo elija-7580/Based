@@ -8,11 +8,12 @@ import type { StoreClient } from "../worker/client.js";
 import { useNativeDraft } from "./nativeDraft.js";
 
 vi.mock("../components/ObjectPicker.js", () => ({ OBJECT_ICON: {}, useObjectHits: () => ({ hits: [] }) }));
+const rows = { row: (x: unknown) => x } as never;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root, field: ReturnType<typeof useNativeDraft>;
 const Field = () => { field = useNativeDraft({} as StoreClient, "test"); return null; };
-beforeEach(() => { sessionStorage.clear(); root = createRoot(document.createElement("div")); act(() => root.render(createElement(Field))); });
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); localStorage.setItem("based.device", JSON.stringify("one")); root = createRoot(document.createElement("div")); act(() => root.render(createElement(Field))); });
 afterEach(() => { act(() => root.unmount()); });
 
 it("sagt beim Leeren, was im Feld stand: Was danach getippt wurde, erkennt die Hülle daran", () => {
@@ -34,4 +35,24 @@ it("erkennt einen Tipp aus einem Feld, das noch zeigt, was schon gesendet ist", 
   expect(field.stale(0)).toBe(true);
   expect(field.stale(1)).toBe(false);
   expect(field.stale(undefined)).toBe(false);
+});
+
+it("schlägt nach einer fertigen Erwähnung für einen Namen, der gleich beginnt, wieder vor", () => {
+  act(() => { field.put("[Ada](based://page/ada) "); });
+  const start = field.shown;
+  expect(start).toContain("@Ada");
+  act(() => { field.type(start, 4); });
+  expect(field.mentions(rows)).toBeUndefined();
+  act(() => { field.type(start + "and @Adam", start.length + 9); });
+  expect(field.mentions(rows)).toEqual([]);
+});
+
+it("behält einen Entwurf über das Ende der App, und nach dem Senden bleibt nichts liegen (F111)", () => {
+  const restart = () => { act(() => root.unmount()); sessionStorage.clear(); root = createRoot(document.createElement("div")); act(() => root.render(createElement(Field))); };
+  act(() => { field.type("Tomorrow at 2", 13); });
+  restart();
+  expect(field.given).toEqual({ text: "Tomorrow at 2", rev: 0 });
+  act(() => { field.put(""); });
+  restart();
+  expect(field.text).toBe("");
 });

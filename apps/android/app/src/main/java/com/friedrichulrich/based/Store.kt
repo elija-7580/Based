@@ -41,6 +41,7 @@ import com.friedrichulrich.based.model.TalkModel
 import com.friedrichulrich.based.model.ThreadModel
 import com.friedrichulrich.based.model.TurnModel
 import com.friedrichulrich.based.model.TurnsPatch
+import com.friedrichulrich.based.model.Undo
 import com.friedrichulrich.based.model.WaitingModel
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.model.shown
@@ -50,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -94,12 +96,14 @@ class Turns {
     fun clear() { held.clear(); all = emptyList(); chat = "" }
 }
 
-/** Something written for a new row that has not arrived: where it was to go, in which view of the list, and when. */
-class UnsentRow(val title: String, val place: String, val seat: String?, val at: Long)
+/** Something written for a new row that has not arrived: where it was to go, in which view of the list, and when. `spot`: the
+ *  project and the day that view showed, `first`: the group at the top then, `unsure`: nobody can say any more whether it arrived. */
+@Serializable
+class UnsentRow(val title: String, val place: String, val seat: String?, val at: Long, val spot: String? = null, val first: String? = null, val unsure: Boolean = false)
 
 /** The screens Compose draws, always as the workspace last described them. The same rules as ScreenStore.swift. */
 @Stable
-class Store(private val scope: CoroutineScope, val haptics: Haptics, private val send: (target: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
+class Store(private val scope: CoroutineScope, val haptics: Haptics, private val drafts: DraftFiles? = null, private val send: (target: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
     /** Whose place a part takes right now. A tap takes it along (`from` in nativeScreens.ts): if something else stands there by
      *  the time it arrives, nothing happens, and the answer is null. Whatever is told later than it was meant (a coroutine, a
      *  sheet on its way down) or has several of a kind (areas, conversations, pages) names its seat itself. */
@@ -150,16 +154,38 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     var listAt by mutableStateOf<String?>(null); private set
     /** New rows no list could take, by page, in the order they were written. They wait there for a hand to send them. */
     val unsent = mutableStateMapOf<String, List<UnsentRow>>()
-    fun keepRow(page: String, row: UnsentRow) { unsent[page] = (unsent[page].orEmpty() + row).sortedBy { it.at } }
-    fun dropRow(page: String, row: UnsentRow) { val rest = unsent[page].orEmpty().filter { it !== row }; if (rest.isEmpty()) unsent.remove(page) else unsent[page] = rest }
+    fun keepRow(page: String, row: UnsentRow) { unsent[page] = (unsent[page].orEmpty() + row).sortedBy { it.at }; storeRows(page) }
+    fun dropRow(page: String, row: UnsentRow) { val rest = unsent[page].orEmpty().filter { it !== row }; if (rest.isEmpty()) unsent.remove(page) else unsent[page] = rest; storeRows(page) }
+    /** On their way, and without an answer yet. */
+    private val going = HashMap<String, List<UnsentRow>>()
+    /** What stands in the field, and the waiting row it takes the place of. */
+    private val writing = HashMap<String, Pair<UnsentRow, UnsentRow?>>()
+    fun writeRow(page: String, row: UnsentRow?, over: UnsentRow?) { if (row != null) writing[page] = row to over else if (writing.remove(page) == null) return; storeRows(page) }
+    /** All three lie on the disk, in case the app ends before they arrived. */
+    private fun storeRows(page: String) {
+        val (row, over) = writing[page] ?: (null to null)
+        drafts?.write(rowsOf(page), KeptDrafts(rows = unsent[page].orEmpty().filter { it !== over } + going[page].orEmpty().map { UnsentRow(it.title, it.place, it.seat, it.at, it.spot, it.first, true) } + listOfNotNull(row)))
+    }
+    private fun rowsOf(page: String) = "rows-" + page.replace("/", "--")
+    private val recalled = HashSet<String>()
+    /** What was still open when the app ended waits here again. */
+    fun recallRows(page: String) {
+        if (!recalled.add(page)) return
+        val kept = drafts?.read(rowsOf(page))?.rows.orEmpty()
+        if (kept.isNotEmpty()) unsent[page] = (unsent[page].orEmpty() + kept).sortedBy { it.at }
+    }
     /** A new row for the list and the view it was written in. `done` hears whether it is there: only `true` says so, another list
      *  may have stood in its place by then. */
-    fun addRow(row: UnsentRow, group: String, top: Boolean, done: (Boolean) -> Unit) = call(Part.list, row.seat, "add", listOf(row.title, group, top)) { done(it.text == "true") }
+    fun addRow(page: String, row: UnsentRow, group: String, top: Boolean, done: (Boolean) -> Unit) {
+        going[page] = going[page].orEmpty() + row
+        storeRows(page)
+        call(Part.list, row.seat, "add", listOf(row.title, group, top)) { going[page] = going[page].orEmpty().filter { one -> one !== row }; done(it.text == "true"); storeRows(page) }
+    }
     /** Areas without a screen of their own, by address. */
     val panels = mutableStateMapOf<String, PanelModel>()
     /** Pages with text, also before their first words have arrived. */
     private val docs = HashMap<String, PageDoc>()
-    fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page) }
+    fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page, PageDrafts(page, drafts)) }
     /** The page others can write on at the same time. */
     private var live: PageDoc? = null
     /** Whiteboards, by page. Their surface asks them itself, only the bars belong to Compose. */
@@ -173,16 +199,31 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Rows swiped or ticked away, by id. The workspace takes a moment to agree, and until then they must not come back. */
     private var gone by mutableStateOf(emptyMap<String, Away>())
 
-    /** False when the message can't be read, so the workspace learns that this shell is older than it is. */
-    fun take(name: String, value: JsonElement?): Boolean {
+    /** False when the message can't be read, so the workspace learns that this shell is older than it is. `page`: that page is still open
+     *  and no longer has this part. Without it a part that ends only means that its page has gone, and that one stays as it was. */
+    fun take(name: String, value: JsonElement?, page: String? = null): Boolean {
         val part = Part.entries.firstOrNull { it.name == name } ?: return false
         val empty = value == null || value is JsonNull
+        if (empty && page != null) when (part) {
+            Part.fields -> docs[page]?.fields = null
+            Part.run -> docs[page]?.run = null
+            Part.subtasks -> docs[page]?.subtasks = null
+            Part.github -> docs[page]?.github = null
+            Part.talk -> docs[page]?.talk = null
+            Part.connected -> links.remove(page)
+            else -> Unit
+        }
         when (part) {
             // A page that slides away uncovers the screen it came from, so these keep their last state.
             Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(name, it.sections) }
             Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(name, it.sections) }
             Part.search -> search = read(value) ?: return empty
-            Part.list -> (read<ListModel>(value) ?: run { if (empty) listAt = null; return empty }).let { listAt = it.page; lists[it.page] = it; settleRows("list:" + it.page, it.shown) }
+            Part.list -> (read<ListModel>(value) ?: run { if (empty) listAt = null; return empty }).let { next ->
+                val place = "list:" + next.page
+                // Another view may show what left the one before.
+                if (lists[next.page]?.seat != next.seat) gone = gone.filterValues { it.list != place }
+                listAt = next.page; lists[next.page] = next; settleRows(place, next.shown)
+            }
             Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(name, next.days.flatMap { it.whole + it.rows }) }
             Part.thread -> (read<ThreadModel>(value) ?: return empty).let { threads[it.page] = it }
             Part.connected -> (read<ConnectedModel>(value) ?: return empty).let { links[it.page] = it }
@@ -250,7 +291,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             // A stroke nobody has answered yet waits here for its board.
             "board" -> if (boards[id]?.strokes?.isEmpty() == true) boards.remove(id)
             // Nor is anything lost that was written and not sent.
-            "page" -> { if (docs[id]?.let { it.drafts.isEmpty() && it.refused.isEmpty() } != false) docs.remove(id); links.remove(id) }
+            "page" -> { if (docs[id]?.drafts?.isEmpty != false) docs.remove(id); links.remove(id) }
         }
     }
 
@@ -280,27 +321,29 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             return
         }
         // On its way out nothing else may happen to it.
-        if (row.id in gone) return
+        val place = if (part == Part.list) "list:$listAt" else part.name
+        if (gone[row.id]?.list == place) return
         haptics.play(if (action.leaves == true) Haptics.Kind.Medium else Haptics.Kind.Soft)
         if (action.leaves == true) {
-            val away = Away(if (part == Part.list) "list:$listAt" else part.name)
+            val away = Away(place)
             gone = gone + (row.id to away)
             scope.launch { delay(3000); if (gone[row.id] === away) gone = gone - row.id }
         }
         if (choice != null) act(part, "action", row.id, action.id, choice, seat = seat) else act(part, "action", row.id, action.id, seat = seat)
     }
 
-    /** Takes the last change of a list back. What was swiped away may return at once. */
-    fun undo() {
+    /** Takes a change of a list back: this one, and no other that came after it. What was swiped away may return at once. */
+    fun undo(note: Undo, seat: String? = seat(Part.list)) {
         haptics.play(Haptics.Kind.Light)
         gone = gone.filterValues { it.list != "list:$listAt" }
-        act(Part.list, "note")
+        act(Part.list, "note", *listOfNotNull(note.id).toTypedArray(), seat = seat)
     }
 
     /** Pulled down. The ring stays until the workspace has looked, but never longer than a few seconds. */
     suspend fun refresh(part: Part) { withTimeoutOrNull(8000) { ask(part, "refresh") } }
 
-    fun rows(rows: List<RowModel>): List<RowModel> = if (gone.isEmpty()) rows else rows.filter { it.id !in gone }
+    /** Without those on their way out. `list`: only out of this one ("list:…"), as another list may show the same row. */
+    fun rows(rows: List<RowModel>, list: String? = null): List<RowModel> = if (gone.isEmpty()) rows else rows.filter { row -> gone[row.id].let { it == null || list != null && it.list != list } }
 
     private fun settle(list: String, sections: List<Section>) = settleRows(list, sections.flatMap { it.rows })
     /** Only the list a row left can say that it is really gone. */

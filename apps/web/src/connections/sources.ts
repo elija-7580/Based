@@ -61,6 +61,8 @@ export interface ConnectionItem {
   account?: string;
   /** Inhalt des Dialogs „Edit …“ (z. B. neues Token); fehlt er, gibt es den Menüeintrag nicht. */
   Edit?: ComponentType<{ onDone(message?: string): void }>;
+  /** Gestört ist der Teil, den man in „Edit“ behebt (neues Passwort), nicht der mit der Aktion „reconnect“. */
+  fixInEdit?: boolean;
 }
 
 export interface ConnectionOffer {

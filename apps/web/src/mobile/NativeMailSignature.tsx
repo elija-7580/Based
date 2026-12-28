@@ -26,15 +26,19 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
   const f = useSignatureForm(account, store, close), { slot, kind, text, html } = f, frame = useFrameStyle();
   // Wer HTML vor sich hat, bleibt dabei, auch wenn es zwischendurch einfach genug für „Formatted“ wäre.
   const [code, setCode] = useState<Partial<Record<SignatureSlot, boolean>>>({});
-  const lines = html.trim() ? mailLines(html) : plainLines(""), way: Way = kind === "plain" ? "plain" : code[slot] ?? !lines ? "html" : "rich";
+  const linesOf = (given: string) => (given.trim() ? mailLines(given) : plainLines(""));
+  const lines = linesOf(html), way: Way = kind === "plain" ? "plain" : code[slot] ?? !lines ? "html" : "rich";
+  // Je Platz, wie oft sich der Text außerhalb von „Formatted“ geändert hat: Dann ist der im Feld der Hülle der alte.
+  const [revs, setRevs] = useState<Partial<Record<SignatureSlot, number>>>({}), renewed = () => setRevs((now) => ({ ...now, [slot]: (now[slot] ?? 0) + 1 }));
   // Auch Hell und Dunkel und die Schrift stehen in der Vorschau, nicht nur das HTML.
   const [seen, setSeen] = useState({ html, frame, rev: 0 });
   useEffect(() => { const timer = setTimeout(() => setSeen((now) => (now.html === html && now.frame === frame ? now : { html, frame, rev: now.rev + 1 })), 400); return () => clearTimeout(timer); }, [html, frame]);
   // Je Platz die beiden Fassungen, wie sie zuletzt zusammenpassten. Weicht eine davon ab, ist sie die neuere, und der Wechsel geht von ihr aus.
-  const [pair, setPair] = useState<Partial<Record<SignatureSlot, { text: string; html: string }>>>({}), [replacing, setReplacing] = useState<Exclude<Way, "plain">>();
+  const [pair, setPair] = useState<Partial<Record<SignatureSlot, { text: string; html: string }>>>({}), [replacing, setReplacing] = useState<Exclude<Way, "plain">>(), [leaving, setLeaving] = useState(false);
   const known = pair[slot] ?? { text: account[slot]?.text ?? "", html: account[slot]?.html ?? "" };
   const turn = (next: Way, made: { text: string; html: string }) => {
     setPair((now) => ({ ...now, [slot]: made }));
+    if (made.html !== html) renewed();
     if (next !== "plain") setCode((now) => ({ ...now, [slot]: next === "html" }));
     f.edit({ kind: next === "plain" ? "plain" : "html", ...made });
   };
@@ -48,7 +52,7 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
     else turn(next, { text, html: newer ? fromText() : html });
   };
   const field: NativeItem = way === "plain" ? { kind: "text", id: "text:" + slot, label: "Signature", long: true, value: text, placeholder: "Your name\nCompany · example.com" }
-    : way === "rich" ? { kind: "rich", id: "rich:" + slot, label: "Signature", lines: lines ?? [], rev: 0, placeholder: "Your name" }
+    : way === "rich" ? { kind: "rich", id: "rich:" + slot, label: "Signature", lines: lines ?? [], rev: revs[slot] ?? 0, placeholder: "Your name" }
       : { kind: "text", id: "html:" + slot, label: "HTML code", keys: "code", long: true, value: html };
   const note = f.empty && way === "rich" && slot === "signature" && !account.signature ? "No signature yet." : f.note;
   useNativeForm({
@@ -65,13 +69,20 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
       if (id === "slot") f.setSlot(value as SignatureSlot);
       else if (id === "way") wayTo(value as Way);
       else if (id === "text:" + slot) f.edit({ text: String(value) });
-      else if (id === "html:" + slot) { setCode((now) => ({ ...now, [slot]: true })); f.edit({ html: String(value) }); }
+      else if (id === "html:" + slot) { setCode((now) => ({ ...now, [slot]: true })); f.edit({ html: String(value) }); renewed(); }
     },
-    lines: (id, next: MailLine[]) => { if (id === "rich:" + slot) f.edit({ html: plainText(next).trim() ? mailHtml(next) : "" }); },
+    // Eine verspätete Zeile gilt dem Platz, an dem sie geschrieben wurde, und nur, solange er noch formatiert ist: Neueres HTML ersetzt sie nicht.
+    lines: (id, next: MailLine[]) => {
+      const at = SIGNATURE_CONTEXTS.find((c) => id === "rich:" + c.id)?.id, there = at && f.at(at);
+      if (there?.kind === "html" && !(code[at!] ?? !linesOf(there.html))) f.edit({ html: plainText(next).trim() ? mailHtml(next) : "" }, at);
+    },
     document: () => signatureDocument(html, frame, true),
-    save: f.save, close,
+    save: f.save, asks: true, close: () => { if (!f.changed) close(); else if (!leaving) setLeaving(true); },
   });
-  return <BasedConfirm open={replacing !== undefined} onClose={() => setReplacing(undefined)} title="Replace the formatted signature?" actionLabel="Replace"
+  return <>
+    <BasedConfirm open={leaving} onClose={() => setLeaving(false)} title="Discard your changes?" actionLabel="Discard" description="The signature stays as it was saved last." onConfirm={close} />
+    <BasedConfirm open={replacing !== undefined} onClose={() => setReplacing(undefined)} title="Replace the formatted signature?" actionLabel="Replace"
     description="You changed the plain text. The formatted version still has the previous text, and its formatting, links and images would be lost."
-    onConfirm={() => { if (replacing) turn(replacing, { text, html: fromText() }); }} />;
+    onConfirm={() => { if (replacing) turn(replacing, { text, html: fromText() }); }} />
+  </>;
 }

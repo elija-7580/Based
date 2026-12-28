@@ -98,15 +98,15 @@ export function siblingFile(ix: DriveIndex, file: DriveFile, direction: 1 | -1):
 
 const sizeOf = (it: DriveItem) => (it.kind === "file" ? (it.asset.size ?? 0) : -1);
 
-function compare(sort: DriveSort, desc: boolean): (a: DriveRow, b: DriveRow) => number {
+function compare(sort: DriveSort, desc: boolean, mixed = false): (a: DriveRow, b: DriveRow) => number {
   const dir = desc ? -1 : 1;
   return (a, b) => {
-    // Ordner stehen immer vor Dateien, gleich wie sortiert wird.
-    if (a.item.kind !== b.item.kind) return a.item.kind === "folder" ? -1 : 1;
+    // Ordner stehen immer vor Dateien, gleich wie sortiert wird. Nur im Papierkorb zählt nach Datum allein, was zuletzt gelöscht wurde.
+    if (!mixed && a.item.kind !== b.item.kind) return a.item.kind === "folder" ? -1 : 1;
     if (sort === "name" && !desc) return byName(a.item, b.item);
     let c = 0;
-    if (sort === "modified") c = a.modified - b.modified;
-    else if (sort === "size") c = sizeOf(a.item) - sizeOf(b.item);
+    if (sort === "modified") return (a.modified - b.modified) * dir || byName(a.item, b.item);
+    if (sort === "size") c = sizeOf(a.item) - sizeOf(b.item);
     else if (sort === "kind") c = collator.compare(KIND_LABEL[a.kind], KIND_LABEL[b.kind]);
     return (c || collator.compare(a.item.name, b.item.name)) * dir || (a.item.id < b.item.id ? -1 : 1);
   };
@@ -139,6 +139,10 @@ export interface DriveListing {
   filtered: boolean;
 }
 
+export interface DriveOrder { by: DriveSort; desc: boolean }
+/** Womit ein Reiter beginnt, solange niemand anders sortiert. */
+export const defaultOrder = (tab: DriveTab): DriveOrder => tab === "recent" || tab === "trash" ? { by: "modified", desc: true } : { by: DEFAULT_VIEW.sort, desc: false };
+
 export function driveListing(s: DriveSnapshot, v: DriveView, ix: DriveIndex = driveIndex(s)): DriveListing {
   const q = v.query.trim().toLowerCase();
   const filtered = q !== "" || v.kind !== "all";
@@ -147,7 +151,7 @@ export function driveListing(s: DriveSnapshot, v: DriveView, ix: DriveIndex = dr
   const path = v.tab === "drive" && !missing ? drivePath(ix, v.folderID) : [];
   let items: DriveItem[];
   let showLocation = false;
-  let sort = compare(v.sort, v.desc);
+  const sort = compare(v.sort, v.desc, v.tab === "trash" && v.sort === "modified");
   if (missing) items = [];
   else if (v.tab === "drive") {
     if (q) {
@@ -157,7 +161,6 @@ export function driveListing(s: DriveSnapshot, v: DriveView, ix: DriveIndex = dr
   } else if (v.tab === "recent") {
     items = live(ix, s.files);
     showLocation = true;
-    if (!filtered) sort = (a, b) => b.modified - a.modified || (a.item.id < b.item.id ? -1 : 1);
   } else if (v.tab === "starred") {
     items = live(ix, [...ix.byID.values()]).filter((it) => it.starred);
     showLocation = true;
@@ -165,13 +168,13 @@ export function driveListing(s: DriveSnapshot, v: DriveView, ix: DriveIndex = dr
     // Papierkorb: nur, was selbst gelöscht wurde – der Inhalt eines gelöschten Ordners steckt im Ordner.
     items = [...ix.byID.values()].filter((it) => it.trashedAt !== undefined && !drivePath(ix, driveParent(ix.byID, it)).some((f) => f.trashedAt !== undefined));
     showLocation = true;
-    if (v.sort === "name" && !v.desc) sort = (a, b) => b.modified - a.modified || collator.compare(a.item.name, b.item.name);
   }
   let rows = items.map((it) => rowOf(ix, it));
   if (q) rows = rows.filter((r) => r.item.name.toLowerCase().includes(q));
   if (v.kind !== "all") rows = rows.filter((r) => (v.kind === "other" ? r.kind === "other" || r.kind === "archive" : r.kind === v.kind));
+  // Erst die neuesten auswählen, dann so ordnen, wie die Kopfzeile es sagt.
+  if (v.tab === "recent" && !filtered) rows = rows.sort((a, b) => b.modified - a.modified || (a.item.id < b.item.id ? -1 : 1)).slice(0, RECENT_MAX);
   rows.sort(sort);
-  if (v.tab === "recent" && !filtered) rows = rows.slice(0, RECENT_MAX);
   const out: DriveListing = { rows, showLocation, path, missing, filtered };
   if (rows.length === 0) out.empty = emptyText(v, filtered, missing, open?.kind === "folder" ? open.name : undefined);
   return out;

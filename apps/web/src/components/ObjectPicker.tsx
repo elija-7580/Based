@@ -5,6 +5,7 @@
 // das @-Menü im Editor – Seiten und Aufgaben über die Seitensuche des Workers, alles andere (Personen, Firmen, Calls,
 // Dateien, Projekte, Agenten, Läufe, Pläne) über das Objekt-Verzeichnis. Für „Connected → Link…“ und überall, wo
 // ein bestehendes Ding gebraucht wird. Ganz per Tastatur: tippen, ↑/↓, ↩ wählt, Esc schließt.
+import { composing } from "../shell/composing.js";
 import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -108,7 +109,7 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
-    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void choose(hits[at]); }
+    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !composing(e)) { e.preventDefault(); void choose(hits[at]); }
   };
   const current = hits[at];
   return (

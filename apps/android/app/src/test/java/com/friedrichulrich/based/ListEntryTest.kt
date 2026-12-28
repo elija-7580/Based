@@ -28,9 +28,9 @@ class ListEntryTest {
     private val answers = ArrayList<(JsonElement?) -> Unit>()
     private val store = Store(CoroutineScope(Job()), Haptics(null)) { _, values, done -> told += values; done?.let(answers::add) }
     private val entry = RowEntry(store, "p")
-    private fun list(view: String, vararg groups: String, create: Boolean = true, shut: String = "") {
+    private fun list(view: String, vararg groups: String, create: Boolean = true, shut: String = "", scope: String = "", store: Store = this.store) {
         val sections = groups.joinToString(",") { """{"id":"$it","title":"$it","rows":[],"open":${it != shut}}""" }
-        assertTrue(store.take("list", Reader.parseToJsonElement("""{"page":"p","title":"","views":[],"tools":[],"sections":[$sections],"seat":"p\n$view"${if (create) ""","create":{"label":"New","rev":1}""" else ""}}""")))
+        assertTrue(store.take("list", Reader.parseToJsonElement("""{"page":"p","title":"","views":[],"tools":[],"sections":[$sections],"scope":"$scope","seat":"p\n$view"${if (create) ""","create":{"label":"New","rev":1}""" else ""}}""")))
     }
     private fun waiting() = store.unsent["p"].orEmpty().map { it.title }
 
@@ -80,6 +80,88 @@ class ListEntryTest {
         list("a", "x"); entry.write("x"); entry.words = "Tea"
         list("a", "x", create = false); assertEquals(false, entry.stands)
         entry.close(); assertNull(entry.at); assertEquals(listOf("Tea"), waiting())
+    }
+
+    /** B5-007: whether it arrived is not known, so only a hand sends it once more. */
+    @Test fun whatCameBackIsNotSentByItself() {
+        list("a", "x", "y")
+        entry.write("y"); entry.words = "Milk"; entry.add(); answers.last()(JsonPrimitive(false))
+        entry.close(); assertEquals("Milk", entry.words)
+        entry.write("x"); entry.close(); entry.leave()
+        assertEquals(1, told.size); assertEquals(listOf("Milk"), waiting())
+    }
+
+    /** B5-001: changed, it still belongs where it was written. */
+    @Test fun aChangedTitleStaysWithItsView() {
+        list("a", "x"); entry.write("x"); entry.words = "Milk"
+        list("b", "x"); entry.moved(); entry.words = "Oat milk"; entry.close()
+        assertTrue(told.isEmpty()); assertNull(entry.at)
+        list("a", "x"); entry.moved()
+        assertEquals("x", entry.at); assertEquals("Oat milk", entry.words)
+        entry.add(); assertEquals(listOf<Any?>("list", "p\na", "add", "Oat milk", "x", false), told.single())
+    }
+
+    /** B5-002: the same view, but another project, or another group at its top. */
+    @Test fun wordsKeepTheirProjectAndTheirGroup() {
+        list("a", "x", scope = "one"); entry.write(TOP); entry.words = "Milk"
+        list("a", "x", scope = "two"); entry.moved(); entry.close()
+        assertTrue(told.isEmpty()); assertEquals(listOf("Milk"), waiting())
+        list("a", "x", scope = "one"); entry.moved(); entry.add(); answers.last()(JsonPrimitive(true)); entry.close()
+        entry.write(TOP); entry.words = "Tea"
+        list("a", "z", "x", scope = "one"); entry.moved(); entry.close()
+        assertEquals(listOf<Any?>("Tea", "x", true), told.last().drop(3)); answers.last()(JsonPrimitive(true))
+        entry.write(TOP); entry.words = "Bread"
+        list("a", "x", scope = "one"); entry.moved(); entry.close()
+        assertEquals(2, told.size); assertEquals(listOf("Bread"), waiting())
+    }
+
+    /** B5-016, B5-017. */
+    @Test fun theOneOfThisViewComesFirstAndTheOthersAreNamed() {
+        store.keepRow("p", UnsentRow("Old", "x", "p\na", 1, "\nnull")); list("b", "x")
+        store.keepRow("p", UnsentRow("Here", "x", "p\nb", 2, entry.spot))
+        entry.offer(); assertEquals("Here", entry.words); assertTrue(entry.said.last().contains("Old"))
+        entry.add(); answers.last()(JsonPrimitive(true)); entry.close()
+        assertEquals("Old", entry.words); assertEquals(TOP, entry.at)
+        entry.close(); entry.offer(); assertNull(entry.at); assertEquals(listOf("Old"), waiting())
+        // While the next one is written, the refused one is named.
+        entry.write("x"); entry.words = "Milk"; entry.add(); entry.words = "Tea"; answers.last()(JsonPrimitive(false))
+        assertEquals("Tea", entry.words); assertTrue(entry.said.single().contains("1 more"))
+    }
+
+    /** B5-018. */
+    @Test fun aGroupWithoutANameKeepsItsField() {
+        list("a", "x"); entry.write("x"); entry.words = "Milk"
+        assertTrue(store.take("list", Reader.parseToJsonElement("""{"page":"p","title":"","views":[],"tools":[],"sections":[{"id":"x","rows":[]}],"seat":"p\na","scope":"","create":{"label":"New","rev":1}}""")))
+        entry.moved(); assertTrue(entry.stands); assertEquals("x", entry.at); assertEquals("Milk", entry.words)
+    }
+
+    /** B5-005, B5-006: the app ends with one refused, one on its way and one in the field. */
+    @Test fun rowsOutlastTheApp() {
+        val root = java.nio.file.Files.createTempDirectory("rows").toFile()
+        val late = ArrayList<() -> Unit>()
+        fun files() = DraftFiles(root) { _, act -> late += act }
+        fun flush() { while (late.isNotEmpty()) late.removeAt(0)() }
+        val told = ArrayList<List<Any?>>()
+        val replies = ArrayList<(JsonElement?) -> Unit>()
+        fun open() = Store(CoroutineScope(Job()), Haptics(null), files()) { _, values, done -> told += values; done?.let(replies::add) }
+        val one = open(); list("a", "x", store = one)
+        val field = RowEntry(one, "p")
+        field.write("x"); field.words = "Eins"; field.add(); replies.last()(JsonPrimitive(false))
+        field.words = "Zwei"; field.add(); field.words = "Drei"; flush()
+        val two = open(); list("a", "x", store = two)
+        val next = RowEntry(two, "p")
+        assertEquals(setOf("Eins", "Zwei", "Drei"), two.unsent["p"]!!.map { it.title }.toSet()); assertEquals(3, two.unsent["p"]!!.size)
+        assertEquals(listOf("Zwei"), two.unsent["p"]!!.filter { it.unsure }.map { it.title })
+        next.offer(); next.leave(); assertEquals(2, told.size)
+        // Changed in the field, the old words are not kept beside the new ones.
+        val again = RowEntry(two, "p"); again.offer(); val was = again.words; again.words = "Neu"; flush()
+        val three = open(); RowEntry(three, "p")
+        assertEquals(3, three.unsent["p"]!!.size); assertTrue(three.unsent["p"]!!.none { it.title == was })
+        // Another list knows nothing of them, and what arrived leaves nothing behind.
+        RowEntry(three, "q/w"); assertNull(three.unsent["q/w"])
+        list("a", "x", store = two); again.add(); replies.last()(JsonPrimitive(true))
+        repeat(2) { again.close(); again.offer(); again.add(); replies.last()(JsonPrimitive(true)) }
+        flush(); assertEquals(0, root.listFiles()!!.size)
     }
 
     @Test fun theViewsHaveTheirSmallRules() {

@@ -22,8 +22,10 @@ export interface NativeCardRow { id: string; title: string; detail?: string; /**
 export interface NativeCard {
   look: "row" | "audio" | "video" | "picture" | "words" | "list" | "button" | /** Besprechung (pageMeeting.ts): Kopf, Fuß eines Abschnitts, Stück Transkript. */ "meeting" | "meetingFoot" | "transcript";
   /** Noch leer, oder nichts zum Antippen: leise. */ quiet?: true; /** Ein Tipp bewirkt etwas. */ taps?: true;
+  /** `audio`: welche Datei hier steht. Spielt noch eine andere, ist es nicht mehr diese Karte. */ source?: string;
   /** `picture`: Größe des Bildes in Punkten; die Quelle holt die Hülle über `image`. */ image?: string; size?: [width: number, height: number];
   rows?: NativeCardRow[]; /** Unter den Zeilen: „3 more“. */ more?: string;
+  /** `button`: was ein Tipp ausführt. Kommt mit ihm zurück, damit er nicht startet, was inzwischen anders ist. */ plan?: string;
   menu?: NativeAction[]; meeting?: NativeMeeting;
 }
 /** Was die Hülle nach einem Tipp tun soll. */
@@ -85,11 +87,15 @@ type Media = keyof typeof MEDIA;
 const mediaOf = (b: Block): Media | undefined => (b.type in MEDIA ? b.type as Media : undefined);
 const sourced = (b: Block) => !!b.props?.asset || (typeof b.props?.url === "string" && b.props.url !== "");
 const HEADING = /^heading([1-4])$/;
+/** Was ein Knopf ausführt. */
+const planOf = (b: Block | undefined) => JSON.stringify(effectiveButtonActions(b?.props));
+const OTHER = "This button was changed. Tap it again to run it.";
 const placeOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://" + url);
 
 /** `<title>` oder die erste Überschrift einer HTML-Datei. */
-export function htmlTitle(code: string): string | undefined {
+export function htmlTitle(html: string): string | undefined {
+  const code = html.replace(/<!--[\s\S]*?-->/g, "");
   const found = /<title[^>]*>([^<]+)<\/title>/i.exec(code)?.[1] ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(code)?.[1]?.replace(/<[^>]+>/g, "");
   // Als HTML gelesen, in einem Dokument ohne Skripte und ohne Netz: „&lt;“ und „&uuml;“ sind Zeichen.
   const text = (found?.includes("&") ? new DOMParser().parseFromString(found, "text/html").documentElement.textContent : found)?.replace(/\s+/g, " ").trim();
@@ -101,14 +107,14 @@ export class PageThings {
   private tables = new Map<string, Table>();
   private asked = new Map<string, "loading" | "missing">();
   private firstRows: FirstRows | undefined;
-  private holding: { id: string; file: Blob; name: string; type: string } | undefined;
-  /** Was gerade ankommt, je Block: Zwei Dateien können zugleich unterwegs sein. */
-  private taking = new Map<string, FilePieces>();
+  private holding: { id: string; file: Blob } | undefined;
+  /** Was gerade ankommt, je Block: Zwei Dateien können zugleich unterwegs sein. `kind`: die Art des Blocks, für den gewählt wurde. */
+  private taking = new Map<string, { pieces: FilePieces; kind: string | undefined }>();
   private running = new Set<string>();
   /** Wann ein Knopf zuletzt lief. */
   private started = new Map<string, number>();
-  /** Welche Datei ein Block hatte, als ihr erstes Stück hinausging. */
-  private reading = new Map<string, string>();
+  /** Welche Datei ein Block hatte, als ihr erstes Stück hinausging, und wie sie dort hieß: Zwei Blöcke können dieselbe zeigen. */
+  private reading = new Map<string, { key: string; name: string; type: string }>();
   readonly meetings: PageMeetings;
 
   constructor(private readonly host: PageThingsHost) {
@@ -147,7 +153,7 @@ export class PageThings {
       const name = asset?.name || (held ? "" : decode(url.split(/[?#]/)[0]!.split("/").pop() ?? "")) || blockTypeLabel(b);
       const size = typeof asset?.size === "number" ? formatBytes(asset.size) : held ? "" : placeOf(url);
       const detail = media === "pdf" ? ["PDF", size].filter(Boolean).join(" · ") : size;
-      return { title: name, ...(detail ? { detail } : {}), lead: { symbol: media === "file" ? symbolOf(name, asset?.mime ?? "") : MEDIA[media].symbol }, card: { look: media === "audio" || media === "video" ? media : "row", taps: true } };
+      return { title: name, ...(detail ? { detail } : {}), lead: { symbol: media === "file" ? symbolOf(name, asset?.mime ?? "") : MEDIA[media].symbol }, card: { look: media === "audio" || media === "video" ? media : "row", taps: true, ...(media === "audio" ? { source: asset?.id ?? url } : {}) } };
     }
     switch (b.type) {
       case "divider": case "page": case "databasePage": case "linkToPage": case "table": return undefined;
@@ -161,14 +167,14 @@ export class PageThings {
         const code = plainText(b.text), kind = codePreviewKind(b.props?.language);
         if (!code.trim()) return kind === "html" ? empty("Add HTML", "globe", "Empty HTML") : empty("Add a diagram", "point.3.connected.trianglepath.dotted", "Empty diagram");
         if (kind === "html") return { title: htmlTitle(code) ?? "HTML", detail: "HTML page", lead: { symbol: "globe" }, card: { look: "row", taps: true } };
-        return this.drawn(code, diagramSource(code), "point.3.connected.trianglepath.dotted", true, "Diagram");
+        return this.drawn(code, diagramSource(code), "point.3.connected.trianglepath.dotted", !still, "Diagram");
       }
       case "databaseInline": return this.database(b);
       case "tableOfContents": {
         const rows = lines.flatMap(({ id, block: h }): NativeCardRow[] => { const level = HEADING.exec(h.type)?.[1]; return level ? [{ id, title: plainText(h.text) || "Untitled", depth: Number(level) - 1 }] : []; });
         return rows.length ? { title: "Table of contents", card: { look: "list", rows } } : { title: "Table of contents", detail: "Add headings to fill it.", lead: { symbol: "list.bullet.indent" }, card: { look: "row", quiet: true } };
       }
-      case "button": return { title: buttonLabel(b), card: { look: "button", ...(still ? { quiet: true as const } : { taps: true as const }) } };
+      case "button": return { title: buttonLabel(b), card: { look: "button", ...(still ? { quiet: true as const } : { taps: true as const, plan: planOf(b) }) } };
       case "syncedBlock": return this.synced(b, lines);
     }
     return { title: blockTypeLabel(b), detail: "This version of Based can’t show it. Nothing is lost.", lead: { symbol: "square.dashed" }, card: { look: "row", quiet: true } };
@@ -180,11 +186,12 @@ export class PageThings {
     return { title, detail: title === place ? url : place, lead: { symbol: film ? "play.rectangle" : "safari" }, ...(/^https?:/i.test(url) ? { link: url } : {}) };
   }
 
-  /** Ein Ergebnis als Bild. Bis es da ist, und wenn es nicht geht, steht an seiner Stelle, woraus es entsteht. */
-  private drawn(words: string, source: string, symbol: string, taps: boolean, name = words): NativeThing {
+  /** Ein Ergebnis als Bild. Bis es da ist, und wenn es nicht geht, steht an seiner Stelle, woraus es entsteht. `edits`: Ein Tipp
+   *  ändert es. Mit `name` lässt es sich auch auf einer gesperrten Seite groß zeigen, sobald es ein Bild ist. */
+  private drawn(words: string, source: string, symbol: string, edits: boolean, name?: string): NativeThing {
     const image: Drawn | undefined = painted(source, () => this.host.later());
-    const can = taps ? { taps: true as const } : {};
-    if (image && "size" in image) return { title: name, card: { look: "picture", image: source, size: image.size, ...can } };
+    const can = edits ? { taps: true as const } : {};
+    if (image && "size" in image) return { title: name ?? words, card: { look: "picture", image: source, size: image.size, ...can, ...(name ? { taps: true as const } : {}) } };
     return { title: words.length > 600 ? words.slice(0, 600) + "…" : words, ...(image ? { detail: image.error.slice(0, 160) } : {}), lead: { symbol }, card: { look: "words", ...can } };
   }
 
@@ -253,6 +260,9 @@ export class PageThings {
   /** Zeigt diese Seite den Block? */
   here(id: string): boolean { return cmd.flatPage(this.host.store, this.host.pageID, this.meetings).some((l) => l.id === id); }
 
+  /** Gehört der Block noch zu dieser Seite? Auch, wenn ihn inzwischen ein zugeklappter Abschnitt verbirgt. */
+  holds(id: string): boolean { const { store, pageID } = this.host; return this.here(id) || (containingPage(store, id) === pageID && !trashedRoot(store, id)); }
+
   /** Fragt ein frisch eingefügter Block gleich nach seinem Inhalt? */
   asks(b: Block | undefined): boolean {
     if (!b) return false;
@@ -260,19 +270,21 @@ export class PageThings {
     return (b.type === "equation" && !b.props?.expression) || (b.type === "code" && !cmd.isFlatText(b) && !plainText(b.text).trim());
   }
 
-  async act(id: string, what: string, value?: string): Promise<NativeThingErrand> {
+  /** `plan`: was die Karte zeigte (`NativeCard.plan`). Ohne ihn gilt, was jetzt dasteht. */
+  async act(id: string, what: string, value?: string | null, plan?: string): Promise<NativeThingErrand> {
     const { host } = this, { store } = host, b = store.blocks.get(id);
     if (!b || b.trashedAt !== undefined) return {};
     const still = host.readOnly();
     // Ein später Tipp: Der Block steht inzwischen auf einer anderen Seite. Dort ändert von hier aus niemand etwas.
     if (!still && !this.here(id)) return {};
-    if (b.type === "meeting" && what === "delete" && this.meetings.busy(id)) return { say: this.meetings.recordingHere(id) ? "Stop the recording first. Then you can delete this meeting." : "This recording is still being transcribed. You can delete the meeting once that is done." };
-    if (cmd.isMeetingPart(b) || (b.type === "meeting" && what !== "delete" && what !== "duplicate")) return this.meetings.act(b, what, value);
+    if (b.type === "meeting" && what === "delete" && this.meetings.busy(id)) return { say: this.meetings.recordingHere(id) || this.meetings.starting === id ? "Stop the recording first. Then you can delete this meeting." : "This recording is still being transcribed. You can delete the meeting once that is done." };
+    if (cmd.isMeetingPart(b) || (b.type === "meeting" && what !== "delete" && what !== "duplicate")) return this.meetings.act(b, what, value ?? undefined);
     if (what === "row") {
       if (b.type === "tableOfContents") return value ? { to: value } : {};
       if (value) host.open(value);
       return {};
     }
+    if (what === "tap" && b.type === "button" && !still && plan && plan !== planOf(b)) return { say: OTHER };
     if (what === "tap") return this.tap(b, still);
     if (still) return {};
     if (what === "delete") cmd.deleteBlocks(store, [id]);
@@ -289,7 +301,8 @@ export class PageThings {
       const asset = b.props?.asset, url = String(b.props?.url ?? ""), name = asset?.name || blockTypeLabel(b);
       if ((media === "audio" || media === "video") && !this.sounds()) return { say: "Stop the recording first. Then this plays." };
       const show = media === "audio" || media === "video" ? media : "file";
-      if (show !== "file") this.meetings.hush();
+      // Was gar nicht anfängt, hält auch nichts anderes an.
+      if (show !== "file" && (asset?.size ?? 0) <= SHOW_MAX) this.meetings.hush();
       if (!asset && !url.startsWith(ASSET_URL_PREFIX)) return show === "file" ? { open: web(url) } : { show, name, url: web(url), source: url };
       if ((asset?.size ?? 0) > SHOW_MAX) return { say: `“${name}” is larger than ${MB(SHOW_MAX)}. Open it on your computer.` };
       return { show, name, source: asset?.id ?? url };
@@ -333,8 +346,8 @@ export class PageThings {
     const out: NativeThingErrand = {};
     try {
       // Bestätigt ist, was beim Tippen dastand. Hat jemand den Knopf inzwischen geändert oder die Seite gesperrt, läuft nichts weiter.
-      const plan = () => JSON.stringify(effectiveButtonActions(store.blocks.get(id)?.props)), meant = plan();
-      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant || !this.here(id) ? { ...out, say: "This button was changed. Tap it again to run it." } : undefined);
+      const plan = () => planOf(store.blocks.get(id)), meant = plan();
+      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant || !this.here(id) ? { ...out, say: OTHER } : undefined);
       for (let from = 0, added: Record<number, string> = {}; ;) {
         for (const a of effectiveButtonActions(store.blocks.get(id)?.props).slice(from)) if (a.kind === "addPage" && a.targetID && !store.databases.has(a.targetID)) await this.host.include(a.targetID).catch(() => false);
         const late = stale();
@@ -359,34 +372,40 @@ export class PageThings {
 
   // MARK: Dateien
 
-  /** Das Stück einer Datei ab `at`. Das letzte gibt den Speicher wieder frei. */
-  async file(id: string, at: number): Promise<NativeFilePiece> {
+  /** Das Stück einer Datei ab `at`. Das letzte gibt den Speicher wieder frei. `source`: die Datei, die der Tipp meinte (`NativeThingErrand.source`). */
+  async file(id: string, at: number, source?: string): Promise<NativeFilePiece> {
     const b = this.host.store.blocks.get(id), asset = b?.props?.asset, url = String(b?.props?.url ?? ""), key = asset?.id ?? (url.startsWith(ASSET_URL_PREFIX) ? url.slice(ASSET_URL_PREFIX.length) : "");
     if (!b || !key) return { error: "This file is gone." };
     // Aus zwei Fassungen würde eine kaputte Datei: Alle Stücke sind von der, mit der es begann.
-    if (at === 0) this.reading.set(id, key); else if (this.reading.get(id) !== key) return { error: "This file was replaced while it loaded. Open it again." };
+    const replaced = { error: "This file was replaced while it loaded. Open it again." };
+    if (source && source !== (asset?.id ?? url)) return replaced;
+    if (at === 0) this.reading.set(id, { key, name: asset?.name || blockTypeLabel(b), type: asset?.mime ?? "" });
+    const now = this.reading.get(id);
+    if (now?.key !== key) return replaced;
     if (this.holding?.id !== key) {
       const got = await this.host.asset(key);
       if ("error" in got) return got;
       if (got.bytes.byteLength > SHOW_MAX) return { error: `This file is larger than ${MB(SHOW_MAX)}. Open it on your computer.` };
-      this.holding = { id: key, file: new Blob([got.bytes]), name: asset?.name || blockTypeLabel(b), type: asset?.mime ?? "" };
+      this.holding = { id: key, file: new Blob([got.bytes]) };
     }
-    const { file, name, type } = this.holding, end = Math.min(file.size, at + PIECE);
+    const { name, type } = now, { file } = this.holding, end = Math.min(file.size, at + PIECE);
     const data = await base64(file.slice(at, end));
     if (end >= file.size) { this.holding = undefined; this.reading.delete(id); }
     return { name, type, size: file.size, data, ...(end < file.size ? { next: end } : {}) };
   }
 
-  /** Die Hülle holt den Rest dieser Datei nicht mehr. Bis zu 250 MB blieben sonst im Speicher, solange die Seite offen ist. */
+  /** Die Hülle holt den Rest dieser Datei nicht mehr, oder sie schickt den Rest nicht mehr. Bis zu 250 MB blieben sonst im Speicher, solange die Seite offen ist. */
   release(id: string): void {
-    const key = this.reading.get(id);
+    this.taking.delete(id);
+    const key = this.reading.get(id)?.key;
     this.reading.delete(id);
-    if (key !== undefined && this.holding?.id === key && ![...this.reading.values()].includes(key)) this.holding = undefined;
+    if (key !== undefined && this.holding?.id === key && ![...this.reading.values()].some((r) => r.key === key)) this.holding = undefined;
   }
 
-  /** Eine ausgewählte Datei, Stück für Stück. Die erste Frage kommt ohne Inhalt: Passt sie überhaupt? */
-  async take(id: string, name: string, type: string, size: number, at: number, data: string): Promise<{ say?: string; done?: true }> {
-    const { store } = this.host, kind = store.blocks.get(id)?.type;
+  /** Eine ausgewählte Datei, Stück für Stück. Die erste Frage kommt ohne Inhalt: Passt sie überhaupt? `asked`: wofür gewählt
+   *  wurde (`pick`). Ohne das gilt die Art, die der Block bei der ersten Frage hatte, bis zum letzten Stück. */
+  async take(id: string, name: string, type: string, size: number, at: number, data: string, asked?: string): Promise<{ say?: string; done?: true }> {
+    const { store } = this.host, kind = asked ?? (data ? this.taking.get(id)?.kind : undefined) ?? store.blocks.get(id)?.type;
     /** Warum die Datei hier nicht mehr hingehört: Zwischen Auswählen und Hochladen kann ein anderes Gerät den Block geändert haben. */
     const why = (): string | undefined => {
       const b = store.blocks.get(id);
@@ -395,8 +414,8 @@ export class PageThings {
     };
     const before = why();
     if (before) { this.taking.delete(id); return { say: before }; }
-    let pieces = this.taking.get(id);
-    if (!pieces) this.taking.set(id, pieces = new FilePieces(TAKE_MAX, (n) => `“${n}” is larger than ${MB(TAKE_MAX)}. Files of that size can’t be stored.`));
+    const { pieces } = this.taking.get(id) ?? { pieces: new FilePieces(TAKE_MAX, (n) => `“${n}” is larger than ${MB(TAKE_MAX)}. Files of that size can’t be stored.`) };
+    this.taking.set(id, { pieces, kind });
     const file = pieces.take(id, name, type, size, at, data);
     if (!(file instanceof File)) { if (file.say) this.taking.delete(id); return file; }
     this.taking.delete(id);

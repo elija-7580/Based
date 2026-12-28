@@ -4,6 +4,8 @@ package com.friedrichulrich.based
 
 import androidx.compose.ui.geometry.Offset
 import com.friedrichulrich.based.model.Reader
+import com.friedrichulrich.based.model.RowAction
+import com.friedrichulrich.based.model.Undo
 import com.friedrichulrich.based.ui.Echo
 import com.friedrichulrich.based.ui.Entry
 import com.friedrichulrich.based.ui.Fault
@@ -13,6 +15,7 @@ import com.friedrichulrich.based.ui.eventBox
 import com.friedrichulrich.based.ui.sampleOf
 import com.friedrichulrich.based.ui.sliceAt
 import com.friedrichulrich.based.ui.swipeEnd
+import com.friedrichulrich.based.ui.taken
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +45,37 @@ class ListsTest {
         // What can't be read takes nothing away.
         assertFalse(store.take("list", Reader.parseToJsonElement("""{"page":1}""")))
         assertEquals("b", store.listAt)
+    }
+
+    /** B5-019: ticked off in one view, it is still there in the next. */
+    @Test fun aRowLeavesOnlyItsOwnView() {
+        val told = ArrayList<List<Any?>>()
+        val store = Store(CoroutineScope(Job()), Haptics(null)) { _, values, _ -> told += values }
+        fun list(page: String, view: String) = assertTrue(store.take("list", Reader.parseToJsonElement("""{"page":"$page","title":"","views":[],"tools":[],"sections":[{"id":"","rows":[{"id":"r","title":"R"}]}],"seat":"$page\n$view"}""")))
+        val done = RowAction("done", "Complete", leaves = true)
+        fun rows(page: String) = store.lists[page]!!.sections[0].rows.let { store.rows(it, "list:$page").size }
+        list("a", "open"); val row = store.lists["a"]!!.sections[0].rows[0]
+        store.run(done, row, Part.list); assertEquals(0, rows("a")); store.run(done, row, Part.list); assertEquals(1, told.size)
+        // The same view with an older state does not bring it back, another list has it.
+        list("a", "open"); assertEquals(0, rows("a"))
+        list("b", "all"); assertEquals(1, rows("b")); store.run(done, row, Part.list); assertEquals(2, told.size)
+        list("a", "all"); assertEquals(1, rows("a"))
+    }
+
+    /** B5-004: the tap says which change it means. */
+    @Test fun undoNamesItsChange() {
+        val told = ArrayList<List<Any?>>()
+        val store = Store(CoroutineScope(Job()), Haptics(null)) { _, values, _ -> told += values }
+        store.undo(Undo("Completed", "Undo", 7), "p\nv"); assertEquals(listOf<Any?>("list", "p\nv", "note", 7), told.last())
+        // An older workspace sends no number.
+        store.undo(Undo("Completed", "Undo"), "p\nv"); assertEquals(listOf<Any?>("list", "p\nv", "note"), told.last())
+    }
+
+    @Test fun aPictureNobodyWantsAnyMoreEnds() {
+        var reads = 0
+        val slow = object : java.io.InputStream() { override fun read() = 1; override fun read(b: ByteArray, off: Int, len: Int): Int { reads++; return 1 } }
+        assertNull(taken(slow) { reads < 3 }); assertEquals(3, reads)
+        assertEquals(10, taken(ByteArrayInputStream(ByteArray(10))) { true }!!.size)
     }
 
     @Test fun aSearchFieldKeepsItsWordsUntilThereAreNews() {

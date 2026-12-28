@@ -99,3 +99,22 @@ it("Workflow: vor dem Laden und nach einem Ladefehler speichern weder Knopf noch
   await vi.waitFor(() => expect(host.textContent).toContain("offline"));
   attempt();
 });
+
+it("C02-5: ein nicht abgeschickter Kommentar steht beim nächsten Öffnen wieder da, nach dem Senden nicht mehr", async () => {
+  sessionStorage.clear();
+  show(3);
+  await choose("Comment…");
+  const area = () => document.querySelector<HTMLTextAreaElement>("dialog[open] textarea")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), "Half a thought");
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  flushSync(() => button("Cancel", document.querySelector("dialog[open]")!)!.click());
+  await choose("Comment…");
+  expect(area().value).toBe("Half a thought");
+  flushSync(() => button("Post to GitHub", document.querySelector("dialog[open]")!)!.click());
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull());
+  await choose("Comment…");
+  expect(area().value).toBe("");
+});

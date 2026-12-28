@@ -14,7 +14,7 @@ import { registerSettingsSection, type SettingsSectionProps } from "../screens/s
 import { settingsPageVisible } from "../shell/beta.js";
 import { relative } from "../shell/format.js";
 import { syncConfig } from "../shell/storage.js";
-import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
+import { AI_APP_CLIENTS, macSetup, ownMemoryOff, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
@@ -95,6 +95,7 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
             <Lines gap={1} testID={`ai-apps-setup-${c.id}`}>
               <Snippet>{shown.text}</Snippet>
               <Note>{shown.copied ? `Copied. Paste it into ${c.name}.` : "Select the text above and copy it."}</Note>
+              {ownMemoryOff(c.id) ? <Note>{ownMemoryOff(c.id)}</Note> : null}
             </Lines>
           ) : null}
         </Lines>
@@ -148,6 +149,8 @@ export interface CommandRight {
 }
 interface Catalog { restricted?: boolean; commands: CommandRight[] }
 export const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+/** Womit eine neue App beginnt: lesen und Memories ablegen, sonst nichts schreiben. Ohne `remember` bliebe Gemerktes bei ihr. */
+export const startingAccess = (commands: CommandRight[]) => commands.filter(c => c.available && (!c.write || c.name === "remember")).map(c => c.name);
 function accessSummary(catalog: Catalog, names: string[]) {
   if (!names.length) return "No commands allowed";
   const chosen = catalog.commands.filter(c => names.includes(c.name));
@@ -223,6 +226,8 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const target = serverTarget(sync, s.url);
+  // Claude Desktop startet den Befehl selbst und kennt den PATH der Shell nicht: dafür braucht es den vollen Pfad.
+  useEffect(() => { void ls.cliStatus(); }, [ls]);
   const [session, setSession] = useState({ sync, version: 0 });
   if (sync !== session.sync) setSession({ sync, version: session.version + 1 });
   if (!target) {
@@ -233,10 +238,10 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
       </Lines>
     );
   }
-  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} />;
+  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} missing={s.status !== "unavailable" && !s.cli.installed} />;
 }
 
-function ServerApps({ target, command }: { target: Target; command: string }) {
+function ServerApps({ target, command, missing }: { target: Target; command: string; /** Am Mac: der Befehl ist nicht installiert. */ missing: boolean }) {
   const [tokens, setTokens] = useState<ServerToken[]>([]);
   /** Das Gerät, mit dem diese App selbst angemeldet ist: es kann sich hier nicht den eigenen Zugang nehmen. */
   const [current, setCurrent] = useState<string>();
@@ -264,11 +269,12 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   useEffect(() => {
     let live = true;
     void serverCall<Catalog>({ url, token }, "GET", "/devices/mcp/commands").then(data => {
-      if (live) { setCatalog(data); setNames(readable(data.commands)); }
+      if (live) { setCatalog(data); setNames(startingAccess(data.commands)); }
     }).catch(e => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [url, token, attempt]);
   const make = async (c: AIAppClient) => {
+    if (c === "claude-desktop" && missing) throw new Error("Install the Based command first (Sync & server → Advanced). Claude Desktop starts it.");
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
     if (!r.token?.startsWith("bdm_")) {
@@ -278,7 +284,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
       throw new Error("The server did not issue an MCP-only token.");
     }
     void load();
-    if (catalog) setNames(prev => prev === names ? readable(catalog.commands) : prev);
+    if (catalog) setNames(prev => prev === names ? startingAccess(catalog.commands) : prev);
     return serverSetup(c, target.url, r.token, command);
   };
   return (

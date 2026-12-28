@@ -5,7 +5,7 @@ import { StatusCircle } from "@based/ui";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import type { CodingClient } from "@based/brain";
 import { ChatGPTLogin } from "../chat/ChatGPTLogin.js";
-import { ClaudeLogin } from "../chat/ClaudeLogin.js";
+import { ClaudeLogin, ownClaudeSignIn } from "../chat/ClaudeLogin.js";
 import { resetText, type UsageWindow } from "../team/planUsage.js";
 import { useCodingConnection } from "./connection.js";
 
@@ -24,16 +24,17 @@ export async function runtimeRequest<T>(target: Target, path: string, data?: unk
   return result;
 }
 
-interface AccountSettings { accounts: Account[]; projectFolder?: string; projectFolderLabel?: string }
+interface AccountSettings { accounts: Account[]; claudeSignIn?: string; projectFolder?: string; projectFolderLabel?: string }
 
 export function useAccountSettings(target: Target | undefined, revision = 0) {
   const [settings, set] = useState<AccountSettings>({ accounts: [] });
   useEffect(() => {
     let live = true;
     set({ accounts: [] });
-    if (target) void runtimeRequest<AccountSettings>(target, "accounts").then(({ accounts, projectFolder, projectFolderLabel }) => {
+    if (target) void runtimeRequest<AccountSettings>(target, "accounts").then(({ accounts, projectFolder, projectFolderLabel, claudeSignIn }) => {
       if (live && Array.isArray(accounts)) set({
         accounts,
+        ...(typeof claudeSignIn === "string" && { claudeSignIn }),
         ...(typeof projectFolder === "string" && projectFolder.startsWith("/") && {
           projectFolder,
           ...(typeof projectFolderLabel === "string" && projectFolderLabel.startsWith("~/") &&
@@ -50,7 +51,7 @@ export function useAccounts(target: Target | undefined, revision = 0) {
   return useAccountSettings(target, revision).accounts;
 }
 
-function AccountRow({ target, row, change, local }: { target: Target; row: Account; local: boolean; change: (action: string, id: string, name?: string) => void }) {
+function AccountRow({ target, row, change, local, ownLogin }: { target: Target; row: Account; local: boolean; /** Based bietet hier keine Anmeldung an. */ ownLogin: boolean; change: (action: string, id: string, name?: string) => void }) {
   const [report, setReport] = useState<Report>();
   const [rename, setRename] = useState<string>();
   const [login, setLogin] = useState(false);
@@ -61,7 +62,7 @@ function AccountRow({ target, row, change, local }: { target: Target; row: Accou
       .catch(() => setReport({state:"unavailable",windows:[]})).finally(() => setBusy(false));
   };
   const Form = row.provider === "codex" ? ChatGPTLogin : ClaudeLogin;
-  const state = row.disconnected ? "Disconnected" : report?.state === "ready" ? "Ready" : report?.state === "signedOut" ? "Sign in" : report ? "Could not reach the program" : "Not checked";
+  const state = row.disconnected ? "Disconnected" : report?.state === "ready" ? "Ready" : report?.state === "signedOut" ? (ownLogin ? "Not signed in" : "Sign in") : report ? "Could not reach the program" : "Not checked";
   return <li className="row">
     <StatusCircle state={row.disconnected ? "stopped" : report?.state === "ready" ? "done" : "open"} />
     <section className="grow team-text">
@@ -69,13 +70,14 @@ function AccountRow({ target, row, change, local }: { target: Target; row: Accou
       <p className="t-desc" role="status">{state}{report?.plan && " · " + report.plan}</p>
       {report?.windows.map(w => <p key={w.label} className="t-desc">{w.label} · {Math.round(100-w.usedPercent)}% left {resetText(w.resetsAt,Date.now())}</p>)}
       {report?.state === "ready" && !report.windows.length && <p className="t-desc">The program did not report a limit.</p>}
+      {ownLogin && !row.disconnected && report?.state === "signedOut" && <p className="t-desc">Sign in to Claude Code yourself, in a terminal on the connected computer. Then check again.</p>}
       {rename !== undefined ? <section className="ai-actions">
         <BasedField label="Account name" value={rename} onChange={setRename} autoFocus />
         <BasedButton label="Cancel" variant="ghost" onClick={()=>setRename(undefined)} />
         <BasedButton label="Save name" onClick={()=>change("rename",row.id,rename)} />
       </section> : <section className="ai-actions">
         {!row.disconnected && <BasedButton label="Check plan" busy={busy} onClick={check} />}
-        {!row.disconnected && <BasedButton label={login ? "Back" : report?.state === "ready" ? "Sign in again" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
+        {!row.disconnected && !ownLogin && <BasedButton label={login ? "Back" : report?.state === "ready" ? "Sign in again" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
         <BasedButton label="Rename" variant="ghost" onClick={()=>setRename(row.name)} />
         <BasedButton label={row.disconnected ? "Reconnect" : "Disconnect"} variant="ghost" onClick={()=>change(row.disconnected ? "connect" : "disconnect",row.id)} />
       </section>}
@@ -87,7 +89,10 @@ function AccountRow({ target, row, change, local }: { target: Target; row: Accou
 export function AccountList() {
   const { connection } = useCodingConnection();
   const [rev, setRev] = useState(0);
-  const accounts = useAccounts(connection,rev);
+  const { accounts, claudeSignIn } = useAccountSettings(connection,rev);
+  const ownLogin = (provider: string) => provider === "claude" && ownClaudeSignIn(claudeSignIn);
+  // Ein weiteres Claude-Konto ließe sich nur über Based anmelden.
+  const programs = accounts.filter(a => a.original && !ownLogin(a.provider));
   const [provider, setProvider] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -103,15 +108,15 @@ export function AccountList() {
   };
   return <section aria-label="Subscription accounts">
     <header className="ai-actions"><h2 className="grow">Your accounts</h2>
-      {!provider && <BasedButton label="Add account" onClick={()=>setProvider(accounts[0]!.provider)} />}</header>
+      {!provider && programs[0] && <BasedButton label="Add account" onClick={()=>setProvider(programs[0]!.provider)} />}</header>
     <p className="t-desc">Only you can choose these accounts. Disconnecting stops Based from using the account and keeps its history on this computer.</p>
     {error && <p role="alert">{error}</p>}
     {provider && <section className="ai-actions">
-      <BasedPicker label="Program" value={provider} onChange={setProvider} options={accounts.filter(a=>a.original).map(a=>({id:a.provider,label:a.provider === "codex" ? "ChatGPT" : "Claude"}))} />
+      <BasedPicker label="Program" value={provider} onChange={setProvider} options={programs.map(a=>({id:a.provider,label:a.provider === "codex" ? "ChatGPT" : "Claude"}))} />
       <BasedField label="Account name" placeholder="Work" value={name} onChange={setName} autoFocus />
       <BasedButton label="Cancel" variant="ghost" onClick={()=>setProvider("")} />
       <BasedButton label="Save account" busy={saving} disabled={!name.trim()} onClick={()=>change("add",provider,name)} />
     </section>}
-    <ul className="group lines runtime-list">{accounts.map(row=><AccountRow key={row.id} target={connection} row={row} local={connection.source==="local"} change={change} />)}</ul>
+    <ul className="group lines runtime-list">{accounts.map(row=><AccountRow key={row.id} target={connection} row={row} local={connection.source==="local"} ownLogin={ownLogin(row.provider)} change={change} />)}</ul>
   </section>;
 }

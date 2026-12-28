@@ -305,7 +305,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
   }, [range.from, px, tableW]);
   const props = v.props;
   const { drag, begin } = useDateDrag({
-    dayAt, scrollEl: () => scrollRef.current,
+    target: v.target, dayAt, scrollEl: () => scrollRef.current,
     onDrop: (d) => {
       if (!props) return;
       if (d.kind === "move") { if (d.delta !== 0) moveRowSpan(store, d.rowID, props, d.delta); }
@@ -355,6 +355,8 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     const seen = [...el.querySelectorAll<HTMLElement>(".dbui-tl-bar")].find((b) => { const x = b.getBoundingClientRect(); return x.top >= r.top + HEAD_H && x.bottom <= r.bottom && x.right > r.left + tableW && x.left < r.right; });
     if (seen) seen.focus({ preventScroll: true });
     else if (items.some((i) => i.kind === "row")) focusRow(items.findIndex((i) => i.kind === "row"));
+    // Kein einziger Balken: das Raster selbst, damit der Fokus nicht in „No date“ hängen bleibt.
+    else el.focus({ preventScroll: true });
   }, [focusRow, items, tableW]);
   // Nach dem Verschieben bleibt der Balken im Bild und behält den Fokus, auch wenn die Ansicht neu sortiert.
   const follow = useRef<{ id: string; edge: "start" | "end" } | null>(null);
@@ -397,19 +399,26 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
   useEffect(() => () => stopLink.current?.(), []);
   const depID = depProp?.id;
   const addDependency = useCallback((from: string, to: string) => {
-    if (!depID || from === to) return;
+    // Während der Wahl kann eine Seite verschwinden oder die Datenbank gesperrt werden.
+    if (!depID || !v.writable || from === to || !v.byID.has(from) || !v.byID.has(to)) return;
     const c = valueCase(store.blocks.get(to)?.values?.[depID]);
     const have = c?.[0] === "relation" && Array.isArray(c[1]) ? (c[1] as string[]) : [];
     if (!have.includes(from)) setValue(store, to, depID, pv("relation", [...have, from]));
-  }, [depID, store]);
+  }, [depID, store, v]);
+  // Der Zug hört auf Ereignisse des Fensters und fragt beim Loslassen den Stand von jetzt.
+  const addNow = useRef(addDependency);
+  addNow.current = addDependency;
   // Abhängigkeit per Taste: L auf dem Balken, mit ↑/↓ zur wartenden Zeile, Enter verknüpft, Esc bricht ab.
   const endLink = useCallback(() => { setLinkFrom(undefined); setLinkTo(undefined); }, []);
+  // Verliert die gewählte Aufgabe ihr Datum oder wird gesperrt, ist auch die Wahl vorbei: Der nächste Klick öffnet wieder.
+  const linkable = linkFrom !== undefined && !!depID && v.writable && v.byID.has(linkFrom);
+  useEffect(() => { if (linkFrom !== undefined && !linkable) endLink(); }, [linkFrom, linkable, endLink]);
   const open = useCallback((id: string) => {
-    if (!linkFrom) return openPage(id);
+    if (!linkFrom || !linkable) return openPage(id);
     if (id === linkFrom) return;
     addDependency(linkFrom, id);
     endLink();
-  }, [linkFrom, openPage, addDependency, endLink]);
+  }, [linkFrom, linkable, openPage, addDependency, endLink]);
   const link = useCallback((e: ReactPointerEvent<HTMLElement>, from: string) => {
     if (e.button !== 0 || !depID) return;
     e.stopPropagation();
@@ -420,7 +429,8 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
       return { x: ev.clientX - r.left + el.scrollLeft, y: ev.clientY - r.top + el.scrollTop };
     };
     const barAt = (ev: PointerEvent) => {
-      const id = document.elementsFromPoint(ev.clientX, ev.clientY).map((n) => (n as HTMLElement).closest?.<HTMLElement>(".dbui-tl-bar")?.dataset.rowId).find((x) => !!x);
+      // Nur Balken dieser Zeitleiste: In einer anderen daneben gehören die Zeilen zu einer anderen Datenbank.
+      const id = document.elementsFromPoint(ev.clientX, ev.clientY).filter((n) => scrollRef.current?.contains(n)).map((n) => (n as HTMLElement).closest?.<HTMLElement>(".dbui-tl-bar")?.dataset.rowId).find((x) => !!x);
       return id && id !== from ? id : undefined;
     };
     const move = (ev: PointerEvent) => { ev.preventDefault(); setLinking({ from, ...point(ev), over: barAt(ev) }); };
@@ -436,7 +446,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     const up = (ev: PointerEvent) => {
       const to = barAt(ev);
       stop();
-      if (to) addDependency(from, to);
+      if (to) addNow.current(from, to);
     };
     const key = (ev: globalThis.KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); stop(); } };
     window.addEventListener("pointermove", move);
@@ -446,7 +456,7 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     document.body.classList.add("dbui-dragging");
     stopLink.current = stop;
     setLinking({ from, ...point(e) });
-  }, [depID, addDependency]);
+  }, [depID]);
   const pending = useMemo(() => {
     // Per Taste endet die Linie am Anfang des gewählten Balkens, beim Ziehen am Zeiger.
     const aim = linkTo && linkTo !== linkFrom ? v.byID.get(linkTo) : undefined, aimY = linkTo ? tops.get(linkTo) : undefined;

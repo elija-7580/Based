@@ -42,6 +42,11 @@ describe("describeChart", () => {
     expect(d.marks).toHaveLength(MARKS);
     expect(d.note).toBe("Showing 200 of 205 values");
   });
+  it("ein Ring mit sehr vielen Werten zeigt die über null", () => {
+    const d = describeChart(data("donut", [...Array.from({ length: MARKS }, (_, i) => point("z" + i, 0)), point("last", 5)]));
+    expect(d.marks.map((m) => m.id)).toEqual(["last"]);
+    expect(d).toMatchObject({ total: "5", note: "Showing 1 of 201 values" });
+  });
   it("Unendlich wird eine Zahl, die JSON kennt", () => {
     expect(describeChart(data("bar", [point("a", Infinity)])).marks[0]).toMatchObject({ value: 0, text: "Infinity" });
   });

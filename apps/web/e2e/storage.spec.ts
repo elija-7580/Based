@@ -81,34 +81,18 @@ test("erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur i
   await expect(notice).toContainText("It is lost when you reload");
   await page.goto("/?based-fail-store=history#prefs-diagnostics");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect(page.getByTestId("diagnostics-storage")).toContainText("Persistent (OPFS) · Version history is kept in memory only");
+  const row = page.getByTestId("diagnostics-storage");
+  await expect(row).toContainText("Persistent (OPFS) · Version history is kept in memory only");
+  // Die lange Zeile bricht um und ragt in keiner Fenstergröße hinaus.
+  const before = page.viewportSize()!;
+  for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => { const b = (await row.boundingBox())!; return b.x + b.width; }).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize(before);
   // BSD-319: Das Log zeigt Stufen als eigene Spalte (data-level) – die Warnung steht als Zeile der Stufe „warning“ drin.
   await diagTab(page, "Log");
   await expect(page.getByTestId("diagnostics-log").locator("[data-level=warning]", { hasText: "status: local · Version history is kept in memory only" })).toHaveCount(1);
   await page.goto("/?based-fail-store=history#prefs-sync");
   await expect(page.getByTestId("sync-storage-warning")).toContainText("Version history is kept in memory only");
-});
-
-// Checkliste (BSD-330): Diagnostics mit Warnung in drei Größen, hell und dunkel; die Zeile bricht um statt zu kürzen.
-test("Screenshots web-storage-warning-*", async ({ browserName }) => {
-  test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
-  const page = await tab();
-  for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const theme of ["light", "dark"] as const) {
-      await ready(page, "/?based-fail-store=history");
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t, style: "default", marker: "butter", density: "comfortable", calm: false, agentDetails: false })), theme);
-      await page.goto("/?based-fail-store=history#prefs-diagnostics");
-      await page.reload();
-      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      const row = page.getByTestId("diagnostics-storage");
-      await expect(row).toContainText("Version history is kept in memory only");
-      const box = (await row.boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(w);
-      await expect(page.getByTestId("app-notice")).toBeVisible();
-      await page.mouse.move(0, 0);
-      await page.waitForTimeout(200);
-      await page.screenshot({ path: `test-results/screens/web-storage-warning-${w}-${theme}.png` });
-    }
-  }
 });

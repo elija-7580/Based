@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { flushSync } from "react-dom";
 
-const TICK_MS = 350;
+export const TICK_MS = 350;
 /** Haken, die noch nicht gelten. */
 const ticks = new Set<() => void>();
 /**

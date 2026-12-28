@@ -1,6 +1,7 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { showMessage } from "../shell/prompts.js";
 import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
@@ -12,7 +13,8 @@ import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { EmojiPicker, IconView, openButtonSetup, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
+import { drawEverything } from "@based/ui";
+import { EmojiPicker, IconView, openButtonSetup, type BoardFind, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -57,6 +59,7 @@ import { slots } from "../slots.js";
 import { stopTypedAhead, takeFreshPage, takeTypedAhead, editable } from "../shell/freshPage.js";
 import { typeInto } from "./typedRest.js";
 import { trashPages } from "../shell/pageUndo.js";
+import { LiveState, useShell, useTitle, useTitles } from "../shell/shellState.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
@@ -144,11 +147,18 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
   // BSD-206: Suchen in der Seite (⌘F, ⌘G / ⇧⌘G).
   const article = useRef<HTMLElement>(null);
+  // Der Artikel kann später kommen (iOS zeichnet die Seite, bis „Edit button“ den Editor öffnet).
+  const [articleNode, setArticleNode] = useState<HTMLElement | null>(null);
+  const holdArticle = useCallback((el: HTMLElement | null) => { article.current = el; setArticleNode(el); }, []);
+  const [boardFind, setBoardFind] = useState<BoardFind | undefined>();
   const [find, setFind] = useState<{ focus: number; step: { n: number; delta: 1 | -1 } } | undefined>();
   useEffect(() => {
     const on = (e: Event) => {
+      // Zwei Seiten nebeneinander: nur die aktive Hälfte sucht.
+      if (article.current?.closest(".panel[data-pane]:not([data-active])")) return;
       const a = (e as CustomEvent<ShortcutAction>).detail;
       e.preventDefault();
+      drawEverything(); // gesucht wird im DOM: eine lange Seite, die eben aufgeht, muss dafür ganz dastehen
       // Sofort zeichnen: das Feld hat den Fokus, bevor die nächste Taste kommt.
       // BSD-421: ⌘F ein zweites Mal (Fokus im Suchfeld) schließt die Leiste wieder.
       const inBar = document.activeElement?.closest("[data-testid=find-bar]") != null;
@@ -216,7 +226,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const findRoot = useRef(() => article.current).current;
   // Wie Notion: ↑ in der ersten Textzeile (oder Rücktaste in einer leeren ersten Zeile) geht in den Titel.
   useEffect(() => {
-    const el = article.current;
+    const el = articleNode;
     if (!el) return;
     const on = (e: Event) => {
       const field = el.querySelector<HTMLTextAreaElement>(".title-input");
@@ -227,7 +237,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     };
     el.addEventListener("bx:leave-top", on);
     return () => el.removeEventListener("bx:leave-top", on);
-  }, []);
+  }, [articleNode]);
 
   // Wer diese Seite gerade auch offen hat (Echtzeit-Text)
   const [peers, setPeers] = useState<PagePeer[]>([]);
@@ -251,11 +261,14 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   }, [client, pageID, parentID, parentDB, Properties, schemaAttempt]);
   const guest = isGuest();
   // Gast-Tab: verschwindet die offene Seite (der Besitzer hat sie gelöscht), bleibt ihr letzter Titel stehen.
-  const liveTitle = state.titles.get(pageID);
+  const liveTitle = useTitle(client, pageID);
   useEffect(() => { if (guest && page && liveTitle) noteGuestTitle(pageID, liveTitle); }, [guest, page, pageID, liveTitle]);
+  const synced = state.status.sync, [guestSettled, setGuestSettled] = useState(false);
+  useEffect(() => { if (synced === "synced" || synced === "offline" || synced === "error") setGuestSettled(true); }, [synced]);
   const goneTitle = guest && store && !page ? guestKnownTitle(pageID) : undefined;
   const title = liveTitle ?? goneTitle ?? "";
   const outline = state.outline;
+  const storeLocked = useShell(client, (s) => s.status.state === "readonly");
   const trashed = page?.trashedAt !== undefined;
   // BSD-201: Seiten-Optionen (Icon, Schrift, Small text, Full width, Sperre) aus den Block-Props.
   const format = store && page ? pageFormat(store, pageID) : { font: "default" as const, smallText: false, fullWidth: false, locked: false };
@@ -267,7 +280,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const iconImageURL = useImageURL(iconImage);
   const [coverPicker, setCoverPicker] = useState(false);
   const iconFile = useRef<HTMLInputElement>(null);
-  const storeReadOnly = trashed || state.status.state === "readonly";
+  const storeReadOnly = trashed || storeLocked;
   // BSD-317: Seite aus dem Notion-Import, deren Inhalt noch nachgeladen wird – gesperrt, Öffnen zieht sie vor.
   const pendingImport = importPendingSource(page) !== undefined;
   useEffect(() => { if (pendingImport) hybridImport.prioritize(pageID); }, [pendingImport, pageID]);
@@ -297,8 +310,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     let live = true;
     void client.command<string[]>({ op: "pageAncestors", id: pageID }).then((c) => { if (live) setRowChain(c); }, () => undefined);
     return () => { live = false; };
-  }, [client, pageID, outsideOutline, state.titles]);
-  if (!node && rowChain) for (const id of rowChain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
+    // Nur eine Zeile hängt an allen Titeln (eine neue Elternzeile meldet sich so); jede andere Seite bleibt beim Sync still.
+  }, [client, pageID, outsideOutline, outsideOutline && state.titles]);
+  const nameOf = (id: string) => client.getState().titles.get(id) ?? "Untitled";
+  if (!node && rowChain) for (const id of rowChain) crumbs.push({ id, label: nameOf(id) });
   if (node) {
     const chain: string[] = [];
     for (let p = node.parent, n = 0; p && n < 100; p = outline?.nodes[p]?.parent, n++) chain.unshift(p);
@@ -306,8 +321,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // Elija 22.11.2026 (wie auf der Website „Private / Projects“): der Abschnitt steht immer im Pfad, auch wenn es nur einen gibt.
     // Ein Gast sieht keinen Abschnitt des Besitzers („Private /“): sein Pfad beginnt bei der geteilten Seite.
     if (section && !guest) crumbs.push({ label: section.name, section: sectionKey(section.id) });
-    for (const id of chain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
+    for (const id of chain) crumbs.push({ id, label: nameOf(id) });
   }
+  useTitles(client, crumbs.map((c) => c.id));
 
   const [crumbMenu, setCrumbMenu] = useState<CrumbMenuState | undefined>();
   const toggleCrumb = (e: MouseEvent<HTMLElement>, m: Omit<CrumbMenuState, "top" | "left">) => {
@@ -362,7 +378,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
-    return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: state.status.state !== "readonly" && !guestReadOnly,
+    return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: client.getState().status.state !== "readonly" && !guestReadOnly,
       importing: importPendingSource(now) !== undefined, shared: sharedNotice, ...(native && restored ? { restored: { copied: restored.copied } } : {}) };
   };
   // Genau die Wiederherstellung, nicht das Letzte, was seither irgendwo geschah.
@@ -403,6 +419,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   let body;
   if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
+  // Vor dem ersten Abgleich weiß ein Gast noch nicht, ob es die Seite gibt: nicht gleich „gelöscht“ melden (M219).
+  else if (!page && guest && !guestSettled && goneTitle === undefined) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
     // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
     // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.
@@ -416,7 +434,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
     const files = assets();
-    body = <BoardView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage}
+    body = <BoardView store={store} bindFind={setBoardFind} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
       {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {
@@ -457,7 +475,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
       move: guestReadOnly ? undefined : () => setMoving(true),
       favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
-      home: guest ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
+      // Ein Eintrag einer Datenbank steht nicht in der Seitenleiste und kann deshalb nicht Home sein.
+      home: guest || (outsideOutline && !isHome) ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
       share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
       tree: nativeScreens() ? (hasNear ? () => setAround(true) : undefined) : phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
       exportPage: () => setExporting(true),
@@ -505,7 +524,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             </span>
           ))}
         </>}>
-        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
+        <LiveState client={client}>{({ status: { state: sync } }) =>
+          <span className="spacer" data-testid="page-edited" title={sync === "synced" || sync === "local" ? "Saved" : sharedNotice && sync === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{sync === "synced" || sync === "local" ? (edited ?? "Saved") : sharedNotice && sync === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[sync]}</span>}</LiveState>
         {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
         {/* Am Telefon ist im Kopf kein Platz dafür; die Schreibmarken im Text zeigen es auch dort. */}
         {phone ? null : <BasedPresence peers={peers} />}
@@ -573,11 +593,11 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {trashed ? (
         <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
-      {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
+      {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} board={board ? boardFind : undefined} onClose={() => setFind(undefined)} /> : null}
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
       {discussed && talkRequest && page && !trashed ? <aside className="page-talk" aria-label="Page comments" ref={setTalkPlace} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : native ? null : (
-      <article ref={article} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
+      <article ref={holdArticle} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
         // Wie Notion: Klick in die leere Fläche unter dem Inhalt setzt die Schreibmarke ans Ende (neue Zeile, wenn
         // die letzte nicht leer ist).
         if (e.button !== 0 || readOnly || dbID) return;
@@ -594,7 +614,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
                 Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt
                 dicht unter der Kopfzeile, und springt nicht, wenn der Besitzer die Rolle ändert. */}
-            {(loading && state.status.state !== "readonly") || (guest && store && (!page || (readOnly && !icon && !iconImage))) ? <div className="page-icon-row" aria-hidden="true" /> : null}
+            {(loading && !storeLocked) || (guest && store && (!page || (readOnly && !icon && !iconImage))) ? <div className="page-icon-row" aria-hidden="true" /> : null}
             {icon || iconImage || (!readOnly && page) ? (
               <div className="page-icon-row">
                 {icon ? (
@@ -613,8 +633,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                   <>
                     <button type="button" className="btn ghost" onClick={() => iconFile.current?.click()}>Upload image</button>
                     <input ref={iconFile} type="file" accept="image/*" hidden data-testid="icon-file" onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (f && store && await uploadPageIcon(store, pageID, f)) setIconPicker(false);
+                      const input = e.currentTarget, f = input.files?.[0];
+                      try { if (f && store && await uploadPageIcon(store, pageID, f)) setIconPicker(false); }
+                      catch { client.showNotice("Couldn’t save this image. Try again."); }
+                      finally { input.value = ""; }
                     }} />
                   </>
                 ) : null}
@@ -633,7 +655,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {format.locked ? (
               <div className="page-locked t-desc" role="status">
                 <Icon name="lock" size={14} /> Locked
-                {!storeReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
+                {!storeReadOnly && !guestReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
               </div>
             ) : null}
             <BasedDetailPanel title={<PhoneTitle ring={phone && store && !dbID ? <TodoRing store={store} pageID={pageID} /> : null} on={phone}>
@@ -650,7 +672,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
-            <VoiceStatus data={voiceReceipt(state.agents, pageID)} onOpen={onOpenPage} />
+            <LiveState client={client}>{({ agents }) => <VoiceStatus data={voiceReceipt(agents, pageID)} onOpen={onOpenPage} />}</LiveState>
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>
@@ -979,10 +1001,13 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
   };
   const [value, setValue] = useState(title === "Untitled" ? "" : title);
   const focused = useRef(false);
+  /** Seit dem Fokus etwas geändert? */
+  const typed = useRef(false);
   const selectFresh = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
-    if (!focused.current && !conflict) setValue(title === "Untitled" ? "" : title);
+    // Steht hier nur die Schreibmarke, gilt der neue Titel auch jetzt: Enter schriebe sonst den alten zurück.
+    if (!(focused.current && typed.current) && !conflict) setValue(title === "Untitled" ? "" : title);
   }, [title, id]);
   // BSD-482: eben angelegte Seite → Schreibmarke in den Titel (sobald das Feld bearbeitbar ist)
   // – außer man ist schon im Text der Seite (Klick in die Seite, bevor der Titel bearbeitbar wurde)
@@ -995,6 +1020,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
     const el = field.current;
     if (ahead?.title) {
       focused.current = true; // der Wert vom Worker („Untitled …“) soll das Getippte nicht überschreiben
+      typed.current = true;
       setValue(ahead.title);
       rename(ahead.title, title);
     }
@@ -1067,11 +1093,17 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
         rows={1}
         value={value}
         readOnly={readOnly}
-        onFocus={() => (focused.current = true)}
-        onBlur={() => { focused.current = false; selectFresh.current = false; }}
+        onFocus={() => { focused.current = true; typed.current = false; }}
+        onBlur={() => {
+          focused.current = false;
+          selectFresh.current = false;
+          // Woanders umbenannt, während hier nur die Schreibmarke stand: der neue Titel gilt.
+          if (!typed.current && !conflict) setValue(title === "Untitled" ? "" : title);
+        }}
         onChange={(e) => {
           const next = e.target.value.replace(/[\r\n]+/g, " ");
           selectFresh.current = false;
+          typed.current = true;
           setValue(next);
           if (!conflict) rename(next, value);
         }}
@@ -1089,6 +1121,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
             const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !conflict ? { title: { full: value, before } } : {}) };
             if (!intoBody(el, detail)) el.blur();
             else if (split) {
+              typed.current = true;
               setValue(before);
               if (!conflict && !detail.titled) rename(before, value);
             }

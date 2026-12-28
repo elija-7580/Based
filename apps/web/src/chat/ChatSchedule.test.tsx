@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentSnapshot } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 import type { NativeForm, NativeItem } from "../mobile/nativeForm.js";
+import { prompts } from "../shell/prompts.js";
 import { NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
@@ -22,9 +23,9 @@ const act = (...values: [string, ...unknown[]]) => flushSync(() => { shell.based
 const item = (id: string) => sent!.sections.flatMap((s) => s.items).find((x) => x.id === id) as NativeItem;
 
 const snap = { agents: [], projects: [], main: { model: "openai/gpt-5" } } as unknown as AgentSnapshot;
-const show = (initial: string, agents = vi.fn(), manage = vi.fn()) => {
+const show = (initial: string, agents = vi.fn(), manage = vi.fn(), writable = true) => {
   const client = { agents, getState: () => ({ status: { state: "local" } }) } as unknown as StoreClient;
-  flushSync(() => root.render(<NativeSchedule client={client} snap={snap} initial={initial} close={vi.fn()} manage={manage} />));
+  flushSync(() => root.render(<NativeSchedule client={client} writable={writable} snap={snap} initial={initial} close={vi.fn()} manage={manage} />));
   return { agents, manage };
 };
 
@@ -38,6 +39,40 @@ it("angefangen ist, was sich vom Anfang unterscheidet", async () => {
   await vi.waitFor(() => expect(sent!.dirty).toBeUndefined());
   act("set", "time", "07:15");
   await vi.waitFor(() => expect(sent!.dirty).toBe(true));
+});
+
+it("wirft Geschriebenes erst nach einer Rückfrage weg (F117)", async () => {
+  const close = vi.fn(), client = { agents: vi.fn(), getState: () => ({ status: { state: "local" } }) } as unknown as StoreClient;
+  flushSync(() => root.render(<NativeSchedule client={client} writable snap={snap} initial="" close={close} manage={vi.fn()} />));
+  await vi.waitFor(() => expect(sent?.id).toBe("chat-schedule"));
+  act("set", "prompt", "Evaluate the minutes");
+  await vi.waitFor(() => expect(sent!.dirty).toBe(true));
+  // Zweimal gezogen fragt einmal.
+  act("close");
+  act("close");
+  await vi.waitFor(() => expect(prompts.current()).toMatchObject({ title: "Discard changes?", okLabel: "Discard", cancelLabel: "Keep editing" }));
+  prompts.settle(prompts.current()!.id, false);
+  expect(prompts.current()).toBeUndefined();
+  await Promise.resolve();
+  expect(close).not.toHaveBeenCalled();
+  expect(item("prompt")).toMatchObject({ value: "Evaluate the minutes" });
+  await vi.waitFor(() => { act("close"); expect(prompts.current()).toBeDefined(); });
+  prompts.settle(prompts.current()!.id, true);
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it("wird der Workspace nur lesbar, bleibt das Geschriebene im Blatt stehen", async () => {
+  show("Summarize this chat");
+  await vi.waitFor(() => expect(sent?.id).toBe("chat-schedule"));
+  act("set", "prompt", "Summarize this chat today");
+  if ((item("charges") as { on?: boolean } | undefined)?.on === false) act("set", "charges", true);
+  await vi.waitFor(() => expect(sent!.save!.disabled).toBeUndefined());
+  show("Summarize this chat", undefined, undefined, false);
+  await vi.waitFor(() => expect(sent).toMatchObject({ id: "chat-schedule", error: "This workspace is read-only.", save: { disabled: true } }));
+  expect(item("prompt")).toMatchObject({ value: "Summarize this chat today" });
+  show("Summarize this chat");
+  await vi.waitFor(() => expect(sent!.save!.disabled).toBeUndefined());
+  expect(sent!.error).toBeUndefined();
 });
 
 it("solange gespeichert wird, führt „All routines“ nicht weg", async () => {

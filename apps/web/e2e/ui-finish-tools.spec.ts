@@ -12,6 +12,8 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
     const tools = page.getByRole("group", { name: / tools$/ }).filter({ has: search });
     for (const width of [1280, 1728, 900]) {
       await page.setViewportSize({ width, height: 820 });
+      // Die Spalte des Bereichs kommt und geht mit der Breite, in WebKit erst ein Bild später. Dann ordnet sich die Leiste neu.
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       await expect(tools).toBeVisible();
       const bounds = await tools.evaluate(el => {
         const bar = el.getBoundingClientRect();
@@ -53,6 +55,22 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
       await expect(first).toBeInViewport();
     }
   }
+});
+
+test("Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#library");
+  const search = page.getByRole("searchbox", { name: "Search the library" }), one = page.locator(".lib-with-tabs");
+  await search.click();
+  await page.keyboard.type("no");
+  await page.setViewportSize({ width: 900, height: 820 });
+  await expect(one).toBeVisible();
+  await page.keyboard.type("te");
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect(one).toHaveCount(0);
+  await page.keyboard.type("s");
+  await expect(search).toHaveValue("notes");
+  await expect(search).toBeFocused();
 });
 
 test("Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen", async ({ page }) => {

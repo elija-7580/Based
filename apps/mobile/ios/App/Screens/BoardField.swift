@@ -151,6 +151,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         if old?.tool != next.tool || old?.hand != next.hand || old?.present != next.present || old?.readOnly != next.readOnly { arrange() }
         // Nothing can be changed from here on: what the finger has begun ends.
         if next.readOnly == true && old?.readOnly != true || next.present != nil && old?.present == nil { touch.letGo() }
+        // The text closes first: while it is open the board doesn't move.
+        if next.edit == nil, writer != nil { write(nil) }
         if let look = next.look {
             if look.rev != looked { go(look) } else if uncovers { report() }
         } else if looked != 0 || old == nil {

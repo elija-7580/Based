@@ -7,6 +7,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Route } from "../shell/router.js";
+import { formKeeper, formScope, keptFields, type KeptField } from "./formDraft.js";
 import type { NativeForm } from "./nativeForm.js";
 import { idOf, mirrorHandlers, nameOf, readMirror, type PanelItem, type PanelSection, type PanelView, type Pressed } from "./nativeMirror.js";
 import { nativeScreens, useNativePart } from "./nativeScreens.js";
@@ -17,7 +18,7 @@ const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "
 const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks", "home"]);
 /** Home hat seinen eigenen Schirm; hier entstehen nur die Tage und was man darin öffnet. */
 const HOME = ".home-agenda, .home-preview";
-const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
+const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label", "aria-hidden", "min"];
 
 /**
  * Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. Solange `bare`
@@ -49,14 +50,27 @@ export function NativePanel({ route }: { route: Route }) {
   return nativeScreens() && AREAS.has(route.name) ? <Mirror key={panelPage(route)} page={panelPage(route)} own={OWN.has(route.name)} /> : null;
 }
 
+/** Ein Formular in der Fläche, das erst mit seinem Knopf gilt. Was sofort gilt, ist kein Entwurf. */
+const FORM = ".based-form, form", BUTTON = "button[data-variant=primary], button[type=submit]";
+const headOf = (at: Element) => at.getAttribute("aria-label") ?? at.ownerDocument.getElementById(at.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() ?? at.querySelector("h1, h2, h3, h4, legend")?.textContent?.trim() ?? nameOf(at.querySelector(BUTTON)!);
+function draftsIn(view: PanelView, pressed: Pressed, set: (id: string, value: string | boolean, on?: boolean) => void): KeptField[] {
+  const forms = new Map<Element, PanelItem[]>();
+  for (const item of view.sections.flatMap((s) => s.items)) {
+    const el = pressed.get(item.id), at = el?.parentElement?.closest(FORM);
+    if (at?.querySelector(BUTTON)) forms.set(at, [...forms.get(at) ?? [], item]);
+  }
+  return [...forms].flatMap(([at, items]) => (at.querySelector("input[type=password]") ? [] : keptFields(formScope(headOf(at)), items, set, true, at)));
+}
+
 function Mirror({ page, own }: { page: string; own: boolean }) {
   const mark = useRef<HTMLSpanElement>(null);
   const [view, setView] = useState<PanelView & { title: string }>();
   const [pressed] = useState<Pressed>(() => new Map());
+  const [on] = useState(() => mirrorHandlers(pressed)), [look] = useState<{ again?: () => void }>({}), [keeper] = useState(() => formKeeper(() => look.again?.()));
   useLayoutEffect(() => {
     const panel = mark.current!.closest(".panel")!;
     let last = "";
-    return follow(panel, () => {
+    const stop = follow(panel, look.again = () => {
       const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") || page === "home" && !panel.querySelector(HOME) ? undefined : readMirror(panel, pressed, ABOVE);
       // „Loading…“ allein ist kein Satz zum Lesen, sondern das Rad von iOS.
       const waits = !!seen && !seen.sections.length && /^Loading/.test(seen.detail ?? "");
@@ -71,10 +85,11 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
       const next = !seen || own && (loading || seen.empty?.other) ? undefined : { ...seen, title: name, ...(loading ? { loading: true as const } : {}) };
       const text = JSON.stringify(next) ?? "";
       if (text !== last) { last = text; setView(next); }
+      keeper.look(next ? draftsIn(next, pressed, on.set) : []);
     }, () => !last);
-  }, [own, page, pressed]);
-  const [on] = useState(() => mirrorHandlers(pressed));
-  useNativePart("panel", view && { page, ...view }, on);
+    return () => { stop(); keeper.end(); };
+  }, [keeper, look, on, own, page, pressed]);
+  useNativePart("panel", view && { page, ...view }, kept(on, keeper));
   return <span ref={mark} hidden data-native-mirror="" {...(view ? { "data-native-page": "panel:" + page } : {})} />;
 }
 
@@ -98,7 +113,8 @@ const wordOf = (x: Element) => x.getAttribute("aria-label") ?? nameOf(x);
  */
 function leaverOf(at: Element): HTMLElement | undefined {
   const all = [...at.querySelectorAll<HTMLElement>("button")].filter((x) => x.getClientRects().length > 0), saves = all.some((x) => x.dataset["variant"] === "primary");
-  const ways = all.filter((x) => x.dataset["variant"] !== "primary");
+  // Ein gesperrtes „Cancel“ führt nirgends hin, das „Close“ daneben schon.
+  const ways = all.filter((x) => x.dataset["variant"] !== "primary" && !(x as HTMLButtonElement).disabled && x.getAttribute("aria-disabled") !== "true");
   for (const word of LEAVE_ORDER[saves ? "save" : "done"]) { const found = ways.filter((x) => word.test(wordOf(x))).at(-1); if (found) return found; }
   return undefined;
 }
@@ -149,14 +165,20 @@ export function NativeDialogs() {
   return nativeScreens() ? <Sheets /> : null;
 }
 
+/** Dieselben Tipps, und was die Hand in ein Feld schreibt, merkt sich das Gerät. */
+const kept = (on: ReturnType<typeof mirrorHandlers>, keeper: ReturnType<typeof formKeeper>) => ({
+  ...on,
+  set: (...v: Parameters<typeof on.set>) => { keeper.hand(v[0]); on.set(...v); }, submit: (...v: Parameters<typeof on.submit>) => { if (v[1] !== undefined) keeper.hand(v[0]); on.submit(...v); },
+});
+
 function Sheets() {
   const [form, setForm] = useState<NativeForm>();
   const [pressed] = useState<Pressed>(() => new Map());
   const open = useRef<HTMLElement>(undefined), stays = useRef(0), [opened] = useState<HTMLElement[]>(() => []);
-  const [look] = useState<{ again?: () => void }>({});
+  const [look] = useState<{ again?: () => void }>({}), [on] = useState(() => mirrorHandlers(pressed)), [keeper] = useState(() => formKeeper(() => look.again?.()));
   useLayoutEffect(() => {
     let last = "";
-    return follow(document.body, look.again = () => {
+    const stop = follow(document.body, look.again = () => {
       // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm. Die leere Fläche für Meldungen zählt nicht.
       const at = frontOf([...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0 && (x instanceof HTMLDialogElement || !!x.textContent?.trim())), opened);
       const seen = at && readSheet(at, pressed), next = seen && { ...seen, id: seen.id + ":" + stays.current };
@@ -165,11 +187,13 @@ function Sheets() {
       open.current = next ? at : undefined;
       const text = JSON.stringify(next) ?? "";
       if (text !== last) { last = text; setForm(next); }
+      // Ohne Knopf zum Speichern gilt jede Wahl sofort.
+      keeper.look(at && next?.save && !at.querySelector("input[type=password]") ? keptFields(formScope(next.title), next.sections.flatMap((s) => s.items), on.set, true, at) : []);
     });
-  }, [look, opened, pressed]);
-  const [on] = useState(() => mirrorHandlers(pressed));
+    return () => { stop(); keeper.end(); };
+  }, [keeper, look, on, opened, pressed]);
   useNativePart("form", form, {
-    ...on,
+    ...kept(on, keeper),
     // Der Knopf, dessen Name oben stand. Einen anderen gleich hervorgehobenen drückt das Blatt nie.
     save: (id?: string) => { const said = id ?? form?.save?.id; if (said) on.press(said); },
     close: () => {

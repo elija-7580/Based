@@ -53,8 +53,10 @@ export class PageMeetings implements cmd.FlatMeetings {
   private slices = new Map<string, { key: unknown[]; rows: Map<string, Slice> }>();
   private off: (() => void) | undefined;
   private seen = "";
-  /** Zwischen dem Tipp und der ersten Sekunde: Das Mikrofon ist gefragt, aufgenommen wird noch nicht. */
-  starting = false;
+  /** Zwischen dem Tipp und der ersten Sekunde: Für diese Besprechung ist das Mikrofon gefragt, aufgenommen wird noch nicht. */
+  starting: string | undefined;
+  /** Hier ist ein Transkript bestellt. Bis die App es angefangen und beendet hat, bestellt kein Tipp ein zweites. */
+  private transcribing = new Set<string>();
 
   constructor(private readonly host: PageMeetingsHost) {}
 
@@ -83,7 +85,7 @@ export class PageMeetings implements cmd.FlatMeetings {
 
   // MARK: Welcher Teil offen ist
 
-  busy(id: string): boolean { const s = this.now; return !!s && ((s.recording && s.meetingID === id) || s.processing.includes(id)); }
+  busy(id: string): boolean { const s = this.now; return this.starting === id || !!s && ((s.recording && s.meetingID === id) || s.processing.includes(id)); }
 
   private tabs(id: string): typeof TABS { return this.tape?.summaryAvailable?.() === false && !this.summaryCount(id) ? TABS.filter((t) => t.id !== "summary") : TABS; }
 
@@ -143,11 +145,11 @@ export class PageMeetings implements cmd.FlatMeetings {
       ? [s!.paused ? { id: "resume", label: "Resume", symbol: "play.fill" } : { id: "pause", label: "Pause", symbol: "pause.fill" }, { id: "stop", label: "Stop", symbol: "stop.fill", primary: true }]
       : [
         ...(can ? [{ id: "start", label: tracks ? "Continue recording" : tape.hasTranscriber() ? "Start transcribing" : "Start recording", symbol: "mic", primary: true as const, ...(elsewhere || processing ? { disabled: true as const } : {}) }] : []),
-        ...(tracks && !playback ? [{ id: "play", label: "Play recording", symbol: "play.fill", ...(elsewhere ? { disabled: true as const } : {}) }] : []),
-        ...(playback ? [{ id: "hush", label: "Stop playback", symbol: "stop.fill" }] : []),
+        ...(tracks && (!playback || playback.error) ? [{ id: "play", label: "Play recording", symbol: "play.fill", ...(elsewhere ? { disabled: true as const } : {}) }] : []),
+        ...(playback && !playback.error ? [{ id: "hush", label: "Stop playback", symbol: "stop.fill" }] : []),
       ];
     const error = info.error ?? tape?.errorFor(id) ?? (here ? s?.error : undefined);
-    const again = !!error?.startsWith("Transcription failed") && !!tape?.transcribeNow && !still && tracks && !processing && !here;
+    const again = !!error?.startsWith("Transcription failed") && !!tape?.transcribeNow && !still && tracks && !processing && !here && !waits;
     const notes: NativeMeetingNote[] = [
       ...(!here && elsewhere ? [{ text: "Another meeting is recording." }] : []),
       ...(!here && !tape?.canRecord() ? [{ text: tape ? "Recording isn't available on this device." : "Recording works in the Based app." }] : []),
@@ -166,7 +168,7 @@ export class PageMeetings implements cmd.FlatMeetings {
       const page = c.kind === "page" ? c.pageID : undefined;
       return { id: c.id, label: (page && this.host.page(page)) || c.title || c.text || (page ? "Page" : "Item"), ...(page || c.text ? { taps: true } : {}), ...(still ? {} : { actions: [{ id: "remove", label: "Remove", symbol: "xmark" }] }) };
     });
-    const voices = part === "transcript" ? this.voices(id, info, still, here || processing) : [], under = this.under(id, info, part, still, here, processing);
+    const voices = part === "transcript" ? this.voices(id, info, still, here || processing) : [], under = this.under(id, info, part, still, here, processing, again);
     return {
       title: plainText(b.text) || "Meeting notes", ...(detail ? { detail } : {}),
       card: {
@@ -184,11 +186,12 @@ export class PageMeetings implements cmd.FlatMeetings {
   }
 
   /** Was unter den Reitern steht, wenn dort noch keine eigene Zeile ist. */
-  private under(id: string, info: MeetingInfo, part: cmd.FlatMeetingPart, still: boolean, here: boolean, processing: boolean): NativeMeetingNote[] {
+  private under(id: string, info: MeetingInfo, part: cmd.FlatMeetingPart, still: boolean, here: boolean, processing: boolean, /** Oben steht schon „Try again“. */ again: boolean): NativeMeetingNote[] {
     const { store } = this.host, tape = this.tape;
     if (part === "summary") {
       if (this.summaryCount(id)) return [{ text: "Based · from your recording" }];
-      if (findMeetingSection(store, id, "summary")) return [];
+      // Dass sie gerade entsteht, steht schon oben.
+      if (findMeetingSection(store, id, "summary") || this.now?.summarizing.includes(id)) return [];
       const why = this.unsummed(id, still);
       return why.length ? why : [{ text: "", action: { id: "summarize", label: "Generate summary" } }];
     }
@@ -202,7 +205,7 @@ export class PageMeetings implements cmd.FlatMeetings {
     const mode = this.now?.transcription;
     if (here) return [{ text: mode === "after" ? "Recording. The transcript is made when you stop." : mode === "deferred" ? `Recording. The transcript is made ${later(tape.pendingReason?.())}.` : "Listening… text appears after the first sentence." }];
     if (processing) return [{ text: "Transcribing the recording…" }];
-    if (tape.transcribeNow && !still && this.playable(id) && !info.transcribePending) return [{ text: "This recording has no transcript yet.", action: { id: "transcribe", label: "Transcribe recording" } }];
+    if (tape.transcribeNow && !still && this.playable(id) && !info.transcribePending) return [{ text: "This recording has no transcript yet.", ...(again ? {} : { action: { id: "transcribe", label: "Transcribe recording" } }) }];
     return [{ text: still || !tape.canRecord() ? "No transcript yet." : "No transcript yet. Start transcribing to get one." }];
   }
 
@@ -304,10 +307,15 @@ export class PageMeetings implements cmd.FlatMeetings {
         if (this.recording() || this.starting || !tape.canRecord()) return {};
         crumb("meeting start");
         this.chosen.set(id, "notes");
-        this.starting = true;
-        try { await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true }); } finally { this.starting = false; }
+        this.starting = id;
+        try { await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true }); } finally { this.starting = undefined; }
         return {};
-      case "transcribe": crumb("meeting transcribe now"); void tape.transcribeNow?.(store, id); return {};
+      case "transcribe":
+        if (this.transcribing.has(id) || this.now?.processing.includes(id)) return {};
+        crumb("meeting transcribe now");
+        this.transcribing.add(id);
+        void (async () => { try { await tape.transcribeNow?.(store, id); } finally { this.transcribing.delete(id); } })();
+        return {};
       case "summarize": if (!this.now?.summarizing.includes(id)) { crumb("meeting summarize"); void tape.summarize(store, id); } return {};
     }
     return {};

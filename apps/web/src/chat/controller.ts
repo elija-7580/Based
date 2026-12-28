@@ -215,6 +215,8 @@ const COMPACT_CHARS = 60_000;
 
 /** So lange darf die Vorschau einer Freigabe laden, bevor sie als nicht verfügbar gilt (ms). */
 const PREVIEW_MS = 5000;
+/** So lange darf ein Nebenaufruf (Titel, Memory-Vorschläge) dauern. */
+const COMPLETE_MS = 60_000;
 let approvalCount = 0;
 
 /** BSD-245: Regeln (global, Pfade) für Werkzeugaufrufe im Chat; je Turn neu geholt. */
@@ -288,7 +290,7 @@ export interface TurnHooks {
   about?: () => TurnAbout | undefined;
   prepare?: (text: string, ctx: TurnContext) => Promise<TurnPrep | undefined>;
   /** Nach dem Turn (gespeichert): weitere Ereignisse, die angehängt werden (Memory-Vorschläge). */
-  after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
+  after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; /** Die Antwort davor (worauf sich „Ja“ bezieht). */ previous?: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
   /** Schwärzt, was neben dem Turn an ein Modell außer Haus geht: `text` einer Recherche oder der Verlauf (`redacted`: darin wurde schon geschwärzt). */
   mask?: (o: MaskRequest) => Promise<Redactor | undefined>;
   /** Zusätzliche Werkzeuge (Agent Brain). */
@@ -822,6 +824,7 @@ export class ChatController {
   }
 
   stop() {
+    this.slot.side?.abort();
     this.queue.stopCurrent();
   }
 
@@ -1073,16 +1076,34 @@ export class ChatController {
   }
 
   /** Ein einzelner Modellaufruf ohne Werkzeuge (Memory-Vorschläge). Ohne Modell: Fehler. */
-  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, prep?: TurnPrep): Promise<string> {
+  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, prep?: TurnPrep, stopped?: AbortSignal): Promise<string> {
     const cfg = this.o.config;
     if (!cfg || !choice) throw new Error(this.modelHint());
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
-    // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
-    if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
+    // Abo (Codex, Claude Code): eine eigene kleine Sitzung im Plan-Modus, wie beim Namen des Chats.
+    if (viaSession(choice.kind)) {
+      const engine = await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch, ownMask: !!prep?.wrapSide });
+      const limit = AbortSignal.timeout(COMPLETE_MS);
+      return this.oneShot(prep?.wrapSide ? prep.wrapSide(engine) : engine, system, prompt, stopped ? AbortSignal.any([stopped, limit]) : limit);
+    }
     let provider = await cfg.provider(choice, { fetch: this.o.fetch, ownMask: !!prep?.wrapProvider });
     if (prep?.wrapProvider) provider = prep.wrapProvider(provider);
-    const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 1024 });
-    return r.message.content;
+    // Der Chat bleibt belegt, bis dieser Aufruf fertig ist: „Stop“ und ein Zeitlimit beenden ihn, auch wenn der Anbieter hängt.
+    const ctl = new AbortController(), end = () => ctl.abort();
+    const timer = setTimeout(end, COMPLETE_MS);
+    stopped?.addEventListener("abort", end, { once: true });
+    if (stopped?.aborted) end();
+    try {
+      return await new Promise<string>((done, fail) => {
+        const ended = () => fail(new Error("The request was stopped."));
+        if (ctl.signal.aborted) return ended();
+        ctl.signal.addEventListener("abort", ended, { once: true });
+        provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 1024, signal: ctl.signal }).then((r) => done(r.message.content), fail);
+      });
+    } finally {
+      clearTimeout(timer);
+      stopped?.removeEventListener("abort", end);
+    }
   }
 
   /** Keep only the selected turn. The other models never enter the transcript. `redaction`: what the models saw as placeholders, so follow-ups hide it too. */
@@ -1472,8 +1493,12 @@ export class ChatController {
     if (slot.unsaved || slot.gone) return;
     if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
     if (engine && !signal.aborted && this.hooks.after) {
-      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep) }).catch(() => undefined);
-      if (more?.length && live()) await this.appendEvents(more, slot).catch(() => undefined);
+      const before = prior.findLast((e) => e.type === "result") as ChatEventOf<"result"> | undefined;
+      // Eine Abo-Sitzung braucht dafür einige Sekunden: solange soll der Chat nicht belegt aussehen.
+      const aside = !this.override && !!choice && viaSession(choice.kind);
+      const reading = this.hooks.after(turn, { chatID: id, ...(before ? { previous: before.text } : {}), complete: (sys, p) => this.complete(sys, p, choice, prep, aside ? undefined : signal) })
+        .then(async (more) => { if (more?.length && (aside ? !slot.gone : live())) await this.appendEvents(more, slot); }).catch(() => undefined);
+      if (!aside) await reading;
     }
   }
 }

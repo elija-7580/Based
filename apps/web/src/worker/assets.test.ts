@@ -196,7 +196,8 @@ describe("Dateien über den Store-Worker", () => {
 
   it("Texte der Anzeige", () => {
     expect(assetsLabel(undefined)).toBe("");
-    expect(assetsLabel({ uploads: 2, downloads: 1, failed: 1 })).toBe("2 files uploading · 1 file downloading · 1 file too large for the server");
+    expect(assetsLabel({ uploads: 2, downloads: 1, failed: 1, tooLarge: 1 })).toBe("2 files uploading · 1 file downloading · 1 file too large for the server");
+    expect(assetsLabel({ uploads: 0, downloads: 0, failed: 3, tooLarge: 1, missing: 1 })).toBe("1 file too large for the server · 1 file missing on this device · 1 file not accepted by the server");
     expect(assetNotice("missing")).toMatch(/hasn't been uploaded yet/);
     expect(assetNotice("something-else")).toMatch(/can't be loaded/);
   });
@@ -338,6 +339,24 @@ describe("Großer Import: Gegendruck und Abbruch (BSD-283)", () => {
     const limited = prepareFiles(notionExport(), { assets: tiny, maxAssetBytes: 1 });
     expect(tiny.deferred.length).toBe(0);
     expect(JSON.stringify(limited.notion)).toContain("larger than the");
+  });
+
+  it("C18-4: ein Datei-Import daneben nimmt dem laufenden Notion-Import weder Zuordnung noch Dateien", async () => {
+    const server = fakeServer();
+    server.state.offline = true;
+    const a = device(server.fetcher, { migrateDelayMs: 60_000 });
+    await a.client.init({ sync });
+    const bytes = png(77), hash = await sha256Hex(bytes), other = png(78);
+    await a.client.importAsset({ id: "p1", name: "a.png", data: bytes }, true);
+    await a.client.importAsset({ id: "p1", name: "a.png", data: bytes.slice() });
+    await a.client.importAsset({ id: "p2", name: "b.png", data: other });
+    expect(await a.client.discardImport()).toBe(1);
+    const blobs = blobsOf(a.host).blobs;
+    expect([await blobs.has(hash), await blobs.has(await sha256Hex(other))]).toEqual([true, false]);
+    const host = a.host as unknown as { hybridAssetIDs: Map<string, string> };
+    const sink = new StreamingAssetSink(() => undefined, { lazy: true });
+    await a.client.commitImport(structuredClone(prepareFiles(notionExport(), { assets: sink })));
+    expect(host.hybridAssetIDs.get("p1")).toBe(hash);
   });
 
   it("Abbruch: schon abgelegte neue Dateien werden entfernt, vorher vorhandene und benutzte bleiben", async () => {

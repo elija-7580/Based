@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -100,6 +101,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         if name.hasPrefix("panel:"), step >= 0, !uncovers { settle(name, until: .now + Self.rest) }
     }
 
+    /// Room at the bottom that the search does not leave free, though the screen below it keeps it.
+    func free(_ room: CGFloat) {
+        guard let host = hosts["search"], host.additionalSafeAreaInsets.bottom != -room else { return }
+        host.additionalSafeAreaInsets.bottom = -room
+    }
+
     /// Only the open screen, at its place.
     private func rest() {
         for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity; if id != screen { (host as? PageScreen)?.things.leave() } }
@@ -150,8 +157,24 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard swipes else { return false }
         if gesture === far { return !rests && slide == nil }
-        return gesture !== edge || (back != nil || !rests) && slide == nil
+        let begins = gesture !== edge || (back != nil || !rests) && slide == nil
+        #if DEBUG
+        if !begins { Self.log.fault("Swipe refused, back \(self.back != nil), rests \(self.rests), sliding \(self.slide != nil)") }
+        #endif
+        return begins
     }
+
+    #if DEBUG
+    /// A swipe from the edge that led nowhere (testWalk, 28.12.2026) says why. If iOS took the finger away although nothing here
+    /// changed, the test hears of it, as with a tap (`TouchWitness`).
+    private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "swipe")
+    private func tell(_ gesture: UIGestureRecognizer, at x: CGFloat, goes: Bool) {
+        guard !goes else { return }
+        Self.log.fault("Swipe \(gesture.state == .ended ? "ended" : "cancelled", privacy: .public) at \(Int(x)) of \(Int(self.view.bounds.width))")
+        guard gesture.state == .cancelled, UIApplication.shared.applicationState == .active, view.window != nil else { return }
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.friedrich-ulrich.based.next.finger-lost" as CFString), nil, nil, true)
+    }
+    #endif
 
     /// The list and its swipes wait for the edge.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge || gesture === far && !rests }
@@ -164,9 +187,14 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         beside?(gesture === far ? 1 : -1)
     }
 
+    /// The screen the finger began to pull.
+    private var pulling: String?
+
     @objc private func pull(_ gesture: UIScreenEdgePanGestureRecognizer) {
-        guard rests else { aside(gesture); return }
-        guard let screen, let over = hosts[screen]?.view else { return }
+        if gesture.state == .began { pulling = rests ? screen : nil }
+        guard rests else { if pulling == nil { aside(gesture) }; return }
+        // Another screen has come under the finger: the way back it began with isn't the way back from here.
+        guard let screen, screen == pulling, let over = hosts[screen]?.view else { return }
         let width = view.bounds.width, x = max(0, gesture.translation(in: view).x)
         let below = from[screen].flatMap { hosts[$0]?.view }
         switch gesture.state {
@@ -177,6 +205,9 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
             below.transform = CGAffineTransform(translationX: -width * 0.3 * (1 - x / width), y: 0)
         case .ended, .cancelled, .failed:
             let goes = gesture.state == .ended && (x > width * 0.4 || gesture.velocity(in: view).x > 500)
+            #if DEBUG
+            tell(gesture, at: x, goes: goes)
+            #endif
             guard let below else { if goes { Haptics.shared.play(.soft); back?() }; return }
             if goes { Haptics.shared.play(.soft) }
             let left = goes ? width - x : x
@@ -360,7 +391,7 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
 
     private func update(tries: Int) {
         if let refused, store.form?.id != refused, store.compose?.id != refused { self.refused = nil }
-        if left?.kind == .ask && store.ask == nil || left?.kind == .request && store.request?.key != left?.key { left = nil }
+        if left?.kind == .ask && (store.ask == nil || Self.task(left?.key) != nil && Self.task(store.ask?.key) != Self.task(left?.key)) || left?.kind == .request && store.request?.key != left?.key { left = nil }
         let asks = store.ask != nil && left?.kind != .ask, requests = store.request != nil && left?.kind != .request
         let wanted: Kind? = asks ? .ask : requests ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
         if let shown {
@@ -433,8 +464,11 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     private var grown = false
 
     func presentationControllerWillDismiss(_ controller: UIPresentationController) {
-        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : shown?.kind == .request ? store.request?.key : nil
+        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : shown?.kind == .request ? store.request?.key : store.ask?.key
     }
+
+    /// Which question a state of "Ask Based" belongs to. Before the first one there is none.
+    private static func task(_ key: String?) -> Substring? { key?.split(separator: ":").first }
 
     /// If the workspace never closes it, it comes back after a moment: then it still waits there.
     private func leave(_ kind: Kind, _ key: String?) {
@@ -455,11 +489,22 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         let id = pulled
         pulled = nil
         switch shown.kind {
-        case .ask: leave(.ask, nil); store.act(.ask, "close")
-        case .request: leave(.request, id ?? store.request?.key); store.act(.request, "close")
-        case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update()
+        // Only what was pulled down closes. If the next one has come meanwhile, it stays and comes up.
+        case .ask: let key = id ?? store.ask?.key; leave(.ask, key); store.act(.ask, "close", key ?? ""); update()
+        case .request: let key = id ?? store.request?.key; leave(.request, key); store.act(.request, "close", key ?? ""); update()
+        case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update(); again()
         // If the next mail has come meanwhile, it wasn't pulled down: it stays and comes up again.
-        case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update()
+        case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update(); again()
+        }
+    }
+
+    /// A form or a message that the workspace could not close is still open there. After a moment it stands here again.
+    private func again() {
+        let id = refused
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, let id, self.refused == id else { return }
+            self.refused = nil
+            self.update()
         }
     }
 }
@@ -502,13 +547,16 @@ final class ScreenEdge: UIView {
 }
 
 extension UIAlertController {
-    /// A question with a field crashes iOS while it lays itself out anew, once the text size changes to one for accessibility.
-    /// So it closes before that, as with "Cancel".
-    func closes(with window: UIWindow?, cancel: @escaping () -> Void) {
+    /// A question with a field crashes iOS while it lays itself out anew, once the text size changes to one for accessibility,
+    /// and one without a field keeps its old height and cuts off a button. So it closes before that, and `again` asks anew
+    /// in the new size, with what was typed so far.
+    func returns(with window: UIWindow?, again: @escaping (_ typed: String?) -> Void) {
         // The window hears of the new size before anything inside it is laid out.
         window?.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UIWindow, _: UITraitCollection) in
             guard let self, self.presentingViewController != nil, !self.isBeingDismissed else { return }
-            self.dismiss(animated: false, completion: cancel)
+            let typed = self.textFields?.first?.text
+            // What lies below takes the new size first.
+            self.dismiss(animated: false) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { again(typed) } }
         }
     }
 }

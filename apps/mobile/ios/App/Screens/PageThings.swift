@@ -17,6 +17,8 @@ struct ThingCard: Decodable, Equatable {
     let rows: [Row]?; let more: String?; let menu: [RowModel.Action]?
     /// A meeting (PageMeeting.swift).
     let meeting: MeetingModel?
+    /// What a button runs. It goes back with the tap, so nothing starts that was changed in between.
+    let plan: String?
 }
 
 /// What the workspace wants done after a tap.
@@ -41,6 +43,9 @@ enum ThingRoom {
     /// The accessibility sizes: there a name may take a second line.
     static var large: Bool { body.pointSize > 24 }
 
+    /// How many lines the quiet words get: with very large text they need more to reach their end (Astra F146).
+    static var details: Int { large ? 6 : 2 }
+
     static let pad: CGFloat = 12, sign: CGFloat = 28, gap: CGFloat = 10, most = 12
 
     static func height(_ thing: PageLine.Thing, _ width: CGFloat) -> CGFloat {
@@ -64,7 +69,7 @@ enum ThingRoom {
     static func flat(_ thing: PageLine.Thing, _ width: CGFloat) -> CGFloat {
         let room = width - pad * 2 - sign * 2 - gap * 2
         guard let detail = thing.detail else { return max(48, tall(thing.title, body, room, 2) + 22) }
-        return max(60, tall(thing.title, name, room, large ? 2 : 1) + tall(detail, foot, room, 2) + 24)
+        return max(60, tall(thing.title, name, room, large ? 2 : 1) + tall(detail, foot, room, details) + 24)
     }
 
     static func head(_ thing: PageLine.Thing, _ width: CGFloat) -> CGFloat { thing.lead == nil ? 0 : flat(thing, width) }
@@ -203,7 +208,7 @@ private struct ThingLine: View {
                     .font(thing.detail == nil ? .body : .subheadline.weight(.semibold))
                     .foregroundStyle(quiet && thing.detail == nil ? Palette.quiet : Color.primary)
                     .lineLimit(thing.detail == nil || ThingRoom.large ? 2 : 1)
-                if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(2) }
+                if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(ThingRoom.details) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -678,7 +683,10 @@ final class PageThings: NSObject {
     private func card(_ id: String, _ thing: PageLine.Thing, _ size: CGSize, _ type: CGFloat, _ field: PageField) -> UIView {
         let old = cards[id], held = old?.view
         if let old, let held, old.thing == thing, old.size == size, old.type == type { return held }
-        let look = UIHostingConfiguration { ThingView(id: id, thing: thing, things: self, size: size) }.margins(.all, 0)
+        // Another text size begins the view anew. The parts of a list ask ThingRoom for their heights and never learned of it:
+        // the list stayed taller than its room and lay under the button below (Astra F147).
+        let text = DynamicTypeSize(field.traitCollection.preferredContentSizeCategory) ?? .large
+        let look = UIHostingConfiguration { ThingView(id: id, thing: thing, things: self, size: size).id(type).environment(\.dynamicTypeSize, text) }.margins(.all, 0)
         if let held {
             held.configuration = look
             cards[id] = Held(thing: thing, size: size, type: type, view: held)
@@ -709,7 +717,9 @@ final class PageThings: NSObject {
         if what == "tap", player.id == id, player.playing { player.pause(); return }
         if !stays { screen.view.endEditing(true) }
         var values: [Any] = [id, what]
-        if let value { values.append(value) }
+        let plan = what == "tap" ? cards[id]?.thing.card?.plan : nil
+        if value != nil || plan != nil { values.append(value.map { $0 as Any } ?? NSNull()) }
+        if let plan { values.append(plan) }
         asked.insert(tap)
         let now = visit
         store.call(ScreenStore.Part.page.rawValue, "thing", values, seat: screen.doc.id) { [weak self] answer in
@@ -728,10 +738,10 @@ final class PageThings: NSObject {
 
     private func run(_ errand: ThingErrand, of id: String, far: Bool, from then: Int) {
         if let text = errand.say { say(text) }
-        if let line = errand.to { reveal(line, always: far) }
-        if let address = errand.open, let url = URL(string: address) { screen?.follow(url) }
         // The answer took its time, and somebody went on.
         guard visible, then == visit else { return }
+        if let line = errand.to { reveal(line, always: far) }
+        if let address = errand.open, let url = URL(string: address) { screen?.follow(url) }
         if let kind = errand.pick { pick(kind, for: id) }
         if let source = errand.image { enlarge(source, errand.name ?? "Picture") }
         if let page = errand.html { present(UINavigationController(rootViewController: ThingPage(html: page, name: errand.name ?? "HTML") { [weak self] in self?.screen?.follow($0) })) }
@@ -787,7 +797,7 @@ final class PageThings: NSObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let file = try await self.fetch(id, while: { self.visible && self.turns[lane] == mine })
+                let file = try await self.fetch(id, source, while: { self.visible && self.turns[lane] == mine })
                 var may: Bool? = true
                 // A recording may have begun while it was loading. It must not hear this.
                 if lane == "sound" { may = await self.ask("sounds", []) as? Bool }
@@ -808,7 +818,8 @@ final class PageThings: NSObject {
     }
 
     /// Piece by piece into a file, so not even a long film has to fit into the memory as one text. What is not whole counts as nothing.
-    private func fetch(_ id: String, while wanted: () -> Bool) async throws -> URL {
+    /// `source`: the file that was opened. If another one lies there by now, the workspace says so instead of sending it.
+    private func fetch(_ id: String, _ source: String?, while wanted: () -> Bool) async throws -> URL {
         parts[id] = 0
         defer { parts[id] = nil }
         var at = 0
@@ -816,7 +827,7 @@ final class PageThings: NSObject {
         let broken = ThingFault(text: "This file could not be loaded.")
         do {
             while true {
-                let answer = await ask("file", [id, at])
+                let answer = await ask("file", [id, at] + (source.map { [$0] } ?? []))
                 guard wanted() else { throw CancellationError() }
                 guard let said = answer as? [String: Any] else { throw broken }
                 if let text = said["error"] as? String { throw ThingFault(text: text) }

@@ -48,14 +48,18 @@ export function placeThreads(store: WorkspaceStore, threads: readonly AnchoredTh
   const out: Place[] = [];
   let ids: readonly string[] | undefined;
   for (const t of threads) {
-    const inBlock = (id: string): boolean => {
+    const inBlock = (id: string): Place | undefined => {
       const b = store.blocks.get(id);
       const at = b && b.trashedAt === undefined ? locateQuote(plainText(b.text), t.quote, t.start) : undefined;
-      if (at === undefined) return false;
-      out.push({ id: t.id, blockID: id, from: at, to: at + t.quote.length });
-      return true;
+      return at === undefined ? undefined : { id: t.id, blockID: id, from: at, to: at + t.quote.length };
     };
-    if (!inBlock(t.blockID) && t.quote.length >= MOVED_MIN) (ids ??= blocks()).some(inBlock);
+    let place = inBlock(t.blockID);
+    if (!place && t.quote.length >= MOVED_MIN) {
+      // Steht der Wortlaut in mehreren Blöcken, weiß niemand, welcher gemeint war: dann keine Markierung statt einer falschen
+      const all = (ids ??= blocks()).flatMap((id) => inBlock(id) ?? []);
+      if (all.length === 1) place = all[0];
+    }
+    if (place) out.push(place);
   }
   return out;
 }

@@ -25,6 +25,32 @@ import org.junit.rules.TemporaryFolder
 class RulesTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun anAnswerThatCannotBeSentStillSaysSo() {
+        val sent = ArrayList<Map<String, Any?>>()
+        answered("so much", null) { message -> ("value" !in message).also { if (it) sent += message } }
+        assertEquals(listOf(mapOf("error" to "This is too large for this device.")), sent)
+        sent.clear()
+        answered(true, null) { sent += it; true }
+        answered(null, "Gone") { sent += it; true }
+        assertEquals(listOf(mapOf("value" to true), mapOf("error" to "Gone")), sent)
+    }
+
+    @Test fun aWorkspaceThatKeepsEndingIsNotLoadedForEver() {
+        val crashes = Crashes()
+        assertEquals(listOf(true, true, false), listOf(0L, 10_000L, 20_000L).map(crashes::again))
+        // Tried again by hand it gets the same chances, and one now and then never adds up.
+        assertEquals(listOf(true, true, true, true), listOf(30_000L, 80_000L, 95_000L, 150_000L).map(crashes::again))
+    }
+
+    @Test fun aRefusedShareSaysWhy() {
+        val plenty = 1L shl 40
+        assertEquals("There is not enough free storage on this device.", refusal(java.io.IOException("ENOSPC"), 1000))
+        assertEquals("This could not be stored. Try again.", refusal(java.io.IOException("?"), plenty))
+        assertEquals("No.", refusal(Refused("No."), 1000))
+        assertEquals(CaptureQueue.TooLarge().message, refusal(CaptureQueue.TooLarge(), plenty))
+        assertEquals("Select a photo, a web link or some text.", refusal(IllegalArgumentException(), plenty))
+    }
+
     @Test fun onlyAWholePairingLinkIsTaken() {
         val good = "based://pair?token=bdp_abc&url=https%3A%2F%2Fserver.example%3A8447"
         assertEquals(good, Routes.pairingLink(good))
@@ -62,6 +88,30 @@ class RulesTest {
         assertEquals(listOf(late), CaptureQueue(File(folder.root, "captures")).pending())
         queue.done(late.id)
         assertEquals(0, File(folder.root, "captures").list()!!.size)
+    }
+
+    @Test fun aShareThatBeginsAgainIsStoredOnce() {
+        val home = File(folder.root, "captures")
+        val queue = CaptureQueue(home)
+        val share = java.util.UUID.randomUUID().toString()
+        // Ended in the middle: what is left of it is not in the way.
+        queue.Batch(share).append(capture(1), byteArrayOf(1))
+        assertFalse(queue.holds(share))
+        queue.Batch(share).use { it.append(capture(2), byteArrayOf(2)); it.commit() }
+        assertTrue(queue.holds(share)); assertEquals(listOf(2L), queue.pending().map { it.at })
+    }
+
+    @Test fun everythingSharedArrivesOnce() {
+        fun of(streams: List<String> = emptyList(), texts: List<String> = emptyList(), clip: List<String> = emptyList(), said: List<String> = emptyList(), subject: String? = null, images: Boolean = true) =
+            pieces(streams, texts, clip, said, subject, images).map { it.first ?: "“${it.second}”" }
+        assertEquals(listOf("a", "“A”", "b", "“B”"), of(listOf("a", "b"), listOf("A", "B"), listOf("a", "b"), listOf("A", "B")))
+        assertEquals(listOf("a", "b", "“Both”"), of(listOf("a", "b"), listOf("Both")))
+        // Only in the clip.
+        assertEquals(listOf("a", "“A”"), of(clip = listOf("a"), said = listOf("A")))
+        assertEquals(listOf("a", "“A”"), of(listOf("a"), said = listOf("A"), clip = listOf("a")))
+        // The picture beside a link is only its preview.
+        assertEquals(listOf("“Title\nhttps://example.org”"), of(texts = listOf("https://example.org"), clip = listOf("preview"), subject = "Title", images = false))
+        assertThrows(IllegalArgumentException::class.java) { of() }
     }
 
     @Test fun aBatchThatBreaksLeavesNothing() {

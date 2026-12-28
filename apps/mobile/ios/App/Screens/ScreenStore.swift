@@ -5,7 +5,10 @@ import SwiftUI
 /// What the workspace says about a screen (apps/web/src/mobile/nativeScreens.ts). Data and rules stay there: these types
 /// only hold what is to be seen, and every tap goes back with the id of its row.
 struct RowModel: Decodable, Equatable, Identifiable {
-    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let part: Double?; let check: Bool?; let on: Bool? }
+    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let part: Double?; let check: Bool?; let on: Bool?
+        /// The colour of a page, the same as on its card on Home (nativeTone).
+        let tone: String?
+    }
     struct Action: Decodable, Equatable, Identifiable {
         let id: String; let label: String; let symbol: String?
         let danger: Bool?; let edge: String?; let leaves: Bool?
@@ -71,7 +74,7 @@ struct AskModel: Decodable, Equatable {
     /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
     struct Draft: Decodable, Equatable { let text: String; let rev: Int; let over: [String]? }
     struct Status: Decodable, Equatable { let state: String; let text: String }
-    struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool? }
+    struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let disabled: Bool? }
     struct Notice: Decodable, Equatable { let text: String; let button: String? }
     struct Block: Decodable, Equatable {
         let kind: String; let text: String?; let level: Int?; let mark: String?; let depth: Int?; let cells: [String]?; let head: Bool?
@@ -95,7 +98,11 @@ struct SearchModel: Decodable, Equatable {
 /// The list of a database, tasks among them. `page` says which one.
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
-    struct Note: Decodable, Equatable { let text: String; let button: String }
+    struct Note: Decodable, Equatable {
+        let text: String; let button: String
+        /// Which change it takes back.
+        let id: Int?
+    }
     enum Layout: String, Decodable { case board, gallery, calendar, timeline, chart, map, form, dashboard, table }
     /// The first section holds the rows of `day`. Days count from 1970 (DayNumber), `marks` has the busy ones.
     struct Month: Decodable, Equatable { let day: Int; let today: Int; let weekStart: Int; let marks: [String: Int] }
@@ -218,6 +225,20 @@ final class ScreenStore {
     /// the time this arrives, nothing happens, and the answer is nil, as if it had never arrived.
     func call(_ part: String, _ name: String, _ values: [Any], seat: String? = nil, _ done: ((Any?) -> Void)? = nil) { bridge(part, seat, name, values, done) }
 
+    /// This page no longer has that section.
+    func drop(_ name: String, of page: String) {
+        guard let doc = docs[page] else { return }
+        switch Part(rawValue: name) {
+        case .fields: doc.take(\.fields, nil)
+        case .run: doc.take(\.run, nil)
+        case .subtasks: doc.take(\.subtasks, nil)
+        case .github: doc.take(\.github, nil)
+        case .connected: doc.take(\.connected, nil)
+        case .talk: doc.take(\.talk, nil)
+        default: break
+        }
+    }
+
     /// False when the message can't be read, so the workspace learns that this shell is older than it is. Then nothing
     /// changes: a sheet on the screen keeps what it shows until the workspace takes it away.
     func take(_ name: String, _ value: Any?) -> Bool {
@@ -234,11 +255,11 @@ final class ScreenStore {
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .peers:
             let next = read(PeersModel.self)
+            guard empty || next != nil else { return false }
             // Gone together with the connection. What stays drawn would point to where nobody writes.
             if next?.page != live?.id { live?.take(peers: nil) }
             live = next.map { doc($0.page) }
             live?.take(peers: next?.peers)
-            return empty || next != nil
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
         case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }
@@ -309,7 +330,7 @@ final class ScreenStore {
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
-        let made = PageDoc(id: page, written: drafts.removeValue(forKey: page) ?? PageDrafts())
+        let made = PageDoc(id: page, written: drafts.removeValue(forKey: page) ?? PageDrafts(page: page))
         docs[page] = made
         return made
     }
@@ -356,6 +377,8 @@ final class ScreenStore {
     func heading(_ screen: String?) -> String? {
         guard let screen else { return nil }
         if screen == "list:mail" { return lists["mail"]?.title }
+        // The bar says what the screen itself says: “Overview” is only a part of a project (Astra F158).
+        if screen.hasPrefix("panel:") { return panels[String(screen.dropFirst(6))]?.title }
         return screen.hasPrefix("thread:") ? threads[String(screen.dropFirst(7))]?.title : nil
     }
 
@@ -383,10 +406,10 @@ final class ScreenStore {
     }
 
     /// Takes the last change of a list back. What was swiped away may return at once.
-    func undo(seat: String? = nil) {
+    func undo(_ note: Int?, seat: String? = nil) {
         Haptics.shared.play(.light)
         withAnimation { gone = gone.filter { $0.value.list != "list:" + page } }
-        act(.list, seat: seat, "note")
+        if let note { act(.list, seat: seat, "note", note) } else { act(.list, seat: seat, "note") }
     }
 
     /// Pulled down. The spinner stays until the workspace has looked, but never longer than a few seconds.
@@ -400,6 +423,12 @@ final class ScreenStore {
     }
 
     func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { gone[$0.id] == nil } }
+
+    /// A row at its place in one of several groups that share a lazy stack. By its own id alone, SwiftUI takes the row in
+    /// another group for the one it drew before and never draws it anew: the cells kept their old values, and a tap came
+    /// from the view that was open before and led nowhere (Astra F112).
+    struct Placed: Identifiable { let id: String; let row: RowModel }
+    func placed(_ section: SectionModel) -> [Placed] { rows(section.rows).map { Placed(id: section.id + "\u{1E}" + $0.id, row: $0) } }
 
     private func settle(_ sections: [SectionModel], in list: String) { settle(sections.flatMap(\.rows), in: list) }
     private func settle(_ rows: [RowModel], in list: String) {

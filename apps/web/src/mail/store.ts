@@ -10,7 +10,7 @@ import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
-import { reopenRich } from "./richText.js";
+import { draftParts, reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
@@ -42,6 +42,10 @@ export interface MailDraft {
   restoredHTML?: string | undefined;
   /** Eigener Teil mit Formatierung (bereinigtes HTML aus `RichBody`); fehlt es, ist die Nachricht reiner Text. `text` hält immer die Textfassung. */
   html?: string | undefined;
+  /** Zitat unter dem eigenen Teil, seit es Formatierung gibt. Ohne das gälte ein eingefügtes „On … wrote:“ als Zitat (C07-3). */
+  quoted?: string | undefined;
+  /** Letzte Fassung mit Formatierung, nachdem „Format“ ausgeschaltet wurde: gilt, solange der Text derselbe ist. */
+  wasRich?: { html: string; text: string; quoted: string } | undefined;
   files?: readonly File[];
   original?: { id: string; files: import("@based/brain/mail").MailAttachment[] };
   included?: readonly string[];
@@ -254,7 +258,12 @@ interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagCol
 /** Farbe und Flagge gehören zusammen: ohne Flagge gibt es keine Farbe, ohne Angabe ist sie rot wie in Apple Mail. */
 const flagPatch = (o: Overlay) => (o.flagged === undefined ? {} : { flagged: o.flagged, flagColor: o.flagged ? o.flagColor ?? ("red" as const) : undefined });
 
+/** Verschobene Nachrichten sind (noch) nicht wiederzufinden. */
+class NotLocated extends Error {}
+
 export class MailStore {
+  /** In „Review replies“ geänderte Vorschläge je Nachricht, bis sie gesendet oder verworfen sind. */
+  readonly reviewEdits = new Map<string, string>();
   private state: MailState = {
     availability: "loading", localOff: false, serverStarting: false, accounts: [], folders: [],
     selection: { view: "inbox", unreadOnly: false, q: "" }, threads: [], more: false, offline: false, listLoading: false, loadingMore: false,
@@ -572,7 +581,7 @@ export class MailStore {
       // Drafts stay on this device under the server they were written for.
       this.keepNow(); this.keptFor = undefined; this.scope = Promise.resolve(undefined);
       this.openRun++; this.listRun++; this.session++;
-      this.serverThreads = []; this.overlays.clear(); this.openRaw = undefined; this.undoAction = undefined;
+      this.serverThreads = []; this.overlays.clear(); this.reviewEdits.clear(); this.openRaw = undefined; this.undoAction = undefined;
       clearTimeout(this.searchTimer);
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
@@ -683,13 +692,26 @@ export class MailStore {
     this.resending.add(id);
     try {
       await this.restoreDelivery(id);
-      // Bleibt der Hinweis stehen, ginge mit „Retry“ dieselbe Nachricht neben dem Entwurf noch einmal hinaus.
-      await queue?.dismiss?.(id).catch((e: unknown) => {
-        if (queue === this.deliveryApi()) this.toast(`The message is open as a draft, but the earlier one could not be dismissed. ${message(e)} Check Scheduled before you send.`, "error");
-      });
+      await this.settleCopied(id, queue);
     } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
     finally { this.resending.delete(id); }
     await this.loadAccounts();
+  }
+  /** Der gescheiterte Auftrag ist als Entwurf offen. Bliebe sein Hinweis stehen, ginge mit „Retry“ dieselbe Nachricht noch einmal hinaus. */
+  private async settleCopied(id: string, queue = this.api?.delivery) {
+    await queue?.dismiss?.(id).catch((e: unknown) => {
+      if (queue === this.deliveryApi()) this.toast(`The message is open as a draft, but the earlier one could not be dismissed. ${message(e)} Check Scheduled before you send.`, "error");
+    });
+  }
+  /** „Edit copy“ in „Scheduled mail“. Fehler gehen an das Fenster, das dann offen bleibt. */
+  async copyDelivery(id: string, failed: boolean): Promise<void> {
+    if (this.resending.has(id)) throw new Error("This message is already being sent again.");
+    this.resending.add(id);
+    try {
+      const queue = this.api?.delivery;
+      await this.restoreDelivery(id);
+      if (failed) { await this.settleCopied(id, queue); await this.loadAccounts(); }
+    } finally { this.resending.delete(id); }
   }
   async dismissDelivery(id: string): Promise<void> {
     const queue = this.api?.delivery;
@@ -846,9 +868,12 @@ export class MailStore {
     // Ein anderer Ordner oder ein anderes Konto: Suche und offene Unterhaltung gehören zur alten Liste.
     const moved = selection.view !== this.state.selection.view || selection.accountId !== this.state.selection.accountId;
     if (moved && patch.q === undefined) selection.q = "";
-    this.openRun++;
+    // Bleibt die Unterhaltung offen, gilt auch ihre Antwort noch, die gerade lädt.
+    if (moved) this.openRun++;
     clearTimeout(this.searchTimer);
-    this.set({ selection, picked: undefined, preview: undefined, ...(moved ? { savedForm: undefined, openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
+    // Ein Klick auf einen Ordner zeigt dessen Liste; ein offenes Formular läge sonst weiter darüber.
+    const forms = patch.view !== undefined || "accountId" in patch ? { accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined, ...(this.state.composing === NEW_DRAFT ? { composing: undefined } : {}) } : {};
+    this.set({ selection, picked: undefined, preview: undefined, ...forms, ...(moved ? { savedForm: undefined, openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
     void this.loadList();
   }
 
@@ -1715,8 +1740,25 @@ export class MailStore {
         if (same.length === 1 && lost.filter((x) => sameMail(m.seen!, x.seen!)).length === 1) found.push({ ...m, id: same[0]!.id });
       }
     }
-    if (!found.length) throw new Error("Based can’t tell which messages were moved. Move them from their mailbox.");
+    if (!found.length) throw new NotLocated("Based can’t tell which messages were moved. Move them from their mailbox.");
     return found;
+  }
+
+  /**
+   * Gleich nach dem Verschieben gleicht der Server die Ordner noch ab: Eine Kennung kann zwischen Suchen und Verschieben
+   * neu vergeben werden (404), oder die Nachricht steht noch nicht im Zielordner. Dann kurz warten und neu suchen
+   * (Astra, 27.12.2026, M226: jede dritte schnelle Rücknahme scheiterte).
+   */
+  private async relocate(api: MailApi, step: MovedMail, from: string, to: string) {
+    for (let wait = 400; ; wait *= 2) {
+      try {
+        const mail = await this.locate(api, step, from);
+        return { mail, answer: await api.move(mail.map((m) => m.id), to) };
+      } catch (e) {
+        if (wait > 1600 || (errorStatus(e) !== 404 && !(e instanceof NotLocated))) throw e;
+        await (this.opts.sleep ?? defaultSleep)(wait, new AbortController().signal);
+      }
+    }
   }
 
   /** Genau die verschobenen Nachrichten zurücklegen. */
@@ -1724,8 +1766,7 @@ export class MailStore {
     if (!step.moved) return;
     const { t, origin } = step, all = step.mail.length;
     try {
-      const mail = await this.locate(api, step, step.to);
-      const answer = await api.move(mail.map((m) => m.id), origin);
+      const { mail, answer } = await this.relocate(api, step, step.to, origin);
       Object.assign(step, { mail: renamed(mail, answer), moved: false });
       if (t.reminder && !t.reminder.due && t.reminder.at > Date.now()) await api.mark?.([t.id], { remind: { kind: t.reminder.kind, at: t.reminder.at } }).catch(() => undefined);
       if (quiet || api !== this.api) return;
@@ -1740,8 +1781,7 @@ export class MailStore {
   /** ⇧⌘Z: dieselben Nachrichten noch einmal verschieben, nicht was inzwischen dazukam. Die Unterhaltung muss dafür nicht in der offenen Liste stehen. */
   private async moveAgain(api: MailApi, step: MovedMail) {
     if (step.moved) return;
-    const mail = await this.locate(api, step, step.origin);
-    const answer = await api.move(mail.map((m) => m.id), step.to);
+    const { mail, answer } = await this.relocate(api, step, step.origin, step.to);
     Object.assign(step, { mail: renamed(mail, answer), moved: true });
     if (api === this.api && this.state.openId === step.t.id) this.close();
   }
@@ -1796,7 +1836,7 @@ export class MailStore {
     const rich = reopenRich(m.html, m.text);
     const draft: MailDraft = {
       uid: crypto.randomUUID(), mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
-      subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html } : {}), initial: "", signature: false, savedAs: m.id,
+      subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html, quoted: draftParts(rich).quoted } : {}), initial: "", signature: false, savedAs: m.id,
       ...(files.length ? { original: { id: m.id, files }, included: files.map((f) => f.id) } : {}), ...(answered ? { replyTo: answered.id } : {}),
     };
     this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: draft }, composing: NEW_DRAFT, sendError: undefined });

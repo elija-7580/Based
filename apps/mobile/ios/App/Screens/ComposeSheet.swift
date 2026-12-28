@@ -22,6 +22,8 @@ struct ComposeModel: Decodable, Equatable {
 struct ComposeSheet: View {
     let store: ScreenStore
     @State private var taken: String?
+    /// The message that is being sent or saved.
+    @State private var finishing: String?
     @State private var subject = ""
     /// The subject as the workspace heard it last.
     @State private var told = ""
@@ -61,7 +63,7 @@ struct ComposeSheet: View {
             Button("Save draft") { finish("save") }
             Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, seat: seat, "close", true) }
             // Without the role: iOS 26 leaves a cancel button out of this window and only a tap beside it would lead back.
-            Button("Keep writing") {}
+            Button("Keep writing") { store.act(.compose, seat: seat, "stay") }
         }
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
@@ -84,6 +86,7 @@ struct ComposeSheet: View {
         faults = []
         reading = 0
         asksCopies = nil
+        finishing = nil
         taken = model.id
         try? await Task.sleep(for: .milliseconds(450))
         // Whoever was quicker has chosen a field already.
@@ -158,15 +161,20 @@ struct ComposeSheet: View {
     /// Sends or saves this message and no other. Whoever types an address and presses "Send" means it: the workspace takes
     /// what is not finished along, or says in which line there is no address.
     private func finish(_ name: String) {
+        // One message goes out once, however often the button is pressed before the answer.
+        guard finishing == nil else { return }
         let seat = self.seat
+        finishing = seat
         pen.blur()
         pen.settled { took in
             guard store.compose?.id == seat else { return }
+            if !took { finishing = nil }
             // Never without the last words.
             guard took else { say(Self.lost); return }
             let open = typed
             store.call(ScreenStore.Part.compose.rawValue, name, [], seat: seat) { value in
                 guard store.compose?.id == seat else { return }
+                finishing = nil
                 if let wrong = (value as? [String: Any])?["wrong"] as? String { Haptics.shared.play(.error); focus = wrong; return }
                 guard value as? Bool == true else { say(Self.lost); return }
                 for (line, text) in open { begin(line, PeopleField.rest(of: typed[line] ?? "", after: text)) }
@@ -187,6 +195,32 @@ struct ComposeSheet: View {
     // MARK: Lines
 
     private func content(_ model: ComposeModel) -> some View {
+        ScrollViewReader { reader in lines(model).onChange(of: model.files.count) { old, new in
+            // What was just added is shown, also when the keyboard takes the lower half (Astra F108).
+            guard new > old else { return }
+            Task { @MainActor in
+                // The picker goes, and the keyboard comes back first.
+                for wait in [150, 500] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    withAnimation(.snappy) { reader.scrollTo(Self.weightLine, anchor: .bottom) }
+                }
+            }
+        }
+        // Next comes the day. The keyboard left it only a gap below the bar (Astra F123).
+        .onChange(of: model.delivery?.value) { _, now in
+            guard now == "later", store.compose?.id == seat else { return }
+            rest()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                withAnimation(.snappy) { reader.scrollTo(Self.laterLine) }
+            }
+        } }
+    }
+
+    private static let weightLine = "compose-weight"
+    private static let laterLine = "compose-later"
+
+    private func lines(_ model: ComposeModel) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach((model.error.map { [$0] } ?? []) + faults, id: \.self) { error in
@@ -218,6 +252,7 @@ struct ComposeSheet: View {
                             if let note = delivery.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.bottom, 10) }
                         }
                     }
+                    .id(Self.laterLine)
                 }
                 if let after = model.after, after.value != "none", let task = after.choices.first(where: { $0.id == after.value }) {
                     line {
@@ -279,31 +314,35 @@ struct ComposeSheet: View {
                 ForEach(pick.choices) { Text($0.label).tag($0.id) }
             }
         } label: {
-            HStack(spacing: 8) {
-                Text(label).foregroundStyle(Palette.quiet)
-                Text(pick.choices.first { $0.id == pick.value }?.label ?? "").foregroundStyle(.primary).lineLimit(1)
+            let title = Text(label).foregroundStyle(Palette.quiet)
+            let value = HStack(spacing: 8) {
+                Text(pick.choices.first { $0.id == pick.value }?.label ?? "").foregroundStyle(.primary).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
-                Spacer(minLength: 0)
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            // The address one writes from is read to its end (Astra F157).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { title; value }
+                VStack(alignment: .leading, spacing: 2) { title; value }.padding(.vertical, 6)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(pick.choices.first { $0.id == pick.value }?.label ?? "")
     }
 
     private func tell(_ old: String, _ new: String) {
+        var line = new
         // A subject has one line. Return goes on to the text, in words put in at once a break is a space.
         if new.contains(where: \.isNewline) {
-            let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            if Self.returned(old, parts) {
-                subject = parts.joined()
-                pen.focus()
-            } else { subject = parts.filter { !$0.isEmpty }.joined(separator: " ") }
-            return
+            let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline), goes = Self.returned(old, parts)
+            line = goes ? parts.joined() : parts.filter { !$0.isEmpty }.joined(separator: " ")
+            subject = line
+            if goes { pen.focus() }
         }
+        // Told right here: SwiftUI reports a second change in the same frame to nobody, and a letter typed just before Return was lost.
         // What the sheet took over from the workspace is no news for it.
-        guard taken != nil, new != told else { return }
-        told = new
-        store.act(.compose, seat: seat, "set", "subject", new)
+        guard taken != nil, line != told else { return }
+        told = line
+        store.act(.compose, seat: seat, "set", "subject", line)
     }
 
     /// Return only puts a break in, perhaps in place of words chosen before. At the end it is always meant: iOS may correct the
@@ -360,12 +399,20 @@ struct ComposeSheet: View {
                 if reading > 0 { ProgressView() }
                 if model.saves == true { Text("Saves when the files are added").font(.footnote).foregroundStyle(Palette.quiet) } else if let weight = model.weight { Text(weight).font(.footnote).monospacedDigit().foregroundStyle(Palette.quiet) }
             }
+            .id(Self.weightLine)
         }
         .padding(.vertical, 8)
     }
 
     /// The server takes 15 MiB with one mail. Something much larger isn't even read.
     nonisolated private static let most = 16 << 20
+
+    /// In place of a type: there is a file, but it could not be read. Without this the workspace speaks of its size.
+    nonisolated private static let unread = "unread"
+    nonisolated private static func reason(_ url: URL) -> String {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return size > most ? "application/octet-stream" : unread
+    }
 
     nonisolated private static func read(_ url: URL) -> String? {
         do {
@@ -388,14 +435,14 @@ struct ComposeSheet: View {
         let seat = expect(urls.count)
         for url in urls {
             Task {
-                let made = await Task.detached(priority: .userInitiated) { () -> (type: String, data: String)? in
+                let made = await Task.detached(priority: .userInitiated) { () -> (type: String, data: String?) in
                     let open = url.startAccessingSecurityScopedResource()
                     defer { if open { url.stopAccessingSecurityScopedResource() } }
                     let facts = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isDirectoryKey])
-                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = Self.read(url) else { return nil }
+                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = Self.read(url) else { return (Self.reason(url), nil) }
                     return (facts?.contentType?.preferredMIMEType ?? "application/octet-stream", data)
                 }.value
-                hand(url.lastPathComponent, made?.type, made?.data, seat)
+                hand(url.lastPathComponent, made.type, made.data, seat)
             }
         }
     }
@@ -406,9 +453,9 @@ struct ComposeSheet: View {
             let type = item.supportedContentTypes.first { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? .jpeg
             let name = (type.conforms(to: .movie) ? "Video" : "Photo") + (items.count > 1 ? " \(index + 1)" : "")
             Task {
-                guard let file = try? await item.loadTransferable(type: PickedFile.self) else { hand(name, nil, nil, seat); return }
+                guard let file = try? await item.loadTransferable(type: PickedFile.self) else { hand(name, Self.unread, nil, seat); return }
                 let text = await Task.detached(priority: .userInitiated) { Self.read(file.url) }.value
-                hand(file.name(name, type), file.type(type), text, seat)
+                hand(file.name(name, type), text == nil ? Self.reason(file.url) : file.type(type), text, seat)
                 file.remove()
             }
         }

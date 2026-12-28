@@ -4,7 +4,7 @@
 // Diagramm, Karte, Formular und Dashboard zeichnet in der iPhone-App SwiftUI (apps/mobile/ios/App/Screens/View*.swift).
 // Geprüft wird, was das Web beschreibt, was ein Tipp dort bewirkt, und dass das Einrichten im Web bleibt.
 import { expect, test, type Page } from "@playwright/test";
-import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+import { act, bars, kept, openShell, part, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
 test.beforeEach(({ page }) => openShell(page));
@@ -132,7 +132,7 @@ test("Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort", asy
     { id: "v-form", name: "Join", type: "form", extra: { properties: ["title", "mail", "st", "tags", "loc"].map((id) => ({ id, visible: true })), form: { title: "Join us", questions: { mail: { required: true, description: "We only write once." } } } } }, { id: "v-list", name: "Answers", type: "list", extra: { properties: ["title", "mail", "st"].map((id) => ({ id, visible: true })) } }] });
   await expect.poll(async () => (await list(page))?.form?.title).toBe("Join us");
   const seen = (await list(page))!;
-  expect(seen).toMatchObject({ layout: "form", form: { submit: "Submit", responses: "0 responses", questions: [{ title: "Name", required: true }, { title: "Email", required: true, help: "We only write once.", items: [{ kind: "text", keys: "email" }] }, { title: "Status", options: {} }, { title: "Topics", options: { many: true } }, { title: "Place", items: [{}, {}, {}, {}] }] } });
+  expect(seen).toMatchObject({ layout: "form", form: { submit: "Submit", responses: "0 pages in this database", questions: [{ title: "Name", required: true }, { title: "Email", required: true, help: "We only write once.", items: [{ kind: "text", keys: "email" }] }, { title: "Status", options: {} }, { title: "Topics", options: { many: true } }, { title: "Place", items: [{}, {}, {}, {}] }] } });
   expect(seen.create).toBeUndefined();
   expect(seen.tools.map((t) => t.label)).toEqual(["Edit form", "View settings"]);
 
@@ -151,12 +151,32 @@ test("Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort", asy
   await act(page, "list", "set", "mail", "ada@example.com");
   await expect.poll(async () => (await list(page))?.form?.questions[1]!.error).toBeUndefined();
   expect(await send()).toBe(true);
-  await expect.poll(async () => (await list(page))?.form).toMatchObject({ responses: "1 response", done: { title: "Response submitted", button: "Submit another response" } });
+  await expect.poll(async () => (await list(page))?.form).toMatchObject({ responses: "1 page in this database", done: { title: "Response submitted", button: "Submit another response" } });
   await act(page, "list", "press", "again");
   await expect.poll(async () => (await list(page))?.form?.done).toBeUndefined();
   expect((await list(page))!.form!.questions[0]!.items[0]!.value).toBe("");
   await act(page, "list", "view", "v-list");
   await expect.poll(async () => (await list(page))?.sections.flatMap((s) => s.rows)).toMatchObject([{ title: "Ada", detail: "ada@example.com · Doing" }]);
+});
+
+kept("Formular: Endet die App vor „Submit“, stehen die Antworten beim nächsten Mal wieder da, danach nicht mehr (F162)", async ({ page }) => {
+  const topics = { id: "tags", name: "Topics", type: "multiSelect", options: [{ id: "x", name: "Design", color: "blue" }, { id: "y", name: "Code", color: "red" }] };
+  await seed(page, { title: "Signup", properties: [title, status, topics], rows: [], views: [{ id: "v-form", name: "Join", type: "form", extra: { properties: ["title", "st", "tags"].map((id) => ({ id, visible: true })), form: { title: "Join us" } } }] });
+  const answers = async () => (await list(page))?.form?.questions.map((q) => q.options?.choices.filter((c) => c.on).map((c) => c.id).join() ?? q.items[0]!.value);
+  await expect.poll(answers).toEqual(["", "", ""]);
+  await act(page, "list", "set", "title", "Ada");
+  await act(page, "list", "set", "st", "doing");
+  await act(page, "list", "set", "tags", "x", true);
+  await act(page, "list", "set", "tags", "y", true);
+  await expect.poll(answers).toEqual(["Ada", "doing", "x,y"]);
+  await page.reload();
+  await expect.poll(answers, { timeout: 30000 }).toEqual(["Ada", "doing", "x,y"]);
+  await act(page, "list", "press", "submit");
+  await expect.poll(async () => (await list(page))?.form?.done?.title).toBe("Response submitted");
+  await page.reload();
+  await expect.poll(answers, { timeout: 30000 }).toEqual(["", "", ""]);
+  await page.waitForTimeout(400);
+  expect(await answers()).toEqual(["", "", ""]);
 });
 
 test("Einrichten bleibt im Web: „Edit form“ öffnet es, „Zurück“ führt zum Schirm der App", async ({ page }) => {

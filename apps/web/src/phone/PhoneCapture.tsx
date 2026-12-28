@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { derivedID, isGeneratedVoiceTitle } from "@based/core";
 import type { NotificationData, unreadCount } from "@based/brain/inbox";
 import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedRecordingBar, BasedTextArea, BasedToast } from "@based/ui/astryx";
@@ -108,13 +109,17 @@ function RecordingBar({ session, onStop }: { session: Recording; onStop: () => v
     action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={onStop} />} />;
 }
 
-export function PhoneCapture({ inbox, openRecording, writable, notifications = [], openPage, openInbox }: {
+export function PhoneCapture({ inbox, openRecording, writable, notifications = [], openPage, openInbox, slot, onHeld }: {
   inbox: boolean; openRecording: boolean; writable: boolean; notifications: Notes | undefined; openPage: (id: string) => void; openInbox: () => void;
+  /** Der Platz in der Telefon-Leiste; ohne ihn (aufgeklappt) steht die Aufnahme für sich unten in der Mitte. */
+  slot?: HTMLElement | null; /** Etwas ist angefangen: Die Notiz muss bleiben, auch wenn die Leiste geht. */ onHeld?: (held: boolean) => void;
 }) {
   const client = editorClient();
   const [panel, show] = useState<Panel>();
   const [voice, setVoice] = useState<Voice>();
   const [filed, setFiled] = useState(false);
+  const held = !!panel || !!voice || filed;
+  useEffect(() => onHeld?.(held), [held, onHeld]);
   const shown = useRef<Panel | undefined>(undefined);
   shown.current = panel;
   // A recording that could not be saved while another sheet was open waits here until it is looked at.
@@ -174,6 +179,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const recording = useRef<Recording | undefined>(undefined);
   const draft = useRef<Note | undefined>(undefined);
   const saving = useRef(false);
+  /** Die gewählte Datei der Notiz, die gerade gesichert wurde: Sie ist keine Aufnahme, auch wenn das Feld schon leer ist. */
+  const own = useRef<File | undefined>(undefined);
   const permission = useRef<AbortController | undefined>(undefined);
   // A manual dismissal cancels filing on the server too. Keep failed and pending transfers.
   const notes = notifications.filter(n => n.data.kind === "capture" && n.data.captureID && n.data.state !== "done");
@@ -205,10 +212,13 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const save = useCallback(async (item: Note) => {
     if (!client || saving.current) return;
     draft.current = item;
+    // Das Blatt kann schon offen gewesen sein. Was geschrieben ist, bleibt auf dem Gerät.
+    if (!writable) { setError("This workspace is read-only right now. Your note stays on this device."); show("retry"); return; }
     saving.current = true;
     show("saving");
     // Only recordings go into the slot of recovery.ts. A chosen file lies on the device already (noteDraft.ts).
     const chosen = item.file && item.file === picked;
+    if (chosen) own.current = item.file;
     // Whatever goes wrong here must end in "retry": while "saving" stands, the sheet can't be closed.
     const staged = item.file && await (chosen ? keepFile(item.file, mark.current) : stageVoice(item)).catch(() => false);
     try {
@@ -234,7 +244,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       show("retry");
       feel("error");
     } finally { saving.current = false; }
-  }, [client, unsent, picked]);
+  }, [client, unsent, picked, writable]);
 
   const review = () => {
     const waiting = kept.current;
@@ -392,12 +402,12 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       case "play": { const sound = of === SAVED ? draft.current?.file ?? saved?.captureFile : notes.find(n => n.id === of)?.data.captureFile; if (sound) void player.toggle(of, sound); return; }
     }
   };
-  const spoken = !!draft.current?.file && draft.current.file !== picked;
+  const spoken = !!draft.current?.file && draft.current.file !== picked && draft.current.file !== own.current;
   useNativeForm(native && client && panel ? noteForm({
     panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
   }) : undefined, {
-    set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
+    keeps: true, set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
     take: async (_, name, type, size, at, data) => {
       const file = pieces.take("note", name, type, size, at, data);
       if (!(file instanceof File)) return file;
@@ -408,7 +418,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   if (!client) return null;
   const play = (data?: NotificationData) => data?.captureFile?.mime?.startsWith("audio/")
     ? <Playback key={data.captureFile.id} client={client} file={data.captureFile} /> : null;
-  return <>
+  const line = <>
     {queued && !native ? <section className="phone-pending">
       <BasedNavRow label={queueTitle} count={pending.length} testID="phone-pending" onClick={() => show("queue")} />
     </section> : null}
@@ -422,6 +432,9 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       : voice === "failed" ? <BasedRecordingBar testID="phone-recording" tone="failed" label="Voice note not saved"
           action={<BasedButton variant="secondary" label="Review" onClick={review} />} />
       : null}
+  </>;
+  return <>
+    {slot ? createPortal(line, slot) : voice ? <div className="phone-capture-free">{line}</div> : null}
     <BasedToast open={filed && !voice} onClose={() => setFiled(false)} testID="phone-voice-saved"
       action={<BasedButton variant="ghost" label="Open" onClick={() => { setFiled(false); openInbox(); }} />}>Voice note saved to Inbox</BasedToast>
     {panel && !native ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status?.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : "Inbox"}

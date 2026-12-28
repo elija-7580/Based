@@ -3,7 +3,8 @@
 // Markdown/CSV, Based-Archiv (.based.zip, .jsonl). Ergebnis ist strukturiert klonbar und wird im Store-Worker
 // geschrieben (`commitImportPayload`); dort greift der Reimport-Schutz des Kerns.
 import { ImportFiles, type ByteSource } from "./files.js";
-import { DEFAULT_MAX_ASSET_BYTES, formatBytes, LimitedAssetSink, MemoryAssetSink, mimeFor, type AssetRef, type LazyAsset } from "./builder.js";
+import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
+import { LimitedAssetSink, MemoryAssetSink, mimeFor, type AssetRef, type LazyAsset } from "./builder.js";
 import { archiveDamage, isArchive, loadArchive, importArchiveRecords, type ArchiveReadResult } from "./archive.js";
 import { commitPreparedImport, preparedImportFromWire, preparedImportToWire, prepareImport, type PreparedImportWire } from "./notion-import.js";
 import type { WorkspaceStore } from "../store/store.js";

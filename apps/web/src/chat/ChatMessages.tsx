@@ -19,7 +19,7 @@ import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, ty
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
-import { StatusCircle } from "@based/ui";
+import { StatusCircle, useSlices } from "@based/ui";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import type { StoreClient } from "../worker/client.js";
@@ -120,16 +120,21 @@ interface TurnActions {
 const BusyContext = createContext(false);
 
 /** Vorlesen über die Sprachausgabe des Systems; ein Satz zur Zeit, ein zweiter Klick hört auf. */
+let speaker: object | undefined;
 function useSpeech(text: string): { supported: boolean; speaking: boolean; toggle: () => void } {
   const synth = typeof globalThis.speechSynthesis === "object" ? globalThis.speechSynthesis : undefined;
   const [speaking, setSpeaking] = useState(false);
-  useEffect(() => () => { if (speaking) synth?.cancel(); }, [speaking, synth]);
+  const mine = useRef<object>(undefined);
+  // `cancel()` gilt für alles: Spricht inzwischen eine andere Antwort, bricht diese hier sie nicht ab.
+  useEffect(() => () => { if (mine.current && speaker === mine.current) { speaker = undefined; synth?.cancel(); } }, [synth]);
   const toggle = () => {
     if (!synth) return;
-    if (speaking) { synth.cancel(); setSpeaking(false); return; }
+    if (speaking) { speaker = undefined; synth.cancel(); setSpeaking(false); return; }
+    speaker = undefined;
     synth.cancel();
     const u = new SpeechSynthesisUtterance(speakableText(text));
-    u.onend = u.onerror = () => setSpeaking(false);
+    u.onend = u.onerror = () => { if (speaker === u) speaker = undefined; setSpeaking(false); };
+    speaker = mine.current = u;
     setSpeaking(true);
     synth.speak(u);
   };
@@ -352,6 +357,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
+  const nothing = turn.done && !viewing && !turn.error && !turn.stopped && !interrupted && !requests && !turn.notices.length && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
   return (
     <ChatMessage sender="assistant">
       <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined} data-last={last ? "" : undefined}>
@@ -382,9 +388,11 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
             <Banner status="error" title={turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed"} description={failureText(turn.error)} endContent={<Button label="Retry" onClick={onRetry} />} />
           ) : <p className="t-meta" data-testid="failed-earlier" title={failureText(turn.error)}>This answer failed.</p> : null}
           {interrupted ? <Banner status="info" title="This answer didn’t finish" description="Based was closed or lost the connection while answering." endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
+          {/* Fertig, ohne Fehler und ohne ein Wort: sagen, dass es am Modell lag (Astra, 27.12.2026, M221). */}
+          {nothing ? last ? <Banner status="info" title="The model sent an empty answer" description="Try again, or choose another model." endContent={<Button label="Retry" onClick={onRetry} />} /> : <p className="t-meta">The model sent an empty answer.</p> : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
-          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
+          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) && !(nothing && last) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
             details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
               onClick={() => setDetails(!expanded)} /> : null} /> : null}
         </div>
@@ -438,8 +446,21 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   return { ...calls, actions, undo: steadyUndo };
 }
 
+/** Merkt sich, wo das Gespräch steht, und stellt es nach dem Einfügen darüber wieder dorthin. */
+function holdPlace(list: HTMLElement | null): (() => void) | undefined {
+  const message = list?.querySelector<HTMLElement>(".chat-user, .chat-answer");
+  let scroller = list?.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+  if (!message || !scroller) return undefined;
+  const box = scroller, top = message.getBoundingClientRect().top;
+  return () => { if (message.isConnected) box.scrollTop += message.getBoundingClientRect().top - top; };
+}
+
+/** So viele Nachrichten stehen beim Öffnen im ersten Bild (die neuesten, mehr als ein Fenster voll). */
+const FIRST_MESSAGES = 8;
+
 const none = () => undefined;
-export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
+export function ChatMessages({ chat, items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
   /** Unter der letzten Antwort steht jetzt mehr (nachgeladene Rückfragen). */
   onGrow?: (() => void) | undefined;
   /** Zeigt Rückfragen des Agenten mit ihren Knöpfen unter der Antwort; ohne: nur lesen. */
@@ -450,6 +471,8 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   title?: ((id: string) => string | undefined) | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
+  /** Kennung eines Gesprächs, das am Ende aufgeht: Es wird von unten her gezeichnet. Ohne: alles auf einmal. */
+  chat?: string | undefined;
   items: readonly TranscriptItem[];
   running: boolean;
   /** Der Server ist mitten in der Antwort weg. */
@@ -478,12 +501,18 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
     return m;
   }, 0);
   const requests = client ? requestsByTurn(items) : [];
+  // Ein langes Gespräch steht zuerst mit den neuesten Nachrichten da; die älteren kommen gleich danach darüber dazu,
+  // ohne dass sich das Sichtbare bewegt (WebKit hält die Rollstelle nicht selbst).
+  const list = useRef<HTMLDivElement>(null);
+  // Ohne `chat` rollt niemand ans Ende (Gespräche der CLIs, Coding): die beginnen oben und stehen gleich ganz da.
+  const drawn = useSlices(items.length, { list: chat, first: FIRST_MESSAGES, whole: chat === undefined, hold: () => holdPlace(list.current) });
+  const from = Math.max(0, items.length - drawn);
   return (
     <BusyContext.Provider value={actions?.busy ?? false}>
     <StepTitles value={title}>
-    <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
-      {items.map((item, i) => {
-        const end = i === items.length - 1;
+    <ChatMessageList ref={list} isStreaming={running || from > 0} density="compact" emptyState={empty} align="top">
+      {(from ? items.slice(from) : items).map((item, k) => {
+        const i = from + k, end = i === items.length - 1;
         if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
         const active = running && !item.turn.done && end;
         return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}

@@ -77,6 +77,14 @@ export class SqliteHistoryStorage implements HistoryStorage {
     return this.db.all("SELECT hash FROM objects").map((r) => asText(r.hash) ?? "");
   }
 
+  objectHashesAfter(after: string, limit: number) {
+    return this.db.all("SELECT hash FROM objects WHERE hash > ? ORDER BY hash LIMIT ?", [after, limit]).map((r) => asText(r.hash) ?? "");
+  }
+
+  hasObject(hash: string) {
+    return first(this.db, "SELECT 1 AS x FROM objects WHERE hash = ?", [hash]) !== undefined;
+  }
+
   deleteObjects(hashes: string[]) {
     for (const h of hashes) this.db.run("DELETE FROM objects WHERE hash = ?", [h]);
   }

@@ -44,3 +44,33 @@ it("Eine Karte in der Luft landet nicht, wenn die Datenbank inzwischen gesperrt 
   shell.basedScreens.act("list", "move", "a", "", "after", "todo", "done");
   expect(onMove).toHaveBeenCalledTimes(1);
 });
+
+it("Ein altes „Undo“ nimmt nicht die nächste Änderung zurück, auch wenn sie gleich heißt (B5-004)", async () => {
+  const sent: { model: { note?: { id: number } } | null }[] = [], first = vi.fn(), second = vi.fn();
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: never) => { sent.push(m); return Promise.resolve(); } } } };
+  await show({ note: { text: "Completed", label: "Undo", run: first } });
+  const old = sent.at(-1)!.model!.note!.id;
+  await show({ note: { text: "Completed", label: "Undo", run: second } });
+  shell.basedScreens.act("list", "note", old);
+  expect([first, second].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+  shell.basedScreens.act("list", "note", sent.at(-1)!.model!.note!.id);
+  expect(second).toHaveBeenCalledTimes(1);
+  // Das iPhone nennt keine Zahl.
+  shell.basedScreens.act("list", "note");
+  expect(second).toHaveBeenCalledTimes(2);
+});
+
+it("Haken und Wischen erledigen eine Aufgabe einmal, und der Haken kommt vor allem anderen (B5-008)", async () => {
+  const told: string[] = [], done = vi.fn(() => { told.push("done"); });
+  const row = { id: "r", title: "Task", done: false, commands: [{ id: "check", label: "Complete", run: done }, { id: "delete", label: "Delete", run: () => { told.push("delete"); } }] };
+  await show({ groups: [{ id: "g", title: undefined, count: 1, open: true, rows: [row] }], onCheck: () => { told.push("tick"); } });
+  shell.basedScreens.act("list", "action", "r", "check");
+  shell.basedScreens.act("list", "check", "r", true);
+  shell.basedScreens.act("list", "action", "r", "check");
+  await new Promise((r) => setTimeout(r, 400));
+  expect(told).toEqual(["done"]);
+  shell.basedScreens.act("list", "check", "r", true);
+  shell.basedScreens.act("list", "action", "r", "check");
+  shell.basedScreens.act("list", "action", "r", "delete");
+  expect(told).toEqual(["done", "tick", "delete"]);
+});

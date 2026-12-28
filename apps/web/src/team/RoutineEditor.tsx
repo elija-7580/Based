@@ -11,7 +11,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { DevicePicker } from "./DevicePicker.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { modelText } from "../chat/modelChoices.js";
 import { runsOnServer, serverRuntime } from "../chat/serverRuntime.js";
@@ -159,17 +159,21 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
     return out;
   }, [choosingPage, outline, titles, pageQuery, chosen]);
 
+  // Zweimal Enter kommt an, bevor der Knopf gesperrt gezeichnet ist: ohne die Sperre entstünden zwei Routinen.
+  const saving = useRef(false);
   const save = () => {
+    if (saving.current) return;
     const problem = routineProblem({ ...form, prompt: instructions }, cur);
     if (problem) {
       setView("setup");
       return setError(problem);
     }
+    saving.current = true;
     setBusy(true);
     const done = cur
       ? client.agents({ op: "updateSchedule", id: cur.id, patch: { ...routinePatch(form, cur, withAgent), ...(deviceID !== (cur.data.deviceID ?? "") ? { deviceID: deviceID || null } : {}) } })
       : client.agents({ op: "createSchedule", ...routineCreate(form, withAgent), ...(deviceID ? { deviceID } : {}) });
-    done.then(onClose, (e: unknown) => { setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
+    done.then(onClose, (e: unknown) => { saving.current = false; setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
   };
 
   return (

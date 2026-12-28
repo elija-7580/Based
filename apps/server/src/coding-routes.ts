@@ -214,7 +214,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     for (const a of coding.agents()) if (await which(a.command, host.env)) found.add(a.command);
     const agents = coding.agents().map((a) => agentStatus(a, tools, {
       claudeLoggedIn: loggedIn,
-      unapprovedKeys: (id) => unapprovedKeys(id, host.env, host.approvedEnv[id] ?? []),
+      unapprovedKeys: (id) => unapprovedKeys(id, host.env, host.approvedEnv[id] ?? []).filter((k) => !host.claudeSignIn || k !== "CLAUDE_CODE_OAUTH_TOKEN"),
       found: (c) => found.has(c),
       approveHint: (id, names) => `BASED_CODING_ENV="${id}=${[...(host.approvedEnv[id] ?? []), ...names].join(",")}" (restart the server)`,
       codexLogin,

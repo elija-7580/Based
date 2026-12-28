@@ -2,6 +2,7 @@
 // Blockauswahl (Menge von Block-IDs) und die Ausführung von Befehlen. Die Ansicht meldet ihre Textfelder an; nach
 // jedem Rendern setzt der Controller den ausstehenden Cursor ins DOM.
 import { blockCommands as cmd, plainText, type EditorFocus, type WorkspaceStore } from "@based/core";
+import { drawEverything } from "@based/ui";
 import { offsetAtPoint, selectionIn, setSelectionIn, textLength } from "./dom.js";
 
 type Listener = () => void;
@@ -18,16 +19,17 @@ export type TextDelta = readonly { insert?: unknown; delete?: number | undefined
 
 /** Eine Stelle im Text nach der Änderung `delta`. `stay`: genau an der Stelle Eingefügtes schiebt nicht mit. */
 export function shiftOffset(pos: number, delta: TextDelta, stay = false): number {
-  let at = 0, out = pos;
+  // `at` zählt im alten Text, wie `pos`; `gap` ist der Anfang der laufenden Löschung: Dort steht auch, was sie ersetzt.
+  let at = 0, gap = 0, out = pos;
   for (const op of delta) {
-    if (op.retain !== undefined) at += op.retain;
+    if (op.retain !== undefined) gap = at += op.retain;
     else if (typeof op.insert === "string") {
-      if (stay ? at < pos : at <= pos) out += op.insert.length;
-      at += op.insert.length;
+      if (stay ? gap < pos : gap <= pos) out += op.insert.length;
     } else if (op.delete !== undefined) {
       if (at < pos) out -= Math.min(op.delete, pos - at);
+      at += op.delete;
     }
-    if (at > out) break;
+    if (gap > pos) break;
   }
   return Math.max(0, out);
 }
@@ -87,6 +89,8 @@ export class EditorController {
   stored: { id: string; at: number; marks: Record<string, unknown> | null } | undefined;
   /** Block mit laufender IME-Komposition (dessen DOM wird nicht neu geschrieben). */
   composing: string | undefined;
+  /** Was die laufende Komposition ersetzt, im Text des Modells; wandert mit fremden Änderungen mit. */
+  composeStart: Caret | undefined;
   private readonly editables = new Map<string, HTMLElement>();
   private readonly listeners = new Set<Listener>();
   private version = 0;
@@ -122,7 +126,11 @@ export class EditorController {
       this.changed();
     }
     // Fallback, falls kein Rendern folgt (reine Navigation)
-    requestAnimationFrame(() => this.applyPending());
+    requestAnimationFrame(() => {
+      // Das Ziel steht noch nicht da (Ende einer langen Seite, die eben aufgeht): jetzt zeichnen
+      if (this.pending && this.caret && !this.editables.has(this.caret.id)) drawEverything();
+      this.applyPending();
+    });
     this.applyPending();
   }
 
@@ -138,7 +146,7 @@ export class EditorController {
     }
     const len = textLength(el);
     const from = Math.min(this.caret.from, len), to = Math.min(this.caret.to, len);
-    if (el.ownerDocument.activeElement !== el) el.focus({ preventScroll: true });
+    if (el.ownerDocument.activeElement !== el) focusFresh(el);
     setSelectionIn(el, from, to);
     this.pending = false;
     scrollIntoViewIfNeeded(el);
@@ -164,6 +172,13 @@ export class EditorController {
    * darin, wird sie mitverschoben und nach dem Neuzeichnen wieder gesetzt.
    */
   shiftCaret(id: string, delta: TextDelta, stay = false) {
+    const start = this.composeStart;
+    if (start && this.composing === id) {
+      // Das Feld zeigt noch den alten Text samt Entwurf der Eingabemethode: nur die gemerkte Stelle rückt mit.
+      const from = shiftOffset(start.from, delta, stay && start.from === start.to);
+      this.composeStart = { id, from, to: start.from === start.to ? from : Math.max(from, shiftOffset(start.to, delta, true)) };
+      return;
+    }
     const el = this.editables.get(id);
     const focused = el && el.ownerDocument.activeElement === el;
     const c = focused ? this.readCaret(id) : this.caret?.id === id ? this.caret : undefined;
@@ -265,6 +280,16 @@ export class EditorController {
     if (a < 0 || b < 0) return;
     this.select(order.slice(Math.min(a, b), Math.max(a, b) + 1), anchor);
   }
+}
+
+/**
+ * Fokus in ein Feld, das eben erst gezeichnet wurde. Vorher das Layout nachziehen: Ist der Stil noch offen, rechnet
+ * WebKit ihn für die Frage „bearbeitbar?“ einmal nur für dieses Feld und danach noch einmal für alles – und bleibt danach
+ * bei jeder weiteren neuen Zeile langsam (2 000 Blöcke, Enter: 250 statt 110 ms, gemessen 26.12.2026).
+ */
+function focusFresh(el: HTMLElement) {
+  void el.offsetHeight;
+  el.focus({ preventScroll: true });
 }
 
 function scrollIntoViewIfNeeded(el: HTMLElement) {

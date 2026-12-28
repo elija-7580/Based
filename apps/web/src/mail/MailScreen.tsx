@@ -12,6 +12,7 @@
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { EmptyDesk } from "../screens/Desk.js";
 import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
+import { confirmLeave } from "../shell/draftGuard.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -54,6 +55,7 @@ import { mailStore, originOf, type ComposeMode, type MailState, type MailStore }
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
+import { modalOpen } from "../shell/goKeys.js";
 import { useRowGestures } from "@based/ui/native";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
@@ -345,10 +347,12 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       // wieder auf seinem Knopf, und j, e, c und / müssen weiter gelten – sonst ist die Tastatur dort tot.
       if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]") && !el.closest(".panel")?.contains(t)) return;
       if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment, .based-form")) return;
+      // Ein Dialog ist offen, der Fokus liegt gerade auf der Seite: Esc meint den Dialog, nicht das Gespräch dahinter (M211).
+      if (idleFocus(t) && modalOpen(document)) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
       const st = store.getState();
-      if (st.accountDialog || st.signatureDialog || st.composing === NEW_DRAFT) return;
+      if (st.accountDialog || st.signatureDialog || st.mailboxDialog || st.composing === NEW_DRAFT) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
         // ⌘A wählt in der Liste alle geladenen Unterhaltungen. ⌘Z gehört der ganzen App (shell/pageUndo.ts).
@@ -369,6 +373,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       }
       if (isText(t)) {
         if (e.key !== "Escape") return;
+        // Das Link-Feld und offene Vorschläge schließen zuerst sich selbst, nicht die ganze Antwort.
+        if (t?.closest(".mail-rich-link") || t?.getAttribute("aria-expanded") === "true") return;
         done();
         if (t?.closest(".mail-composer")) {
           const mode = st.composing && st.drafts[st.composing]?.mode;
@@ -618,7 +624,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
     <>
       <BasedInlineForm guard onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
-          {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
+          {...(account ? { onSignature: () => void confirmLeave().then((ok) => { if (ok) { close(); store.showSignatureDialog(account.id); } }) } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
       </BasedInlineForm>
       {account ? (
@@ -1044,8 +1050,10 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [s.openId]);
 
   const [ask, setAsk] = useState({ link: 0, task: 0 });
-  // „T“ legt eine Aufgabe aus der offenen Unterhaltung an (Tastenhinweis am Knopf).
+  // „T“ legt eine Aufgabe aus der offenen Unterhaltung an (Tastenhinweis am Knopf), nebeneinander nur in der aktiven Hälfte.
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "t" || isText(t) || document.documentElement.dataset.chord) return;
@@ -1055,7 +1063,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
   // Abnahme D4: verbinden und Aufgabe anlegen sind Knöpfe an der Unterhaltung, nicht nur ein Rechtsklick.
   const canLink = !!client && !!thread && !isGuest() && client.getState().status.state !== "readonly";
   const via = useMemo(() => (thread ? {
@@ -1092,7 +1100,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
           ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
-          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
+          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply all", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
       {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
@@ -1153,7 +1161,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <div className="mail-reply" data-testid="mail-reply">
                   {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
                   <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>

@@ -6,6 +6,7 @@ import {
   buildOutline,
   createPage,
   createTeamspace,
+  showsRowContents,
   deleteForever,
   deleteTeamspace,
   duplicatePages,
@@ -130,7 +131,7 @@ export interface HostOptions {
   fetch?: typeof fetch;
   online?: () => boolean;
   /** Sync-Takt (Tests: kurz). */
-  syncTiming?: { intervalMs?: number; waitTimeoutSeconds?: number; pushDelayMs?: number };
+  syncTiming?: { intervalMs?: number; waitTimeoutSeconds?: number; pushDelayMs?: number; firstMissing?: number };
   /** Datei-Übertragung (Tests: kleine Stücke, kurze Wartezeiten). */
   assetTiming?: { chunkSize?: number; backoff?: { minMs: number; maxMs: number } };
   /** Dateien aus Importen (IndexedDB, Schlüssel = Asset-ID der Records). Anzeige und Exporte lesen hier zuerst, dann im
@@ -156,7 +157,7 @@ const transfer = () => import("./transfer.js");
  * andere wartet, bis die Bereiche geladen sind – und alles dahinter mit, die Reihenfolge bleibt die der Schlange.
  */
 const EARLY: ReadonlySet<RequestMessage["type"]> = new Set<RequestMessage["type"]>([
-  "init", "openPage", "closePage", "pageInfo", "includeSynced", "includeDatabase", "listDatabases", "relationCandidates",
+  "init", "openPage", "rowContents", "closePage", "pageInfo", "includeSynced", "includeDatabase", "listDatabases", "relationCandidates",
   "ydocLoad", "ydocSave", "pendingLocal", "liveTextWaiting", "assetGet", "warmSearch",
 ]);
 
@@ -228,6 +229,8 @@ export class StoreHost {
   private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
   private openPages = new Map<string, Set<RecordKeyString>>();
+  /** Offene Datenbankseiten, deren Zeilen ohne Inhalt verschickt sind, je mit den Zeilen, deren Inhalt nachgeholt ist (`rowContents`). */
+  private flatPages = new Map<string, Set<string>>();
   private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString>; corrected?: Set<RecordKeyString> }>();
   /** Volltextindex für Quick Find: einmal gebaut, danach inkrementell (geänderte Records vor der nächsten Suche). */
   private index: SearchIndex | undefined;
@@ -368,12 +371,13 @@ export class StoreHost {
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
-        case "command": reply(this.command(msg.command)); break;
+        case "command": this.history?.finishOpened(); reply(this.command(msg.command)); break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
-        case "openPage": reply(this.openPage(msg.pageID)); break;
-        case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
+        case "openPage": reply(this.openPage(msg.pageID, msg.flat)); this.recordOpened(); this.lastOpened = msg.pageID; this.sync?.want(msg.pageID); break;
+        case "rowContents": reply(this.rowContents(msg.pageID, msg.ids)); if (msg.ids.length === 1) this.sync?.want(msg.ids[0]!); break;
+        case "closePage": this.openPages.delete(msg.pageID); this.flatPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
         case "findPages": this.whenPrepared(() => {
           try { reply(this.findPages(msg.query, msg.limit ?? 8)); } catch (e) { fail(e); }
@@ -415,6 +419,7 @@ export class StoreHost {
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal":
+          this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
           else reply(true);
           break;
@@ -432,7 +437,7 @@ export class StoreHost {
         case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
-        case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime)); break;
+        case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime, msg.hybrid)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
@@ -655,6 +660,8 @@ export class StoreHost {
       ...(this.opts.assetTiming ?? {}),
       onStatus: () => this.postStatus(),
     });
+    // Was damals nicht hochging und inzwischen nirgends mehr vorkommt, braucht keine Meldung mehr (sonst lüde das jeden Start alles).
+    if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
       if (!readOnly) this.saveHeld();
@@ -898,7 +905,18 @@ export class StoreHost {
       if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
     });
     // Alte Versionen ausdünnen, nicht beim Start selbst.
-    setTimeout(() => history.maintain(), 30_000);
+    setTimeout(() => { if (!this.stopped) void this.inSlices("history maintain", history.maintainSteps()).catch(() => undefined); }, 30_000);
+  }
+
+  private recordingOpened = false;
+  /** Die Version geöffneter Seiten entsteht hinter der Antwort: Eine Seite mit 2 000 Blöcken wartete sonst 0,3 s darauf. */
+  private recordOpened(): void {
+    if (this.recordingOpened || this.stopped || !this.history?.opening) return;
+    this.recordingOpened = true;
+    void this.inSlices("history opened", this.history.openedSteps(), true).catch(() => undefined).finally(() => {
+      this.recordingOpened = false;
+      this.recordOpened();
+    });
   }
 
   historyAction(a: HistoryAction): unknown {
@@ -1113,6 +1131,7 @@ export class StoreHost {
         }
         if (!keys.has(key) && !this.belongsTo(key, pageID)) continue;
         this.notePageChange(pageID, key);
+        if (this.flatPages.has(pageID)) this.noteShownContents(pageID, kind, id, moved?.has(key) === true);
         // Eine Synced-Kopie ist dazugekommen oder zeigt woandershin: die Replik braucht das Original.
         if (kind === "block" && (store.blocks.get(id)?.props?.syncSource || store.blocks.get(id)?.props?.databaseID)) this.syncedDirty.add(pageID);
         // Eine Relation zeigt (neu) auf eine andere Datenbank: die Replik braucht deren Zeilen. Review 23.11.: nur wenn
@@ -1277,7 +1296,7 @@ export class StoreHost {
     if (!keys || !deps) return;
     const store = this.store;
     // Auch Kopien in schon mitgeführten Originalen zählen (verschachtelt). Der Teilbaum der Seite einmal für beide.
-    const own = subtree(store, pageID);
+    const own = this.ownBlocks(pageID, this.flatPages.get(pageID));
     const next = syncedDependencies(store, pageID, (id) => (id === pageID ? own : subtree(store, id)));
     const newRoots = [...next.roots].filter((r) => !deps.roots.has(r));
     const newAncestors = [...next.ancestors].filter((a) => !deps.ancestors.has(a));
@@ -1595,17 +1614,81 @@ export class StoreHost {
     if (corrected) (d.corrected ??= new Set()).add(key);
   }
 
+  /** Die eigene Datenbank, wenn `pageID` eine Datenbankseite ist, deren Ansichten vom Inhalt der Zeilen nichts zeigen. */
+  private flatDatabase(pageID: string): string | undefined {
+    const store = this.store;
+    const page = store.blocks.get(pageID);
+    const db = page?.type === "databasePage" ? page.props?.databaseID : undefined;
+    if (!db || store.databases.get(db)?.blockID !== pageID) return undefined;
+    for (const v of store.views.values()) if ((v.databaseID === db || v.blockID === pageID) && showsRowContents(v)) return undefined;
+    return db;
+  }
+
+  /**
+   * Teilbaum einer offenen Seite, wie ihre Replik ihn führt. Mit `filled` kommen nur diese Zeilen mit Inhalt: Sonst
+   * brächte eine Datenbank mit
+   * 5 000 Zeilen zu je 20 Absätzen bei jedem Öffnen 100 000 Records in den Hauptthread. Vorlagen kommen ganz (eine neue
+   * Zeile kopiert sie). Später geänderter Inhalt kommt wie bisher als `pageChanges`; wer alles braucht, fragt `rowContents`.
+   */
+  private ownBlocks(pageID: string, filled: ReadonlySet<string> | undefined): string[] {
+    const store = this.store;
+    const db = filled ? store.blocks.get(pageID)?.props?.databaseID : undefined;
+    if (!db) return subtree(store, pageID);
+    const out = subtree(store, pageID, false);
+    for (const id of store.children("d:" + db)) {
+      out.push(id);
+      const row = store.blocks.get(id);
+      if (filled!.has(id) || row?.type !== "page" || row.props?.isTemplate || row.props?.databaseID) for (const x of subtree(store, id)) out.push(x);
+    }
+    return out;
+  }
+
+  /**
+   * Die Replik braucht Inhalt, den sie noch nicht hat: Eine Ansicht zeigt ihn jetzt, eine Zeile ist Vorlage geworden,
+   * oder ein Block ist aus einer Zeile ohne Inhalt herausgezogen (die Änderung nennt nur ihn, nicht was in ihm steht).
+   */
+  private noteShownContents(pageID: string, kind: string, id: string, moved: boolean) {
+    const store = this.store;
+    let ids: string[] = [];
+    if (kind === "view" && this.flatDatabase(pageID) === undefined) {
+      this.flatPages.delete(pageID);
+      this.syncedDirty.add(pageID);
+      ids = subtree(store, pageID);
+    } else if (kind === "block" && (store.blocks.get(id)?.props?.isTemplate || (moved && store.blocks.get(id)?.parent.startsWith("b:")))) ids = subtree(store, id);
+    if (ids.length) for (const r of this.recordsFor(ids)) this.notePageChange(pageID, recordKey(r));
+  }
+
+  /** Alles in den Zeilen `ids` (ohne die Zeilen selbst) für eine Replik, die sie ohne Inhalt führt. */
+  rowContents(pageID: string, ids: readonly string[]): WireRecord[] {
+    const keys = this.openPages.get(pageID);
+    if (!keys) throw new Error("page not open");
+    const inside: string[] = [];
+    for (const row of ids) for (const id of subtree(this.store, row)) inside.push(id);
+    const filled = this.flatPages.get(pageID);
+    for (const row of ids) filled?.add(row);
+    // Synced-Originale und verknüpfte Datenbanken darin gehören dazu; sie gehen vor der Antwort hinaus.
+    if (filled && inside.some((id) => { const p = this.store.blocks.get(id)?.props; return p?.syncSource || p?.databaseID; })) this.refreshSyncedDeps(pageID);
+    const records = this.recordsFor(inside);
+    for (const r of records) keys.add(recordKey(r));
+    return records;
+  }
+
   /** Records einer Seite für die Replik im Hauptthread; danach kommen Änderungen als `pageChanges`. */
-  openPage(pageID: string) {
+  openPage(pageID: string, wantsFlat = false) {
     const store = this.store;
     const records: WireRecord[] = [{ kind: "workspace", data: store.workspace }];
     const keys = new Set<RecordKeyString>();
     const page = store.blocks.get(pageID);
+    const before = this.openPages.get(pageID);
+    const filled = this.flatPages.get(pageID) ?? new Set<string>();
+    let flat = false;
     const deps: PageDeps = { roots: new Set<string>(), ancestors: new Set<string>(), databases: new Set<string>(), related: new Set<string>(), relatedRows: new Set<string>() };
     if (page) {
       // Den Teilbaum einmal gehen (vorher dreimal je Öffnen: Records, Synced-Originale, verknüpfte Datenbanken –
       // bei einer Datenbank mit 100 000 Zeilen je ~80 ms).
-      const own = subtree(store, pageID);
+      // Führt ein anderer Tab die Seite schon ganz, bleibt sie ganz: Der Stand hier gilt für alle Tabs zusammen.
+      flat = wantsFlat && (!before || this.flatPages.has(pageID)) && this.flatDatabase(pageID) !== undefined;
+      const own = this.ownBlocks(pageID, flat ? filled : undefined);
       for (const r of this.recordsFor([pageID, ...own])) records.push(r);
       // Synced-Kopien zeigen den Inhalt eines Originals, das auf einer anderen Seite liegen kann.
       const d = syncedDependencies(store, pageID, (id) => (id === pageID ? own : subtree(store, id)));
@@ -1621,10 +1704,14 @@ export class StoreHost {
       for (const r of this.relatedRecords(rel.databases, rel.rows)) records.push(r);
       for (const r of records) if (r.kind !== "workspace") keys.add(recordKey(r));
     }
+    // Ein anderer Tab kann schon mehr davon haben (nachgeholter Inhalt): dessen Löschungen weiter melden.
+    if (flat && before) for (const k of before) keys.add(k);
+    if (flat) this.flatPages.set(pageID, filled);
+    else this.flatPages.delete(pageID);
     this.openPages.set(pageID, keys);
     this.syncedDeps.set(pageID, deps);
-    this.history?.pageOpened(pageID);
-    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords };
+    this.history?.pageOpenedLater(pageID);
+    return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
   }
 
   // MARK: Seiten-Angaben, Seitensuche und Backlinks (Erwähnungen im Editor)
@@ -2242,6 +2329,8 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      openPage: () => this.lastOpened,
+      firstMissing: this.opts.syncTiming?.firstMissing,
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {
@@ -2278,6 +2367,9 @@ export class StoreHost {
     this.postStatus();
   }
 
+  /** Zuletzt geöffnete Seite: Beim ersten Abgleich eines neuen Geräts kommt sie vor dem Rest. */
+  private lastOpened: string | undefined;
+
   /** Der Server, an den Dateien erst nach der Zustimmung zum Serverwechsel gehen. */
   private assetsOnHold: { baseURL: string; token: string } | undefined;
 
@@ -2306,14 +2398,16 @@ export class StoreHost {
    */
   /** BSD-254: Dateien laufender Importe, schon abgelegt (vorläufige ID → Hash). */
   private importedAssetIDs = new Map<string, string>();
+  /** Dasselbe für den Notion-Import im Hintergrund: ein anderer Import daneben leert oder verwirft sie nicht (C18-4). */
+  private hybridAssetIDs = new Map<string, string>();
   /** BSD-283: Hashes, die erst dieser Import auf das Gerät gebracht hat (nur die entfernt ein Abbruch). */
   private importCreatedHashes = new Set<string>();
 
-  private async importAsset(id: string, bytes: Uint8Array, name: string, mime?: string): Promise<boolean> {
+  private async importAsset(id: string, bytes: Uint8Array, name: string, mime?: string, hybrid = false): Promise<boolean> {
     if (!this.assets) throw new Error("not initialised");
     const { ref, created } = await this.assets.addTracked(bytes, name, mime);
-    this.importedAssetIDs.set(id, ref.id);
-    if (created) this.importCreatedHashes.add(ref.id);
+    (hybrid ? this.hybridAssetIDs : this.importedAssetIDs).set(id, ref.id);
+    if (created && !hybrid) this.importCreatedHashes.add(ref.id);
     return true;
   }
 
@@ -2326,7 +2420,7 @@ export class StoreHost {
     this.importCreatedHashes = new Set();
     this.importedAssetIDs.clear();
     if (!this.assets || created.size === 0) return 0;
-    const used = assetIDsInStore(this.store);
+    const used = new Set([...assetIDsInStore(this.store), ...this.hybridAssetIDs.values()]);
     let removed = 0;
     for (const hash of created) {
       if (used.has(hash)) continue;
@@ -2341,15 +2435,14 @@ export class StoreHost {
    * Datei-IDs bleibt deshalb stehen (jeder Schritt schreibt nur die Verweise um, die er enthält).
    */
   private hybridStructure({ commitHybridStructure }: Awaited<ReturnType<typeof transfer>>, wire: HybridStructureWire, parent?: string): HybridStructureResult {
-    const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.importedAssetIDs), parent);
+    const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.hybridAssetIDs), parent);
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
     return r;
   }
 
   private hybridContent({ commitHybridContent }: Awaited<ReturnType<typeof transfer>>, batch: HybridPageContent[]): HybridContentResult {
-    const r = commitHybridContent(this.store, remapAssetRefs(batch, this.importedAssetIDs));
+    const r = commitHybridContent(this.store, remapAssetRefs(batch, this.hybridAssetIDs));
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
-    this.importCreatedHashes.clear();
     return r;
   }
 
@@ -2443,6 +2536,7 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    this.history?.finishOpened();
     this.apart?.close();
     clearTimeout(this.prepareTimer);
     for (const ready of this.preparedWaiters.splice(0)) ready();
@@ -2514,7 +2608,7 @@ export class StoreHost {
     // (Bericht 13.11.: „On this device · 412 files uploading“ ohne Server nach einem Notion-Import).
     const uploads = a && this.assets?.configured ? a.pending : 0;
     if (a && (uploads > 0 || a.downloading > 0 || a.failed > 0)) {
-      s.assets = { uploads, downloads: a.downloading, failed: a.failed };
+      s.assets = { uploads, downloads: a.downloading, failed: a.failed, tooLarge: a.tooLarge, missing: a.missing };
       if (uploads > 0 && a.lastError) s.assets.paused = a.lastError;
     }
     return s;

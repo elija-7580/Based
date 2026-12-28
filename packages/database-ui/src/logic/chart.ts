@@ -40,6 +40,17 @@ export function chartData(engine: QueryEngine, rows: Block[], db: Database, view
   };
 }
 
+/**
+ * Skala eines Balken- oder Liniendiagramms: von der kleinsten Zahl (höchstens null) bis zur größten. `at` ist die Stelle
+ * eines Werts darauf, 0 bis 1; `zero` die der Nulllinie. Ohne negative Werte steht null am Anfang.
+ */
+export function chartScale(points: readonly ChartPoint[]): { below: boolean; zero: number; at: (v: number) => number } {
+  const all = points.map((p) => p.value).filter(Number.isFinite);
+  const min = Math.min(0, ...all), below = min < 0, max = Math.max(below ? 0 : 1, ...all);
+  const at = (v: number) => (Number.isFinite(v) ? (v - min) / (max - min) : v > 0 ? 1 : below ? -min / (max - min) : 0);
+  return { below, zero: at(0), at };
+}
+
 export const numberLabel = (d: ChartData) => (d.yProp ? `${d.config.aggregate} of ${d.yProp.name}` : "Count");
 /** Summe in der Mitte eines Donuts. Was keine Zahl ist (null durch null), zählt nicht mit. */
 export const chartTotal = (points: readonly ChartPoint[]) => points.reduce((a, p) => a + (p.value > 0 ? p.value : 0), 0);
@@ -67,7 +78,9 @@ export function describeChart(d: ChartData): SystemChart {
   const kind = (KINDS.has(d.config.kind) ? d.config.kind : "bar") as SystemChart["kind"], round = kind === "pie" || kind === "donut";
   const tone = (p: ChartPoint, i: number) => (round ? (p.color ? pointTone(p) : SLICES[i % SLICES.length]!) : d.calm ? "calm" : pointTone(p));
   // Ist ein Wert größer, schrumpfen alle im selben Maß: Abgeschnitten wären 1e300 und 1e301 gleich groß.
-  const shown = d.points.slice(0, MARKS), finite = (n: number) => (Number.isFinite(n) ? n : 0);
+  // Ein Kreis zeichnet nur, was über null liegt: Bei sehr vielen Werten gehen die vor.
+  const drawn = round && d.points.length > MARKS ? d.points.filter((p) => p.value > 0) : d.points;
+  const shown = drawn.slice(0, MARKS), finite = (n: number) => (Number.isFinite(n) ? n : 0);
   const most = shown.reduce((m, p) => Math.max(m, Math.abs(finite(p.value))), 0), scale = most > LARGEST ? LARGEST / most : 1;
   return {
     kind, height: d.height, values: d.config.showValues, legend: round && d.config.showLegend, ...(round && d.calm ? { soft: true as const } : {}),
@@ -76,6 +89,6 @@ export function describeChart(d: ChartData): SystemChart {
     ...(kind === "donut" && d.config.showValues && d.points.length ? { total: d.fmt(chartTotal(d.points)) } : {}),
     ...(d.number === undefined ? {} : { number: { text: d.fmt(d.number), label: numberLabel(d) } }),
     ...(d.config.caption ? { caption: d.config.caption } : {}),
-    ...(round && d.points.length && !chartTotal(d.points) ? { note: "No value is above zero, so there is nothing to draw." } : d.points.length > MARKS ? { note: `Showing ${MARKS} of ${d.points.length.toLocaleString("en-US")} values` } : {}),
+    ...(round && d.points.length && !chartTotal(d.points) ? { note: "No value is above zero, so there is nothing to draw." } : d.points.length > MARKS ? { note: `Showing ${shown.length} of ${d.points.length.toLocaleString("en-US")} values` } : {}),
   };
 }

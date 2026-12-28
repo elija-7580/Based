@@ -101,6 +101,16 @@ describe("CalDAV am Server", () => {
     expect((await again.tools.call("calendar_list", {})).text).toContain("Home (icloud.com)");
   });
 
+  it("C08-5: ein neues Passwort für dieselbe Anmeldung behält die Kennung des Kontos", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "caldav-"));
+    dirs.push(dir);
+    const accounts = new CalDavAccounts({ file: join(dir, "w.caldav.json"), keyFile: join(dir, "w.caldav.key"), fetch: fake().fetch });
+    const input = { server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "app-pw" };
+    const ids: unknown[] = [];
+    for (let i = 0; i < 2; i++) { await accounts.add(input); ids.push(accounts.accounts().map((a) => a.id)); }
+    expect(ids[1]).toEqual(ids[0]);
+  });
+
   it("ein Konto, dessen Server nicht antwortet: mit `partial` stehen die Termine der anderen sofort da, seine kommen nach", async () => {
     const live = fake(), slow = fake();
     let open = () => {};

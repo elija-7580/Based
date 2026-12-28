@@ -185,7 +185,7 @@ struct FieldsView: View {
         let field: PropertyModel
         func body(content: Content) -> some View {
             content.accessibilityElement(children: .ignore).accessibilityLabel(field.label)
-                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (field.text.isEmpty ? "Empty" : field.text))
+                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (!field.text.isEmpty ? field.text : field.pills?.isEmpty == false ? field.pills!.map(\.label).joined(separator: ", ") : "Empty"))
                 .accessibilityAddTraits(field.edit == nil && field.address == nil && field.pages == nil ? [] : .isButton)
                 .accessibilityIdentifier("field-" + field.label)
         }
@@ -373,16 +373,33 @@ struct CheckBox: View {
 
 /// What was written on the sheets of a page and has not arrived, by sheet. It outlasts them, and the page as well (ScreenStore).
 @MainActor final class PageDrafts {
+    private let page: String
     private var texts: [String: String] = [:]
+    /// What was begun before the app ended has been looked up.
+    private var looked = false
+    init(page: String) { self.page = page }
     /// Sub-tasks on their way, and those that were refused.
     let subtasks = WriteQueue()
     var isEmpty: Bool { texts.isEmpty && subtasks.isEmpty }
     subscript(sheet: String) -> String? {
-        get { texts[sheet] }
-        set { texts[sheet] = newValue }
+        get { look(); return texts[sheet] }
+        set {
+            look()
+            texts[sheet] = newValue
+            guard !Self.loose(sheet) else { return }
+            BegunTexts.keep(BegunTexts(sheets: texts.filter { !Self.loose($0.key) && !($0.value.isEmpty && ["comment", "subtask"].contains($0.key)) }), of: name)
+        }
+    }
+    private var name: String { "page:" + page }
+    /// Text of the page itself that was refused belongs to this one state of it.
+    private static func loose(_ sheet: String) -> Bool { sheet.hasPrefix("kept-") }
+    private func look() {
+        guard !looked, BegunTexts.room != nil else { return }
+        looked = true
+        texts.merge(BegunTexts.of(name).sheets) { mine, _ in mine }
     }
     /// Only what was sent goes. Meanwhile something else may have been written there.
-    func arrived(_ sheet: String, _ text: String) { if texts[sheet] == text { texts[sheet] = nil } }
+    func arrived(_ sheet: String, _ text: String) { if self[sheet] == text { self[sheet] = nil } }
 }
 
 /// Names handed over one after the other. One that was refused waits here for itself, also when the sheet is gone.
@@ -476,6 +493,8 @@ struct WriteSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button(button) { if queue != nil { key.press() } else { go() } }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
             }
         }
+        // One text on its way: opened again, the sheet would offer it once more. “Cancel” still leads out.
+        .interactiveDismissDisabled(busy && queue == nil)
         .onAppear { writing = true }
         .onChange(of: text) { _, now in
             error = nil
@@ -575,7 +594,7 @@ struct FindSheet: View {
                         }
                         .accessibilityAddTraits(choice.on == true ? .isSelected : [])
                     }
-                    if let name = found?.add { Button { if fits { Haptics.shared.play(.soft); add(name); query = ""; after() } } label: { Label("Add “\(name)”", sign: "plus") } }
+                    if let name = found?.add { Button { if fits { Haptics.shared.play(.soft); add(name); if field.many == true, !query.isEmpty { query = "" } else { after() } } } label: { Label("Add “\(name)”", sign: "plus") } }
                     if let found, found.choices.isEmpty, found.add == nil { Text(found.hint ?? "Nothing found").foregroundStyle(Palette.quiet) }
                     if failed {
                         Text("Couldn’t search.").foregroundStyle(Palette.quiet)
@@ -593,7 +612,8 @@ struct FindSheet: View {
         .onChange(of: query) { _, _ in look() }
     }
 
-    private func after() { if field.many == true { look() } else { dismiss() } }
+    /// Until the new answer is there, the old marks are no choice: a second tap would mean the opposite.
+    private func after() { if field.many == true { shown = nil; look() } else { dismiss() } }
 
     private func look() {
         asked += 1

@@ -29,6 +29,41 @@ final class WatchCaptureTransferTests: XCTestCase {
         }
     }
 
+    /// A recorder that a call or a full watch ended says 0 seconds. The note stays all the same.
+    func testInterruptedRecordingKeepsItsLength() {
+        XCTAssertEqual(WatchOutbox.length(recorder: 0, file: 42, since: 45), 42)
+        XCTAssertEqual(WatchOutbox.length(recorder: 0, file: 0, since: 45), 45)
+        XCTAssertEqual(WatchOutbox.length(recorder: 0.3, file: 0.4, since: 0.5), 0.3)
+        // One note always fits into what the iPhone takes (48 kbit/s, 32 MB).
+        XCTAssertLessThan(WatchOutbox.longest * 48_000 / 8 * 1.1, 32 * 1024 * 1024)
+    }
+
+    func testNoteWithoutEntryIsFoundAgain() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("watch-stray-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sound = FileManager.default.temporaryDirectory.appendingPathComponent("stray-\(UUID().uuidString).m4a")
+        try Data("audio".utf8).write(to: sound)
+        let id = UUID().uuidString
+        try WatchOutbox(directory: dir).enqueue(recording: sound, meta: WatchCaptureMeta(id: id, capturedAt: Date(), duration: 5))
+        try Data("x".utf8).write(to: dir.appendingPathComponent("foreign.m4a"))
+        // The watch was full when the index was to be written.
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("outbox.json"))
+        let found = WatchOutbox(directory: dir)
+        XCTAssertEqual(found.pending.map(\.meta.id), [id])
+        found.markDelivered(id)
+        XCTAssertEqual(WatchOutbox(directory: dir).pending, [])
+    }
+
+    func testEmptyRecordingIsRefusedWithWords() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("watch-empty-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sound = FileManager.default.temporaryDirectory.appendingPathComponent("empty-\(UUID().uuidString).m4a")
+        try Data().write(to: sound)
+        let box = WatchOutbox(directory: dir)
+        XCTAssertThrowsError(try box.enqueue(recording: sound, meta: WatchCaptureMeta(capturedAt: Date(), duration: 5)))
+        XCTAssertEqual(box.pending, [])
+    }
+
     func testOutboxKeepsNotesUntilDeliveredAcrossRestarts() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("watch-outbox-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

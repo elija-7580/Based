@@ -230,17 +230,6 @@ test("Registry: eine Seite erscheint in der Liste, sobald sie einen Abschnitt ha
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Screenshot Einstellungen (${theme})`, async ({ page, browserName }) => {
-    test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur mit BASED_SCREENSHOTS=1 auf Chromium");
-    await page.setViewportSize({ width: 1280, height: 860 });
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await open(page);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `test-results/screens/web-settings-${theme}.png` });
-    await nav(page).getByRole("button", { name: "Sync & server" }).click();
-    await expect(page.getByLabel("Server URL")).toBeVisible();
-    await page.screenshot({ path: `test-results/screens/web-settings-sync-${theme}.png` });
-  });
   // Checkliste: die ruhigere Liste in drei Fenstergrößen – alle Einträge ohne Rollen sichtbar (ab 820 hoch), nichts gekürzt.
   for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
     test(`Liste der Einstellungen: ${w}×${h} ${theme} – kein „Not yet“, nichts gekürzt`, async ({ page }) => {
@@ -464,7 +453,7 @@ test("Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Back
   await expect(s).toBeVisible();
   const card = s.locator(":scope > *").filter({ has: page.getByRole("textbox", { name: "Rules" }) });
   await expect(card).toHaveCount(1);
-  await expect(card.getByRole("spinbutton", { name: "Monthly budget" })).toBeVisible();
+  await expect(card.getByRole("textbox", { name: "Monthly budget" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Save" })).toBeVisible();
   const colors = await page.evaluate(() => {
     const bg = (el: Element | null) => (el ? getComputedStyle(el).backgroundColor : "");

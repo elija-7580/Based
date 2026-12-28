@@ -14,6 +14,12 @@ describe("Schreibmarke, wenn ein anderer im selben Block schreibt", () => {
   it("steht sie im gelöschten Stück, landet sie an dessen Anfang", () => {
     expect(caret("eins zwei drei", "eins drei", 7)).toBe(5);
   });
+  it("mehrere Änderungen auf einmal zählen im alten Text, nicht im neuen", () => {
+    const both = [{ insert: "XYZ" }, { retain: 1 }, { insert: "Q" }]; // abcd → XYZaQbcd
+    expect([2, 3].map((p) => shiftOffset(p, both, true))).toEqual([6, 7]);
+    expect(shiftOffset(4, [{ delete: 2 }, { retain: 3 }, { insert: "X" }], true)).toBe(2);
+    expect(shiftOffset(4, [{ delete: 4 }, { insert: "neu" }], true)).toBe(3);
+  });
   it("ohne Änderung bleibt sie", () => {
     expect(caret("gleich", "gleich", 3)).toBe(3);
   });

@@ -188,4 +188,15 @@ describe("Quick Find under load", () => {
       expect(hits.map(h => h.link.split("/").at(-1))).toEqual(expected.map(h => h.id));
     }
   });
+
+  it("M207: ein Lauf von heute steht mit dem heutigen Tag da", async () => {
+    const now = Date.now(), seconds = now / 1000 - 978_307_200;
+    const off = registerBuiltinObjectSources({ getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined,
+      customers: async () => ({ people: [], companies: [] }), calls: async () => [], agents: async () => [{ id: "r1", title: "Water the seeds", updatedAt: seconds }], chatList: async () => [],
+      agentSnapshot: async () => ({ projects: [], runs: [] }), driveSnapshot: async () => ({ files: [], folders: [] }),
+    } as unknown as StoreClient);
+    const run = (await objectDirectory(() => undefined).search("water")).find((h) => h.link === "based://run/r1");
+    expect(run?.detail).toBe(new Date(now).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+    off();
+  });
 });

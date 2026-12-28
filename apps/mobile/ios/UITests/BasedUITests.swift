@@ -45,6 +45,25 @@ final class BasedUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// One finger from here to there. A slow simulator hands over a drag in one piece now and then, and then nothing moves.
+    /// What the app got stands in NOTES ("Touch … after n moves"). A second try has to do; its picture says that one got lost.
+    private func drag(_ from: XCUICoordinate, to end: XCUICoordinate, _ name: String, velocity: XCUIGestureVelocity = .default, until done: () -> Bool) -> Bool {
+        var tries = 0
+        for turn in 1...4 {
+            let lost = XCTDarwinNotificationExpectation(notificationName: "com.friedrich-ulrich.based.next.finger-lost")
+            from.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.1)
+            if done() { return true }
+            photo("LOST-\(name)-\(turn)")
+            // A finger that Xcode took away doesn't count (`tap`).
+            if XCTWaiter().wait(for: [lost], timeout: 0.1) != .completed { tries += 1 }
+            if tries == 2 { return false }
+        }
+        return false
+    }
+    private func spot(_ x: CGFloat, _ y: CGFloat, of element: XCUIElement? = nil) -> XCUICoordinate {
+        (element ?? app).coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
     private func photo(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["BASED_PHOTOS"],
               let data = XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.82) else { return }
@@ -52,9 +71,21 @@ final class BasedUITests: XCTestCase {
         XCTAssertNoThrow(try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(look)-\(name).jpg")))
     }
 
+    /// Xcode now and then takes its artificial finger away in the middle of a tap ("digitizer did disappear" in the log of the
+    /// simulator), and iOS cancels the touch. A person's finger can't do that. The app says so (`TouchWitness`), and only when
+    /// nothing of its own took the tap: then, and never otherwise, the finger comes down once more.
+    private func tap(_ finger: () -> Void) {
+        for turn in 1...3 {
+            let lost = XCTDarwinNotificationExpectation(notificationName: "com.friedrich-ulrich.based.next.finger-lost")
+            finger()
+            guard turn < 3, XCTWaiter().wait(for: [lost], timeout: 0.1) == .completed else { return }
+            print("Xcode lost its finger, tap \(turn) again")
+        }
+    }
+
     private func press(_ element: XCUIElement, _ what: String, line: UInt = #line) {
         guard element.waitForExistence(timeout: 8) else { XCTFail("Missing: \(what)", line: line); return }
-        element.tap()
+        tap { element.tap() }
         pause(1.2)
     }
 
@@ -67,7 +98,12 @@ final class BasedUITests: XCTestCase {
             return
         }
         let wanted = capsule(name)
-        for _ in 0..<5 where !wanted.exists { bar("native-back", line: line) }
+        // On a busy Mac the way back takes seconds, and the button of the screen being left is still there to be asked for.
+        // Whoever looks at the screen waits until it stands before going back once more.
+        for turn in 0..<5 {
+            if turn == 0 ? wanted.exists : wanted.waitForExistence(timeout: 5) { break }
+            bar("native-back", line: line)
+        }
         press(wanted, "capsule \(name)", line: line)
     }
     private func capsule(_ name: String) -> XCUIElement {
@@ -84,6 +120,18 @@ final class BasedUITests: XCTestCase {
         }
         return false
     }
+    /// From the darkest to the brightest point of an element, 0 to 1.
+    private func contrast(_ element: XCUIElement, in part: CGRect? = nil) -> CGFloat {
+        let shot = element.screenshot().image, scale = shot.scale
+        let whole = shot.cgImage
+        guard let image = part.map({ whole?.cropping(to: CGRect(x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale, height: $0.height * scale)) }) ?? whole else { return 0 }
+        let width = image.width, height = image.height
+        var points = [UInt8](repeating: 0, count: width * height)
+        guard let paper = CGContext(data: &points, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        paper.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return CGFloat((points.max() ?? 0) - (points.min() ?? 0)) / 255
+    }
+
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
         var wanted = find(words)
@@ -225,7 +273,7 @@ final class BasedUITests: XCTestCase {
         pause(0.6)
         photo("83c-project-budget-wrong")
         // At its end, so that the hand deletes what stands there.
-        amount.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        tap { amount.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap() }
         pause(0.8)
         amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
         pause(0.6)
@@ -248,8 +296,8 @@ final class BasedUITests: XCTestCase {
             XCTAssertTrue(start.waitForExistence(timeout: 5), "No \(name) to begin on")
             let from = start.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
             // Right after a cold start the simulator hands over the first swipe in one piece, and the list only gets its end.
-            // What counts is that it moves from here, so the finger may push twice.
-            for _ in 0..<2 where top.exists && top.isHittable {
+            // What counts is that it moves from here, so the finger may push again, on a slow machine more than once.
+            for _ in 0..<4 where top.exists && top.isHittable {
                 from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0)
                 pause(0.4)
             }
@@ -265,7 +313,8 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "No field to ask")
         field.typeText("What about @a")
         let offered = app.descendants(matching: .any)["ask-suggestions"].firstMatch
-        XCTAssertTrue(offered.waitForExistence(timeout: 5), "Nothing to mention")
+        // This is about the rows, not about speed: right after the start one look at the screen takes a slow machine two seconds.
+        XCTAssertTrue(offered.waitForExistence(timeout: 15), "Nothing to mention")
         pause(0.8)
         photo("90c-ask-large-text")
         let rows = offered.buttons.allElementsBoundByIndex.map(\.frame)
@@ -296,8 +345,12 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
+        // Behind the bars lies nothing, no strip and no line: beside the cards the ground is the same all the way.
+        for (name, top) in [("top", CGFloat(60)), ("bottom", app.frame.height - 130)] {
+            XCTAssertLessThan(contrast(app, in: CGRect(x: 2, y: top, width: 5, height: 110)), 0.03, "Something lies behind the bar at the \(name)")
+        }
         // A tap on the clock leads to the top, like in every app of iOS.
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
+        tap { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap() }
         pause(1)
         XCTAssertTrue(atTop(), "The clock did not lead to the top")
         list.swipeUp(velocity: .slow)
@@ -310,10 +363,7 @@ final class BasedUITests: XCTestCase {
         app.navigationBars.firstMatch.swipeLeft()
         pause(1.2)
         XCTAssertTrue(capsule("Inbox").isSelected, "The swipe over the capsules did not lead to the inbox")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        pause(1.2)
-        XCTAssertTrue(capsule("Tasks").isSelected, "The swipe from the edge did not lead to the next place")
+        XCTAssertTrue(drag(spot(0.995, 0.5), to: spot(0.2, 0.5), "beside") { capsule("Tasks").wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe from the edge did not lead to the next place")
         tab("Home")
         press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), "The other places are missing")
@@ -330,9 +380,7 @@ final class BasedUITests: XCTestCase {
         let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
             // Held halfway the actions stay open, a full swipe would finish the row.
-            read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: read.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 3), "The swipe shows no action")
+            XCTAssertTrue(drag(spot(0.9, 0.5, of: read), to: spot(0.55, 0.5, of: read), "inbox", velocity: .slow) { app.buttons["Hide"].waitForExistence(timeout: 3) }, "The swipe shows no action")
             photo("04b-inbox-swipe")
             press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
@@ -358,9 +406,7 @@ final class BasedUITests: XCTestCase {
         pause(1.5)
         photo("07-database")
         // From the edge, back to Home, which lies below.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
+        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { top.waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
         press(scroll(to: "Library"), "Library")
@@ -378,9 +424,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
         photo("08-page")
         // From the edge, held halfway: the page follows the finger and Home lies below.
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8), "The swipe from the edge did not go back")
+        XCTAssertTrue(drag(spot(0.01, 0.5), to: spot(0.85, 0.5), "page") { app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8) }, "The swipe from the edge did not go back")
         photo("08b-swiped-back")
         // From a page of the workspace to a screen of SwiftUI and back: once an endless layout ended the app here.
         row("Launch plan")
@@ -459,7 +503,7 @@ final class BasedUITests: XCTestCase {
         row("Interview questions")
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The empty page is not drawn by iOS")
         photo("21-page-empty")
-        text.tap()
+        tap { text.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
         text.typeText("Ask about the studio\n- Light\nHeating\n\n## Costs\nRent and van")
         pause(1)
@@ -505,7 +549,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(said, written, "What was written is not what came back")
         let title = app.textViews["page-title"].firstMatch
         // At its end: in the middle iOS places the caret between the two words.
-        title.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        tap { title.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap() }
         pause(0.8)
         title.typeText(" for Mia")
         photo("22-page-title")
@@ -522,7 +566,7 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Interview questions"), "Interview questions")
         let text = app.textViews["page-text"].firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
-        text.tap()
+        tap { text.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
         var said: String { (text.value as? String ?? "").replacingOccurrences(of: "\n", with: "|") }
         var wanted = ""
@@ -530,6 +574,8 @@ final class BasedUITests: XCTestCase {
             text.typeText("- Light\nHeating\n\n## Costs\nRent and van\n1. Keys\nBoxes\n\n")
             wanted += "Light|Heating|Costs|Rent and van|Keys|Boxes|"
             pause(1.5)
+            // A busy Mac holds the app up for seconds while the keys wait in line. They all have to arrive, however late.
+            for _ in 0..<16 where said != wanted + "|" { pause(0.5) }
             XCTAssertEqual(said, wanted + "|", "Round \(turn)")
             if said != wanted + "|" { photo("22b-typing-\(turn)"); break }
         }
@@ -688,6 +734,14 @@ final class BasedUITests: XCTestCase {
         let title = any("form-title")
         XCTAssertTrue(title.waitForExistence(timeout: 8), "No form")
         photo("52-event-form")
+        // From light to dark and back while the form is open: its title stays to be read.
+        let look = XCUIDevice.shared.appearance, name = app.navigationBars.staticTexts["Edit event"].firstMatch
+        for turn in [look == .dark ? .light : .dark, look] as [XCUIDevice.Appearance] {
+            XCUIDevice.shared.appearance = turn
+            pause(1.5)
+            photo("52-event-form-\(turn == .dark ? "dark" : "light")")
+            XCTAssertGreaterThan(contrast(name), 0.5, "The title of the form kept its old colour")
+        }
         press(title, "the title")
         title.typeText(" with Ana")
         photo("52b-event-writing")
@@ -790,9 +844,7 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("60-mail")
         let letter = named("Contract draft v3")
-        letter.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: letter.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 3), "The swipe shows no action")
+        XCTAssertTrue(drag(spot(0.9, 0.5, of: letter), to: spot(0.55, 0.5, of: letter), "mail", velocity: .slow) { app.buttons["Archive"].waitForExistence(timeout: 3) }, "The swipe shows no action")
         photo("60b-mail-swipe")
         press(app.buttons["Archive"].firstMatch, "Archive")
         XCTAssertTrue(letter.waitForNonExistence(timeout: 5), "The archived mail stays")
@@ -831,9 +883,7 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("63-newsletter")
         // From the edge, over a mail that is a web view of its own.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(any("message-head").waitForNonExistence(timeout: 8), "The swipe from the edge did not leave the mail")
+        XCTAssertTrue(drag(spot(0.01, 0.5), to: spot(0.85, 0.5), "letter") { any("message-head").waitForNonExistence(timeout: 8) }, "The swipe from the edge did not leave the mail")
         // The list is where it was left: its head may have scrolled away, the mail just read is in sight.
         XCTAssertTrue(named("The Weekly Brief").waitForExistence(timeout: 5) && named("The Weekly Brief").isHittable, "The swipe from the edge did not lead back to the same place")
         pause(0.8)
@@ -901,6 +951,107 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Remind me…"].firstMatch, "Remind me")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No times to choose")
         photo("67-remind")
+    }
+
+    /// iOS ends an app whenever it likes. What was begun stands there again: a comment, a new task, an event, an answer to a mail
+    /// (Astra F161, F162).
+    func testBegun() throws {
+        try launch(mail: true)
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let entry = app.textFields["list-entry"].firstMatch
+        // Only tasks have comments.
+        let open = {
+            self.row("Order the van")
+            let page = self.app.textViews["page-text"].firstMatch, comment = any("row-comment")
+            XCTAssertTrue(page.waitForExistence(timeout: 15), "The task is not a page of iOS")
+            self.pause(1.5)
+            for _ in 0..<6 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); self.pause(0.6) }
+            self.press(comment, "Write a comment")
+        }
+        tab("Tasks")
+        create()
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Order the van\n")
+        pause(0.8)
+        entry.typeText("\n")
+        open()
+        let write = any("row-write")
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment")
+        write.typeText("Ask about the piano")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Tasks")
+        open()
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment after a new start")
+        XCTAssertEqual(write.value as? String, "Ask about the piano", "The comment is gone")
+        photo("32-comment-again")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        tab("Tasks")
+        create()
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Return the keys")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Tasks")
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "The task begun is gone")
+        XCTAssertEqual(entry.value as? String, "Return the keys")
+        photo("32b-task-again")
+        press(entry, "the task begun")
+        entry.typeText("\n")
+        pause(0.8)
+        entry.typeText("\n")
+        XCTAssertTrue(find("Return the keys").waitForExistence(timeout: 8), "The task was not added")
+        tab("Search")
+        row("Calendar")
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        create()
+        let title = any("form-title"), place = any("form-location")
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
+        pause(0.8)
+        title.typeText("Flat viewing")
+        press(place, "Location")
+        place.typeText("Mill Street 4")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Search")
+        row("Calendar")
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        create()
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event after a new start")
+        pause(1)
+        photo("32c-event-again")
+        XCTAssertEqual(title.value as? String, "Flat viewing", "The title is gone")
+        XCTAssertEqual(place.value as? String, "Mill Street 4", "The place is gone")
+        press(any("form-save"), "Add")
+        XCTAssertTrue(any("form-save").waitForNonExistence(timeout: 8), "The form stayed")
+
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Search")
+        row("Mail")
+        press(named("Offsite planning"), "the conversation")
+        press(any("thread-reply"), "Reply")
+        let text = any("compose-text")
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "No sheet to write in")
+        pause(1)
+        text.typeText("Hi Mara, I bring the")
+        pause(1)
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Search")
+        row("Mail")
+        press(named("Offsite planning"), "the conversation")
+        // The answer opens by itself where it was left; on a slow simulator that takes a moment.
+        if !text.waitForExistence(timeout: 5) { press(any("thread-reply"), "Reply") }
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "The answer does not open again")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the answer")
+        pause(0.8)
+        text.typeText(" markers.")
+        photo("32d-answer-again")
+        XCTAssertTrue((text.value as? String ?? "").hasPrefix("Hi Mara, I bring the markers."), "What is written on stands elsewhere: \(text.value as? String ?? "")")
     }
 
     /// Chats: the list, a conversation with steps and a table, a request, an answer that runs and is stopped.
@@ -1001,7 +1152,7 @@ final class BasedUITests: XCTestCase {
             let latest = any("chat-latest")
             XCTAssertTrue(latest.waitForExistence(timeout: 5), "No way to the end, round \(way)")
             let began = Date()
-            latest.tap()
+            tap { latest.tap() }
             XCTAssertTrue(latest.waitForNonExistence(timeout: 8), "The end is not reached, round \(way)")
             guard Date().timeIntervalSince(began) < 30 else { XCTFail("The conversation froze, round \(way)"); return }
         }
@@ -1017,7 +1168,7 @@ final class BasedUITests: XCTestCase {
         pause(1)
         // Where a finger lands: on a word, between two lines of one paragraph, beside a short line.
         for (place, x, y) in [("on a word", 0.3, 0.555), ("between two lines", 0.5, 0.5), ("beside a line", 0.85, 0.668)] {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            tap { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap() }
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard after a tap \(place), the text is at \(text.frame)")
             guard app.keyboards.firstMatch.exists else { photo("23-page-tap-\(place.replacingOccurrences(of: " ", with: "-"))"); continue }
             press(app.buttons["page-Hide keyboard"].firstMatch, "Hide keyboard")
@@ -1047,7 +1198,7 @@ final class BasedUITests: XCTestCase {
         pause(1)
         XCTAssertEqual(named("Grace Hopper").frame.minY, before.minY, accuracy: 3, "The name does not stay at its line")
         // Nobody's caret is in the way of one's own.
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.555)).tap()
+        tap { text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.555)).tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
         pause(0.5)
         photo("79c-peers-writing")
@@ -1184,6 +1335,25 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(named("Draw the new icons").isHittable, "The names went away with the columns")
         photo("82b-table-beside")
 
+        // Dragged into another group, the cell says the new one as well, not only the heading above it.
+        show("Teams")
+        press(any("list-options"), "the options")
+        press(app.buttons["Show as table"].firstMatch, "Show as table")
+        let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
+        XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
+        XCTAssertEqual(group.value as? String, "Design")
+        // The row to drop on lay half under the bottom row, and there the list rolls away below the finger.
+        spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
+        pause(1)
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1.6, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
+        for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+        // Below the heading of its new group, not only below the first row of the old one.
+        XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")
+        photo("82c-table-moved")
+        XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
+        show("Sheet")
+
         press(named("#131"), "the issue")
         XCTAssertTrue(any("field-Status").waitForExistence(timeout: 15), "The row with an issue is not a page of iOS")
         let page = app.textViews["page-text"].firstMatch, issue = any("github-issue")
@@ -1208,13 +1378,14 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
         XCTAssertTrue(find("Pick a cover for January").waitForExistence(timeout: 5), "The second task is missing")
         press(app.buttons["Complete Order the paper samples"].firstMatch, "the circle")
-        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "No way back after ticking off")
+        // The hint goes after eight seconds, so it is not looked for twice: a slow simulator needs two for each look.
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "No way back after ticking off")
         photo("06c-task-done")
-        press(app.buttons["Undo"].firstMatch, "Undo")
+        tap { undo.tap() }
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
         let task = find("Pick a cover for January")
-        task.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(drag(spot(0.15, 0.5, of: task), to: spot(0.5, 0.5, of: task), "task", velocity: .slow) { app.buttons["Due"].waitForExistence(timeout: 3) }, "The swipe shows no action")
         press(app.buttons["Due"].firstMatch, "Due")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
         photo("06d-task-day")
@@ -1236,7 +1407,7 @@ final class BasedUITests: XCTestCase {
         guard app.buttons[item].firstMatch.exists else { return }
         // Beside the menu, whichever side it opened on: on it, the tap would choose something.
         let left = app.buttons[item].firstMatch.frame.midX < app.frame.midX
-        app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap()
+        tap { app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap() }
         // While the menu goes iOS takes every tap for itself.
         _ = app.buttons[item].firstMatch.waitForNonExistence(timeout: 3)
         pause(1.2)
@@ -1327,7 +1498,7 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Library"), "Library")
         press(scroll(to: "Interview questions"), "Interview questions")
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The empty page is not drawn by iOS")
-        text.tap()
+        tap { text.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
         text.typeText("/simple")
         pause(1)
@@ -1429,7 +1600,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["This question is required"].exists, "The second tap was sent too")
         _ = scroll(to: "Submit")
         // The six shops of the example and this one.
-        XCTAssertTrue(app.staticTexts["7 responses"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
+        XCTAssertTrue(app.staticTexts["7 pages in this database"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
         press(any("form-submit"), "Submit")
         XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "The button is dead after the first response")
     }
@@ -1531,7 +1702,7 @@ final class BasedUITests: XCTestCase {
         let plot = any("chart-plot")
         XCTAssertTrue(plot.waitForExistence(timeout: 8), "No chart of iOS")
         photo("80-chart")
-        plot.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.7)).tap()
+        tap { plot.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.7)).tap() }
         XCTAssertTrue(any("chart-close").waitForExistence(timeout: 5), "A bar does not show its rows")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Bookshop · 3 rows")).firstMatch.waitForExistence(timeout: 5), "Another bar was chosen")
         XCTAssertTrue(find("Walther König").waitForExistence(timeout: 5), "The rows of the bar are missing")
@@ -1539,6 +1710,23 @@ final class BasedUITests: XCTestCase {
         photo("80b-chart-rows")
         press(any("chart-close"), "Close")
         XCTAssertTrue(any("chart-close").waitForNonExistence(timeout: 5), "The rows of the bar stay")
+
+        // A value below zero hangs from the zero line, and a tap down there meets its bar.
+        show("Growth")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No chart with values below zero")
+        pause(0.8)
+        photo("80c-chart-below-zero")
+        tap { plot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap() }
+        XCTAssertTrue(find("Corso").waitForExistence(timeout: 5), "The bar below zero does not show its rows")
+        press(any("chart-close"), "Close")
+        show("Growth across")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No lying chart with values below zero")
+        pause(0.8)
+        photo("80d-chart-across-below-zero")
+        show("Growth line")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No line with values below zero")
+        pause(0.8)
+        photo("80e-chart-line-below-zero")
 
         show("Overview")
         XCTAssertTrue(any("widget-Copies by kind").waitForExistence(timeout: 8), "The dashboard has no cards")
@@ -1784,6 +1972,20 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Signature"].waitForExistence(timeout: 8), "No sheet for the signature")
         pause(0.6)
         photo("69c-signature")
+
+        // What is added in one version goes along into the others (Astra F109).
+        let version = { (name: String) in self.press(self.app.segmentedControls.buttons[name].firstMatch, name) }
+        version("Plain text")
+        press(any("form-text:signature"), "the plain signature")
+        any("form-text:signature").typeText("Best")
+        version("Formatted")
+        press(any("form-rich:signature"), "the formatted signature")
+        any("form-rich:signature").typeText(" Wednesday")
+        version("Plain text")
+        XCTAssertTrue((any("form-text:signature").value as? String ?? "").contains("Wednesday"), "What was added under Formatted is gone in Plain text")
+        version("HTML")
+        XCTAssertTrue((any("form-html:signature").value as? String ?? "").contains("Wednesday"), "What was added under Formatted is gone in HTML")
+        photo("69d-signature-html")
     }
 
     /// The first start beyond its straight way: a workspace that exists already, what the finger does in the tour, and the
@@ -1832,9 +2034,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
         photo("91c-start-account")
         // Back with the finger from the edge.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.3))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)))
-        XCTAssertTrue(begin.waitForExistence(timeout: 8), "The edge does not lead back")
+        XCTAssertTrue(drag(spot(0.01, 0.3), to: spot(0.9, 0.3), "start") { begin.waitForExistence(timeout: 8) }, "The edge does not lead back")
         pause(1)
 
         press(begin, "Start on this device")
@@ -1842,9 +2042,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(tour.waitForExistence(timeout: 30), "The tour is not drawn by SwiftUI")
         pause(1)
         photo("92-start-tour")
-        let left = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)).press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.55))) }
-        left()
-        XCTAssertTrue(app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5), "The finger does not lead on")
+        XCTAssertTrue(drag(spot(0.85, 0.55), to: spot(0.1, 0.55), "tour") { app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5) }, "The finger does not lead on")
         pause(1)
         photo("92b-start-tour-data")
         press(app.buttons["start-back"].firstMatch, "Back")
@@ -1888,13 +2086,13 @@ final class BasedUITests: XCTestCase {
         var said: String { (text.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let rules = said
         XCTAssertTrue(holds("Shoes stay at the door."), "The locked page is empty")
-        text.tap()
+        tap { text.tap() }
         pause(0.8)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A locked page takes the keyboard")
         XCTAssertEqual(said, rules, "The locked page changed")
         press(app.buttons["Unlock"].firstMatch, "Unlock")
         XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 5), "The note stays after unlocking")
-        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tap { text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The page can't be written after unlocking")
         photo("125b-still-unlocked")
 
@@ -1940,7 +2138,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Notes"].firstMatch, "Notes")
         XCTAssertTrue((text.value as? String ?? "").contains("Paper is the open question."), "The notes are not in the text")
         photo("120b-meeting-notes")
-        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
         pause(1.2)
         XCTAssertTrue(named("Good morning").waitForExistence(timeout: 5) || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Good morning")).firstMatch.exists, "No transcript")
         photo("120c-meeting-transcript")
@@ -1950,7 +2148,7 @@ final class BasedUITests: XCTestCase {
         photo("120d-meeting-speaker")
         // Written on at the end of what stands there, and saved.
         let write = { (words: String) in
-            name.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            self.tap { name.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap() }
             self.pause(0.8)
             name.typeText(words)
             self.press(any("form-save"), "Done")
@@ -1980,7 +2178,7 @@ final class BasedUITests: XCTestCase {
         row("Printer call")
         XCTAssertTrue(any("meeting-title").waitForExistence(timeout: 15), "The meeting does not open again")
         XCTAssertTrue(any("meeting-title").label.contains("Printer call again"), "The new title did not last")
-        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
         XCTAssertTrue(speaker.waitForExistence(timeout: 5), "The new name of the speaker did not last")
         tab("Home")
 
@@ -2026,6 +2224,22 @@ final class BasedUITests: XCTestCase {
             press(stop, "Stop")
             XCTAssertTrue(any("native-recording-action").waitForNonExistence(timeout: 15), "The recording does not end, or was not saved")
             photo("123b-note-kept")
+            // What was recorded can be heard on its page. WebKit once refused it, because nobody told it what kind of sound it is.
+            tab("Inbox")
+            let voice = named("Voice note")
+            if voice.waitForExistence(timeout: 10) {
+                press(voice, "the voice note")
+                let page = named("Open page")
+                if page.waitForExistence(timeout: 5) { press(page, "Open page") }
+                let play = app.buttons["Play recording"].firstMatch
+                XCTAssertTrue(play.waitForExistence(timeout: 15), "The voice note has no recording to play")
+                press(play, "Play recording")
+                pause(1)
+                photo("123c-note-playing")
+                let wrong = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "play the recording")).firstMatch
+                XCTAssertFalse(wrong.exists, "The voice note can't be played: \(wrong.exists ? wrong.label : "")")
+                XCTAssertTrue(play.waitForExistence(timeout: 20), "After its end the recording can't be played again")
+            }
         }
     }
 
@@ -2167,11 +2381,22 @@ final class BasedUITests: XCTestCase {
         press(item("OpenAI"), "OpenAI")
         sheet("OpenAI")
         photo("C2-key")
-        app.navigationBars["OpenAI"].buttons.firstMatch.tap()
+        tap { app.navigationBars["OpenAI"].buttons.firstMatch.tap() }
         pause(1)
         app.swipeUp(velocity: .slow)
         pause(0.8)
         photo("C0b-models-below")
+        // A field far down takes the keyboard with the first tap (Astra F034).
+        for _ in 0..<6 where !(item("Privacy").exists && item("Privacy").isHittable) { app.swipeDown(); pause(0.4) }
+        press(item("Privacy"), "Privacy")
+        let sample = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND identifier BEGINSWITH %@", "Try it", "form-")).firstMatch
+        free(sample)
+        tap { sample.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap into the field does not open the keyboard")
+        photo("C3-try-it")
+        // One step at a time: from Privacy to the models, from there to where they were opened.
+        bar("native-back")
+        XCTAssertTrue(item("Claude").waitForExistence(timeout: 8) || item("OpenAI").exists, "Back does not lead to the models")
         bar("native-back")
         XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "Back does not lead into the conversation")
     }
@@ -2194,20 +2419,20 @@ final class BasedUITests: XCTestCase {
                 press(any("form-back"), "Back")
                 sheet("View settings")
             }
-            app.navigationBars[name].buttons.firstMatch.tap()
+            tap { app.navigationBars[name].buttons.firstMatch.tap() }
             XCTAssertTrue(app.navigationBars[name].firstMatch.waitForNonExistence(timeout: 8), "“\(name)” does not close")
         }
         openOnly("Room plan")
         bar("native-Page comments")
         sheet("Comments")
         photo("D4-comments")
-        app.navigationBars["Comments"].buttons.firstMatch.tap()
+        tap { app.navigationBars["Comments"].buttons.firstMatch.tap() }
         pause(1)
         bar("native-Page menu")
         press(option("Version history"), "Version history")
         sheet("Version history")
         photo("D5-versions")
-        app.navigationBars["Version history"].buttons.firstMatch.tap()
+        tap { app.navigationBars["Version history"].buttons.firstMatch.tap() }
         pause(1)
         tab("Home")
         press(app.navigationBars.buttons["native-More"].firstMatch, "More")

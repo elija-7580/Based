@@ -11,7 +11,7 @@ struct FormModel: Decodable, Equatable {
     struct Save: Decodable, Equatable { let label: String; let disabled: Bool?; let id: String? }
     /// `fold` names the button that opens and closes the section, `count` is what it holds then.
     struct Part: Decodable, Equatable, Identifiable {
-        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let items: [Item]
+        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let form: Bool?; let items: [Item]
     }
     struct Point: Decodable, Equatable { let label: String; let value: Double }
     struct Search: Decodable, Equatable { let placeholder: String; let value: String; let id: String? }
@@ -46,6 +46,8 @@ struct FormSheet: View {
     @FocusState private var focus: String?
     @State private var shared: Shared?
     @State private var parts = false
+    /// When “Save” was last pressed.
+    @State private var saved = Date.distantPast
     private struct Shared: Identifiable { let id = UUID(); let text: String }
 
     var body: some View {
@@ -53,7 +55,7 @@ struct FormSheet: View {
             // While the sheet leaves, it still shows what it held.
             if let form = store.form ?? store.lastForm {
                 List {
-                    if let lead = form.lead { Section { head(lead) } }
+                    if let lead = form.lead { Section { head(lead, under: form.title) } }
                     if let error = form.error {
                         Section { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
@@ -67,10 +69,13 @@ struct FormSheet: View {
                 .contentMargins(.top, 8, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .modifier(FirmHead())
-                .modifier(KeepsFocus(focus: focus))
+                .modifier(KeepsFocus(focus: focus, rows: form.sections.flatMap(\.items).map(\.id)))
                 .navigationTitle(form.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { buttons(form) }
+                .toolbar {
+                    ToolbarItem(placement: .principal) { BarTitle(text: form.title) }
+                    buttons(form)
+                }
                 .task(id: form.id) { await start(form) }
             }
         }
@@ -96,6 +101,9 @@ struct FormSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
                     Button(Self.short(save.label)) {
+                        // Two quick taps are one: a moment later the workspace says “busy”, the sheet is gone, or something is missing.
+                        guard Date.now.timeIntervalSince(saved) > 0.6 else { return }
+                        saved = .now
                         Haptics.shared.play(.light)
                         settle { if let id = save.id { store.act(.form, seat: form.id, "save", id) } else { store.act(.form, seat: form.id, "save") } }
                     }
@@ -111,9 +119,10 @@ struct FormSheet: View {
         return String(verb)
     }
 
-    private func head(_ lead: FormModel.Lead) -> some View {
+    /// A title that the bar above says already is not said twice.
+    private func head(_ lead: FormModel.Lead, under title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+            if lead.title != title { Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled) }
             ForEach(Array(lead.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -189,29 +198,6 @@ struct Answer<Value: Equatable, Content: View>: View {
     }
 }
 
-/// The name on the left and the value on the right. The value stays whole up to 60 % of the row, the name wraps in the rest.
-private struct NameAndValue: Layout {
-    private static let share = 0.6, gap: CGFloat = 8
-
-    private func sizes(_ width: CGFloat?, _ parts: Subviews) -> (name: CGSize, value: CGSize) {
-        let whole = parts[1].sizeThatFits(.unspecified)
-        guard let width, width.isFinite else { return (parts[0].sizeThatFits(.unspecified), whole) }
-        let value = parts[1].sizeThatFits(ProposedViewSize(width: min(whole.width, width * Self.share), height: nil))
-        return (parts[0].sizeThatFits(ProposedViewSize(width: max(0, width - value.width - Self.gap), height: nil)), value)
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let (name, value) = sizes(proposal.width, subviews), needed = name.width + Self.gap + value.width
-        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? needed, height: max(name.height, value.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (name, value) = sizes(bounds.width, subviews)
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(name))
-        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(value))
-    }
-}
-
 struct FormRow: View {
     let store: ScreenStore
     var part = ScreenStore.Part.form
@@ -219,6 +205,7 @@ struct FormRow: View {
     let focus: FocusState<String?>.Binding
     let press: (FormModel.Item) -> Void
     @Environment(\.seat) private var seat
+    @ScaledMetric(relativeTo: .body) private var column = NameAndValue.column
 
     var body: some View {
         switch item.kind {
@@ -245,12 +232,12 @@ struct FormRow: View {
                 // The whole row opens the choices. Name and value stand beside each other always: a list would put the value
                 // below a long explanation, where it hangs in the air.
                 Menu {
-                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.inline)
+                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.inline)
                 } label: {
-                    NameAndValue {
-                        name.multilineTextAlignment(.leading)
+                    NameAndValue(column: column) {
+                        name
                         HStack(spacing: 4) {
-                            Text((item.choices ?? []).first { $0.id == chosen.wrappedValue }?.label ?? "").lineLimit(1)
+                            Text((item.choices ?? []).first { $0.id == chosen.wrappedValue }?.label ?? "").multilineTextAlignment(.leading)
                             Image(systemName: "chevron.up.chevron.down").font(.footnote)
                         }
                         .foregroundStyle(Palette.quiet)
@@ -264,14 +251,16 @@ struct FormRow: View {
             }
         case "segments":
             Answer(value: item.value ?? "") { store.act(part, seat: seat, "set", item.id, $0) } content: { chosen in
-                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
+                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.segmented)
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         case "find":
-            NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
+            NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: {
+                NameAndValue(column: column) { name; Text(item.value ?? "").foregroundStyle(Palette.quiet).multilineTextAlignment(.leading) }
+            }
         case "chips": chips
         case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
-        case "time": TimeField(label: item.label, value: item.value) { store.act(part, seat: seat, "set", item.id, $0) }
+        case "time": TimeField(label: item.label, value: item.value, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
         case "people": FormPeople(store: store, part: part, item: item, focus: focus)
         case "info": info
         case "row": if let row = item.row { FormLine(store: store, part: part, item: item, row: row) }
@@ -301,10 +290,13 @@ struct FormRow: View {
 
     private var menu: some View {
         Menu { MenuItems(items: item.items ?? []) { store.act(part, seat: seat, "pick", item.id, $0, $1) } } label: {
-            HStack(spacing: 8) {
-                name.frame(maxWidth: .infinity, alignment: .leading)
-                if let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
-                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Palette.quiet)
+            NameAndValue(column: column) {
+                name
+                HStack(spacing: 8) {
+                    if let value = item.value { Text(value).multilineTextAlignment(.leading) }
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                }
+                .foregroundStyle(Palette.quiet)
             }
             .contentShape(Rectangle())
         }
@@ -336,13 +328,17 @@ struct FormRow: View {
             Button { press(item) } label: {
                 HStack(spacing: 12) {
                     let leads = part == .panel || item.more == true, text = leads ? item.label : item.value ?? item.label
-                    Group {
+                    let name = Group {
                         if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Sign.isLogo(symbol) ? Color.primary : Palette.quiet) } } else { Text(text) }
                     }
                     .multilineTextAlignment(.leading)
-                    // The name only takes what it needs, so the value stays whole as long as there is room.
-                    Spacer(minLength: 0)
-                    if leads, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
+                    if leads, let value = item.value.map({ Text($0).foregroundStyle(Palette.quiet) }) {
+                        // Beside each other while both are whole, otherwise the value goes below. A long address left no room for its name.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { name.lineLimit(1); Spacer(minLength: 0); value.lineLimit(1) }
+                            VStack(alignment: .leading, spacing: 2) { name; value.multilineTextAlignment(.leading) }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else { name; Spacer(minLength: 0) }
                     Image(systemName: leads ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
                 }
                 .contentShape(Rectangle())
@@ -426,6 +422,9 @@ private struct FormCode: UIViewRepresentable {
         var leave: () -> Void = {}
         /// What the workspace knows already.
         var told = ""
+        /// What it said last, and what went out since: its older answers are none of its own changes.
+        var seen = ""
+        var mine: [String] = []
 
         func textViewDidChange(_ view: UITextView) { if view.markedTextRange == nil { say(view.text) } }
 
@@ -438,6 +437,7 @@ private struct FormCode: UIViewRepresentable {
         private func say(_ text: String) {
             guard text != told else { return }
             told = text
+            mine = mine.suffix(40) + [text]
             tell(text)
         }
     }
@@ -463,6 +463,7 @@ private struct FormCode: UIViewRepresentable {
         view.accessibilityIdentifier = "form-\(item.id)"
         view.text = item.value ?? ""
         context.coordinator.told = view.text
+        context.coordinator.seen = view.text
         // Not one of the fields that `focus` knows. As there, what is filled in already is to be read first.
         if item.focus == true, view.text.isEmpty {
             Task { @MainActor [weak view] in
@@ -478,10 +479,16 @@ private struct FormCode: UIViewRepresentable {
         context.coordinator.tell = { store.act(part, seat: seat, "set", item.id, $0) }
         context.coordinator.leave = { store.act(part, seat: seat, "leave", item.id) }
         view.isEditable = enabled
-        // Who is writing is ahead of the answers.
-        if !view.isFirstResponder, view.text != item.value ?? "" {
-            view.text = item.value ?? ""
-            context.coordinator.told = view.text
+        // Who is writing is ahead of the answers, and stays ahead until the last of them is here.
+        let hand = context.coordinator, value = item.value ?? ""
+        if hand.mine.contains(value) {
+            if value == hand.told { hand.mine = [] }
+            hand.seen = value
+        } else if !view.isFirstResponder, value != hand.seen {
+            hand.seen = value
+            hand.told = value
+            hand.mine = []
+            if view.text != value { view.text = value }
         }
     }
 
@@ -527,7 +534,7 @@ private struct FormSecret: View {
 
     /// What is filled in already shows as dots, as in every other app. The name stays when it stands nowhere else.
     private var prompt: String {
-        guard item.filled == true else { return item.placeholder ?? item.label }
+        guard item.filled == true else { return item.placeholder ?? (item.named == true ? "" : item.label) }
         return item.named == true ? "••••••••" : "\(item.label) ••••••••"
     }
 
@@ -548,6 +555,8 @@ private struct FormSecret: View {
             }
             .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
             .onChange(of: text) { _, new in tell(new) }
+            // Emptied in the workspace: Return must not put the old one back. Whoever is typing is ahead of it.
+            .onChange(of: item.filled) { old, now in if old == true, now != true, focus.wrappedValue != item.id { told = ""; text = "" } }
     }
 }
 
@@ -555,7 +564,18 @@ private extension View {
     /// The name above belongs to the field, and one tap is enough even while the list still settles.
     func takesFocus(_ focus: FocusState<String?>.Binding, _ id: String) -> some View {
         contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { if focus.wrappedValue != id { focus.wrappedValue = id } })
+            .simultaneousGesture(TapGesture().onEnded {
+                if focus.wrappedValue != id { focus.wrappedValue = id }
+                Task { @MainActor in
+                    // The list makes room for the keyboard and may lay out this very row anew, and with it the keyboard is
+                    // gone again. Whoever tapped wants to write, so the field asks once more (Astra F034, F103).
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Typing.busy, focus.wrappedValue == id || focus.wrappedValue == nil else { return }
+                    focus.wrappedValue = nil
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if focus.wrappedValue == nil, !Typing.busy { focus.wrappedValue = id }
+                }
+            })
     }
 }
 
@@ -606,10 +626,14 @@ private struct FormText: View {
     let focus: FocusState<String?>.Binding
     @State private var text = ""
     @State private var told: [String] = []
+    /// What the workspace said last, as this field has taken it in. Only what differs from it was written here: an older
+    /// text that is still on its way out must not replace what was written elsewhere meanwhile (Astra F109).
+    @State private var seen = ""
     @Environment(\.seat) private var seat
     @Environment(\.dynamicTypeSize) private var type
     /// A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
-    private var inPlace: Bool { part == .panel && item.named == true && item.focus == true && item.long != true && !type.isAccessibilitySize }
+    /// Large text needs the whole width for the name: “Monthly budget in euro” lost its euro (Astra F145).
+    private var inPlace: Bool { part == .panel && item.named == true && item.focus == true && item.long != true && type < .xxLarge }
 
     private var keyboard: UIKeyboardType {
         switch item.keys { case "url": .URL; case "email": .emailAddress; case "number": .numbersAndPunctuation; case "code": .asciiCapable; default: .default }
@@ -645,9 +669,15 @@ private struct FormText: View {
         }
     }
 
+    /// “1,5” and “1.” are the numbers 1.5 and 1 on their way. The workspace answers with those, and the hand writes on.
+    private func same(_ one: String, _ other: String) -> Bool {
+        func plain(_ text: String) -> String { let dots = text.replacingOccurrences(of: ",", with: "."); return dots.hasSuffix(".") ? String(dots.dropLast()) : dots }
+        return one == other || item.keys == "number" && plain(one) == plain(other)
+    }
+
     /// Tells the workspace and says what it now knows.
     @discardableResult private func tell(_ typed: String) -> String {
-        let known = told.last ?? item.value ?? ""
+        let known = told.last ?? seen
         let new = item.keys == "code" ? straight(typed, after: known) : typed
         guard new != known else { return new }
         told.append(new)
@@ -657,7 +687,8 @@ private struct FormText: View {
 
     private var field: some View {
         Group {
-            TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
+            // A name that stands above is not said again in the field (Astra F155).
+            TextField(item.placeholder ?? (item.named == true ? "" : item.label), text: $text, axis: item.long == true ? .vertical : .horizontal)
                 .lineLimit(item.long == true ? 3...12 : 1...1)
         }
         .focused(focus, equals: item.id)
@@ -677,23 +708,25 @@ private struct FormText: View {
         }
         .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
         .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
-        .onAppear { if told.isEmpty { text = item.value ?? "" } }
+        .onAppear { if told.isEmpty { seen = item.value ?? ""; text = seen } }
         .onChange(of: text) { old, new in
             // In code a curly quote means something else than a straight one.
             let plain = item.keys == "code" && new != item.value ? straight(new, after: old) : new
-            guard plain == new else { text = plain; return }
-            tell(new)
+            if plain != new { text = plain }
+            // Not left to the next change: SwiftUI drops a second one in the same frame.
+            tell(plain)
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
+            seen = new
             // The oldest one: of “2”, “20”, “2” the first answer means the first, and the second is still to come.
-            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+            if let at = told.firstIndex(where: { same($0, new) }) { told.removeFirst(at + 1) } else if !same(new, text) { told = [new]; text = new }
         }
         // Answers may come together as one. Whoever has paused has heard them all: the next value is news again.
         .task(id: told) {
             guard !told.isEmpty else { return }
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled, item.value ?? "" == text { told = [] }
+            if !Task.isCancelled, same(item.value ?? "", text) { told = [] }
         }
     }
 }
@@ -702,16 +735,24 @@ private struct FormText: View {
 struct TimeField: View {
     let label: String
     let value: String?
+    /// The time may be missing.
+    var none: String?
     let tell: (String) -> Void
 
     private var date: Date {
-        let parts = (value ?? "").split(separator: ":").compactMap { Int($0) }
-        return Date(timeIntervalSince1970: parts.count == 2 ? Double(parts[0] * 3600 + parts[1] * 60) : 9 * 3600)
+        let parts = (value ?? "").split(separator: ":").map { Int($0) ?? -1 }
+        guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return Date(timeIntervalSince1970: 9 * 3600) }
+        return Date(timeIntervalSince1970: Double(parts[0] * 3600 + parts[1] * 60))
     }
 
     var body: some View {
         // Nine o'clock on the wheel would look as if it were chosen.
-        if value?.isEmpty == true { EmptyDay(label: label, text: "Choose a time") { tell("09:00") } } else { wheel }
+        if value?.isEmpty == true { EmptyDay(label: label, text: none ?? "Choose a time") { tell("09:00") } } else {
+            HStack(spacing: 4) {
+                wheel
+                if none != nil { RemoveButton(label: label) { tell("") } }
+            }
+        }
     }
 
     private var wheel: some View {
@@ -736,6 +777,18 @@ private struct EmptyDay: View {
             LabeledContent(label) { Text(text) }.contentShape(Rectangle())
         }
         .tint(.primary)
+    }
+}
+
+/// Takes a day or a time away again.
+private struct RemoveButton: View {
+    let label: String
+    let act: () -> Void
+    var body: some View {
+        Button { Haptics.shared.play(.light); act() } label: {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
     }
 }
 
@@ -805,10 +858,7 @@ struct DayField: View {
                         .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
                 }
                 if none != nil {
-                    Button { Haptics.shared.play(.light); tell("") } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
+                    RemoveButton(label: label) { tell("") }
                 }
             }
         }
@@ -903,21 +953,63 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-/// Since iOS 26 what scrolls shines through below a title. Dark buttons under it make the title unreadable halfway.
-private struct FirmHead: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content }
+/// The name of a sheet between its two buttons. With large text it takes a second line instead of losing its end (Astra F029).
+private struct BarTitle: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+            // As iOS does with its own: the bar does not grow.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityAddTraits(.isHeader)
     }
 }
 
+/// Since iOS 26 what scrolls shines through below a title. Dark buttons under it make the title unreadable halfway.
+/// Told which look it has, the bar follows when it changes. By itself the title kept its old colour on the new ground.
+private struct FirmHead: ViewModifier {
+    @Environment(\.colorScheme) private var look
+    func body(content: Content) -> some View {
+        Group { if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content } }
+            .toolbarColorScheme(look, for: .navigationBar)
+    }
+}
+
+/// Which rows of a list are in sight. Nobody draws anything from it, so it changes in silence.
+@MainActor final class RowsInSight { var ids: Set<String> = [] }
+
+extension EnvironmentValues { @Entry var inSight: RowsInSight? }
+
 /// Larger or smaller text moves every row while the hand writes: its field comes back into sight above the keyboard.
+/// Whoever reads stays where they were: iOS begins the list anew at its top.
 struct KeepsFocus: ViewModifier {
     let focus: String?
+    let rows: [String]
+    /// The first row of a form that opened among the others, and what happens once it is in sight.
+    var opens: String?
+    var shown: (String) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var type
+    @State private var seen = RowsInSight()
+
+    /// The row in the middle of the screen, unless the list still stands at its top.
+    private var read: String? {
+        let here = rows.filter(seen.ids.contains)
+        return here.first == rows.first ? nil : here.isEmpty ? nil : here[here.count / 2]
+    }
+
     func body(content: Content) -> some View {
         ScrollViewReader { reader in
-            content.onChange(of: type) {
-                guard let focus else { return }
+            content.environment(\.inSight, seen).onChange(of: opens) { _, row in
+                guard let row else { return }
+                Task { @MainActor in
+                    // A field in sight has the keyboard by then, and iOS keeps it above.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard focus != row || !seen.ids.contains(row) else { return }
+                    withAnimation(.snappy) { reader.scrollTo(row, anchor: .center) }
+                    try? await Task.sleep(for: .milliseconds(350))
+                    shown(row)
+                }
+            }
+            .onChange(of: type) {
+                guard let focus = focus ?? read else { return }
                 Task { @MainActor in
                     // The rows and the keyboard take their new height first.
                     try? await Task.sleep(for: .milliseconds(350))

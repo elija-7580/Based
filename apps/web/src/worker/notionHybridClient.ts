@@ -2,6 +2,7 @@
 // deshalb hält ihn ein kleiner Verwalter (`hybridImport`), den Dialog, Seitenleiste und Seitenansicht abonnieren.
 // Er startet den Worker, beantwortet dessen HTTP-Anfragen über den Transport der Hülle, reicht Schreibschritte und
 // Dateien an den Store-Worker und legt den Stand lokal ab (damit ein Neustart dort weitermacht).
+import { IMPORT_NOT_STARTED, onWorkerFailure } from "./importClient.js";
 import type {
   HybridErrorKind, HybridImportReport, HybridImportState, HybridMode, HybridPageContent, HybridProgress, HybridStructureWire, NotionTransport,
 } from "@based/core";
@@ -27,6 +28,7 @@ export type HybridWorkerEvent =
 export interface HybridWorkerLike {
   postMessage(msg: HybridWorkerRequest, transfer?: Transferable[]): void;
   addEventListener(type: "message", fn: (e: { data: HybridWorkerEvent }) => void): void;
+  addEventListener(type: "error" | "messageerror", fn: () => void): void;
   terminate(): void;
 }
 
@@ -141,6 +143,11 @@ export class HybridImportManager {
         (err: unknown) => { if (this.worker === worker) worker.postMessage({ type: "rpc", id, error: err instanceof Error ? err.message : String(err) }); },
       );
     };
+    const failed = (error: string, more: Pick<HybridStatus, "errorKind" | "diagnostic"> = {}) => {
+      const state = this.savedState();
+      end({ k: "error", structureReady: state !== undefined && state.phase !== "structure", remaining: this.status.remaining, waitingForZip: 0, error, ...more, ...(state ? { state } : {}) });
+    };
+    onWorkerFailure(worker, () => failed(IMPORT_NOT_STARTED));
     worker.addEventListener("message", (e) => {
       const m = e.data;
       if (this.worker !== worker) return;
@@ -172,7 +179,7 @@ export class HybridImportManager {
           break;
         case "asset":
           // Erst bestätigen, wenn die Datei abgelegt ist (oder nicht ablegbar war) – der Schritt, der auf sie zeigt, wartet darauf.
-          void s.client.importAsset(m.asset).then(() => true, () => false).then(() => { if (this.worker === worker) worker.postMessage({ type: "ack", id: m.id }); });
+          void s.client.importAsset(m.asset, true).then(() => true, () => false).then(() => { if (this.worker === worker) worker.postMessage({ type: "ack", id: m.id }); });
           break;
         case "progress":
           if (this.status.k === "running" || this.status.k === "stopping") {
@@ -187,12 +194,9 @@ export class HybridImportManager {
           if (left) void s.client.hybridPending().then((p) => { if (this.status.k === "paused") this.set({ ...this.status, remaining: p.length, waitingForZip: p.filter((x) => x.source === "zip").length }); }, () => undefined);
           break;
         }
-        case "error": {
-          const state = this.savedState();
-          end({ k: "error", structureReady: state !== undefined && state.phase !== "structure", remaining: this.status.remaining, waitingForZip: 0, error: m.message,
-            ...(m.kind ? { errorKind: m.kind } : {}), ...(m.diagnostic ? { diagnostic: m.diagnostic } : {}), ...(state ? { state } : {}) });
+        case "error":
+          failed(m.message, { ...(m.kind ? { errorKind: m.kind } : {}), ...(m.diagnostic ? { diagnostic: m.diagnostic } : {}) });
           break;
-        }
       }
     });
     worker.postMessage({ type: "start", token: s.token, mode: s.mode, ...(s.zips?.length ? { zips: s.zips } : {}), ...(s.zipName ? { zipName: s.zipName } : {}), ...(s.baseURL ? { baseURL: s.baseURL } : {}),

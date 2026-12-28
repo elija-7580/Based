@@ -91,7 +91,9 @@ test("„Remind me“ fragt nach der Zeit", async ({ page }) => {
   await expect.poll(() => part(page, "form")).toBeNull();
   await act(page, "list", "action", "t-contract", "remind");
   await expect.poll(async () => (await part(page, "form"))?.title).toBe("Remind me");
-  await act(page, "form", "press", "0:1");
+  // Ein Vorschlag heißt nach seiner Zeit, nicht nach seinem Platz.
+  const tomorrow = (await part(page, "form"))!.sections!.flatMap((s) => (s as unknown as { items: Button[] }).items).find((x) => x.label === "Tomorrow")!;
+  await act(page, "form", "press", tomorrow.id);
   await expect.poll(async () => !!(await row(page, "t-contract"))).toBe(false);
 });
 

@@ -146,7 +146,8 @@ export class CollabBinder implements CollabSource {
       doc.destroy();
       return undefined;
     }
-    if (!fromServer(doc) && this.opts.unsynced) {
+    // Auch mit gespeichertem Stand: Er kann älter sein als das, was hier noch auf den Weg zum Server wartet.
+    if (this.opts.unsynced) {
       let pending = true;
       try { pending = await this.opts.unsynced(rootID); } catch { pending = true; }
       if (pending) {
