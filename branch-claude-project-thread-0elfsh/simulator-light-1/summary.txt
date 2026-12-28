@@ -1,37 +1,43 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (86.136 seconds).
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (59.897 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (449.972 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:411: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The menu of the row has no Hide
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:413: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Hide
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88: error: -[BasedUITests.BasedUITests testWalk] : Failed to not hittable: Button, {{16.0, 400.7}, {370.0, 112.3}}, label: 'Send the issue to 240 readers, Needs you, Needs approval · Researcher wants to send an email, 1 min, Unread'
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (142.041 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 07:09:05.351.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 07:09:05.352.
+Test Suite 'Selected tests' failed at 2026-12-28 07:09:05.353.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (193.410 seconds).
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (195.306 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (92.699 seconds).
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (85.530 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (183.957 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (164.992 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (78.185 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (59.084 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (467.732 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (451.819 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (283.515 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (324.529 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (242.175 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (272.941 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (328.007 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (332.993 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (138.900 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (173.557 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (99.874 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (124.945 seconds).
 ** TEST EXECUTE SUCCEEDED **
