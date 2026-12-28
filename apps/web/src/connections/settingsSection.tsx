@@ -5,12 +5,20 @@
 // Ersetzt die getrennten Abschnitte „MCP servers“ und „Calendars“ (früher auf zwei Seiten).
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { ConnectionsScreen } from "./ConnectionsScreen.js";
+import { searchItems } from "./model.js";
+import { offerStatus, withoutBundled } from "./providers.js";
+import { connectionSources } from "./sources.js";
 
 function ConnectionsSection({ client, navigate }: SettingsSectionProps) {
   return <ConnectionsScreen client={client} navigate={navigate} embedded />;
 }
 
 registerSettingsSection({ id: "connections", page: "connections", title: "Connections", order: 10, component: ConnectionsSection,
+  // Jede Verbindung und jedes Angebot ist ein eigener Treffer und führt zu seiner Zeile.
+  items: (view) => {
+    const all = connectionSources.offers(), rows = connectionSources.items();
+    return searchItems(rows, withoutBundled(all), (o) => offerStatus(o, all, rows) !== undefined, view);
+  },
   provides: ["MCP connections", "Connected accounts"],
   keywords: ["Calendar", "Google Calendar", "iCloud", "iCal", "ics", "webcal", "Events", "Agenda", "Mail", "Gmail", "Google", "Contacts", "Accounts", "Connected accounts"],
   // Ohne AI zeigt die Seite keine Werkzeuge und keine Modelle.

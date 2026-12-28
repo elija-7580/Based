@@ -909,9 +909,10 @@ describe("a message leaves only as written", () => {
     store.compose("reply", "gone");
     expect(store.getState().drafts.t2).toBeUndefined();
     expect(store.getState().toast?.text).toMatch(/moved or is gone/);
+    store.compose("reply");
+    store.updateDraft("t2", { text: "Started" });
     f.api.accounts = async () => [{ ...account, id: "b", email: "other@x.example" }];
     await store.refresh();
-    store.compose("reply");
     const d = store.getState().drafts.t2!;
     expect(d.accountId).toBe("a");
     expect(await store.send("t2", { accountId: "b", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text, replyTo: d.replyTo })).toBe(false);

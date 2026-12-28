@@ -8,6 +8,8 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -142,6 +144,13 @@ class BasedUITest {
         }
         pause(0.5)
     }
+    /** As fast as the device takes it, without waiting for an answer in between: words and Return in one go. */
+    private fun quick(words: String) {
+        val keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+        val hands = InstrumentationRegistry.getInstrumentation().uiAutomation
+        for (event in keys.getEvents(words.toCharArray()) ?: throw AssertionError("No keys for “$words”")) hands.injectInputEvent(KeyEvent.changeTimeRepeat(event, SystemClock.uptimeMillis(), 0), false)
+        pause(1.5)
+    }
     private fun keyboard() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
     /** The back gesture closes a menu, a sheet or the keyboard, and leaves the app only on Home. */
     private fun back() { device.pressBack(); pause(1.0) }
@@ -227,6 +236,27 @@ class BasedUITest {
         photo("94-start-done")
     }
 
+    /** Sideways from tab to tab: to one that was never open, back again, and not far enough. */
+    private fun turn() {
+        val y = seen(id("home-date"))?.visibleCenter?.y ?: return miss("No day on Home")
+        fun push(from: Double, to: Double, steps: Int = 20) { drag(at(from, 0.0).apply { this.y = y }, at(to, 0.0).apply { this.y = y }, steps); pause(1.0) }
+        fun open(name: String) = until(6) { if (seen(id("tab-$name"))?.isSelected == true) true else null } == true
+        push(0.85, 0.2)
+        check(open("notifications") && wait(id("screen-inbox")) != null, "Pushed sideways, Home does not lead to the inbox")
+        // On a row too: here its actions stand in its menu.
+        val line = find("Book the studio for 14 January")?.visibleCenter?.y
+        if (line == null) miss("No request to push on") else drag(at(0.85, 0.0).apply { this.y = line }, at(0.2, 0.0).apply { this.y = line }, 20)
+        check(open("tasks") && wait(id("screen-list")) != null, "Pushed on a row, the inbox does not lead to the tasks")
+        push(0.2, 0.85)
+        check(open("notifications") && find("Book the studio for 14 January") != null, "Pushed back, the tasks do not lead to the inbox")
+        push(0.2, 0.85)
+        check(open("home") && wait(id("home-date")) != null, "Pushed back, the inbox does not lead to Home")
+        push(0.6, 0.4, 60)
+        check(open("home") && seen(id("home-date")) != null, "A short push already leaves Home")
+        push(0.2, 0.85)
+        check(open("home"), "There is a tab beside the first one")
+    }
+
     @Test fun walk() {
         launch()
         check(wait(id("home-date")) != null, "Home does not begin with the day")
@@ -235,6 +265,7 @@ class BasedUITest {
         photo("02-home-scrolled")
         press("tab-home")
         check(seen(id("home-date")) != null, "The capsule did not lead to the top")
+        turn()
         press("native-places")
         check(find("Settings") != null, "The other places are missing")
         photo("02b-places")
@@ -246,7 +277,9 @@ class BasedUITest {
 
         tab("notifications")
         photo("04-inbox")
-        aside("Book the studio for 14 January", "04b-inbox-swipe")
+        hold(find("Book the studio for 14 January"), "the request")
+        photo("04b-inbox-menu")
+        row("Hide")
         check(gone(By.textStartsWith("Book the studio for 14 January")), "The hidden request stays")
         row("Send the issue to 240 readers")
         photo("05-request")
@@ -724,6 +757,41 @@ class BasedUITest {
         row("Restore")
         check(gone(id("page-notes")), "The page did not come back")
         photo("121c-still-restored")
+    }
+
+    /** A fast hand: Return comes before the workspace has answered the line before. Nothing of it may be lost or run together. */
+    @Test fun quickHand() {
+        launch()
+        fun listed(name: String) { repeat(4) { if (find(name, 2) != null) return; up() }; miss("“$name” is missing") }
+        tab("tasks")
+        create()
+        check(wait(id("list-entry")) != null, "No field for a new task")
+        quick("Ash table\nBirch shelf\nCedar box\nDune print\n")
+        photo("32-quick-tasks")
+        type("\n")
+        check(gone(id("list-entry")), "An empty Return did not close the field")
+        for (name in listOf("Dune print", "Cedar box", "Birch shelf", "Ash table")) listed(name)
+        row("Ash table")
+        check(wait(id("page_text"), 15) != null, "The task is not a page of Android")
+        repeat(4) { if (seen(id("row-add-subtask")) == null) up() }
+        press("row-add-subtask", "Add a sub-task")
+        check(wait(id("row-write")) != null, "No field for a sub-task")
+        quick("Sand it\nOil it\nMove it\n")
+        photo("32b-quick-subtasks")
+        row("Close")
+        for (name in listOf("Sand it", "Oil it", "Move it")) listed(name)
+        press("native-back", "back")
+        search("Interview questions")
+        tap(wait(id("page_text"), 15), "the text")
+        check(until(5) { if (keyboard()) true else null } == true, "No keyboard for the page")
+        quick("First line one.\nSecond line two.\nThird line three.\nFourth line four.")
+        photo("32c-quick-page")
+        // An empty line always waits below the last one.
+        says("First line one.|Second line two.|Third line three.|Fourth line four.|")
+        press("native-back", "back")
+        search("Interview questions")
+        check(wait(id("page_text"), 15) != null, "The page does not open again")
+        says("First line one.|Second line two.|Third line three.|Fourth line four.|")
     }
 
     @Test fun row() {
@@ -1209,8 +1277,9 @@ class BasedUITest {
         // On a narrow screen it stands in the menu.
         if (seen(id("board-do-text")) != null) press("board-do-text", "Edit text") else { press("board-actions", "the menu"); row("Edit text") }
         check(wait(id("board_writer")) != null, "No field for the text")
-        type(" today")
         photo("A6-board-writing")
+        // The last letters are still on their way when the finger is at "Done".
+        quick(" today")
         press("board-done", "Done")
         check(wait(By.descContains("Mia today")) != null, "The text was lost")
         photo("A7-board-written")

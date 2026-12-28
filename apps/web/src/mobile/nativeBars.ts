@@ -19,7 +19,7 @@ export interface BarAction { id: string; label: string; symbol?: string; menu?: 
 export interface BarRect { x: number; y: number; width: number; height: number }
 export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; /** „Zurück“ führt einen Schritt innerhalb des Bereichs zurück (die Agenda auf Home). */ step?: true; actions: BarAction[]; covered: boolean; /** Etwas liegt schon darüber, aber noch steht nicht fest, ob iOS es zeichnet: So lange zählt kein Tipp. */ settles?: true; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true; /** Mehrere Zeilen werden gewählt: Ihre Leiste steht statt der unteren Zeile. */ picks?: true }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
-export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; /** Gehalten bietet das Mikrofon auch die getippte Notiz an. */ types?: true; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** „Swipe gestures“ ist aus: Dann wischen auch Kapseln und Ränder nicht. */ swipes?: false; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
+export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; /** Gehalten bietet das Mikrofon auch die getippte Notiz an. */ types?: true; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** „Swipe gestures“ ist aus: Dann wischen auch Kapseln und Ränder nicht. */ swipes?: false; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der Workspace auf diesem Gerät: Ihm gehört, was die Hülle an Angefangenem behält. Fehlt bei Gästen. */ room?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[]; places(): readonly MenuEntry[] }
 
 interface Port { postMessage(message: unknown): Promise<unknown> }
@@ -107,7 +107,7 @@ export function readRecording(doc: Document = document): BarRecording | undefine
   return { label: text(bar.querySelector(".based-recording-label")), ...(time ? { time } : {}), ...(action ? { action } : {}), live: bar.dataset.tone === "live" };
 }
 
-type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak" | "types" | "workspace" | "root" | "creates">;
+type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak" | "types" | "workspace" | "room" | "root" | "creates">;
 
 /** Hält die Leisten der Hülle auf dem Stand der Seite, bis die zurückgegebene Funktion läuft. */
 /** So lange (ms) darf ein Dialog brauchen, bis feststeht, ob iOS ihn zeichnet. Etwas mehr, als NativePanel.tsx sammelt. */

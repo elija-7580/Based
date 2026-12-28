@@ -21,7 +21,7 @@ import { TableHistoryContext, visits, scrollers, type TableHistory } from "./tab
 import "./work.css";
 import { GroupSection, supportsGrouping, ViewSettings } from "./menus/ViewSettings.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
-import { Icon, MenuItem, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
+import { composing, Icon, MenuItem, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
 import type { SystemListProps } from "./layouts/SystemList.js";
 import { systemDraws, SystemView, type SystemPlace } from "./layouts/SystemViews.js";
@@ -316,7 +316,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   noun?: readonly [string, string] | undefined;
   view: View; search: string; setSearch: (s: string) => void; onNew: (template?: string) => void; settingsRequest?: Anchor | null; onSettingsShown?: () => void;
 }) {
-  const { store, db, locked } = useDB();
+  const { store, db, engine, scope, locked, readOnly } = useDB();
   const [templates, setTemplates] = useState<Anchor | null>(null);
   const [filter, setFilter] = useState<Anchor | null>(null);
   const [group, setGroup] = useState<Anchor | null>(null);
@@ -324,7 +324,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const [sort, setSort] = useState<Anchor | null>(null);
   const [settings, setSettings] = useState<Anchor | null>(null);
   // Klick auf den aktiven Reiter und Rechtsklick auf jeden öffnen dieselben Ansichts-Einstellungen am Reiter (ein Menü, nicht zwei).
-  useEffect(() => { if (settingsRequest) { setSettings(settingsRequest); onSettingsShown?.(); } }, [settingsRequest, onSettingsShown]);
+  useEffect(() => { if (settingsRequest) { if (!readOnly) setSettings(settingsRequest); onSettingsShown?.(); } }, [settingsRequest, onSettingsShown]);
   // „Filter“ im Menü einer Spalte legt die Bedingung an und öffnet sie hier gleich zum Ausfüllen (22.12.2026): sonst
   // stand oben nur ein halber Filter, und es sah aus, als wäre nichts passiert.
   const actions = useRef<HTMLDivElement>(null);
@@ -350,8 +350,12 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const groups = useMemo(() => {
     if (!gp) return [];
     const opts = (gp.options ?? []).map((o) => ({ id: o.id, title: o.name }));
-    return ["select", "status", "multiSelect"].includes(gp.type) ? [{ id: "", title: `No ${gp.name}` }, ...opts] : (result.groups ?? []).map((g) => ({ id: g.id, title: g.title }));
-  }, [gp, result.groups]);
+    if (["select", "status", "multiSelect"].includes(gp.type)) return [{ id: "", title: `No ${gp.name}` }, ...opts];
+    // Ausgeblendete Gruppen fehlen im Ergebnis. In den Einstellungen stehen sie weiter, sonst käme man nicht an sie zurück.
+    const all = (settings || group) && view.groupBy?.hiddenGroups?.length
+      ? engine.run(scoped({ ...view, groupBy: { ...view.groupBy, hiddenGroups: [] } }, scope), search).groups : result.groups;
+    return (all ?? []).map((g) => ({ id: g.id, title: g.title }));
+  }, [gp, result, engine, scope, view, search, !!settings, !!group]);
   const live = noun?.[0] === "task" ? view : store.views.get(view.id) ?? view;
   const showsRows = view.type !== "dashboard";
   const isForm = view.type === "form";
@@ -369,19 +373,19 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
         {chips.map(({ condition }) => {
           const label = describeCondition(store, db, condition);
           return (
-            <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" data-tip={label} onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${label}`}>
+            <button key={condition.id} type="button" className="dbui-chip" data-testid="filter-chip" data-tip={label} disabled={readOnly} onClick={(e) => setFilter(e.currentTarget)} aria-label={`Filter: ${label}`}>
               {label}
             </button>
           );
         })}
-        {nested > 0 && <button type="button" className="dbui-chip" onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
+        {nested > 0 && <button type="button" className="dbui-chip" disabled={readOnly} onClick={(e) => setFilter(e.currentTarget)}>+{nested} rules</button>}
       </div>}
-      {showsRows && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
-      {showsRows && <button type="button" className={"dbui-chip " + (sorts.length ? "dbui-sorted" : "ghost")} aria-label={sorts.length ? undefined : "Sort"} {...toolKey("S", sorts.length ? "Sort " + sortLabel : "Sort")} onClick={(e) => setSort(e.currentTarget)}>
+      {showsRows && !readOnly && <button type="button" className="dbui-chip ghost" aria-label="Filter" {...toolKey("F", "Filter")} onClick={(e) => setFilter(e.currentTarget)}><Icon name="filter" size={14} /><span className="dbui-chip-label">Filter</span></button>}
+      {showsRows && (!readOnly || sorts.length > 0) && <button type="button" disabled={readOnly} className={"dbui-chip " + (sorts.length ? "dbui-sorted" : "ghost")} aria-label={sorts.length ? undefined : "Sort"} {...toolKey("S", sorts.length ? "Sort " + sortLabel : "Sort")} onClick={(e) => setSort(e.currentTarget)}>
         <Icon name="sort" size={14} />{sorts.length ? <span className="dbui-sort-text">{sortLabel}</span> : <span className="dbui-chip-label">Sort</span>}
       </button>}
-      {!inline && supportsGrouping(view.type) && (
-        <button type="button" className={"dbui-chip dbui-group-tool" + (gp ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>
+      {!inline && supportsGrouping(view.type) && (!readOnly || gp) && (
+        <button type="button" disabled={readOnly} className={"dbui-chip dbui-group-tool" + (gp ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>
           <Icon name="group" size={14} /><span className="dbui-chip-label">{gp ? `Grouped by ${gp.type === "status" && gp.name === "Status" ? "status" : gp.name}` : "Group"}</span>
         </button>
       )}
@@ -389,10 +393,10 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
         <GroupSection view={live} groups={groups} />
       </Popover>}
       {showsRows && (searching
-        ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
-            onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearching(false); } }} />
+        ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" data-db-command="KeyL" value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
+            onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape" && !composing(e)) { setSearch(""); setSearching(false); } }} />
         : <button type="button" className="dbui-icon-btn" aria-label="Search" {...toolKey("L", "Search")} onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
-      <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>
+      {!readOnly && <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>}
       {!locked && showsRows && !isForm && !hasAppRows(store, db) && (
         <span className="dbui-split">
           <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={() => onNew()}>New</button>
@@ -401,8 +405,8 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       )}
       {templates && <TemplateMenu anchor={templates} onClose={() => setTemplates(null)} onNew={onNew} />}
       {locked && <span className="dbui-hint" role="status">Locked</span>}
-      {filter && <FilterEditor view={live} anchor={filter} onClose={() => setFilter(null)} />}
-      {sort && <SortEditor view={live} anchor={sort} onClose={() => setSort(null)} />}
+      {filter && <FilterEditor key={live.id} view={live} anchor={filter} onClose={() => setFilter(null)} />}
+      {sort && <SortEditor key={live.id} view={live} anchor={sort} onClose={() => setSort(null)} />}
       {settings && <ViewSettings key={live.id} view={live} anchor={settings} onClose={() => setSettings(null)} groups={groups} onSelect={onSelect} canDelete={canDelete} />}
     </div>
   );
@@ -457,7 +461,8 @@ function Peek({ state, view, search, options, onChange }: { state: PeekState; vi
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const dir = peekShortcut(e);
-      if (!dir) return;
+      // In einem offenen Feld einer Zelle erweitert die Taste die Markierung; weiterblättern nähme das Getippte mit.
+      if (!dir || (e.target as Element | null)?.closest?.(".dbui-popover")) return;
       e.preventDefault();
       e.stopPropagation();
       (dir === "prev" ? nav.current.onPrev : nav.current.onNext)?.();
@@ -485,11 +490,13 @@ function AutoFill() {
   const on = !locked && !!ai?.available() && autoFillProperties(db).length > 0;
   const [tick, setTick] = useState(0);
   const abort = useRef<AbortController | null>(null);
+  // Was gerade gefragt ist. Beim Weggehen wird es gleich frei, auch wenn das Modell nie antwortet.
+  const asked = useRef(new Set<string>());
   useEffect(() => {
     if (!on) return;
     abort.current = new AbortController();
     const t = setInterval(() => setTick((n) => n + 1), 1500);
-    return () => { clearInterval(t); abort.current?.abort(); abort.current = null; };
+    return () => { clearInterval(t); abort.current?.abort(); abort.current = null; for (const key of asked.current) autoFillTried.delete(key); asked.current.clear(); };
   }, [on]);
   useEffect(() => {
     const signal = abort.current?.signal;
@@ -497,9 +504,16 @@ function AutoFill() {
     for (const { rowID, p } of autoFillCandidates(store, db, store.now(), autoFillTried).slice(0, 3)) {
       const key = `${rowID}:${p.id}`;
       autoFillTried.add(key);
+      asked.current.add(key);
       // Weggegangen, bevor die Antwort kam: beim nächsten Öffnen neu. Ein Fehler (Netz) bekommt nach einer Pause noch zwei Versuche.
-      void autoFillCell(store, p, rowID, ai, signal).then(() => { if (signal.aborted) autoFillTried.delete(key); }, () => {
-        if (signal.aborted) { autoFillTried.delete(key); return; }
+      void autoFillCell(store, p, rowID, ai, signal).then((done) => {
+        if (signal.aborted) return;
+        asked.current.delete(key);
+        // Die Zeile wurde währenddessen geändert: für den neuen Text noch einmal.
+        if (done === "changed") autoFillTried.delete(key);
+      }, () => {
+        if (signal.aborted) return;
+        asked.current.delete(key);
         const n = (autoFillFailed.get(key) ?? 0) + 1;
         autoFillFailed.set(key, n);
         if (n <= AUTOFILL_RETRIES) setTimeout(() => autoFillTried.delete(key), AUTOFILL_PAUSE);
@@ -716,12 +730,12 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
             tools={[
               // Fragen und Widgets legt man im Web an und ordnet sie dort; „Done“ führt zurück.
               ...((active.type === "form" || active.type === "dashboard") && !ctx.locked ? [{ id: "edit", label: active.type === "form" ? "Edit form" : "Edit dashboard", icon: "edit", on: false, run: () => setSetup(active.id) }] : []),
-              ...(active.type === "form" || active.type === "dashboard" ? [] : [
+              ...(ctx.readOnly || active.type === "form" || active.type === "dashboard" ? [] : [
               { id: "filter", label: "Filter", icon: "filter", on: countConditions(active.filter) > 0, run: press("[data-db-command=KeyF]") },
               { id: "sort", label: "Sort", icon: "sort", on: !!active.sorts?.length, run: press("[data-db-command=KeyS]") },
               ...(systemDraws(active.type) ? [] : [{ id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") }]),
               ]),
-              { id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") },
+              ...(ctx.readOnly ? [] : [{ id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") }]),
               ...(active.type === "table" ? [{ id: "table", label: shown.type === "table" ? "Show as list" : "Show as table", icon: shown.type === "table" ? "list" : "table", on: false, run: () => showTable(shown.type !== "table") }] : []),
             ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</PhoneRows.Provider></ClearSearch.Provider></RowNoun.Provider>
         </TableHistoryContext.Provider>

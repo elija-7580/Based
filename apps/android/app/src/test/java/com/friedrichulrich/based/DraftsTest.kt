@@ -56,6 +56,17 @@ class DraftsTest {
     }
     private fun disk(test: (Disk) -> Unit) { val root = Files.createTempDirectory("drafts").toFile(); try { test(Disk(File(root, "page-drafts"))) } finally { root.deleteRecursively() } }
 
+    @Test fun anotherWorkspaceSeesNoDrafts() = disk { disk ->
+        // Written by a version that did not know the workspace yet: it stays.
+        PageDrafts("p", disk.files()).keep("comment", "Mine")
+        disk.write()
+        assertFalse(disk.files().enter("one"))
+        assertFalse(disk.files().enter("one"))
+        assertEquals("Mine", PageDrafts("p", disk.files())["comment"]?.text)
+        assertTrue(disk.files().enter("two"))
+        assertNull(PageDrafts("p", disk.files())["comment"])
+    }
+
     @Test fun draftsOutlastTheApp() = disk { disk ->
         PageDrafts("p", disk.files()).run {
             keep("comment", "Not s"); keep("comment", "Not sent"); keep("field\nf", "120", "100"); keep("edit\nc", "Sent")

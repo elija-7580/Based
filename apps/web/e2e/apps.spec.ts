@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
+// WebKit hat OPFS nur in einem dauerhaften Profil: was ein Neuladen überstehen muss, läuft dort.
+import { test as stored } from "./replay/fixture.js";
 
 // Eigene Apps (Elijá 28.12.2026): fertige App „Sales“, alles folgt der gewählten Firma; eine leere App mit Maus und
 // Tastatur zusammenbauen; löschen, zurückholen; schmales Fenster.
@@ -62,7 +64,7 @@ test("Sales: Personen, Mail und Aufgaben folgen der gewählten Firma", async ({ 
   await expect(page.getByTestId("app-page").getByRole("heading", { name: "Initech" })).toBeVisible();
   // Zahlen: der Kalender steht auf heute (er wuchs einmal auf alle Wochen und stand Jahre zurück); Formular zum Ausfüllen
   await page.keyboard.press("Escape");
-  await page.goto(page.url().split("/#")[0] + "/#apps");
+  await page.evaluate(() => { location.hash = "#apps"; });
   await page.getByTestId("apps-list").getByRole("button", { name: /^Sales/ }).first().click();
   await page.getByTestId("app-pages").getByText("Numbers").click();
   await expect(block(page, "Close dates")).toContainText(new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" }));
@@ -72,7 +74,7 @@ test("Sales: Personen, Mail und Aufgaben folgen der gewählten Firma", async ({ 
   expect(errors).toEqual([]);
 });
 
-test("Leere App: Bausteine hinzufügen, ziehen, mit Tasten ordnen, ⌘Z, Neuladen", async ({ page }) => {
+stored("Leere App: Bausteine hinzufügen, ziehen, mit Tasten ordnen, ⌘Z, Neuladen", async ({ page }) => {
   const errors = await start(page);
   await page.getByRole("button", { name: "New app" }).click();
   await page.getByRole("menuitem", { name: /Blank app/ }).click();

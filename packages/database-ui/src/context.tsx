@@ -15,6 +15,8 @@ export interface DBContextValue {
   db: Database;
   /** Datenbank gesperrt oder `readOnly`: keine Schreiboperationen. */
   locked: boolean;
+  /** Nur ansehen: Auch die Ansicht selbst (Filter, Layout, Sperre) lässt sich nicht ändern. Fehlt es, gilt nur `locked`. */
+  readOnly?: boolean | undefined;
   onOpenPage: ((rowID: string) => void) | undefined;
   isAgentEdit: (row: Block) => boolean;
   /** Erster Wochentag für Kalender/Timeline (0 = Sonntag … 6 = Samstag): Einstellung der Shell, sonst Locale. */
@@ -59,11 +61,13 @@ export interface FormRenderProps {
 /** Steckplatz der Shell für Oberflächen aus ihrem Komponenten-Baukasten (Formular). */
 /**
  * BSD-208: Dateien für die Files-&-Media-Property. `upload` legt die Datei in den Asset-Speicher der Shell und gibt
- * ihre ID zurück; `open` liefert eine anzeigbare URL (Blob) zu einer Asset-ID.
+ * ihre ID zurück; `open` liefert eine anzeigbare URL (Blob) zu einer Asset-ID und versucht es weiter, solange `wanted` ja sagt.
  */
 export interface FileHost {
   upload: (file: File) => Promise<string>;
-  open: (assetID: string) => Promise<string>;
+  open: (assetID: string, wanted?: () => boolean) => Promise<string>;
+  /** Sagt, was nicht ging, wenn das Feld dazu nicht (mehr) offen ist. */
+  failed?: ((text: string) => void) | undefined;
 }
 
 /** Agent oder Squad, dem man eine Zeile geben kann: `value` ist der Personen-Wert (`agent:<id>`, `squad:<id>`). */
@@ -153,7 +157,7 @@ export function useDatabaseContext(store: WorkspaceStore, databaseID: string, op
   const { readOnly, onOpenPage, isAgentEdit, rowActions, scope } = opts;
   const weekStart = opts.weekStart !== undefined && opts.weekStart >= 0 && opts.weekStart <= 6 ? Math.floor(opts.weekStart) : weekStartForLocale();
   return useMemo(() => db && {
-    store, engine, version, db, locked: readOnly === true || db.locked === true, onOpenPage, isAgentEdit: isAgentEdit ?? defaultIsAgentEdit, weekStart, rowActions, scope,
+    store, engine, version, db, locked: readOnly === true || db.locked === true, readOnly: readOnly === true, onOpenPage, isAgentEdit: isAgentEdit ?? defaultIsAgentEdit, weekStart, rowActions, scope,
   }, [store, engine, version, db, readOnly, onOpenPage, isAgentEdit, weekStart, rowActions, scope]);
 }
 
