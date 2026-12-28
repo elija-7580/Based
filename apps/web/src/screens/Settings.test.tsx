@@ -18,6 +18,7 @@ vi.mock("./settings/AstryxKit.js", () => ({ AstryxKit: () => null }));
 vi.mock("./settings/sections.js", () => ({ registerBuiltinSettings() {} }));
 vi.mock("../brain/BrainSettings.js", () => ({}));
 vi.mock("../connections/settingsSection.js", () => ({}));
+vi.mock("../secrets/settingsSection.js", () => ({}));
 vi.mock("../desktop/LocalServerSection.js", () => ({}));
 vi.mock("../desktop/AIAppsSection.js", () => ({}));
 vi.mock("../desktop/AIRequestsSection.js", () => ({}));
