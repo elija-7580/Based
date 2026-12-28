@@ -122,7 +122,9 @@ test("Formular teilen: ohne Server steht da, was fehlt; Fremder antwortet; die Z
   await visitor.getByLabel("Start date").fill("2027-02-03");
   await visitor.getByLabel("Anything else?").fill("Line one\nLine two");
   await visitor.getByLabel("You may contact me").check();
-  await visitor.screenshot({ path: `${SHOTS}form-link-visitor-full.png`, fullPage: true });
+  // Nur in Chromium, wie `shots`: In WebKit hängt Playwright für ein Bild ein eigenes <style> in die Seite, das deren
+  // Content Security Policy zu Recht ablehnt; die Meldung stünde dann unten in `errors`.
+  if (test.info().project.name === "chromium") await visitor.screenshot({ path: `${SHOTS}form-link-visitor-full.png`, fullPage: true });
   await visitor.getByRole("button", { name: "Submit" }).click();
   await expect(visitor.getByRole("heading", { name: "Response sent" })).toBeVisible();
   await shots(visitor, "sent", [{ width: 390, height: 844 }]);
