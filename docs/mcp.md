@@ -32,6 +32,8 @@ Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "a
 Cloud or your own based-server): each client gets its own revokable token (`bdo_…`, same list as paired devices),
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
 Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
+When the app syncs with another server, the dialog opens on *Server*: mail accounts and pages live there, the Mac's own
+server does not have them. `based mcp` without a configured server says so in its MCP instructions.
 
 **Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
 send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification

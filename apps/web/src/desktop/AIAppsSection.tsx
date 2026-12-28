@@ -121,13 +121,16 @@ function LocalMcpAddress({ url, inDialog = false }: { url: string; inDialog?: bo
 function MacTarget() {
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
+  const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   useEffect(() => { void ls.cliStatus(); }, [ls]);
   if (s.status === "unavailable") {
     return <Note testID="ai-apps-mac-unavailable">Open Based on your Mac to connect apps there. The Mac app runs Based for them while it is open.</Note>;
   }
   const command = s.cli.target ?? PLACES.cliName;
+  const elsewhere = serverTarget(sync, s.url);
   return (
     <Lines gap={4}>
+      {elsewhere ? <Note testID="ai-apps-mac-elsewhere">Your mail accounts and pages are on {hostOf(elsewhere.url)}. Apps connected here don’t see them. Choose Server instead.</Note> : null}
       <Row label="Local server" hint={localHint(s.enabled, s.status, s.error)}>
         {s.enabled
           ? <BasedButton label="Turn off" variant="ghost" onClick={() => void ls.setEnabled(false)} />
@@ -331,7 +334,9 @@ export const ConnectAIAppsDialog = guarded("ConnectAIAppsDialog", ConnectAIAppsD
 function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }: { initialTarget?: AIAppTarget; open: boolean; onClose: () => void; onOpenSync: () => void }) {
   const [target, setTarget] = useState<AIAppTarget>(() => {
     const local = localServer().getState();
-    return initialTarget ?? (local.status !== "running" && serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
+    // Gleicht die App mit einem eigenen Server ab, liegen Konten und Seiten dort; der lokale Server kennt sie nicht
+    // (Elijá, 28.12.2026: ein neu verbundenes Mailkonto fehlte in `based mcp`).
+    return initialTarget ?? (serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
   });
   return (
     <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor or Codex." width={640} testID="ai-apps-dialog"
