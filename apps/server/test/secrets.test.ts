@@ -11,7 +11,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { AgentStore, answerToolRequest } from "@based/brain";
 import ssh from "ssh2";
 import { afterEach, describe, expect, it } from "vitest";
+import { scopedSecretTools } from "../src/secrets.js";
 import { SharedAccounts } from "../src/shared-accounts.js";
+import { runScope } from "../src/shared-tools.js";
 import { isPrivateKey, scrubber, secretURL, tidyKey } from "../src/secrets-net.js";
 import { startApp, TOKEN } from "./helpers.js";
 
@@ -173,6 +175,19 @@ describe("Zugänge: SSH", () => {
     expect(await add(key.public)).toMatchObject({ status: 400, body: { error: expect.stringContaining("public key") } });
     expect((await send("")).body.saved).toHaveLength(1);
   });
+});
+
+it("„Ohne Rückfrage“ gilt nicht für einen Lauf, den fremder Text gestartet hat", async () => {
+  const server = await sshServer();
+  cleanup.push(server.close);
+  const { shared, send, agents } = await setup();
+  await send("", "POST", { label: "Box", target: { via: "ssh", host: "127.0.0.1", port: server.port, user: "a" }, value: PASSWORD, free: true });
+  const free = (foreign: boolean) => {
+    const id = agents.say("Restart the website").id;
+    agents.updateRun(id, { status: "running", ...(foreign ? { foreign: true } : {}) });
+    return scopedSecretTools(shared.secrets, () => runScope(agents.store, id))!.preapproved!("secret_ssh", { access: "Box", command: "id" });
+  };
+  expect([free(false), free(true)]).toEqual([true, false]);
 });
 
 describe("Zugänge: Web-Dienste", () => {
