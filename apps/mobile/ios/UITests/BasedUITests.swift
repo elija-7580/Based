@@ -587,6 +587,8 @@ final class BasedUITests: XCTestCase {
             text.typeText("- Light\nHeating\n\n## Costs\nRent and van\n1. Keys\nBoxes\n\n")
             wanted += "Light|Heating|Costs|Rent and van|Keys|Boxes|"
             pause(1.5)
+            // A busy Mac holds the app up for seconds while the keys wait in line. They all have to arrive, however late.
+            for _ in 0..<16 where said != wanted + "|" { pause(0.5) }
             XCTAssertEqual(said, wanted + "|", "Round \(turn)")
             if said != wanted + "|" { photo("22b-typing-\(turn)"); break }
         }
@@ -969,17 +971,22 @@ final class BasedUITests: XCTestCase {
     func testBegun() throws {
         try launch(mail: true)
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let entry = app.textFields["list-entry"].firstMatch
+        // Only tasks have comments.
         let open = {
-            self.tab("Search")
-            self.app.searchFields.firstMatch.typeText("Schmid")
-            self.pause(1.5)
-            self.row("Schmid Removals")
+            self.row("Order the van")
             let page = self.app.textViews["page-text"].firstMatch, comment = any("row-comment")
-            XCTAssertTrue(page.waitForExistence(timeout: 15), "The row is not a page of iOS")
+            XCTAssertTrue(page.waitForExistence(timeout: 15), "The task is not a page of iOS")
             self.pause(1.5)
             for _ in 0..<6 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); self.pause(0.6) }
             self.press(comment, "Write a comment")
         }
+        tab("Tasks")
+        create()
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Order the van\n")
+        pause(0.8)
+        entry.typeText("\n")
         open()
         let write = any("row-write")
         XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment")
@@ -987,6 +994,7 @@ final class BasedUITests: XCTestCase {
         app.terminate()
 
         try launch(mail: true)
+        tab("Tasks")
         open()
         XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment after a new start")
         XCTAssertEqual(write.value as? String, "Ask about the piano", "The comment is gone")
@@ -994,7 +1002,6 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Cancel"].firstMatch, "Cancel")
         tab("Tasks")
         create()
-        let entry = app.textFields["list-entry"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
         entry.typeText("Return the keys")
         app.terminate()
@@ -1351,10 +1358,14 @@ final class BasedUITests: XCTestCase {
         let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
         XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
         XCTAssertEqual(group.value as? String, "Design")
+        // The row to drop on lay half under the bottom row, and there the list rolls away below the finger.
+        spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
+        pause(1)
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 0.6)
+        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1.6, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
         for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
-        XCTAssertGreaterThan(poster.frame.midY, named("Draw the new icons").frame.midY, "The row did not move")
+        // Below the heading of its new group, not only below the first row of the old one.
+        XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")
         photo("82c-table-moved")
         XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
         show("Sheet")
