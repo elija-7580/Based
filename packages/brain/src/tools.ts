@@ -44,6 +44,7 @@ import { agentTools } from "./tools/agent-tools.js";
 import { startBackgroundTask, teamTools } from "./tools/team-tools.js";
 import { graphTools } from "./tools/graph-tools.js";
 import { inboxTools } from "./tools/inbox-tools.js";
+import { appTools } from "./tools/app-tools.js";
 import { crmTools } from "./tools/crm-tools.js";
 import { guideTools } from "./tools/guide.js";
 import { workspaceTools } from "./tools/workspace.js";
@@ -150,7 +151,7 @@ export class WorkspaceTools implements ToolHost {
     const groups = opts.groups ? new Set(opts.groups) : undefined;
     const extra = opts.extra?.(this.ctx) ?? [];
     const hostOwn = new Set(extra.map((d) => d.spec.name));
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...workspaceCalendarTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...workspaceCalendarTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...appTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);

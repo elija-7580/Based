@@ -138,6 +138,7 @@ export interface NativeParts {
     title: string; placeholder: string; ideas: NativeRow[]; about?: { title: string; on: boolean }; suggest: NativeRow[];
     /** Wechselt `rev`, übernimmt das Feld diesen Text. `over`: was es dafür ersetzt; steht dort anderes, ist es neuer (nativeDraft.ts). */
     draft: { text: string; rev: number; over?: string[] }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
+    /** „+“ am Feld: Skill, Projekt, Modell. */ menu?: NativeChoice[]; /** Was davon für diese Frage gilt; ein Tipp nimmt es weg. */ chips?: NativeChoice[];
     notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
   };
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };

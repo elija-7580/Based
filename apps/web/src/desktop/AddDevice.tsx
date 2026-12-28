@@ -117,8 +117,19 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   const step = !invite ? "" : claim ? "claimed" : "waiting";
   useEffect(() => {
     if (!step) return;
-    panel.current?.focus({ preventScroll: true });
-    panel.current?.scrollIntoView({ block: "nearest" });
+    const box = panel.current;
+    if (!box) return;
+    const show = () => box.scrollIntoView({ block: "nearest" });
+    box.focus({ preventScroll: true });
+    show();
+    // Zeilen darüber (Konto, Mitglieder) kommen erst mit der Antwort des Servers und schieben den Code sonst aus dem Bild;
+    // WebKit hält die Stelle nicht von selbst. Sobald jemand selbst scrollt oder tippt, bleibt die Seite, wo sie ist.
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(show);
+    for (let el = box.parentElement; el && el !== document.body; el = el.parentElement) watch.observe(el);
+    const leave = () => watch.disconnect(), events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const e of events) window.addEventListener(e, leave, { passive: true, capture: true });
+    return () => { leave(); for (const e of events) window.removeEventListener(e, leave, { capture: true }); };
   }, [step]);
 
   useEffect(() => {

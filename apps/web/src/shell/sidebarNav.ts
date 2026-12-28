@@ -8,7 +8,7 @@ import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
 import type { Route } from "./router.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates";
+export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates" | "apps";
 
 export interface NavDef {
   id: NavID;
@@ -48,6 +48,7 @@ export const NAV: readonly NavDef[] = [
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Meetings", home: "none" },
   { id: "drive", name: "Drive", home: "none", jump: "v" },
+  { id: "apps", name: "Apps", home: "none" },
   { id: "graph", name: "Graph", home: "none", jump: "g" },
   { id: "templates", name: "Templates", home: "none" },
   // Ein eigener Bereich, sobald der erweiterte Agenten-Modus an ist (Elijá 28.12.2026: „bei Coding draufgegangen, aber
@@ -63,7 +64,7 @@ export const AREA_FAMILY: readonly { parent: NavID; label: string; children: rea
   { parent: "tasks", label: "Tasks", children: ["projects"] },
   { parent: "calendar", label: "Calendar", children: ["calls"], own: true },
   { parent: "team", label: "Agents", children: ["chat"] },
-  { parent: "library", label: "Pages", children: ["customers", "drive", "templates", "graph"] },
+  { parent: "library", label: "Pages", children: ["customers", "drive", "apps", "templates", "graph"] },
 ];
 /** Der Eintrag der Leiste, zu dem ein Bereich gehört (er selbst, wenn er dort steht). */
 export const areaParent = (id: NavID): NavID =>
@@ -276,6 +277,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
+  { id: "apps", label: "Apps", keywords: ["builder", "crm", "sales", "custom"] },
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },

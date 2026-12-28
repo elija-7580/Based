@@ -3,7 +3,7 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, setRowContentsLoader, subtree, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { recordKey, setRowContentsLoader, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { withEdit } from "./apart.js";
@@ -150,13 +150,30 @@ export class PageReplica {
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
-  /** Den Inhalt von Zeilen nachholen, die ohne ihn gekommen sind. Was es dort nicht mehr gibt, geht auch hier. */
+  /** Hat die Replik alles (`reset`)? Dann wartet niemand mehr auf einzelne Zeilen. */
+  private whole!: () => void;
+  private readonly filled = new Promise<void>((done) => { this.whole = done; });
+
+  /**
+   * Den Inhalt von Zeilen nachholen, die ohne ihn gekommen sind. Was hier steht und in der Antwort fehlt, bleibt:
+   * Gelöschtes meldet der Worker selbst, sonst ist es noch nicht gespeichert oder gerade zurückgeholt.
+   */
   private async loadRows(ids: readonly string[]) {
-    const records = await this.client.request<WireRecord[]>({ type: "rowContents", pageID: this.pageID, ids: [...ids] });
-    const have = new Set(records.map(recordKey));
-    const gone: RecordKeyString[] = [];
-    for (const row of ids) for (const id of subtree(this.store, row)) if (!have.has(`block:${id}`)) gone.push(`block:${id}`);
-    this.receive(records, gone);
+    // Auch wenn jemand die Datenbank inzwischen verlässt: Worauf gewartet wird (Duplizieren), soll noch gespeichert werden.
+    const release = this.hold();
+    try {
+      const rows = this.client.request<WireRecord[]>({ type: "rowContents", pageID: this.pageID, ids: [...ids] }).then(
+        (records) => this.receive(records, []),
+        async (e: Error) => {
+          if (this.closed) throw e;
+          // Ein neuer Store-Tab kennt die Seite noch nicht: ganz holen.
+          this.reset((await this.client.request<PageRecords>({ type: "openPage", pageID: this.pageID })).records);
+        });
+      // Ein älterer Store-Tab, der gerade übernommen hat, kennt die Frage nicht und antwortet nie; dann kommt alles.
+      await Promise.race([rows, this.filled]);
+    } finally {
+      release();
+    }
   }
 
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
@@ -170,6 +187,7 @@ export class PageReplica {
     for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
     this.receive(records, gone.filter((k) => !have.has(k)));
     setRowContentsLoader(this.store, undefined);
+    this.whole();
   }
 
   /** Noch einmal offen halten (laufendes Hochladen); das Ergebnis lässt genau einmal los. */

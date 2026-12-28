@@ -10,6 +10,7 @@ struct AskSheet: View {
     @State private var rev = -1
     /// Text put in by the workspace. It knows that one already.
     @State private var given: String?
+    @State private var dictation = Dictation()
     @FocusState private var writing: Bool
 
     var body: some View {
@@ -62,7 +63,9 @@ struct AskSheet: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { composer(model) }
         .onAppear { take(model.draft); if !asked { writing = true } }
         .onChange(of: model.draft) { _, next in take(next) }
+        .onDisappear { dictation.stop() }
         .onChange(of: text) { old, new in
+            dictation.changed(new)
             let own = new != given
             given = nil
             if own { store.act(.ask, "type", new, Caret.place(in: new) ?? Self.cursor(old, new)) }
@@ -135,6 +138,7 @@ struct AskSheet: View {
                     // The field below gets its height first.
                     .layoutPriority(-1)
             }
+            DictateFault(dictation: dictation)
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Palette.danger).padding(.horizontal, 6) }
             VStack(alignment: .leading, spacing: 4) {
                 // With very large text the hits need the room, and the notice comes back after them.
@@ -146,17 +150,23 @@ struct AskSheet: View {
                     }
                     .font(.footnote).padding(.top, 4)
                 }
-                TextField(model.placeholder, text: $text, axis: .vertical).lineLimit(1...6).focused($writing)
+                if let chips = model.chips, !chips.isEmpty { FieldChips(chips: chips) { store.act(.ask, "chip", $0) } }
+                TextField(FieldHint.shown(model.placeholder, listening: dictation.on, at: type), text: $text, axis: .vertical).lineLimit(1...6).focused($writing)
                     .padding(.vertical, 8).disabled(!model.writable)
-                    .accessibilityIdentifier("native-ask-field")
+                    .accessibilityLabel(model.placeholder).accessibilityIdentifier("native-ask-field")
                 HStack(spacing: 4) {
+                    if let menu = model.menu, !menu.isEmpty {
+                        FieldMenu(items: menu, name: "ask-menu") { item, choice in
+                            if let choice { store.act(.ask, "menu", item, choice) } else { store.act(.ask, "menu", item) }
+                        }
+                    }
                     Button("Mention", sign: "at") {
                         Haptics.shared.play(.soft)
                         Caret.mention(in: $text, writing: writing)
                         writing = true
                     }
                     .disabled(!model.writable).opacity(model.writable ? 1 : 0.4)
-                    .labelStyle(.iconOnly).foregroundStyle(.primary).frame(width: 44, height: 44).padding(.leading, -12)
+                    .labelStyle(.iconOnly).foregroundStyle(.primary).frame(width: 44, height: 44).padding(.leading, model.menu?.isEmpty == false ? 0 : -12)
                     if let about = model.about {
                         Button { Haptics.shared.play(.selection); store.act(.ask, "about") } label: {
                             Label(about.title, sign: about.on ? "doc.text.fill" : "doc.text").lineLimit(1).font(.subheadline)
@@ -168,7 +178,8 @@ struct AskSheet: View {
                         .accessibilityLabel("About this page").accessibilityValue(about.on ? "On" : "Off")
                     }
                     Spacer(minLength: 0)
-                    Button { store.act(.ask, "send", text, rev) } label: {
+                    DictateButton(dictation: dictation, enabled: model.writable && !model.sending, text: $text, writing: writing)
+                    Button { dictation.stop(); store.act(.ask, "send", text, rev) } label: {
                         ZStack {
                             Circle().fill(Palette.action.opacity(empty || model.sending ? 0.4 : 1))
                             if model.sending { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.body.weight(.semibold)).foregroundStyle(.white) }
@@ -179,6 +190,7 @@ struct AskSheet: View {
                     .padding(.trailing, -8)
                     .accessibilityLabel("Send")
                 }
+                .dynamicTypeSize(FieldHint.row)
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
             .background(Palette.well, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -235,6 +247,12 @@ enum Caret {
         guard let field, let hand = field.selectedTextRange,
               let all = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument), field.text(in: all) == text else { return nil }
         return field.offset(from: field.beginningOfDocument, to: hand.end)
+    }
+
+    /// The language of the keyboard one writes with: the best guess for the one that is spoken.
+    static var language: String? {
+        _ = field
+        return first?.textInputMode?.primaryLanguage
     }
 
     /// Puts "@" where the hand is, at the end when nobody writes. A word before it gets a space: only then it is a mention.

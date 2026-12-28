@@ -6,7 +6,8 @@
 // gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen
 // verschlüsselt an den Based-Server (./shared.ts) oder in die Ablage des Geräts und stehen nie in einer Zeile.
 import { githubSourceFor } from "./githubSource.js";
-import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
+import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, oauthRefFor, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
+import { storeOwnApp } from "@based/brain/mcp";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
@@ -25,10 +26,10 @@ import { missingCalendar } from "./linkedAccounts.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { GOOGLE_WORKSPACE } from "./providers.js";
-import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js";
+import { contactsConnectionSource, sharedClient } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, reserveSignInWindow, signIn, signInRedirect } from "./oauth.js";
-import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
+import { appSetupPrompt, GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
 import { SetupPrompt } from "./SetupPromptButton.js";
 import { PLACES } from "../desktop/localServer.js";
 import { isTauri } from "../desktop.js";
@@ -136,7 +137,7 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
       {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required {...(problem ? { error: problem } : {})} />}
       <BasedField label="Token" type="password" value={token} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
         placeholder={entry?.auth === "token" ? "Paste your access token" : "Optional"} {...(error ? { error } : {})}
-        hint={entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
+        hint={entry?.note ? `${entry.note} It is only sent to ${entry.name}.` : entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
       <ShareCheck share={share} disabled={busy} then="Your agents can use it once you let them." />
     </ConnectionForm>
   );
@@ -163,13 +164,14 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => {
     if (!google) return;
     let live = true;
-    void serverAccess().then((s) => (s ? sharedGoogleClient(s) : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
+    void serverAccess().then((s) => (s ? sharedClient(s, "google") : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
     return () => { live = false; };
   }, [google]);
   // Falsch eingetragen oder bei Google gelöscht: der gespeicherte Client lässt sich hier ersetzen.
   const [otherClient, setOtherClient] = useState(false);
   const needClient = google && (hasClient === false || otherClient);
   const problem = needClient ? googleClientProblem(clientID) : undefined;
+  const app = entry.ownApp;
   const [signedIn, setSignedIn] = useState<Connection[]>();
   // Snapshot once. The runtime publishes provisional records during sign-in.
   const [existing] = useState(() => googleToolStatus(rt.getState()));
@@ -183,7 +185,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => { let on = true; void signInRedirect().then(r => { if (on) setRedirect(r); }); return () => { on = false; }; }, []);
   const choices = googleServices.filter(s => another || !existing.has(s.id));
   const allSelected = choices.length > 0 && choices.every(s => selected.includes(s.id));
-  const provider = google ? "Google" : entry.name;
+  const provider = google ? "Google" : entry.vendor ?? entry.name;
   const running = useRef<AbortController | undefined>(undefined);
   const unshared = useRef<string>(undefined);
   useEffect(() => () => running.current?.abort(), []);
@@ -204,8 +206,10 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         else {
           if (entry.id === "notion" && rt.getState().connections.some(c=>c.data.catalogID==="notion")) throw new Error("Manage the existing Notion connection to sign in again.");
           const c = await rt.add(connectionFromCatalog(entry));
-          try { await login(c); }
-          catch (e) {
+          try {
+            if (app) await storeOwnApp(secretVault(), oauthRefFor(c.id), { client_id: clientID, client_secret: clientSecret });
+            await login(c);
+          } catch (e) {
             await rt.remove(c.id).catch(() => undefined);
             throw e;
           }
@@ -240,7 +244,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   };
   if (viaServer) return <AddMailConnection google onDone={onDone} onCancel={() => setViaServer(false)} />;
   return (
-    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
+    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem))) || (Boolean(app) && !signedIn && (!clientID.trim() || !clientSecret.trim()))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
       {google ? signedIn ? <p className="t-desc" role="status">
         Google sign-in complete. {busy ? "Checking your tools…" : "Test again checks only the tools below. No new sign-in."}
       </p> : <>
@@ -271,8 +275,18 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>}
       </> : <p className="t-desc">
         {entry.purpose} {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}
+        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}{entry.note ? ` ${entry.note}` : ""}
       </p>}
+      {app && !signedIn ? <>
+        <p className="t-desc" data-testid="own-app-hint">
+          {entry.name} only accepts apps you registered there. Create your own {app.kind} once and paste its client ID and secret here.{" "}
+          <a href={entry.docs} target="_blank" rel="noreferrer">How it works</a>
+        </p>
+        <SetupPrompt disabled={busy} text={appSetupPrompt({ provider: entry.name, kind: app.kind, url: app.url, redirect, settings: app.settings })} />
+        {redirect ? <BasedField label="Redirect address" value={redirect} readOnly hint={`Enter this address in your ${entry.name} app.`} /> : null}
+        <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoComplete="off" required disabled={busy} />
+        <BasedField label="Client secret" type="password" value={clientSecret} onChange={(v) => { setClientSecret(v); setError(undefined); }} autoComplete="off" required disabled={busy} hint={`Stored encrypted and only sent to ${entry.name}.`} />
+      </> : null}
       {needClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
@@ -362,7 +376,7 @@ const toolSource = (client: StoreClient): ConnectionSource => {
       ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false, oauth: true })).map((e): ConnectionOffer => ({
         ...(drive && googleServices.some((g) => g.id === e.id) ? { bundle: GOOGLE_WORKSPACE } : {}),
         id: `tool:${e.id}`, group: "tools", name: e.name, purpose: e.purpose, icon: iconFor(e), category: e.category, access: e.access,
-        how: e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
+        how: e.ownApp ? "Your own app and sign-in" : e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.vendor ?? e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
         keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
         Form: (p) => (e.auth === "oauth" ? <OAuthForm rt={rt} entry={e} {...p} /> : <ToolForm rt={rt} entry={e} {...p} />),
       })),
@@ -376,7 +390,7 @@ const toolSource = (client: StoreClient): ConnectionSource => {
 
 const catalog = (id: string | undefined) => MCP_CATALOG.find((e) => e.id === id);
 const OWN_ICON: Record<NonNullable<Connection["data"]["service"]>, IconName> = { api: "link", mcp: "link", program: "terminal" };
-const ICONS: Record<string, IconName> = { "google-drive": "drive", "google-docs": "page", "google-sheets": "database", "google-slides": "board", "google-gmail": "mail", "google-calendar": "calendar", "google-tasks": "tasks", notion: "page", airtable: "database", granola: "mic", fireflies: "mic", github: "terminal", linear: "tasks", sentry: "flag", stripe: "buildings", attio: "buildings", canva: "palette", filesystem: "folder" };
+const ICONS: Record<string, IconName> = { "google-drive": "drive", "google-docs": "page", "google-sheets": "database", "google-slides": "board", "google-gmail": "mail", "google-calendar": "calendar", "google-tasks": "tasks", notion: "page", airtable: "database", granola: "mic", fireflies: "mic", github: "terminal", linear: "tasks", sentry: "flag", stripe: "buildings", attio: "buildings", hubspot: "buildings", paypal: "buildings", canva: "palette", miro: "board", webflow: "page", atlassian: "tasks", asana: "tasks", clickup: "tasks", monday: "tasks", todoist: "tasks", gitlab: "branch", dropbox: "drive", box: "drive",  filesystem: "folder" };
 const iconFor = (e: CatalogEntry | undefined): IconName => (e && ICONS[e.id]) || "link";
 /** Reihenfolge der Abschnitte im Marktplatz. */
 export const OWN_CATEGORY = "Your own services";

@@ -73,8 +73,9 @@ for (const theme of ["light", "dark"] as const) {
     // …und dort steht unter „Connected“, wo sie erwähnt ist und womit sie verbunden ist; ein Klick führt zurück
     const mentioned = page.getByTestId("connected");
     await expect(mentioned).toContainText("Mentions this");
-    // dieselbe Liste zeigt die Relationen der Zeile (Etappe 4: eine Quelle für alles Verbundene)
-    await expect(mentioned.getByRole("group", { name: "Companies" })).toContainText("Acme");
+    // Die Firma ist eine Eigenschaft der Person und steht deshalb nicht noch einmal hier
+    await expect(page.getByTestId("customer-company")).toContainText("Acme");
+    await expect(mentioned.getByRole("group", { name: "Companies" })).toHaveCount(0);
     await shots(page, "connected", theme, browserName);
     await mentioned.getByRole("button", { name: "Meeting prep" }).click();
     await expect(fields(page).first()).toContainText("Lena Haddad");

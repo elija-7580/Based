@@ -22,6 +22,8 @@ export interface OAuthRecord {
   client?: OAuthClientInformationMixed;
   /** Für diese Rückkehr-Adresse ist `client` registriert (ändert sie sich, wird neu registriert). */
   redirect?: string;
+  /** `client` ist die eigene App des Nutzers beim Anbieter: gilt für jede Rückkehr-Adresse und wird nie neu registriert. */
+  own?: true;
   verifier?: string;
   state?: string;
 }
@@ -99,10 +101,10 @@ export class BasedOAuthProvider implements OAuthClientProvider {
     const r = await this.load();
     // Ohne Rückkehr-Adresse (Erneuern im Hintergrund) gilt der gespeicherte Client; sonst nur, wenn er für genau
     // diese Adresse registriert ist (der Port des lokalen Servers kann sich ändern).
-    return r.client && (!this.o.redirectUrl || r.redirect === this.o.redirectUrl) ? r.client : undefined;
+    return r.client && (r.own || !this.o.redirectUrl || r.redirect === this.o.redirectUrl) ? r.client : undefined;
   }
   async saveClientInformation(client: OAuthClientInformationMixed) {
-    if (this.o.client || !this.o.redirectUrl) return;
+    if (this.o.client || !this.o.redirectUrl || (await this.load()).own) return;
     await this.save({ client, redirect: this.o.redirectUrl });
   }
   async tokens() { return (await this.load()).tokens; }
@@ -125,6 +127,11 @@ export class BasedOAuthProvider implements OAuthClientProvider {
   /** Der beim Start gemerkte state (zum Abgleich mit der Rückkehr). */
   async expectedState() { return (await this.load()).state; }
   async invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery") {
+    // Der Anbieter lehnt die eigene App ab. Sie bleibt gespeichert, bis der Nutzer sie ersetzt; ohne den Abbruch
+    // versuchte das SDK es gleich noch einmal und meldete „abgelaufen“ statt der Ursache.
+    if ((scope === "all" || scope === "client") && (await this.load()).own) {
+      throw new Error(`${this.o.name} does not accept this client ID and secret. Check both and try again.`);
+    }
     if (scope === "all") await this.save({ tokens: undefined, client: undefined, verifier: undefined, state: undefined });
     else if (scope === "client") await this.save({ client: undefined });
     else if (scope === "tokens") await this.save({ tokens: undefined });
@@ -137,6 +144,18 @@ export async function hasSignIn(vault: OAuthVault, key: string): Promise<boolean
   const raw = await vault.getSecret(key).catch(() => undefined);
   if (!raw) return false;
   try { return Boolean((JSON.parse(raw) as OAuthRecord).tokens?.access_token); } catch { return false; }
+}
+
+/** Eigene App des Nutzers beim Anbieter hinterlegen (vor `beginSignIn`), für Anbieter ohne Registrierung zur Laufzeit. */
+export async function storeOwnApp(vault: OAuthVault, key: string, client: StaticClient): Promise<void> {
+  const secret = client.client_secret?.trim();
+  await vault.setSecret(key, JSON.stringify({ own: true, client: { client_id: client.client_id.trim(), ...(secret ? { client_secret: secret } : {}) } } satisfies OAuthRecord));
+}
+
+/** Liegt für die Connection hier eine eigene App des Nutzers? */
+export async function hasOwnApp(vault: OAuthVault, key: string): Promise<boolean> {
+  const raw = await vault.getSecret(key).catch(() => undefined);
+  try { return raw ? (JSON.parse(raw) as OAuthRecord).own === true : false; } catch { return false; }
 }
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;

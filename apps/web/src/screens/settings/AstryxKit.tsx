@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard, BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedShape } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedFieldList, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard, BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedShape } from "@based/ui/astryx";
 import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
@@ -283,6 +283,11 @@ export function AstryxKit() {
             title={label} index={i} selected={option === i} onHover={setOption} onClick={i ? () => setSheet(true) : rename}>
             <span className="bx2-menu-text">{label}</span>
           </BasedMenuOption>)}
+        </div>
+        <Heading level={2}>List above a text field</Heading>
+        <div className="kit-field-list">
+          <BasedFieldList label="Kit commands" testID="kit-field-list" active={0} onPick={() => undefined}
+            items={[{ id: "new", title: "/new", description: "Start a new chat" }, { id: "rename", title: "/rename", hint: "title", description: "Rename this chat" }, { id: "packing", title: "/packing-list", description: "Write a packing list", kind: "Skill" }]} />
         </div>
         <Heading level={2}>Fill in on the page</Heading>
         <BasedInlineForm title="New routine" subtitle="Takes the place of the list. Escape closes it." onClose={() => undefined} testID="kit-inline-form"

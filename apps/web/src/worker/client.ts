@@ -8,6 +8,7 @@ import {
   type LibraryItem,
   type Outline,
   type WireRecord,
+  type RecordKeyString,
 } from "@based/core";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageReplica } from "./pageReplica.js";
@@ -24,6 +25,7 @@ import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
@@ -423,6 +425,11 @@ export class StoreClient {
     return this.request<boolean>({ type: "confirmServerChange", to });
   }
 
+  /** Behalten oder löschen, was am Server fehlt (`StatusInfo.goneOnServer`). */
+  decideGone(keys: RecordKeyString[], keep: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "decideGone", keys, keep });
+  }
+
   /** Versionsverlauf einer Seite (BSD-73): Liste (neueste zuerst), Inhalt einer Version, Wiederherstellen. */
   historyList(pageID: string): Promise<HistoryList> {
     return this.request<HistoryList>({ type: "history", action: { op: "list", pageID } });
@@ -474,9 +481,11 @@ export class StoreClient {
   }
 
   /** Ein Synced-Block-Original in die offene Replik von `pageID` holen (für „Paste synced block“). */
-  async includeSynced(pageID: string, source: string): Promise<boolean> {
-    const r = await this.request<SyncedRecords>({ type: "includeSynced", pageID, source });
-    if (r.records.length) this.replicas.get(pageID)?.receive(r.records, []);
+  async includeSynced(pageID: string, source: string, store?: WorkspaceStore): Promise<boolean> {
+    // Eine Zeile im Peek steht in der Replik ihrer Datenbank.
+    const replica = [...this.replicas.values()].find((x) => x.store === store) ?? this.replicas.get(pageID);
+    const r = await this.request<SyncedRecords>({ type: "includeSynced", pageID: replica?.pageID ?? pageID, source });
+    if (r.records.length) replica?.receive(r.records, []);
     return r.found;
   }
 
@@ -522,6 +531,11 @@ export class StoreClient {
   /** Bereich Calls: Anfragen und Änderungen (worker/calls.ts). */
   calls<T>(q: CallsQuery): Promise<T> {
     return this.request({ type: "calls", q });
+  }
+
+  /** Eigene Apps: lesen (geändert wird über den Befehl `app`, damit ⌘Z es zurücknimmt). */
+  apps<T>(q: import("@based/brain/apps").AppsQuery): Promise<T> {
+    return this.request({ type: "apps", q });
   }
 
   /** Bereich Customers: Anfragen und Änderungen (worker/customers.ts). */

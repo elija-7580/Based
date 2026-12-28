@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { BasedOAuthProvider, beginSignIn, finishSignIn, hasSignIn, renewSignIn, SignInRequired, type FetchLike, type OAuthVault } from "../src/mcp/oauth.js";
+import { BasedOAuthProvider, beginSignIn, finishSignIn, hasOwnApp, hasSignIn, renewSignIn, SignInRequired, storeOwnApp, type FetchLike, type OAuthVault } from "../src/mcp/oauth.js";
 
 const vault = (): OAuthVault & { data: Map<string, string> } => {
   const data = new Map<string, string>();
@@ -84,6 +84,28 @@ describe("Anmeldung per Browser für MCP-Server", () => {
     expect(begun.url.searchParams.get("client_id")).toBe("abc.apps.googleusercontent.com");
     expect(begun.url.searchParams.get("access_type")).toBe("offline");
     expect(begun.url.searchParams.get("prompt")).toBe("consent");
+  });
+
+  it("eigene App des Nutzers (Slack, Asana …): nie registrieren, auch bei anderem Port; ein falsches Geheimnis löscht sie nicht", async () => {
+    const v = vault(), key = "mcp-oauth:own";
+    const { fetchFn, seen } = fakeProvider();
+    await storeOwnApp(v, key, { client_id: " app-1 ", client_secret: " s3cret " });
+    expect(await hasOwnApp(v, key)).toBe(true);
+    for (const port of [1, 2]) {
+      const redirectUrl = `http://127.0.0.1:${port}/oauth/callback`;
+      const begun = await beginSignIn(MCP, { key, name: "Own", vault: v, redirectUrl }, fetchFn);
+      if ("done" in begun) throw new Error("expected redirect");
+      expect(begun.url.searchParams.get("client_id")).toBe("app-1");
+      expect(begun.url.href).not.toContain("s3cret");
+      await finishSignIn(MCP, begun.provider, "code", undefined, fetchFn);
+      expect(seen.token.at(-1)!.get("client_secret")).toBe("s3cret");
+    }
+    const refuse: FetchLike = async (input, init) => String(input).endsWith("/token")
+      ? new Response(JSON.stringify({ error: "invalid_client", error_description: "Bad secret" }), { status: 401, headers: { "content-type": "application/json" } }) : fetchFn(input, init);
+    const bg = new BasedOAuthProvider({ key, name: "Own", vault: v, redirectUrl: "" });
+    await expect(renewSignIn(MCP, bg, undefined, refuse)).rejects.toThrow("Own does not accept this client ID and secret.");
+    expect(seen.register).toHaveLength(0);
+    expect(await hasOwnApp(v, key)).toBe(true);
   });
 
   it("ein für eine andere Rückkehr-Adresse registrierter Client wird neu registriert (Port des lokalen Servers)", async () => {

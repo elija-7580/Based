@@ -4,6 +4,7 @@
 import { expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
+import { BasedPicker } from "@based/ui/astryx";
 import { Composer } from "./Composer.js";
 import type { SpeechInput } from "./dictation.js";
 
@@ -11,32 +12,26 @@ function mount() {
   const host = document.createElement("main");
   document.body.append(host);
   const root = createRoot(host);
-  const onSubmit = vi.fn(), onPick = vi.fn();
+  const onSubmit = vi.fn();
   const render = () => flushSync(() => root.render(<Composer draftKey="dictation-test" showDetails={false}
-    onSubmit={onSubmit} onPick={onPick}
-    options={{ compute: [{ name: "A", desc: "First", icon: "model" }, { name: "B", desc: "Second", icon: "model" }] }}
-    picked={{ compute: "B" }} />));
+    onSubmit={onSubmit} permission={<BasedPicker label="Permission" brief value="b" onChange={() => undefined}
+      options={[{ id: "a", label: "Ask every time", short: "Ask always" }, { id: "b", label: "Ask before edits", short: "Ask first" }]} />} />));
   return {
-    host, onSubmit, onPick, render,
+    host, onSubmit, render,
     tap: (selector: string) => flushSync(() => host.querySelector<HTMLButtonElement>(selector)!.click()),
     unmount() { root.unmount(); host.remove(); vi.unstubAllGlobals(); sessionStorage.clear(); },
   };
 }
 
-it("opens the selected model, supports arrows and returns focus after selection", () => {
+it("draws no menu of its own: the permission is the shared picker, named in full and short where space is tight", () => {
   const app = mount();
   try {
     app.render();
-    app.tap('[data-option="compute"]');
-    const list = app.host.querySelector('[role="listbox"]')!;
-    expect(list.getAttribute("aria-label")).toBe("Model");
-    expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
-    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp" }));
-    expect(document.activeElement?.textContent).toContain("First");
-    flushSync(() => (document.activeElement as HTMLButtonElement).click());
-    expect(app.onPick).toHaveBeenCalledWith("compute", "A");
-    expect(document.activeElement?.getAttribute("data-option")).toBe("compute");
-    expect(app.host.querySelector('[role="listbox"]')).toBeNull();
+    const button = app.host.querySelector<HTMLButtonElement>(".composer-permission .based-picker button")!;
+    expect(button.getAttribute("aria-label") ?? button.textContent).toContain("Permission: Ask before edits");
+    expect(button.querySelector(".based-picker-full")?.textContent).toBe("Ask before edits");
+    expect(button.querySelector(".based-picker-short")?.textContent).toBe("Ask first");
+    expect(app.host.querySelector(".popover, .pill")).toBeNull();
   } finally { app.unmount(); }
 });
 

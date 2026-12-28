@@ -2,7 +2,7 @@
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
 import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
-import type { LiveText } from "@based/sync";
+import type { GoneItem, LiveText } from "@based/sync";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
 import type { ChatAction } from "./chat.js";
@@ -58,6 +58,8 @@ export interface StatusInfo {
    * an diesen Server und kommt nichts von ihm.
    */
   serverChange?: { from?: string; to: string; reason: "address" | "behind" };
+  /** Hier geändert, am Server vor so langer Zeit gelöscht, dass er es nicht mehr sagen kann: wartet auf `decideGone`. */
+  goneOnServer?: GoneItem[];
   /** BSD-286: Uhr dieses Geräts weicht von der Server-Uhr ab (Sekunden, Server minus Gerät); nur über der Grenze. */
   clockSkew?: number;
   /** BSD-330: Nebendateien, die nur im Speicher liegen, obwohl der Workspace dauerhaft ist (je ein Satz). */
@@ -93,7 +95,7 @@ export type AssetGetResult =
 /** Fertige Vorlage der Sammlung oder eine eigene (Kennung ihres Records). */
 export type TemplateSource = { gallery: import("@based/core").GalleryTemplateID } | { saved: string };
 
-export type UndoableCommand = Extract<Command, { op: "deleteTemplate" | "editTemplate" | "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
+export type UndoableCommand = Extract<Command, { op: "deleteTemplate" | "editTemplate" | "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "app" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -162,7 +164,9 @@ export type Command =
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
-  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" }> }
+  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" | "archiveMany" | "removeMany" | "addEntries" | "mergeMany" }> }
+  /** Eigene Apps (28.12.2026): anlegen, umbauen, ordnen, löschen; Antwort `{ id }`. */
+  | { op: "app"; change: import("@based/brain/apps").AppChange }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Termin des Based-Kalenders löschen oder verschieben (auch eine Serie oder einen Termin daraus) mit Schrittkennung. */
   | { op: "calendar"; change: import("@based/brain/calendar").EventChange }
@@ -337,6 +341,8 @@ export type Request =
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
   | { type: "confirmServerChange"; to: string }
+  /** Entscheidung zu `StatusInfo.goneOnServer`: `keep` bringt es für alle Geräte zurück, sonst wird es auch hier gelöscht. */
+  | { type: "decideGone"; keys: RecordKeyString[]; keep: boolean }
   /** Im Import-Worker vorbereiteten Import schreiben (Antwort: ImportSummary). */
   /** BSD-665: meist verpackt (Records als Bytes, `unpackImportPayload` im Store-Worker). */
   | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string }
@@ -390,6 +396,8 @@ export type Request =
   | { type: "meetings" }
   /** Bereich Calls (worker/calls.ts) und Bereich Customers (worker/customers.ts): je eine Anfrage mit eigener Aktion. */
   | { type: "calls"; q: import("./calls.js").CallsQuery }
+  /** Eigene Apps: Liste, Datenbanken zur Wahl, Kontakt einer Zeile (@based/brain/apps). */
+  | { type: "apps"; q: import("@based/brain/apps").AppsQuery }
   | { type: "customers"; q: import("./customers.js").CustomersQuery }
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }

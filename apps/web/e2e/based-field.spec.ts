@@ -52,7 +52,7 @@ async function wellFormed(field: Locator, height: number, message: string) {
       outside: buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left || r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5; }).length,
       sendRight: box.right - send.right < 16 && box.bottom - send.bottom < 16,
       shortened: buttons.filter((b) => [b, ...b.querySelectorAll<HTMLElement>("span")].some((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === "ellipsis")).map((b) => b.innerText),
-      framed: buttons.filter((b) => b.closest(".based-picker, .based-quick, .pill")).filter((b) => { const s = getComputedStyle(b); return s.boxShadow !== "none" || (s.borderTopWidth !== "0px" && s.borderTopColor !== "rgba(0, 0, 0, 0)"); }).map((b) => b.innerText),
+      framed: buttons.filter((b) => b.closest(".based-picker, .based-quick")).filter((b) => { const s = getComputedStyle(b); return s.boxShadow !== "none" || (s.borderTopWidth !== "0px" && s.borderTopColor !== "rgba(0, 0, 0, 0)"); }).map((b) => b.innerText),
     };
   }, height * 0.45);
   await expect.poll(at, { message }).toEqual({ narrow: false, cut: false, tall: false, beside: 0, outside: 0, sendRight: true, shortened: [], framed: [] });

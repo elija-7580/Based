@@ -1,4 +1,4 @@
-import { BasedButton,BasedLinkRow,BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedFieldList, BasedTextArea } from "@based/ui/astryx";
 // BSD-313: Eingabe der Coding-Konsole wie in Claude Code: „/“ öffnet die Slash-Befehle des Agenten, „@“ sucht
 // Dateien im Arbeitsordner (Auswahl wird ein Chip und geht als resource_link mit), ⇧Tab schaltet durch die Modi des
 // Agenten. Menüs: Pfeile wählen, Enter/Tab übernimmt, Esc schließt. ⌘Enter sendet.
@@ -128,18 +128,10 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
   return (
     <div className="coding-composer-wrap coding-stack">
       {menu ? (
-        <div className="coding-menu" data-testid={menu.kind === "slash" ? "coding-commands" : "coding-files"}>
-          <div role="listbox" aria-label={menu.kind === "slash" ? "Commands" : "Files"}>
-            {menu.kind === "slash"
-              ? menu.items.map((c, i) => (
-                <BasedLinkRow option key={c.name} label={`/${c.name}`} snippet={c.hint ? `${c.description} · ${c.hint}` : c.description}
-                  selected={i === active} onClick={() => choose(i)} />
-              ))
-              : menu.items.map((f, i) => (
-                <BasedLinkRow option key={f.path} label={f.name} snippet={f.path===f.name?"":f.path} selected={i === active} onClick={() => choose(i)} />
-              ))}
-          </div>
-        </div>
+        <BasedFieldList label={menu.kind === "slash" ? "Commands" : "Files"} testID={menu.kind === "slash" ? "coding-commands" : "coding-files"} active={active} onPick={choose}
+          items={menu.kind === "slash"
+            ? menu.items.map((c) => ({ id: c.name, title: `/${c.name}`, description: c.description, ...(c.hint ? { hint: c.hint } : {}) }))
+            : menu.items.map((f) => ({ id: f.path, title: f.name, ...(f.path === f.name ? {} : { description: f.path }) }))} />
       ) : null}
       {files.length > 0 ? (
         <div className="coding-actions" data-testid="coding-file-chips">

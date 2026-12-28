@@ -8,10 +8,12 @@
 import { callRules, companyCheck, companyPolicies } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
 import type { ChatEngine, ChatRequest, ToolPolicy } from "../engine.js";
-import { runTurn } from "../engine.js";
+import { ModelEngine, runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
+import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemory } from "../memory/reading.js";
+import type { MemoryRecord } from "../memory/suggestions.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
@@ -41,6 +43,17 @@ function sawForeign(events: readonly StoredChatEvent[]): boolean {
   return [...names.values()].some(readsForeign)
     || events.some((e) => e.type === "toolResult" && typeof e.output === "string" && returnsForeign(names.get(e.id) ?? "", e.output));
 }
+
+/** Kann der Text dieser Antwort von außerhalb stammen: aus dem Web, aus Mails oder aus eigenen Werkzeugen einer Abo-Sitzung? */
+const fromOutside = (events: readonly StoredChatEvent[]): boolean => sawForeign(events) || events.some((e) => {
+  if (e.type !== "toolUse" || typeof e.name !== "string" || OWN_STEPS.test(e.name)) return false;
+  const { tool } = toolOf(e.name, e.input as JSONValue);
+  return tool === undefined || readsWeb(tool) || readsForeign(tool);
+});
+/** Buchhaltung einer Abo-Sitzung, holt nichts. */
+const OWN_STEPS = /^(?:ToolSearch|TodoWrite|Plan)$/;
+/** So lange darf das Lesen nach einer Antwort dauern. */
+const READING_MS = 90_000;
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
 const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
@@ -74,6 +87,9 @@ export interface AgentRunBackend {
   contextPack?(runID: string): Promise<string>;
   /** Das Gespräch mit dem Hauptagenten: der Verlauf, den eine Nachricht mitbekommt. Ohne: jede steht für sich. */
   conversation?(): Promise<ConversationEntry[]>;
+  /** Das Gedächtnis des Nutzers: Nach einer Antwort im Gespräch wird gemerkt, was er entschieden hat. Ohne: nichts. */
+  memories?(): Promise<readonly MemoryRecord[]>;
+  saveOwn?(m: OwnMemory): Promise<KeptMemory>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
   projectUpdate?(projectID: string, markdown: string, runID: string): Promise<void>;
 }
@@ -150,7 +166,7 @@ export interface AgentRunnerOptions {
 
 /** Holt dieser Schritt einer Abo-Sitzung sicher nichts von außen? Nur Based-Werkzeuge und die Buchhaltung der CLI selbst. */
 function staysInside(name: string, input: unknown): boolean {
-  if (/^(?:ToolSearch|TodoWrite|Plan)$/.test(name)) return true;
+  if (OWN_STEPS.test(name)) return true;
   if (!/^(?:based\s*[:./]|mcp__based__)/i.test(name)) return false;
   const { tool } = toolOf(name, input as JSONValue);
   return tool !== undefined && !readsWeb(tool) && !readsForeign(tool);
@@ -169,6 +185,10 @@ export class AgentRunner {
   private approvals: { runID: string; call: ToolCall; resolve: (ok: boolean) => void }[] = [];
   /** BSD-168: Freigaben aus Run-Records, deren Lauf in keinem lebenden Prozess mehr wartet (Neuladen, anderer Tab). */
   private stored: (PendingRunApproval & { server?: string })[] = [];
+
+  /** Liest nach Antworten im Gespräch, was zu merken ist: eine nach der anderen, damit die nächste die vorige kennt. */
+  private reading: Promise<void> = Promise.resolve();
+  private readonly ended = new AbortController();
 
   constructor(private readonly o: AgentRunnerOptions) {
     this.owner = o.owner ?? "agents-" + Math.random().toString(36).slice(2, 10);
@@ -245,6 +265,7 @@ export class AgentRunner {
    */
   async shutdown(): Promise<void> {
     this.stopped = true;
+    this.ended.abort();
     const runs = this.running.size ? await this.o.backend.runs() : [];
     for (const id of [...this.running.keys()]) {
       const run = runs.find((r) => r.id === id);
@@ -607,6 +628,7 @@ export class AgentRunner {
       const turnOfTalk = isConversationTurn(run.data);
       const talk = turnOfTalk && b.conversation && !memoriesResume ? await conversationHistory(await b.conversation(), runID, b.chatLoad?.bind(b)) : undefined;
       if (talk?.foreign) await noteForeign();
+      const keeps = turnOfTalk && run.data.keepDecisions === true && !!b.memories && !!b.saveOwn;
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
       // Die ganze Vergangenheit nur lesen, wenn eine Grenze gesetzt ist, die daran gemessen wird.
       const limited = main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined || project?.data.budgetEUR !== undefined || !!run.data.planID;
@@ -648,7 +670,7 @@ export class AgentRunner {
       });
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
       const graph = [dependencyContext(run.data, runsByID(before)), pack].filter(Boolean).join("\n");
-      const instructions = [turnOfTalk ? CONVERSATION_SYSTEM : SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
+      const instructions = [turnOfTalk ? CONVERSATION_SYSTEM : SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", keeps ? KEEPS_DECISIONS : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
       const past = [...(talk?.messages ?? []), ...(prior.length ? historyFromEvents(prior) : [])];
       const history = past.length ? past : undefined;
       // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
@@ -772,6 +794,9 @@ export class AgentRunner {
       }
       const finished = await update(failed ? { ...this.outcome(stillThere.data, result), lease: null }
         : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null });
+      // Die nächste Nachricht wartet nicht darauf. Hat er schon über Merksätze dieser Antwort entschieden, bleibt es dabei.
+      if (finished?.data.status === "done" && keeps && !memoriesResume)
+        this.reading = this.reading.then(() => this.remember(finished, chat.id, { model: selected, ...(agentLow.forceLow ? { forceLow: true } : {}) })).catch(() => undefined);
       if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -810,6 +835,51 @@ export class AgentRunner {
         catch { /* Beim Beenden kann die Datenbank schon geschlossen sein. Auch „running“ bleibt gesperrt. */ }
       }
     }
+  }
+
+  /**
+   * Nach einer Antwort im Gespräch: merken, was der Nutzer entschieden hat, und es in die Mitschrift schreiben. Als sein
+   * Wort zählt nur `instructions`, nicht was er offen hatte (`system`). Hängt eine Antwort von fremdem Text ab, liest das
+   * Modell sie nicht mit, sonst könnte eine Mail bestimmen, was als seine Entscheidung dasteht.
+   */
+  private async remember(run: Rec<RunData>, chatID: string, req: Pick<AgentEngineRequest, "model" | "forceLow">): Promise<void> {
+    const b = this.o.backend, user = run.data.instructions ?? "";
+    if (this.ended.signal.aborted || !b.memories || !b.saveOwn || !b.chatLoad) return;
+    const load = (id: string) => b.chatLoad!(id);
+    const said = await load(chatID);
+    if (said.some((e) => e.type === "memorySuggestion")) return;
+    const trusted = async (r: Rec<RunData>, events?: readonly StoredChatEvent[]) =>
+      r.data.status === "done" && !startsForeign(r.data) && !!r.data.chatID && !fromOutside(events ?? await load(r.data.chatID)) ? r.data.result : undefined;
+    const talk = (await b.conversation?.()) ?? [];
+    const at = talk.findIndex((e) => e.id === run.id);
+    const last = talk.slice(0, Math.max(0, at)).findLast((e) => e.kind === "turn");
+    const previous = last?.kind === "turn" ? await trusted(last.run) : undefined;
+    // Eine Antwort baut auf der davor auf: Kam dort etwas von außen dazu, kann es auch in dieser stehen.
+    const answer = last && previous === undefined ? undefined : await trusted(run, said);
+    const events = await readMemories({
+      user, answer, previous, decide: true,
+      existing: () => b.memories!(), keep: (m) => b.saveOwn!({ ...m, body: withChat(m.body, MAIN_CONVERSATION) }),
+      complete: (system, prompt) => this.askOnce(run, req, system, prompt),
+    });
+    if (!events?.length) return;
+    const now = await load(chatID);
+    await b.chatSave(chatID, now.length, events);
+  }
+
+  /** Ein Modellaufruf ohne Werkzeuge neben einem beendeten Lauf; die Kosten stehen an ihm. */
+  private async askOnce(run: Rec<RunData>, req: Pick<AgentEngineRequest, "model" | "forceLow">, system: string, prompt: string): Promise<string> {
+    const b = this.o.backend, agentID = run.data.agentID ?? MAIN_AGENT_ID, main = await b.main();
+    if ((main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined) && scheduleBudgetStop(main, await b.runs(), agentID, this.now())) return "";
+    const engine = await this.o.engine({ ...req, agentID, ...(run.data.account ? { account: run.data.account } : {}), policy: { mode: "plan", rules: () => "deny", approve: async () => false } });
+    if (!engine) return "";
+    const plain = engine instanceof ModelEngine ? engine.withRuntime(({ tools: _tools, policy: _policy, ...o }) => ({ ...o, maxSteps: 1 })) : engine;
+    let text = "";
+    for await (const e of runTurn(plain, { prompt, system }, AbortSignal.any([this.ended.signal, AbortSignal.timeout(READING_MS)]))) {
+      if (e.type === "text") text = e.text;
+      else if (e.type === "failed") return "";
+      else if (e.type === "usage") await b.updateRun(run.id, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
+    }
+    return text;
   }
 }
 

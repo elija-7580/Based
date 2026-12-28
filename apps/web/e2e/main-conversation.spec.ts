@@ -138,3 +138,28 @@ test("Main agent: am Telefon ist er im Chat die oberste Zeile, das Gespräch pas
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-chat-main-agent-phone-light-390.png" });
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`Main agent (${theme}): Eine Entscheidung merkt sich Based unter der Antwort, mit Undo; Unklares fragt es`, async ({ page, browserName }) => {
+    await open(page, theme);
+    const remember = (answer: string, memories: Step[]) => page.evaluate(([expr, a, m]) => ((0, eval)(expr as string) as { useTalkScript(a: unknown, b: unknown, d: number, m: unknown): void })
+      .useTalkScript([{ text: a }], [], 0, m), [hook, answer, memories] as const);
+    await remember("Got it. New servers go to Hetzner.", [{ title: "Server provider", type: "Decision", body: "Servers always run at Hetzner.", quote: "we always use Hetzner", clear: true }]);
+    await say(page, "From now on we always use Hetzner for servers.");
+    const line = talk(page).getByTestId("memory-decided");
+    await expect(line).toHaveText("Remembered: Servers always run at Hetzner.");
+    await remember("Sure, shorter it is.", [{ title: "Answer length", type: "Preference", body: "Prefers short answers.", quote: "shorter", clear: false }]);
+    await say(page, "I'd rather have that shorter.");
+    const card = talk(page).getByTestId("memory-suggestion");
+    await expect(card).toContainText("Remember: Answer length");
+    await shots(page, "remembered", theme, browserName);
+    await card.getByRole("button", { name: "Save" }).click();
+    await expect(line.last()).toHaveText("Saved to memories: Answer length");
+    await talk(page).getByRole("button", { name: "Undo" }).click();
+    await expect(line.first()).toHaveText("Forgotten: Server provider");
+    // Steht in der Mitschrift, also auch nach dem Neuladen.
+    await page.reload();
+    await expect(line).toHaveText(["Forgotten: Server provider", "Saved to memories: Answer length"]);
+    await expect(talk(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
+}

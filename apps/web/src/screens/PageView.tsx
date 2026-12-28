@@ -37,6 +37,7 @@ import { commandVisible, featureVisible } from "../shell/beta.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
+import { pageTone } from "../home/pageTone.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
@@ -630,7 +631,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                     {iconImageURL ? <img className="page-icon-img" src={iconImageURL} alt="" data-testid="page-icon-image" /> : null}
                   </button>
                 ) : (
-                  <button type="button" className="page-add-icon btn ghost" onClick={() => setIconPicker(true)}>Add icon</button>
+                  <button type="button" className="page-sign" data-tone={pageTone(pageID)} data-theme="light" aria-label="Add icon" title="Add icon" onClick={() => setIconPicker(true)}><PageTile database={!!page?.props?.databaseID} /></button>
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {assign}

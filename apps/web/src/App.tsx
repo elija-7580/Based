@@ -7,6 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
+import { GoneOnServerDialog } from "./components/GoneOnServerDialog.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
@@ -58,6 +59,7 @@ import { GuestEmpty } from "./shell/GuestEmpty.js";
 import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
+import { appLooks } from "./apps/look.js";
 import { TabBar } from "./components/TabBar.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
@@ -104,6 +106,8 @@ const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.
 const TasksScreen = lazyView(() => import("./tasks/TasksScreen.js").then((m) => m.TasksScreen));
 const CallsScreen = lazyView(() => import("./calls/CallsScreen.js").then((m) => m.CallsScreen));
 const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
+const AppsScreen = lazyView(() => import("./apps/AppsScreen.js").then((m) => m.AppsScreen));
+const AppScreen = lazyView(() => import("./apps/AppScreen.js").then((m) => m.AppScreen));
 const CustomersScreen = lazyView(() => import("./customers/CustomersScreen.js").then((m) => m.CustomersScreen));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
 const MailScreen = lazyView(() => import("./mail/MailScreen.js").then((m) => m.MailScreen));
@@ -164,6 +168,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const ready = useShell(client, (s) => s.ready);
   const failure = useShell(client, (s) => s.error);
   const readOnly = useShell(client, (s) => s.status.state === "readonly");
+  // Tab-Leiste und Pfad nennen eine App beim Namen (apps/look.ts).
+  useEffect(() => { const take = () => appLooks.set(client.getState().outline?.apps ?? []); take(); return client.subscribe(take); }, [client]);
   const syncState = useShell(client, (s) => s.status.sync ?? s.status.state);
   const notice = useShell(client, (s) => s.notice);
   /** Ein älteres Fenster hält den Workspace: es liefert die Termine noch nicht mit. */
@@ -601,6 +607,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     // Nach den festen Ziffern 1–4, damit sie bleiben.
     ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "edit", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
     ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind); } }); }),
+    ...(commandVisible("apps") ? [{ id: "app", title: "New app", icon: "apps", keywords: "builder crm sales team custom", run: () => navigate({ name: "apps" }, { then: () => requestCreate("app") }) } satisfies PaletteCommand] : []),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
@@ -698,6 +705,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = live("calls", (state) => <CallsScreen key="recordings" initialFilter={route.voice ? "voice" : "meetings"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "call") {
     screen = live("call", (state) => <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
+  } else if (route.name === "apps") {
+    screen = live("apps", (state) => <AppsScreen client={client} state={state} onNavigate={navigate} />);
+  } else if (route.name === "app") {
+    screen = live("app", (state) => <AppScreen key={route.id} client={client} state={state} appID={route.id} pageID={route.page} rowID={route.row} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "customers") {
     screen = live("customers", (state) => <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "customer") {
@@ -810,6 +821,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {phone && nativeScreens() ? <NativeDialogs /> : null}
       {ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
       {live("serverChange", ({ status }) => <ServerChangeDialog client={client} status={status} />)}
+      {live("goneOnServer", ({ status }) => <GoneOnServerDialog client={client} status={status} onOpen={(id) => navigate({ name: "page", id })} />)}
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
       {devView ? <DevOverlay /> : null}
@@ -862,7 +874,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "ideaFiling") ideaFiling.open();
           else if (id === "welcomeTour") welcomeTour.show();
           else if (id === "projects") navigate(navRoute(id));
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "templates" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "apps" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "templates" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} />)}</Shown>
     </div>
   );

@@ -15,7 +15,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { WorkspaceStore } from "@based/core";
 import { CalDavError, type CalDavFetch } from "@based/brain/calendar";
 import { CardDavClient, carddavServerFor, syncContacts, type ContactsSyncReport, type ContactsSyncState } from "@based/brain/crm";
-import { ContactSources, type StoredContactSource } from "./contact-sources.js";
+import { ContactSources, isDavProvider, microsoftClient, type StoredContactSource } from "./contact-sources.js";
 import { configuredClient } from "./mail/gmail.js";
 import type { MailService } from "./mail/service.js";
 import { limitedText, type CalDavAccounts } from "./caldav.js";
@@ -50,7 +50,7 @@ export interface ContactsSyncStatus {
 }
 
 export interface ContactsSyncOptions {
-  gmail?: Pick<MailService, "gmailContacts">;
+  gmail?: Pick<MailService, "gmailContacts"> & Partial<Pick<MailService, "knownGoogleClient">>;
   store: () => WorkspaceStore;
   caldav: CalDavAccounts;
   log: Logger;
@@ -115,6 +115,9 @@ export class ContactsSync {
     if (this.first) clearTimeout(this.first);
     this.unobserve?.();
   }
+
+  /** Der Google-Client, den der Server schon kennt. */
+  googleClient() { return this.o.gmail?.knownGoogleClient?.() ?? configuredClient(); }
 
   hasGoogleSource(email: string) {
     return Object.values(this.accounts).some(({ source }) =>
@@ -241,15 +244,21 @@ export function registerContactsSyncRoutes(router: Router, sync: ContactsSync) {
     }, { bodyLimit: 16 * 1024 });
   };
   enroll("carddav", async (d) => {
-    if (d.provider !== "icloud" && d.provider !== "infomaniak") throw new CalDavError("Choose iCloud or Infomaniak.", 400);
-    const result = await sync.sources.addDav(d.provider, d.user?.trim() ?? "", d.password ?? "", d.book);
+    if (!isDavProvider(d.provider)) throw new CalDavError("Choose a contact provider.", 400);
+    const result = await sync.sources.addDav(d.provider, d.user?.trim() ?? "", d.password ?? "", d.book, d.server);
     return "choices" in result ? result : sync.register(result);
   });
-  // Einmal eintragen, überall nutzen: kennt der Server schon einen Google-Client (BASED_GMAIL_CLIENT_ID/_SECRET, derselbe
-  // wie für Gmail), fragt das Kontakte-Formular nicht noch einmal danach. Ein eigener Client im Formular geht vor.
-  router.add("GET", "/contacts/v1/sources/google/client", () => json({ configured: configuredClient() !== undefined }));
+  router.add("GET", "/contacts/v1/sources/microsoft/client", () => json({ configured: microsoftClient() !== undefined }));
+  enroll("microsoft/start", (d) => sync.sources.beginMicrosoft(d.clientID));
+  enroll("microsoft/finish", async (d) => {
+    const result = await sync.sources.finishMicrosoft(d.state ?? "");
+    return "pending" in result ? result : sync.register(result);
+  });
+  // Einmal eintragen, überall nutzen: kennt der Server schon einen Google-Client (BASED_GMAIL_CLIENT_ID/_SECRET oder den
+  // eines verbundenen Gmail-Kontos), fragt das Kontakte-Formular nicht noch einmal danach. Ein eigener Client im Formular geht vor.
+  router.add("GET", "/contacts/v1/sources/google/client", () => json({ configured: sync.googleClient() !== undefined }));
   enroll("google/start", async (d) => {
-    const client = googleClientFor(d.clientID, d.clientSecret);
+    const client = googleClientFor(d.clientID, d.clientSecret, sync.googleClient());
     return sync.sources.begin(client.id, client.secret, d.redirect ?? "");
   });
   enroll("google/finish", async (d) => sync.register(await sync.sources.finish(d.state ?? "", d.code ?? "")));

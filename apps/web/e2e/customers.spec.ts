@@ -45,7 +45,7 @@ async function fits(page: Page, testID: "customers-screen" | "customer-screen") 
     expect(bad, `Zeilen bleiben in der Liste bei ${size.width}`).toBe(0);
     const column = await page.getByTestId(testID).locator(".column").evaluate((c) => {
       const box = c.getBoundingClientRect();
-      return [...c.querySelectorAll("h1, .cust-bar, .cust-actions, .cust-head")].every((e) => e.getBoundingClientRect().right <= box.right + 1);
+      return [...c.querySelectorAll("h1, .cust-bar, .cust-actions:not(.cust-section-head *), .cust-head")].every((e) => e.getBoundingClientRect().right <= box.right + 1);
     });
     expect(column, `Kopf und Leisten bleiben in der Spalte bei ${size.width}`).toBe(true);
   }
@@ -99,21 +99,29 @@ for (const theme of ["light", "dark"] as const) {
     await expect(record(page)).toHaveAttribute("data-kind", "company");
     await expect(page.getByTestId("customer-name")).toHaveText("Acme");
     await expect(record(page)).toContainText("acme.com");
-    await expect(page.getByTestId("customer-pipelines")).toContainText("Not in a pipeline yet");
+    await expect(page.getByTestId("customer-pipelines")).toHaveCount(0);
     await expect(record(page).getByRole("button", { name: /^Email/ })).toBeDisabled();
 
-    // Angaben ändern: „Save changes“ erscheint erst mit einer Änderung
+    // Angaben an der Stelle ändern: Enter speichert, ⇧Enter bricht in der Beschreibung um
     const details = page.getByTestId("customer-details");
-    await expect(details.getByRole("button", { name: "Save changes" })).toHaveCount(0);
-    await details.getByLabel("Description").fill("Anvils and rockets.");
-    await details.getByLabel("Website").fill("acme.com, acme.io");
-    await details.getByRole("button", { name: "Save changes" }).click();
-    await expect(details.getByRole("button", { name: "Save changes" })).toHaveCount(0);
-    await expect(record(page).locator(".cust-record-title")).toContainText("acme.com, acme.io");
+    await details.getByText("Add a description").click();
+    await details.getByRole("textbox", { name: "Description" }).fill("Anvils and rockets.");
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("Ships overnight.");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("customer-description")).toContainText(/Anvils and rockets\.\s+Ships overnight\./);
+    await details.getByText("acme.com", { exact: true }).click();
+    const website = details.getByRole("textbox", { name: "Website" });
+    await website.fill("gmail.com");
+    await page.keyboard.press("Enter");
+    await expect(details).toContainText("Use a company domain or leave this blank.");
+    // Verlassen speichert auch
+    await website.fill("acme.com, acme.io");
+    await page.getByTestId("customer-last").click();
+    await expect(details).toContainText("acme.com, acme.io");
+    await expect(website).toHaveCount(0);
 
     // Person an der Firma
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "People" }).click();
-    await expect(page.getByTestId("customer-people")).toContainText("No contacts yet");
     await page.getByTestId("customer-people").getByRole("button", { name: "Add person" }).click();
     await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Name").fill("Jane Doe");
     await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Email").fill("jane@acme.com");
@@ -178,10 +186,8 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "company", theme, browserName);
     await fits(page, "customer-screen");
 
-    // Calls und Notes: leerer Zustand bzw. die Zeile als Seite zum Schreiben
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Meetings" }).click();
-    await expect(page.getByTestId("customer-calls")).toContainText("No meetings linked yet");
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Notes" }).click();
+    // Ohne Aufnahmen fehlt der Abschnitt; der Text der Seite steht gleich zum Schreiben da
+    await expect(page.getByTestId("customer-calls")).toHaveCount(0);
     const notes = page.getByTestId("customer-notes");
     await notes.getByTestId("block-editor-tail").click();
     await page.keyboard.type("Met at the trade fair.");
@@ -191,7 +197,7 @@ for (const theme of ["light", "dark"] as const) {
     // archivieren: aus der Liste, unter „Archived“ zu finden (mit ihren Personen), zurückholen
     await record(page).getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: /^Archive company/ }).click();
-    await expect(record(page).locator(".cust-record-title")).toContainText("Archived");
+    await expect(page.getByTestId("customer-details")).toContainText("Archived");
     await page.goto("/#customers-companies");
     await expect(page.getByTestId("customers-count")).toHaveText("2 companies");
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toHaveCount(0);
@@ -200,7 +206,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customers-companies").getByRole("link", { name: "Acme" })).toContainText("Archived");
     await page.getByTestId("customers-companies").getByRole("link", { name: "Acme" }).click();
     await record(page).getByRole("button", { name: /^Restore/ }).click();
-    await expect(record(page).locator(".cust-record-title")).not.toContainText("Archived");
+    await expect(page.getByTestId("customer-details")).not.toContainText("Archived");
 
     // löschen: Rückfrage, dann zurück in der Liste ohne die Firma
     await record(page).getByRole("button", { name: "More" }).click();
@@ -293,14 +299,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-pipelines")).toContainText("Sales");
     await shots(page, "company-long", theme, browserName);
     await fits(page, "customer-screen");
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "People" }).click();
     await expect(page.getByTestId("customer-people").getByRole("listitem")).toHaveCount(2);
     await fits(page, "customer-screen");
 
     // Seite einer Person: Firma als Angabe, „Back“ führt in die People-Liste
     await open(page, "customer-" + seeded.personID);
     await expect(record(page)).toHaveAttribute("data-kind", "person");
-    await expect(page.getByTestId("customer-details").getByLabel("Company")).toHaveValue(/Acme International/);
+    await expect(page.getByTestId("customer-company")).toContainText(/Acme International/);
     await shots(page, "person", theme, browserName);
     await fits(page, "customer-screen");
     // zurück über den gemeinsamen Seitenkopf (People / Contact); People öffnet mit den Personen

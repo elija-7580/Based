@@ -7,9 +7,11 @@
 import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../../shell/copyText.js";
-import { codeMessage, inviteMember, listMembers, removeMember, resetMemberPassword, revokeInvite, ROLE_HINT, ROLE_LABEL, setMemberRole, type Member, type MemberInvite, type MemberList, type MemberRole } from "../../shell/members.js";
-import { removeMemberTwoFactor } from "../../shell/twoFactor.js";
+import { codeMessage, inviteMember, listMembers, removeMember, resetMemberPassword, revokeInvite, ROLE_HINT, ROLE_LABEL, setMemberRole, type EndGiven, type Member, type MemberInvite, type MemberList, type MemberRole } from "../../shell/members.js";
+import { dueDay, removeMemberTwoFactor } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
+import { EndMember } from "./EndMember.js";
+import { RequireTwoFactor } from "./RequireTwoFactor.js";
 import { Lines, Note, Row, Snippet } from "./parts.js";
 import { CopyFailed } from "./SignInSecurity.js";
 
@@ -17,10 +19,11 @@ const message = (e: unknown, fallback: string) => (e instanceof Error && e.messa
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Zweite Zeile eines Mitglieds: Adresse, Rolle, und was es gerade erreicht. */
-export function memberLine(m: Member, self = false): string {
+export function memberLine(m: Member, self = false, now = Date.now()): string {
   const access = m.role === "admin" ? "" : m.pages ? ` · ${plural(m.pages, "page", "pages")} shared` : " · nothing shared yet";
   const devices = m.signedIn ? ` · signed in on ${plural(m.signedIn, "device", "devices")}` : " · not signed in";
-  const how = m.companyOnly ? " · company sign-in" : m.twoFactor ? " · two-step sign-in" : "";
+  const how = m.companyOnly ? " · company sign-in" : m.twoFactor ? " · two-step sign-in"
+    : m.twoFactorDue ? (m.twoFactorDue > now ? ` · has until ${dueDay(m.twoFactorDue)} to set up two-step sign-in` : " · sets up two-step sign-in at the next sign-in") : "";
   return `${m.login} · ${ROLE_LABEL[m.role]}${self ? " · you" : ""}${access}${devices}${how}${m.codeBy ? ` · code from ${m.codeBy}` : ""}`;
 }
 
@@ -36,9 +39,13 @@ export interface MembersGroupProps {
   server: SyncConfig;
   /** Adresse des angemeldeten Admins: die eigene Zeile hat kein Menü (der Server lehnt es ohnehin ab). */
   self?: string | undefined;
+  /** Zählt hoch, wenn sich am eigenen Konto etwas geändert hat (zweiter Faktor an oder aus). */
+  accountRevision?: number;
+  /** Zweiter Faktor für alle ist jetzt Pflicht oder wieder freiwillig. */
+  onRulesChanged?: () => void;
 }
 
-export function MembersGroup({ server, self }: MembersGroupProps) {
+export function MembersGroup({ server, self, accountRevision = 0, onRulesChanged }: MembersGroupProps) {
   const [list, setList] = useState<MemberList>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -54,12 +61,14 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
   const latest = useRef(server);
   latest.current = server;
   const asked = useRef(0);
+  const [loads, setLoads] = useState(0);
   const load = useCallback(async () => {
     const mine = ++asked.current;
     try {
       const next = await listMembers(latest.current);
       if (mine !== asked.current) return;
       setList(next);
+      setLoads((n) => n + 1);
       setError("");
     } catch (e) { if (mine === asked.current) setError(message(e, "Could not load members.")); }
   }, [server.url, server.token]);
@@ -77,13 +86,13 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
       await load();
     } catch (e) { setFormError(message(e, "Could not create the invitation.")); } finally { setBusy(false); }
   };
-  const confirm = async () => {
+  const confirm = async (end?: EndGiven) => {
     if (!ask || busy) return;
     setBusy(true);
     setError("");
     try {
-      if (ask.kind === "role") await setMemberRole(server, ask.member.id, ask.role);
-      else if (ask.kind === "remove") await removeMember(server, ask.member.id);
+      if (ask.kind === "role") await setMemberRole(server, ask.member.id, ask.role, end);
+      else if (ask.kind === "remove") await removeMember(server, ask.member.id, end);
       else if (ask.kind === "two-factor") await removeMemberTwoFactor(server, ask.member.id);
       else if (ask.kind === "withdraw") await revokeInvite(server, ask.invite.id);
       else showCode((await resetMemberPassword(server, ask.member.id)).code, "reset", ask.member.login);
@@ -97,18 +106,16 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
 
   // Admins verwaltet nur der Besitzer (der Server lehnt es sonst ab).
   const mayAdmins = !self;
-  const joinedBy = ask?.kind === "remove" || ask?.kind === "role" ? (list?.members ?? []).filter((m) => m.codeBy === ask.member.login && m.id !== ask.member.id).map((m) => m.login) : [];
-  const check = joinedBy.length ? ` Check these accounts: ${ask && "member" in ask ? ask.member.name : ""} gave them their sign-in code, and they keep access: ${joinedBy.join(", ")}.` : "";
   // Ältere Server und Geräte ohne Verwaltung: nichts zeigen.
   if (!list) return error ? <p role="alert" className="dialog-error">{error}</p> : null;
   const text = ask?.kind === "role" ? {
     title: ask.role === "admin" ? `Make ${ask.member.name} an admin?` : `Make ${ask.member.name} a member?`,
     description: (ask.role === "admin"
       ? "Admins see and change everything in this workspace, including mail and agents, and manage members. Through agents they can also run commands on your server, so choose only people you trust with it."
-      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.login} is signed out on all devices and signs in again. Links and invitations they created stop working.${check}`,
+      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.login} is signed out on all devices and signs in again. Links and invitations they created stop working.`,
     action: ask.role === "admin" ? "Make admin" : "Make member", danger: false,
   } : ask?.kind === "remove" ? {
-    title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.${check}`, action: "Remove", danger: true,
+    title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.`, action: "Remove", danger: true,
   } : ask?.kind === "reset" ? {
     title: `Reset the password of ${ask.member.name}?`, description: `You get a code to pass on to ${ask.member.login}. With it they choose a new password. Their current password works until then.`, action: "Create code", danger: false,
   } : ask?.kind === "two-factor" ? {
@@ -171,7 +178,12 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
       </BasedDialog>
     ) : null}
 
-    <BasedConfirm open={!!text} title={text?.title ?? ""} description={text?.description ?? ""} actionLabel={text?.action ?? ""} danger={text?.danger ?? false} busy={busy}
+    <RequireTwoFactor server={server} revision={`${loads}/${accountRevision}`} onChanged={() => { onRulesChanged?.(); void load(); }} />
+
+    {text && (ask?.kind === "remove" || ask?.kind === "role") ? (
+      <EndMember key={ask.member.id} server={server} member={ask.member} self={self} {...text} busy={busy} onClose={() => setAsk(undefined)} onConfirm={(end) => void confirm(end)} />
+    ) : null}
+    <BasedConfirm open={!!text && ask?.kind !== "remove" && ask?.kind !== "role"} title={text?.title ?? ""} description={text?.description ?? ""} actionLabel={text?.action ?? ""} danger={text?.danger ?? false} busy={busy}
       onClose={() => { if (!busy) setAsk(undefined); }} onConfirm={() => void confirm()} />
   </>;
 }

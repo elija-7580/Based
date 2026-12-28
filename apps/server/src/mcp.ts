@@ -13,7 +13,7 @@ import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import type { DirectHandlers } from "./mcp-direct.js";
 import { shortName } from "./names.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap, START_BACKGROUND_TASK } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, STRAY_PLACEHOLDER, type Redactor, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap, START_BACKGROUND_TASK } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -38,7 +38,8 @@ export const INSTRUCTIONS = `Based is a Notion-like workspace (pages, blocks, da
 - Agent runs: \`list_runs\`, \`get_run\`; \`inbox\` shows what needs the user (\`resolve_inbox\` answers an approval, only if the user allowed it); \`ask_main_agent\` hands Based's main agent a task; \`list_team\` shows agents and squads, \`assign_task\` gives one of them a task; bigger work as a graph of steps with dependencies: \`create_plan\`, \`start_plan\`, \`read_plan\`; \`stop_run\` stops a run, \`retry_run\` starts a failed or stopped one again; to track your own work in Based, register it with \`create_run\` (\`external: true\`, \`agent_name\`, and \`taskID\` to take a task) and report with \`update_run\`; Drive: \`drive_list\`, \`drive_read\` (text and PDF pages), \`drive_write_text\` (Markdown/text files), \`drive_create_folder\`, \`drive_rename\`, \`drive_move\`, \`drive_star\`, \`drive_trash\`/\`drive_restore\`, \`drive_add_file\` (a ref from upload_file), \`drive_delete_forever\` asks the user; \`overview\` gathers what is due, waiting, unread and recently finished in one call; \`notify_user\` sends the user a notification, \`add_suggestion\` puts a suggestion on their “For you” list (\`list_suggestions\` first); projects: \`list_projects\`, \`get_project\`, \`create_project\`, \`update_project_status\`, \`update_project\`; \`trash_project\` deletes one after the user agrees (its tasks stay, \`restore_project\` brings it back).
 - Databases: \`list_databases\`, \`database_schema\`, \`query_database\`; write rows with \`add_row\` / \`update_row\` (properties by name, plain text values).
 - Tasks are rows in a task tracker database. For “what is done?” or “what is open?” in a project call \`get_project\` through \`run_tool\` (tasks with their state, and the tracker to add to); \`overview\` shows what is due across everything. To make a task, \`add_row\` in that tracker. Look a database or tool up once: do not call \`list_databases\` or \`more_tools\` again for something you already have.
-- Customers (people, companies, deals): \`crm_search\` finds them (format=json and offset for contact fields and pagination), \`crm_get\` reads one as a card with relationships, deals and timeline, \`crm_summary\` gives the sales numbers and what needs attention; write with \`crm_save\`, \`crm_link\`, \`crm_deal\`, \`crm_merge\`. \`person_context\` prepares a meeting. Use \`crm_save\` with id and contacted_today only for an actual interaction.
+- Apps (sidebar → Apps) are pages the user puts together from views of databases, mail, calendar, tasks and notes, such as a CRM: \`apps_list\`, \`app_get\`, \`app_create\` (presets sales and team, or your own pages), \`app_edit\`, \`app_delete\`. An app holds no data of its own; change rows with the database tools.
+- Customers (people, companies, deals): \`crm_search\` finds them (format=json and offset for contact fields and pagination), \`crm_get\` reads one as a card with relationships, deals, linked tasks and files, and timeline, \`crm_summary\` gives the sales numbers and what needs attention; write with \`crm_save\`, \`crm_link\`, \`crm_deal\`, \`crm_pipeline\` (new pipeline), \`crm_bulk\` (many records at once), \`crm_note\` (one dated line in someone's history), \`crm_merge\`. \`person_context\` prepares a meeting. Use \`crm_save\` with id and contacted_today only for an actual interaction.
 - Schema and views: \`create_database\`, \`update_database\`, \`list_views\`, \`create_view\`, \`update_view\`, \`delete_view\`.
 - Writing tools and calendar reads follow the user's permission rules in Based; a refused call says why – don't retry it, tell the user.
 - Call \`based_guide\` for details (topics: overview, markdown, blocks, boards, databases, brain, safety).`;
@@ -57,6 +58,7 @@ function protectedWrite(tool: string, input: Record<string, unknown>) {
   if (["share_page", "revoke_share", "project_link", "project_unlink", "crm_merge", "trash_page", "trash_project", "drive_trash", "empty_trash", "replace_page_content"].includes(tool)
     || tool.startsWith("delete_") || tool.endsWith("_delete_forever") || tool.endsWith("_delete_event")) return true;
   if (tool === "crm_link") return !!input.remove;
+  if (tool === "app_delete") return !input.restore;
   if (tool === "update_database") return !!(input.delete_properties || input.delete_templates || input.change_types
       || (input.update_options && /"delete":(?:true|"true")/.test(JSON.stringify(input.update_options))));
   if (tool === "edit_blocks" || tool === "draw_board") return /(?:^|\s)del(?:ete)?\s/i.test(String(input.script ?? ""));
@@ -198,6 +200,8 @@ export interface McpServerOptions {
   extra?: ToolHost | undefined;
   /** Platzhalter der aufrufenden Abo-Sitzung: Aufrufe damit werden abgelehnt (redact/session.ts). */
   placeholders?: (() => ReadonlySet<string>) | undefined;
+  /** Läuft dieser Aufruf in einem geschwärzten Lauf des Servers (run-redaction.ts)? Er kennt nur Platzhalter. */
+  redactor?: Redactor | undefined;
   /** Weitere Verbote (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). `asks`: der Aufruf fragt ohnehin im Eingang. */
   refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
   /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
@@ -485,11 +489,26 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     }
     return r.isError ? fail(r.text) : text(r.text);
   };
+  const { redactor } = opts;
+  /** Echte Angaben in den Aufruf, Platzhalter in die Antwort. */
+  const redactedCall = async (r: Redactor, name: string, args: Record<string, unknown> | undefined): Promise<CallToolResult> => {
+    const input = args && (r.restoreJSON(args as JSONValue) as Record<string, unknown>);
+    let result: CallToolResult;
+    try { result = r.hasStray(JSON.stringify(input) ?? "") ? fail(STRAY_PLACEHOLDER) : await call(name, input); } catch (e) { result = fail(e instanceof Error ? e.message : String(e)); }
+    return { ...result, content: result.content.map((c) => (c.type === "text" ? { ...c, text: redacted(r, c.text) } : c)) };
+  };
   return {
     list: () => [...listed().map((d) => entryOf(d).tool), ...listExtra()],
     listJSON: () => `[${[...listed().map((d) => entryOf(d).json), ...listExtra().map((t) => JSON.stringify(t))].join(",")}]`,
-    call,
+    call: redactor ? (name, args) => redactedCall(redactor, name, args) : call,
   };
+}
+
+/** Was schon wie ein Platzhalter aussieht, stand so in der Quelle und bleibt. */
+function redacted(r: Redactor | undefined, text: string): string {
+  if (!r) return text;
+  r.reserve(text, true);
+  return r.redact(text).text;
 }
 
 /**
@@ -524,7 +543,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
       for (let i = 2; used.has(name); i++) name = `${base}-${i}`;
       used.add(name);
       server.registerPrompt(name, { title: skill.name, description: skill.description || `Skill “${skill.name}” from Based`, argsSchema: { input: z.string().optional().describe("What to apply the skill to") } },
-        ({ input }: { input?: string | undefined }) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text: skill.body + (input?.trim() ? `\n\n---\n${input.trim()}` : "") } }] }));
+        ({ input }: { input?: string | undefined }) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text: redacted(opts.redactor, skill.body) + (input?.trim() ? `\n\n---\n${input.trim()}` : "") } }] }));
     }
   }
 
@@ -544,7 +563,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
     "page",
     new ResourceTemplate(`${PAGE_URI}{id}`, {
       list: () => ({
-        resources: pages.allPages(500).filter((id) => !barred(id)).map((id) => ({ uri: PAGE_URI + id, name: pages.title(id), mimeType: "text/markdown" })),
+        resources: pages.allPages(500).filter((id) => !barred(id)).map((id) => ({ uri: PAGE_URI + id, name: redacted(opts.redactor, pages.title(id)), mimeType: "text/markdown" })),
       }),
     }),
     { title: "Based page", mimeType: "text/markdown" },
@@ -552,7 +571,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
       const id = String(Array.isArray(vars.id) ? vars.id[0] : vars.id);
       const refused = barred(id);
       if (refused) throw new Error(refused);
-      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: pages.read(id) }] };
+      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: redacted(opts.redactor, pages.read(id)) }] };
     },
   );
 

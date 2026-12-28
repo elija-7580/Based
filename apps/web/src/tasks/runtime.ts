@@ -6,11 +6,12 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  AgentRunner, asksInConversation, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
+import { startRedactSync } from "../brain/redactSync.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { reuse } from "../worker/reuse.js";
@@ -64,7 +65,7 @@ export function clientTaskBackend(client: StoreClient): TaskBackend {
 }
 
 export function clientRunBackend(client: StoreClient): AgentRunBackend {
-  const q = client.agents.bind(client);
+  const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
     run: (id) => q({ op: "run", id }),
@@ -85,6 +86,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
     conversation: () => q({ op: "conversation" }),
+    memories: () => brain.memories(), saveOwn: (m) => brain.saveOwn(m),
   };
 }
 
@@ -174,6 +176,7 @@ export class TasksRuntime {
     rt?.start();
     const off = rt?.subscribe(() => { if (this.started) void this.agentsTick(); });
     if (off) this.undo.push(off);
+    this.undo.push(startRedactSync());
     void this.agentsTick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
     this.timer = setInterval(() => {
@@ -286,6 +289,8 @@ export class TasksRuntime {
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
     await loadCompanyRules(this.client);
     if (this.agentOverride) return this.agentOverride(req);
+    // Ohne Lauf: das Lesen nach einer Antwort im Gespräch. Im Skript hat es keine Werkzeuge.
+    if (this.runScript && !req.runID) return new ScriptedEngine({ script: this.runScript.script });
     if (this.runScript && req.runID) {
       const host = this.toolHost(req.runID);
       await this.catalog?.catch(() => undefined);
@@ -354,10 +359,10 @@ export class TasksRuntime {
         this.agentOverride = undefined;
         this.runScript = { script, delayMs };
       },
-      /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet. */
-      useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0) => {
+      /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet, und was danach zu merken ist. */
+      useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0, memories: unknown[] = []) => {
         this.agentOverride = undefined;
-        this.runScript = { script: (r) => (r.system?.includes("one continuous conversation") ? answer : background), delayMs };
+        this.runScript = { script: (r) => (r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : r.system?.includes("one continuous conversation") ? answer : background), delayMs };
       },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
