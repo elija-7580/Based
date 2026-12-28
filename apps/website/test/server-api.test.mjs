@@ -306,6 +306,8 @@ test("privacy (BSD-632): problem reports, Notion as processor, 90 days, built in
   for (const f of [join(ROOT, "src", "legal", "privacy.html"), join(ROOT, "public", "privacy", "index.html")]) {
     const s = readFileSync(f, "utf8");
     assert.match(s, /<h2>Problem reports from the app<\/h2>/, f);
+    // The app links here (Settings, About), so the page has to cover the app itself, not only the website.
+    assert.match(s, /The Based Notes app<\/h2>/, f); assert.match(s, /AI is off until you turn it on/, f); assert.match(s, /id="reports"/, f); assert.doesNotMatch(s, /beta app/, f);
     assert.match(s, /deleted there after 90 days/, f);
     assert.match(s, /Notion Labs, Inc\./, f);
     assert.match(s, /We do not send waitlist addresses to Notion\./, f);

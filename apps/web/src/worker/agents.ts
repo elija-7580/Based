@@ -2,7 +2,7 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
-import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
+import { dueRule, dueState, finishedSince, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews, requestStates } from "../inbox/approval.js";
@@ -52,6 +52,8 @@ export type AgentAction =
   /** Home-Vorschau: wer an der Aufgabe arbeitet (Antwort: TaskAssignees), und Agenten/Squads aus ihrem Feld nehmen (Antwort: entfernte Werte). */
   | { op: "taskAssignees"; rowID: string }
   | { op: "unassignTask"; rowID: string }
+  /** Die ersten Tage (home/firstDays.ts): Stand einer Aufgabe, auch einer erledigten (Antwort: DueState oder null). */
+  | { op: "taskState"; rowID: string }
   /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
   | { op: "undoAssign"; rowID: string; back: AssignBack }
   | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
@@ -333,6 +335,7 @@ export class AgentHost {
       case "run": return s.run(a.id);
       case "delegate": return this.checked(() => delegateTask(this.store, s, a));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
+      case "taskState": return dueState(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
       // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben
