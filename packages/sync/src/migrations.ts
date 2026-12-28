@@ -141,8 +141,14 @@ export function enablePropertyRecords(db: SqlDatabase): void {
   db.exec("BEGIN IMMEDIATE");
   try {
     db.exec("CREATE TABLE IF NOT EXISTS property_migration_backup (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)");
-    // REPLACE: Nach einem Rückweg liegt hier noch der Stand von damals, die Kopie muss aber den von jetzt enthalten.
-    db.run("INSERT OR REPLACE INTO property_migration_backup(id, data, at) SELECT id, data, ? FROM records WHERE kind = 'database'", [Date.now() / 1000]);
+    // Die erste Sicherung bleibt für immer stehen. Liegt nach einem Rückweg inzwischen ein anderer Stand in der Datei, kommt
+    // er daneben (`<id>@<Millisekunden>`), statt sie zu ersetzen.
+    const now = Date.now();
+    db.run(`INSERT OR IGNORE INTO property_migration_backup(id, data, at)
+      SELECT r.id || '@' || ?, r.data, ? FROM records r WHERE r.kind = 'database'
+        AND EXISTS (SELECT 1 FROM property_migration_backup b WHERE b.id = r.id)
+        AND NOT EXISTS (SELECT 1 FROM property_migration_backup b WHERE b.data = r.data AND (b.id = r.id OR substr(b.id, 1, length(r.id) + 1) = r.id || '@'))`, [String(now), now / 1000]);
+    db.run("INSERT OR IGNORE INTO property_migration_backup(id, data, at) SELECT id, data, ? FROM records WHERE kind = 'database'", [now / 1000]);
     db.exec(`PRAGMA user_version = ${PROPERTY_RECORDS_SCHEMA_VERSION}`);
     if (backupName) setMeta(db, "propertyRecords.backup", backupName);
     setMeta(db, "propertyRecords.log", `v${from} → v${PROPERTY_RECORDS_SCHEMA_VERSION} at ${new Date().toISOString()}`);
