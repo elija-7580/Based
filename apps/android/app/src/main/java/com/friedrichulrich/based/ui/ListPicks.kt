@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -59,7 +60,7 @@ fun PickBar(store: Store, picks: ListModel.Picks, seat: String?, modifier: Modif
     val room = LocalRoom.current
     val some = picks.ids.isNotEmpty()
     // The room ends 8 dp above the row that stood here. On the way to the search it is smaller for a moment.
-    Column(modifier.padding(horizontal = 16.dp).padding(bottom = (room.bottom - 60.dp).coerceAtLeast(0.dp)).widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(horizontal = 16.dp).padding(bottom = (room.bottom - 60.dp).coerceAtLeast(0.dp)).widthIn(max = 560.dp).fillMaxWidth().pointerInput(Unit) {}, Arrangement.spacedBy(8.dp)) {
         // Every button says in full what it takes along, with larger text in a line of its own.
         Beside(Modifier.fillMaxWidth().floats(RoundedCornerShape(26.dp)).heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp), true, first = {
             Words(picks.title, Modifier.padding(vertical = 8.dp).semantics { testTag = "pick-title" }, Type.sub.semi().digits(), lines = 1)

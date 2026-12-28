@@ -540,12 +540,19 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, seat: String? = store.seat
 fun ScreenList(shell: Shell, name: String, part: Part?, state: LazyListState = rememberLazyListState(), gap: Dp = 0.dp, content: LazyListScope.() -> Unit) {
     Follow(shell, name, state)
     val room = LocalRoom.current
-    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val list = @Composable {
-        LazyColumn(Modifier.fillMaxSize().semantics { testTag = "screen-" + name.substringBefore(':') }, state, PaddingValues(top = room.top + 6.dp, bottom = maxOf(room.bottom, keyboard) + 20.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        LazyColumn(Modifier.fillMaxSize().overKeys().semantics { testTag = "screen-" + name.substringBefore(':') }, state, PaddingValues(top = room.top + 6.dp, bottom = roomBelow() + 20.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
     }
-    if (part == null) list() else Refreshed(shell, part, room.top - 8.dp) { list() }
+    if (part == null) list() else Refreshed(shell, part, (room.top - 8.dp).coerceAtLeast(0.dp)) { list() }
 }
+
+/** A list ends where the keyboard begins. Only then does it bring the field that is written in back into sight: room at its end alone
+ *  would let one roll there, but nobody would. */
+@Composable
+internal fun Modifier.overKeys(): Modifier = padding(bottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding())
+/** What of the row at the bottom still lies over such a list. */
+@Composable
+internal fun roomBelow(): Dp = (LocalRoom.current.bottom - WindowInsets.ime.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp)
 
 /** Pulled down, the workspace looks again. */
 @Composable

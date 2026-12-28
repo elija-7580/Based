@@ -315,8 +315,12 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
 
     fun tap(part: Part, row: RowModel, seat: String? = seat(part)) {
         haptics.play(Haptics.Kind.Soft)
+        tapped = System.nanoTime()
         act(part, "tap", row.id, seat = seat)
     }
+    private var tapped: Long? = null
+    /** A row was tapped a moment ago, and what it opens may still be on its way. */
+    val opens: Boolean get() = tapped?.let { System.nanoTime() - it < 600_000_000 } == true
 
     fun run(action: RowAction, row: RowModel, part: Part, choice: String? = null, seat: String? = seat(part)) {
         if (action.day != null) {

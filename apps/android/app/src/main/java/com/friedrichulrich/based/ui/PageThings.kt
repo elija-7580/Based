@@ -425,7 +425,7 @@ fun ThingsLayer(shell: Shell, things: PageThings, tables: PageTables, field: Pag
     for (place in near) key(size, place.id) {
         val card = place.thing.card
         val sheet = if (place.thing.table == true) doc.tables[place.id] else null
-        if (sheet != null) PageTableView(tables, sheet, place, screen, { val from = scroll.value - top() - place.y; from..from + high }) { field.tall(place.id, it) }
+        if (sheet != null) PageTableView(tables, sheet, place, field, screen, { val from = scroll.value - top() - place.y; from..from + high }) { field.tall(place.id, it) }
         else if (card != null) ThingCardView(shell, things, field, place, card)
     }
 }

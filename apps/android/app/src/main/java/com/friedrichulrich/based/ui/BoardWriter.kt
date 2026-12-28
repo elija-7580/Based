@@ -83,10 +83,10 @@ class BoardWriter(context: Context, val edit: BoardModel.Edit, private val k: Do
                 moved?.invoke()
             }
         })
-        // Handed over, it waits for the answer. A letter typed now would be seen and then lost.
+        // Handed over, it still takes letters: those of a fast hand arrive after the tap on "Done". `BoardField` sends them after the text.
         filters = arrayOf(InputFilter { source, start, end, old, from, to ->
             val new = source.subSequence(start, end)
-            if (handed) old.subSequence(from, to)
+            if (closed) old.subSequence(from, to)
             else if (edit.single != true || new.none { it == '\n' || it == '\r' }) null
             // Return of a keyboard that knows no "Done". Not at once: the text is just being changed.
             else if (new.toString() == "\n") { post { done(false) }; old.subSequence(from, to) }

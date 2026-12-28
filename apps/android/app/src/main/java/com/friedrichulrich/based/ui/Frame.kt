@@ -227,10 +227,14 @@ private fun WayBack(shell: Shell, bars: BarsState, escape: () -> Unit) {
     val focus = LocalFocusManager.current
     PredictiveBackHandler(!leaves) { progress ->
         val pulls = shell.below != null
+        val from = shell.screen
+        // Meant for what the tap before it opens. Taken for the screen that is still there, it would skip that one, too.
+        val early = shell.store.opens
         try {
             progress.collect { if (pulls) shell.pull(it.progress) }
             focus.clearFocus()
             when {
+                shell.screen != from || early && !bars.covered -> if (pulls) shell.release(false)
                 bars.covered -> escape()
                 bars.screen == "search" -> shell.store.act(Part.search, "close")
                 pulls -> { shell.haptics.play(Haptics.Kind.Soft); shell.release(true) }
@@ -359,8 +363,9 @@ fun SearchLine(words: String, prompt: String, modifier: Modifier = Modifier, foc
 
 // Below
 
+/** What floats over something else keeps every tap to itself, also one that hits none of its signs. */
 @Composable
-fun Modifier.floats(shape: Shape = CircleShape): Modifier = shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(if (palette.dark) palette.well else palette.card, shape).clip(shape)
+fun Modifier.floats(shape: Shape = CircleShape): Modifier = shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(if (palette.dark) palette.well else palette.card, shape).clip(shape).pointerInput(Unit) {}
 
 /** The one row at the bottom: search, ask, something new. */
 @Composable
