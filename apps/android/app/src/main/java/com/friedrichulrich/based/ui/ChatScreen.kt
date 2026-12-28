@@ -87,6 +87,7 @@ import com.friedrichulrich.based.Turn
 import com.friedrichulrich.based.model.ChatModel
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.TurnModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -126,7 +127,15 @@ fun ChatScreen(shell: Shell, name: String) {
     /** On the way to a message that was searched for. Until it is there, new words don't pull to the end. */
     var leaps by remember { mutableStateOf(false) }
     LaunchedEffect(turns.beat, turns.chat) { if (follows && !leaps) toEnd(false) }
+    // Larger text makes every message taller: whoever read the end stays there.
+    val type = LocalDensity.current.fontScale
+    val typed = remember { floatArrayOf(type) }
+    LaunchedEffect(type) { if (typed[0] != type) { typed[0] = type; delay(60); if (follows && !leaps) toEnd(false) } }
     LaunchedEffect(model?.approval?.key) { if (model?.approval != null && follows && !leaps) toEnd(true) }
+    // A question of Based, an error or a waiting message below the last words comes into sight as well.
+    val below = model?.let { chat -> chat.notes.map { it.id } + chat.queue.map { it.id } + listOfNotNull(chat.error?.let { "error" }) }.orEmpty()
+    val stood = remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(below) { val more = below.any { it !in stood.value }; stood.value = below.toSet(); if (more && follows && !leaps) toEnd(true) }
     // Requests arrive after the words, also in an answer that has some. One that is gone must not move what is being read.
     val requests = store.asked.values.sumOf { 1 + (it.waits ?: 0) }
     val before = remember { intArrayOf(0) }
@@ -137,7 +146,7 @@ fun ChatScreen(shell: Shell, name: String) {
         try {
             delay(250)
             // The messages may come later than the wish. One that never comes must not pull the hand back much later.
-            val at = withTimeoutOrNull(6000) { snapshotFlow { turns.all.indexOfFirst { it.id == focus.at } }.first { it >= 0 } } ?: return@LaunchedEffect
+            val at = withTimeoutOrNull(15_000) { snapshotFlow { turns.all.indexOfFirst { it.id == focus.at } }.first { it >= 0 } } ?: return@LaunchedEffect
             follows = false
             list.animateScrollToItem(at + 1)
             follows = near
@@ -158,7 +167,7 @@ fun ChatScreen(shell: Shell, name: String) {
                             model.detail != null -> Words(model.detail, Modifier.padding(horizontal = 4.dp), Type.sub, palette.quiet)
                         }
                     }
-                    items(turns.all, { "turn/" + it.id }) { TurnView(shell, it, speaker) }
+                    items(turns.all, { "turn/" + it.id }) { TurnView(shell, it, speaker, scope) }
                     if (model != null) {
                         items(model.queue, { "wait/" + it.id }) { Waiting(store, it) }
                         model.approval?.let { item("approval") { Box(Modifier.card().padding(16.dp)) { key(it.key) { ApprovalCard(store, Part.chat, it) } } } }
@@ -191,10 +200,10 @@ private fun Waiting(store: Store, item: ChatModel.Waiting) {
 // One message
 
 @Composable
-private fun TurnView(shell: Shell, turn: Turn, speaker: Speaker) {
+private fun TurnView(shell: Shell, turn: Turn, speaker: Speaker, scope: CoroutineScope) {
     val store = shell.store
     val model = turn.model
-    val scope = rememberCoroutineScope()
+    // The errands belong to the conversation: a message that rolls out of sight meanwhile is still copied.
     /** Wanted to read aloud while something records. */
     var busy by remember { mutableStateOf(false) }
     if (busy) AlertDialog({ busy = false }, { TextButton("OK", color = palette.accent, style = Type.body.semi()) { busy = false } }, text = { Words("Stop the recording first. Then this can be read aloud.") }, containerColor = palette.panel)
@@ -238,7 +247,7 @@ private fun Asked(store: Store, model: TurnModel, use: (String) -> Unit) {
             buildAnnotatedString { model.runs.orEmpty().forEach { run -> if (run.link == null) append(run.t) else withLink(LinkAnnotation.Clickable(run.link, TextLinkStyles(SpanStyle(link))) { open(run.link) }) { append(run.t) } } }
         }
         Box(Modifier.padding(start = 48.dp)) {
-            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(palette.raised).combinedClickable(onClickLabel = null, onLongClick = { store.haptics.play(Haptics.Kind.Medium); menu = true }) {}.padding(horizontal = 16.dp, vertical = 11.dp).semantics { testTag = "chat-asked" }, Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(palette.raised).then(if (model.tools.isNullOrEmpty()) Modifier else Modifier.combinedClickable(onClickLabel = null, onLongClick = { store.haptics.play(Haptics.Kind.Medium); menu = true }) {}).padding(horizontal = 16.dp, vertical = 11.dp).semantics { testTag = "chat-asked" }, Arrangement.spacedBy(4.dp)) {
                 model.tag?.let { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { SignView("magnifyingglass", size = 15.dp, color = palette.quiet); Words(it, style = Type.foot.semi(), color = palette.quiet) } }
                 Text(words, style = Type.body)
             }

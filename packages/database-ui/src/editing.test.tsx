@@ -65,7 +65,7 @@ const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => act(
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const clickAway = () => act(() => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+const clickAway = () => act(() => { for (const kind of ["mousedown", "mouseup", "click"]) document.body.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true })); });
 const open = async (row: string, col: number) => {
   await vi.waitFor(() => expect(cell(row, col)).toBeTruthy());
   act(() => cell(row, col).click());
@@ -88,7 +88,7 @@ describe("offenes Feld", () => {
     expect(text(m, row, "b")).toBe("beta");
   });
 
-  it("unberührt geschlossen, überschreibt keinen inzwischen neuen Wert; Getipptes gilt", async () => {
+  it("unberührt geschlossen, überschreibt keinen inzwischen neuen Wert; Getipptes steht neben der anderen Fassung zur Wahl", async () => {
     const m = make(), row = m.rows[0]!;
     setValue(m.store, row, "a", pv("text", "old"));
     show(m);
@@ -101,7 +101,13 @@ describe("offenes Feld", () => {
     remote(m, row, "a", "newer");
     type(field()!, "mine");
     clickAway();
+    // Beide Fassungen bleiben, bis eine gewählt ist.
+    expect(text(m, row, "a")).toBe("newer");
+    expect(field()!.value).toBe("mine");
+    expect(document.querySelector(".dbui-conflict")?.textContent).toContain("newer");
+    act(() => [...document.querySelectorAll<HTMLElement>(".dbui-conflict button")].find((b) => b.textContent?.includes("Keep mine"))!.click());
     expect(text(m, row, "a")).toBe("mine");
+    expect(field()).toBeNull();
   });
 
   it("Ort: geschrieben wird nur, was hier geändert wurde", async () => {

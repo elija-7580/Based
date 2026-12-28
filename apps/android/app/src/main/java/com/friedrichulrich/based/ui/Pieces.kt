@@ -119,6 +119,7 @@ import com.friedrichulrich.based.model.Note
 import com.friedrichulrich.based.model.Press
 import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.Section
+import java.text.BreakIterator
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -126,6 +127,8 @@ import kotlinx.coroutines.launch
 
 /** What the bars cover above and below. A list begins and ends there, and scrolls through behind them. */
 data class Room(val top: Dp, val bottom: Dp)
+/** Here the finger pushes from tab to tab, also on a row. What the row can do stands in its menu. */
+val LocalStill = compositionLocalOf { false }
 val LocalRoom = compositionLocalOf { Room(0.dp, 0.dp) }
 /** The margin of every list. */
 val Margin = 16.dp
@@ -190,9 +193,10 @@ fun TextButton(label: String, modifier: Modifier = Modifier, color: Color = pale
 @Composable
 fun Pill(label: String, modifier: Modifier = Modifier, symbol: String? = null, menu: Boolean = true, act: () -> Unit) {
     Box(modifier.heightIn(min = 44.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = act), Alignment.Center) {
-        Row(Modifier.heightIn(min = 36.dp).background(palette.raised, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 36.dp).background(palette.raised, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             symbol?.let { SignView(it, size = 18.dp) }
-            Words(label, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
+            // What is shown is read whole, on two lines if it must be.
+            Words(label, Modifier.weight(1f, false), Type.sub.semi(), lines = 2)
             if (menu) SignView("chevron.down", size = 13.dp, color = palette.quiet)
         }
     }
@@ -346,6 +350,9 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
     }.semantics { contentDescription = (if (ticked) "Reopen " else "Complete ") + title }, Alignment.Center) { StateDisc(if (ticked) "done" else "open", 23.dp) }
 }
 
+/** The first letter as one sees it: a rocket or a letter with its accent is more than one character. */
+fun firstLetter(name: String): String = BreakIterator.getCharacterInstance().run { setText(name); val end = next(); if (end == BreakIterator.DONE) "" else name.substring(0, end).uppercase() }
+
 // Rows
 
 fun toneOf(colors: Palette, row: RowModel) = when { row.tone == "danger" -> colors.danger; row.tone == "needs" -> colors.accent; row.until != null -> colors.text; else -> colors.quiet }
@@ -354,19 +361,22 @@ fun toneOf(colors: Palette, row: RowModel) = when { row.tone == "danger" -> colo
 @Composable
 fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true, chosen: Boolean = false) {
     val said = if (lead) stateWord(row) else null
+    // Two words fit on a line of large text: three requests all said "Move to Trash: …".
+    val lines = if (largeText()) maxOf(lines, 3) else lines
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (lead && row.lead != null) LeadView(row.lead)
         row.tint?.let { Box(Modifier.width(4.dp).height(34.dp).background(palette.inks[it] ?: palette.quiet, CircleShape)) }
         val done = row.lead?.on == true
-        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+        val words = @Composable { modifier: Modifier -> Column(modifier, Arrangement.spacedBy(1.dp)) {
             Text(row.title, if (said == null) Modifier else Modifier.semantics { contentDescription = row.title + ", " + said }, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
                 textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = if (row.detail == null) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis)
             row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
-        }
-        row.end?.let { end ->
+        } }
+        val end = row.end
+        if (end == null) words(Modifier.weight(1f)) else Beside(Modifier.weight(1f), first = { words(Modifier) }) {
             Column(horizontalAlignment = Alignment.End) {
-                Words(end, Modifier.widthIn(max = 150.dp), Type.sub.digits(), toneOf(palette, row), 1)
-                row.until?.let { Words(it, style = Type.sub.digits(), color = palette.quiet, lines = 1) }
+                Words(end, style = Type.sub.digits(), color = toneOf(palette, row))
+                row.until?.let { Words(it, style = Type.sub.digits(), color = palette.quiet) }
             }
         }
         if (row.unread == true) Box(Modifier.size(8.dp).background(palette.action, CircleShape).semantics { contentDescription = "Unread" })
@@ -387,21 +397,28 @@ internal fun stateWord(row: RowModel): String? {
 @Composable
 fun largeText(): Boolean = LocalDensity.current.fontScale > 1.5f
 
-/** Two things beside each other while there is room for both, otherwise the second goes below. The first needs its whole width, or `least`. */
+/** A name and what belongs to it. They stand beside each other while the second fits on one line and leaves the first room to be
+ *  read, otherwise it goes below. Neither loses its end. `whole`: the first needs its full width, not only enough to read. */
 @Composable
-fun Beside(modifier: Modifier = Modifier, least: Dp? = null, gap: Dp = 12.dp, between: Dp = 2.dp, first: @Composable () -> Unit, second: @Composable () -> Unit) =
+fun Beside(modifier: Modifier = Modifier, whole: Boolean = false, gap: Dp = 8.dp, between: Dp = 2.dp, first: @Composable () -> Unit, second: @Composable () -> Unit) =
     Layout({ Box { first() }; Box { second() } }, modifier) { (one, other), room ->
         val beside = other.maxIntrinsicWidth(Constraints.Infinity)
+        val name = one.maxIntrinsicWidth(Constraints.Infinity)
+        if (!room.hasBoundedWidth) {
+            val (left, right) = one.measure(Constraints()) to other.measure(Constraints())
+            val height = maxOf(left.height, right.height, room.minHeight)
+            return@Layout layout(left.width + gap.roundToPx() + right.width, height) { left.placeRelative(0, (height - left.height) / 2); right.placeRelative(left.width + gap.roundToPx(), (height - right.height) / 2) }
+        }
         val rest = room.maxWidth - beside - gap.roundToPx()
-        if (rest >= (least?.roundToPx() ?: one.maxIntrinsicWidth(Constraints.Infinity))) {
+        if (rest >= if (whole) name else minOf(name, maxOf((room.maxWidth * 0.4f).toInt(), 120.sp.roundToPx()))) {
             val right = other.measure(Constraints(maxWidth = beside))
             val left = one.measure(Constraints(minWidth = rest, maxWidth = rest))
             val height = maxOf(left.height, right.height, room.minHeight)
             layout(room.maxWidth, height) { left.placeRelative(0, (height - left.height) / 2); right.placeRelative(room.maxWidth - right.width, (height - right.height) / 2) }
         } else {
-            val whole = Constraints(maxWidth = room.maxWidth)
-            val top = one.measure(whole)
-            val below = other.measure(whole)
+            val all = Constraints(maxWidth = room.maxWidth)
+            val top = one.measure(all)
+            val below = other.measure(all)
             val high = top.height + between.roundToPx() + below.height
             layout(room.maxWidth, maxOf(high, room.minHeight)) { val from = (maxOf(high, room.minHeight) - high) / 2; top.placeRelative(0, from); below.placeRelative(0, from + high - below.height) }
         }
@@ -478,6 +495,10 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, seat: String? = store.seat
     val leading = row.actions.orEmpty().filter { it.edge == "leading" }
     val trailing = row.actions.orEmpty().filter { it.edge == "trailing" }
     if (leading.isEmpty() && trailing.isEmpty()) { content(); return }
+    if (LocalStill.current) {
+        Box(Modifier.semantics { customActions = (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { store.run(action, row, part, seat = seat); true } } }) { content() }
+        return
+    }
     val scope = rememberCoroutineScope()
     val at = remember(row.id) { Animatable(0f) }
     var width by remember { mutableFloatStateOf(1f) }
@@ -527,12 +548,19 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, seat: String? = store.seat
 fun ScreenList(shell: Shell, name: String, part: Part?, state: LazyListState = rememberLazyListState(), gap: Dp = 0.dp, content: LazyListScope.() -> Unit) {
     Follow(shell, name, state)
     val room = LocalRoom.current
-    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val list = @Composable {
-        LazyColumn(Modifier.fillMaxSize().semantics { testTag = "screen-" + name.substringBefore(':') }, state, PaddingValues(top = room.top + 6.dp, bottom = maxOf(room.bottom, keyboard) + 20.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+        LazyColumn(Modifier.fillMaxSize().overKeys().semantics { testTag = "screen-" + name.substringBefore(':') }, state, PaddingValues(top = room.top + 6.dp, bottom = roomBelow() + 20.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
     }
-    if (part == null) list() else Refreshed(shell, part, room.top - 8.dp) { list() }
+    if (part == null) list() else Refreshed(shell, part, (room.top - 8.dp).coerceAtLeast(0.dp)) { list() }
 }
+
+/** A list ends where the keyboard begins. Only then does it bring the field that is written in back into sight: room at its end alone
+ *  would let one roll there, but nobody would. */
+@Composable
+internal fun Modifier.overKeys(): Modifier = padding(bottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding())
+/** What of the row at the bottom still lies over such a list. */
+@Composable
+internal fun roomBelow(): Dp = (LocalRoom.current.bottom - WindowInsets.ime.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp)
 
 /** Pulled down, the workspace looks again. */
 @Composable

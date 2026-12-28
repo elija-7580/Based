@@ -51,6 +51,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     var scrolled by mutableStateOf(false)
     /** Grows when the open screen shall go to its top. */
     var tops by mutableIntStateOf(0); private set
+    /** What stands in the search field. */
+    var searched by mutableStateOf("")
     var menu by mutableStateOf<MenuAsk?>(null)
     var confirm by mutableStateOf<ConfirmAsk?>(null)
     /** The table a new phone shows until the first question can be read. */
@@ -67,6 +69,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     private var base: String? = null
     /** The screen a list was opened from: it lies below while the finger pulls. */
     private val from = HashMap<String, String>()
+    /** The screen each tab began with last: it comes along when the finger pushes sideways. */
+    private val firsts = HashMap<String, String>()
     /** The lists seen last, the newest at the end. */
     private val deep = ArrayList<String>()
     /** Screens whose place in the list must be let go, because they are made anew. */
@@ -77,6 +81,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     private var pulled = false
     /** Where the finger began to pull. */
     private var held: String? = null
+    /** A finger pushes from one tab to the next. */
+    var pushes by mutableStateOf(false); private set
     private var moving: Job? = null
 
     fun send(name: String, vararg values: Any?) { bridge.call("bars", name, values.toList()) }
@@ -85,10 +91,12 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     fun show(next: BarsState?) {
         val old = bars
         bars = next
-        if (next == null) { slide = null; store.reset(); return }
+        if (next == null) { slide = null; searched = ""; store.reset(); return }
         haptics.enabled = next.still != true
+        if (next.screen != "search" && !next.covered) searched = ""
+        next.room?.let { if (old?.room != it) store.enter(it) }
         if (heading == next.tab) heading = null
-        next.screen?.let { store.mark(it, next.root == true) }
+        next.screen?.let { store.mark(it, next.root == true); if (next.root == true && it != "search") firsts[next.tab] = it }
         val now = System.currentTimeMillis()
         // Between two screens the workspace may have none for a moment, while it reads what the next one shows.
         if (old?.screen != null && next.screen == null) left = Triple(old.screen, old.tab, now)
@@ -204,6 +212,38 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         scope.launch { delay(800); if (pulled) { pulled = false; if (slide === now && screen != under) slide = null } }
     }
 
+    // Sideways from one tab to the next
+
+    /** Only from the first screen of a tab, and not while something is chosen there. */
+    val turns: Boolean get() = bars?.let { it.gives && it.root == true && it.swipes != false && it.picks != true && it.screen == screen && it.screen != "search" } == true && !starts
+    /** The tab beside the open one: 1 to the right, -1 to the left. */
+    private fun beside(way: Int): String? = bars?.let { now -> val at = now.tabs.indexOfFirst { it.id == now.tab }; if (at < 0) null else now.tabs.getOrNull(at + way)?.id }
+
+    /** `part`: how far the finger has pushed, of the whole width. A tab nobody has opened yet comes only once the finger lets go. */
+    suspend fun push(way: Int, part: Float) {
+        val over = screen ?: return
+        if (!turns || slide?.whole == false) return
+        val next = beside(way)?.let { firsts[it] }?.takeIf { it != over }
+        if (next == null) { if (pushes && slide != null) { slide = null }; return }
+        if (slide?.let { it.from == over && it.to == next } != true || !pushes) { moving?.cancel(); pushes = true; slide = Slide(over, next, way, true) }
+        travel.snapTo(part.coerceIn(0f, 1f))
+    }
+
+    suspend fun drop(way: Int, goes: Boolean) {
+        val now = slide?.takeIf { pushes && it.whole && it.from == screen }
+        pushes = false
+        val id = if (goes && turns) beside(way) else null
+        if (now == null) { if (id != null) choose(id); return }
+        if (id == null || firsts[id] != now.to) { travel.animateTo(0f, tween(180)); if (slide === now) slide = null; heading = null; return }
+        // The capsule goes along at once, the workspace follows when the screen stands.
+        heading = id
+        travel.animateTo(1f, tween(200))
+        if (slide !== now || screen != now.from) { if (slide === now) slide = null; heading = null; return }
+        pulled = true
+        choose(id)
+        scope.launch { delay(1500); if (pulled) { pulled = false; if (slide === now && screen != now.to) slide = null } }
+    }
+
     /** The search lies above the screen it was opened from. Its way back closes it, and leads nowhere else. */
     fun back() { if (bars?.screen == "search") store.act(Part.search, "close") else bars?.back?.let { press(it) } }
 
@@ -218,3 +258,6 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         fun draws(screen: String?) = screen != null && (screen == "home" || screen == "inbox" || screen == "search" || isDeep(screen))
     }
 }
+
+/** A menu closes after a choice: only the first of the two answers counts. */
+internal fun <T> once(done: (T) -> Unit): (T) -> Unit { var open = true; return { if (open) { open = false; done(it) } } }

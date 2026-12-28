@@ -395,7 +395,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             item.label.isEmpty() -> SelectionContainer(Inside.padding(vertical = 12.dp)) { Words(item.value ?: "") }
             // A sentence reads from the left, below its name. A short value stands at the end of the row.
             (item.value ?: "").length > 36 -> Column(Inside.padding(vertical = 10.dp), Arrangement.spacedBy(2.dp)) { Name(item); SelectionContainer { Words(item.value ?: "", style = Type.sub, color = palette.quiet) } }
-            else -> Row(Inside.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Name(item) }; SelectionContainer(Modifier.widthIn(max = 220.dp)) { Words(item.value ?: "", color = palette.quiet, align = TextAlign.End) } }
+            else -> Beside(Inside.then(tall).padding(vertical = 8.dp), first = { Name(item) }) { SelectionContainer { Words(item.value ?: "", color = palette.quiet) } }
         }
         "row" -> item.row?.let { FormLine(shell, part, item, it, enabled, leads, seat) }
         "words" -> Marked(item.label, Inside.padding(vertical = 12.dp), if (item.tone == null) Type.body else Type.sub, if (item.tone == "danger") palette.danger else if (item.tone == null) palette.text else palette.quiet)
@@ -420,13 +420,11 @@ private fun Name(item: FormModel.Item, danger: Boolean = false) = Row(horizontal
     Column { Words(item.label, color = if (danger) palette.danger else palette.text); item.detail?.let { Words(it, style = Type.foot, color = palette.quiet) } }
 }
 
-/** The name on the left and the value on the right. The value keeps more of the row, the name wraps in the rest. */
+/** A name and what is chosen for it. */
 @Composable
 private fun ValueLine(item: FormModel.Item, value: String, symbol: String, enabled: Boolean, act: () -> Unit) =
     Row(Inside.press(enabled, item.label, act = act).heightIn(min = 52.dp).padding(vertical = 8.dp).semantics { testTag = "form-" + item.id }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        // Large letters leave no room beside each other.
-        if (largeText()) Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Name(item); if (value.isNotEmpty()) Words(value, color = palette.quiet, lines = 3) }
-        else { Box(Modifier.weight(1f)) { Name(item) }; Words(value, Modifier.widthIn(max = 200.dp), color = palette.quiet, lines = 1) }
+        if (value.isEmpty()) Box(Modifier.weight(1f)) { Name(item) } else Beside(Modifier.weight(1f), first = { Name(item) }) { Words(value, color = palette.quiet) }
         SignView(symbol, size = 15.dp, color = palette.quiet)
     }
 
@@ -476,10 +474,11 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     val long = item.long == true
     val quiet = palette.quiet
     // A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
-    val inPlace = part == Part.panel && item.named == true && item.focus == true && !long && !largeText()
+    // Larger text needs the whole width for the name.
+    val inPlace = part == Part.panel && item.named == true && item.focus == true && !long && LocalDensity.current.fontScale < 1.2f
     // What is filled in already shows as dots, as in every other app. The name stays when it stands nowhere else.
     val filled = secret && item.filled == true
-    val prompt = if (!filled) item.placeholder ?: item.label else if (item.named == true) "••••••••" else item.label + " ••••••••"
+    val prompt = if (!filled) item.placeholder ?: (if (item.named == true) "" else item.label) else if (item.named == true) "••••••••" else item.label + " ••••••••"
     val field = @Composable { modifier: Modifier ->
         BasicTextField(draft.value, { draft.type(it) { text, _ -> tell(text) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id, seat = seat); on = it.isFocused; spots.hold(item.id, on) }.semantics { contentDescription = item.label; if (filled && draft.text.isEmpty()) stateDescription = "Filled in already"; testTag = "form-" + item.id },
             enabled, textStyle = (if (long && item.keys == "code") Type.foot.copy(fontFamily = FontFamily.Monospace) else Type.body).copy(color = palette.text, textAlign = if (inPlace) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(palette.accent), singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1,
@@ -610,14 +609,15 @@ private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowMod
             Row(Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { RowLine(row, Modifier.weight(1f), 3, chosen = chosen); SignView("chevron.right", size = 16.dp, color = palette.quiet) }
         }
         item.tap == true -> ListRow(store, part, row, 3, back = if (part == Part.form) palette.well else palette.card, chosen = chosen, seat = seat)
-        item.bold == true -> RowLine(row.copy(strong = true), Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3, chosen = chosen)
+        // It explains what follows and opens nothing: said in full, or nobody reads its end.
+        item.bold == true -> RowLine(row.copy(strong = true), Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 12, chosen = chosen)
         else -> {
             val actions: List<RowAction> = row.actions.orEmpty()
             val room = Inside.heightIn(min = 52.dp).padding(vertical = 8.dp)
             // What a connection may read and write stands at the end of its description: never cut short.
             val words = @Composable { modifier: Modifier -> RowLine(row, modifier, 12, chosen = chosen) }
             // Beside a long button the words would stand in single letters: then it goes below them.
-            if (actions.size == 1) Beside(room, with(LocalDensity.current) { 120.sp.toDp() }, 8.dp, 6.dp, { words(Modifier.fillMaxWidth()) }) {
+            if (actions.size == 1) Beside(room, between = 6.dp, first = { words(Modifier.fillMaxWidth()) }) {
                 QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text, enabled = enabled) { store.run(actions[0], row, part, seat = seat) }
             } else Row(room, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); if (actions.isNotEmpty()) More(store, part, row, enabled, seat) }
         }

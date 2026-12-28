@@ -100,6 +100,18 @@ export function resolveSettingsPage(id: string | undefined, pages: readonly Sett
   return pages.find((p) => p.id === wanted) ?? pages.find((p) => p.id === DEFAULT_SETTINGS_PAGE) ?? pages[0]!;
 }
 
+/** Ein Suchwort; steht es so nicht auf der Seite, nennt `[Wort, Zeile]` die Zeile, die es meint („Dark mode“ → „Theme“). */
+export type SettingsKeyword = string | readonly [word: string, row: string];
+
+export interface SettingsItem {
+  /** `data-row` der Zeile auf der Seite. */
+  id: string;
+  label: string;
+  /** Kurz, wie es darum steht („Connected“). */
+  state?: string;
+  keywords?: readonly string[];
+}
+
 export interface SettingsSection<C = unknown> {
   /** Eindeutig; ein zweites `register` mit derselben ID ersetzt den Abschnitt. */
   id: string;
@@ -117,9 +129,11 @@ export interface SettingsSection<C = unknown> {
    * Wonach man sucht, um hier zu landen (Suchfeld der Einstellungen): die Namen der Einstellungen im Abschnitt und
    * Wörter, die Leute dafür benutzen („dark mode“ für Theme). Nur nennen, was der Abschnitt in diesem Kanal zeigt.
    */
-  keywords?: readonly string[];
+  keywords?: readonly SettingsKeyword[];
   /** Suchwörter für Teile, die der Abschnitt nur mit eingeschalteter AI zeigt. */
-  aiKeywords?: readonly string[];
+  aiKeywords?: readonly SettingsKeyword[];
+  /** Einträge, die der Abschnitt gerade zeigt und die man einzeln sucht (Connections: GitHub, Gmail, Notion …). */
+  items?: (opts: SettingsViewOpts) => readonly SettingsItem[];
   component: C;
 }
 
@@ -229,6 +243,9 @@ export interface SettingsHit {
   section?: string;
   /** Was in der Trefferliste steht: die Einstellung, der Abschnitt oder die Seite. */
   label: string;
+  /** Die Zeile im Abschnitt, zu der es geht: ihre Beschriftung oder (`item`) ihr `data-row`. Fehlt beides: der Abschnitt. */
+  row?: string;
+  item?: string;
   /** Zweite Zeile: wo der Treffer liegt („Appearance“, „Sync & server · Backups“). */
   where: string;
 }
@@ -289,16 +306,34 @@ export function searchSettings<C>(query: string, pages: readonly SettingsPageDef
     for (const s of registry.sectionsFor(p.id, opts)) {
       const where = s.title === host ? host : `${host} · ${s.title}`;
       if (s.title !== p.title) add({ page: p.id, section: s.id, label: s.title, where: host }, textScore(q, s.title) * 1.1 || textScore(q, s.description ?? "") * 0.5);
-      for (const k of [...(s.keywords ?? []), ...(opts.ai === false ? [] : s.aiKeywords ?? [])]) add({ page: p.id, section: s.id, label: k, where }, textScore(q, k));
+      let items = 0;
+      for (const i of s.items?.(opts) ?? []) {
+        const score = textScore(q, i.label) * 1.1 || Math.max(0, ...(i.keywords ?? []).map((k) => textScore(q, k) * 0.8));
+        if (score > 0) items++;
+        add({ page: p.id, section: s.id, item: i.id, label: i.label, where: i.state ? `${where} · ${i.state}` : where }, score);
+      }
+      // Ein Eintrag führt genauer als das Suchwort, das für ihn steht.
+      if (!items) for (const k of [...(s.keywords ?? []), ...(opts.ai === false ? [] : s.aiKeywords ?? [])]) {
+        const [label, row] = typeof k === "string" ? [k, k] : k;
+        add({ page: p.id, section: s.id, label, row, where }, textScore(q, label));
+      }
     }
   }
   hits.sort((a, b) => b.score - a.score || a.order - b.order);
-  // je Abschnitt nur der beste Treffer – sonst füllt ein Abschnitt mit vielen Stichwörtern die ganze Liste
+  // je Abschnitt nur der beste Treffer – sonst füllt ein Abschnitt mit vielen Stichwörtern die ganze Liste. Einträge
+  // (Connections) sind verschiedene Ziele: davon höchstens fünf.
   const seen = new Set<string>();
+  const items = new Map<string, number>();
   const out: SettingsHit[] = [];
   for (const { hit } of hits) {
-    const key = hit.page + "/" + (hit.section ?? "");
+    const section = hit.page + "/" + (hit.section ?? "");
+    const key = hit.item ? `${section}/${hit.item}` : section;
     if (seen.has(key)) continue;
+    if (hit.item) {
+      const n = items.get(section) ?? 0;
+      if (n >= 5) continue;
+      items.set(section, n + 1);
+    }
     seen.add(key);
     out.push(hit);
     if (out.length >= limit) break;

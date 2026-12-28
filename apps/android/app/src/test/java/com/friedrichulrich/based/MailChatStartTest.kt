@@ -70,12 +70,13 @@ class MailChatStartTest {
     @Test fun whatTheHandWroteCountsMore() {
         val desk = Desk()
         desk.pen.load(line("Hi"), 1)
-        desk.pen.insert("A ")
+        // Whoever opens a text goes on writing behind it.
+        desk.pen.insert(" A")
         // Said before the workspace heard of the letters.
         desk.pen.renew(line("Hi there"), 2)
-        assertEquals("A Hi", desk.pen.says())
+        assertEquals("Hi A", desk.pen.says())
         desk.calls[0].complete(2)
-        assertEquals("A Hi", desk.pen.says())
+        assertEquals("Hi A", desk.pen.says())
         // Newer than the answer: that one counts.
         desk.pen.insert("B ")
         desk.pen.renew(line("Signed"), 3)

@@ -86,7 +86,7 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
     fun answer(allow: Boolean, always: Boolean = false) = store.act(part, "answer", model.key, allow, always)
     Column(Modifier.semantics { testTag = "native-approval" }, Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            LetterMark(model.who.take(1).uppercase())
+            LetterMark(firstLetter(model.who))
             Column(Modifier.weight(1f)) { Words(model.who, style = Type.sub.semi()); Words(model.action, style = Type.sub, color = palette.quiet) }
             if (model.decide && (model.always == true || model.open != null)) MenuBox({
                 listOfNotNull(Entry("Always allow this", "checkmark.circle", enabled = may) { answer(true, true) }.takeIf { model.always == true }, model.open?.let { Entry(it, "arrow.up.forward") { store.act(part, "open", model.key) } })
@@ -218,7 +218,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 model.menu?.takeIf { it.isNotEmpty() }?.let { FieldMenu(store, Part.ask, it) }
                 SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); line.insert("@", typed); focus.requestFocus() }
                 Box(Modifier.weight(1f)) { model.about?.let { about ->
-                    Box(Modifier.press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
+                    Box(Modifier.press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page: ${about.title}"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
                         Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         val color = if (about.on) palette.text else palette.quiet
                         SignView(if (about.on) "doc.text.fill" else "doc.text", size = 17.dp, color = color); Words(about.title, style = Type.sub, color = color, lines = 1)
@@ -256,7 +256,7 @@ fun SuggestRows(store: Store, part: Part, rows: List<RowModel>, modifier: Modifi
 fun SheetHead(title: String, trailing: @Composable () -> Unit = {}, back: Boolean = false, enabled: Boolean = true, close: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back) SignButton("chevron.backward", "Back", Modifier.semantics { testTag = "form-back" }, enabled = enabled, act = close) else SignButton("xmark", "Close", enabled = enabled, act = close)
-        Words(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.strong, lines = 1, align = TextAlign.Start)
+        Words(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.strong, lines = if (largeText()) 4 else 2, align = TextAlign.Start)
         trailing()
     }
 }
