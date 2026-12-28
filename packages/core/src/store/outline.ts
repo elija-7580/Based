@@ -55,9 +55,6 @@ export interface Outline {
   trash: TrashEntry[];
 }
 
-/** Eintrag einer Seite in der Leiste, auch wenn sie nur als Favorit dort steht (Datenbankzeile). */
-export const outlineNode = (o: Pick<Outline, "nodes" | "starred"> | undefined, id: string): OutlineNode | undefined => o?.nodes[id] ?? o?.starred?.[id];
-
 /** Gehört die Datenbank diesem Block (nicht nur eine verknüpfte Ansicht)? */
 function ownsDatabase(store: WorkspaceStore, b: Block): boolean {
   const db = b.props?.databaseID;
