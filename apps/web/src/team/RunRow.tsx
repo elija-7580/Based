@@ -52,7 +52,8 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
   const info = reviewRun(snap, runID);
   const writable = !readOnly && state.status.state !== "readonly";
   const retryable = writable && info?.retry;
-  const canFollowUp = writable && finished && (r.kind === "subagent" || r.kind === "schedule");
+  // Ein Agent von außen bekommt nichts aus Based zugeschickt: die Nachfrage ginge an den Hauptagenten.
+  const canFollowUp = writable && finished && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   const approvals = ui.approvals.filter((a) => a.runID === runID);
   const act = (f: () => Promise<unknown> | unknown) => {
     if (pending.current) return;

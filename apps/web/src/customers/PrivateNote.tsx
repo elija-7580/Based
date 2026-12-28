@@ -135,7 +135,7 @@ function NoteEditor({ client, personID, name }: { client: StoreClient; personID:
   };
   if (!note) return loadFailed ? <section className="cust-section" aria-label="Private note"><h2 className="t-section">Private note</h2><LoadFailure label="your private note" retry={() => setAgain((n) => n + 1)} /></section> : null;
   return (
-    <section className="cust-section" aria-label="Private note" data-testid="customer-private-note">
+    <section className="cust-section" aria-label="Private note" data-testid="customer-private-note" data-part="note">
       <h2 className="t-section">Private note</h2>
       <BasedTextArea label={`Your note about ${name || "this person"}`} value={body} onChange={change} rows={3}
         placeholder="How it's going, what matters to them, what to remember next time"

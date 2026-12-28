@@ -14,11 +14,14 @@ vi.mock("../brain/github.js", () => ({
   reviewGitHubTask: github.review,
   githubApi: { issue: async () => ({ write: true, labels: [] }), comment: github.comment, labels: vi.fn() },
 }));
+const answer = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./runtime.js", () => ({ tasksRuntime: () => ({ runner: { answer } }) }));
+vi.mock("../shell/ai.js", async (original) => ({ ...(await original<object>()), aiSetting: { get: () => true, subscribe: () => () => {} } }));
 vi.mock("../shell/storage.js", async (original) => {
   const config = { url: "https://test.invalid", token: "example" };
   return { ...(await original<object>()), syncConfig: { get: () => config, subscribe: () => () => {} } };
 });
-const { TaskGithubPanel } = await import("./TaskGithub.js");
+const { connectTaskGithub, TaskGithubPanel } = await import("./TaskGithub.js");
 const { WorkflowDialog } = await import("./WorkflowDialog.js");
 
 const proto = HTMLDialogElement.prototype;
@@ -117,4 +120,21 @@ it("C02-5: ein nicht abgeschickter Kommentar steht beim nächsten Öffnen wieder
   await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull());
   await choose("Comment…");
   expect(area().value).toBe("");
+});
+
+it("ein stilles Issue: der Plan startet an der Aufgabe, einmal je Klick, und nur solange niemand angefangen hat", async () => {
+  connectTaskGithub({} as never);
+  const silent = (n: number, extra: object = {}, readOnly = false) => {
+    const t = task(n);
+    Object.assign(t.data, { state: "question", question: { text: "?", actionID: "github-triage", options: ["Plan a response", "File as note"] }, ...extra });
+    flushSync(() => root.render(<TaskGithubPanel task={t} readOnly={readOnly} />));
+  };
+  silent(5, {}, true);
+  expect(button("Plan a response")).toBeUndefined();
+  silent(5);
+  flushSync(() => button("Plan a response")!.click());
+  await vi.waitFor(() => expect(host.textContent).toContain("The main agent is on it."));
+  expect(answer).toHaveBeenCalledExactlyOnceWith("t5", "Plan a response");
+  silent(5, { state: "understanding", question: undefined });
+  expect(button("Plan a response")).toBeUndefined();
 });

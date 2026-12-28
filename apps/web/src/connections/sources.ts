@@ -65,6 +65,8 @@ export interface ConnectionItem {
   serves?: readonly ConnectionPart[];
   /** Gestört ist der Teil, den man in „Edit“ behebt (neues Passwort), nicht der mit der Aktion „reconnect“. */
   fixInEdit?: boolean;
+  /** Ein Teil des Kontos fehlt noch und lässt sich in „Edit“ verbinden: Beschriftung des Knopfs („Connect calendar“). */
+  finishInEdit?: string;
 }
 
 export interface ConnectionOffer {

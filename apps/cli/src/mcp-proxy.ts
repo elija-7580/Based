@@ -13,12 +13,19 @@ export function negotiatedVersion(m: JSONRPCMessage): string | undefined {
   return r && typeof r.protocolVersion === "string" && r.serverInfo !== undefined ? r.protocolVersion : undefined;
 }
 
+/** Hinweis an die `instructions` der Antwort auf `initialize` hängen. */
+export function withNotice(m: JSONRPCMessage, notice: string): JSONRPCMessage {
+  const r = m as { result: { instructions?: unknown } };
+  return { ...r, result: { ...r.result, instructions: [r.result.instructions, notice].filter(Boolean).join("\n\n") } } as unknown as JSONRPCMessage;
+}
+
 /**
  * Verbindet zwei Transporte: `client` (stdio, der MCP-Client) und `server` (Streamable HTTP). Endet, sobald eine Seite
  * schließt; ein Fehler beim Weiterleiten einer Anfrage geht als JSON-RPC-Fehler an den Client zurück, damit er nicht
- * auf eine Antwort wartet, die nie kommt.
+ * auf eine Antwort wartet, die nie kommt. `notice` kommt in die Anleitung, die das Modell beim Verbinden bekommt: stderr
+ * liest dort niemand.
  */
-export function bridge(client: Transport, server: Transport & { setProtocolVersion?: (v: string) => void }, onError: (e: Error) => void = () => undefined): Promise<void> {
+export function bridge(client: Transport, server: Transport & { setProtocolVersion?: (v: string) => void }, onError: (e: Error) => void = () => undefined, notice?: string): Promise<void> {
   return new Promise<void>((resolve) => {
     let closed = false;
     const close = () => {
@@ -37,7 +44,7 @@ export function bridge(client: Transport, server: Transport & { setProtocolVersi
     server.onmessage = (m) => {
       const v = negotiatedVersion(m);
       if (v) server.setProtocolVersion?.(v);
-      client.send(m).catch((e: unknown) => onError(e instanceof Error ? e : new Error(String(e))));
+      client.send(v && notice ? withNotice(m, notice) : m).catch((e: unknown) => onError(e instanceof Error ? e : new Error(String(e))));
     };
     client.onclose = close;
     server.onclose = close;

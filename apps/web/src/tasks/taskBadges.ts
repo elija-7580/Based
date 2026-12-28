@@ -4,7 +4,7 @@
 // Woran ein Agent an einer Aufgabe gerade arbeitet (Elija 11.12.2026, Multica-Abgleich: Agenten sichtbar bei der Arbeit).
 // Je Zeile zählt der neueste Lauf mit ihrer Kennung (`taskRowID`); gezeigt wird er, solange er läuft, wartet, eine
 // Freigabe braucht oder fehlgeschlagen ist. Fertige Läufe zeigt die Aufgabe selbst (Status „In review“, Ergebnis im Text).
-import { agentName, isRunFinished, toMs, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
+import { agentName, isRunFinished, runActorName, toMs, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { elapsed, type Presence } from "../team/model.js";
 
 export interface TaskBadge {
@@ -22,7 +22,7 @@ function who(snap: AgentSnapshot, r: Rec<RunData>): string {
   const a = r.data.assignee;
   if (typeof a === "string" && a.startsWith("squad:")) return squadName(snap, a.slice(6));
   if (typeof a === "string" && a.startsWith("agent:")) return agentName(a.slice(6), snap.agents ?? []);
-  return agentName(r.data.agentID, snap.agents ?? []);
+  return runActorName(r.data, (id) => agentName(id, snap.agents ?? []));
 }
 
 export function taskBadges(snap: AgentSnapshot | undefined, nowMs: number): Map<string, TaskBadge> {

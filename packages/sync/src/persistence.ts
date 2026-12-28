@@ -789,6 +789,15 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
+  /**
+   * Der Server hat den Stempel dieser Löschung berichtigt (die Uhr dieses Geräts ging vor). Mit dem alten wiese dieses
+   * Gerät jede spätere Änderung daran ab, bis die Zeit ihn eingeholt hat. `seq`: nur, solange es noch dieselbe Löschung ist.
+   */
+  correctTombstone(key: RecordKeyString, seq: number, stamp: Stamp): void {
+    const i = key.indexOf(":");
+    this.guard("write", () => this.db.run("UPDATE changes SET deleted_stamp = ? WHERE kind = ? AND id = ? AND seq = ? AND deleted = 1", [encodeStamp(stamp), key.slice(0, i), key.slice(i + 1), seq]));
+  }
+
   checkWritable(): void {
     this.guard("write probe", () => {
       this.db.exec("BEGIN IMMEDIATE");

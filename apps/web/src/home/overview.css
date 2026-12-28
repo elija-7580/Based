@@ -250,3 +250,15 @@ html:not([data-phone]) .home .home-preview[data-inline] > :not(.home-preview-hea
 .task-bare, .task-bare .phase { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .task-bare { max-width: 46rem; overflow-wrap: anywhere; }
 .task-bare .task-actions { flex-wrap: wrap; }
+
+/* Die Freigabe, die gerade dran ist: dieselbe Zeile wie die übrigen, ihre Angaben klein darunter, die Knöpfe am Zeilenende. */
+html:not([data-phone]) .home .home-needs-first > .based-approval[data-details] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-1) var(--space-3); max-width: 46rem; padding-block: var(--space-2) var(--space-3); }
+html:not([data-phone]) .home-needs-first .based-approval-actions { grid-column: 3; grid-row: 1; }
+html:not([data-phone]) .home-needs-first .based-approval-details { grid-column: 2; grid-row: 2; gap: var(--space-1); }
+html:not([data-phone]) .home-needs-first .based-approval-text { font-weight: inherit; }
+html:not([data-phone]) .home-needs-first :is(.based-review-fields, .based-review-body) { font-size: var(--type-ui-size); line-height: 1.45; }
+html:not([data-phone]) .home-needs-first .based-review-body { -webkit-line-clamp: 2; }
+@container needs (max-width: 26rem) {
+  html:not([data-phone]) .home .home-needs-first > .based-approval[data-details] { grid-template-columns: auto minmax(0, 1fr); }
+  html:not([data-phone]) .home .home-needs-first .based-approval-actions { grid-column: 2; grid-row: 3; }
+}

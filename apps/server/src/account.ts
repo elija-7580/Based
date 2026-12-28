@@ -229,7 +229,9 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
   /** Zweiter Faktor nach dem Passwort (two-factor.ts); ohne: wie vor dem 24.12.2026. */
   second: SecondFactorCheck = () => undefined,
   /** Das Konto des Besitzers ist gelöscht: was andere Dateien dazu wissen (zweiter Faktor, Firmen-Login), geht mit. */
-  onDeleted?: () => void) {
+  onDeleted?: () => void,
+  /** Das Konto ist per Code wiederhergestellt: trennt den Firmen-Login. Rückgabe: war einer verbunden? */
+  onRecovered?: () => boolean) {
   // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
   type Attempt = { ok: true } | { ok: false; retryAfter?: number };
@@ -275,11 +277,11 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
   };
   const me = (): AuditActor => ({ kind: "owner", id: "owner", label: account.state().login ?? "Owner" });
   const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
-  const signIn = (name: unknown, method?: "company") => {
+  const signIn = (name: unknown, method?: "company", more: { companyDisconnected?: true } = {}) => {
     const r = atomically(audit, () => { const made = devices.add(deviceName(name)); account.markSession(made.device.id); return made; });
     router.config.log.info("account sign-in", { device: r.device.id });
     audit?.add("sign_in", { actor: me(), target: { kind: "device", id: r.device.id, label: r.device.name }, detail: { role: "owner", method } });
-    return noStore({ device: r.device, token: r.token, role: "owner" }, 201);
+    return noStore({ device: r.device, token: r.token, role: "owner", ...more }, 201);
   };
   const small = { bodyLimit: 4096 };
   const open = { access: "public" as const, bodyLimit: 4096 };
@@ -346,9 +348,13 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
       account.setPassword(v.password as string);
       // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: alles, was damit entstehen konnte, endet.
       const signedOut = signOutAll();
+      // Auch der Firmen-Login öffnet dieses Konto, ohne Passwort und ohne zweiten Faktor.
+      const companyDisconnected = onRecovered?.() === true;
       router.config.log.info("account recovered", { signedOut });
-      audit?.add("account_recovered", { actor: me(), target: { kind: "account", id: "owner", label: login } });
-      return signIn(v.name);
+      const target = { kind: "account" as const, id: "owner", label: login };
+      audit?.add("account_recovered", { actor: me(), target });
+      if (companyDisconnected) audit?.add("company_sign_in_disconnected", { actor: me(), target });
+      return signIn(v.name, undefined, companyDisconnected ? { companyDisconnected: true } : {});
     });
   }, open);
 

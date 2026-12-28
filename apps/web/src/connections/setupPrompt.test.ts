@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
+import { appSetupPrompt, googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
 
 describe("Einrichtungs-Prompt für Google", () => {
   const workspace = googleSetupPrompt({
@@ -43,6 +43,7 @@ describe("Übergabe an den Menschen, bevor das Geheimnis entsteht", () => {
   const prompts = {
     google: googleSetupPrompt({ app: "Based", agent: true, redirect: "https://based.test/oauth/callback", scopes: [], apis: ["Gmail API"] }),
     token: secretSetupPrompt({ kind: "access token", provider: "GitHub", url: "https://github.com/x", requirements: ["Issues"] }),
+    app: appSetupPrompt({ provider: "Asana", kind: "MCP app", url: "https://app.asana.com/0/my-apps", redirect: "http://127.0.0.1:1/oauth/callback" }),
     password: secretSetupPrompt({ kind: "app password", provider: "Fastmail", url: "https://app.fastmail.com/" }),
   };
   it.each(Object.entries(prompts))("%s: anhalten, der Mensch erzeugt und verbirgt, erst danach weiter", (_name, text) => {

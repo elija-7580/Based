@@ -4,7 +4,7 @@
 // Tasks → GitHub issues (Elijá, 22.12.2026: das Board von Multica „für github issues“). Rechnet aus dem Stand der
 // Agenten fünf Spalten in der Reihenfolge, in der Arbeit durchläuft. Die Spalte folgt aus dem Auftrag, seinen Läufen
 // und dem Zustand auf GitHub; nichts davon wird zusätzlich gespeichert. Rein, ohne DOM.
-import { MAIN_AGENT_ID, agentName, needsUser, resultLine, toMs, type AgentSnapshot, type Rec, type RunData, type TaskView } from "@based/brain";
+import { MAIN_AGENT_ID, agentName, needsUser, resultLine, toMs, untouchedIssue, type AgentSnapshot, type Rec, type RunData, type TaskView } from "@based/brain";
 import { elapsed } from "../team/model.js";
 
 export type IssueColumnID = "new" | "needsYou" | "working" | "review" | "closed";
@@ -50,7 +50,7 @@ export const issueURL = (c: { repo: string; number: number }) => `https://github
 function card(task: TaskView, runs: readonly Rec<RunData>[], snap: AgentSnapshot, now: number): IssueCard {
   const d = task.data, issue = d.githubIssue!;
   const last = runs[0];
-  const triage = d.question?.actionID === "github-triage";
+  const triage = untouchedIssue(d);
   const base = {
     taskID: task.id, repo: issue.repo, number: issue.number, title: issue.title, failed: false,
     people: [...new Set(runs.map((r) => agentName(r.data.agentID ?? MAIN_AGENT_ID, snap.agents ?? [])))],

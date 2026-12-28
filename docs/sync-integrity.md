@@ -32,6 +32,8 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 | 8 | Im normalen Pull Unlesbares kam nach einem Update erst wieder, wenn sich der Record änderte | behoben: Bereiche in `sync.v2.pullSkipped`, je Sitzung einmal (danach stündlich) neu gelesen | „6 · im Pull Unlesbares nachholen“ |
 | 9 | Eine ungepushte, lokal unlesbare Zeile wurde von einem älteren Server-Stand ersetzt | behoben: Stempel aus der Rohzeile; älterer Stand wird zurückgehalten, bei unbekanntem Stempel bleibt die Zeile ebenfalls | „7 · lokal unlesbare, ungepushte Zeile“ |
 | 10 | Serverwechsel führte von selbst zusammen (Entscheidung Elijá: nie ohne Zustimmung) | geändert: Wechsel und „Server hinter dem Cursor“ halten an, bis zugestimmt ist | „3“, „5“, `sync-lifecycle.test.ts` |
+| 11 | Ein Gerät, das über 90 Tage weg war, holte mit einer eigenen Änderung Gelöschtes unbemerkt für alle zurück | behoben (28.12.2026): Es sieht zuerst nach, hält solche Änderungen zurück und fragt | `apps/server/test/long-away.test.ts` |
+| 12 | Eine Löschung mit weit vorgehender Uhr behielt auf dem Gerät ihren Stempel; spätere Änderungen anderer kamen dort nicht an | behoben (28.12.2026): Der Server nennt seinen Stempel, das Gerät übernimmt ihn | ebenda |
 
 ### Schnittstelle „Serverwechsel bestätigen“ (für die Oberfläche)
 

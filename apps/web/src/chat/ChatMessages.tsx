@@ -107,9 +107,10 @@ export interface MessageActions extends TurnActions {
 /** Ohne `busy`: das kommt über `BusyContext`, damit am Anfang und Ende einer Antwort nur die Leisten neu zeichnen. */
 interface TurnActions {
   schedule?: (text: string) => void;
-  edit: (ordinal: number) => void;
+  /** Ohne (Gespräch mit dem Hauptagenten): was gesagt ist, bleibt stehen. */
+  edit?: ((ordinal: number) => void) | undefined;
   /** `shown`: der Text der Fassung, die gerade zu sehen ist, wenn es nicht die neueste ist. */
-  rewrite: (ordinal: number, kind: RewriteKind, shown?: string) => void;
+  rewrite?: ((ordinal: number, kind: RewriteKind, shown?: string) => void) | undefined;
   fork?: ((ordinal: number) => void) | undefined;
   /** Um diese Zugänge hatte die letzte Antwort gebeten, jetzt sind sie da: der Agent kann weitermachen. */
   handedOver?: ((names: readonly string[]) => void) | undefined;
@@ -165,7 +166,7 @@ function UserActions({ text, ordinal, actions }: { text: string; ordinal: number
     <div className="chat-actions chat-actions-user" role="toolbar" aria-label="Message actions" data-testid="user-actions">
       <CopyButton text={text} what="message" />
       {actions.schedule && <BasedIconButton label="Schedule this message" icon={<Icon name="calendar" size={16} />} onClick={() => actions.schedule?.(text)} />}
-      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
+      {actions.edit && <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={busy} testID="chat-edit" onClick={() => actions.edit?.(ordinal)} />}
     </div>
   );
 }
@@ -180,9 +181,11 @@ function AnswerActions({ text, earlier, ordinal, actions, details }: { text: str
     // Alles im Menü gilt dem Chat, in dem es aufging; steht inzwischen ein anderer da, lehnt der es ab (ChatView, `held`).
     const now = actions.current?.() ?? actions;
     showMenu([
-      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => now.rewrite(ordinal, "shorter", shown) },
-      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => now.rewrite(ordinal, "simpler", shown) },
-      ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
+      ...(actions.rewrite ? [
+        { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => now.rewrite?.(ordinal, "shorter", shown) },
+        { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => now.rewrite?.(ordinal, "simpler", shown) },
+      ] : []),
+      ...(actions.rewrite && (actions.savePage || actions.saveSkill) ? [{ separator: true as const }] : []),
       ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal, shown) }] : []),
       ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal, shown) }] : []),
       ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => now.fork?.(ordinal) }] : []),
@@ -191,10 +194,10 @@ function AnswerActions({ text, earlier, ordinal, actions, details }: { text: str
   return (
     <div className="chat-actions" role="toolbar" aria-label="Answer actions" data-testid="answer-actions">
       {text ? <CopyButton text={text} what="answer" /> : null}
-      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
+      {actions.rewrite && <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={busy} testID="chat-regenerate" onClick={() => actions.rewrite?.(ordinal, "again")} />}
       {speech.supported && text ? <BasedIconButton label={speech.speaking ? "Stop reading" : "Read aloud"} icon={<Icon name={speech.speaking ? "stop" : "speaker"} size={16} />} pressed={speech.speaking} testID="chat-speak" onClick={speech.toggle} /> : null}
       {details}
-      <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />
+      {(actions.rewrite || actions.savePage || actions.saveSkill || actions.fork) && <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />}
     </div>
   );
 }
@@ -437,17 +440,17 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   now.current = p;
   const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (token: string) => now.current.undo?.run(token) }), []);
   const { actions: a, undo } = p;
-  const any = !!a, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, handedOver = !!a?.handedOver, saveSkill = !!a?.saveSkill;
+  const any = !!a, edit = !!a?.edit, rewrite = !!a?.rewrite, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, handedOver = !!a?.handedOver, saveSkill = !!a?.saveSkill;
   const actions = useMemo<TurnActions | undefined>(() => any ? {
     current: () => now.current.actions,
-    edit: (n) => now.current.actions?.edit(n),
-    rewrite: (n, kind, shown) => now.current.actions?.rewrite(n, kind, shown),
+    ...(edit ? { edit: (n: number) => now.current.actions?.edit?.(n) } : {}),
+    ...(rewrite ? { rewrite: (n: number, kind: RewriteKind, shown?: string) => now.current.actions?.rewrite?.(n, kind, shown) } : {}),
     ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),
     ...(handedOver ? { handedOver: (names: readonly string[]) => now.current.actions?.handedOver?.(names) } : {}),
     ...(fork ? { fork: (n: number) => now.current.actions?.fork?.(n) } : {}),
     ...(savePage ? { savePage: (n: number, shown?: string) => now.current.actions?.savePage?.(n, shown) } : {}),
     ...(saveSkill ? { saveSkill: (n: number, shown?: string) => now.current.actions?.saveSkill?.(n, shown) } : {}),
-  } : undefined, [any, schedule, fork, savePage, saveSkill]);
+  } : undefined, [any, edit, rewrite, schedule, handedOver, fork, savePage, saveSkill]);
   const results = undo?.results, session = undo?.session;
   const steadyUndo = useMemo<ToolUndo | undefined>(() => results && { results, session, run: calls.run }, [results, session, calls]);
   return { ...calls, actions, undo: steadyUndo };

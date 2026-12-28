@@ -49,8 +49,13 @@ export function useEncounters(): Encounter[] {
 }
 
 /** Zeile als Link: Klick navigiert in der App, ⌘-/Strg-Klick und Mittelklick bleiben beim Browser. */
-export function RowLink({ to, onNavigate, label, children, id }: { to: Route; onNavigate: (r: Route) => void; label: string; children: ReactNode; /** Datensatz der Zeile, für Tasten auf der gewählten Zeile. */ id?: string }) {
+export function RowLink({ to, onNavigate, label, children, id, onRange }: { to: Route; onNavigate: (r: Route) => void; label: string; children: ReactNode; /** ⇧-Klick wählt bis zu dieser Zeile. */ onRange?: (() => void) | undefined; /** Datensatz der Zeile, für Tasten auf der gewählten Zeile. */ id?: string }) {
   const click = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (onRange && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && e.button === 0) {
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      return onRange();
+    }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     onNavigate(to);

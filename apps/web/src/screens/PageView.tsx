@@ -33,10 +33,11 @@ import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../comp
 import { ShareButton, SharePanel } from "../components/Share.js";
 import { openPhoneAsk } from "../phone/phoneEvents.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
-import { featureVisible } from "../shell/beta.js";
+import { commandVisible, featureVisible } from "../shell/beta.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
+import { pageTone } from "../home/pageTone.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
@@ -57,8 +58,8 @@ import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
-import { stopTypedAhead, takeFreshPage, takeTypedAhead, editable } from "../shell/freshPage.js";
-import { typeInto } from "./typedRest.js";
+import { editable, letThrough, stopTypedAhead, takeFreshPage, takeTypedAhead } from "../shell/freshPage.js";
+import { typeLines } from "./typedRest.js";
 import { trashPages } from "../shell/pageUndo.js";
 import { LiveState, useShell, useTitle, useTitles } from "../shell/shellState.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
@@ -481,6 +482,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
       // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
       duplicate: fixed ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
+      template: guest || storeReadOnly || !commandVisible("templates") ? undefined : () => onNavigate({ name: "templates", from: pageID }),
       move: fixed ? undefined : () => setMoving(true),
       favorite: guest || storeLocked ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
       // Ein Eintrag einer Datenbank steht nicht in der Seitenleiste und kann deshalb nicht Home sein.
@@ -633,7 +635,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                     {iconImageURL ? <img className="page-icon-img" src={iconImageURL} alt="" data-testid="page-icon-image" /> : null}
                   </button>
                 ) : (
-                  <button type="button" className="page-add-icon btn ghost" onClick={() => setIconPicker(true)}>Add icon</button>
+                  <button type="button" className="page-sign" data-tone={pageTone(pageID)} data-theme="light" aria-label="Add icon" title="Add icon" onClick={() => setIconPicker(true)}><PageTile database={!!page?.props?.databaseID} /></button>
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {assign}
@@ -825,6 +827,8 @@ interface PageActions {
   openWindow?: (() => void) | undefined;
   /** BSD-402: ohne Schreibrecht (Gast mit Nur-Lesen-Link) fehlen Duplizieren, Verschieben und Papierkorb. */
   duplicate?: (() => void) | undefined;
+  /** Seite als Vorlage behalten; nicht für Gäste. */
+  template?: (() => void) | undefined;
   move?: (() => void) | undefined;
   /** BSD-402: Gäste haben keine Favoriten (der Gast-Arbeitsbereich lebt nur im Speicher). */
   favorite?: { on: boolean; toggle: () => void } | undefined;
@@ -903,6 +907,7 @@ function pageCommands(actions: PageActions | undefined) {
     if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });
     if (actions.jobs.includes("recall")) commands.push({ label: jobs.recall + "…", icon: "search", run: () => actions.run("recall") });
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
+    if (actions.template) commands.push({ label: "Save as template…", icon: "template", run: actions.template });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
     if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
     if (actions.home) commands.push({ label: actions.home.on ? (actions.home.dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", icon: "home", run: actions.home.toggle });
@@ -1082,8 +1087,9 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
           const now = document.activeElement;
           const waiting = !body?.contains(now) && (now === el || !editable(now));
           if (el.isConnected && waiting && ++tries < 60) return void requestAnimationFrame(typeRest);
-          stopTypedAhead(id);
-          if (ahead.body && !typeInto(body, ahead.body)) onBody?.(ahead.body);
+          // Bis die letzte Zeile steht, fängt freshPage weiter auf: sonst überholte die nächste Taste das Aufgefangene.
+          // Was nicht mehr hineinging, kommt über das Modell in die Seite (Astra, E14-012).
+          typeLines(body, ahead, () => { stopTypedAhead(id); if (ahead.body) onBody?.(ahead.body); }, letThrough);
         };
         const into = () => {
           if (document.activeElement !== el) return keepBody(); // inzwischen woanders hin geklickt

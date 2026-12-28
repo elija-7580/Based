@@ -51,7 +51,11 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     // Names beginning with "_" or "." would be left out by default, and the web build may use them.
-    androidResources { ignoreAssetsPattern = "!.svn:!.git:!.DS_Store:!*.map:!based-sw.js" }
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.DS_Store:!*.map:!based-sw.js"
+        // Based speaks English. Without this, a sheet was called "Close sheet" in the language of the phone.
+        localeFilters += "en"
+    }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 

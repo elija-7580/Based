@@ -24,8 +24,10 @@ export class ServerClock {
   private now() { return Date.now() + this.ahead; }
 
   /** Uhr des Servers auf den Anfang des nächsten Zeitschritts stellen. */
-  private async nextStep() {
-    const advanceMs = STEP_MS - (this.now() % STEP_MS);
+  private nextStep() { return this.advance(STEP_MS - (this.now() % STEP_MS)); }
+
+  /** Zeit vergehen lassen, zum Beispiel eine Frist. */
+  async advance(advanceMs: number) {
     await new Promise<void>((done, fail) => {
       this.server.once("message", () => done());
       this.server.send({ advanceMs }, (e) => { if (e) fail(e); });

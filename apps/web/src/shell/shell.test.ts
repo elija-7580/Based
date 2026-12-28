@@ -21,6 +21,19 @@ function outline() {
 const isolatedTabs: TabsStorage = { load: () => undefined, save: () => undefined };
 
 describe("Seitenleisten-Zeilen", () => {
+  it("eigene Apps stehen ganz oben, klappen zu, fehlen beim Gast und ohne Apps", () => {
+    const o = { ...outline().o, apps: [{ id: "x1", name: "Sales", icon: "chart" }, { id: "x2", name: "Team", icon: "people" }] };
+    const kinds = (...a: Parameters<typeof flattenSidebar> extends [unknown, ...infer R] ? R : never) => flattenSidebar(o, ...a).map((r) => r.kind);
+    expect(kinds(new Set()).slice(0, 4)).toEqual(["header", "app", "app", "header"]);
+    expect(kinds(new Set(), new Set(["apps"])).slice(0, 2)).toEqual(["header", "header"]);
+    expect(kinds(new Set(), new Set(), { guest: true })).not.toContain("app");
+    expect(flattenSidebar({ ...o, apps: [] }, new Set())[0]).toMatchObject({ label: "Favorites" });
+  });
+
+  it("Adressen eigener Apps: App, Seite und gewählte Zeile kommen unverändert zurück", () => {
+    for (const r of [{ name: "apps" }, { name: "app", id: "a-1/x" }, { name: "app", id: "a", page: "p" }, { name: "app", id: "a", page: "p", row: "r ö" }] as Route[]) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
+  });
+
   it("zugeklappt: Abschnitte und oberste Seiten", () => {
     const { o, a, b, d } = outline();
     const rows = flattenSidebar(o, new Set());

@@ -10,7 +10,7 @@ import { createApp } from "../src/app.js";
 import { COMPANY_CODE_TRIES, COMPANY_FLOW_MS, CompanyLogin, confirmedAddress, issuerProblem } from "../src/company-login.js";
 import { silentLogger } from "../src/log.js";
 import { openNodeDatabase } from "@based/sync/node";
-import { SignInVault } from "../src/two-factor.js";
+import { SignInVault, totp } from "../src/two-factor.js";
 import { fakeOidc, type FakePerson } from "./fake-oidc.js";
 import { TOKEN } from "./helpers.js";
 
@@ -22,6 +22,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const OWNER = "owner@example.org", PASSWORD = "correct horse battery", DAY = 86_400_000;
 const LENA: FakePerson = { sub: "u-lena", name: "Lena Test", email: "Lena@firma.example", email_verified: true };
 const closers: (() => Promise<void> | void)[] = [];
+const unbase32 = (s: string) => Buffer.from([...s].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("").match(/.{8}/g)!.map((b) => parseInt(b, 2)));
 afterEach(async () => { for (const c of closers.splice(0).reverse()) await c(); });
 
 async function setup(opts: { db?: string; config?: Record<string, unknown> | false; webURL?: string } = {}) {
@@ -237,6 +238,46 @@ it("never takes over an existing account by its email address", async () => {
   expect((await s.signIn("lena2")).json).toMatchObject({ role: "owner" });
   expect((await s.call("POST", "/company/v1/disconnect", s.owner, { current: PASSWORD })).status).toBe(200);
   expect((await s.call("GET", "/company/v1/me", s.owner)).json).toMatchObject({ connected: false });
+});
+
+it("a recovery code also disconnects the company login of the owner", async () => {
+  const s = await setup({ config: { autoJoin: false } });
+  const codes = (await s.call("POST", "/account/v1/recovery-codes", s.owner, { current: PASSWORD })).json.recoveryCodes as string[];
+  const start = (await s.call("POST", "/company/v1/connect", s.owner, { current: PASSWORD })).json;
+  await s.call("POST", "/company/v1/finish", "", { ticket: start.ticket, code: (await s.browser(start.url)).code });
+  expect((await s.signIn()).json).toMatchObject({ role: "owner" });
+
+  // Ein falscher Code trennt nichts.
+  expect((await s.call("POST", "/account/v1/recover", "", { login: OWNER, code: "aaaa-bbbb-cccc", password: "another good password" })).status).toBe(401);
+  expect((await s.signIn()).json).toMatchObject({ role: "owner" });
+
+  const back = await s.call("POST", "/account/v1/recover", "", { login: OWNER, code: codes[0], password: "another good password" });
+  expect(back.json).toMatchObject({ role: "owner", companyDisconnected: true });
+  expect((await s.call("GET", "/company/v1/me", back.json.token)).json).toMatchObject({ configured: true, connected: false });
+  expect((await s.signIn()).status).toBe(403);
+  const log = (await s.call("GET", "/audit/v1", back.json.token)).json.entries as { action: string }[];
+  expect(log.map((e) => e.action)).toEqual(expect.arrayContaining(["account_recovered", "company_sign_in_disconnected"]));
+
+  // Ohne verbundenen Firmen-Login sagt die Antwort nichts davon.
+  const again = await s.call("POST", "/account/v1/recover", "", { login: OWNER, code: codes[1], password: PASSWORD });
+  expect(again.status).toBe(201);
+  expect(again.json).not.toHaveProperty("companyDisconnected");
+});
+
+it("a required second factor leaves people of the company login signed in", async () => {
+  const s = await setup();
+  const lena = (await s.signIn()).json.token as string;
+  const paul = (await s.call("POST", "/members/v1/join", "", { code: await s.invite("paul@firma.example"), password: PASSWORD })).json.token as string;
+  const alive = async (t: string) => (await s.call("GET", "/members/v1/me", t)).status === 200;
+  const secret = (await s.call("POST", "/two-factor/v1/start", s.owner, { current: PASSWORD })).json.secret as string;
+  const code = () => totp(unbase32(secret), Math.floor((Date.now() + s.clock.ahead) / 30_000));
+  expect((await s.call("POST", "/two-factor/v1/confirm", s.owner, { code: code() })).status).toBe(200);
+  const require = async (required: boolean) => { s.clock.ahead += 60_000; return s.call("POST", "/two-factor/v1/policy", s.owner, { required, current: PASSWORD, secondFactor: code() }); };
+  expect((await require(true)).json).toMatchObject({ required: true, missing: 1 });
+  s.clock.ahead += 14 * DAY;
+  await require(true);
+  expect(await alive(lena)).toBe(true);
+  expect(await alive(paul)).toBe(false);
 });
 
 it("a removed person stays out until invited again", async () => {

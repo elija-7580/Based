@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import SwiftUI
 
-/// The inbox: swipe to finish or open, hold for both, a request opens as a sheet.
+/// The inbox: hold a row to finish or open it, a request opens as a sheet. Sideways lies the next place.
 struct InboxScreen: View {
     let store: ScreenStore
 
@@ -27,6 +27,7 @@ struct InboxScreen: View {
             }
         }
         .screenList()
+        .environment(\.firm, !store.swipesRows("inbox"))
         .refreshable { await store.refresh(.inbox) }
     }
 

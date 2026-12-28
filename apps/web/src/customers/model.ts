@@ -33,6 +33,8 @@ export const DEFAULT_SORT: Sort = { key: "last", reversed: false };
 /** Klick auf einen Spaltenkopf: dieselbe Spalte dreht um, eine andere beginnt in ihrer natürlichen Richtung. */
 export const toggleSort = (s: Sort, key: Sort["key"]): Sort => (s.key === key ? { key, reversed: !s.reversed } : { key, reversed: false });
 
+const DAY = 86_400_000;
+
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
 function sorted<T extends { id: string; name: string; lastMs?: number }>(items: readonly T[], sort: Sort, fallback: (x: T) => string): T[] {
@@ -58,21 +60,37 @@ function sorted<T extends { id: string; name: string; lastMs?: number }>(items: 
 export const sortCompanies = (items: readonly CompanyItem[], sort: Sort) => sorted(items, sort, (c) => c.domains[0] ?? "");
 export const sortPeople = (items: readonly PersonItem[], sort: Sort) => sorted(items, sort, (p) => p.email ?? "");
 
-export interface Filter { query: string; archived: boolean }
+/** Wann zuletzt Kontakt war: alle, vor Kurzem, länger nicht mehr, noch nie. */
+export type Contacted = "any" | "recent" | "quiet" | "never";
+export const CONTACTED: readonly { id: Contacted; label: string }[] = [
+  { id: "any", label: "Any time" }, { id: "recent", label: "Last 30 days" }, { id: "quiet", label: "Not in 90 days" }, { id: "never", label: "Never" },
+];
+
+export interface Filter { query: string; archived: boolean; contacted?: Contacted; /** Jetzt; nur für `contacted`. */ now?: number }
+
+/** „Not in 90 days“ meint Leute, mit denen es Kontakt gab; wer nie dran war, steht unter „Never“. */
+function wasContacted(lastMs: number | undefined, f: Filter): boolean {
+  if (!f.contacted || f.contacted === "any") return true;
+  if (lastMs === undefined) return f.contacted === "never";
+  const age = (f.now ?? Date.now()) - lastMs;
+  return f.contacted === "recent" ? age <= 30 * DAY : f.contacted === "quiet" && age > 90 * DAY;
+}
 
 /** Firmen nach Name oder Domain; eine eingefügte Adresse („https://www.acme.com/pricing“) findet die Firma über ihre Domain. */
 export function filterCompanies(items: readonly CompanyItem[], f: Filter): CompanyItem[] {
   const q = f.query.trim().toLowerCase();
   const domain = /[./@]/.test(q) ? normalizeDomain(q) : undefined;
-  return items.filter((c) => c.archived === f.archived && (!q
+  return items.filter((c) => c.archived === f.archived && wasContacted(c.lastMs, f) && (!q
     || c.name.toLowerCase().includes(q)
     || c.domains.some((d) => d.includes(q) || (domain !== undefined && (d === domain || domain.endsWith("." + d))))));
 }
 
-/** Personen nach Name, Adresse oder Firma. */
+/** Personen nach Name, Adresse, Firma, Rolle oder Nummer; bei der Nummer zählen nur die Ziffern („+43 660 …“ findet „0660…“ nicht, „660 12“ schon). */
 export function filterPeople(items: readonly PersonItem[], f: Filter): PersonItem[] {
   const q = f.query.trim().toLowerCase();
-  return items.filter((p) => p.archived === f.archived && (!q
+  const digits = /^[\d\s()+/.-]+$/.test(q) ? q.replace(/\D/g, "") : "";
+  return items.filter((p) => p.archived === f.archived && wasContacted(p.lastMs, f) && (!q
+    || (digits.length > 2 && (p.phone ?? "").replace(/\D/g, "").includes(digits)) || (p.title ?? "").toLowerCase().includes(q)
     || p.name.toLowerCase().includes(q) || (p.email ?? "").toLowerCase().includes(q) || (p.companyName ?? "").toLowerCase().includes(q)));
 }
 
@@ -81,8 +99,6 @@ export function initial(name: string, fallback = ""): string {
   const s = (name.trim() || fallback.trim()).replace(/^[^\p{L}\p{N}]+/u, "");
   return s ? [...s][0]!.toUpperCase() : "?";
 }
-
-const DAY = 86_400_000;
 
 /** „Just now“, „5 min ago“, „3 h ago“, „Yesterday“, „4 days ago“, sonst das Datum. */
 export function relativeTime(ms: number | undefined, now: number): string {
@@ -192,4 +208,40 @@ export function networkLayout(nodes: readonly { id: string; ring: 0 | 1 | 2; via
     kids.forEach((n, j) => at(n.id, angle.get(parent.id)! + (j - (kids.length - 1) / 2) * step, 41, 41));
   }
   return out;
+}
+
+// MARK: Zusammenführen
+
+const filled = (r: CompanyItem | PersonItem): number =>
+  "domains" in r ? [r.name, r.domains[0], r.description].filter(Boolean).length + (r.people ? 1 : 0) : [r.name, r.email, r.phone, r.linkedin, r.companyID, r.title].filter(Boolean).length;
+
+/** Vorschlag, wer bleibt: wer mehr ausgefüllt hat, bei Gleichstand der jüngste Kontakt, sonst der Erste der Auswahl. */
+export function bestToKeep<T extends CompanyItem | PersonItem>(items: readonly T[]): T | undefined {
+  return items.reduce<T | undefined>((best, r) => (!best || filled(r) > filled(best) || (filled(r) === filled(best) && (r.lastMs ?? 0) > (best.lastMs ?? 0)) ? r : best), undefined);
+}
+
+/** Was nach dem Zusammenführen dasteht. `also`: abweichende Angaben der anderen, sie kommen als Zeile in die Notizen. */
+export interface MergedField { label: string; value: string; also: string[] }
+export function mergedFields(keep: CompanyItem | PersonItem, drop: readonly (CompanyItem | PersonItem)[]): MergedField[] {
+  const pick = (label: string, of: (r: never) => string | undefined): MergedField | undefined => {
+    const values = [keep, ...drop].map((r) => (of(r as never) ?? "").trim());
+    const value = values.find(Boolean);
+    if (!value) return undefined;
+    const seen = new Set([value.toLowerCase()]);
+    return { label, value, also: values.filter((v) => v && !seen.has(v.toLowerCase()) && !!seen.add(v.toLowerCase())) };
+  };
+  const list = "domains" in keep
+    ? [pick("Name", (c: CompanyItem) => c.name), { label: "Domains", value: [...new Set([keep, ...drop].flatMap((c) => (c as CompanyItem).domains))].join(", "), also: [] }, pick("Description", (c: CompanyItem) => c.description)]
+    : [pick("Name", (p: PersonItem) => p.name), pick("Email", (p: PersonItem) => p.email), pick("Phone", (p: PersonItem) => p.phone), pick("Role", (p: PersonItem) => p.title), pick("Company", (p: PersonItem) => p.companyName), pick("LinkedIn", (p: PersonItem) => p.linkedin)];
+  return list.filter((f): f is MergedField => !!f?.value);
+}
+
+/** LinkedIn-Feld → Adresse zum Öffnen: nur https, auch wenn jemand „linkedin.com/in/name“ ohne Anfang eingetragen hat. */
+export function webAddress(text: string | undefined): string | undefined {
+  const t = text?.trim();
+  if (!t || /\s/.test(t)) return undefined;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : "https://" + t);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") ? url.href : undefined;
+  } catch { return undefined; }
 }

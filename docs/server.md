@@ -50,7 +50,7 @@ verweigert den Start.
 | DELETE | dieselben | Besitzer-Geräte | | Anmeldung vergessen |
 | POST | `/connections/v1/mcp/:id/relay` | Besitzer-Geräte | 8 MB | eine MCP-Nachricht mit der abgelegten Anmeldung weiterreichen; 409 mit `signIn` = neu anmelden |
 | GET | `/health`, `/` | öffentlich | | `{ok, name, impl: "ts", protocol: 2, time}` |
-| GET | `/sync/v2/info` | Owner, Gast | | `{protocol, seq, oldestSeq}` |
+| GET | `/sync/v2/info` | Owner, Gast | | `{protocol, seq, oldestSeq, sync}`; `sync.whole`: dieser Zugang sieht den ganzen Workspace |
 | POST | `/sync/v2/push` | Owner, Gast | 32 MiB | `{records, deletions}` → `{newer, seq, deleted}`; Gäste nach Rolle geprüft |
 | GET, POST | `/local/transcribe` | Owner | 16 MiB | Nur mit `BASED_WHISPER_*`. GET → `{engine, ready}`; POST: WAV 16 kHz mono 16 Bit (`?language=de\|auto&prompt=…`) → JSON von `whisper-cli -oj`; ein Lauf nach dem anderen |
 | POST | `/local/transcribe/model` | Owner | 1 KiB | `{action: download\|select\|cancel\|remove, id?}` für die Modelle aus dem Katalog (whisper-base, whisper-small – Standard –, whisper-large-v3-turbo); `download` und `select` machen das Modell zum gewählten. GET `/local/transcribe` zeigt `model` (das gewählte) und `models` (alle: installed, downloading, loaded, error, active). Dateien werden direkt auf die Platte geladen (Fortsetzen per Range) |
@@ -84,7 +84,7 @@ verweigert den Start.
 | GET | `/p/<id>[/<page>]`, `/s/<secret>` | öffentlich | | Publish to web, Link-Landeseiten ([sharing.md](sharing.md)) |
 | | `/share/v1/…` | Owner, Gast | 4 KiB | Freigaben, Links, Widerruf ([sharing.md](sharing.md)) |
 | | `/sandbox/…` | Owner | | Läufe, Snapshots, Restore, Aufräumen (nur mit `--sandbox`) |
-| POST | `/sync/push`, GET `/sync/pull?since` | Owner | 32 MiB | v1 für sehr alte Apps (Stempel-Cursor) |
+| POST | `/sync/push`, GET `/sync/pull` | Owner | | v1, abgeschaltet: antwortet immer 426 mit „Update Based“ |
 | POST | `/mcp` | Owner | 32 MiB | MCP Streamable HTTP (zustandslos, JSON-Antworten) |
 | GET/DELETE | `/mcp` | Owner | | 405 (kein SSE) |
 | WS | `/collab` | Owner; Gast je Seite, Token in der Auth-Nachricht | 16 MiB/Nachricht | Hocuspocus, Dokument `text:<id>` (`page:<id>` seit BSD-407 Teil 4c abgewiesen) |
@@ -116,8 +116,8 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 - **seq** = `max(MAX(changes.seq), oldestSeq)`: bleibt monoton, auch wenn die GC die oberste Zeile entfernt.
 - **Tombstone-GC** 5 s nach dem Start und dann stündlich: gestempelte Löschzeilen älter als 90 Tage, `meta sync.oldestSeq`
   steigt (gleicher Schlüssel und gleiches Format wie Swift, die Datei ist austauschbar).
-- **v1** (`/sync/push|pull`): Tombstones kommen aus dem Change-Log (nicht aus `meta sync.tombstones`). Aktuelle
-  Swift-Clients nutzen v1 nur nach einem 404 auf v2, also nie gegen diesen Server.
+- **v1** (`/sync/push|pull`) ist seit 28.12.2026 abgeschaltet und antwortet mit 426. Swift-Clients nutzen v1 nur nach
+  einem 404 auf v2, also nie gegen diesen Server.
 - Der Swift-Server legt beim Start eigene Records an (Agent-Brain-Datenbanken, Workspace-Record mit frischem
   Stempel); der TS-Server nicht. Er ändert beim Start nichts am Workspace.
 - **Workspace-Record beim ersten Sync (BSD-179):** Gegen den Standard-Record des Swift-Servers („My Workspace“,
@@ -320,6 +320,26 @@ eine Claude.ai-Anmeldung anzubieten; OpenAI erlaubt die ChatGPT-Anmeldung in Cod
 für gehostete oder kommerzielle Dienste. Für einen Server, den mehrere Menschen nutzen, oder ein verkauftes Produkt:
 API-Keys.
 
+### Schwärzen (28.12.2026)
+
+Der Schalter „Redact sensitive details“ (Settings → Models → Privacy) gilt für die Geräte des Besitzers und für Läufe, die ganz am Server
+laufen: Agenten und Routinen, Mail-Sortierung, Ideen, Projektplanung. Standard ist aus. Code:
+`apps/server/src/run-redaction.ts`, in der App `apps/web/src/brain/redactSync.ts`; Tests: `run-redaction.test.ts`,
+`redactSync.test.ts`.
+
+- **API-Modelle:** Vor jedem Aufruf ersetzt der Server Namen, Adressen, Telefonnummern, IBANs, Kartennummern und Schlüssel
+  durch Platzhalter und setzt sie in der Antwort zurück. Namen kommen aus dem Gedächtnis des Workspaces und aus der Liste in
+  den Einstellungen. Ollama bekommt den Text unverändert.
+- **Abo-Agenten:** Auftrag und Verlauf gehen mit Platzhaltern hinaus. Ruft die CLI ein Werkzeug von Based auf, setzt der
+  Server die echten Angaben ein und schwärzt die Antwort. Einen Platzhalter, den es nicht gibt, lehnt er ab.
+- **Nicht erfasst:** was die CLI selbst öffnet (Dateien, Webseiten, Befehle), Bilder und Bildschirmfotos. Die Erkennung
+  arbeitet mit Regeln und Prüfsummen und findet nicht alles.
+- **Abgleich:** Der Server hält die Einstellung. Ein Gerät ohne eigene Wahl übernimmt sie; haben Gerät und Server beide etwas geändert,
+  gilt das Strengere. Das Protokoll nennt Ein- und Ausschalten (`run_redaction_changed`), nie Namen.
+
+`GET /agents/v1/redaction` (Besitzer und Admins) → `{configured: false}` oder `{configured: true, enabled, kinds, names,
+updatedAt}`; `POST` mit `{enabled, kinds, names}`. `GET /server/info` meldet `capabilities.runRedaction: 1`.
+
 ## Sandbox pro Lauf (BSD-161)
 
 `src/sandbox.ts` (Port von Swift `Sandbox.swift`, `SandboxPart3/4.swift`). `DockerSandboxProvider` steuert die
@@ -347,6 +367,19 @@ Collab-WebSocket, kein MCP. Öffentlich wird er erst mit `tailscale funnel --bg 
 `shareURL`, das Share-Panel sagt dann „Links open for anyone“. Getrennt von `BASED_PUBLIC_URL`, das in Docker die
 Tailnet-Adresse ist. Test: `test/public-gate.test.ts`, E2E `apps/web/e2e/share-gate.spec.ts`.
 
+### Formulare per Link (28.12.2026)
+
+`form-routes.ts`, `form-page.ts`: „Share form“ in der Formular-Ansicht legt einen Link `/share/v1/form/<id>` an. Wer ihn hat,
+antwortet ohne Based und ohne Konto; jede Antwort wird eine Zeile der Datenbank mit `createdBy: "g-form"` („Form response“).
+Die Seite zeigt nur Titel, Beschreibung, Fragen und Auswahl, nie Antworten oder andere Properties, und wird bei jedem Aufruf aus
+der Ansicht gelesen. Gesperrt, im Papierkorb oder ohne Fragen nimmt sie nichts an. Verwalten darf nur der Besitzer
+(`GET/POST/DELETE /forms/v1/links/<Ansicht>`). „Stop sharing“ schließt die Adresse; erneutes Teilen gibt eine neue. Je Link
+höchstens 60 Antworten in der Minute und 2.000 am Tag. Die Links stehen in der Tabelle `form_links` dieses Servers.
+
+Voraussetzung ist `BASED_SHARE_URL` mit einer HTTPS-Adresse, die Fremde erreichen: die des Tors oben oder, wenn der Server
+selbst schon öffentlich hinter HTTPS steht (Caddy), dessen eigene Adresse. Test: `test/forms.test.ts`, E2E `form-link.spec.ts`.
+Agenten bekommen solche Zeilen mit dem Vermerk, dass der Text von außen kommt (`packages/brain/src/formText.ts`).
+
 ## Telefonregister fürs iPhone (CardDAV, 13.12.2026)
 
 `carddav.ts`: die Personen aus Customers (CRM-Liste und eigene Personen-Datenbank, `allPeople`) mit Telefon oder
@@ -368,7 +401,8 @@ archivieren, viele Löschungen auf einmal → `held`) in `packages/brain/src/crm
 den fünf Feldern geändert (`contacts-vcard.ts`). Stand je Konto in `<db>.contacts.json` (Modus 600), nicht im
 Arbeitsbereich. Läuft alle 5 Minuten und 20 s nach Änderungen im Store. Routen (Besitzer): `GET /contacts/v1/sync`,
 `PUT /contacts/v1/sync/:id {enabled}`, `POST /contacts/v1/sync/:id/run {allowDeletes?}`. In der App: Customers →
-Import and export → „Contacts on your phone…“. Google Contacts allein (`POST /contacts/v1/sources/google/start`)
+⋯ → „Sync contacts…“. Outlook (`microsoft-contacts.ts`, Anmeldung mit Code, `BASED_MICROSOFT_CLIENT_ID`) und jeder
+CardDAV-Server (`provider: "carddav"` mit `server`) stehen in `contact-sources.ts`, Test `test/contact-providers.test.ts`. Google Contacts allein (`POST /contacts/v1/sources/google/start`)
 nimmt den Google-Client, den der Server für Gmail schon hat (`BASED_GMAIL_CLIENT_ID`/`_SECRET`), wenn das Formular
 keinen eigenen mitschickt; `GET /contacts/v1/sources/google/client` → `{configured}` sagt dem Formular, dass es nicht
 noch einmal danach fragen muss (`test/contacts-google-client.test.ts`). Tests: `test/contacts-sync.test.ts`,
@@ -484,8 +518,13 @@ Server lässt die Tabellen liegen.
   dafür 403. Sonst könnte er sich über einen selbst eingelösten Code ein zweites Admin-Konto behalten.
 - **Konten mit einem Code vom Admin:** löst jemand den Code eines Admins ein (Einladung oder Zurücksetzen), könnte es der
   Admin selbst gewesen sein. Das Konto trägt deshalb dessen Adresse (`codeBy`), die Liste zeigt sie, und die Rückfrage
-  beim Entfernen oder Zurückstufen des Admins nennt diese Konten. Sie bleiben bestehen; setzt der Besitzer das Passwort
+  beim Entfernen oder Zurückstufen des Admins nennt diese Konten und bietet an, sie mit zu entfernen; setzt der Besitzer das Passwort
   zurück, verschwindet der Hinweis. Im Protokoll steht der Aussteller am Beitritt und am Zurücksetzen (`codeFrom`).
+- **Was jemand anderen gegeben hat (28.12.2026):** Beim Entfernen und beim Rollenwechsel zeigt die App Konten mit einem Code
+  dieser Person und die Rechte an Seiten, die sie vergeben hat. Beides bleibt bestehen, außer man wählt es aus; dann endet
+  es im selben Schritt. Hat die Person ein Recht nur erhöht, gilt wieder das vorherige (`raised` an der Freigabe). Rechte
+  von vor dieser Version nennen niemanden und fehlen in der Liste. Was ein mit entferntes Konto selbst vergeben hat, wird
+  nicht weiter verfolgt.
 - **Nur für den Besitzer** (`ownerOnlyRoute`, Admins bekommen 403): das Adressbuch-Passwort (`/contacts/v1/phone`) und das
   Webhook-Geheimnis von GitHub (`/github/v1/connection/webhook`), weil sie für alle gelten und das Konto überlebten;
   Coding-Sitzungen, ihr Terminal und die Abo-Anmeldungen (`/coding/*`), weil man damit Befehle am Server ausführt und
@@ -512,6 +551,8 @@ Server lässt die Tabellen liegen.
 | DELETE | `/members/v1/invites/:id` | verwaltend | Code zurückziehen |
 | POST | `/members/v1/accounts/:id/role` | verwaltend | `{role}` → `{signedOut}`; nicht für sich selbst |
 | POST | `/members/v1/accounts/:id/reset` | verwaltend | → 201 `{code}` zum Zurücksetzen des Passworts |
+| GET | `/members/v1/accounts/:id/given` | verwaltend | `{accounts: [{id, login, name, role}], access: [{person, login?, page, role, from?}]}`: was dieses Konto anderen gegeben hat |
+| POST | `/members/v1/accounts/:id/remove` | verwaltend | wie DELETE, dazu `{endAccounts?: [Kennung], endAccess?: true}`; `…/role` nimmt beide Felder auch |
 | DELETE | `/members/v1/accounts/:id` | verwaltend | entfernt Konto, Anmeldungen und Freigaben; nicht für sich selbst |
 | POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
 | GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
@@ -543,16 +584,39 @@ sign-in…“, Mitglieder im Menü mit ihrer Adresse unten links. Ohne diesen Sc
   `<db>.signin.key` (nur für den Server lesbar, entsteht erst beim ersten Bedarf). `backup.sh` und `update-server.sh`
   sichern ihn mit. Eine Sicherung ohne diese Datei stellt den zweiten Faktor und den Firmen-Login nicht wieder her.
 
+### Zweiter Faktor für alle (28.12.2026)
+
+Der Besitzer oder ein Admin kann ihn für alle Konten verlangen: Settings → Sync & server → „Two-step sign-in for
+everyone“ → „Require…“, mit Passwort und Code. Wer das tut, muss ihn selbst schon nutzen. Standard ist aus. Code:
+`apps/server/src/two-factor-policy.ts`, Tests: `apps/server/test/two-factor-policy.test.ts`.
+
+- **Frist:** 14 Tage ab dem Einschalten, für neue Konten ab ihrem Beitritt. Bis dahin steht das Datum in der Mitgliederliste
+  und bei der Person selbst („Two-step sign-in by Jan 11“).
+- **Danach** enden alle Anmeldungen und App-Zugänge von Konten ohne zweiten Faktor (Prüfung beim Start und jede Minute). Beim
+  nächsten Anmelden mit dem Passwort oder einem Einmal-Code antwortet der Server 403 mit `setUpTwoFactor: {ticket, secret, uri}`. Die
+  App zeigt QR-Code und Schlüssel, `enroll` schaltet mit dem ersten Code ein und gibt Wiederherstellungs-Codes und einen
+  Pass (`bdf_…`), der bei derselben Anmeldung einmal als `secondFactor` gilt. Ticket und Pass gelten 10 Minuten und liegen
+  nur im Speicher. Ältere Apps zeigen nur den Satz, dass sie ein Update brauchen.
+- **Solange er Pflicht ist,** lässt er sich am eigenen Konto nicht ausschalten (409).
+- **Der Besitzer** wird nie abgemeldet oder ausgesperrt, auch nicht, wenn ein Admin die Pflicht einschaltet.
+- **Firmen-Login:** Für diese Personen prüft die Firma den zweiten Schritt. Based meldet sie nicht ab; hat ein solches Konto
+  zusätzlich ein Passwort bei Based, gilt dieses nach der Frist nur mit zweitem Faktor.
+- **Grenze:** Wer nach der Frist als Erstes mit dem Passwort kommt, richtet den Faktor ein. Ein gestohlenes Passwort eines
+  Kontos, das die Frist verstreichen ließ, reicht dafür. Wer es vermutet, setzt das Passwort des Mitglieds zurück.
+
 | Methode | Pfad | Wer | |
 | --- | --- | --- | --- |
-| GET | `/two-factor/v1` | Konto | `{available, enabled, recoveryCodes?}` |
+| GET | `/two-factor/v1` | Konto | `{available, enabled, recoveryCodes?, required?, deadline?}` |
+| GET | `/two-factor/v1/policy` | Besitzer, Admin | `{required, since?, by?, days, ownEnabled, missing}` |
+| POST | `/two-factor/v1/policy` | Besitzer, Admin | `{required, current, secondFactor}`; 409, wenn er am eigenen Konto aus ist |
+| POST | `/two-factor/v1/enroll` | öffentlich, mit Ticket | `{ticket, code}` → `{recoveryCodes, pass}`; 410 nach Ablauf |
 | POST | `/two-factor/v1/start` | Konto | `{current, secondFactor?}` → `{secret, uri}`; noch nicht aktiv |
 | POST | `/two-factor/v1/confirm` | Konto | `{code}` → `{recoveryCodes}`; ab hier aktiv |
 | POST | `/two-factor/v1/codes`, `/two-factor/v1/off` | Konto | `{current, secondFactor}`; bei `codes` (und `confirm`) dazu `keepUntilReceived?` → `batch` |
 | POST | `/two-factor/v1/codes/received` | Konto | `{batch}`: die neuen Codes sind angekommen, die alten verfallen; 409, wenn es inzwischen neuere gibt |
 | POST | `/members/v1/accounts/:id/two-factor/remove` | nur Besitzer | schaltet ihn für ein Mitglied aus |
 
-Noch nicht gebaut: den zweiten Faktor für alle verlangen, Passkeys.
+`GET /server/info` meldet `capabilities.twoFactorPolicy: 1`. Noch nicht gebaut: Passkeys.
 
 ## Firmen-Login (OIDC, 24.12.2026)
 
@@ -580,6 +644,10 @@ mit Passwort an und wählt „Connect …“. Ein entferntes Mitglied kommt erst
 **Wer die Firma verlässt:** Based erfährt das nicht sofort. Konten ohne eigenes Passwort müssen sich spätestens nach der
 eingestellten Zahl von Tagen (30, wählbar 1–90) neu anmelden; bis dahin gilt ihr Gerät. Schneller geht es mit „Remove…“
 in der Mitgliederliste. Den zweiten Schritt verlangt hier die Firma, nicht Based.
+
+**Wiederherstellung trennt die Verbindung (28.12.2026):** Setzt der Besitzer sein Konto mit einem Wiederherstellungs-Code
+zurück, endet auch seine Verbindung zum Firmen-Login. Danach zählt nur das neue Passwort; verbinden kann er sich in den
+Einstellungen neu. Die Antwort von `/account/v1/recover` trägt dann `companyDisconnected: true`.
 
 **Ablauf in der App:** Die App öffnet ein zweites Fenster und geht danach von selbst weiter. In Mac- und iPhone-App zeigt
 der Browser einen kurzen Code zum Abtippen. Kein Token steht je in einer Adresse.
@@ -652,6 +720,9 @@ Regeln für alle Agenten ändert. Code:
 | GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel, auch nicht nach `;`, `,`, `\|` oder Tab im Text |
 | GET | `/audit/v1/retention?count=1` | verwaltend | `{years, canChange, hasAccount, expired?}`; `years` 0 = für immer; `expired`: wie viele Einträge jede Frist jetzt löschen würde |
 | POST | `/audit/v1/retention` | nur Besitzer | `{years: 0\|1\|2\|5, current, secondFactor?}` → dazu `removed` |
+
+Seit 28.12.2026 kommen `two_factor_policy_changed`, `two_factor_sign_out` (Anmeldung nach der Frist beendet) und
+`run_redaction_changed` dazu.
 
 `GET /server/info` meldet `capabilities.audit: 1` und `auditRetention: 1`.
 
@@ -791,7 +862,7 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | Route | Zweck |
 |---|---|
 | `GET /coding/agents` | eingeschaltete Agenten |
-| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. |
+| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. Mit `work: {rowID, runID}` gehört die Sitzung zu einer Aufgabe: Hält der Server den Arbeitsbereich, führt er den Stand am Lauf nach und gibt der Sitzung die Based-Werkzeuge. Die Liste nennt mit `place` die dauerhafte Kennung des Servers. |
 | `GET /coding/models?agent=<id>[&refresh=1]` | Modelle und Denkstufen, die die angemeldete CLI anbietet: `{agent, models: [{id, name, description?, efforts?: [{id, name}], effort?}], current, at}`. Der Server startet dafür eine kurze Sitzung ohne Prompt und merkt sich das Ergebnis 30 Minuten; meldet die CLI keine Auswahl, ist die Liste leer |
 | `GET /coding/sessions/:id/events?since=N&wait=ms` | ChatEvents ab N, Long-Poll bis 25 s |
 | `POST /coding/sessions/:id/prompt` `{prompt}` | Turn starten (202; läuft schon einer: 409) |
@@ -801,6 +872,8 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | `GET /coding/chatgpt`, `GET /coding/claude` | Abo über die CLI auf diesem Rechner: ist Codex mit ChatGPT bzw. Claude Code angemeldet? (`ready`, `summary`, `fix`; Based liest keine Token) |
 | `POST /coding/chatgpt/login`, `POST /coding/claude/login` | Anmeldung des Abos aus der App, nur für den Besitzer, nur wenn noch kein Login da ist. ChatGPT: `start` gibt den Einmal-Code. Claude: `start` gibt die Anmeldeseite von claude.ai (nur `claude.ai/oauth/authorize`), `code` reicht den dort gezeigten Code an `claude auth login` weiter. `poll`, `cancel`. Die CLI speichert das Login selbst; Based sieht kein Token. |
 | `POST /coding/inbox/:id` `{optionId}` | Freigabe beantworten (`null` = abbrechen) |
+| `GET /coding/hosts?since=V&wait=ms` | Agenten in anderen Programmen (Herdr, T3 Code, Orca), nur für den Besitzer: je Programm `{id, enabled, problem?, programs, cannot?, agents}`, Long-Poll auf die Version |
+| `POST /coding/hosts/:id` `{action}` | `enable` (`value`), `start` (`program`, `folder`, `text`, `title`, `worktree`, `work?`), `read`, `send`, `open`, `stop` (je `agent`). Freigaben beantwortet man im Programm |
 | `GET /coding/history`, `GET /coding/history/:tool/:id` | CLI-Verlauf des Server-Rechners (`~/.claude/projects`, `~/.codex/sessions`, nur lesend; Transkript als ChatEvents) |
 | `GET /coding/doctor`, `POST /coding/doctor/:agent/test` | Setup-Doctor: CLIs (Pfad, Version), Login, Befehl zum Beheben; Test = Agent starten + ACP-Handshake |
 
@@ -881,7 +954,7 @@ Alles von GitHub ist fremder Text: Er wird angezeigt, aber nie als Anweisung an 
 
 **Von Based nach GitHub nur mit Bestätigung.** Läufe auf dem Server haben für zugeordnete Repositories die Werkzeuge `github_issue` (lesen), `github_comment`, `github_set_labels` und `github_close_issue`. Die drei schreibenden fragen in jedem Modus, auch in „Free“ und trotz „Always allow“ (`mustAsk` wie beim Mailversand); ohne „Allow changes“ lehnt der Server ab. Gefragt wird mit der vollen Adresse des Issues samt Server. Der Mensch hat dieselben Aktionen in der Aufgabe unter „GitHub actions“ (Comment…, Set labels…, Close issue…), jeweils mit Dialog: `POST /github/v1/comment` mit `{taskID, body, requestID}` (8 bis 64 Zeichen, Pflicht; dieselbe `requestID` schreibt nur einmal), `POST /github/v1/labels` mit `{taskID, labels}` (ersetzt die Labels) und wie bisher `POST /github/v1/complete`. Diese Werkzeuge gibt es nur für Läufe mit API-Anbieter auf dem Server, nicht für Abo-CLIs und nicht für Läufe in der App.
 
-**Issues als Aufgaben im Bereich Tasks (BSD-678, 22. 12. 2026).** Jedes offene Issue steht zusätzlich als Zeile im Aufgaben-Tracker: Titel `#<Nummer> <Titel>`, Projekt-Option des zugeordneten Projekts (mit dem Projekt verbunden, damit die Projektseite und ihre „Roadmap“ es zeigen), der Link zum Issue als erste Zeile in der Aufgabe. Von GitHub nach Based folgen Titel (solange er in Based nicht von Hand geändert wurde), Schließen (Status „Completed“) und Wiederöffnen (zurück auf „Not started“, „Canceled“ bleibt). Eine in Based gelöschte Aufgabe kommt nicht wieder; geschlossene Issues werden nicht nachträglich angelegt. Von Based nach GitHub schreibt nur das bestätigte Schließen (unten); ein Status in Based schließt kein Issue. Abschalten je Repository: `{"org/repo":{"projectID":"Projekt-ID","tasks":false}}`; im Status steht `tasks`. Labels, Kommentare, Pull Requests und CI-Status stehen seit Abnahme Runde 2 an der Zeile (unten). Nicht enthalten: Zuständige und Meilensteine.
+**Issues als Aufgaben im Bereich Tasks (BSD-678, 22. 12. 2026).** Jedes offene Issue steht zusätzlich als Zeile im Aufgaben-Tracker: Titel `#<Nummer> <Titel>`, Projekt-Option des zugeordneten Projekts (mit dem Projekt verbunden, damit die Projektseite und ihre „Roadmap“ es zeigen), der Link zum Issue als erste Zeile in der Aufgabe. Von GitHub nach Based folgen Titel (solange er in Based nicht von Hand geändert wurde), Schließen (Status „Completed“) und Wiederöffnen (zurück auf „Not started“, „Canceled“ bleibt). Eine in Based gelöschte Aufgabe kommt nicht wieder; geschlossene Issues werden nicht nachträglich angelegt. Von Based nach GitHub schreibt nur das bestätigte Schließen (unten); ein Status in Based schließt kein Issue. Abschalten je Repository: `{"org/repo":{"projectID":"Projekt-ID","tasks":false}}`; im Status steht `tasks`. Labels, Kommentare, Pull Requests und CI-Status stehen seit Abnahme Runde 2 an der Zeile (unten). Nicht enthalten: Zuständige und Meilensteine. Ein neues Issue meldet sich nicht von selbst (28. 12. 2026): keine Frage auf Home, keine Benachrichtigung, kein Vorschlag. Einen Plan startet man mit „Plan a response“ an der Aufgabe oder im Board „GitHub issues“; erst dann gehen Titel und Link an das Planungsmodell.
 
 Die Aufgabe enthält aus dem Issue Titel, Nummer, Repository, Status und Zeitpunkt. Inhalt und Kommentare bleiben bei GitHub. Die Zuweisung startet eine Prüfung. Das Besitzergerät lädt mit `GET /github/v1/issues/:id` die aktuelle Fassung und sendet nach ausdrücklicher Bestätigung `POST /github/v1/complete` mit `{taskID,revision}` aus dieser Antwort. Bei einer Änderung vor dem Schreiben die neue Version prüfen. `pending` meldet die ausstehende Bestätigung durch GitHub. Ein unsicherer Schreibversuch wird nicht blind wiederholt. Den Stand bei GitHub ansehen und abgleichen. Zwischen dem letzten Lesen und dem Schreiben ist bei GitHub eine gleichzeitige Änderung möglich.
 

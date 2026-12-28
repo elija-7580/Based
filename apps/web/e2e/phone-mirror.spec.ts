@@ -101,7 +101,8 @@ test("Kommentare: Ist der Wortlaut gelöscht, sagt es das Blatt", async ({ page 
     location.hash = "page-" + id;
   });
   await expect.poll(async () => (await part(page, "page"))?.title).toBe("Lease");
-  const comments = () => page.evaluate(() => (window as unknown as Shell).bars!.actions.find((a) => a.label.startsWith("Page comments"))?.id);
+  // Erst mit der Zahl: Solange sie lädt, steht dort ein anderer Knopf, und ein Druck auf dessen Kennung geht ins Leere.
+  const comments = () => page.evaluate(() => (window as unknown as Shell).bars!.actions.find((a) => a.label === "Page comments, 2")?.id);
   await expect.poll(comments).toBeTruthy();
   await page.evaluate((id) => { (window as unknown as Shell).basedBars!["press"]!(id!); }, await comments());
   await expect.poll(async () => JSON.stringify(await sheet(page))).toContain("April is safer");

@@ -63,6 +63,7 @@ import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
 import { NativeSignature } from "../mobile/NativeMailSignature.js";
 import { appShellPort } from "../desktop.js";
 import { NativeSavedSearch } from "../mobile/NativeSavedSearch.js";
+import { MacAccounts, shareMacAccount, shareText, useMacAccounts } from "./MacAccountsSection.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
 import { useWebDraft } from "../mobile/mailText.js";
 import { nativeScreens, type NativeNote } from "../mobile/nativeScreens.js";
@@ -578,6 +579,7 @@ type Actions = {
 // MARK: Zustände ohne Liste
 
 function Blank({ s, store, onNavigate, native }: { s: MailState; store: MailStore; onNavigate: (r: Route) => void; native: boolean }) {
+  const [stranded] = useMacAccounts(), [sharing, setSharing] = useState(false);
   if (native && s.availability === "loading") return <NativeMailBlank title="" text="" button="" loading run={() => undefined} />;
   if (s.availability === "loading") {
     return (
@@ -609,6 +611,10 @@ function Blank({ s, store, onNavigate, native }: { s: MailState; store: MailStor
     title = "Mail could not be loaded";
     text = s.error;
     action = { label: "Try again", variant: "primary", onClick: () => void store.init(true) };
+  } else if (stranded) {
+    title = "Your mail account is only on this Mac";
+    text = shareText(stranded, store);
+    action = { label: sharing ? "Connecting…" : "Use on all devices", variant: "primary", onClick: () => { if (!sharing) { setSharing(true); void shareMacAccount(stranded, store).finally(() => setSharing(false)); } } };
   } else {
     title = "No mail account yet";
     text = "Connect Gmail or IMAP. Your server encrypts your sign-in details.";
@@ -620,9 +626,10 @@ function Blank({ s, store, onNavigate, native }: { s: MailState; store: MailStor
       <AreaSidebar label="Mail">
         <AreaSection label="Accounts">
           {s.availability === "ready" && !s.error
-            ? <BasedNavRow label="New account" icon={<Icon name="plus" size={16} />} onClick={action.onClick} testID="mail-setup-nav" />
+            ? <BasedNavRow label="New account" icon={<Icon name="plus" size={16} />} onClick={() => store.showAccountDialog({ mode: "add" })} testID="mail-setup-nav" />
             : <BasedNavRow label="Sync & server" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "sync" })} testID="mail-setup-nav" />}
         </AreaSection>
+        <MacAccounts store={store} />
       </AreaSidebar>
       <div className="column mail-setup">
         <BasedEmpty {...(!s.error && s.availability !== "server-too-old" ? { figure: <EmptyDesk area="mail" /> } : { icon: <Icon name="mail" /> })} title={title} description={text} action={action} testID="mail-empty" />

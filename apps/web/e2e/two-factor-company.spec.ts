@@ -286,3 +286,85 @@ test("Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App)", async 
   const code = await page.locator(".code").innerText();
   expect((await api("/company/v1/finish", { ticket: start.ticket, code }, "")).status).toBe(201);
 });
+
+test("Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein", async ({ page, playwright, browserName, baseURL }) => {
+  test.setTimeout(240_000);
+  const login = "mia@example.org", password = "mias long password";
+  const { code } = (await api("/members/v1/invites", { login, role: "member", name: "Mia" })).json as { code: string };
+  expect((await api("/members/v1/join", { code, password }, "")).status).toBe(201);
+
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await openSync(page);
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Email").fill(LOGIN);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Code from your authenticator app").fill(await clock.appCode(ownerSecret));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+  const rule = page.getByTestId("require-two-factor");
+  await expect(rule).toHaveText("Optional. Each person decides for their own account.");
+  await page.getByRole("button", { name: "Require two-step sign-in for everyone" }).click();
+  const dialog = page.getByTestId("require-dialog");
+  // Lena kommt über die Firma und zählt nicht mit.
+  await expect(dialog).toContainText("They have 14 days to set it up.");
+  await expect(dialog).toContainText("One person hasn’t set it up yet.");
+  await dialog.getByLabel("Your password").fill(PASSWORD);
+  await dialog.getByRole("button", { name: /^Require/ }).click();
+  await dialog.getByLabel("Code from your authenticator app").fill(await clock.appCode(ownerSecret));
+  await shots(page, "require", browserName);
+  await dialog.getByRole("button", { name: /^Require/ }).click();
+  await expect(rule).toContainText("One person hasn’t set it up yet.");
+  await expect(page.getByTestId("members-list")).toContainText(/mia@example\.org .* has until .* to set up two-step sign-in/);
+  await rule.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await shots(page, "required", browserName);
+  // Solange es Pflicht ist, lässt es sich am eigenen Konto nicht ausschalten.
+  await page.locator(".settings-row", { hasText: "Based account" }).getByRole("button", { name: "Manage" }).click();
+  await expect(page.getByRole("menuitem", { name: /New recovery codes/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Turn off two-step/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  const start = async (member: Page) => {
+    await member.getByLabel("Email").fill(login);
+    await member.getByLabel("Password").fill(password);
+    await member.getByRole("button", { name: "Sign in", exact: true }).click();
+  };
+  await fresh(playwright, browserName, baseURL, async (member) => {
+    await start(member);
+    await expect(member.getByRole("heading", { name: "Nothing is shared with you yet" })).toBeVisible({ timeout: 30_000 });
+    const due = member.getByTestId("member-account").getByRole("button", { name: /^Set up two-step sign-in\. Required by / });
+    await expect(due).toHaveText(/^Two-step sign-in by \w+ \d+$/);
+    await shots(member, "member-due", browserName, ["light"]);
+    // Mit einer freigegebenen Seite steht es unten in der Leiste, ganz lesbar.
+    const mia = ((await api("/members/v1")).json!.members as { login: string; shareUser: string }[]).find((m) => m.login === login)!;
+    expect((await api("/share/v1/grants", { userID: mia.shareUser, pageID: "aaaaaaaa-1111-4111-8111-111111111111", role: "edit" })).status).toBeLessThan(300);
+    await member.getByRole("button", { name: "Reload" }).click();
+    await expect(member.getByText("Welcome to the team")).toBeVisible({ timeout: 30_000 });
+    await expect(due).toBeVisible();
+    expect(await due.evaluate((el) => [el, ...el.querySelectorAll("*")].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflow === "visible")), "the date is not cut off").toBe(true);
+    await shots(member, "member-due-page", browserName);
+  });
+
+  await clock.advance(15 * 86_400_000);
+  await fresh(playwright, browserName, baseURL, async (member) => {
+    await start(member);
+    const scan = member.getByTestId("security-scan");
+    await expect(scan).toContainText("This workspace requires two-step sign-in.");
+    await shots(member, "enroll", browserName);
+    const secret = await member.getByTestId("security-secret").innerText();
+    await scan.getByLabel("Code", { exact: true }).fill("000000");
+    await scan.getByRole("button", { name: /Turn on and sign in/ }).click();
+    await expect(scan.getByRole("alert")).toContainText("This code is wrong");
+    await scan.getByLabel("Code", { exact: true }).fill(await clock.appCode(secret));
+    await scan.getByRole("button", { name: /Turn on and sign in/ }).click();
+    await expect(member.getByTestId("account-codes-list")).toHaveText(/\S+\n\S+/);
+    await member.getByRole("button", { name: "I saved them" }).click();
+    await expect(member.getByText("Welcome to the team")).toBeVisible({ timeout: 30_000 });
+    await expect(member.getByTestId("member-account")).toContainText(login);
+    await expect(member.getByTestId("member-account")).not.toContainText("Two-step");
+  });
+  const members = (await api("/members/v1")).json!.members as { login: string; twoFactor?: boolean }[];
+  expect(members.find((m) => m.login === login)!.twoFactor).toBe(true);
+});

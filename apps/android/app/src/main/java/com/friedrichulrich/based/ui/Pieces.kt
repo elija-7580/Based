@@ -224,7 +224,9 @@ fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset
     var way by remember(open) { mutableStateOf(emptyList<Pair<Int, String>>()) }
     val density = LocalDensity.current
     val at = with(density) { androidx.compose.ui.unit.DpOffset(offset.x.toDp(), offset.y.toDp()) }
-    DropdownMenu(open && entries.isNotEmpty(), close, Modifier.widthIn(min = 220.dp, max = 320.dp), at, shape = RoundedCornerShape(18.dp), containerColor = palette.panel, shadowElevation = 10.dp) {
+    // In the dark a shadow doesn't show, and over a sheet the menu has the colour of what lies behind it.
+    val edge = if (palette.dark) androidx.compose.foundation.BorderStroke(1.dp, palette.line) else null
+    DropdownMenu(open && entries.isNotEmpty(), close, Modifier.widthIn(min = 220.dp, max = 320.dp), at, shape = RoundedCornerShape(18.dp), containerColor = palette.panel, shadowElevation = 10.dp, border = edge) {
         val inside = entries.below(way)
         if (inside != null) {
             MenuLine(Entry(inside.label, "chevron.backward")) { way = way.dropLast(1) }
@@ -245,7 +247,7 @@ fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset
 private fun MenuLine(entry: Entry, act: () -> Unit) {
     val color = if (entry.danger) palette.danger else palette.text
     DropdownMenuItem(
-        { Column { Words(entry.label ?: "", style = Type.body, color = color); entry.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.foot, color = palette.quiet) } } },
+        { Column(Modifier.padding(vertical = 8.dp)) { Words(entry.label ?: "", style = Type.body, color = color); entry.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.foot, color = palette.quiet) } } },
         act, Modifier.alpha(if (entry.enabled) 1f else 0.4f).semantics { if (entry.on == true) stateDescription = "Selected" },
         leadingIcon = entry.swatch?.let { { SwatchView(it) } } ?: entry.symbol?.let { { SignView(it, size = 21.dp, color = color) } },
         trailingIcon = if (entry.choices != null) { { SignView("chevron.forward", size = 15.dp, color = palette.quiet) } } else if (entry.on == true) { { SignView("checkmark", size = 19.dp, color = palette.accent) } } else null,

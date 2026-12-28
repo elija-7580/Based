@@ -11,7 +11,7 @@ import { nativeRows, pageLead, useNativePart, type NativeChoice } from "./native
 
 const PAGE = 150;
 type Pick = { value: string; options: NativeChoice[]; pick: (id: string) => void };
-type Area = "library" | "customers" | "graph" | "meetings";
+type Area = "library" | "customers" | "graph" | "meetings" | "templates" | "apps";
 
 export interface NativeLibraryProps {
   items: readonly LibraryItem[]; loading: boolean; failed?: string | undefined; detail: string; filtered: boolean; searching: boolean; readOnly: boolean;
@@ -23,7 +23,8 @@ export interface NativeLibraryProps {
 
 /** Die Geschwister der Library, dieselben wie in components/LibraryTabs.tsx. */
 export const libraryAreas = (): NativeChoice[] => [
-  { id: "library", label: "Pages" }, ...(commandVisible("customers") ? [{ id: "customers", label: "People" }] : []), ...(featureVisible("graph") ? [{ id: "graph", label: "Graph" }] : []),
+  { id: "library", label: "Pages" }, ...(commandVisible("customers") ? [{ id: "customers", label: "People" }] : []), ...(commandVisible("templates") ? [{ id: "templates", label: "Templates" }] : []), ...(featureVisible("graph") ? [{ id: "graph", label: "Graph" }] : []),
+  ...(commandVisible("apps") ? [{ id: "apps", label: "Apps" }] : []),
   ...(featureVisible("meetings") && !commandVisible("calls") ? [{ id: "meetings", label: "Meetings" }] : []),
 ];
 

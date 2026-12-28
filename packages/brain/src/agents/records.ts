@@ -129,14 +129,28 @@ export interface RunData {
    * Stand, Ergebnis und Kosten meldet der Agent mit `update_run`.
    */
   external?: boolean;
+  /** Wie sich dieser Agent nennt („Claude Code“). Nur mit `external`; ohne Angabe steht dort der Hauptagent (28.12.2026). */
+  externalAgent?: string;
+  /**
+   * Sitzung im Bereich Coding, die an der Aufgabe arbeitet (28.12.2026, codingRuns.ts): Kennung der Sitzung, ihr Ordner
+   * und die Kennung des Servers, auf dem sie läuft. Nur mit `external`.
+   */
+  coding?: RunCoding;
   /**
    * Der Lauf hat Text gelesen, den andere geschrieben haben, oder wurde von so einem Lauf angelegt (foreignReads.ts).
    * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.
    */
   foreign?: boolean;
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
+  /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
+  conversation?: string;
+  /** Eine Nachricht im Gespräch: Nach der Antwort merkt sich Based, was der Nutzer darin entschieden hat (28.12.2026, seine Einstellung am Gerät). */
+  keepDecisions?: boolean;
   [key: string]: unknown;
 }
+
+/** `host`: Die Sitzung läuft in einem anderen Programm („herdr“, „t3“, „orca“; acp/hosts.ts), `session` ist ihre Kennung dort. */
+export interface RunCoding { session: string; folder: string; place?: string; host?: string }
 
 export interface RunApproval {
   callID: string;
@@ -176,6 +190,8 @@ export interface ProjectData {
    * steht im Record (nicht aus der Zeitzone des Geräts gerechnet); `doneAt` in Unix-Millisekunden.
    */
   milestones?: { id: string; name: string; day: string; doneAt?: number }[];
+  /** 28.12.2026: Ordner des Codes auf dem Rechner, auf dem die Coding-Agenten laufen (absoluter Pfad). Vorschlag für „Start coding“. */
+  codeFolder?: string;
   [key: string]: unknown;
 }
 

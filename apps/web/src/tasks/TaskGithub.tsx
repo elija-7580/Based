@@ -7,7 +7,7 @@
 // sendet nur nach „Post to GitHub“ bzw. „Close issue“. Kommentare des Issues stehen im Verlauf darunter
 // (tasks/TaskActivity.tsx). Alles von GitHub ist fremder Text und wird nur als Text gezeigt.
 import { BasedButton, BasedDialog, BasedField, BasedMenu, BasedTextArea, BasedToken, type BasedMenuItem } from "@based/ui/astryx";
-import { githubTaskOfRow, issueURL, pullLine, pullURL, type AgentSnapshot } from "@based/brain";
+import { githubTaskOfRow, issueURL, pullLine, pullURL, untouchedIssue, type AgentSnapshot } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
@@ -16,8 +16,10 @@ import { githubApi, reviewGitHubTask, type GithubIssueInfo, type GithubServer } 
 import { Icon } from "../icons.js";
 import { nativeRows, useNativePart } from "../mobile/nativeScreens.js";
 import { syncConfig } from "../shell/storage.js";
+import { aiSetting } from "../shell/ai.js";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
+import { PLAN_HINT, planIssue } from "./planIssue.js";
 import "./tasks.css";
 
 let client: StoreClient | undefined;
@@ -96,11 +98,20 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
     try { const review = await reviewGitHubTask(server, task.id); if (mine === opening.current) setOpen((o) => (o?.kind === "close" ? { kind: "close", review } : o)); }
     catch (e) { if (mine === opening.current) setError(message(e)); }
   };
+  // Ein Issue landet still in Tasks (28.12.2026): Der Plan beginnt erst hier. Titel und Link gehen dann an das Modell.
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const canPlan = ai && !readOnly && !!client && issue.state === "open" && !closing && untouchedIssue(task.data);
+  const plan = () => {
+    if (busy || !client) return;
+    setBusy(true); setError(undefined);
+    planIssue(client, task).then(() => setNote("The main agent is on it. Its answer or plan appears on Home."), (e: unknown) => setNote(message(e))).finally(() => setBusy(false));
+  };
   const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
     { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: comment }) },
     { id: "labels", label: "Set labels…", symbol: "tag", description: "Replace the labels of the issue", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
     ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Close it on GitHub and complete the task", run: () => void startClose() }]),
   ] : [];
+  if (canPlan) writes.unshift({ id: "plan", label: "Plan a response", symbol: "text.badge.checkmark", description: PLAN_HINT, run: plan });
   const items: BasedMenuItem[] = [
     { label: "Open on GitHub", description: "Opens the issue in your browser", onSelect: () => { window.open(issueURL(issue.repo, issue.number), "_blank", "noopener,noreferrer"); } },
     ...writes.map(({ label, description, run }) => ({ label, description, onSelect: run })),
@@ -172,6 +183,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
         </ul>
       ) : <p className="t-meta">{noPull}</p>}
       {failed && !readOnly && issue.state === "open" ? <LoadProblem what="what you can do on GitHub" retry={retry} /> : null}
+      {canPlan ? <span className="task-actions"><BasedButton label="Plan a response" busy={busy && !open} onClick={plan} testID="task-github-plan" /><span className="t-meta">{PLAN_HINT}.</span></span> : null}
       {mayNot ? <p className="t-meta" data-testid="task-github-readonly">{mayNot}</p> : null}
       {note ? <p className="t-meta" role="status" data-testid="task-github-note">{note}</p> : null}
       {dialogs}

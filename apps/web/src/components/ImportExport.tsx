@@ -2,6 +2,7 @@
 // Import-Worker vorbereiten – mit Fortschritt und Abbrechen –, dann im Store-Worker schreiben und berichten.
 // Export: Seite als Markdown, HTML (eigenständige Datei oder ZIP mit Unterseiten/assets) oder PDF (Druckansicht);
 // Workspace als ZIP (Markdown oder HTML mit assets/) oder Based-Archiv, als Download.
+import { Icon } from "../icons.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
@@ -285,11 +286,12 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       <div id={labelID} className="t-meta">Format</div>
       <div role="radiogroup" aria-labelledby={labelID} className="dialog-options" data-arrow-nav="off" onKeyDown={arrows}>
         {formats.map((f) => (
-          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} tabIndex={format === f.value ? 0 : -1} className="option" disabled={busy} onClick={() => choose(f.value)}>
+          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} tabIndex={format === f.value ? 0 : -1} className="dialog-option" disabled={busy} onClick={() => choose(f.value)}>
             <span className="grow">
               <strong>{f.label}</strong>
               <span className="t-desc" style={{ display: "block" }}>{f.hint}</span>
             </span>
+            {format === f.value ? <Icon name="check" size={16} /> : null}
           </button>
         ))}
       </div>

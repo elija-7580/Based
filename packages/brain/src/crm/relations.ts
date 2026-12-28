@@ -12,6 +12,7 @@
 // - In Kontakt bleiben: gespeichert ist nur der Abstand (eine Auswahl an der Person); fällig = letzter Kontakt + Abstand.
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
+import { historyOf } from "./history.js";
 import { meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
@@ -288,7 +289,7 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
 
 export interface TimelineEvent {
   atMs: number;
-  kind: "call" | "deal" | "relation" | "contact" | "added";
+  kind: "call" | "deal" | "relation" | "contact" | "added" | "history";
   title: string;
   detail?: string;
   /** Wohin der Eintrag führt: Aufnahme (Meeting-Block), Deal (Zeile) oder Person. */
@@ -337,6 +338,9 @@ export function timeline(store: WorkspaceStore, id: string, limit = 50): Timelin
       out.push({ atMs: toMs(row.createdAt), kind: "deal", title: `Added to ${p.name}`, ...(stage ? { detail: `Now at ${stage}` } : {}), target: { kind: "page", id: row.id } });
     }
   }
+  // Geschriebener Verlauf (history.ts); bei einer Firma auch der ihrer Personen
+  for (const e of historyOf(store, id)) out.push({ atMs: e.atMs, kind: "history", title: e.text });
+  if (company) for (const p of people) for (const e of historyOf(store, p.id)) out.push({ atMs: e.atMs, kind: "history", title: e.text, who: p.name || p.email || "", target: { kind: "customer", id: p.id } });
   for (const p of people) {
     for (const r of relationsOf(store, p.id)) {
       const e = store.blocks.get(r.edgeID)!;

@@ -9,6 +9,7 @@ export * from "../memory/suggestions.js";
 export * from "../memory/importText.js";
 export * from "../memory/learn.js";
 export * from "../memory/decisions.js";
+export * from "../memory/reading.js";
 export * from "../cite/citations.js";
 export * from "../semantic/text.js";
 export * from "../semantic/index.js";

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Orte von Agents, Tasks und Calendar in der Spalte des Bereichs. Die Leiste füllt sie, nicht der Screen (Elijá 25.12.2026:
-// „wenn ich auf Chat drücke, wechselt die komplette Ansicht“): So stehen sie bei Chat, Coding, einem Lauf und Projects
+// „wenn ich auf Chat drücke, wechselt die komplette Ansicht“): So stehen sie bei Chat, einem Lauf und Projects
 // an derselben Stelle weiter, auch solange der nächste Screen noch lädt.
 import { useMemo, useState, type ReactNode } from "react";
 import { needsUser, type AgentSnapshot } from "@based/brain";
@@ -21,9 +21,9 @@ interface Props { snap: AgentSnapshot | undefined; route: Route; onNavigate: (r:
 /**
  * Orte von Agents (Elijá 26.12.2026: „die Dinge sind nicht so nice vom Aufbau her“): oben Chat, dann was man täglich
  * braucht; Plans, Analytics und Runtimes hinter „More“. Offen bleibt „More“, wie man es verlassen hat, und geht
- * von selbst auf, wenn man an einen dieser Orte kommt. Die Zeile bleibt dabei stehen: nichts rückt. In Chat, Coding und jedem Reiter stehen die Zeilen gleich.
+ * von selbst auf, wenn man an einen dieser Orte kommt. Die Zeile bleibt dabei stehen: nichts rückt. In Chat und jedem Reiter stehen die Zeilen gleich.
  */
-export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /** Chat, über den Reitern. */ lead?: ReactNode; /** Coding, hinter „More“. */ rest?: ReactNode }) {
+export function TeamPlaces({ snap, route, onNavigate, lead }: Props & { /** Chat, über den Reitern. */ lead?: ReactNode }) {
   const now = useNow(60_000);
   const counts = useMemo<Partial<Record<Tab, number>>>(() => (snap ? {
     agents: agentRows(snap, now).length,
@@ -34,7 +34,7 @@ export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /*
   } : {}), [snap, now]);
   const current = route.name === "agent" ? "runs" : route.name !== "team" ? undefined : route.plan ? "plans" : TABS.find((t) => t.id === route.tab)?.id ?? "agents";
   const [wanted, setWanted] = useState(teamMoreOpen.get);
-  const inside = (!!current && MORE_TABS.includes(current)) || route.name === "coding";
+  const inside = (!!current && MORE_TABS.includes(current));
   const place = current ?? route.name;
   const [folded, setFolded] = useState<string>();
   const open = inside ? folded !== place : wanted;
@@ -48,7 +48,7 @@ export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /*
       {lead}
       {TABS.filter((t) => !MORE_TABS.includes(t.id)).map(row)}
       <BasedNavRow label={open ? "Less" : "More"} expanded={open} end={<Icon name="chevron" size={16} />} onClick={toggle} testID="team-more" />
-      {open ? <>{TABS.filter((t) => MORE_TABS.includes(t.id)).map(row)}{rest}</> : null}
+      {open ? TABS.filter((t) => MORE_TABS.includes(t.id)).map(row) : null}
     </>} />
   );
 }

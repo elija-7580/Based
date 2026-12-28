@@ -169,7 +169,7 @@ export function NativeSchedule({ close, manage, writable, ...given }: Props & { 
         { kind: "info", id: "model", label: s.people.length ? "Model" : "Run by", value: s.runner },
         ...(s.billed ? [{ kind: "toggle" as const, id: "charges", label: "Allow possible API charges for each run", on: s.allowed }] : []),
       ] },
-      { id: "all", items: [{ kind: "button", id: "all", label: "All routines", ...(s.busy ? { disabled: true as const } : {}) }] },
+      { id: "all", items: [{ kind: "button", id: "all", label: "All routines", leaves: true, ...(s.busy ? { disabled: true as const } : {}) }] },
     ],
   }, {
     close, save: s.submit, press: (id) => { if (!s.busy) manage(id === "manage" ? saved?.id : undefined); },

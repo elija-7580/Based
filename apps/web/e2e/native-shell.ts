@@ -75,7 +75,11 @@ export async function openShell(page: Page) {
 }
 
 export const part = (page: Page, name: string) => page.evaluate((n) => (window as unknown as Shell).parts[n], name);
-export const act = (page: Page, ...values: unknown[]) => page.evaluate((v) => { void (window as unknown as Shell).basedScreens!.act(...v); }, values);
+/** Ein Tipp in der Hülle. Antippen lässt sich dort erst etwas, wenn die Seite einen Schirm beschrieben hat; beim Start dauert das. */
+export const act = async (page: Page, ...values: unknown[]) => {
+  await page.waitForFunction(() => !!(window as unknown as Shell).basedScreens);
+  await page.evaluate((v) => { void (window as unknown as Shell).basedScreens!.act(...v); }, values);
+};
 /** Wie `act`, mit der Antwort: So fragt die Hülle nach einem Bild, einer Datei oder was ein Tipp bewirkt. */
 export const ask = (page: Page, ...values: unknown[]) => page.evaluate((v) => (window as unknown as Shell).basedScreens!.act(...v), values);
 export const bars = (page: Page) => page.evaluate(() => (window as unknown as Shell).bars);

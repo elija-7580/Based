@@ -4,11 +4,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isGuest } from "../shell/guest.js";
 import { ChatSchedule, useScheduleForm } from "./ChatSchedule.js";
-import { isRunFinished } from "@based/brain";
-import { taskCard } from "@based/brain/home";
-import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
-import { AgentQuestion, AgentText } from "../components/AgentText.js";
-import { MentionText } from "../components/MentionText.js";
+import { BasedButton, BasedEmpty, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
 import { Composer } from "../components/Composer.js";
 import { RestoreProject } from "../home/deleteProject.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -16,21 +12,19 @@ import { Icon } from "../icons.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
-import { relative } from "../shell/format.js";
 import type { History } from "../shell/router.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
-import { WrittenPages } from "../home/WrittenPages.js";
-import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { AiSettingsSection } from "./AiSettingsSection.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { projectThread } from "./projectThread.js";
+import { RequestEntry } from "./RequestEntry.js";
 import { AnswerMarkdown } from "./ChatMessages.js";
 import { NativeProjectChat } from "../mobile/NativeProjectChat.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
-import { ArtifactDock, ArtifactMenu, ArtifactText, ArtifactWorkspace } from "./ArtifactWorkspace.js";
+import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import "./chat.css";
 
 /** The main agent has durable project requests, not an unscoped chat transcript.
@@ -117,46 +111,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?"
             description="Give the main agent a task. Questions, delegated steps and results will appear here." />}
           <BasedShowMore items={entries} limit={8} noun="requests">
-            {(shown) => shown.map(({ request, runs, key, updatedAt, needsYou }) => {
-              const card = request && taskCard(request, runs, projectName);
-              const said = card && (card.answer || card.result || card.error);
-              const deciding = card?.phase === "question" || card?.phase === "proposal";
-              return <article key={key} className="thread-entry" data-needs={needsYou || undefined} aria-busy={pending === request?.id && !!pending}>
-                <div className="thread-meta t-meta">
-                  <span>{card?.head ?? (needsYou ? "Needs your input" : "Agent update")}</span>
-                  <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
-                </div>
-                {card && <p className="thread-input"><MentionText text={card.input} /></p>}
-                {card && deciding && <>
-                  {card.plan.map((step) => <div key={step.id} className={card.danger ? undefined : "t-desc"}>{step.label}{step.blocked && " · Blocked"}
-                    {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}
-                  {card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>)}
-                </>}
-                {runs.map(({ id, name, data }) => <BasedLinkRow key={id} label={data.title || name}
-                  meta={data.status === "needsYou" ? "Review" : data.status}
-                  icon={<Icon name={data.status === "needsYou" ? "back" : "forward"} size={16} />}
-                  onClick={() => history.navigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />)}
-                <div className="thread-actions">
-                  {runs.map((run) => isRunFinished(run.data.status) ? <WrittenPages key={run.id} client={client} run={run} skip={run.data.taskRowID} onOpen={(id) => history.navigate({ name: "page", id })} /> : null)}
-                </div>
-                {card && <>
-                  {request?.data.state === "done" && (card.answer || card.result)
-                    ? <ArtifactText text={card.answer || card.result!} render={text => <AgentText text={text} className="thread-result" />} />
-                    : said && !(card.phase === "question" && card.question?.text.includes(said)) && <AgentText text={said} className="thread-result" />}
-                  {request?.data.goalReview?.state === "complete" && <AgentText text={request.data.goalReview.text} className="thread-result" />}
-                  {card.question && card.phase === "question" && <AgentQuestion text={card.question.text} />}
-                  {writable && <div className="thread-actions">
-                    {card.phase === "question" && card.question?.options.filter((o) => o !== "File as note").map((o) =>
-                      <BasedButton key={o} label={o} disabled={disabled} onClick={() => void act(card.id, () => rt.runner.answer(card.id, o))} />)}
-                    {card.phase === "proposal" && card.canConfirm && <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "secondary"} disabled={disabled} onClick={() => void act(card.id, () => rt.runner.confirm(card.id))} />}
-                    {deciding && <BasedButton label={card.dismissLabel} variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.dismiss(card.id))} />}
-                    {request?.data.state === "failed" && <BasedButton label="Retry" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.retry(card.id))} />}
-                    {card.canUndo && <BasedButton label="Undo" variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.undo(card.id))} />}
-                  </div>}
-                  {card.pageID && <BasedButton label="Open page" variant="ghost" onClick={() => history.navigate({ name: "page", id: card.pageID! })} />}
-                </>}
-              </article>;
-            })}
+            {(shown) => shown.map((entry) => <RequestEntry key={entry.key} entry={entry} client={client} runner={rt.runner} projectName={projectName} writable={writable}
+              disabled={disabled} busy={pending === entry.request?.id && !!pending} act={(id, action) => void act(id, action)} onNavigate={(r) => history.navigate(r)} />)}
           </BasedShowMore>
         </div>
         </>}

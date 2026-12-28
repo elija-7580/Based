@@ -237,13 +237,16 @@ describe("Sync v2", () => {
     expect(app.sync.compactGradually()).toBe(1);
   });
 
-  it("v1-Endpunkte für alte Apps: push/pull mit Stempel-Cursor", async () => {
+  it("Protokoll v1 ist abgeschaltet: alte Apps erfahren, was zu tun ist, und ändern nichts", async () => {
     const app = await start();
-    const r = await post(`${app.url}/sync/push`, { records: [page("p1", "v1", 3000)], deletions: [], cursor: { millis: 0, counter: 0, node: "" } });
-    expect(r.status).toBe(200);
-    const all = (await get(`${app.url}/sync/pull`)).body!;
-    expect((all.records as WireRecord[]).map((x) => x.data.id)).toContain("p1");
-    const since = encodeURIComponent(JSON.stringify(all.cursor));
-    expect(((await get(`${app.url}/sync/pull?since=${since}`)).body!.records as unknown[]).length).toBe(0);
+    const before = app.sync.seq;
+    const push = await post(`${app.url}/sync/push`, { records: [page("p1", "v1", 3000)], deletions: [{ kind: "block", id: "p2" }], cursor: { millis: 0, counter: 0, node: "" } });
+    const pull = await get(`${app.url}/sync/pull`);
+    for (const r of [push, pull]) {
+      expect(r.status).toBe(426);
+      expect((r.body as { error: string }).error).toMatch(/Update Based/);
+    }
+    expect(app.sync.seq).toBe(before);
+    expect((await get(`${app.url}/sync/pull`, {})).status).toBe(401);
   });
 });

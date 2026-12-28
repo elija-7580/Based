@@ -179,8 +179,8 @@ function Sheets() {
   useLayoutEffect(() => {
     let last = "";
     const stop = follow(document.body, look.again = () => {
-      // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm. Die leere Fläche für Meldungen zählt nicht.
-      const at = frontOf([...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0 && (x instanceof HTMLDialogElement || !!x.textContent?.trim())), opened);
+      // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm. Die leere Fläche für Meldungen zählt nicht, ein Feld ohne ein Wort daneben schon (Name einer neuen Eigenschaft).
+      const at = frontOf([...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0 && (x instanceof HTMLDialogElement || !!x.textContent?.trim() || !!x.querySelector("input, textarea"))), opened);
       const seen = at && readSheet(at, pressed), next = seen && { ...seen, id: seen.id + ":" + stays.current };
       if (open.current && open.current !== at) open.current.removeAttribute("data-native-sheet");
       if (at) at.toggleAttribute("data-native-sheet", !!next);

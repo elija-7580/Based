@@ -14,6 +14,7 @@ import { Group, Row, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import type { BrainStatus, LearnedStatus } from "../worker/brain.js";
 import { BrainClient } from "./client.js";
+import { redactSync, type RedactSyncState } from "./redactSync.js";
 import { brainSettings } from "./settings.js";
 import "./brain.css";
 
@@ -133,12 +134,23 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
   );
 }
 
+/** Was für Läufe gilt, die ganz am eigenen Server laufen. */
+const SERVER_RUNS: Record<RedactSyncState, string> = {
+  none: "",
+  synced: "The same setting applies to agent runs on your Based server and on your other devices. An agent there still sees what it opens itself, such as files and websites. ",
+  failed: "The same setting applies to agent runs on your Based server and on your other devices. ",
+  old: "Agent runs on your Based server are not redacted until you update the server. ",
+};
+
 export function PrivacySection({ client: store }: SettingsSectionProps) {
   const client = useRef(new BrainClient(store)).current;
   const settings = useSyncExternalStore(brainSettings().subscribe, brainSettings().getState);
   const r = settings.redact;
+  const server = useSyncExternalStore(redactSync().subscribe, redactSync().getState);
+  useEffect(() => { void redactSync().sync(); }, []);
   const [text, setNames] = useState(r.names.join("\n"));
-  // Hat ein anderes Fenster die Liste geändert, steht hier dessen Stand: Sonst ersetzte die nächste Eingabe ihn (Astra, E4-001).
+  // Hat ein anderes Fenster oder Gerät die Liste geändert, steht hier dessen Stand: Sonst ersetzte die nächste Eingabe ihn
+  // (Astra, E4-001). Eigenes Tippen (auch eine leere letzte Zeile) bleibt stehen.
   const names = namesIn(text).join("\n") === r.names.join("\n") ? text : r.names.join("\n");
   const [known, setKnown] = useState<string[]>([]);
   const [sample, setSample] = useState("Write to anna.schmidt@example.org, IBAN DE89 3704 0044 0532 0130 00, call +49 30 1234567.");
@@ -159,7 +171,8 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
           description="When your message contains details like these, Based shows what it found and lets you send anyway, redact and send, or use a model on this computer."
           value={r.check === true} onChange={(on) => update({ check: on })} labelPosition="start" labelSpacing="spread" width="100%"
         />
-        <Text type="supporting" color="secondary">Detection runs on this device with rules and checksums. It is best effort, not a guarantee. With a ChatGPT or Claude plan, only your message is redacted: the agent reads pages itself, and Based stops it from saving placeholders. Agent runs on your Based server are not redacted.</Text>
+        <Text type="supporting" color="secondary">Detection uses rules and checksums, without a model. It is best effort, not a guarantee, and does not cover images. {SERVER_RUNS[server]}With a ChatGPT or Claude plan, chats redact only your message: the agent reads pages itself, and Based stops it from saving placeholders.</Text>
+        {server === "failed" ? <Text type="supporting" color="secondary" role="status">Your Based server can’t be reached. Until it is, agent runs there keep the setting they had.</Text> : null}
       </Group>
       <Group>
         <Row label="What to redact" />

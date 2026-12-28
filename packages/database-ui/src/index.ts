@@ -25,3 +25,4 @@ export { SystemFields } from "./layouts/SystemFields.js";
 export type { SystemDate, SystemField, SystemFieldsProps, SystemFound } from "./layouts/SystemFields.js";
 export { defaultIsAgentEdit } from "./logic/values.js";
 export { firstRows, type FirstRow } from "./logic/firstRows.js";
+export { newRowValues } from "./layouts/shared.js";

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import MapKit
 import OSLog
 import SwiftUI
 import UIKit
@@ -22,7 +23,10 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     var back: (() -> Void)?
     /// Goes to the place beside this one: -1 before it, 1 after it.
     var beside: ((Int) -> Void)?
-    /// Deeper than the start of a place. Only there the edges belong to the way back.
+    /// The place beside this one, if there is one, with the screen it showed last.
+    var neighbor: ((Int) -> Place?)?
+    struct Place { let screen: String? }
+    /// Deeper than the start of a place. There the left edge is the way back, at the start a finger across the screen changes the place.
     var rests = false
     /// Off in the settings: then no edge moves anything.
     var swipes = true
@@ -52,12 +56,19 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         made.delegate = self
         return made
     }()
-    private lazy var far: UIScreenEdgePanGestureRecognizer = {
-        let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(aside))
-        made.edges = .right
+    private lazy var across: UIPanGestureRecognizer = {
+        let made = UIPanGestureRecognizer(target: self, action: #selector(cross))
+        made.maximumNumberOfTouches = 1
         made.delegate = self
         return made
     }()
+    /// What the finger that may go across came down on, and whether that was at an edge of the screen.
+    private weak var touched: UIView?
+    private var atEdge = false
+    /// The way across that a finger is on: 1 to the right place, -1 to the left one.
+    private var crossing: (by: Int, screen: String, next: String?)?
+    /// The finger let go and this screen is coming in. The workspace follows a moment later.
+    private var arriving: String?
 
     init(store: ScreenStore) {
         self.store = store
@@ -71,7 +82,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         view.backgroundColor = Palette.groundColor
         view.clipsToBounds = true
         view.addGestureRecognizer(edge)
-        view.addGestureRecognizer(far)
+        view.addGestureRecognizer(across)
     }
 
     /// `step` says how the workspace got there: 1 deeper, -1 back, 0 from a page of its own. `beside`: another place, 1 to
@@ -82,8 +93,13 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         let uncovers = screen == "search" && base == name
         if name != "search" { base = name }
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
-        settle()
         let old = screen.flatMap { hosts[$0] }
+        // The finger has brought it already: it glides to its end, or stands there.
+        let arrives = arriving == name, gliding = arrives && slide != nil
+        arriving = nil
+        // A place seen for the first time comes in from where the finger left this one.
+        let held: CGAffineTransform = side == 0 ? .identity : old?.view.transform ?? .identity
+        if !gliding { settle() }
         old?.view.endWriting()
         // From one list back to the one it was opened from.
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
@@ -93,7 +109,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         screen = name
         looks = 0
         host.view.isHidden = false
-        if step != 0 || side != 0, !next, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, side != 0 ? side : step, whole: side != 0) } else { rest() }
+        if gliding {
+            // Its end puts everything in its place.
+        } else if step != 0 || side != 0, !next, !pulled, !arrives, let old, !UIAccessibility.isReduceMotionEnabled {
+            old.view.transform = held
+            move(old.view, host.view, side != 0 ? side : step, whole: side != 0)
+        } else { rest() }
         pulled = false
         remember(name)
         follow()
@@ -156,10 +177,10 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard swipes else { return false }
-        if gesture === far { return !rests && slide == nil }
-        let begins = gesture !== edge || (back != nil || !rests) && slide == nil
+        if gesture === across { return crosses() }
+        let begins = gesture !== edge || rests && back != nil && slide == nil
         #if DEBUG
-        if !begins { Self.log.fault("Swipe refused, back \(self.back != nil), rests \(self.rests), sliding \(self.slide != nil)") }
+        if !begins, rests { Self.log.fault("Swipe refused, back \(self.back != nil), rests \(self.rests), sliding \(self.slide != nil)") }
         #endif
         return begins
     }
@@ -176,15 +197,99 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     }
     #endif
 
-    /// The list and its swipes wait for the edge.
-    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge || gesture === far && !rests }
+    /// The list and its swipes wait for the edge, and what rolls waits until it is clear that the finger doesn't go across.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        gesture === edge || gesture === across && !rests && other is UIPanGestureRecognizer
+    }
 
-    /// From the edge at the start of a place: over to the one beside it, once the finger means it.
-    @objc private func aside(_ gesture: UIScreenEdgePanGestureRecognizer) {
-        guard gesture.state == .changed, abs(gesture.translation(in: view).x) > 36 else { return }
-        gesture.isEnabled = false
-        gesture.isEnabled = true
-        beside?(gesture === far ? 1 : -1)
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gesture === across else { return true }
+        touched = touch.view
+        let x = touch.location(in: view).x
+        atEdge = x < 24 || x > view.bounds.width - 24
+        return true
+    }
+
+    // MARK: Across, to the place beside
+
+    /// At the start of a place, sideways, and not on something that goes sideways itself: a table, lanes, a row of chips, a
+    /// map, the graph, the rows of the mail, a text being written. From an edge it always goes across.
+    private func crosses() -> Bool {
+        crossing = nil
+        guard !rests, slide == nil, arriving == nil, let screen, screen != "search" else { return false }
+        let speed = across.velocity(in: view), way = across.translation(in: view)
+        let x = way.x != 0 ? way.x : speed.x, y = way.x != 0 ? way.y : speed.y
+        guard abs(x) > abs(y) * 1.5, atEdge || screen != "graph" && !store.swipesRows(screen) && !Self.isTaken(touched, below: view) else { return false }
+        let by = x < 0 ? 1 : -1
+        guard let place = neighbor?(by) else { return false }
+        crossing = (by, screen, place.screen.flatMap { $0 != screen && hosts[$0] != nil ? $0 : nil })
+        return true
+    }
+
+    private static func isTaken(_ view: UIView?, below stage: UIView) -> Bool {
+        var up = view
+        while let at = up, at !== stage {
+            if at is UISlider || at is MKMapView || (at is UITextField || at is UITextView) && at.isFirstResponder { return true }
+            if let scroll = at as? UIScrollView, scroll.isScrollEnabled, scroll.contentSize.width + scroll.adjustedContentInset.left + scroll.adjustedContentInset.right > scroll.bounds.width + 1 { return true }
+            up = at.superview
+        }
+        return false
+    }
+
+    /// Both places follow the finger. One not seen yet can't: then this one gives way a little, and the other comes in once the
+    /// workspace has it.
+    @objc private func cross(_ gesture: UIPanGestureRecognizer) {
+        // Another screen has come under the finger meanwhile.
+        guard let crossing, crossing.screen == screen, let over = hosts[crossing.screen]?.view else { return }
+        let width = view.bounds.width, side = CGFloat(crossing.by), next = crossing.next.flatMap { hosts[$0]?.view }
+        // How far towards the other place, never past it and never the other way.
+        let far = min(width, max(0, -gesture.translation(in: view).x * side))
+        switch gesture.state {
+        case .began, .changed:
+            next?.isHidden = false
+            over.transform = CGAffineTransform(translationX: -side * far * (next == nil ? 0.35 : 1), y: 0)
+            next?.transform = CGAffineTransform(translationX: side * (width - far), y: 0)
+        case .ended, .cancelled, .failed:
+            self.crossing = nil
+            let speed = -gesture.velocity(in: view).x * side
+            let goes = gesture.state == .ended && speed > -300 && (far > width * 0.35 || speed > 400)
+            #if DEBUG
+            tell(gesture, at: far, goes: goes)
+            #endif
+            guard let next, let name = crossing.next else {
+                if goes { beside?(crossing.by) }
+                // It stands aside until the other one comes. If none does, it comes back.
+                DispatchQueue.main.asyncAfter(deadline: .now() + (goes ? 1.2 : 0)) { [weak self] in
+                    guard let self, self.screen == crossing.screen, self.slide == nil, self.crossing == nil else { return }
+                    self.glide(0.25) { over.transform = .identity }
+                }
+                return
+            }
+            let left = goes ? width - far : far
+            if goes { arriving = name }
+            glide(max(0.15, 0.38 * left / width), done: { [weak self] in
+                // Until the workspace has followed, the other place just stands there. If it never does, this one comes back.
+                guard let self, goes, self.screen == crossing.screen, self.arriving == name else { self?.rest(); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    guard let self, self.arriving == name, self.screen == crossing.screen else { return }
+                    self.arriving = nil
+                    self.rest()
+                }
+            }) {
+                over.transform = goes ? CGAffineTransform(translationX: -side * width, y: 0) : .identity
+                next.transform = goes ? .identity : CGAffineTransform(translationX: side * width, y: 0)
+            }
+            // The capsules change with the hand, not after it.
+            if goes { beside?(crossing.by) }
+        default: break
+        }
+    }
+
+    private func glide(_ duration: TimeInterval, done: (() -> Void)? = nil, _ change: @escaping () -> Void) {
+        let run = UIViewPropertyAnimator(duration: duration, dampingRatio: 1, animations: change)
+        run.addCompletion { [weak self] _ in self?.slide = nil; if let done { done() } else { self?.rest() } }
+        slide = run
+        run.startAnimation()
     }
 
     /// The screen the finger began to pull.
@@ -192,7 +297,6 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
 
     @objc private func pull(_ gesture: UIScreenEdgePanGestureRecognizer) {
         if gesture.state == .began { pulling = rests ? screen : nil }
-        guard rests else { if pulling == nil { aside(gesture) }; return }
         // Another screen has come under the finger: the way back it began with isn't the way back from here.
         guard let screen, screen == pulling, let over = hosts[screen]?.view else { return }
         let width = view.bounds.width, x = max(0, gesture.translation(in: view).x)

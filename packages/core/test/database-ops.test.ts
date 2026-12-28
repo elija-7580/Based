@@ -595,6 +595,15 @@ describe("Gefilterte Beobachtung", () => {
     expect(changeAffects(s, deps, { keys: ["block:x", "workspace:workspace"], origin: "local" })).toBe(false);
     expect(changeAffects(s, deps, { keys: ["view:v2"], origin: "local" })).toBe(true);
   });
+
+  it("der Inhalt einer Zeile zählt nur, wenn eine Ansicht ihn zeigt", () => {
+    const s = fixture(), deps = databaseDependencies(s, "proj");
+    s.transact("Inhalt", (tx) => tx.put({ kind: "block", data: { id: "in", type: "text", parent: "b:p1", sk: "a0", text: "x", createdAt: 0, updatedAt: 0 } }));
+    const change: StoreChange = { keys: ["block:in"], origin: "remote" };
+    expect(changeAffects(s, deps, change)).toBe(false);
+    s.transact("Galerie", (tx) => tx.put({ kind: "view", data: { ...structuredClone([...s.views.values()][0]!), id: "gallery", databaseID: "proj", type: "gallery" } }));
+    expect(changeAffects(s, deps, change)).toBe(true);
+  });
 });
 
 describe("Erledigen und von Hand sortieren (Telefon, 22.12.2026)", () => {

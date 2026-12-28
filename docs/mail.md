@@ -47,6 +47,9 @@ meldet sich der Server bei beiden an; lehnt einer ab, sagt die Meldung, welches 
 | iCloud | `imap.mail.me.com`, 993, TLS | `smtp.mail.me.com`, 587, STARTTLS | **App-spezifisches Passwort**: account.apple.com → Anmeldung und Sicherheit → App-spezifische Passwörter |
 | andere (Fastmail, mailbox.org, eigener Server …) | laut Anbieter, meist 993 mit TLS | meist 465 mit TLS oder 587 mit STARTTLS | laut Anbieter |
 
+**Nur Mail verbunden** (28.12.2026): Fehlt bei iCloud oder Fastmail der Kalender derselben Anmeldung, steht in der Zeile unter
+Connections „Calendar not connected“ mit dem Knopf „Connect calendar“. Ein dort gespeichertes App-Passwort verbindet ihn mit.
+
 **Ein Konto je Anbieter** (Etappe 2, 12.12.2026): Bei iCloud und Fastmail öffnet derselbe Login Mail und Kalender.
 Connections bietet sie deshalb als ein Konto an; `POST /accounts/v1` mit `{email, password, provider?}` legt mit einer
 Anmeldung das Mail-Konto und das CalDAV-Konto an (`accountPlan` in `packages/brain/src/mail/accounts.ts` sagt, was
@@ -70,6 +73,11 @@ geprüft (mindestens TLS 1.2); ein selbstsigniertes Zertifikat wird abgelehnt.
 
 - Nichts davon liegt im Workspace, nichts geht durch den Sync, nichts steht in Backups oder Exporten. Jeder Server
   (jedes Gerät mit lokalem Server) verbindet seine Konten selbst.
+- Ein Konto gilt auf allen Geräten, die mit demselben Based-Server abgleichen: Die App legt neue Konten dort an. Konten,
+  die vorher nur im lokalen Server der Mac-App lagen, stehen in Mail unter „Only on this Mac“ und unter Connections.
+  „Use on all devices“ legt sie am Based-Server an (`POST /mail/v1/accounts/:id/share` am lokalen Server, der das
+  Passwort direkt dorthin schickt). Danach ruht das Konto am Mac; warten dort noch geplante Mails, läuft es weiter.
+  Google-Anmeldungen lassen sich nicht übertragen, dort meldet man sich am Server neu an.
 - Bewahre `<db>.mail.sqlite` und `<db>.mail.key` auf. Das Löschen entfernt lokale Einstellungen und geplante
   Nachrichten. Bereits beim Anbieter gespeicherte Nachrichten kann Based nach erneutem Verbinden wieder abrufen.
 - Passwörter stehen mit AES-256-GCM verschlüsselt in der SQLite-Datei, an das Konto gebunden. Der Schlüssel liegt in
@@ -169,6 +177,8 @@ Adresszeile als Text.
 
 ### Empfänger, gescheiterte Zustellung, Verbinden
 
+- `GET /mail/v1/threads/:id?folder=junk` (additiv): aus Spam oder Papierkorb geöffnet, sind die Nachrichten dieses Ordners
+  dabei, auch wenn die Unterhaltung im Posteingang weitergeht. `mail_list` nennt für beide Ordner Nachrichten-Kennungen.
 - `MailThreadSummary.recipients` (additiv): An und Cc der neuesten Nachricht; Sent und Drafts zeigen „To: …“.
 - `POST /mail/v1/delivery/:id/retry` stellt eine gescheiterte Zustellung neu ein, `…/dismiss` nimmt sie aus der Liste
   (auch „unsicher“). Die App zeigt beides als Hinweis über der Liste: „Retry“, „Edit“ (Text zurück in den Entwurf),

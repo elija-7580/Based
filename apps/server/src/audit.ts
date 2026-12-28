@@ -24,11 +24,11 @@ import { error, type Caller, type RouteResult, type Router } from "./router.js";
 
 /** Was protokolliert wird, nach Bereich. Namen sind Teil des Exports: nur ergänzen, nie umbenennen. */
 export const AUDIT_ACTIONS = {
-  sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "account_deleted", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
+  sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "account_deleted", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "two_factor_policy_changed", "two_factor_sign_out", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
   members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed", "member_deleted_account", "member_two_factor_removed"],
   devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked", "connection_added", "connection_changed", "connection_removed"],
-  sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed", "booking_link_created", "booking_link_removed"],
-  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_rules_changed"],
+  sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed", "booking_link_created", "booking_link_removed", "form_link_created", "form_link_removed"],
+  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_rules_changed", "run_redaction_changed"],
   log: ["log_exported", "log_export_stopped", "log_retention_changed", "log_entries_removed", "log_entries_missed", "content_exported", "mail_exported", "backup_restored"],
 } as const;
 export type AuditCategory = keyof typeof AUDIT_ACTIONS;
@@ -49,6 +49,8 @@ export const AUDITED_ROUTES: Readonly<Record<string, RouteNote>> = {
   "POST /backups/:name/restore": ["backup_restored", undefined, "backup"],
   "POST /mail/v1/archive/export": ["mail_exported"],
   "PUT /connections/v1/mcp/:id": ["connection_added", "service", "connection"],
+  "PUT /connections/v1/own/:id": ["connection_added", "service", "connection"],
+  "PUT /connections/v1/own/:id/bridge": ["connection_added", "service", "connection"],
   "PUT /connections/v1/mcp/:id/access": ["connection_changed", "service", "connection"],
   "DELETE /connections/v1/mcp/:id": ["connection_removed", "service", "connection"],
   "PUT /connections/v1/models/:kind": ["connection_added", "model", "connection"],
@@ -59,6 +61,9 @@ export const AUDITED_ROUTES: Readonly<Record<string, RouteNote>> = {
   "PUT /secrets/v1/:id": ["connection_changed", "secret", "connection"],
   "PUT /secrets/v1/:id/free": ["connection_changed", "secret", "connection"],
   "DELETE /secrets/v1/:id": ["connection_removed", "secret", "connection"],
+  "POST /secrets/v1/vaults": ["connection_added", "vault"],
+  "PUT /secrets/v1/vaults/:id": ["connection_changed", "vault", "connection"],
+  "DELETE /secrets/v1/vaults/:id": ["connection_removed", "vault", "connection"],
   "POST /calendar/v1/accounts": ["connection_added", "calendar"],
   "DELETE /calendar/v1/accounts/:id": ["connection_removed", "calendar", "connection"],
   "POST /accounts/v1": ["connection_added", "mail"],

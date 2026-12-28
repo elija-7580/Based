@@ -922,7 +922,7 @@ export class MailStore {
     if (!this.api || !id || this.state.openLoading) return;
     const run = this.openRun;
     try {
-      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
+      const thread = await this.api.thread(id, this.openFrom());
       if (run === this.openRun && this.state.openId === id) { this.openRaw = thread; this.set({ open: this.withOverlay(thread) }); }
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
@@ -1071,6 +1071,12 @@ export class MailStore {
 
   // MARK: Unterhaltung
 
+  /** Aus Spam oder Papierkorb geöffnet: sonst ließe der Server gerade die angeklickte Mail weg. */
+  private openFrom() {
+    const { view } = this.state.selection;
+    return { drafts: this.inDrafts(), ...(view === "junk" || view === "trash" ? { folder: view } : {}) };
+  }
+
   /** Unterhaltung öffnen; sie gilt damit als gelesen. */
   /** Liegt die Liste gerade im Ordner Drafts? Dann gehören die Entwürfe zur geöffneten Unterhaltung. */
   inDrafts(): boolean {
@@ -1090,7 +1096,7 @@ export class MailStore {
     const drafts = stale ? this.dropDraft(id) : this.state.drafts;
     this.set({ openId: id, cursor: id, picked: undefined, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
     try {
-      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
+      const thread = await this.api.thread(id, this.openFrom());
       if (run !== this.openRun) return;
       this.openRaw = thread;
       this.set({ open: this.withOverlay(thread), openLoading: false });

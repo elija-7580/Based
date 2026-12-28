@@ -12,6 +12,9 @@ import { startCompanySignIn } from "../shell/companySignIn.js";
 import { useCompanyLabel, useCompanySignIn } from "../components/CompanySignIn.js";
 import { useSecondFactor } from "../components/SecondFactor.js";
 import type { SyncConfig } from "../worker/protocol.js";
+import { copyText } from "../shell/copyText.js";
+import { readableSecret } from "../shell/twoFactor.js";
+import { useTwoFactorSetup } from "./settings/TwoFactorSetup.js";
 import { LogoIntro } from "../components/LogoIntro.js";
 import { Figure } from "./Desk.js";
 import { useNativeStart, type NativeStartField, type NativeStartStep } from "../mobile/nativeStart.js";
@@ -45,6 +48,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const second = useSecondFactor();
+  // Verlangt der Server einen zweiten Faktor, den das Konto noch nicht hat, richtet die Person ihn hier gleich ein.
+  const setup = useTwoFactorSetup((pass) => void connect(pass));
   // Firmen-Login (24.12.2026): gibt es ihn am Server, steht er neben E-Mail und Passwort.
   const company = useCompanySignIn((device) => { if (device) return enter(device); });
   const choose = (next: typeof mode) => {
@@ -69,7 +74,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const ready = byAccount ? !second.missing && !!password && (mode === "invite" ? !!code.trim() : !!login.trim() && (mode === "account" || !!code.trim())) : !!token.trim();
   /** Eine andere Adresse ist ein anderer Server: was für den vorigen eingegeben wurde, geht nie an den neuen, und eine
    *  Firmen-Anmeldung, die dort noch läuft, öffnet hier nichts mehr. */
-  const forget = () => { setPassword(""); setCode(""); second.reset(); company.cancel(); };
+  const forget = () => { setPassword(""); setCode(""); second.reset(); setup.cancel(); company.cancel(); };
   useInvitation((incoming) => {
     forget();
     setJoin(true);
@@ -115,7 +120,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     await assertEmptyDevice();
     if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
   };
-  const connect = async () => {
+  const connect = async (pass?: string) => {
     if (busy) return;
     // Den getippten Link jetzt lesen, die Adresse zeigen und noch einmal bestätigen lassen.
     if (typed) return changeAddress(url);
@@ -127,7 +132,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         const weak = mode === "recover" || mode === "invite" ? passwordHint(password) : undefined;
         if (weak) throw new Error(weak);
         const server = serverAddress();
-        await enter(mode === "invite" ? await joinWithCode(server, code, password, undefined, second.value) : mode === "recover" ? await recoverAccount(server, login, code, password, undefined, second.value) : await signIn(server, login, password, undefined, second.value));
+        const proof = pass ?? second.value;
+        await enter(mode === "invite" ? await joinWithCode(server, code, password, undefined, proof) : mode === "recover" ? await recoverAccount(server, login, code, password, undefined, proof) : await signIn(server, login, password, undefined, proof));
       } else {
         let target = { url, token };
         if (isInvitation(token)) {
@@ -144,6 +150,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         await enter(target, false);
       }
     } catch (e) {
+      if (byAccount && setup.begin(url, e)) return;
       setError(second.explain(e, "Could not connect."));
     } finally { setBusy(false); }
   };
@@ -161,7 +168,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const lead = !join ? QUESTION.lead
     : ticket ? "Check the server address. Connect only if you created this invitation on your other device."
     : mode === "account" ? "Sign in with the account on your Based server. If your other device shows a short code, choose Use a code."
-    : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once. All other devices and connected apps are signed out."
+    : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once. All other devices and connected apps are signed out, and your company sign-in is disconnected."
     : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
     : "On a device that already has your workspace, open Settings, Sync & server, and choose Add device. Scan the code it shows, or type its address and short code here.";
   const foot = !join ? QUESTION.foot
@@ -204,17 +211,28 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       ...(company.waiting ? [{ id: "leave", label: "Cancel", quiet: true as const }] : []),
     ],
   };
+  // Der zweite Faktor als eigener Schritt: erst der Schlüssel und der erste Code, dann einmal die Codes zum Aufheben.
+  const now = setup.now, copyBack = now?.codes ? now.codes.join("\n") : now?.secret ?? "";
+  const securing: NativeStartStep | undefined = now && {
+    id: "secure", tone: "sun", figure: "plug", title: now.codes ? "Save your recovery codes" : "Set up two-step sign-in",
+    lead: now.codes ? "If you lose your phone, enter one of these codes instead of the one from the app. Each code works once. They are shown only now."
+      : "This workspace requires two-step sign-in. Add this key to your authenticator app, for example Apple Passwords, then enter the six digits it shows.",
+    status: now.codes ? copyBack : readableSecret(now.secret),
+    fields: now.codes ? [] : [{ id: "setup", label: "Code", value: now.code, placeholder: "123456", keys: "code", fill: "one-time-code", focus: true, ...(now.busy ? { disabled: true as const } : {}) }],
+    tools: [{ id: "copy", label: now.codes ? "Copy codes" : "Copy key" }], ...(now.error ? { error: now.error, tries: 1 } : {}), ...(now.busy ? { busy: true as const } : {}),
+    buttons: now.codes ? [{ id: "saved", label: "I saved them", primary: true }] : [{ id: "secure", label: "Turn on and sign in", primary: true, ...(now.code.trim() || now.busy ? {} : { disabled: true as const }) }, { id: "unsecure", label: "Cancel", quiet: true }],
+  };
   const read = (text: string) => { const link = readPairingLink(text); if (link) changeAddress(link); return !!link; };
   const send = () => { if (company.waiting) company.code?.send(); else if (canSend) void connect(); };
-  const native = useNativeStart(join ? { at: "join", steps: [question, opened] } : { at: "question", steps: [question] }, {
+  const native = useNativeStart(securing ? { at: "secure", steps: [securing] } : join ? { at: "join", steps: [question, opened] } : { at: "question", steps: [question] }, {
     go: (to: string) => { if (to === "question" && !waiting) leave(); },
-    set: (id: string, value: string) => { fields.find((f) => f.id === id)?.set(value); },
-    submit: send,
+    set: (id: string, value: string) => { if (id === "setup") return now?.setCode(value); fields.find((f) => f.id === id)?.set(value); },
+    submit: () => { if (now) now.submit(); else send(); },
     // `null`: iOS hat gefragt und durfte die Zwischenablage nicht hergeben.
     link: (text: string | null) => { if (text === null) setError("Paste the link into the address field."); else if (!read(text)) setError("Copy a single-use pairing link from your other device first."); },
     scan: (text: string) => read(text),
     press: (id: string) => {
-      const run = { begin, join: () => setJoin(true), send, cancel: pairing.cancel, leave }[id];
+      const run = { begin, join: () => setJoin(true), send, cancel: pairing.cancel, leave, secure: () => now?.submit(), saved: () => now?.finish(), unsecure: setup.cancel, copy: () => void copyText(copyBack) }[id];
       if (run) run(); else tools.find((t) => t.id === id && !t.disabled)?.run();
     },
   });
@@ -262,5 +280,6 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       <p className="t-desc">{foot}</p>
     </div>
     <Figure name={join ? "plug" : "run"} />
+    {native ? null : setup.dialogs}
   </main>;
 }

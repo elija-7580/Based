@@ -215,7 +215,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "routines" ? (
           <RoutinesView readOnly={readOnly} target={target} client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
-          <RuntimesView client={client} rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
+          <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
           <RunsDatabase client={client} state={state} native={{ page: "runs", title: "Runs", tabs: TABS.map((t) => ({ id: t.id, label: t.label })), tab, onTab: (id) => setTab(id as Tab) }} />
         ) : tab === "plans" ? (

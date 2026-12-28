@@ -344,7 +344,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       if (formKey) {
         const form = root?.querySelector<HTMLElement>(".conn-inline");
         if (!form || form.contains(document.activeElement)) return;
-        (form.querySelector<HTMLElement>("input:not([type=hidden], :disabled), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+        (form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
       } else if (from && idleFocus(document.activeElement)) root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(from)}"] button`)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(t);
@@ -415,6 +415,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     {mcp && item.Edit ? <BasedButton label="Details" ariaLabel={"Details for " + item.name}
                       onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
                     {item.fixInEdit && item.Edit && !(open?.kind === "edit" && open.id === item.id) ? <BasedButton label="Fix sign-in" ariaLabel={`Fix sign-in for ${item.name}`} onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
+                    {item.finishInEdit && !item.fixInEdit && !fix && item.Edit && !(open?.kind === "edit" && open.id === item.id) ? <BasedButton label={item.finishInEdit} ariaLabel={`${item.finishInEdit} for ${item.name}`} onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
                     {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy.has(item.id)} /> : null}
                     {busy.get(item.id)?.wait ? <BasedButton label="Cancel" variant="ghost" ariaLabel={`Cancel sign-in for ${item.name}`} onClick={() => busy.get(item.id)?.wait?.abort()} /> : null}
                     <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" ariaLabel={`Manage ${item.name}`} variant="ghost" align="end" items={menu(item)} /></span>
