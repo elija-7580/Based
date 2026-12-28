@@ -3,7 +3,7 @@
 //
 // T3 Code über ein nachgestelltes `t3`-Kommando (fake-t3.cjs).
 import { CodingSessions, DEFAULT_AGENTS } from "@based/brain";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
@@ -19,7 +19,7 @@ test("T3 Code: Projekte in freigegebenen Ordnern, Start, Rückfrage, weiterschre
   mkdirSync(join(app, ".git"), { recursive: true });
   mkdirSync(join(root, "notes"));
   mkdirSync(dirname(bin), { recursive: true });
-  const state = (change: (s: { running: boolean; projects: Record<string, Record<string, unknown>[]> }) => void) => { const s = JSON.parse(readFileSync(file, "utf8")) as Parameters<typeof change>[0]; change(s); writeFileSync(file, JSON.stringify(s)); };
+  const state = (change: (s: { running: boolean; projects: Record<string, Record<string, unknown>[]> }) => void) => { const s = JSON.parse(readFileSync(file, "utf8")) as Parameters<typeof change>[0]; change(s); writeFileSync(file + ".new", JSON.stringify(s)); renameSync(file + ".new", file); };
   const calls = () => { try { return readFileSync(join(dirname(bin), "calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; input?: string; secret?: string }); } catch { return []; } };
   writeFileSync(file, JSON.stringify({ running: false, projects: {} }));
   const coding = new CodingSessions({ agents: () => DEFAULT_AGENTS, roots: [root], connect: async () => { throw Error(); } });

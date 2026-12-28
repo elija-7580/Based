@@ -11,6 +11,7 @@ import { registerSessionGit } from "./session-git.js";
 import { AgentHosts, registerAgentHosts } from "./agent-hosts.js";
 import { Herdr } from "./herdr.js";
 import { T3Code } from "./t3-code.js";
+import { Orca } from "./orca.js";
 import { registerPrograms } from "./agent-programs.js";
 import { trackCodingWork, workOf, workPlace } from "./coding-work.js";
 import { ResetQueue } from "./runtime-resume.js";
@@ -72,7 +73,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   if(profiles && host)registerPrograms(router,coding,host,profiles.root);
   const place = workPlace(profiles?.root);
   const untrack = store && trackCodingWork(coding, store, place, log);
-  const hosts = profiles && new AgentHosts(coding, profiles, [new Herdr(coding, profiles), new T3Code(coding, profiles)], log);
+  const hosts = profiles && new AgentHosts(coding, profiles, [new Herdr(coding, profiles), new T3Code(coding, profiles), new Orca(coding, profiles)], log);
   if (hosts) registerAgentHosts(router, hosts, longPollMs);
   const untrackHosts = store && hosts?.track(store);
   const resets = profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));

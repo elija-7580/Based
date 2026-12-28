@@ -3,13 +3,15 @@
 //
 // Nachgestelltes `t3 thread`, so weit Based es braucht. Antworten und Fehler wie beim echten (Quellstand 28.12.2026).
 // Stand in state.json neben dem Kommando: { running, projects: { Ordner: Zeilen } }. Aufrufe in calls. Auch für coding-hosts.spec.ts.
-const { appendFileSync, readFileSync, writeFileSync } = process.getBuiltinModule("node:fs");
+const { appendFileSync, readFileSync, renameSync, writeFileSync } = process.getBuiltinModule("node:fs");
 const { join } = process.getBuiltinModule("node:path");
 const args = process.argv.slice(2), dir = __dirname, state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
 const input = args.includes("-") ? readFileSync(0, "utf8") : undefined;
 appendFileSync(join(dir, "calls"), JSON.stringify({ args, input, secret: process.env.BASED_TOKEN }) + "\n");
 const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const fail = (text) => { console.error(text); process.exit(1); }, save = () => writeFileSync(join(dir, "state.json"), JSON.stringify(state));
+const fail = (text) => { console.error(text); process.exit(1); };
+// In einem Schritt: Ein anderer Aufruf kann gerade lesen.
+const save = () => { const next = join(dir, "state" + process.pid); writeFileSync(next, JSON.stringify(state)); renameSync(next, join(dir, "state.json")); };
 if (args[1] === "add") { if (state.projects[args[2]]) fail("\nERROR\n  An active project already exists for '" + args[2] + "'."); state.projects[args[2]] = []; save(); }
 if (!state.running) fail("No running T3 Code server uses /home/x/.t3. Start T3 Code, then retry.");
 const all = Object.values(state.projects).flat();

@@ -126,7 +126,7 @@ export function HostSession({ model, host, agent, client, onNavigate }: { model:
         <BasedButton variant={a.state === "needs" ? "primary" : "ghost"} label={`Open in ${program}`} disabled={busy} onClick={() => void act({ action: "open" })} />
       </div>
       {client && a.work ? <SessionTask key={a.work.runID} client={client} work={a.work} items={[]} busy={a.state === "working"} onNavigate={onNavigate} /> : null}
-      {a.state === "working" && host.cannot?.includes("stop") ? <p className="t-desc">To stop {a.name}, open the thread in {program}.</p> : null}
+      {a.state === "working" && host.cannot?.includes("stop") ? <p className="t-desc">To stop {a.name}, open it in {program}.</p> : null}
       {a.state === "needs" ? <p role="status">{a.name} waits for your answer. Give it in {program}.</p> : null}
       <pre className="coding-console coding-screen coding-mono" tabIndex={0} aria-label={`Screen of ${nameOf(a)} in ${program}`}>{screen.text ?? (screen.failed ? "" : "Loading…")}</pre>
       {error ?? screen.failed ? <p role="alert">{error ?? screen.failed}</p> : null}

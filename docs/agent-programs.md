@@ -85,6 +85,7 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | Hermes, custom commands | ACP | Owner enabled | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Custom registration only |
 | Herdr 0.9.5 | Local JSON socket 22 | Task as start argument, optional worktree | When ready | Screen, every 3 s | In Herdr | Esc in Herdr | In Herdr | Program default | Unknown | Real Herdr 0.9.5 with Claude Code 2.1.358 and a scripted stand-in for the model |
 | T3 Code, source of 28 Dec 2026 | Its command `t3 thread …` | Task as first message, optional worktree | When ready, never while it waits | Last messages, every 3 s | In T3 Code | In T3 Code | In T3 Code | Provider and model, or default of the project | Unknown | Real T3 Code from source with Claude Code and a scripted stand-in for the model |
+| Orca 1.4.214 | Its command `orca … --json` | Task as first message, optional worktree | When ready, never while it waits | Conversation, every 3 s | In Orca | In Orca | In Orca | Settings in Orca | Unknown | Real Orca server from source with Claude Code and a scripted stand-in for the model |
 | Any compatible tool client | MCP | Client starts based mcp | Client | Client | Client and Based permissions | Client | Client | Client | Client | Setup text only |
 
 The offline command index is a projection of [ACP registry metadata](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) ([Apache 2.0](https://github.com/agentclientprotocol/registry/blob/main/LICENSE)). Run `node scripts/update-agent-registry.mjs` and review the command names and arguments before release. Local executable names inferred from package names may differ by distribution. Packages, icons and launch scripts are excluded.
@@ -110,6 +111,17 @@ Turn on “Connect to T3 Code” in Coding → Setup or in Agents → Runtimes. 
 - **Questions.** You answer them in T3 Code. It would take a sent message as the answer to an open question, so Based refuses to send while a thread waits.
 - **Open.** “Open in T3 Code” brings up the project in its desktop app, not the single thread.
 - **Stop.** Only in T3 Code, because the command offers no way to interrupt.
+
+## Orca
+
+Turn on “Connect to Orca” in Coding → Setup or in Agents → Runtimes. It starts off. Based runs Orca's own command (`orca`, on Linux `orca-ide`) as the user who runs the server. Orca has to be running there. Based never opens it.
+
+- **What is shown.** Chats and terminal agents in projects whose folder is allowed for Coding, including their worktrees, which Orca keeps elsewhere. Agents on other computers connected to Orca are left out. Based looks again every 5 seconds.
+- **Start.** “Runs in: Orca” lists the agents turned on in Orca. Whether it becomes a chat or a terminal is decided by your setting in Orca, as are account, model and permissions. Orca starts Claude Code without permission prompts unless you change that there. A folder that is not a project in Orca yet becomes one. A worktree is created by Orca, with the setup steps of that project.
+- **If a terminal asks something first,** for example whether to trust the folder, Orca cannot hand over the task. Based says so after up to a minute. Answer in Orca, then start again.
+- **Questions.** You answer them in Orca. Based refuses to send while an agent waits, and Orca itself refuses it too.
+- **Open.** “Open in Orca” asks its window to show the agent. Without an open window, Based says so.
+- **Stop.** Only in Orca. Its command has no way to interrupt a chat.
 
 ## Coding worktrees
 

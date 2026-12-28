@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Agenten in anderen Programmen (28.12.2026): ein nachgestelltes Herdr am Socket des Servers. Einschalten, eine Aufgabe
-// dort beginnen, die Rückfrage dort beantworten, weiterschreiben, geschlossen. Dazu ein nachgestelltes T3-Code-Kommando.
+// dort beginnen, die Rückfrage dort beantworten, weiterschreiben, geschlossen. Dazu nachgestellte Kommandos von T3 Code und Orca.
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,14 +63,21 @@ class FakeHerdr {
   stop() { for (const s of this.subscribers) s.destroy(); this.server.close(); }
 }
 
-/** T3 Code: der Stand liegt neben dem Kommando. */
-const t3 = (file: string) => join(dir, "home", ".local", "bin", file);
-const inT3 = (change: Record<string, unknown>) => {
-  const s = JSON.parse(readFileSync(t3("state.json"), "utf8")) as { projects: Record<string, Record<string, unknown>[]> };
-  Object.assign(s.projects[root]!.find((x) => x.threadId === "mcp:new")!, change);
-  writeFileSync(t3("state.json"), JSON.stringify(s));
+/** T3 Code und Orca: der Stand liegt neben dem Kommando. */
+const local = (file: string) => join(dir, "home", ".local", "bin", file);
+/** In einem Schritt: Das Kommando kann gerade lesen. */
+const put = (file: string, s: unknown) => { writeFileSync(local("new.json"), JSON.stringify(s)); renameSync(local("new.json"), local(file)); };
+const inOrca = (change: Record<string, unknown>) => {
+  const s = JSON.parse(readFileSync(local("orca.json"), "utf8")) as { agents: Record<string, unknown>[] };
+  Object.assign(s.agents[0]!, change);
+  put("orca.json", s);
 };
-const t3Calls = () => readFileSync(t3("calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; input?: string });
+const inT3 = (change: Record<string, unknown>) => {
+  const s = JSON.parse(readFileSync(local("state.json"), "utf8")) as { projects: Record<string, Record<string, unknown>[]> };
+  Object.assign(s.projects[root]!.find((x) => x.threadId === "mcp:new")!, change);
+  put("state.json", s);
+};
+const t3Calls = () => readFileSync(local("calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; input?: string });
 
 let server: ChildProcess, herdr: FakeHerdr, dir: string, root: string, serverURL: string;
 
@@ -84,16 +91,19 @@ test.beforeAll(async ({ browserName }) => {
   mkdirSync(socketDir, { recursive: true });
   herdr = new FakeHerdr(join(socketDir, "herdr.sock"), root);
   herdr.panes = [{ terminal_id: "term_1", pane_id: "w1:p1", agent: "codex", agent_status: "working", cwd: root, terminal_title_stripped: "Clean up the build scripts" }];
-  mkdirSync(t3("."), { recursive: true });
-  writeFileSync(t3("t3"), `#!${process.execPath}\n` + readFileSync(join(serverDir, "test", "fake-t3.cjs"), "utf8"), { mode: 0o755 });
-  writeFileSync(t3("calls"), "");
-  writeFileSync(t3("state.json"), JSON.stringify({ running: true, projects: { [root]: [{ threadId: "old", title: "Rename the settings page", status: "completed", latestRunId: "run:0", providerInstanceId: "codex", model: "gpt-x", settled: false, updatedAt: "2026-12-27T10:00:00Z" }] } }));
+  mkdirSync(local("."), { recursive: true });
+  writeFileSync(local("t3"), `#!${process.execPath}\n` + readFileSync(join(serverDir, "test", "fake-t3.cjs"), "utf8"), { mode: 0o755 });
+  // Unter Linux heißt das Kommando `orca-ide`, sonst `orca`.
+  for (const name of ["orca", "orca-ide"]) writeFileSync(local(name), `#!${process.execPath}\n` + readFileSync(join(serverDir, "test", "fake-orca.cjs"), "utf8"), { mode: 0o755 });
+  writeFileSync(local("orca.json"), JSON.stringify({ running: true, repos: [{ id: "r1", path: root }], agents: [{ orcaSessionId: "chat1", kind: "chat", agent: "claude", state: "done", worktreeId: "r1::" + root, hostId: "local", paneKey: "chat:leaf", title: "Tidy up the release notes", lastAssistantMessage: "Tidied." }] }));
+  writeFileSync(local("calls"), "");
+  writeFileSync(local("state.json"), JSON.stringify({ running: true, projects: { [root]: [{ threadId: "old", title: "Rename the settings page", status: "completed", latestRunId: "run:0", providerInstanceId: "codex", model: "gpt-x", settled: false, updatedAt: "2026-12-27T10:00:00Z" }] } }));
   const agents = join(dir, "agents.json");
   // Nur die Programme zählen, die auch für Based eingeschaltet sind. Gestartet wird hier keines davon.
   writeFileSync(agents, JSON.stringify(["codex", "gemini", "opencode"].map((id) => ({ id, enabled: false }))));
   server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1",
     "--public-url", `http://localhost:${webPort}`, "--coding-root", root, "--coding-agents", agents], {
-    cwd: serverDir, env: { ...process.env, HOME: home, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
+    cwd: serverDir, env: { ...process.env, HOME: home, PATH: `${local(".")}:${process.env.PATH}`, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
   });
   for (let i = 0; i < 150; i++) {
     try { if ((await fetch(`${serverURL}/health`)).ok) return; } catch { /* startet noch */ }
@@ -242,7 +252,7 @@ test("T3 Code: eine Aufgabe dort beginnen, Rückfrage dort, weiterschreiben, anh
   await shot("new");
   await page.getByTestId("coding-start").click();
   const session = page.getByTestId("coding-host-session");
-  await expect(session).toContainText("To stop Codex, open the thread in T3 Code.", { timeout: 15_000 });
+  await expect(session).toContainText("To stop Codex, open it in T3 Code.", { timeout: 15_000 });
   await expect(session.getByRole("button", { name: "Stop" })).toHaveCount(0);
   await shot("working");
   const start = t3Calls().find((c) => c.args[1] === "start")!;
@@ -261,4 +271,31 @@ test("T3 Code: eine Aufgabe dort beginnen, Rückfrage dort, weiterschreiben, anh
   await session.getByRole("button", { name: "Send" }).click();
   await expect(message).toHaveValue("");
   expect(t3Calls().find((c) => c.args[1] === "send")!.input).toBe("Add a test, please");
+});
+
+test("Orca: sehen, was dort läuft, eine Aufgabe dort beginnen, Rückfrage dort", async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  const { rowID, shot } = await open(page, browserName, "orca", "Speed up the search");
+  await page.evaluate(() => { location.hash = "#coding"; });
+  await page.getByTestId("coding-nav-setup").click();
+  await page.getByRole("checkbox", { name: "Connect to Orca" }).click();
+  const list = page.getByTestId("coding-host-orca");
+  await expect(list).toContainText("Tidy up the release notes", { timeout: 15_000 });
+  await shot("setup");
+  await page.evaluate((id) => { location.hash = "#coding/task/" + id; }, rowID);
+  await expect(page.getByText("Task: Speed up the search")).toBeVisible();
+  await page.getByRole("button", { name: /^Runs in/ }).click();
+  await page.getByRole("menuitemradio", { name: "Orca" }).or(page.getByRole("option", { name: "Orca" })).or(page.getByRole("menuitem", { name: "Orca" })).first().click();
+  // Womit Orca selbst neue Agenten öffnet, steht vorne
+  await expect(page.getByRole("button", { name: "Agent: Codex" })).toBeVisible();
+  await page.getByLabel("Folder on the server").fill(root);
+  await page.getByTestId("coding-start").click();
+  const session = page.getByTestId("coding-host-session");
+  await expect(session).toContainText("To stop Codex, open it in Orca.", { timeout: 15_000 });
+  await expect(list).toContainText("Speed up the search");
+  inOrca({ state: "blocked" });
+  await expect(session).toContainText("Codex waits for your answer. Give it in Orca.", { timeout: 20_000 });
+  await session.getByRole("button", { name: "Open in Orca" }).click();
+  await expect(session.getByRole("alert")).toContainText("No Orca window is open on that computer.");
+  await shot("needs");
 });

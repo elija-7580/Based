@@ -4,13 +4,12 @@
 // T3 Code (28.12.2026) über sein eigenes Kommando `t3 thread`, den dokumentierten Weg für Skripte auf demselben Rechner
 // (docs/user/outside-agents.md, „Host scripts“). Based meldet sich dort nicht an und liest keine Daten von T3 Code
 // selbst. Jeder Aufruf startet einen Prozess (rund 0,8 s): Ruhige Projekte werden deshalb seltener gefragt.
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { CodingError, type CodingSessions, type HostAgent, type HostProgram } from "@based/brain";
-import { which } from "@based/brain/acp-node";
 import { z } from "zod";
 import { allowedFolder, type HostConnector, type HostStart } from "./agent-hosts.js";
+import { findCommand, oneLine, runCommand } from "./host-command.js";
 import type { RuntimeAccounts } from "./runtime-accounts.js";
 
 const row = z.object({
@@ -31,8 +30,6 @@ const NOT_RUNNING = "T3 Code is not running on this computer. Start it there.";
 const NO_COMMAND = "The command `t3` was not found on this computer. T3 Code installs it with `npx t3 install`.";
 const TIMES = { busy: 2_500, quiet: 30_000, none: 600_000 };
 const PER_PROJECT = 50, FOLDERS = 40, TIMEOUT_MS = 30_000;
-/** Nur was das Kommando braucht. Token und Schlüssel von Based gehen nicht mit. */
-const ENV = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "TZ", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "T3CODE_HOME", "NODE_EXTRA_CA_CERTS"];
 
 class T3Refusal extends CodingError {}
 interface Project { folder: string; rows: Row[]; nextAt: number }
@@ -58,18 +55,13 @@ export class T3Code implements HostConnector {
   }
 
   private async run(args: string[], input?: string): Promise<string> {
-    const { env, home } = this.profiles.host, own = join(home, ".local", "bin", "t3");
-    const command = await which("t3", env) ?? (existsSync(own) ? own : undefined);
+    const command = await findCommand(this.profiles, "t3", [join(this.profiles.host.home, ".local", "bin", "t3")]);
     if (!command) throw new CodingError(NO_COMMAND, 503);
-    return new Promise((resolve, reject) => {
-      const child = execFile(command, args, { cwd: home, env: { ...Object.fromEntries(ENV.flatMap((k) => env[k] === undefined ? [] : [[k, env[k]]])), HOME: home, NO_COLOR: "1" }, timeout: TIMEOUT_MS, maxBuffer: 8 << 20, encoding: "utf8" }, (e, stdout, stderr) => {
-        if (!e) return resolve(stdout);
-        const said = stderr.replace(/\p{Cc}/gu, " ").replace(/^\s*ERROR\s+/, "").replace(/\s+/g, " ").trim().slice(0, 300);
-        reject(/No running T3 Code server|Could not reach the T3 Code server/.test(said) ? new CodingError(NOT_RUNNING, 503)
-          : new T3Refusal(said ? `T3 Code says: ${said}` : "T3 Code did not answer. Check it there.", 409));
-      });
-      child.stdin?.on("error", () => undefined).end(input ?? "");
-    });
+    const { failed, stdout, stderr } = await runCommand(this.profiles, command, args, { ...(input !== undefined && { input }), timeoutMs: TIMEOUT_MS, keep: ["T3CODE_HOME"] });
+    if (!failed) return stdout;
+    const said = oneLine(stderr).replace(/^ERROR /, "");
+    throw /No running T3 Code server|Could not reach the T3 Code server/.test(said) ? new CodingError(NOT_RUNNING, 503)
+      : new T3Refusal(said ? `T3 Code says: ${said}` : "T3 Code did not answer. Check it there.", 409);
   }
 
   /** Freigegebene Ordner, in denen es ein Projekt geben kann: sie selbst und die Git-Ordner direkt darin. */
