@@ -52,6 +52,13 @@ export function accountPlan(email: string, provider: AccountProvider = "auto"): 
   };
 }
 
+/** Der Kalender, den die Anmeldung an diesem Mailserver ebenfalls öffnet (iCloud, Fastmail); sonst nichts. */
+export function calendarForMail(imapHost: string): { server: string; name: string } | undefined {
+  const provider = MAIL_PROVIDERS.find((p) => p.imap?.host === imapHost.trim().toLowerCase());
+  const cal = provider && CALENDAR_BY_MAIL[provider.provider];
+  return cal ? { server: CALDAV_PRESETS[cal].server, name: CALDAV_PRESETS[cal].name } : undefined;
+}
+
 /**
  * Gehört dieser Kalender zum Anbieter dieses Mailservers, gilt dort also dieselbe Anmeldung? Verglichen werden die Server,
  * nicht der Anmeldename: Denselben Namen kann man bei mehreren Anbietern haben. iCloud nennt nach der Anmeldung auch

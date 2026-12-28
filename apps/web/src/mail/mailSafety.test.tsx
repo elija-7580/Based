@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountView } from "../test/dom.js";
 
 const { addAccount, notify } = vi.hoisted(() => ({ addAccount: vi.fn(async (input: { email: string }) => input), notify: vi.fn() }));
-vi.mock("./store.js", async (load) => ({ ...await load<typeof import("./store.js")>(), mailStore: () => ({ serverURL: () => "https://based.test", addAccount }) }));
+vi.mock("./store.js", async (load) => ({ ...await load<typeof import("./store.js")>(), mailStore: () => ({ serverURL: () => "https://based.test", addAccount, getState: () => ({ accounts: [], availability: "ready" }), subscribe: () => () => undefined }) }));
 vi.mock("../shell/print.js", () => ({ printHTML: vi.fn(async () => undefined) }));
 const { AccountForm } = await import("./AccountForm.js");
 const { Composer } = await import("./Composer.js");

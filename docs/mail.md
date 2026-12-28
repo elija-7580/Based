@@ -47,6 +47,9 @@ meldet sich der Server bei beiden an; lehnt einer ab, sagt die Meldung, welches 
 | iCloud | `imap.mail.me.com`, 993, TLS | `smtp.mail.me.com`, 587, STARTTLS | **App-spezifisches Passwort**: account.apple.com → Anmeldung und Sicherheit → App-spezifische Passwörter |
 | andere (Fastmail, mailbox.org, eigener Server …) | laut Anbieter, meist 993 mit TLS | meist 465 mit TLS oder 587 mit STARTTLS | laut Anbieter |
 
+**Nur Mail verbunden** (28.12.2026): Fehlt bei iCloud oder Fastmail der Kalender derselben Anmeldung, steht in der Zeile unter
+Connections „Calendar not connected“ mit dem Knopf „Connect calendar“. Ein dort gespeichertes App-Passwort verbindet ihn mit.
+
 **Ein Konto je Anbieter** (Etappe 2, 12.12.2026): Bei iCloud und Fastmail öffnet derselbe Login Mail und Kalender.
 Connections bietet sie deshalb als ein Konto an; `POST /accounts/v1` mit `{email, password, provider?}` legt mit einer
 Anmeldung das Mail-Konto und das CalDAV-Konto an (`accountPlan` in `packages/brain/src/mail/accounts.ts` sagt, was
