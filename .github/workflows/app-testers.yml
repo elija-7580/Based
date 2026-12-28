@@ -43,8 +43,8 @@ jobs:
       - id: rows
         working-directory: ci/app-testers
         env:
-          ANDROID: ${{ inputs.android || 'grace,layla' }}
-          IOS: ${{ inputs.ios || 'none' }}
+          ANDROID: ${{ inputs.android || 'none' }}
+          IOS: ${{ inputs.ios || 'sven,jonas' }}
         run: |
           { PLATFORM=android PERSONAS="$ANDROID" python3 ../../tools/scripts/matrix.py
             PLATFORM=ios PERSONAS="$IOS" python3 ../../tools/scripts/matrix.py; } | tee -a "$GITHUB_OUTPUT"
@@ -170,7 +170,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with: { ref: main, persist-credentials: false } # PROBE: ref entfernen
       - run: command -v xcodegen >/dev/null || brew install xcodegen
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -256,7 +256,11 @@ jobs:
           MAX_BUDGET_USD: "2"
           FAIL_ON: agent
         run: |
-          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then bash scripts/ios/run_agent.sh; exit $?; fi
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            code=0; bash scripts/ios/run_agent.sh || code=$?
+            python3 -c 'import json; print(json.load(open("results/agent-output.json")).get("result", ""))' 2>/dev/null || true
+            exit $code
+          fi
           echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN: only the picture and a tap are checked"
           xcrun simctl ui "$UDID" appearance "$THEME"; xcrun simctl ui "$UDID" content_size "$TEXT_SIZE"
           xcrun simctl install "$UDID" app/Based.app && xcrun simctl launch "$UDID" "$APP_ID"; sleep 20
