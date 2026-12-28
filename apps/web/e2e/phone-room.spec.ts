@@ -57,7 +57,7 @@ test("Runs ohne Läufe erklärt sich", async ({ page }) => {
 });
 
 test("Schmales Telefon: Namen in „For you“ stehen ganz da, Leerzustände halten Abstand, Code liegt frei", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+  await page.setViewportSize({ width: 312, height: 640 });
   await page.goto("/#home");
   await ready(page);
   await command(page, { op: "seedDueTasks", overdue: 2 });
