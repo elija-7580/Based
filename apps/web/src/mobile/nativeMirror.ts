@@ -36,6 +36,8 @@ const UNREADABLE = "canvas, iframe, video, audio, .xterm, [data-native-web]";
 const CONTROL = "button, a[href], input, select, textarea, [role=button], [role=switch], [role=radiogroup], [role=tablist], [role=combobox], [role=checkbox]";
 const HEADING = ".settings-subhead, h1, h2, h3, h4, legend, .t-section, .t-label, .panel-box > strong, .settings-nav-head, .conn-title, section > .t-meta:first-child, .drive-sources-head, .dbui-menu-heading";
 const ROW = "li, tr, .based-row, .based-choice, .settings-row, .backlink-with-action, .backlink, .tree-row, [role=option], [role=row], .squad-node, .seat-card, article[data-testid=page-comment]";
+/** Antwort eines Agenten mit mehr als einem schlichten Absatz (components/AgentText.tsx). */
+const FORMED = ".agent-text :is(strong, em, code, a[href], button, li, blockquote, h1, h2, h3, h4, h5, h6, p ~ p)";
 /** Leiste über einer Liste: Reiter, Suche und was die Ansicht ändert. */
 const BAR = ".conn-bar, .drive-bar, .calls-bar, .cust-bar, .trash-bar, .panel-tools, .portfolio-tools";
 
@@ -261,6 +263,8 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
       return true;
     }
     if (el.querySelector("pre, table, .bx2-editor, [role=img]:not(span)")) return false;
+    // Eine formatierte Antwort passt nicht unter einen Namen: Sie steht darunter als eigener Text.
+    if ([...el.querySelectorAll(FORMED)].some(drawn)) return false;
     // Mehrere Wege in einer Einstellung stehen einzeln darunter, jeder mit seinem Namen.
     if (el.matches(".settings-row") && inside.length > 1) {
       // Der Name eines Feldes steht am Feld selbst, nicht noch einmal in der Erklärung darüber.
@@ -320,6 +324,41 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (!first) { put({ kind: "info", id: idOf(el), label, value: textsOf(at).join(" ") }, el); return; }
     put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, first instanceof HTMLInputElement && labelOf(first).toLowerCase().includes(label.toLowerCase()) ? labelOf(first) : label), first);
     for (const x of more) put(control(x), x);
+  };
+
+  /**
+   * Was ein Agent schrieb (components/AgentText.tsx), ist ein Text: Fettes und Links stehen mitten im Satz und sind keine
+   * eigenen Zeilen (Astra F164). Wohin ein Link führt, steht darunter als Weg.
+   */
+  const answer = (el: Element) => {
+    const blocks: NativeBlock[] = [], LIST = "ul, ol";
+    const said = (x: Element, leave = ""): string => [...x.childNodes].map((n) => {
+      if (n.nodeType === Node.TEXT_NODE) return n.nodeValue ?? "";
+      if (!(n instanceof Element) || n.matches(skip()) || leave && n.matches(leave)) return "";
+      if (n.tagName === "BR") return "\n";
+      const inner = said(n, leave), mark = n.matches("strong, b") ? "**" : n.matches("code") ? "`" : "";
+      return mark && inner.trim() ? mark + inner.trim() + mark : inner;
+    }).join("");
+    const add = (kind: "text" | "quote", x: Element) => { const text = tidy(said(x)); if (text) blocks.push({ kind, text }); };
+    const list = (x: Element, depth: number) => [...x.children].filter((li) => li.matches("li")).forEach((li, i) => {
+      const text = tidy(said(li, LIST));
+      if (text) blocks.push({ kind: "item", text, mark: x.matches("ol") ? `${((x as HTMLOListElement).start || 1) + i}.` : "•", depth });
+      for (const inner of li.querySelectorAll(LIST)) if (inner.parentElement?.closest("li") === li) list(inner, depth + 1);
+    });
+    const read = (x: Element) => {
+      if (skipped(x)) return;
+      const level = /^H([1-6])$/.exec(x.tagName)?.[1];
+      if (level) { const text = tidy(said(x)); if (text) blocks.push({ kind: "heading", text, level: Number(level) }); }
+      else if (x.matches("pre")) blocks.push({ kind: "code", text: x.textContent ?? "" });
+      else if (x.matches("blockquote")) add("quote", x);
+      else if (x.matches(LIST)) list(x, 0);
+      else if (x.matches("table")) for (const row of x.querySelectorAll("tr")) blocks.push({ kind: "row", cells: [...row.children].map((c) => tidy(said(c))), ...(row.closest("thead") ? { head: true as const } : {}) });
+      else if (x.matches("p") || !x.children.length || [...x.children].every(inline)) add("text", x);
+      else for (const c of x.children) read(c);
+    };
+    read(el);
+    if (blocks.length) put({ kind: "blocks", id: idOf(el), label: "", blocks }, el);
+    for (const x of controls(el)) if (x.matches("a[href], [role=link]") || taps(x)) put(control(x), x);
   };
 
   const editor = (el: Element) => {
@@ -458,9 +497,12 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
       section = undefined;
       return;
     }
+    if (el.matches(".agent-text")) { answer(el); return; }
     if (el.matches(ROW) && line(el)) return;
     if (el.matches(CONTROL)) { put(control(el), el); return; }
     if (el.matches("[role=img][aria-label]")) {
+      // Der Punkt vor „Needs you“ heißt wie das Wort daneben.
+      if (el.nextElementSibling && tidy(wordsOf(el.nextElementSibling)) === el.getAttribute("aria-label")) return;
       const chart = chartOf(el.getAttribute("aria-label")!);
       if (chart) { put({ kind: "chart", id: idOf(el), ...chart }, el); return; }
       put({ kind: "words", id: idOf(el), label: el.getAttribute("aria-label")!, tone: "quiet" }, el); return; }

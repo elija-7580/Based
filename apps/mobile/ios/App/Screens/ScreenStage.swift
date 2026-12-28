@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -156,8 +157,24 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard swipes else { return false }
         if gesture === far { return !rests && slide == nil }
-        return gesture !== edge || (back != nil || !rests) && slide == nil
+        let begins = gesture !== edge || (back != nil || !rests) && slide == nil
+        #if DEBUG
+        if !begins { Self.log.fault("Swipe refused, back \(self.back != nil), rests \(self.rests), sliding \(self.slide != nil)") }
+        #endif
+        return begins
     }
+
+    #if DEBUG
+    /// A swipe from the edge that led nowhere (testWalk, 28.12.2026) says why. If iOS took the finger away although nothing here
+    /// changed, the test hears of it, as with a tap (`TouchWitness`).
+    private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "swipe")
+    private func tell(_ gesture: UIGestureRecognizer, at x: CGFloat, goes: Bool) {
+        guard !goes else { return }
+        Self.log.fault("Swipe \(gesture.state == .ended ? "ended" : "cancelled", privacy: .public) at \(Int(x)) of \(Int(self.view.bounds.width))")
+        guard gesture.state == .cancelled, UIApplication.shared.applicationState == .active, view.window != nil else { return }
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.friedrich-ulrich.based.next.finger-lost" as CFString), nil, nil, true)
+    }
+    #endif
 
     /// The list and its swipes wait for the edge.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge || gesture === far && !rests }
@@ -188,6 +205,9 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
             below.transform = CGAffineTransform(translationX: -width * 0.3 * (1 - x / width), y: 0)
         case .ended, .cancelled, .failed:
             let goes = gesture.state == .ended && (x > width * 0.4 || gesture.velocity(in: view).x > 500)
+            #if DEBUG
+            tell(gesture, at: x, goes: goes)
+            #endif
             guard let below else { if goes { Haptics.shared.play(.soft); back?() }; return }
             if goes { Haptics.shared.play(.soft) }
             let left = goes ? width - x : x

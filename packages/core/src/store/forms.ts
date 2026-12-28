@@ -141,10 +141,23 @@ export function parseFormDate(s: string): { start: number; includeTime: boolean 
   return { start: values.fromJSDate(date), includeTime: m[4] !== undefined };
 }
 
+/**
+ * Passt die Antwort noch zur Art der Frage? Die Spalte kann inzwischen eine andere sein: „Nein“ als Text ist kein Haken,
+ * eine Mehrfachwahl kein Text.
+ */
+export function answerFits(type: string, a: FormAnswer | undefined): boolean {
+  if (a === undefined) return true;
+  if (type === "checkbox") return typeof a === "boolean";
+  if (type === "multiSelect") return Array.isArray(a);
+  if (type === "place") return typeof a === "object" && !Array.isArray(a);
+  return typeof a === "string";
+}
+
 /** Fehlermeldung für eine Antwort, sonst `undefined`. */
 export function validateAnswer(q: FormQuestion, a: FormAnswer | undefined): string | undefined {
   const { prop } = q;
   if (isBlank(a)) return q.required ? (prop.type === "checkbox" ? "Check this box to continue" : "This question is required") : undefined;
+  if (!answerFits(prop.type, a)) return "This question has changed. Answer it again";
   switch (prop.type) {
     // Wie in der Zelle gelesen: in einem Prozentfeld sind „25“ und „25 %“ 0.25.
     case "number": return numberAnswer(str(a), prop.numberFormat) ? undefined : "Enter a number";

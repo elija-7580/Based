@@ -4,7 +4,7 @@
 // Mail: „Redirect“ und „Show source“ (Maßstab Apple Mail). Beides steht an der Stelle der Unterhaltung, nichts öffnet ein Fenster.
 import { invalidAddresses, parseAddressList, type MailMessage } from "@based/brain/mail";
 import { BasedButton } from "@based/ui/astryx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { RecipientField } from "./RecipientField.js";
 import type { MailStore } from "./store.js";
@@ -15,13 +15,18 @@ export function Redirect({ m, store, client, onClose }: { m: MailMessage; store:
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const known = useMemo(() => (q: string) => store.correspondents(q), [store]);
+  // Der Leser wird weiterverwendet: Kommt die Antwort erst, wenn schon eine andere Unterhaltung da steht, schließt sie dort nichts.
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const send = async () => {
     if (busy) return;
     const wrong = invalidAddresses(to), list = parseAddressList(to);
     if (wrong.length) { setError(`${wrong.join(", ")} is not an email address.`); return; }
     if (!list.length) { setError("Add at least one address."); return; }
     setBusy(true);
-    if (await store.redirect(m.id, list)) onClose(); else setBusy(false);
+    const done = await store.redirect(m.id, list);
+    if (!here.current) return;
+    if (done) onClose(); else setBusy(false);
   };
   return (
     <div className="mail-redirect" role="group" aria-label="Redirect" data-testid="mail-redirect"

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { alwaysAsks, globMatch, parseLayer, type Rec, type RunData } from "@based/brain";
+import { alwaysAsks, DECIDABLE_TOOLS, globMatch, parseLayer, type Rec, type RunData } from "@based/brain";
 
 // An unknown tool could send data, grant access, alter a schedule or cost money.
 // Keep permanent shortcuts limited to local, reversible work.
-const REMEMBERABLE = new Set(["create_page", "append_markdown", "create_database", "add_row", "add_rows", "create_view", "set_favorite"]);
+// The same list decides what an agent may do on the strength of a remembered decision.
+const REMEMBERABLE = DECIDABLE_TOOLS;
 
 /** A one-off project or server decision must never grant a workspace-wide permission. */
 export function canAlwaysAllow(run: Rec<RunData> | undefined, tool: string, workspaceRules = ""): boolean {

@@ -407,7 +407,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
   }) : undefined, {
-    set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
+    keeps: true, set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
     take: async (_, name, type, size, at, data) => {
       const file = pieces.take("note", name, type, size, at, data);
       if (!(file instanceof File)) return file;
