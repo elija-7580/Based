@@ -72,7 +72,10 @@ struct FormSheet: View {
                 .modifier(KeepsFocus(focus: focus, rows: form.sections.flatMap(\.items).map(\.id)))
                 .navigationTitle(form.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { buttons(form) }
+                .toolbar {
+                    ToolbarItem(placement: .principal) { BarTitle(text: form.title) }
+                    buttons(form)
+                }
                 .task(id: form.id) { await start(form) }
             }
         }
@@ -195,29 +198,6 @@ struct Answer<Value: Equatable, Content: View>: View {
     }
 }
 
-/// The name on the left and the value on the right. The value stays whole up to 60 % of the row, the name wraps in the rest.
-private struct NameAndValue: Layout {
-    private static let share = 0.6, gap: CGFloat = 8
-
-    private func sizes(_ width: CGFloat?, _ parts: Subviews) -> (name: CGSize, value: CGSize) {
-        let whole = parts[1].sizeThatFits(.unspecified)
-        guard let width, width.isFinite else { return (parts[0].sizeThatFits(.unspecified), whole) }
-        let value = parts[1].sizeThatFits(ProposedViewSize(width: min(whole.width, width * Self.share), height: nil))
-        return (parts[0].sizeThatFits(ProposedViewSize(width: max(0, width - value.width - Self.gap), height: nil)), value)
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let (name, value) = sizes(proposal.width, subviews), needed = name.width + Self.gap + value.width
-        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? needed, height: max(name.height, value.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (name, value) = sizes(bounds.width, subviews)
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(name))
-        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(value))
-    }
-}
-
 struct FormRow: View {
     let store: ScreenStore
     var part = ScreenStore.Part.form
@@ -225,6 +205,7 @@ struct FormRow: View {
     let focus: FocusState<String?>.Binding
     let press: (FormModel.Item) -> Void
     @Environment(\.seat) private var seat
+    @ScaledMetric(relativeTo: .body) private var column = NameAndValue.column
 
     var body: some View {
         switch item.kind {
@@ -253,10 +234,10 @@ struct FormRow: View {
                 Menu {
                     Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.inline)
                 } label: {
-                    NameAndValue {
-                        name.multilineTextAlignment(.leading)
+                    NameAndValue(column: column) {
+                        name
                         HStack(spacing: 4) {
-                            Text((item.choices ?? []).first { $0.id == chosen.wrappedValue }?.label ?? "").lineLimit(1)
+                            Text((item.choices ?? []).first { $0.id == chosen.wrappedValue }?.label ?? "").multilineTextAlignment(.leading)
                             Image(systemName: "chevron.up.chevron.down").font(.footnote)
                         }
                         .foregroundStyle(Palette.quiet)
@@ -274,7 +255,9 @@ struct FormRow: View {
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         case "find":
-            NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
+            NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: {
+                NameAndValue(column: column) { name; Text(item.value ?? "").foregroundStyle(Palette.quiet).multilineTextAlignment(.leading) }
+            }
         case "chips": chips
         case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
         case "time": TimeField(label: item.label, value: item.value, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
@@ -307,10 +290,13 @@ struct FormRow: View {
 
     private var menu: some View {
         Menu { MenuItems(items: item.items ?? []) { store.act(part, seat: seat, "pick", item.id, $0, $1) } } label: {
-            HStack(spacing: 8) {
-                name.frame(maxWidth: .infinity, alignment: .leading)
-                if let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
-                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Palette.quiet)
+            NameAndValue(column: column) {
+                name
+                HStack(spacing: 8) {
+                    if let value = item.value { Text(value).multilineTextAlignment(.leading) }
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                }
+                .foregroundStyle(Palette.quiet)
             }
             .contentShape(Rectangle())
         }
@@ -548,7 +534,7 @@ private struct FormSecret: View {
 
     /// What is filled in already shows as dots, as in every other app. The name stays when it stands nowhere else.
     private var prompt: String {
-        guard item.filled == true else { return item.placeholder ?? item.label }
+        guard item.filled == true else { return item.placeholder ?? (item.named == true ? "" : item.label) }
         return item.named == true ? "••••••••" : "\(item.label) ••••••••"
     }
 
@@ -646,7 +632,8 @@ private struct FormText: View {
     @Environment(\.seat) private var seat
     @Environment(\.dynamicTypeSize) private var type
     /// A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
-    private var inPlace: Bool { part == .panel && item.named == true && item.focus == true && item.long != true && !type.isAccessibilitySize }
+    /// Large text needs the whole width for the name: “Monthly budget in euro” lost its euro (Astra F145).
+    private var inPlace: Bool { part == .panel && item.named == true && item.focus == true && item.long != true && type < .xxLarge }
 
     private var keyboard: UIKeyboardType {
         switch item.keys { case "url": .URL; case "email": .emailAddress; case "number": .numbersAndPunctuation; case "code": .asciiCapable; default: .default }
@@ -700,7 +687,8 @@ private struct FormText: View {
 
     private var field: some View {
         Group {
-            TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
+            // A name that stands above is not said again in the field (Astra F155).
+            TextField(item.placeholder ?? (item.named == true ? "" : item.label), text: $text, axis: item.long == true ? .vertical : .horizontal)
                 .lineLimit(item.long == true ? 3...12 : 1...1)
         }
         .focused(focus, equals: item.id)
@@ -724,8 +712,9 @@ private struct FormText: View {
         .onChange(of: text) { old, new in
             // In code a curly quote means something else than a straight one.
             let plain = item.keys == "code" && new != item.value ? straight(new, after: old) : new
-            guard plain == new else { text = plain; return }
-            tell(new)
+            if plain != new { text = plain }
+            // Not left to the next change: SwiftUI drops a second one in the same frame.
+            tell(plain)
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
@@ -962,6 +951,16 @@ struct ShareSheet: UIViewControllerRepresentable {
         return UIActivityViewController(activityItems: [link as Any? ?? text], applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// The name of a sheet between its two buttons. With large text it takes a second line instead of losing its end (Astra F029).
+private struct BarTitle: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.headline).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+            // As iOS does with its own: the bar does not grow.
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityAddTraits(.isHeader)
+    }
 }
 
 /// Since iOS 26 what scrolls shines through below a title. Dark buttons under it make the title unreadable halfway.

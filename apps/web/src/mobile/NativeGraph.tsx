@@ -29,7 +29,7 @@ export interface NativeGraphProps {
   favorites: readonly string[]; readOnly: boolean;
   onArea?: ((to: "library" | "customers" | "graph" | "meetings") => void) | undefined;
   onSelect: (id: string | undefined) => void; /** Wählt und rückt in die Mitte. */ onShow: (id: string) => void; onOpen: (id: string) => void; onAround: (id: string | undefined) => void;
-  onQuery: (text: string) => void; onFull: (full: boolean) => void; onSection: (id: string) => void; onConnected: (on: boolean) => void; onKinds: (kinds: readonly GraphEdgeKind[]) => void;
+  onQuery: (text: string) => void; onFull: (full: boolean) => void; onSection: (id: string) => void; /** Schaltet um, was dann gilt: Zwei Tipps können vor dem nächsten Bild kommen. */ onConnected: () => void; onKind: (kind: GraphEdgeKind) => void;
   onDepth: (depth: number) => void; onArrange: () => void; onClear: () => void; onRetry: () => void;
   onFavorite: (id: string, on: boolean) => void; onDuplicate: (id: string) => void; onTrash: (id: string) => void;
 }
@@ -105,8 +105,8 @@ export function NativeGraph(p: NativeGraphProps) {
     tab: (id: string) => { if (id !== "graph") p.onArea?.(id as "library"); }, view: (id: string) => p.onFull(id === "all"), clear: () => (p.failed ? p.onRetry : p.onClear)(),
     tool: (id: string, value?: string) => {
       if (id === "section" && value) p.onSection(value);
-      else if (id === "links") p.onKinds(GRAPH_EDGE_KINDS.filter((k) => (k === value) !== p.kinds.includes(k)));
-      else if (id === "connected") p.onConnected(!p.connectedOnly);
+      else if (id === "links" && value) p.onKind(value as GraphEdgeKind);
+      else if (id === "connected") p.onConnected();
       else if (id === "depth" && value) p.onDepth(Number(value));
       else if (id === "arrange") p.onArrange();
     },

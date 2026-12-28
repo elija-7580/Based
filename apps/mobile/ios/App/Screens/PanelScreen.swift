@@ -191,7 +191,8 @@ struct FormLine: View {
         } else if item.tap == true {
             ListRow(store: store, part: part, row: row, lines: 3, chosen: chosen)
         } else if item.bold == true {
-            RowLine(row: row, lines: 3, chosen: chosen).fontWeight(.semibold)
+            // It explains what follows and opens nothing: said in full, or nobody reads its end (Astra F140).
+            RowLine(row: row, lines: 12, chosen: chosen).fontWeight(.semibold)
         } else {
             // What a connection may read and write stands at the end of its description: never cut short.
             let words = RowLine(row: row, lines: 12, chosen: chosen)

@@ -4,11 +4,12 @@
 import { LoadProblem } from "../components/LoadProblem.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
+import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type CodingSessionView, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
 import { Composer } from "./Composer.js";
+import { when } from "../home/hooks.js";
 // BSD-314: xterm.js erst laden, wenn das Terminal aufgeht (nicht im Start-Bundle).
 const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ default: m.TerminalView })));
 import { codingModelFor, useCodingConnection } from "./connection.js";
@@ -53,7 +54,7 @@ function CodingBody({ model }: { model: CodingModel }) {
 
   return (
     <div className="coding coding-stack" data-testid="coding-screen">
-      <div className="coding-actions">
+      <div className="coding-actions coding-tabs">
         <BasedSwitcher label="View" value={pane} onChange={(v) => setPane(v as Pane)}
           items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
       </div>
@@ -165,6 +166,16 @@ function ScheduledRuns({ model, revision }: { model: CodingModel; revision: numb
   </section>;
 }
 
+const sessionName = (x: CodingSessionView) => x.agentName + " · " + (x.cwd.split("/").pop() || x.cwd);
+
+/** Zwei Sitzungen mit demselben Agenten im selben Ordner: Erst der Beginn sagt, welche welche ist (Astra F137). */
+export function startOf(x: CodingSessionView, all: readonly CodingSessionView[]): string | undefined {
+  const same = all.filter((y) => y.id !== x.id && sessionName(y) === sessionName(x));
+  if (!same.length) return undefined;
+  const short = (y: CodingSessionView) => when(y.createdAt, Date.now()), at = short(x);
+  return "Started " + (same.some((y) => short(y) === at) ? new Date(x.createdAt).toLocaleTimeString("en-GB") : at);
+}
+
 function Sessions({ model }: { model: CodingModel }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   const current = s.sessions.find((x) => x.id === s.selected);
@@ -180,7 +191,7 @@ function Sessions({ model }: { model: CodingModel }) {
         <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
           {s.sessions.map((x) => (
             <li key={x.id} aria-current={x.id===s.selected?"true":undefined}>
-              <BasedLinkRow label={x.agentName+" · "+(x.cwd.split("/").pop()||x.cwd)} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
+              <BasedLinkRow label={sessionName(x)} {...(startOf(x, s.sessions) ? { snippet: startOf(x, s.sessions)! } : {})} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
                 icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>model.select(x.id)}/>
             </li>
           ))}
