@@ -1,61 +1,61 @@
-success 93f98eaeaf8ae31d656862ecda3c51658bd4036b
-  ✓  512 [chromium] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.1s)
-  ✓  511 [chromium] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (6.0s)
-  ✓  513 [chromium] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.9s)
-  ✓  514 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (2.3s)
-  ✓  515 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (4.2s)
-  ✓  517 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (2.4s)
-(node:21938) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  518 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (2.2s)
-  ✓  516 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (9.4s)
-  ✓  519 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.7s)
-  ✓  521 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (1.9s)
-  ✓  520 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (6.2s)
-  ✓  522 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.5s)
-  ✓  523 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (4.4s)
-  ✓  496 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.1m)
-  ✓  524 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (5.8s)
-  ✓  525 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (4.4s)
-  ✓  526 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (3.9s)
-  ✓  527 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.5s)
-  ✓  528 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (4.3s)
-  ✓  529 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (3.7s)
-  ✓  530 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.5s)
-  ✓  531 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (4.1s)
-  ✓  532 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.4s)
-  ✓  533 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.4s)
-  ✓  534 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.7s)
-  ✓  535 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.1s)
-  ✓  536 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.5s)
+failure 935e14f58647de46cf7cd03f3ffa2d3329f30567
+  ✓  556 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.9s)
+  ✓  535 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (50.4s)
+  ✓  557 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (4.2s)
+  ✓  558 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (2.6s)
+  ✓  559 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (2.7s)
+  ✓  560 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (3.2s)
+  ✓  561 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (2.8s)
+  ✓  562 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (2.8s)
+  ✓  563 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.4s)
+  ✓  564 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (3.3s)
+  ✓  565 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (2.3s)
 
 
-  1) [chromium] › e2e/mail-marks.spec.ts:147:1 › Mail: neue Zustände in drei Größen, hell und dunkel 
+  1) [chromium] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da 
 
-    Error: expect(locator).toBeVisible() failed
+    Test timeout of 30000ms exceeded.
 
-    Locator: getByTestId('mail-preview').locator('img')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
+    Error: locator.click: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toBeVisible" getByTestId('mail-preview').locator('img') with timeout 5000ms
-      - waiting for getByTestId('mail-preview').locator('img')
+      - waiting for getByTestId('booking-dialog').locator('details').first().getByRole('checkbox', { name: '10:00', exact: true })
 
 
-      171 |       await page.keyboard.press("Escape");
-      172 |       await reader(page).getByRole("button", { name: /^Open Floor plan/ }).click();
-    > 173 |       await expect(page.getByTestId("mail-preview").locator("img")).toBeVisible();
-          |                                                                     ^
-      174 |       await shot("preview");
-      175 |       if (size === SIZES[0]) expect((await new AxeBuilder({ page }).include("[data-testid=mail-preview]").analyze()).violations).toEqual([]);
-      176 |       await leave();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-marks.spec.ts:173:69
+      45 |   // 63: dieselbe Uhr wie in „From: 09:00“
+      46 |   await expect(form).not.toContainText(/\d [AP]M\b/);
+    > 47 |   await day.getByRole("checkbox", { name: "10:00", exact: true }).click();
+         |                                                                   ^
+      48 |   await expect(form).toContainText(/1 of \d+ times/);
+      49 |   await choose(page, "Length", "60 min");
+      50 |   await expect(form).toContainText(/1 of \d+ times/);
+        at /home/runner/work/Based/Based/apps/web/e2e/review-calendar.spec.ts:47:67
 
-    Error Context: test-results/mail-marks-Mail-neue-Zustände-in-drei-Größen-hell-und-dunkel-chromium/error-context.md
+    Error Context: test-results/review-calendar-28-eine-an-6846a-t-und-was-wegfällt-steht-da-chromium/error-context.md
 
-  1 flaky
-    [chromium] › e2e/mail-marks.spec.ts:147:1 › Mail: neue Zustände in drei Größen, hell und dunkel 
-  3 skipped
-  531 passed (15.4m)
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('booking-dialog').locator('details').first().getByRole('checkbox', { name: '10:00', exact: true })
+
+
+      45 |   // 63: dieselbe Uhr wie in „From: 09:00“
+      46 |   await expect(form).not.toContainText(/\d [AP]M\b/);
+    > 47 |   await day.getByRole("checkbox", { name: "10:00", exact: true }).click();
+         |                                                                   ^
+      48 |   await expect(form).toContainText(/1 of \d+ times/);
+      49 |   await choose(page, "Length", "60 min");
+      50 |   await expect(form).toContainText(/1 of \d+ times/);
+        at /home/runner/work/Based/Based/apps/web/e2e/review-calendar.spec.ts:47:67
+
+    Error Context: test-results/review-calendar-28-eine-an-6846a-t-und-was-wegfällt-steht-da-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da 
+  2 skipped
+  561 passed (12.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --workers=3 --grep-invert @perf /e2e/mail\.spec\.ts$ /e2e/settings\.spec\.ts$ /e2e/home\.spec\.ts$ /e2e/shared-accounts\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/database-entry\.spec\.ts$ /e2e/overflow\.spec\.ts$ /e2e/phone-lookup\.spec\.ts$ /e2e/screen-review\.spec\.ts$ /e2e/mail-marks\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/report\.spec\.ts$ /e2e/find\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/customers\.spec\.ts$ /e2e/phone-voice-server\.spec\.ts$ /e2e/native-free\.spec\.ts$ /e2e/create-anything\.spec\.ts$ /e2e/editor-menus\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/home-select\.spec\.ts$ /e2e/google-kalender\.spec\.ts$ /e2e/shell-parity\.spec\.ts$ /e2e/theme\.spec\.ts$ /e2e/based-field\.spec\.ts$ /e2e/area-work\.spec\.ts$ /e2e/chat-restart\.spec\.ts$ /e2e/shortcut-toggle\.spec\.ts$ /e2e/calendar-busycal\.spec\.ts$ /e2e/marquee\.spec\.ts$ /e2e/sharing\.spec\.ts$ /e2e/page-work\.spec\.ts$ /e2e/feedback-1111\.spec\.ts$ /e2e/settings-rows\.spec\.ts$ /e2e/ai-setup\.spec\.ts$ /e2e/beta-requests\.spec\.ts$ /e2e/chat-requests\.spec\.ts$ /e2e/database-elsewhere\.spec\.ts$ /e2e/github-connection\.spec\.ts$ /e2e/long-lists\.spec\.ts$ /e2e/mac-round-3\.spec\.ts$ /e2e/page-comments\.spec\.ts$ /e2e/phone-mail\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/phone-native-start\.spec\.ts$ /e2e/phone-native-things\.spec\.ts$ /e2e/phone-row\.spec\.ts$ /e2e/review-calendar\.spec\.ts$ /e2e/row-contents\.spec\.ts$ /e2e/settings-billing\.spec\.ts$ /e2e/switch-parity\.spec\.ts$ /e2e/ui-finish-navigation\.spec\.ts$ /e2e/account-login\.spec\.ts$ /e2e/phone-lists\.spec\.ts$ /e2e/inline-forms\.spec\.ts$ /e2e/history-katex\.spec\.ts$ /e2e/routine-result-page\.spec\.ts$ /e2e/empty-page\.spec\.ts$ /e2e/phone-swiftui\.spec\.ts$ /e2e/sidebar-menu\.spec\.ts$ /e2e/bereiche\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/runs-database\.spec\.ts$ /e2e/property-records\.spec\.ts$ /e2e/crm-native\.spec\.ts$ /e2e/mail-followup\.spec\.ts$ /e2e/block-link\.spec\.ts$ /e2e/feedback-2011\.spec\.ts$ /e2e/object-mention\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/idea-filing-entry\.spec\.ts$ /e2e/share-gate\.spec\.ts$ /e2e/chat-compare\.spec\.ts$ /e2e/permissions\.spec\.ts$ /e2e/database-edges\.spec\.ts$ /e2e/github-issues\.spec\.ts$ /e2e/run-follow-up\.spec\.ts$ /e2e/appearance-baked\.spec\.ts$ /e2e/home-results\.spec\.ts$ /e2e/motion\.spec\.ts$ /e2e/area-column-fit\.spec\.ts$ /e2e/mail-routine\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/database-select\.spec\.ts$ /e2e/phone-inbox\.spec\.ts$ /e2e/plan-steps\.spec\.ts$

@@ -1,61 +1,61 @@
-success 93f98eaeaf8ae31d656862ecda3c51658bd4036b
-  ✓  476 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.5s)
-  ✓  478 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.2s)
-  ✓  477 [chromium] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop (8.0s)
-  ✓  479 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.7s)
-  ✓  480 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (6.2s)
-  ✓  482 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.4s)
-  ✓  481 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.4s)
-  ✓  484 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.2s)
-  ✓  483 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.4s)
-  ✓  485 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.5s)
-  ✓  486 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (4.9s)
-  ✓  487 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.2s)
-  ✓  489 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.8s)
-  ✓  488 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.6s)
-  ✓  491 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.0s)
-  ✓  490 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.9s)
-  ✓  492 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.4s)
-  ✓  494 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.4s)
-  ✓  493 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.6s)
-  ✓  495 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.3s)
-  ✓  496 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.5s)
-  ✓  498 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.7s)
-  ✓  497 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (6.0s)
-  ✓  501 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.4s)
-  ✓  500 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.6s)
-  ✓  499 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.2s)
-  ✓  503 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.4s)
-  ✓  504 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.7s)
-  ✓  505 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.7s)
-  ✓  502 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.4s)
-  ✓  507 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.6s)
-  ✓  506 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.1s)
+success 935e14f58647de46cf7cd03f3ffa2d3329f30567
+  ✓  456 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (2.1s)
+  ✓  457 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (849ms)
+  ✓  458 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.0s)
+  ✓  455 [chromium] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (6.3s)
+  ✓  460 [chromium] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (1.7s)
+  ✓  459 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.4s)
+  ✓  454 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (12.2s)
+  ✓  461 [chromium] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (7.0s)
+  ✓  464 [chromium] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (3.4s)
+  ✓  465 [chromium] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.0s)
+  ✓  463 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (12.1s)
+  ✓  462 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (16.8s)
+  ✓  467 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (11.9s)
+  ✓  466 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (13.0s)
+  ✓  468 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (7.3s)
+  ✓  469 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (11.3s)
+  ✓  470 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.7s)
+  ✓  472 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.7s)
+  ✓  473 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (9.7s)
+  ✓  471 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (21.3s)
+  ✓  475 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (5.4s)
+  ✓  474 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.6s)
+  ✓  477 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (7.6s)
+  ✓  476 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (11.3s)
+  ✓  478 [chromium] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop (7.8s)
+  ✓  479 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (8.1s)
+  ✓  480 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.3s)
+  ✓  482 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.7s)
+  ✓  481 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.4s)
+  ✓  483 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (5.9s)
+  ✓  484 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.2s)
+  ✓  487 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.0s)
+  ✓  486 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.4s)
+  ✓  488 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.4s)
+  ✓  485 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.2s)
+  ✓  489 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.0s)
+  ✓  491 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.7s)
+  ✓  492 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.4s)
+  ✓  490 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.2s)
+  ✓  494 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.8s)
+  ✓  493 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.9s)
+  ✓  495 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.5s)
+  ✓  497 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.3s)
+  ✓  498 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.3s)
+  ✓  496 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.5s)
+  ✓  499 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.4s)
+  ✓  500 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.7s)
+  ✓  501 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.0s)
+  ✓  504 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.4s)
+  ✓  503 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.8s)
+  ✓  502 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.3s)
+  ✓  506 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.4s)
+  ✓  507 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.7s)
+  ✓  508 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.7s)
+  ✓  505 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.5s)
+  ✓  510 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.7s)
+  ✓  509 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.0s)
 
-
-  1) [chromium] › e2e/phone-mirror.spec.ts:94:1 › Kommentare: Ist der Wortlaut gelöscht, sagt es das Blatt 
-
-    Error: expect(received).toContain(expected) // indexOf
-
-    Matcher error: received value must not be null nor undefined
-
-    Received has value: undefined
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      105 |   await expect.poll(comments).toBeTruthy();
-      106 |   await page.evaluate((id) => { (window as unknown as Shell).basedBars!["press"]!(id!); }, await comments());
-    > 107 |   await expect.poll(async () => JSON.stringify(await sheet(page))).toContain("April is safer");
-          |                                                                    ^
-      108 |   const all = JSON.stringify(await sheet(page));
-      109 |   expect(all).toContain("Who is we?");
-      110 |   expect(all.split("No longer in the text")).toHaveLength(2);
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-mirror.spec.ts:107:68
-
-    Error Context: test-results/phone-mirror-Kommentare-Is-23ac1--gelöscht-sagt-es-das-Blatt-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/phone-mirror.spec.ts:94:1 › Kommentare: Ist der Wortlaut gelöscht, sagt es das Blatt 
   9 skipped
-  496 passed (13.3m)
+  501 passed (13.4m)

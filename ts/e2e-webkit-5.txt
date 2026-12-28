@@ -1,61 +1,61 @@
-success 93f98eaeaf8ae31d656862ecda3c51658bd4036b
-        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:478:42
+success 935e14f58647de46cf7cd03f3ffa2d3329f30567
+  ✓  435 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.8s)
+  ✓  436 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (retry #1) (9.2s)
+  ✓  438 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (retry #1) (556ms)
+  -  439 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  440 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  441 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  442 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  443 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  444 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  445 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  437 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (6.4s)
 
-    Error Context: test-results/daily-flows-Home-Pfeile-un-8ecb1-rt-nach-dem-Wechsel-hierher-webkit/error-context.md
 
-  2) [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
+  1) [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes 
 
-    Error: expect(locator).toHaveText(expected) failed
-
-    Locator: getByTestId('team-plan-steps-form').getByRole('alert')
-    Expected: "Step 2 needs a title."
-    Timeout: 5000ms
-    Error: element(s) not found
-
+    TimeoutError: locator.click: Timeout 15000ms exceeded.
     Call log:
-      - Expect "toHaveText" getByTestId('team-plan-steps-form').getByRole('alert') with timeout 5000ms
-      - waiting for getByTestId('team-plan-steps-form').getByRole('alert')
+      - waiting for getByRole('menuitem', { name: 'Sign out' })
+        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" data-variant="destructive" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137…>…</div>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is not stable
+      - retrying click action
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing click action
+        - <div role="tree" class="tree" aria-label="Pages">…</div> intercepts pointer events
+      - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is not visible
+        - retrying click action
+          - waiting 100ms
+        27 × waiting for element to be visible, enabled and stable
+           - element is not visible
+         - retrying click action
+           - waiting 500ms
 
 
-      77 |   await steps.getByLabel("Instructions").nth(1).fill("Ask three hotels for a quote");
-      78 |   await page.keyboard.press("ControlOrMeta+Enter");
-    > 79 |   await expect(steps.getByRole("alert")).toHaveText("Step 2 needs a title.");
-         |                                          ^
-      80 |   await page.evaluate(() => { location.hash = "library"; });
-      81 |   const ask = page.getByRole("dialog", { name: "Unsaved changes" });
-      82 |   await expect(ask).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:79:42
+      272 |     await shots(page, "member-page", browserName);
+      273 |     await page.getByTestId("member-account").getByRole("button").click();
+    > 274 |     await page.getByRole("menuitem", { name: "Sign out" }).click();
+          |                                                            ^
+      275 |     await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
+      276 |     await expect(page.getByRole("button", { name: "Open an existing workspace" })).toBeVisible({ timeout: 30_000 });
+      277 |   });
+        at /home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:274:60
+        at fresh (/home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:98:5)
+        at /home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:223:3
 
-    Error Context: test-results/plan-steps-Schritt-ohne-Ti-82ff4-weggelassen-Verlassen-fragt-webkit/error-context.md
+    Error Context: test-results/two-factor-company-Frische-f9406-und-sieht-nur-Freigegebenes-webkit/error-context.md
 
-  3) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ─────────────────
+    Error Context: test-results/two-factor-company-Frische-f9406-und-sieht-nur-Freigegebenes-webkit/error-context.md
 
-    Error: expect(page).not.toHaveURL(expected) failed
-
-    Expected pattern: not /197376d1-dfb9-4dba-bb5c-6aeb30b32a62/
-    Received string: "http://localhost:4173/#agentlog-197376d1-dfb9-4dba-bb5c-6aeb30b32a62"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "not toHaveURL" with timeout 5000ms
-        14 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
-           - unexpected value "http://localhost:4173/#agentlog-197376d1-dfb9-4dba-bb5c-6aeb30b32a62"
-
-
-      53 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
-      54 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
-    > 55 |     await expect(page).not.toHaveURL(new RegExp(done));
-         |                            ^
-      56 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
-      57 |     await expect(page).toHaveURL(/#page-/);
-      58 |     const data = await page.evaluate(async (title) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:55:28
-
-    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-light--webkit/error-context.md
-
-  3 flaky
-    [webkit] › e2e/daily-flows.spec.ts:466:1 › Home: Pfeile und D gelten sofort nach dem Wechsel hierher 
-    [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
-    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ──────────────────
-  9 skipped
-  405 passed (16.2m)
+  1 flaky
+    [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes 
+  17 skipped
+  423 passed (16.6m)
