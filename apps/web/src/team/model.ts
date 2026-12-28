@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { isFinished, untouchedIssue, waitsForUser, dependencyState, agentName, isRunFinished, resultLine, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -97,7 +97,7 @@ export function mainActivity(snap: AgentSnapshot) {
   const tracking = new Set(snap.tasks.filter((t) => t.data.state === "delegated" || t.data.waiting).map((t) => t.data.runID));
   const live = snap.runs.filter(({ id, data: r }) => !tracking.has(id) && r.kind === "main" && !r.loopGuard && !isRunFinished(r.status));
   const running = new Set(live.map((r) => r.data.taskID));
-  const tasks = snap.tasks.filter(({ id, data }) => data.state !== "delegated" && !isFinished(data.state) && (needsUser(data.state) || !running.has(id)));
+  const tasks = snap.tasks.filter(({ id, data }) => data.state !== "delegated" && !isFinished(data.state) && !untouchedIssue(data) && (waitsForUser(data) || !running.has(id)));
   const pending = new Set(tasks.map((t) => t.id));
   const runs = live.filter(({ data: r }) => !r.taskID || !pending.has(r.taskID) || !!r.approval);
   return { tasks, runs };
@@ -128,7 +128,7 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
     const active = mainRuns.find((r) => r.data.status === "running");
     const approval = mainRuns.find((r) => r.data.status === "needsYou");
     const working = pending.some((t) => t.data.state === "understanding" || t.data.state === "executing");
-    const needs = pending.some((t) => needsUser(t.data.state));
+    const needs = pending.some((t) => waitsForUser(t.data));
     main.presence = active || working ? "working" : approval || needs || main.now ? "needsYou" : "queued";
     const run = active ?? (!working ? approval : undefined);
     if (run) main.now = { runID: run.id, title: run.data.title || run.name, startedAt: toMs(run.data.startedAt) };

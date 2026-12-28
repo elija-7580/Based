@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import type { AgentSnapshot, ChatInfo } from "@based/brain";
+import { untouchedIssue, waitsForUser, type AgentSnapshot, type ChatInfo } from "@based/brain";
 
 type Run = AgentSnapshot["runs"][number];
 type Request = AgentSnapshot["tasks"][number];
@@ -13,10 +13,11 @@ type Entry = { key: string; request?: Request; runs: Run[]; updatedAt: number; n
 export function projectThread(snap: Pick<AgentSnapshot, "tasks" | "runs">, projectID: string): Entry[] {
   const entries = new Map<string, Entry>();
   for (const request of snap.tasks) {
-    const { state, updatedAt } = request.data;
-    if (request.data.projectID !== projectID) continue;
+    const { updatedAt } = request.data;
+    // Ein unberührtes Issue ist kein Gespräch: Es steht in Tasks, bis jemand dort einen Plan startet.
+    if (request.data.projectID !== projectID || untouchedIssue(request.data)) continue;
     const key = "task:" + request.id;
-    entries.set(key, { key, request, runs: [], updatedAt, needsYou: state === "proposal" || state === "question" });
+    entries.set(key, { key, request, runs: [], updatedAt, needsYou: waitsForUser(request.data) });
   }
   for (const run of snap.runs) {
     if (run.data.projectID !== projectID || run.data.kind === "chat" || run.data.kind === "main") continue;

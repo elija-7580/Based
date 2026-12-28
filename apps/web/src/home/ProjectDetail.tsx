@@ -9,7 +9,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { changeProject, type ProjectPatch } from "./projectChange.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { toMs, type domain, type ProjectStatus } from "@based/brain";
+import { toMs, untouchedIssue, type domain, type ProjectStatus } from "@based/brain";
 import { projectDetail, taskCard } from "@based/brain/home";
 import { ProgressCircle, StatusCircle, circleOf, type CircleState } from "@based/ui";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -153,7 +153,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const budget = p.data.budgetEUR !== undefined ? `${spent.value} of ${eur(p.data.budgetEUR)} in ${spent.label.slice(7)}` : spent.value === eur(0) ? "" : `${spent.value} in ${spent.label.slice(7)}`;
 
   // Now: was auf dich wartet zuerst, dann was läuft, eingereiht oder geplant ist; dazu Aufträge, die der Hauptagent noch liest.
-  const asked = snap.tasks.filter((t) => t.data.projectID === p.id && !["done", "filed", "undone", "delegated"].includes(t.data.state)).map((t) => ({ t, card: taskCard(t, snap.runs) }));
+  const asked = snap.tasks.filter((t) => t.data.projectID === p.id && !["done", "filed", "undone", "delegated"].includes(t.data.state) && !untouchedIssue(t.data)).map((t) => ({ t, card: taskCard(t, snap.runs) }));
   const order = (st: string) => st === "needsYou" ? 0 : st === "running" ? 1 : 2;
   const running = [...d.running].sort((a, b) => order(a.data.status) - order(b.data.status));
   const hasNow = asked.length + running.length + d.upNext.length > 0;

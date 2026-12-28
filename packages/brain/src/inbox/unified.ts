@@ -24,7 +24,7 @@ import { isTaskTracker, plainText, rowsOf, valueCase, type WorkspaceStore } from
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, type AgentData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
-import { needsUser, TASK_TYPE, type TaskData } from "../agents/task.js";
+import { waitsForUser, TASK_TYPE, type TaskData } from "../agents/task.js";
 import { statusProperty } from "../agents/taskRows.js";
 import { rowPhase } from "../domain/tasks.js";
 import { inboxCategory, NOTIFICATION_TYPE, RUN_NOTIFY_WINDOW_MS, runNotifications, taskNotifications, type InboxCategory, type NotificationData, type NotificationTarget } from "./notifications.js";
@@ -176,7 +176,7 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
 
   // Rückfragen und Vorschläge des Hauptagenten
   for (const t of r[TASK_TYPE] as Rec<TaskData>[]) {
-    if (!needsUser(t.data.state)) continue;
+    if (!waitsForUser(t.data)) continue;
     const ns = take(taskNotifications([{ id: t.id, title: t.name, data: t.data }]).map((d) => d.id));
     const sug = takeSuggestion(sugFor({ tasks: [{ id: t.id, title: t.name, data: t.data }] }));
     const q = t.data.state === "question";
