@@ -699,13 +699,15 @@ export function setChecked(store: WorkspaceStore, blockId: string, checked: bool
 
 // MARK: Tastatur: ⌫ und Entf (ADR 0016, E2)
 
-function previousGrapheme(text: string, pos: number): number {
+/** Anfang des Zeichens (Graphem) vor `pos`. */
+export function previousGrapheme(text: string, pos: number): number {
   const g = graphemes(text.slice(Math.max(0, pos - 32), pos));
   const last = g[g.length - 1];
   return pos - (last ? last.length : 1);
 }
 
-function nextGrapheme(text: string, pos: number): number {
+/** Ende des Zeichens (Graphem) ab `pos`. */
+export function nextGrapheme(text: string, pos: number): number {
   const g = graphemes(text.slice(pos, pos + 32));
   return pos + (g[0] ? g[0].length : 1);
 }
@@ -750,14 +752,8 @@ const INLINE_RULES: readonly { re: RegExp; open: number; close: number; mark: Ma
   { re: /(?:^|[^_\w])_([^_\s][^_]*)_$/, open: 1, close: 1, mark: "i" },
 ];
 
-/**
- * Nach dem Tippen des schließenden Zeichens vor `offset`: die Zeichen fallen weg, der Text dazwischen bekommt den
- * Mark (ein eigener Undo-Schritt nach dem Tippen; ⌘Z stellt die Sternchen wieder her). Über Erwähnungen hinweg nicht.
- */
-export function applyInlineMarkdown(store: WorkspaceStore, blockId: string, offset: number): Focus | undefined {
-  const b = store.blocks.get(blockId);
-  if (!b || !isTextBlock(b) || b.type === "code") return undefined;
-  const runs = textOf(b);
+/** Schließt das Zeichen vor `offset` ein Stück Inline-Markdown? Dann der Text ohne die Zeichen und die neue Schreibmarke. */
+export function inlineMarkdown(runs: readonly Run[], offset: number): { runs: Run[]; offset: number } | undefined {
   const head = runs.map((r) => r.t).join("").slice(0, offset);
   for (const rule of INLINE_RULES) {
     const m = rule.re.exec(head);
@@ -767,11 +763,22 @@ export function applyInlineMarkdown(store: WorkspaceStore, blockId: string, offs
     if (crossesAtom(runs, start, offset)) return undefined;
     let next = replaceRuns(runs, offset - rule.close, offset, "");
     next = replaceRuns(next, start, start + rule.open, "");
-    next = setMark(next, start, start + inner, rule.mark, true);
-    store.transact("Format", (tx) => writeText(tx, b.id, next));
-    return at(b.id, start + inner);
+    return { runs: setMark(next, start, start + inner, rule.mark, true), offset: start + inner };
   }
   return undefined;
+}
+
+/**
+ * Nach dem Tippen des schließenden Zeichens vor `offset`: die Zeichen fallen weg, der Text dazwischen bekommt den
+ * Mark (ein eigener Undo-Schritt nach dem Tippen; ⌘Z stellt die Sternchen wieder her). Über Erwähnungen hinweg nicht.
+ */
+export function applyInlineMarkdown(store: WorkspaceStore, blockId: string, offset: number): Focus | undefined {
+  const b = store.blocks.get(blockId);
+  if (!b || !isTextBlock(b) || b.type === "code") return undefined;
+  const hit = inlineMarkdown(textOf(b), offset);
+  if (!hit) return undefined;
+  store.transact("Format", (tx) => writeText(tx, b.id, hit.runs));
+  return at(b.id, hit.offset);
 }
 
 function crossesAtom(runs: readonly Run[], from: number, to: number): boolean {

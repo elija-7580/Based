@@ -789,11 +789,13 @@ test("Tabelle: Zeile und Spalte löschen", async ({ page }) => {
   expect(cols).toBeGreaterThan(1);
   await editor(page).getByRole("textbox", { name: "Row 1, column 2" }).click();
   await page.keyboard.type("gone");
-  await editor(page).getByRole("button", { name: "Delete column" }).click();
+  await page.keyboard.press("ControlOrMeta+/");
+  await page.getByRole("menuitem", { name: "Delete column" }).click();
   await expect(table.locator("tr").first().locator("td, th")).toHaveCount(cols - 1);
   await expect(table).not.toContainText("gone");
   await editor(page).getByRole("textbox", { name: "Row 2, column 1" }).click();
-  await editor(page).getByRole("button", { name: "Delete row" }).click();
+  await page.keyboard.press("ControlOrMeta+/");
+  await page.getByRole("menuitem", { name: "Delete row" }).click();
   await expect(table.locator("tr")).toHaveCount(rows - 1);
 });
 
