@@ -173,7 +173,8 @@ export type BaseQuery =
   | { op: "seed"; companies: number; long?: boolean };
 
 export interface Created { id: string; existed: boolean }
-export interface ImportResult { added: number; skipped: number }
+/** `updated`: bekannte Personen, die nur ihr LinkedIn-Profil dazubekommen haben. */
+export interface ImportResult { added: number; skipped: number; updated?: number }
 export type AddEntryResult = { rowID: string } | { error: "exists" | "missing" };
 
 // MARK: Werte lesen und schreiben
@@ -597,6 +598,9 @@ function insertRows(store: WorkspaceStore, tx: Tx, databaseID: string, rows: rea
 
 const IMPORT_MAX = 10_000;
 
+/** Dasselbe LinkedIn-Profil trotz http/https, www, Schrägstrich am Ende oder Anhängseln. */
+const profileKey = (url: string) => url.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+
 /** Firmen aus einer Tabelle: je Zeile die erste neue Domain; schon bekannte Domains werden übersprungen. */
 export function importCompanies(store: WorkspaceStore, rows: readonly ImportCompany[]): ImportResult {
   ensureSpace(store);
@@ -619,12 +623,17 @@ export function importCompanies(store: WorkspaceStore, rows: readonly ImportComp
 /** Personen aus einer Tabelle; Arbeitsadressen verbinden mit der Firma ihrer Domain (und legen sie an). */
 export function importContacts(store: WorkspaceStore, rows: readonly ImportContact[]): ImportResult {
   ensureSpace(store);
-  const emails = new Set<string>(), known = new Set<string>();
+  const emails = new Set<string>(), known = new Set<string>(), profiles = new Set<string>();
+  /** Personen je Namen, um ein LinkedIn-Profil der einen richtigen zuzuordnen statt sie doppelt anzulegen. */
+  const byPerson = new Map<string, PersonItem[]>();
   // Ohne Adresse erkennt man dieselbe Person nur an Name, Nummer und Firma zusammen (zweimal dieselbe Datei importiert).
   const sameKey = (name: string, phone = "", company = "") => [name, phone.replace(/\D/g, ""), company].map((x) => x.trim().toLowerCase()).join("\n");
   for (const p of allPeople(store)) {
     if (p.email) emails.add(p.email.toLowerCase());
     known.add(sameKey(p.name, p.phone, p.companyName));
+    if (p.linkedin) profiles.add(profileKey(p.linkedin));
+    const n = p.name.trim().toLowerCase();
+    if (n) byPerson.set(n, [...(byPerson.get(n) ?? []), p]);
   }
   const byDomain = new Map<string, string>(), byName = new Map<string, string>(), noDomain = new Set<string>();
   for (const b of liveRows(store, COMPANIES_DB_ID)) {
@@ -635,12 +644,24 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
   }
   if (rows.some((r) => r.title?.trim())) ensurePeopleColumns(store);
   const companies: NewRow[] = [], people: NewRow[] = [];
+  const profileFor = new Map<string, string>();
   let skipped = 0;
   const now = Date.now();
   for (const r of rows.slice(0, IMPORT_MAX)) {
     const email = r.email ? normalizeEmail(r.email) : undefined;
     const name = r.name?.trim() || (email ? personNameFromEmail(email) : "");
     if (!name || (email && emails.has(email))) { skipped += 1; continue; }
+    const profile = r.linkedin?.trim() ? profileKey(r.linkedin) : undefined;
+    if (profile) {
+      if (profiles.has(profile)) { skipped += 1; continue; }
+      profiles.add(profile);
+      // Nur Name und Profil (LinkedIns Export seit 20.12.2026): genau eine Person heißt so und hat noch keins → dort eintragen.
+      const same = byPerson.get(name.toLowerCase()) ?? [];
+      if (!email && !r.phone && !r.company && same.length === 1 && !same[0]!.linkedin && !profileFor.has(same[0]!.id) && store.blocks.get(same[0]!.id)?.parent === "d:" + PEOPLE_DB_ID) {
+        profileFor.set(same[0]!.id, r.linkedin!.trim());
+        continue;
+      }
+    }
     if (!email) {
       const key = sameKey(name, r.phone, r.company);
       if (known.has(key)) { skipped += 1; continue; }
@@ -690,11 +711,14 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     people.push({ id: newID(), title: name, values });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
-  if (people.length) store.transact("Import contacts", (tx) => {
-    insertRows(store, tx, COMPANIES_DB_ID, companies);
-    insertRows(store, tx, PEOPLE_DB_ID, people);
+  if (people.length || profileFor.size) store.atomic("Import contacts", () => {
+    store.transact("Import contacts", (tx) => {
+      insertRows(store, tx, COMPANIES_DB_ID, companies);
+      insertRows(store, tx, PEOPLE_DB_ID, people);
+    });
+    for (const [id, url] of profileFor) dbops.setValue(store, id, P.linkedin, pv("url", url));
   });
-  return { added: people.length, skipped };
+  return { added: people.length, skipped, ...(profileFor.size ? { updated: profileFor.size } : {}) };
 }
 
 // MARK: E-Mail → Customers

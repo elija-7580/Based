@@ -246,6 +246,12 @@ describe("Filter und Zusammenführen (28.12.2026)", () => {
     ]);
   });
 
+  it("liest LinkedIns Connections.csv: Absatz über der Kopfzeile, Profil in „URL“, alte und neue Spalten", () => {
+    const notes = 'Notes:\n"When exporting your connection data, you may notice that some addresses are missing."\n\n';
+    expect(contactsFromCSV(`${notes}First Name,Last Name,URL,Connected On\nNia,Okoro,https://www.linkedin.com/in/nia,03 Dec 2026\n`)).toEqual({ rows: [{ name: "Nia Okoro", linkedin: "https://www.linkedin.com/in/nia" }], skipped: 0 });
+    expect(contactsFromCSV(`${notes}First Name,Last Name,URL,Email Address,Company,Position,Connected On\nNia,Okoro,https://www.linkedin.com/in/nia,nia@acme.com,Acme,CTO,03 Dec 2026\n`)).toMatchObject({ rows: [{ name: "Nia Okoro", email: "nia@acme.com", company: "Acme", title: "CTO", linkedin: "https://www.linkedin.com/in/nia" }] });
+  });
+
   it("LinkedIn-Feld wird nur als Web-Adresse geöffnet", () => {
     expect(webAddress("linkedin.com/in/ann")).toBe("https://linkedin.com/in/ann");
     expect(webAddress("https://linkedin.com/in/ann")).toBe("https://linkedin.com/in/ann");

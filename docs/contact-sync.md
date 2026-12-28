@@ -60,6 +60,13 @@ also remove the app from your Google account. Reconnect if your provider revokes
 
 **People → Import and export** works without a server. Import a CSV or a vCard file from an address book.
 Based recognizes Google CSV's numbered email and phone columns and takes the first populated value of each.
+
+**LinkedIn:** request your own data on LinkedIn (Settings → Data privacy → Get a copy of your data → Connections) and import
+`Connections.csv` with **Import people…**. Since 20 December 2026 the file reportedly holds only name, profile link and the
+date you connected. A person you already have gets the profile link when exactly one person has that name; other
+connections are added, and a second import skips them. Based never signs in to LinkedIn and never opens profiles by
+itself.
+
 Select **Export vCards** to download all active people in one file, or open a person and select
 **Export vCard** to download just that contact. **Export people** produces a CSV with archived contacts too.
 The files include name, primary number and email, company, role and LinkedIn URL. A CSV also contains a

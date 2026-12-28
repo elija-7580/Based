@@ -296,7 +296,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       if ("error" in parsed) return setNotice(parsed.error);
       const said = (r: ImportResult) => {
         const skipped = r.skipped + parsed.skipped;
-        return `${countLabel(r.added, kind === "companies" ? "company" : "contact", kind === "companies" ? "companies" : "contacts")} added${skipped ? `, ${skipped} skipped` : ""}`;
+        return `${countLabel(r.added, kind === "companies" ? "company" : "contact", kind === "companies" ? "companies" : "contacts")} added${r.updated ? `, ${r.updated} got their LinkedIn profile` : ""}${skipped ? `, ${skipped} skipped` : ""}`;
       };
       // Mit Undo: die falsche Datei legt sonst Hunderte Personen an, die man einzeln löschen müsste.
       const done = await runUndoableResult<ImportResult>(client, { op: "crm", q: kind === "companies" ? { op: "importCompanies", rows: parsed.rows as never } : { op: "importContacts", rows: parsed.rows as never } }, said);
@@ -504,7 +504,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             ] : []),
             { label: "Sync contacts…", description: "iCloud, Google, Outlook and other address books", onSelect: () => setPhone(true) },
             { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
-            { label: "Import people…", description: "vCard from iCloud or Google Contacts, or CSV", onSelect: () => pickFile("contacts") },
+            { label: "Import people…", description: "vCard from iCloud or Google, a LinkedIn export, or CSV", onSelect: () => pickFile("contacts") },
             { label: "Your people database…", description: "Use a database of your own for people", onSelect: () => setPeopleDB(true) },
             {},
             { label: "Export companies", description: "All companies as CSV", onSelect: () => saveFile("companies.csv", companiesCSV(data?.companies ?? [])), disabled: !data?.companies.length },

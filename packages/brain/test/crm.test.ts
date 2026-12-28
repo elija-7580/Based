@@ -464,6 +464,22 @@ describe("Verbundenes", () => {
   });
 });
 
+describe("LinkedIn-Export", () => {
+  it("Profil an die eine bekannte Person, der Rest neu; zweimal importiert ändert nichts mehr", () => {
+    const store = fresh();
+    const { jane } = people(store);
+    createContact(store, { name: "Sam Lee", email: "sam@acme.com" });
+    createContact(store, { name: "Sam Lee", email: "sam@globex.com" });
+    const rows = [
+      { name: "Jane Doe", linkedin: "https://www.linkedin.com/in/jane" }, { name: "Jane Doe", linkedin: "https://www.linkedin.com/in/other-jane" },
+      { name: "Sam Lee", linkedin: "https://www.linkedin.com/in/sam" }, { name: "Nia Okoro", linkedin: "https://www.linkedin.com/in/nia" },
+    ];
+    expect(customersRequest(store, { op: "importContacts", rows })).toMatchObject({ updated: 1, added: 3 });
+    expect(overview(store).people.find((p) => p.id === jane)?.linkedin).toBe("https://www.linkedin.com/in/jane");
+    expect(customersRequest(store, { op: "importContacts", rows: rows.map((r) => ({ ...r, linkedin: r.linkedin.replace("https://www.", "http://") + "/" })) })).toEqual({ added: 0, skipped: 4 });
+  });
+});
+
 describe("Geschriebener Verlauf (crm_note)", () => {
   it("ein Eintrag je Quelle und Tag, neueste oben, im Verlauf der Person und ihrer Firma", () => {
     const store = fresh(), tools = new WorkspaceTools(store);
