@@ -12,7 +12,6 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { TurnBrainExtras } from "../brain/BrainChatUI.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
-import { brainSettings } from "../brain/settings.js";
 import { Composer } from "../components/Composer.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -35,6 +34,7 @@ import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
 import { useChatScroll } from "./useChatScroll.js";
+import { sendMainTurn } from "./sendMainTurn.js";
 import { subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
 /** So viele Einträge stehen beim Öffnen da; „Show earlier“ holt je so viele dazu. */
@@ -126,7 +126,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     if (found) { setPasted({ text, found }); return false; }
     allowed.current = undefined; setPasted(undefined);
     const seen = context ? viewContextPrompt() : undefined;
-    await client.agents({ op: "say", text, id: crypto.randomUUID(), ...(seen ? { context: seen } : {}), ...(brainSettings().getState().memories.decide !== false ? { keepDecisions: true } : {}) });
+    await sendMainTurn(client, text, seen);
     return true;
   };
   const latestTurn = turns.at(-1)?.id;

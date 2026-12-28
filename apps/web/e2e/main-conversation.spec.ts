@@ -39,6 +39,26 @@ async function say(page: Page, text: string) {
 }
 const talk = (page: Page) => page.getByTestId("main-conversation");
 
+test("Home continues the main conversation without creating a planner task", async ({ page }) => {
+  await open(page, "light", "#home");
+  await script(page, [{ text: "The review is ready." }]);
+  const ask = page.locator("#home-ask");
+  await ask.fill("How is the review going?");
+  await ask.press("Enter");
+  await expect(talk(page).getByTestId("user-message")).toHaveText(["How is the review going?"]);
+  await expect(talk(page)).toContainText("The review is ready.");
+  await script(page, [{ text: "Only the final read." }]);
+  await say(page, "What is left?");
+  await expect(talk(page)).toContainText("Only the final read.");
+  await page.reload();
+  await expect(talk(page).getByTestId("user-message")).toHaveText(["How is the review going?", "What is left?"]);
+  const tasks = await page.evaluate(async (expr) => {
+    const snap = await ((0, eval)(expr) as Hook).runtime.client.agents({ op: "snapshot" }) as { tasks: unknown[] };
+    return snap.tasks.length;
+  }, hook);
+  expect(tasks).toBe(0);
+});
+
 async function shots(page: Page, name: string, theme: string, browserName: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {

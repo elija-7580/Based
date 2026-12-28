@@ -161,8 +161,17 @@ export class TasksRuntime {
     for (const fn of this.listeners) fn();
   }
 
+  private hasMainModel() {
+    return !!this.config.taskModel(this.client.getState?.().agents?.main.model);
+  }
+
   private isReady() {
-    return this.plannerOverride !== undefined || !!this.config.taskModel(this.client.getState?.().agents?.main.model);
+    return this.plannerOverride !== undefined || this.hasMainModel();
+  }
+
+  /** A planner alone cannot answer a conversation. A server-owned queue can accept turns even while reconnecting. */
+  canConverse() {
+    return this.runScript !== undefined || this.hasMainModel() || !!this.server()?.reservesQueue();
   }
 
   /**
