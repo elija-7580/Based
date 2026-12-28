@@ -6,6 +6,7 @@ import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RU
 import {
   isPageLike,
   recordKey,
+  StoreReadOnlyError,
   compareStamps,
   keyOf,
   parseKey,
@@ -214,6 +215,8 @@ export class SyncService {
   beforePush?: (records: readonly WireRecord[]) => void;
   /** Läuft, bevor Records an ein Gerät gehen (Echtzeit-Text schreibt alles, was er schon bestätigt hat). */
   beforeReply?: () => void;
+  /** Blöcke, bei denen das nicht ging (Platte voll): Ihr Record ist älter als der bestätigte Text. */
+  unwritten?: () => ReadonlySet<string>;
   /** Schreibt dieses Gerät dessen, der gerade pusht (`pushing`), den Block über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
   isLive?: (blockID: string, node: string) => boolean;
   /** Wessen Push gerade eingespielt wird: ein Gast; `undefined`: der Besitzer oder keiner. */
@@ -340,6 +343,16 @@ export class SyncService {
     }
   }
 
+  /**
+   * Ein Gerät hielte seinen bestätigten Text, der in der Antwort fehlt, für anderswo gelöscht. Dann lieber keine: Es
+   * fragt wieder, und ist inzwischen Platz, steht er darin.
+   */
+  private refuseUnwritten(keys: Iterable<RecordKeyString>) {
+    const missing = this.unwritten?.();
+    if (!missing?.size) return;
+    for (const key of keys) if (key.startsWith("block:") && missing.has(key.slice("block:".length))) throw new StoreReadOnlyError("write failed");
+  }
+
   private takePush(p: DecodedPush, trusted: boolean, owner: boolean): PushReply {
     this.beforePush?.(p.records);
     const unseen = this.holdUnseen(p);
@@ -378,7 +391,11 @@ export class SyncService {
       if (!stale.has(k)) newer.push(r);
       back.push(wireDeletion(k, undefined));
     }
-    if (unseen.size > 0) this.beforeReply?.();
+    if (unseen.size > 0) {
+      this.beforeReply?.();
+      this.wake(); // angenommen ist der Rest, auch wenn die Antwort gleich ausbleibt
+      this.refuseUnwritten(unseen.keys());
+    }
     for (const k of unseen.keys()) {
       const r = this.store.record(k);
       if (r) newer.push(r);
@@ -626,6 +643,7 @@ export class SyncService {
     }
     const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
     if (unreadable.length > 0) page.unreadable = unreadable;
+    this.refuseUnwritten(records.map(recordKey));
     pageTexts.set(records, texts);
     return page;
   }
@@ -637,6 +655,12 @@ export class SyncService {
    * was über die Grenze geht, fehlt und kommt mit dem `pull`.
    */
   first(page?: string): WireRecord[] {
+    const out = this.readFirst(page);
+    this.refuseUnwritten(out.map(recordKey));
+    return out;
+  }
+
+  private readFirst(page?: string): WireRecord[] {
     this.beforeReply?.();
     const store = this.store, out: WireRecord[] = [], done = new Set<RecordKeyString>();
     let bytes = 0;

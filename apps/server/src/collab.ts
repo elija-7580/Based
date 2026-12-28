@@ -373,6 +373,11 @@ export class Collab {
     for (const s of this.sessions.values()) s.flushSafely();
   }
 
+  /** Was nach `flush` noch aussteht: Hier ließ es sich nicht als Record schreiben. */
+  unwritten(): ReadonlySet<string> {
+    return new Set([...this.sessions.values()].flatMap((s) => (s.hasUnwritten ? [...s.unwritten] : [])));
+  }
+
   /** Hängt dieses Gerät (dessen, der gerade pusht) am Echtzeit-Dokument, in dem der Block steht? */
   isLive(blockID: string, node: string): boolean {
     for (const s of this.sessions.values()) if (s.isLive(blockID, node)) return true;

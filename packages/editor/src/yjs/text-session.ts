@@ -473,6 +473,9 @@ export class TextSession {
   isUnwritten(id: string): boolean {
     return this.pending.has(id);
   }
+  get unwritten(): ReadonlySet<string> {
+    return this.pending;
+  }
   get hasUnwritten(): boolean {
     return this.pending.size > 0;
   }

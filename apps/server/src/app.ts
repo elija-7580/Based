@@ -342,6 +342,7 @@ export function createApp(opts: AppOptions): App {
     ...(opts.collabRetryMs !== undefined ? { unsavedRetryMs: opts.collabRetryMs } : {}) });
   sync.beforePush = (records) => collab.settle(records);
   sync.beforeReply = () => collab.flush();
+  sync.unwritten = () => collab.unwritten();
   sync.isLive = (id, node) => collab.isLive(id, node);
   share.onAccessChange = () => { collab.recheck(true); };
 

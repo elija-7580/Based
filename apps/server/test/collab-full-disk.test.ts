@@ -10,7 +10,7 @@ import type { SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { post, startApp, TOKEN } from "./helpers.js";
+import { get, post, startApp, TOKEN } from "./helpers.js";
 
 let cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -93,5 +93,23 @@ describe("Echtzeit-Text auf voller Platte", () => {
     await expect.poll(saved, soon).toBe("alpha written");
     const reply = await push();
     expect([reply.status, reply.body?.unseen]).toEqual([200, [{ kind: "block", id: "h" }]]);
+  });
+
+  it.each(["records only", "live text only"] as const)("%s: eine Zeile, deren bestätigter Text noch fehlt, geht nicht hinaus (507); anderes schon", async (full) => {
+    const { app, store, page, open, fill } = await setup(full);
+    const a = open(TOKEN);
+    await expect.poll(() => a.text()?.toString(), soon).toBe("alpha");
+    const pull = async (after = 0) => { const r = await get(`${app.url}/sync/v2/pull?after=${after}`); return { status: r.status, text: (r.body as { records?: WireRecord[] } | undefined)?.records?.flatMap((x) => (x.data.id === "h" ? [plainText((x.data as Block).text)] : [])) }; };
+    const seq = app.sync.persistence.maxSeq();
+    fill(true);
+    const acked = new Promise<void>((done) => a.p.on("unsyncedChanges", ({ number }: { number: number }) => { if (number === 0) done(); }));
+    a.text()!.insert(5, " written");
+    await acked;
+    expect((await pull()).status).toBe(507);
+    expect((await get(`${app.url}/sync/v2/first?page=${page}`)).status).toBe(507);
+    expect(await pull(seq)).toEqual({ status: 200, text: [] });
+    fill(false);
+    store.retryWrites();
+    await expect.poll(async () => (await pull()).text, soon).toEqual(["alpha written"]);
   });
 });
