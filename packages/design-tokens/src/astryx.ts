@@ -232,6 +232,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
   }
 
   const pill = r("pill");
+  const control = r("control");
   // Knöpfe (22.12.2026, v13): helle Fläche mit einem Hauch Kante und kleinem Schatten, weich statt kantig.
   const raised = { backgroundColor: ld("surface-card"), boxShadow: "var(--shadow-control)" };
   // Das gewählte Segment liegt als helles Plättchen auf der Schiene; dunkel hebt es sich mit `selected` ab.
@@ -242,13 +243,13 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     tokens,
     motion: { fast: parseFloat(plain(motion, "duration-fast")), medium: parseFloat(plain(motion, "duration")), ratio: 0.75, easing: plain(motion, "ease-out") },
     components: {
-      // Buttons: Kapseln wie am iPhone (Elijá, 28.12.2026); primär = Blau (kommt über --color-accent), sekundär und zerstörend = helle Fläche mit kleinem Schatten
+      // Buttons: kleiner Radius (control); primär = Blau (kommt über --color-accent), sekundär und zerstörend = helle Fläche mit kleinem Schatten
       button: {
-        base: { borderRadius: pill, fontWeight: String(meta.fontWeight) },
+        base: { borderRadius: control, fontWeight: String(meta.fontWeight) },
         "variant:secondary": raised,
         "variant:destructive": { ...raised, color: "var(--color-text-error)" },
       },
-      "icon-button": { base: { borderRadius: pill } },
+      "icon-button": { base: { borderRadius: control } },
       badge: { base: { borderRadius: pill } },
       // Gruppen: weiße Fläche mit Haarlinie, keine graue Füllung
       card: { base: { borderRadius: group, padding: space(4) } },
@@ -257,9 +258,9 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
       "alert-dialog": { base: { borderRadius: group } },
       "dropdown-menu": { base: { borderRadius: group } },
       popover: { base: { borderRadius: group } },
-      "segmented-control": { base: { borderRadius: pill, padding: plain(spacing, "space-half"), backgroundColor: ld("surface-raised"), "--based-segment": plate } },
+      "segmented-control": { base: { borderRadius: control, padding: plain(spacing, "space-half"), backgroundColor: ld("surface-raised"), "--based-segment": plate } },
       "segmented-control-item": {
-        base: { borderRadius: pill },
+        base: { borderRadius: r("sm") },
         "size:sm": { height: `${sm - px(space(1))}px` },
         "size:md": { height: `${md - px(space(1))}px` },
         "size:lg": { height: `${lg - px(space(1))}px` },

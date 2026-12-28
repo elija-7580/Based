@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mac so stimmig wie das iPhone, aber für den Rechner gebaut (Elijá, 28.12.2026): die erste Freigabe zeigt ihre Angaben in der
-// Zeile, mit den Knöpfen am Zeilenende; Knöpfe sind Kapseln; eine Seite trägt die Farbe ihrer Karte auf Home.
+// Zeile, mit den Knöpfen am Zeilenende; eine Seite trägt die Farbe ihrer Karte auf Home.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, ready } from "./crawl-tools.js";
 
@@ -68,6 +68,4 @@ test("Eine Seite ohne Icon trägt die Farbe ihrer Karte auf Home; der Workspace 
   await goHash(page, "#home");
   await expect(page.locator(".based-jump[data-tone]").filter({ hasText: "Harbour walk" }).first()).toHaveAttribute("data-tone", tone!);
   await expect(page.locator(".workspace-mark")).toBeVisible();
-  const radius = await page.getByRole("button", { name: "New idea" }).evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius));
-  expect(radius).toBeGreaterThan(15);
 });

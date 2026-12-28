@@ -39,7 +39,7 @@ Anzahl (`.area-count`) und Aktionen über `<AreaActions>` (`shell/AreaActions.ts
 Titel noch Pfad. Detailseiten (Person, Lauf, Projekt) tragen ihren Namen als `h1` in `heading` im Inhalt. Darunter folgt
 höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 
-**5 · Knöpfe.** Weiße Kapsel mit weicher Kante (`shadow-control`, `radius-pill`) wie am iPhone (Elijá, 28. 12. 2026), auch Umschalter; Textfelder behalten `radius-control`. Anlegen („New …“,
+**5 · Knöpfe.** Weiß mit weicher Kante (`shadow-control`), Radius `radius-control`, keine graue Pille. Kapseln am Rechner probiert und verworfen („die runden Knöpfe finde ich nicht so nice“, Elijá, 28. 12. 2026). Anlegen („New …“,
 „Compose“) und „Assign task“ sind `secondary`; einzige Ausnahme ist „New“ in der Werkzeugzeile einer Datenbank als ganzer
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
