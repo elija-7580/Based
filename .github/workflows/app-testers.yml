@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+#
+# KI-Tester: Claude-Agenten bedienen die Android- und die iPhone-App als verschiedene Personen (ci/app-testers).
+# Nur von Hand. Werkzeuge: github.com/pierridotite/mobile-agent-testers (MIT, Pierre Raffalli), fest auf einen Commit;
+# die Einrichtung des Simulators ist von dort übernommen.
+# Ergebnisse: Artefakte am Lauf und der Branch ci-logs unter app-testers/<rolle>. Beides ist öffentlich.
+name: app-testers
+
+on:
+  workflow_dispatch:
+    inputs:
+      android: { description: "Android-Rollen aus ci/app-testers/personas.json (Komma, all oder none)", default: "grace,layla", type: string }
+      ios: { description: "iOS-Rollen (Komma, all oder none)", default: "none", type: string }
+      model: { description: "Modell", default: sonnet, type: choice, options: [sonnet, opus, haiku] }
+
+concurrency:
+  group: app-testers-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TOOLS: 5d7ccc9c387569c8abca1cdcbdb1f2a7eb950a17
+  CLAUDE_CODE: 2.1.358
+  BASED_AI_DEFAULT: "on"
+
+jobs:
+  plan:
+    name: Rollen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.rows.outputs.android }}
+      ios: ${{ steps.rows.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: ci/app-testers, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: pierridotite/mobile-agent-testers, ref: "${{ env.TOOLS }}", path: tools, sparse-checkout: scripts, persist-credentials: false }
+      - id: rows
+        working-directory: ci/app-testers
+        env:
+          ANDROID: ${{ inputs.android }}
+          IOS: ${{ inputs.ios }}
+        run: |
+          { PLATFORM=android PERSONAS="$ANDROID" python3 ../../tools/scripts/matrix.py
+            PLATFORM=ios PERSONAS="$IOS" python3 ../../tools/scripts/matrix.py; } | tee -a "$GITHUB_OUTPUT"
+
+  build-android:
+    name: Android-App bauen
+    needs: plan
+    if: needs.plan.outputs.android != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - run: pnpm install --frozen-lockfile && pnpm --filter @based/web build
+      - working-directory: apps/android
+        run: |
+          # Maven Central weist die Rechner von GitHub manchmal kurz ab (429).
+          for wait in 60 120 0; do gradle --no-daemon :app:assembleRelease && break; [ "$wait" != 0 ] || exit 1; sleep "$wait"; done
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: testers-app-android, path: "${{ runner.temp }}/app.apk", if-no-files-found: error, retention-days: 3 }
+
+  android:
+    name: ${{ matrix.persona }} (${{ matrix.device }})
+    needs: [plan, build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.android) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pierridotite/mobile-agent-testers, ref: "${{ env.TOOLS }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: based, sparse-checkout: ci/app-testers, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: testers-app-android }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Rollen, Auftrag, Claude Code
+        run: |
+          cp based/ci/app-testers/personas.json personas.json
+          cp based/ci/app-testers/BRIEF.md AGENT_BRIEF.md
+          rm -rf based
+          pip install -q pillow
+          npm install -g --silent "@anthropic-ai/claude-code@$CLAUDE_CODE"
+          # Claude Code trennt die Befehle des Agenten in einem eigenen Namensraum ab, das sperrt Ubuntu 24.04 sonst.
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apt-get install -y -q bubblewrap socat webp >/dev/null
+      - name: Emulator
+        env:
+          IMAGE: "system-images;android-${{ matrix.api }};google_apis;x86_64"
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$bin/sdkmanager" --licenses >/dev/null || true
+          "$bin/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
+          echo no | "$bin/avdmanager" create avd -n tester -k "$IMAGE" -d "$PROFILE" --force
+          printf '%s\n' hw.ramSize=4096 disk.dataPartition.size=6G hw.keyboard=no hw.gpu.enabled=yes hw.gpu.mode=swiftshader_indirect >> "$ANDROID_AVD_HOME/tester.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tester -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 300 adb wait-for-device || { tail -50 /tmp/emulator.log; exit 1; }
+          for _ in $(seq 1 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "The emulator did not start"; tail -50 /tmp/emulator.log; exit 1; }
+          sleep 15
+          adb shell input keyevent 82 || true
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+      - name: Bedienen
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          PERSONA: ${{ matrix.persona }}
+          DEVICE: ${{ matrix.device }}
+          FONT_SCALE: ${{ matrix.font_scale }}
+          THEME: ${{ matrix.theme }}
+          INCREASE_CONTRAST: ${{ matrix.increase_contrast }}
+          COLOR_FILTER: ${{ matrix.color_filter }}
+          LOCALE: ${{ matrix.locale }}
+          GEO: ${{ matrix.geo }}
+          APP_ID: com.friedrichulrich.based.next.test
+          BRIEF: AGENT_BRIEF.md
+          MODEL: ${{ inputs.model }}
+          BLOCK_HOSTS: ""
+          MAX_BUDGET_USD: "2"
+          FAIL_ON: agent
+        run: |
+          # Ohne Zugang erkundet ein Roboter die App, damit sich der Aufbau auch ohne Modell prüfen lässt.
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN: a robot without a model explores the app"; export MAP=robot; }
+          code=0; bash scripts/android/run_agent.sh || code=$?
+          # Das Schlusswort des Agenten steht auch im Protokoll: Ein Abbruch erklärt sich dann ohne die Artefakte.
+          python3 -c 'import json; print(json.load(open("results/agent-output.json")).get("result", ""))' 2>/dev/null || true
+          exit $code
+      - name: Zugang nicht im Ergebnis
+        if: always()
+        env: { TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+        run: |
+          mkdir -p results
+          if [ -n "$TOKEN" ] && grep -rqF -- "$TOKEN" results; then rm -rf results; echo "::error::The results held the access token and were deleted"; exit 1; fi
+          find results -name '*.png' -exec sh -c 'cwebp -quiet -q 80 "$1" -o "${1%.png}.webp" && rm "$1"' _ {} \;
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "testers-${{ matrix.persona }}", path: results/, if-no-files-found: ignore, retention-days: 14 }
+
+  build-ios:
+    name: iPhone-App bauen
+    needs: plan
+    if: needs.plan.outputs.ios != '[]'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: command -v xcodegen >/dev/null || brew install xcodegen
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile && pnpm --filter @based/web build
+      - working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          ./generate.sh
+          xcodebuild build -project Based.xcodeproj -scheme Based -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$PWD/.build/testers" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee /tmp/build.log | grep -E "error:|\*\* " || { tail -60 /tmp/build.log; exit 1; }
+          tar czf "$RUNNER_TEMP/app-ios.tgz" -C .build/testers/Build/Products/Release-iphonesimulator Based.app
+      - uses: actions/upload-artifact@v4
+        with: { name: testers-app-ios, path: "${{ runner.temp }}/app-ios.tgz", if-no-files-found: error, retention-days: 3 }
+
+  ios:
+    name: ${{ matrix.persona }} (${{ matrix.simulator }})
+    needs: [plan, build-ios]
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 2 # Mac-Rechner sind knapp, TestFlight und die Mac-App brauchen sie auch.
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.ios) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: pierridotite/mobile-agent-testers, ref: "${{ env.TOOLS }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: based, sparse-checkout: ci/app-testers, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: testers-app-ios }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Rollen, Auftrag, Werkzeuge
+        run: |
+          cp based/ci/app-testers/personas.json personas.json
+          cp based/ci/app-testers/BRIEF.md AGENT_BRIEF.md
+          rm -rf based
+          mkdir -p app && tar xzf app-ios.tgz -C app
+          bash scripts/ios/install_axe.sh
+          python3 -m pip install -q --break-system-packages pillow
+          npm install -g --silent "@anthropic-ai/claude-code@$CLAUDE_CODE"
+          command -v cwebp >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q webp
+      - name: Simulator
+        env:
+          MODEL_NAME: ${{ matrix.simulator }}
+          IOS_MAJOR: ${{ matrix.ios }}
+          LOCALE: ${{ matrix.locale }}
+        run: |
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          python3 scripts/ios/create_sim.py "$MODEL_NAME" "$IOS_MAJOR" | tee -a "$GITHUB_ENV" > "$RUNNER_TEMP/sim.env"
+          UDID=$(grep '^UDID=' "$RUNNER_TEMP/sim.env" | cut -d= -f2)
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
+          d() { xcrun simctl spawn "$UDID" defaults write "$@"; }
+          d -g AppleLanguages -array "$LOCALE"; d -g AppleLocale -string "${LOCALE/-/_}"
+          # Die Tasten der Werkzeuge sind US-Tasten: Auf einer anderen Belegung würde aus „alles auswählen“ „beenden“.
+          d -g AppleKeyboards -array "en_US@sw=QWERTY;hw=US"
+          d com.apple.Preferences KeyboardLastUsed -string "en_US@sw=QWERTY;hw=US"
+          for k in KeyboardAutocapitalization KeyboardAutocorrection KeyboardPrediction KeyboardCheckSpelling; do d com.apple.Preferences $k -bool NO; done
+          for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do
+            d com.apple.Preferences $k -bool YES; d com.apple.keyboard.preferences $k -bool YES
+          done
+          xcrun simctl shutdown "$UDID" && xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null
+      - name: Bedienen
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          PERSONA: ${{ matrix.persona }}
+          TEXT_SIZE: ${{ matrix.text_size }}
+          THEME: ${{ matrix.theme }}
+          INCREASE_CONTRAST: ${{ matrix.increase_contrast }}
+          REDUCE_MOTION: ${{ matrix.reduce_motion }}
+          COLOR_FILTER: ${{ matrix.color_filter }}
+          LOCALE: ${{ matrix.locale }}
+          GEO: ${{ matrix.geo }}
+          APP_ID: com.friedrich-ulrich.based.next
+          BRIEF: AGENT_BRIEF.md
+          MODEL: ${{ inputs.model }}
+          BLOCK_HOSTS: ""
+          MAX_BUDGET_USD: "2"
+          FAIL_ON: agent
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            code=0; bash scripts/ios/run_agent.sh || code=$?
+            python3 -c 'import json; print(json.load(open("results/agent-output.json")).get("result", ""))' 2>/dev/null || true
+            exit $code
+          fi
+          echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN: only the picture and a tap are checked"
+          xcrun simctl ui "$UDID" appearance "$THEME"; xcrun simctl ui "$UDID" content_size "$TEXT_SIZE"
+          xcrun simctl install "$UDID" app/Based.app && xcrun simctl launch "$UDID" "$APP_ID"; sleep 20
+          python3 scripts/ios/screen.py "results/$PERSONA" 01 | tee /tmp/first.txt
+          at=$(grep -m1 -E '^- button .*centre=' /tmp/first.txt | sed -E 's/.*centre=\(([0-9]+),([0-9]+)\).*/\1 \2/')
+          [ -n "$at" ] || { echo "::error::No button on the first screen"; exit 1; }
+          # shellcheck disable=SC2086 # zwei Zahlen
+          bash scripts/ios/gesture.sh tap $at; sleep 3
+          python3 scripts/ios/screen.py "results/$PERSONA" 02 | tee /tmp/second.txt
+          ! cmp -s <(tail -n +2 /tmp/first.txt) <(tail -n +2 /tmp/second.txt) || { echo "::error::The tap changed nothing"; exit 1; }
+      - name: Zugang nicht im Ergebnis
+        if: always()
+        env: { TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+        run: |
+          mkdir -p results
+          if [ -n "$TOKEN" ] && grep -rqF -- "$TOKEN" results; then rm -rf results; echo "::error::The results held the access token and were deleted"; exit 1; fi
+          find results -name '*.png' -exec sh -c 'cwebp -quiet -q 80 "$1" -o "${1%.png}.webp" && rm "$1"' _ {} \;
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "testers-${{ matrix.persona }}", path: results/, if-no-files-found: ignore, retention-days: 14 }
+
+  publish:
+    name: Berichte nach ci-logs
+    needs: [android, ios]
+    if: ${{ !cancelled() && (needs.android.result != 'skipped' || needs.ios.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # nur dieser Schritt schreibt, ohne Claude-Zugang
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Ohne die Bildschirmfotos der Doku. Nicht enger: Der Zweig ci-logs wird mit denselben Regeln ausgecheckt.
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with: { pattern: "testers-*", path: /tmp/runs }
+      - env:
+          PREFIX: ${{ github.ref != 'refs/heads/main' && format('branch-{0}/', github.ref_name) || '' }}
+        run: |
+          for run in /tmp/runs/testers-*/; do
+            name=$(basename "$run"); name=${name#testers-}
+            case "$name" in app-*) continue ;; esac
+            rm -rf /tmp/out; mkdir -p /tmp/out
+            # Flach ablegen (map-01/03.webp wird map-01-03.webp); die Bäume der Schirme braucht niemand.
+            (cd "$run" && find . -type f ! -name '*.xml' ! -name '*.jsonl' -size -3M | sed 's|^\./||' | while read -r file; do
+              flat=${file#"$name"/}; cp "$file" "/tmp/out/${flat//\//-}"; done)
+            bash scripts/publish-logs.sh "${PREFIX}app-testers/$name"
+          done

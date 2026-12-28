@@ -42,7 +42,8 @@ gradle :app:testDebugUnitTest :app:assembleRelease
 BASED_TESTS="chat mail" BASED_LOOKS=dark ./ui-test.sh
 ```
 
-Der Workflow `android` baut bei jedem Push, der `apps/android` berührt, und bedient die App im Emulator hell und dunkel.
+Der Workflow `android` baut bei Pull Requests, die `apps/android` ändern, und bedient die App im Emulator hell und dunkel.
+Auf einem Branch ohne Pull Request startet man ihn von Hand („Run workflow“).
 Bilder und Protokolle liegen danach auf `ci-logs` unter `branch-<name>/android`, die APK hängt am Lauf.
 
 Die Testversion heißt `com.friedrichulrich.based.next.test`. Ohne eigenen Schlüssel (`BASED_ANDROID_KEYSTORE`,

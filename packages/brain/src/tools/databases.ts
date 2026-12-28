@@ -10,6 +10,7 @@ import {
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Value, type WorkspaceStore,
 } from "@based/core";
 import { canEmbedDatabase } from "../database-target.js";
+import { formNote } from "../formText.js";
 import { ToolError } from "./base.js";
 
 const TYPE_HINT: Record<string, string> = {
@@ -118,7 +119,7 @@ export class Databases {
     const cells = chosen.filter((p) => p.id !== title.id && p.type !== "title" && p.type !== "button");
     const line = (r: Block) => {
       const rest = cells.map((p) => [p, agentCell(this.store, engine.value(r, p, db))] as const).filter(([, t]) => t !== "").map(([p, t]) => `${p.name}: ${t}`).join("; ");
-      return `- ${plainText(r.text) || "Untitled"} (id: ${r.id})${rest ? ` — ${rest}` : ""}`;
+      return `- ${plainText(r.text) || "Untitled"} (id: ${r.id})${rest ? ` — ${rest}` : ""}${formNote(r)}`;
     };
     const calc = Object.entries(base?.calculations ?? {}).map(([pid, fn]) => {
       const p = db.properties.find((x) => x.id === pid);
@@ -582,7 +583,7 @@ export class Databases {
       oneOf(chart.date_bucket, ENUMS.ChartDateBucket as readonly string[], "chart.date_bucket");
     }
     const chartX = propID(chart?.x), chartY = propID(chart?.y);
-    // Formular: Titel, Beschreibung und je Frage Pflicht/Hilfetext (`view.form`, wie packages/database-ui/src/logic/form.ts)
+    // Formular: Titel, Beschreibung und je Frage Pflicht/Hilfetext (`view.form`, wie packages/core/src/store/forms.ts)
     const formQuestions = Object.entries(a.form?.questions ?? {}).map(([n, q]) => [this.prop(db, n).id, q] as const);
     for (const w of a.add_widgets ?? []) if (!WIDGET_TYPES.includes(w)) throw new ToolError(`Widget must be one of: ${WIDGET_TYPES.join(", ")}`);
 

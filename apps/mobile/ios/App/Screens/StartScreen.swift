@@ -56,7 +56,8 @@ private struct StartQuestion: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if stays { buttons.padding(.horizontal, 16).padding(.vertical, 12).background(Palette.desk(step.tone)) }
+            // They keep the way on in sight, and leave the words more than half of a small screen.
+            if stays { buttons.dynamicTypeSize(...DynamicTypeSize.accessibility1).padding(.horizontal, 16).padding(.vertical, 12).background(Palette.desk(step.tone)) }
         }
         .ignoresSafeArea(.container, edges: big ? [] : .bottom)
         .background(Palette.desk(step.tone))
@@ -345,7 +346,7 @@ private struct StartTour: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { if leads { footer } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if leads { footer.dynamicTypeSize(...DynamicTypeSize.accessibility1) } }
         .background(Palette.ground)
         .modifier(StartClock(tone: step.tone))
     }
@@ -356,9 +357,12 @@ private struct StartTour: View {
             if step.logo == true { StartLogo().padding(.leading, -8) }
             StartTitle(step: step)
             Text(step.lead).font(.body).foregroundStyle(StartInk.soft).fixedSize(horizontal: false, vertical: true)
-            StartFigure(name: step.figure, unit: unit, most: room.width - 2 * StartRoom.side)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.top, 8)
+            // On a small screen with very large text the choices below would begin out of sight, and nothing would say they are there.
+            if leads || room.isTall || !type.isAccessibilitySize {
+                StartFigure(name: step.figure, unit: unit, most: room.width - 2 * StartRoom.side)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, 8)
+            } else { Color.clear.frame(height: 12) }
         }
         .padding(.horizontal, StartRoom.side)
         .padding(.top, room.isTall ? 20 : 12)

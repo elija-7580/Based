@@ -234,7 +234,7 @@ test("Sync opens the local workspace and its matching AI app setup without copyi
   const dialog = page.getByTestId("ai-apps-dialog");
   await dialog.getByRole("button", { name: "Copy setup for Codex" }).click();
   const setup = dialog.getByTestId("ai-apps-setup-codex");
-  await expect(setup).toContainText('command = "/Users/tester/bin/based"');
+  await expect(setup).toContainText("/Users/tester/bin/based connect codex");
   await expect(setup).not.toContainText(TOKEN);
 });
 

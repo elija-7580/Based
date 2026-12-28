@@ -5,6 +5,7 @@
 // `writeAttempt`): dieselbe Grenze, die auch „Try again“ von Hand zieht (`retryBlock`). Regeln und Zeiten stehen in
 // docs/architecture/automation-reliability.md.
 import { retryBlock } from "./activity.js";
+import { isConversationTurn } from "./conversation.js";
 import { isTimeZone, zonedTime } from "./schedule.js";
 import { fromMs, isServerOwner, toMs, type RunData } from "./records.js";
 
@@ -75,7 +76,7 @@ export interface AutoRetry {
 
 /** Nächster Versuch für einen gescheiterten Lauf, oder `undefined`, wenn ein Mensch entscheiden muss. */
 export function autoRetry(run: RunData, message: string, nowMs: number): AutoRetry | undefined {
-  if (run.kind !== "schedule" && run.kind !== "subagent") return undefined;
+  if (run.kind !== "schedule" && run.kind !== "subagent" && !isConversationTurn(run)) return undefined;
   // Eine erteilte Freigabe gilt genau einmal; ein neuer Versuch bräuchte eine neue.
   if (retryBlock(run) || run.resume || run.approval) return undefined;
   if (fromMs(nowMs) - run.startedAt > MAX_AGE_SECONDS) return undefined;

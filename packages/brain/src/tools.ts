@@ -9,13 +9,16 @@
 // - Geschrieben wird als Agent (BSD-522: Herkunft „ai“/„mixed“, Autor je Block).
 // - `undo_last` nimmt den letzten eigenen Schreib-Aufruf zurück (genau diesen Schritt, auch wenn danach der Mensch
 //   weitergeschrieben hat; was seither geändert wurde, bleibt).
+import { formNote } from "./formText.js";
 import {
   canonicalEqual,
   attachSearchIndex, heldBacklinks, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
 import { AgentStore } from "./agents/store.js";
-import { mayAppend, routineTarget } from "./agents/writeScope.js";
+import { mayAppend, routineTarget, writeScope } from "./agents/writeScope.js";
+import { asksInConversation, inConversation, isConversationTurn, START_BACKGROUND_TASK } from "./agents/conversation.js";
+import { startsForeign } from "./agents/foreignReads.js";
 import { AGENT_TYPE, getRecord, listRecords, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
 import type { ToolHost, ToolResult } from "./engine.js";
 import type { ToolSpec } from "./messages.js";
@@ -38,7 +41,7 @@ import { boardTools } from "./tools/boards.js";
 import { databaseTools } from "./tools/database-tools.js";
 import { brainTools } from "./tools/brain-tools.js";
 import { agentTools } from "./tools/agent-tools.js";
-import { teamTools } from "./tools/team-tools.js";
+import { startBackgroundTask, teamTools } from "./tools/team-tools.js";
 import { graphTools } from "./tools/graph-tools.js";
 import { inboxTools } from "./tools/inbox-tools.js";
 import { crmTools } from "./tools/crm-tools.js";
@@ -188,12 +191,16 @@ export class WorkspaceTools implements ToolHost {
    * Als Werkzeug-Host für eine Engine mit kurzer Liste: alle Werkzeuge sind aufrufbar, das Modell sieht `listed`
    * (Kern + more_tools/run_tool).
    */
-  host(runID?: string): { recordsWrites: (name: string) => boolean; specs: ToolSpec[]; listed: string[]; isWrite: (name: string) => boolean; call: WorkspaceTools["call"] } {
+  host(runID?: string): { asks: (name: string) => boolean; recordsWrites: (name: string) => boolean; specs: ToolSpec[]; listed: string[]; isWrite: (name: string) => boolean; call: WorkspaceTools["call"] } {
     const compact = this.compact.map((d) => d.spec);
     return {
       specs: [...this.specs, ...compact.filter((c) => !this.defs.has(c.name))],
       listed: compact.map((s) => s.name),
       isWrite: (name) => this.isWrite(name),
+      asks: (name) => {
+        const run = runID ? getRecord<RunData>(this.store, RUN_TYPE, runID)?.data : undefined;
+        return !!run && asksInConversation(run) && name !== "remember" && this.def(name)?.write === true;
+      },
       recordsWrites: (name) => !!runID && name !== "remember",
       call: (name, input, signal, actor) => runID ? this.callForRun(runID, name, input, signal) : this.call(name, input, signal, actor),
     };
@@ -207,12 +214,17 @@ export class WorkspaceTools implements ToolHost {
     // Obergrenze. Sonst könnte jeder Lauf, auch einer, der fremde Mail liest, Läufe anderer Agenten starten.
     if (name === "delegate_task") {
       const lead = getRecord<RunData>(this.store, RUN_TYPE, runID)?.data;
-      if (signal?.aborted || lead?.status !== "running" || typeof lead.squadID !== "string" || lead.parentID)
+      if (signal?.aborted || lead?.status !== "running" || typeof lead.squadID !== "string" || (lead.parentID && !inConversation(lead)))
         return { text: "Only the lead of a squad can hand out parts of its task. Do this part yourself.", isError: true };
       const handed = listRecords<RunData>(this.store, RUN_TYPE).filter(r => r.data.parentID === runID).length;
       if (handed >= SQUAD_HANDOFFS_MAX) return { text: `This run already handed out ${handed} parts. Finish with what is there.`, isError: true };
       const args = input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
       return this.handOut(runID, name, { ...args, parent_run: runID }, signal);
+    }
+    // Aufträge neben dem Gespräch: gebunden an die Nachricht, die gerade beantwortet wird, nie an eine, die das Modell nennt.
+    if (name === START_BACKGROUND_TASK && def) {
+      if (signal?.aborted) return { text: "Stopped.", isError: true };
+      try { return { text: startBackgroundTask(this.store, runID, checkArgs(def, input)), isError: false }; } catch (e) { return this.failed(name, e); }
     }
     if (name === "use_decision") return this.useDecision(runID, input);
     if (!def?.write) return this.call(name, input, signal);
@@ -230,6 +242,13 @@ export class WorkspaceTools implements ToolHost {
     if (run.grantedCall?.name === name && canonicalEqual(run.grantedCall.arguments, input)) {
       this.store.transact("Record approved agent write", tx =>
         updateRecord<RunData>(tx, RUN_TYPE, runID, d => { delete d.grantedCall; d.writeAttempt = name; }), { undoable: false });
+      return this.handOut(runID, name, input, signal, actor);
+    }
+    // Im Gespräch schreibt der Hauptagent im Auftrag des Nutzers. Ob er vorher fragt, haben Modus und Regeln schon
+    // entschieden (`executeTool`); nach fremdem Text fragt er immer (`asks`). Eigene Schreibziele gehen vor.
+    if (isConversationTurn(run) && run.agentID === MAIN_AGENT_ID && !startsForeign(run) && writeScope(this.store, MAIN_AGENT_ID) === undefined) {
+      this.store.transact("Record agent write intent", tx =>
+        updateRecord<RunData>(tx, RUN_TYPE, runID, d => { d.writeAttempt = name; }), { undoable: false });
       return this.handOut(runID, name, input, signal, actor);
     }
     if (name === "append_markdown") {
@@ -512,7 +531,7 @@ export class WorkspaceTools implements ToolHost {
       page,
       writable,
       title: (id) => titleOf(store, id) || "Untitled",
-      line: (id) => `- ${titleOf(store, id) || "Untitled"} (id: ${id})`,
+      line: (id) => `- ${titleOf(store, id) || "Untitled"} (id: ${id})${formNote(store.blocks.get(id))}`,
       importer: () => new MarkdownImporter({
         // Links auf based://page/<id> oder eine bekannte Seiten-ID werden Erwähnungen.
         resolveLink: (target) => {

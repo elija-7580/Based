@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { internalLinks } from "../chat/ChatMessages.js";
-import { linkOf, objectAt, objectFromLink, objectMenu, objectOfRoute, readObjectAttr, registerObjectActions, routeOfObject } from "./objects.js";
+import { linkOf, objectAt, objectFromLink, objectMenu, objectOfRoute, readObjectAttr, registerObjectActions, registerObjectLead, routeOfObject } from "./objects.js";
 import { routeToHash } from "./router.js";
 
 describe("object links", () => {
@@ -45,6 +45,14 @@ describe("object menu", () => {
     const labels = objectMenu({ type: "mail", id: "t" }, el, ctx).map((e) => ("separator" in e ? "|" : e.label));
     expect(labels).toEqual(["Open", "|", "Archive", "Copy link", "|", "Delete"]);
     off();
+  });
+  it("puts the groups of the area right after open, until they are taken away", () => {
+    const entry = (label: string) => ({ label, run: () => undefined });
+    const off = registerObjectLead("mail", () => [[entry("Reply"), entry("Forward")], [entry("Archive")]]);
+    const labels = () => objectMenu({ type: "mail", id: "t" }, document.createElement("div"), ctx).map((e) => ("separator" in e ? "|" : e.label));
+    expect(labels()).toEqual(["Open", "|", "Reply", "Forward", "|", "Archive", "|", "Copy link"]);
+    off();
+    expect(labels()).toEqual(["Open", "|", "Copy link"]);
   });
   it("offers tabs and split for pages only", () => {
     const labels = objectMenu({ type: "page", id: "p" }, document.createElement("div"), ctx).map((e) => ("separator" in e ? "|" : e.label));

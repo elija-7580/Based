@@ -57,6 +57,7 @@ import {
   MemoryHistoryStorage,
   VersionHistory,
   type Block,
+  type Outline,
   type Work,
   type GraphFilter,
   type HistoryStorage,
@@ -103,7 +104,7 @@ import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { ApartText, sameText, withEdit } from "./apart.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
 
 export interface OpenedWorkspace {
   store: WorkspaceStore;
@@ -209,6 +210,9 @@ const PENDING_CHECK_MS = 2_000;
 /** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
 const FILES_FIRST_MS = 2_000;
 
+/** Kommt diese Zeile einer offenen Datenbank ohne ihren Inhalt? Vorlagen nicht: Eine neue Zeile kopiert sie. */
+const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.props?.isTemplate && !row.props?.databaseID;
+
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
   private device: string | undefined;
@@ -220,6 +224,8 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Favoriten außerhalb des Seitenbaums (Datenbankzeilen), wie die Oberfläche sie zuletzt bekam. */
+  private starred: Outline["starred"];
   /** Gliederung und Agenten-Stand: Was ein Pull ändert, darf kurz warten (`PULL_VIEW_MS`), der Rest geht sofort raus. */
   private outlineLane = new PullLane(() => this.flush());
   private agentsLane = new PullLane(() => this.flush());
@@ -237,7 +243,7 @@ export class StoreHost {
   /** Solange der Index noch entsteht: der Rest des Aufbaus. */
   private indexSteps: Generator<void, void> | undefined;
   private indexDirty = new Set<RecordKeyString>();
-  private pendingSearch: { id: number; query: string; limit: number; filters?: SearchFilters | undefined; sort?: SearchSort | undefined } | undefined;
+  private pendingSearch: { id: number; query: string; limit: number; filters?: SearchFilters | undefined; sort?: SearchSort | undefined; habits?: SearchHabits | undefined } | undefined;
   private relations: domain.RelationIndex | undefined;
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
@@ -372,7 +378,7 @@ export class StoreHost {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
         case "command": this.history?.finishOpened(); reply(this.command(msg.command)); break;
-        case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
+        case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.habits); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
         case "openPage": reply(this.openPage(msg.pageID, msg.flat)); this.recordOpened(); this.lastOpened = msg.pageID; this.sync?.want(msg.pageID); break;
@@ -442,6 +448,8 @@ export class StoreHost {
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
         case "discardImport": reply(await this.discardImport()); break;
+        case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
+        case "importTemplates": reply(await (await transfer()).importTemplates(this.store, new Uint8Array(msg.bytes), (data, name, mime) => this.assets ? this.assets.add(data, name, mime) : Promise.reject(new Error("not initialised")))); break;
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
@@ -674,7 +682,7 @@ export class StoreHost {
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
     this.rebuildTracking();
-    this.opts.post({ type: "outline", outline: buildOutline(store) });
+    this.postOutline(store);
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
     this.syncState = this.ws.persistent ? "local" : "memory";
     this.syncDetail = this.ws.note;
@@ -700,6 +708,10 @@ export class StoreHost {
     return allowed;
   }
 
+  private templateSnapshot(from: TemplateSource) {
+    return "saved" in from ? this.f.savedSnapshot(this.store, from.saved) : this.f.gallerySnapshot(from.gallery);
+  }
+
   command(c: Command): unknown {
     const store = this.store;
     switch (c.op) {
@@ -721,6 +733,13 @@ export class StoreHost {
       case "pageAncestors": return pageAncestors(store, c.id);
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
+      case "templates": return this.f.savedTemplates(store);
+      case "templatePreview": return this.f.previewSnapshot(this.templateSnapshot(c.from));
+      case "templateEntries": return this.f.templateEntryCount(store, c.pageID);
+      case "useTemplate": return this.f.applySnapshot(store, this.templateSnapshot(c.from), c.section && c.section !== PRIVATE_SECTION ? { section: { kind: "teamspace", id: c.section } } : {});
+      case "saveTemplate": return this.f.savePageTemplate(store, c.pageID, c);
+      case "editTemplate": return this.f.describeTemplate(store, c.id, c);
+      case "deleteTemplate": return this.f.deletePageTemplate(store, c.id);
       case "createMeetingPage": {
         const id = createPage(store, { title: this.f.meetingTitleFor(new Date()) });
         this.f.createMeeting(store, { parent: "b:" + id });
@@ -900,14 +919,20 @@ export class StoreHost {
         this.historyTimer = undefined;
       }
     };
+    this.tickHistory = () => {
+      if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
+    };
+    ws.store.beforeWrite = (before) => history.beforeWrite(before);
     ws.store.observe((c) => {
       history.onChange(c);
-      if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
+      this.tickHistory?.();
     });
     // Alte Versionen ausdünnen, nicht beim Start selbst.
     setTimeout(() => { if (!this.stopped) void this.inSlices("history maintain", history.maintainSteps()).catch(() => undefined); }, 30_000);
   }
 
+  /** Den Takt starten, wenn Seiten auf eine Version warten (auch nach einem gescheiterten Speichern). */
+  private tickHistory: (() => void) | undefined;
   private recordingOpened = false;
   /** Die Version geöffneter Seiten entsteht hinter der Antwort: Eine Seite mit 2 000 Blöcken wartete sonst 0,3 s darauf. */
   private recordOpened(): void {
@@ -915,6 +940,7 @@ export class StoreHost {
     this.recordingOpened = true;
     void this.inSlices("history opened", this.history.openedSteps(), true).catch(() => undefined).finally(() => {
       this.recordingOpened = false;
+      this.tickHistory?.();
       this.recordOpened();
     });
   }
@@ -1113,7 +1139,7 @@ export class StoreHost {
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
-        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
+        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote", "pageTemplate"].includes(b.type);
       }
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
@@ -1155,6 +1181,12 @@ export class StoreHost {
     this.scheduleFlush();
   }
 
+  private postOutline(store: WorkspaceStore) {
+    const outline = buildOutline(store);
+    this.starred = outline.starred;
+    this.opts.post({ type: "outline", outline });
+  }
+
   private trackBlock(id: string, moved: boolean) {
     const store = this.store;
     const b = store.blocks.get(id);
@@ -1166,6 +1198,8 @@ export class StoreHost {
       if (sig !== (this.signatures.get(id) ?? "")) this.structureDirty = true;
       if (b && hasPageTitle(b) && sig) this.signatures.set(id, sig);
       else this.signatures.delete(id);
+      // Zeilen haben keine Signatur; als Favorit steht eine aber in der Leiste: ihr Symbol und ihr Eintreffen zählen.
+      if (b && !sig && this.store.workspace.favorites.includes(id) && (!this.starred?.[id] || this.starred[id]!.icon !== iconText(b))) this.structureDirty = true;
       this.trackTitle(id);
     } else if (this.structureDirty) {
       // schon vermerkt: nicht noch je Block nach Kindern fragen
@@ -1196,7 +1230,7 @@ export class StoreHost {
     if (!this.ws) return;
     if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
-      this.opts.post({ type: "outline", outline: buildOutline(this.store) });
+      this.postOutline(this.store);
     }
     if (this.titleDelta.size) {
       // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).
@@ -1252,7 +1286,8 @@ export class StoreHost {
     else if (kind === "database") blockID = store.databases.get(id)?.blockID;
     else if (kind === "view") blockID = store.views.get(id)?.blockID;
     if (!blockID) return false;
-    if (blockID === pageID || isDescendant(store, blockID, pageID)) return true;
+    // Was in einer Zeile steht, deren Inhalt die Replik nicht hat, bekommt sie auch nicht in Teilen.
+    if (blockID === pageID || (isDescendant(store, blockID, pageID) && !(kind === "block" && this.hiddenRow(pageID, blockID)))) return true;
     if (!deps) return false;
     if (deps.roots.has(blockID)) return true;
     if (kind === "block" && deps.ancestors.has(blockID)) return true;
@@ -1578,6 +1613,8 @@ export class StoreHost {
     const keys = this.openPages.get(pageID);
     const deps = this.syncedDeps.get(pageID);
     if (!original || !store.blocks.has(original) || !keys || !deps) return { found: false, records: [] };
+    const hidden = this.hiddenRow(pageID, original) ?? this.hiddenRow(pageID, source);
+    if (hidden) return { found: true, records: this.rowContents(pageID, [hidden]) };
     if (original === pageID || isDescendant(store, original, pageID)) return { found: true, records: [] };
     const ancestors: string[] = [];
     for (let cur = store.blocks.get(original), n = 0; cur && n < 1000; n++) {
@@ -1630,17 +1667,40 @@ export class StoreHost {
    * 5 000 Zeilen zu je 20 Absätzen bei jedem Öffnen 100 000 Records in den Hauptthread. Vorlagen kommen ganz (eine neue
    * Zeile kopiert sie). Später geänderter Inhalt kommt wie bisher als `pageChanges`; wer alles braucht, fragt `rowContents`.
    */
-  private ownBlocks(pageID: string, filled: ReadonlySet<string> | undefined): string[] {
+  private ownBlocks(pageID: string, filled: Set<string> | undefined): string[] {
     const store = this.store;
     const db = filled ? store.blocks.get(pageID)?.props?.databaseID : undefined;
     if (!db) return subtree(store, pageID);
     const out = subtree(store, pageID, false);
     for (const id of store.children("d:" + db)) {
       out.push(id);
-      const row = store.blocks.get(id);
-      if (filled!.has(id) || row?.type !== "page" || row.props?.isTemplate || row.props?.databaseID) for (const x of subtree(store, id)) out.push(x);
+      if (!filled!.has(id) && comesEmpty(store.blocks.get(id))) continue;
+      filled!.add(id);
+      for (const x of subtree(store, id)) out.push(x);
     }
     return out;
+  }
+
+  /** Die Zeile, in der `id` steht, wenn die Replik von `pageID` deren Inhalt nicht hat. Sie hat ihn ganz oder gar nicht. */
+  private hiddenRow(pageID: string, id: string): string | undefined {
+    const filled = this.flatPages.get(pageID);
+    const db = filled && this.store.blocks.get(pageID)?.props?.databaseID;
+    if (!db) return undefined;
+    let at = this.store.blocks.get(id);
+    for (let n = 0; at && n < 1000; n++) {
+      const { parent } = at;
+      if (parent === "d:" + db) return at.id === id || filled.has(at.id) || !comesEmpty(at) ? undefined : at.id;
+      const up: string | undefined = parent.startsWith("b:") ? parent.slice(2) : parent.startsWith("d:") ? this.store.databases.get(parent.slice(2))?.blockID : undefined;
+      at = up === undefined ? undefined : this.store.blocks.get(up);
+    }
+    return undefined;
+  }
+
+  /** Der Replik alles in der Zeile `row` schicken, samt dem, was darin von anderen Seiten gezeigt wird. */
+  private fillRow(pageID: string, row: string) {
+    this.flatPages.get(pageID)?.add(row);
+    for (const r of this.recordsFor(subtree(this.store, row))) this.notePageChange(pageID, recordKey(r));
+    this.syncedDirty.add(pageID);
   }
 
   /**
@@ -1650,11 +1710,21 @@ export class StoreHost {
   private noteShownContents(pageID: string, kind: string, id: string, moved: boolean) {
     const store = this.store;
     let ids: string[] = [];
+    if (kind === "block") {
+      if (!store.blocks.has(id)) { this.flatPages.get(pageID)?.delete(id); return; }
+      // In eine Zeile gezogen, von der die Replik sonst nichts hat: Dann bekommt sie die ganze.
+      const row = moved ? this.hiddenRow(pageID, id) : undefined;
+      if (row) { this.fillRow(pageID, row); return; }
+    }
     if (kind === "view" && this.flatDatabase(pageID) === undefined) {
       this.flatPages.delete(pageID);
       this.syncedDirty.add(pageID);
       ids = subtree(store, pageID);
-    } else if (kind === "block" && (store.blocks.get(id)?.props?.isTemplate || (moved && store.blocks.get(id)?.parent.startsWith("b:")))) ids = subtree(store, id);
+    } else if (kind === "block" && (store.blocks.get(id)?.props?.isTemplate || (moved && store.blocks.get(id)?.parent.startsWith("b:")))) {
+      ids = subtree(store, id);
+      if (store.blocks.get(id)?.props?.isTemplate) this.flatPages.get(pageID)?.add(id);
+      if (ids.some((x) => { const p = store.blocks.get(x)?.props; return p?.syncSource || p?.databaseID; })) this.syncedDirty.add(pageID);
+    }
     if (ids.length) for (const r of this.recordsFor(ids)) this.notePageChange(pageID, recordKey(r));
   }
 
@@ -1680,14 +1750,15 @@ export class StoreHost {
     const keys = new Set<RecordKeyString>();
     const page = store.blocks.get(pageID);
     const before = this.openPages.get(pageID);
-    const filled = this.flatPages.get(pageID) ?? new Set<string>();
+    const filled = new Set<string>();
     let flat = false;
     const deps: PageDeps = { roots: new Set<string>(), ancestors: new Set<string>(), databases: new Set<string>(), related: new Set<string>(), relatedRows: new Set<string>() };
     if (page) {
       // Den Teilbaum einmal gehen (vorher dreimal je Öffnen: Records, Synced-Originale, verknüpfte Datenbanken –
       // bei einer Datenbank mit 100 000 Zeilen je ~80 ms).
-      // Führt ein anderer Tab die Seite schon ganz, bleibt sie ganz: Der Stand hier gilt für alle Tabs zusammen.
-      flat = wantsFlat && (!before || this.flatPages.has(pageID)) && this.flatDatabase(pageID) !== undefined;
+      // Nur für ein einzelnes Fenster: Was eine Replik schon hat, steht hier je Seite, nicht je Tab. Kommt ein zweiter
+      // dazu, bekommt er alles, und der erste den Rest nachgereicht.
+      flat = wantsFlat && !before && this.flatDatabase(pageID) !== undefined;
       const own = this.ownBlocks(pageID, flat ? filled : undefined);
       for (const r of this.recordsFor([pageID, ...own])) records.push(r);
       // Synced-Kopien zeigen den Inhalt eines Originals, das auf einer anderen Seite liegen kann.
@@ -1705,10 +1776,14 @@ export class StoreHost {
       for (const r of records) if (r.kind !== "workspace") keys.add(recordKey(r));
     }
     // Ein anderer Tab kann schon mehr davon haben (nachgeholter Inhalt): dessen Löschungen weiter melden.
-    if (flat && before) for (const k of before) keys.add(k);
+    if (before) for (const k of before) keys.add(k);
+    const partly = this.flatPages.delete(pageID);
     if (flat) this.flatPages.set(pageID, filled);
-    else this.flatPages.delete(pageID);
     this.openPages.set(pageID, keys);
+    if (partly && before) {
+      for (const r of records) if (!before.has(recordKey(r))) this.notePageChange(pageID, recordKey(r));
+      this.scheduleFlush();
+    }
     this.syncedDeps.set(pageID, deps);
     this.history?.pageOpenedLater(pageID);
     return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
@@ -1860,7 +1935,17 @@ export class StoreHost {
 
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    if (this.store.isReadOnly || !this.write(msg)) return false;
+    if (this.store.isReadOnly) return false;
+    const filled = this.flatPages.get(msg.pageID);
+    // Eine Zeile, die dieses Fenster anlegt, hat es ganz.
+    if (filled) for (const r of msg.upserts) if (r.kind === "block" && r.data.parent.startsWith("d:") && !this.store.blocks.has(r.data.id)) filled.add(r.data.id);
+    if (!this.write(msg)) return false;
+    if (filled) {
+      // In eine Zeile geschrieben, deren Inhalt es nicht hat: den Rest nachreichen.
+      const rows = new Set(msg.upserts.flatMap((r) => (r.kind === "block" && this.hiddenRow(msg.pageID, r.data.id)) || []));
+      for (const row of rows) this.fillRow(msg.pageID, row);
+      if (rows.size) this.scheduleFlush();
+    }
     if (msg.apart) this.apart?.done(msg.apart);
     return true;
   }
@@ -2227,10 +2312,10 @@ export class StoreHost {
   }
 
   /** Neuere Suchen brechen ältere ab, die noch nicht liefen (Tippen). */
-  private queueSearch(id: number, query: string, limit: number, filters?: SearchFilters, sort?: SearchSort) {
+  private queueSearch(id: number, query: string, limit: number, filters?: SearchFilters, sort?: SearchSort, habits?: SearchHabits) {
     const prev = this.pendingSearch;
     if (prev) this.opts.post({ type: "reply", id: prev.id, ok: false, error: "cancelled", cancelled: true });
-    this.pendingSearch = { id, query, limit, filters, sort };
+    this.pendingSearch = { id, query, limit, filters, sort, habits };
     const run = () => {
       const p = this.pendingSearch;
       if (!p) return;
@@ -2239,7 +2324,7 @@ export class StoreHost {
       const began = Date.now();
       let r: SearchResult | undefined;
       try {
-        r = this.search(p.query, p.limit, () => this.pendingSearch !== undefined, p.filters, p.sort);
+        r = this.search(p.query, p.limit, () => this.pendingSearch !== undefined, p.filters, p.sort, p.habits);
       } catch (e) {
         return this.opts.post({ type: "reply", id: p.id, ok: false, error: e instanceof Error ? e.message : String(e) });
       }
@@ -2252,12 +2337,12 @@ export class StoreHost {
   }
 
   /** Quick Find über den Volltextindex (Titel, Inhalt mit Snippet, Zeilenwerte); `undefined` = abgebrochen. */
-  search(query: string, limit = 30, isCancelled?: () => boolean, filters?: SearchFilters, sort?: SearchSort): SearchResult | undefined {
+  search(query: string, limit = 30, isCancelled?: () => boolean, filters?: SearchFilters, sort?: SearchSort, habits?: SearchHabits): SearchResult | undefined {
     const t0 = performance.now();
     const store = this.store;
     let found: ReturnType<SearchIndex["run"]> = [];
     if (query.trim()) {
-      const opts: SearchOptions = { limit, extended: true }; // BSD-425: Quick Find findet mehr als die Swift-Suche
+      const opts: SearchOptions = { limit, extended: true, initials: true, ...habits }; // BSD-425: Quick Find findet mehr als die Swift-Suche
       if (isCancelled) opts.isCancelled = isCancelled;
       if (filters) opts.filters = filters;
       if (sort) opts.sort = sort;

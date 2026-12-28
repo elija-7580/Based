@@ -71,6 +71,7 @@ export interface NativeApproval {
   key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
   busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
   /** Eben hat sich etwas geändert: Einen Augenblick lang nimmt auch „Deny“ nichts an. */ hold?: true;
+  /** Erlauben löscht endgültig: Der Knopf ist nicht blau und heißt auch so. */ forever?: true;
 }
 /** Rückfragen eines Agenten unter seiner Antwort (NativeChatRequests.tsx). */
 export interface NativeAsked {
@@ -137,6 +138,7 @@ export interface NativeParts {
     title: string; placeholder: string; ideas: NativeRow[]; about?: { title: string; on: boolean }; suggest: NativeRow[];
     /** Wechselt `rev`, übernimmt das Feld diesen Text. `over`: was es dafür ersetzt; steht dort anderes, ist es neuer (nativeDraft.ts). */
     draft: { text: string; rev: number; over?: string[] }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
+    /** „+“ am Feld: Skill, Projekt, Modell. */ menu?: NativeChoice[]; /** Was davon für diese Frage gilt; ein Tipp nimmt es weg. */ chips?: NativeChoice[];
     notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
   };
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };

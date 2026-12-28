@@ -24,7 +24,7 @@ neuen Editor auf dem Mac abgenommen hat.
 | Inhaltsverzeichnis | should | ja | |
 | Breadcrumb-Block | could | nein | |
 | Spalten 2–5 | should | ja | Slash „2–5 columns“, Ziehen, Breite ziehen |
-| Einfache Tabelle | should | teils | Zellen (Klartext), Zeile/Spalte anfügen und löschen (14.11.); Formatierung in Zellen fehlt |
+| Einfache Tabelle | should | ja | Seit 28.12.2026 wie in Notion bedienbar: Griffe zum Ziehen und für das Menü, Mehrfachauswahl, Breiten, „+“ an den Rändern, Farben, Kopfzeile und Kopfspalte, Formatierung, Links, Erwähnungen und Formeln in Zellen, Einfügen aus Excel und Google Sheets. Aussehen und Tasten: `docs/design/elements.md`, „Einfache Tabelle“ |
 | Synced Block | could | ja | Original und Kopie zeigen und bearbeiten; „Copy and sync“ im Blockmenü und Einfügen von `based-sync:` (14.11.) |
 | Button-Block | could | ja | Teil 6.5: Klick führt die Schritte aus (Insert blocks, Add page to, Open page, Open added page, Open link, Show confirmation; `runButton` im Kern), „Edit“ mit Schritten und Vorlage, Slash „Button“ |
 | Unterseite im Inhalt | must | ja | |
@@ -60,6 +60,7 @@ neuen Editor auf dem Mac abgenommen hat.
 | Titel ↔ erste Zeile | must | ja | |
 | Platzhalter je Blocktyp | should | ja | |
 | Ask AI in der Formatleiste | — | ja | Teil 6.6: Leertaste auf leerer Zeile (mit Modell), Slash „Ask AI“, Formatleiste „Ask AI“ (Improve, Fix, Shorter, Summarize); Insert/Replace je ein Undo-Schritt; nur mit AI-Schalter an |
+| Markierten Text im Chat fragen | — | ja | 28.12.: „Ask in chat“ in Formatleiste, Leseleiste und Blockmenü, ⌘J; Zeile „Looking at“ nennt die Stelle, `blocks/picked.ts`; nur mit AI-Schalter an, nicht am Telefon |
 | Echtzeit-Text, Präsenz | — | ja | E7, Dokument `text:<seite>` |
 
 ## Nächste Schritte bis E8
@@ -117,9 +118,8 @@ BSD-364 (PageEditor.tsx aufteilen) wird mit Teil 4 hinfällig: die Datei wird ge
 - **Seiten mit Meeting-Block** öffneten bis Teil 5 im alten Editor (`pageHasMeeting`, entschieden beim Öffnen) –
   seit Teil 5 (unten) im Block-Editor.
 - **Nichts geht verloren:** Blöcke ohne Bearbeitung im Block-Editor (Meeting mit Abschnitten und Transkript,
-  Button mit Aktionen, Breadcrumb) werden angezeigt und nie umgeschrieben; Tabellenzellen werden als Klartext
-  bearbeitet, Formatierung, Links, Erwähnungen außerhalb der geänderten Stelle bleiben (`setTableCell`,
-  `editPlainText` im Kern). Nach Undo/Redo bleibt der Fokus im Editor (vorher ging ⌘⇧Z nach einem
+  Button mit Aktionen, Breadcrumb) werden angezeigt und nie umgeschrieben. Tabellenzellen werden mit
+  Formatierung bearbeitet (seit 28.12.2026, `setTableCellRuns`; Handy-Hülle weiter `setTableCell`). Nach Undo/Redo bleibt der Fokus im Editor (vorher ging ⌘⇧Z nach einem
   zurückgenommenen Einfügen ins Leere). Tests: `apps/web/e2e/editor-passthrough.spec.ts` (auch Notion-Import-Rundreise: Öffnen und
   Klicken ändert keine Records), `packages/core/test/editor-table-cell.test.ts`.
 

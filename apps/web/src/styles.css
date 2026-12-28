@@ -431,6 +431,8 @@ html:not([data-phone]) {
   display: inline-flex; align-items: center; justify-content: center; padding: 0; transition: transform var(--duration-fast) var(--ease-out);
 }
 .twisty.open { transform: rotate(90deg); }
+/* Datenbankzeile als Favorit: nichts aufzuklappen, der Platz bleibt (Zeilen stehen auf Touch bündig). */
+.twisty.leaf { visibility: hidden; }
 /* Elija 22.11.2026 (wie auf der Website): in Ruhe zeigt eine Zeile nur ihr Icon; der Pfeil zum Auf- und Zuklappen
    liegt an derselben Stelle und erscheint beim Überfahren oder mit dem Tastaturfokus (wie in Notion). Nur Deckkraft –
    nichts verschiebt sich. Ohne Maus (Touch) stehen Pfeil und Icon wie bisher nebeneinander. */
@@ -439,6 +441,7 @@ html:not([data-phone]) {
   .tree-row > .tree-icon { width: var(--space-5); transition: opacity var(--duration-fast) var(--ease-out); }
   .tree-row:hover > .twisty, .tree-row:focus-visible > .twisty { opacity: 1; }
   .tree-row:hover > .tree-icon, .tree-row:focus-visible > .tree-icon { opacity: 0; }
+  .tree-row > .twisty.leaf + .tree-icon { opacity: 1; }
 }
 .twisty:hover { background: var(--surface-raised); color: var(--ink); }
 .tree-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
@@ -830,9 +833,16 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 /* BSD-201: Seiten-Optionen – Icon über dem Titel, Schrift, Small text, Full width, Sperre */
 .page-icon-row { position: relative; display: flex; align-items: center; min-height: var(--space-6); margin-bottom: var(--space-2); }
 .page-icon { background: none; border: 0; padding: 0; font-size: calc(var(--size-title) * 1.6); line-height: 1; border-radius: var(--radius-md); cursor: pointer; }
+/* Ohne eigenes Icon trägt die Seite die Farbe ihrer Karte auf Home, wie am iPhone; ein Klick wählt ein Icon. */
+.page-sign { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: var(--radius-xl); background: var(--desk); cursor: pointer; }
+.page-icon-row:has(> .page-sign) { margin-block: 0 var(--space-2); }
+.page-sign .page-tile { color: var(--ink); }
+.page-sign svg { width: 1.375rem; height: 1.375rem; }
 .page-icon:hover:not(:disabled) { background: var(--surface-raised); }
 .page-add-icon { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); color: var(--muted); }
 .page-head:hover .page-add-icon, .page-add-icon:focus-visible { opacity: 1; }
+/* Ohne Maus gibt es kein Überfahren: am iPad stand sonst nur „Assign to agent…“ da, mit einer Lücke davor. */
+@media (hover: none) { .page-add-icon { opacity: 1; } }
 .page-icon-picker { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: var(--space-1); }
 .page-locked { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); margin-bottom: var(--space-2); }
 .page[data-full-width] .page-grid { max-width: none; }

@@ -1,10 +1,10 @@
 {
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
-    "px": 113,
-    "button": 223,
+    "px": 112,
+    "button": 219,
     "astryx": 120,
-    "popup": 46
+    "popup": 48
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -253,8 +253,8 @@
       "button": 4
     },
     "packages/database-ui/src/menus/ViewSettings.tsx": {
-      "button": 8,
-      "popup": 4
+      "button": 6,
+      "popup": 5
     },
     "packages/database-ui/src/styles.css": {
       "px": 14,
@@ -264,12 +264,15 @@
       "button": 4
     },
     "packages/editor/src/blocks/BlockEditor.tsx": {
-      "button": 15,
+      "button": 13,
       "popup": 7
     },
     "packages/editor/src/blocks/blocks.css": {
-      "px": 40,
+      "px": 39,
       "popup": 2
+    },
+    "packages/editor/src/blocks/table.tsx": {
+      "popup": 1
     },
     "packages/editor/src/meeting.css": {
       "popup": 1

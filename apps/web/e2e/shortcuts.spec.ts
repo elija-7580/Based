@@ -16,9 +16,11 @@ test("⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; �
   const palette = page.getByTestId("new-palette");
   await expect(palette).toBeVisible();
   // Seite, AI-Chat, Meeting, Datenbank, die Objektarten (Task, Person, Company, Event, File; 13.12.2026; Project seit 24.12.2026), Import,
-  // Board (BSD-264), Sprachnotiz, der Aufgaben-Tracker und die vier Startvorlagen (BSD-436)
+  // Board (BSD-264), Sprachnotiz, der Aufgaben-Tracker, die vier Startvorlagen (BSD-436)
+  // und der Weg in die Vorlagen-Sammlung (28.12.2026)
   const options = palette.getByRole("option");
-  await expect(options).toHaveCount(23);
+  await expect(options).toHaveCount(24);
+  await expect(palette.getByRole("option", { name: /Start from a template/ })).toHaveCount(1);
   await expect(options.nth(4)).toContainText("New idea");
   await expect(palette.getByRole("option", { name: /New event/ })).toHaveCount(1);
   await page.keyboard.type("datab");
@@ -124,7 +126,8 @@ test("Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen",
 // („Edited …“) und „Move to Trash“ sind erreichbar, die Zeilen behalten ihre Höhe.
 test("•••-Menü bei 900 × 600: bleibt im Fenster und rollt", async ({ page }) => {
   // Teile, die erst nach dem Start nachladen, dürfen dem Menü nicht fehlen (26.12.2026: sein Rollen stand im CSS des Verlaufs).
-  await page.route(/\/(VersionHistory|history)[^/]*\.(js|css|tsx)/, () => undefined);
+  // Nur der Verlauf: „history-….js“ heißt im Bau auch der Gesprächsverlauf aus packages/brain, den der Editor mitlädt.
+  await page.route(/\/(VersionHistory[^/]*\.(js|css|tsx)|history[^/]*\.css)/, () => undefined);
   await ready(page);
   await page.setViewportSize({ width: 900, height: 600 });
   await page.keyboard.press("ControlOrMeta+Alt+n");
@@ -288,6 +291,22 @@ test("Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an", async ({ page 
   await page.keyboard.press("ControlOrMeta+Alt+n");
   await page.keyboard.type("Twenty chars at once");
   await expect(page.getByLabel("Page title")).toHaveValue("Twenty chars at once");
+});
+
+// Das zweite Enter beendete das Auffangen: Auf einem langsamen Gerät fehlten die Zeilen, bis die Seite stand, oder sie
+// landeten im Titel.
+test("Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge", async ({ page }) => {
+  await ready(page);
+  await slowCreate(page);
+  const lines = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of the list`);
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await page.keyboard.type("Many lines");
+  for (const line of lines) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(line);
+  }
+  await expect(page.getByLabel("Page title")).toHaveValue("Many lines");
+  await expect.poll(async () => (await page.getByTestId("block-editor").locator("[data-editable-id]").allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(lines);
 });
 
 // BSD-654: Zeichen ohne gewöhnlichen Tastendruck (tote Taste ´+e, Eingabemethode, Emoji-Auswahl) landeten im Fenster

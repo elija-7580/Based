@@ -37,6 +37,15 @@ class LiveTree {
         p = above.parent;
       }
     }
+    // Ein Favorit kann eine Datenbankzeile sein (oder in einer liegen): dann zählt auch der Weg über ihr.
+    for (const id of store.workspace.favorites) {
+      let b = store.blocks.get(id);
+      for (let n = 0; b && n < 1000; n++) {
+        this.seen.set(b.id, b);
+        const above: string | undefined = b.parent.startsWith("d:") ? store.databases.get(b.parent.slice(2))?.blockID : b.parent.startsWith("b:") ? b.parent.slice(2) : undefined;
+        b = above === undefined ? undefined : store.blocks.get(above);
+      }
+    }
     return (this.tree = buildOutline(store));
   }
 
@@ -54,6 +63,7 @@ class LiveTree {
       const now = store.blocks.get(id), before = this.seen.get(id);
       if (!now) { if (before) return true; continue; }
       if (before) { if (signature(before) !== signature(now)) return true; continue; }
+      if (store.workspace.favorites.includes(id)) return true;
       // Neuer Eintrag, oder ein Block, der über schon vorhandenen Seiten liegt (seine Kinder kamen vor ihm an).
       if ((isEntry(now) && !isRowBlock(now)) || (change.created?.has(key) && store.children("b:" + id).length > 0)) return true;
     }

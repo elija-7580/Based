@@ -264,6 +264,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
+  { id: "table.range", label: "Select several cells", keys: "Shift+Arrows", scope: "table", group: "Simple table", hud: true },
+  { id: "table.menu", label: "Row and column options", keys: "Mod+/", scope: "table", group: "Simple table", hud: true },
+  { id: "table.duplicate", label: "Duplicate the selected rows or columns", keys: "Mod+D", scope: "table", group: "Simple table" },
+  { id: "table.move", label: "Move the selected rows or columns", keys: "Mod+Shift+Arrows", scope: "table", group: "Simple table" },
+  { id: "table.clear", label: "Clear the selected cells", keys: "Backspace", scope: "table", group: "Simple table" },
+  { id: "table.delete", label: "Delete the selected rows or columns", keys: "Mod+Backspace", scope: "table", group: "Simple table" },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
   // MARK: Bereich Mail (apps/web/src/mail/MailScreen.tsx) – j/k, Pfeile, Enter, e (archivieren) und Esc stehen unter „Lists“.
@@ -352,22 +358,25 @@ export const KEYMAP: readonly KeyEntry[] = [
   on("calls.rename", "edit", "Rename the recording", "Meetings"),
   on("calls.delete", "remove", "Delete the recording (asks first)", "Meetings"),
   // MARK: People (customers/, shell/screenKeys.ts)
-  on("people.new", "create", "New person, company, deal or pipeline; on a page: add a relationship or person", "People", { hud: true }),
+  on("people.new", "create", "New person, company, deal or pipeline; on a page: a task (person) or a person (company)", "People", { hud: true }),
   { id: "people.move", label: "Next or previous row", keys: "J / K", scope: "area", area: "People", group: "People" },
   { id: "people.open", label: "Open the row", keys: "Enter", scope: "area", area: "People", group: "People" },
   on("people.search", "search", "Search the list", "People", { hud: true }),
-  { id: "people.lists", label: "People, companies, follow-ups, pipelines; on a page: its tabs", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.lists", label: "People, companies, follow-ups, pipelines; on a page: its sections, 9 the last", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "People", group: "People", hud: true },
   { id: "people.mail", label: "Write an email", keys: "M", scope: "area", area: "People", group: "People", hud: true },
   { id: "people.call", label: "Call", keys: "T", scope: "area", area: "People", group: "People" },
   { id: "people.log", label: "Log contact: you were in touch today", keys: "L", scope: "area", area: "People", group: "People" },
   { id: "people.pipeline", label: "Add to a pipeline", keys: "P", scope: "area", area: "People", group: "People" },
+  on("people.select", "select", "Select the row", "People"),
+  on("people.selectRange", "selectRange", "Select up to this row", "People"),
+  on("people.selectAll", "selectAll", "Select all rows shown (then M, P, E and Backspace act on all)", "People"),
   on("people.assign", "assign", "Assign to an agent", "People"),
   on("people.ask", "ask", "Ask Based about the person or company", "People"),
   on("people.archive", "done", "Archive, or bring back from the archive", "People", { hud: true }),
   on("people.more", "more", "More actions", "People"),
   on("people.rename", "edit", "Edit the name", "People"),
-  { id: "people.save", label: "Save changes", keys: "Mod+Enter", scope: "area", area: "People", group: "People" },
-  on("people.delete", "remove", "Delete (asks first)", "People"),
+  { id: "people.save", label: "Save the field you are editing", keys: "Mod+Enter", scope: "area", area: "People", group: "People" },
+  on("people.delete", "remove", "Delete the person or company (asks first), or all selected rows (to Trash, with undo)", "People"),
   { id: "people.back", label: "Back to the list", keys: "Escape", scope: "area", area: "People", group: "People" },
   // MARK: Drive (apps/web/src/drive) – j/k, Enter, e, x, Esc stehen unter „Lists“
   { id: "drive.newFolder", label: "New folder", keys: "Shift+N", scope: "area", area: "Drive", group: "Drive" },
@@ -438,7 +447,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-chat-results]")) return "chatSearch";
   if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
-  if (el.closest(".bx2-cell")) return "table";
+  if (el.closest(".bx2-cell, .bx2-table-wrap")) return "table";
   if (el.closest("[role=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
@@ -564,5 +573,6 @@ for (let digit = 1; digit <= 9; digit++) {
 }
 (KEYMAP as KeyEntry[]).push(
   { id: "page.backlinks", label: "Focus backlinks", keys: "Mod+Alt+B", scope: "editor", group: "Writing" },
+  { id: "page.askChat", label: "Ask in chat about the selected text", keys: "Mod+J", scope: "editor", group: "Writing", ai: true },
   { id: "page.comment", label: "Comment on the selected text, page or task", keys: "Mod+Shift+M", scope: "editor", group: "Writing" },
 );

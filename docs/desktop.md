@@ -124,6 +124,11 @@ signiert wird, kann macOS nach einem Update erneut fragen (jeder Build hat eine 
 abgelehnt: Systemeinstellungen → Datenschutz & Sicherheit → Mikrofon, oder im Terminal
 `tccutil reset Microphone com.friedrich-ulrich.based.next`.
 
+**Diktieren im Chat** braucht zusätzlich die Freigabe „Spracherkennung“: `NSSpeechRecognitionUsageDescription` in
+`src-tauri/Info.plist`. Fehlt der Satz, lehnt WebKit ab, ohne dass macOS fragt, auch wenn das Mikrofon erlaubt ist
+(gemeldet 28.12.2026). Settings → Mac permissions zeigt den Stand beider Freigaben, lässt macOS fragen und öffnet nach
+einem Nein die richtige Liste (`src-tauri/src/privacy.rs`, `apps/web/src/desktop/macAccess.ts`).
+
 ## whisper.cpp (Transkription, BSD-231)
 
 `pnpm --filter @based/desktop sidecar` baut vor jedem Build `whisper-cli` aus dem gepinnten whisper.cpp-Stand

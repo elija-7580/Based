@@ -5,6 +5,7 @@ import { taskOutputID } from "./taskRows.js";
 import { causeOf, DEFAULT_LEAD_MINUTES, triggerOf } from "./routines.js";
 import { isRunFinished, toMs } from "./basics.js";
 import type { Rec, RunData, ScheduleData } from "./records.js";
+import { isConversationTurn } from "./conversation.js";
 import type { TaskData } from "./task.js";
 import type { CalendarEvent } from "../calendar/ics.js";
 
@@ -15,7 +16,7 @@ export function retryBlock(d: RunData, task?: TaskData): string | undefined {
     if (blocked) return blocked;
   }
   if (d.writeAttempt) return `“${d.writeAttempt}” was already started. Check what it changed, then start a new task if needed.`;
-  if (d.external || d.kind === "request" || d.kind === "chat" || d.captureIdea) return "Check this where it was started.";
+  if (d.external || d.kind === "request" || (d.kind === "chat" && !isConversationTurn(d)) || d.captureIdea) return "Check this where it was started.";
   if (d.loopGuard || d.result?.startsWith("Skipped:")) return "This run was skipped. Check its trigger.";
   if (d.chatID && !d.writeTracking) return "This older run has no record of what it changed. Check its transcript first.";
   return undefined;

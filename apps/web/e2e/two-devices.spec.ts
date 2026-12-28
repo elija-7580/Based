@@ -202,7 +202,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await b.reload();
     await b.getByRole("button", { name: /^Drafts/ }).first().click();
     await b.getByText("Started on A").first().click();
-    await b.getByRole("button", { name: "Continue draft" }).click();
+    await b.getByRole("button", { name: "Edit draft" }).click();
     const onB = b.getByTestId("mail-compose-dialog");
     await expect(onB.getByRole("group", { name: "To", exact: true })).toContainText(/ann@example\.org.*kim@example\.org/);
     await onB.getByLabel("Message", { exact: true }).fill("First half. Second half.");

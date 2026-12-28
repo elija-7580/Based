@@ -2,6 +2,7 @@
 // danach gilt im ganzen Fenster: eigenes Kontextmenü, eigene Auswahlliste für jedes <select>, eigene Tooltips statt
 // der title-Blase, keine Writing Tools/Siri-Vorschläge (BSD-366). Datum/Uhrzeit: DateField/TimeField (fields.tsx). Styles: native.css.
 import { installContextMenu, type ContextMenuOptions } from "./contextMenu.js";
+import { installFinger } from "./finger.js";
 import { installLayers } from "./layer.js";
 import { setMenuIcons } from "./menu.js";
 import { installSelects } from "./select.js";
@@ -30,7 +31,7 @@ export function installNativeFree(opts: ContextMenuOptions = {}): () => void {
   uninstall?.();
   installLayers();
   setMenuIcons(opts.icon);
-  const parts = [installContextMenu(opts), installSelects(), installTooltips(), installNoWritingTools()];
+  const parts = [installContextMenu(opts), installSelects(), installTooltips(), installFinger(), installNoWritingTools()];
   document.documentElement.dataset.nativeFree = "";
   uninstall = () => { parts.forEach((f) => f()); delete document.documentElement.dataset.nativeFree; uninstall = undefined; };
   return uninstall;
