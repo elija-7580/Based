@@ -86,6 +86,7 @@ test("Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neulad
     await expect(card(page, "Buy milk tomorrow").getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
     await send(page, "What is the capital of Portugal?");
     await expect(card(page, "capital of Portugal").getByTestId("task-answer")).toContainText("You asked");
+    await expect(card(page, "capital of Portugal").getByTestId("task-answer")).toBeVisible();
 
     // ungültige Modellausgabe → Retry → als Notiz abgelegt, Try again bleibt möglich
     await send(page, "Some thought #invalid");
@@ -122,10 +123,10 @@ test("Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorsch
   await page.goto("/#prefs-agent-work");
   const s = page.getByTestId("agent-settings");
   await expect(s).toBeVisible();
-  await s.getByRole("spinbutton", { name: "Monthly budget" }).fill("5");
-  await s.getByRole("spinbutton", { name: "Monthly budget" }).press("Tab");
-  await s.getByRole("spinbutton", { name: "Without asking, per task" }).fill("0.2");
-  await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");
+  await s.getByRole("textbox", { name: "Monthly budget" }).fill("5");
+  await s.getByRole("textbox", { name: "Monthly budget" }).press("Tab");
+  await s.getByRole("textbox", { name: "Without asking, per task" }).fill("0.2");
+  await s.getByRole("textbox", { name: "Without asking, per task" }).press("Tab");
   await s.getByRole("textbox", { name: "Rules" }).fill("deny based.schedule");
   await s.getByRole("button", { name: "Save" }).click();
   await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");
@@ -165,25 +166,3 @@ test("Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf",
   await expect(c.getByTestId("task-run")).toHaveCount(5, { timeout: 10_000 });
   await expect(c.getByTestId("plan-graph")).toHaveCount(0);
 });
-
-for (const theme of ["light", "dark"] as const) {
-  test(`Screenshot Auftragsliste (${theme})`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "Screenshots nur einmal");
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await open(page);
-    await call(page, "useRules", 0);
-    await send(page, "Write a page with ideas for the birthday party");
-    await expect(card(page, "birthday").getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
-    await send(page, "Add this to the project");
-    await expect(card(page, "Add this to the project").getByTestId("task-state")).toHaveText("Needs you", { timeout: 10_000 });
-    await send(page, "What is the capital of Portugal?");
-    await expect(card(page, "Portugal").getByTestId("task-answer")).toBeVisible();
-    await call(page, "useRules", 60_000);
-    await send(page, "Research flights to Lisbon in December");
-    await expect(card(page, "flights to Lisbon").getByTestId("task-state")).toHaveText("Understanding");
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `test-results/screens/web-tasks-${theme}.png` });
-  });
-}

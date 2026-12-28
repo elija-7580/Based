@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { runUndoable } from "../shell/pageUndo.js";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import type { AnchoredThread } from "@based/editor";
-import { ShareAPI, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
+import { ShareAPI, ShareAPIError, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
 import { BasedButton, BasedConfirm, BasedIconButton, BasedInlineForm, BasedMenu, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { useNow } from "../home/hooks.js";
@@ -99,43 +99,57 @@ export function PageDiscussion(props: Props) {
   useEffect(() => { if (wanted !== pageID) wanted = undefined; }, [pageID]);
   // Der Entwurf überlebt den Wechsel zu einer anderen Textstelle; „Close“ verwirft ihn.
   const [draft, setDraft] = useState("");
-  const close = () => { setDraft(""); onRequest(undefined); };
+  // Ebenso, worauf er antwortet und der Kommentar, den man gerade ändert.
+  const [reply, setReply] = useState<PageComment>();
+  // Wer mitten in einer Änderung eine zweite beginnt, findet die erste danach wieder vor: die letzte ist die offene.
+  const [edits, setEdits] = useState<readonly Editing[]>([]);
+  const close = () => { setDraft(""); setReply(undefined); setEdits([]); onRequest(undefined); };
   const toggle = () => { if (open) close(); else onRequest("all"); };
   const icon = <Icon name="comments" size={18} />;
   return <>
     {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={toggle} />
       : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} pressed={open} onClick={toggle} />}
-    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft} close={close} />, props.place) : null}
+    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft}
+      reply={typeof request === "object" && "anchor" in request ? undefined : reply} setReply={setReply} edits={edits} setEdits={setEdits} close={close} />, props.place) : null}
   </>;
 }
 
 const unchanged = () => () => undefined;
 const nowhere = () => "";
 
+type Editing = { id: string; body: string };
 type Change = { body: string } | { resolved: boolean } | { remove: true };
 
-function Discussion({ client, pageID, request, known, text, api, close, draft, setDraft }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
+function Discussion({ client, pageID, request, known, text, api, close, draft, setDraft, reply, setReply, edits, setEdits }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void; reply: PageComment | undefined; setReply: (c: PageComment | undefined) => void; edits: readonly Editing[]; setEdits: Dispatch<SetStateAction<readonly Editing[]>>; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
   const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const now = useNow(30_000);
+  const editing = edits.at(-1);
+  /** Text der offenen Änderung. */
+  const write = (id: string, body: string) => setEdits((all) => all.map((e) => (e.id === id ? { id, body } : e)));
+  /** Eine Änderung beenden. Mit `sent` nur, wenn seither nichts dazukam: Die Antwort kann spät kommen. */
+  const endEdit = (id: string, sent?: string) => setEdits((all) => all.filter((e) => e.id !== id || (sent !== undefined && e.body.trim() !== sent)));
   // Mit dem Stand, den die Seite schon hat: das Eingabefeld steht sofort da und kein Tastendruck geht verloren.
   const [feed, setFeed] = useState(known);
-  const [anchor, setAnchor] = useState(typeof request === "object" && "anchor" in request ? request.anchor : undefined);
+  const [spot, setAnchor] = useState(typeof request === "object" && "anchor" in request ? request.anchor : undefined);
+  // Eine angefangene Änderung geht vor: erst sie, dann der neue Kommentar an der Textstelle.
+  const anchor = editing ? undefined : spot;
   const [only, setOnly] = useState(typeof request === "object" && "threads" in request ? request.threads : undefined);
-  const [reply, setReply] = useState<PageComment>();
-  const [editing, setEditing] = useState<{ id: string; body: string }>();
   const [removing, setRemoving] = useState<PageComment>();
   const [showResolved, setShowResolved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sequence = useRef(0);
   const sending = useRef(false);
+  /** Steht dieses Fenster noch? Eine späte Antwort gilt nicht dem, das inzwischen neu aufging. */
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const composer = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
   // Abnahme G-3: „@“ im Kommentar öffnet dieselbe Auswahl wie an Aufgaben; gespeichert wird der Text mit
   // `[Titel](based://<art>/<id>)`. Gäste haben nur ihre Kopie der Seite, dort gibt es nichts zu wählen.
   const mentionClient = isGuest() ? undefined : client;
   const mention = useComposeMention(mentionClient, setDraft);
-  const editMention = useComposeMention(mentionClient, (body) => setEditing((e) => e && { id: e.id, body }));
+  const editMention = useComposeMention(mentionClient, (body) => { if (editing) write(editing.id, body); });
   const writes = anchor !== undefined && feed?.canComment === true;
   useEffect(() => { if (writes) composer.current?.querySelector("textarea")?.focus(); }, [writes]);
   // Das Menü gibt den Fokus beim Schließen an seinen Knopf zurück; das Feld bekommt ihn danach.
@@ -151,7 +165,11 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
       const result = await discuss(client, api, pageID);
       if (id === sequence.current) { setFeed(result); setError(""); }
     } catch (e) {
-      if (id === sequence.current) { setFeed(undefined); setError(shareErrorMessage(e)); }
+      if (id === sequence.current) { 
+        // Netz kurz weg: was dasteht, bleibt stehen (sonst verschwände das Feld mitten im Tippen).
+        if (e instanceof ShareAPIError && [401, 403, 404].includes(e.status)) setFeed(undefined);
+        setError(shareErrorMessage(e));
+      }
     }
   }, [client, api, pageID]);
   useEffect(() => {
@@ -178,11 +196,18 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
     else if (api) await api.changePageComment(pageID, id, to);
   }, done);
   const post = () => {
-    if (!feed?.canComment || !draft.trim()) return;
-    void run(() => discuss(client, api, pageID, { body: draft.trim(), ...(reply ? { threadID: reply.id } : anchor && { anchor }) }), () => { setDraft(""); setReply(undefined); if (anchor) close(); });
+    const body = draft.trim();
+    if (!feed?.canComment || !body) return;
+    void run(() => discuss(client, api, pageID, { body, ...(reply ? { threadID: reply.id } : anchor && { anchor }) }), () => {
+      if (!mounted.current) return;
+      setDraft((d) => (d.trim() === body ? "" : d));
+      setReply(undefined);
+      if (anchor) close();
+    });
   };
   const save = () => {
-    if (editing?.body.trim()) void change(editing.id, { body: editing.body.trim() }, () => setEditing(undefined));
+    const body = editing?.body.trim();
+    if (editing && body) void change(editing.id, { body }, () => endEdit(editing.id, body));
   };
   const replies = new Map<string, PageComment[]>();
   const roots: PageComment[] = [];
@@ -206,11 +231,11 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
     return () => clearTimeout(timer);
   }, [unplaced, looks]);
   // Nach dem Erledigen oder Löschen des letzten Gesprächs einer Stelle steht wieder alles da.
-  const here = only && roots.some((r) => only.includes(r.id) && !r.resolvedAtMs) ? only : undefined;
+  const here = only && !editing && roots.some((r) => only.includes(r.id) && !r.resolvedAtMs) ? only : undefined;
   const open = roots.filter((r) => !r.resolvedAtMs && (!here || here.includes(r.id))), resolved = here ? [] : roots.filter((r) => r.resolvedAtMs);
   const entry = (c: PageComment) => {
     const actions = [
-      ...(c.canEdit ? [{ label: "Edit", onSelect: () => setEditing({ id: c.id, body: c.body }) }] : []),
+      ...(c.canEdit ? [{ label: "Edit", onSelect: () => setEdits((all) => [...all.filter((e) => e.id !== c.id && e.body !== feed?.comments.find((x) => x.id === e.id)?.body), all.find((e) => e.id === c.id) ?? { id: c.id, body: c.body }]) }] : []),
       ...(c.canDelete ? [{ label: "Delete", danger: true, onSelect: () => setRemoving(c) }] : []),
     ];
     return <article key={c.id} data-testid="page-comment">
@@ -224,9 +249,9 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
         </span>}
       </header>
       {editing?.id === c.id ? <div ref={editor} onInput={editMention.onInput}>
-        <BasedTextArea label="Edit comment" rows={3} value={editing.body} maxLength={8000} disabled={busy} onChange={(body) => setEditing({ id: c.id, body })} />
+        <BasedTextArea label="Edit comment" rows={3} value={editing.body} maxLength={8000} disabled={busy} onChange={(body) => write(c.id, body)} />
         <span className="discussion-edit">
-          <BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={() => setEditing(undefined)} />
+          <BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={() => endEdit(c.id)} />
           <BasedButton variant="primary" label="Save" disabled={busy || !editing.body.trim()} onClick={save} />
         </span>
       </div> : <p><MentionText text={c.body} /></p>}
@@ -246,10 +271,12 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
     </footer>
       : feed?.canComment && !editing && reply?.id !== root.id && <BasedButton variant="ghost" label="Reply" disabled={busy} onClick={() => { setReply(root); composer.current?.querySelector("textarea")?.focus(); }} />}
   </section>;
+  // Der Kommentar wurde anderswo gelöscht, während man ihn änderte: Der Text bleibt zum Kopieren da.
+  const orphan = editing && feed && !feed.comments.some((c) => c.id === editing.id) ? editing : undefined;
   const removingReplies = removing && !removing.threadID ? replies.get(removing.id)?.length ?? 0 : 0;
   return <>
     <BasedInlineForm title="Comments" onClose={close} busy={busy}
-      onSubmit={() => { if (removing) return; if (editing) save(); else post(); }} testID="page-discussion" actions={<>
+      onSubmit={() => { if (removing) return; if (orphan) return; if (editing) save(); else post(); }} testID="page-discussion" actions={<>
         {isGuest() && <BasedButton variant="ghost" label="Refresh" disabled={busy} onClick={() => void load()} />}
         <BasedButton variant="secondary" label="Close" disabled={busy} onClick={close} />
         {feed?.canComment && !editing && <BasedButton variant="primary" label={appShellPort() ? "Post" : reply ? "Post reply" : "Post comment"}
@@ -262,9 +289,14 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
           {!open.length && <p className="t-desc">{resolved.length ? "No open comments." : "No comments yet."}</p>}
           {open.map(thread)}
           {resolved.length > 0 && <BasedButton variant="ghost" label={showResolved ? "Hide resolved" : `Show resolved (${resolved.length})`} onClick={() => setShowResolved(!showResolved)} />}
-          {showResolved && resolved.map(thread)}
+          {(showResolved || resolved.some((r) => r.id === editing?.id || replies.get(r.id)?.some((c) => c.id === editing?.id))) && resolved.map(thread)}
           {here && roots.length > open.length && <BasedButton variant="ghost" label="Show all comments" onClick={() => setOnly(undefined)} />}
         </section>}
+        {orphan ? <div ref={editor}>
+          <p role="status" className="t-desc">This comment was deleted. Your text is still here to copy.</p>
+          <BasedTextArea label="Edit comment" rows={3} value={orphan.body} maxLength={8000} onChange={(body) => write(orphan.id, body)} />
+          <span className="discussion-edit"><BasedButton variant="ghost" label="Discard" onClick={() => endEdit(orphan.id)} /></span>
+        </div> : null}
         {editing ? null : feed.canComment ? <div ref={composer} onInput={mention.onInput}>
           {reply && <BasedButton variant="ghost" label="Start a new thread" onClick={() => setReply(undefined)} />}
           <BasedTextArea rows={3} value={draft} maxLength={8000} disabled={busy} onChange={setDraft}
@@ -279,7 +311,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
       description={removingReplies ? `The comment and ${removingReplies === 1 ? "its reply" : `its ${removingReplies} replies`} are deleted for everyone.${isGuest() ? " This can't be undone." : " You can undo this."}` : `It is deleted for everyone.${isGuest() ? " This can't be undone." : " You can undo this."}`}
       actionLabel="Delete" busy={busy} onConfirm={async () => {
         if (!removing) return;
-        await change(removing.id, { remove: true }, () => { if (reply?.id === removing.id) setReply(undefined); if (editing?.id === removing.id) setEditing(undefined); });
+        await change(removing.id, { remove: true }, () => { if (reply?.id === removing.id) setReply(undefined); endEdit(removing.id); });
       }} />
   </>;
 }

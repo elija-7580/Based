@@ -8,6 +8,9 @@ import type { StoreClient } from "../worker/client.js";
 
 type Sound = File | NonNullable<NotificationData["captureFile"]>;
 
+/** Angehalten, bevor der erste Ton kam: kein Fehler, ein zweiter Tipp spielt weiter. */
+const halted = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
 export function useNotePlayer(client: StoreClient | undefined) {
   const held = useRef<{ id: string; audio: HTMLAudioElement } | undefined>(undefined);
   /** Lässt den Ton los, auch einen, der nie anlief. */
@@ -25,7 +28,7 @@ export function useNotePlayer(client: StoreClient | undefined) {
     if (old?.id === id) {
       // Sie wird noch geholt und spielt dann von selbst.
       if (!old.audio.src) return;
-      if (old.audio.paused) await old.audio.play().catch(() => { if (held.current === old) setNow({ id, playing: false, failed: true }); }); else old.audio.pause();
+      if (old.audio.paused) await old.audio.play().catch((e: unknown) => { if (held.current === old && !halted(e)) setNow({ id, playing: false, failed: true }); }); else old.audio.pause();
       return;
     }
     stop();
@@ -45,7 +48,7 @@ export function useNotePlayer(client: StoreClient | undefined) {
       if (held.current !== mine) return;
       audio.src = URL.createObjectURL(blob);
       await audio.play();
-    } catch { if (held.current === mine) { release(audio); held.current = undefined; setNow({ id, playing: false, failed: true }); } }
+    } catch (e) { if (held.current === mine && !halted(e)) { release(audio); held.current = undefined; setNow({ id, playing: false, failed: true }); } }
   };
   return { now, toggle, stop };
 }

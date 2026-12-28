@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect,test } from "vitest";
-import { LiveNotion, notionLink, NotionConflict, notionDrafts, proposeNotion, clearNotion } from "../src/mcp/notion-live.js";
+import { notionLink } from "../src/mcp/notion-link.js";
+import { LiveNotion, NotionConflict, notionDrafts, proposeNotion, clearNotion } from "../src/mcp/notion-live.js";
 const id="11111111-2222-4333-8444-555555555555";
 function setup(){
   const doc={id,title:"Invented",content:"This is gold",properties:{Season:"Spring"},schema:{Season:{type:"rich_text"}}};

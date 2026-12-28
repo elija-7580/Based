@@ -83,6 +83,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
 
   const act = async (a: SyncAccount, path: string, body: object) => {
     setBusy(a.id);
+    setProblem(undefined);
     const next = await call<SyncAccount>(path, { method: path.endsWith("/run") ? "POST" : "PUT", body: JSON.stringify(body) });
     setBusy(undefined);
     if (next) setAccounts((list) => list?.map((x) => (x.id === a.id ? next : x)));

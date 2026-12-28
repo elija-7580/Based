@@ -1,6 +1,7 @@
 // Elija 17.11.: Seiten und Boards ineinander – ein Board mitten in einer Seite (/whiteboard) und eine ganze,
 // bearbeitbare Seite auf einem Board. Beide öffnen ihre eigene Replik der Seite (wie PageView) und zeigen den
 // Editor bzw. die Board-Fläche der App. Tiefe begrenzt: ein Board in einer Seite in einem Board … endet nach zwei Stufen.
+import { showMessage } from "../shell/prompts.js";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import type { BoardEmbed } from "@based/editor";
 import { BoardView } from "./viewParts.js";
@@ -54,7 +55,7 @@ export function EmbeddedBoard({ client, pageID, onOpenPage, embed }: { client: S
   const files = assets();
   return (
     <Depth.Provider value={depth + 1}>
-      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} embed={embed}
+      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} embed={embed}
         renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
         {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />
     </Depth.Provider>

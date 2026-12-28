@@ -8,4 +8,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 docker build -f deploy/Dockerfile -t "${2:?usage: build-image.sh <version> <name:tag>}" \
   --build-arg BASED_AGENT_CLIS=0 --build-arg BASED_EXTRA_CLIS= \
-  --build-arg BASED_VERSION="$1" --build-arg BASED_REVISION="$(git rev-parse HEAD)" .
+  --build-arg BASED_CHANNEL=stable --build-arg BASED_VERSION="$1" --build-arg BASED_REVISION="$(git rev-parse HEAD)" .

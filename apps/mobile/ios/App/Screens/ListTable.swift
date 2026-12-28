@@ -125,7 +125,8 @@ struct TableGrid<Tail: View>: View {
             GroupBar(title: title, state: section.state, count: section.count ?? section.rows.count, open: section.open != false) { store.act(.list, seat: seat, "toggle", section.id) }
                 .frame(width: seen).modifier(Pinned())
         }
-        ForEach(store.rows(section.rows)) { row in
+        ForEach(store.placed(section)) { place in
+            let row = place.row
             line(row, in: section, seen).modifier(DropRow(last: row.id == section.rows.last?.id) { ids, after in drop(ids, after ? nil : row.id, section) })
             Divider()
         }
@@ -177,7 +178,7 @@ struct TableGrid<Tail: View>: View {
         } else {
             Button { store.tap(.list, row, seat: seat) } label: { room(value(cell), column) }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? "Empty")
+                .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? cell.pills?.map(\.label).joined(separator: ", ") ?? "Empty")
         }
     }
 

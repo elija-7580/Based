@@ -112,7 +112,11 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     if (!el) return;
     if (host) try { el.showPopover(); } catch { /* schon offen oder nicht unterstützt */ }
     const r = rectOf(anchor);
+    // Gemessen wird der ganze Inhalt, nicht die Höhe, auf die es vorher begrenzt war (Astra, 27.12.2026, M217)
+    const limited = el.style.maxHeight;
+    el.style.maxHeight = "";
     const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.maxHeight = limited;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
     let top = cover ? r.top : r.bottom + 4;
     // Neuer Inhalt im offenen Popover: es bleibt, wo es ist, und rückt nur so weit hoch, dass es ins Fenster passt
@@ -155,11 +159,20 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
   // 22.12.2026: Das gilt für jedes Popover, nicht nur für den Textzellen-Editor. Die Datumszelle bekam den Fokus erst
   // ein Bild später (unten, requestAnimationFrame); was bis dahin getippt wurde, ging an die Tabelle und war weg
   // („026-12-25“ statt „2026-12-25“, die Zelle blieb leer – in WebKit unter Last regelmäßig).
+  /** Das Popover hatte den Fokus schon: Schließt es sich dabei gleich wieder (Enter war schon getippt), holt es ihn nicht zurück. */
+  const given = useRef(false);
   useLayoutEffect(() => {
     if (style.visibility === "hidden") return;
     const el = ref.current;
     const field = el ? focusTarget(el) : null;
-    if (field && !el?.contains(document.activeElement)) field.focus({ preventScroll: true });
+    if (!el || !field) return;
+    if (el.contains(document.activeElement)) { given.current = true; return; }
+    // Erst den Stil lesen: WebKit entscheidet sonst manchmal noch nach dem unsichtbaren Stand und lässt den Fokus fallen.
+    void getComputedStyle(field).visibility;
+    const got = () => { given.current = true; };
+    el.addEventListener("focusin", got, { once: true, capture: true });
+    field.focus({ preventScroll: true });
+    el.removeEventListener("focusin", got, true);
   }, [style.visibility]);
 
   useEffect(() => {
@@ -181,11 +194,14 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
       && from.matches("[role=grid], .dbui-card-open, .dbui-list-title") ? from : null;
     // BSD-238: Fokus ins Popover (Feld, sonst erster Menüeintrag), beim Schließen zurück an den Auslöser.
     const auto = focusTarget(el);
-    auto?.focus({ preventScroll: true });
-    // Beim ersten Rendern ist das Popover noch unsichtbar (Position folgt im Layout-Effekt): dann im nächsten Frame.
-    const retry = auto && document.activeElement !== auto ? requestAnimationFrame(() => { if (auto.isConnected && !el.contains(document.activeElement)) auto.focus({ preventScroll: true }); }) : undefined;
+    // Beim ersten Rendern ist das Popover oft noch unsichtbar, den Fokus gibt dann das Platzieren (oben). Hier nicht versuchen:
+    // WebKit nahm ihn dabei der Tabelle und ließ ihn auf die Seite fallen, das Getippte war weg (27. 12., 1 von 30 Läufen).
+    if (!given.current && el.style.visibility !== "hidden") auto?.focus({ preventScroll: true });
+    // Für alle Fälle im nächsten Frame noch einmal.
+    const retry = auto && !given.current && document.activeElement !== auto ? requestAnimationFrame(() => { if (!given.current && auto.isConnected && !el.contains(document.activeElement)) auto.focus({ preventScroll: true }); }) : undefined;
     return () => {
       if (retry !== undefined) cancelAnimationFrame(retry);
+      given.current = false;
       const i = stack.indexOf(entry);
       if (i >= 0) stack.splice(i, 1);
       const back = caller?.isConnected ? caller : entry.anchor as HTMLElement | null;

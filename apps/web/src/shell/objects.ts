@@ -6,6 +6,7 @@
 // nur Passendes, wenige Einträge, Löschen zuletzt), „Copy link“ mit der einen Adresse `based://<art>/<id>` und
 // das Öffnen eines eingefügten Links. Bereiche melden ihre eigenen Befehle mit `registerObjectActions` an, statt
 // eigene Menüs zu bauen.
+import { syncConfig } from "./storage.js";
 import { notionLink } from "@based/brain/mcp";
 import { objectLink, parseObjectLink, type ObjectLinkRef } from "@based/core";
 import { routeFromHash, type Route } from "./router.js";
@@ -70,11 +71,22 @@ export function objectOfRoute(r: Route): ObjectRef | undefined {
   }
 }
 
+/** Führt die Adresse zu Based (diese App, die Mac-App, der verbundene Server)? Jede andere Seite mit `#…` bleibt ein Weblink. */
+function ownAddress(link: string, server: string | undefined): boolean {
+  try {
+    const to = new URL(link);
+    if (to.protocol === "tauri:" || to.hostname === "tauri.localhost") return true;
+    if (typeof location !== "undefined" && to.origin !== "null" && to.origin === location.origin) return true;
+    // Die Web-App liegt oft auf einem anderen Port als der Abgleich.
+    return !!server && /^https?:$/.test(to.protocol) && to.hostname === new URL(server).hostname;
+  } catch { return false; }
+}
+
 /**
  * Ein Ding aus beliebigem Link-Text: `based://<art>/<id>`, eine Adresse der App mit `#…` (auch die alte aus der
  * Mac-App, `tauri://localhost/#page-…`) oder ein Teilen-Link mit `#page-…`. Sonst `undefined`.
  */
-export function objectFromLink(raw: string): ObjectRef | undefined {
+export function objectFromLink(raw: string, server = syncConfig.get()?.url): ObjectRef | undefined {
   const s = raw.trim();
   if (!s || /\s/.test(s)) return undefined;
   const id = notionLink(s);
@@ -84,7 +96,7 @@ export function objectFromLink(raw: string): ObjectRef | undefined {
   const hashAt = s.indexOf("#");
   if (hashAt < 0 || !/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return undefined;
   const hash = s.slice(hashAt + 1);
-  if (!hash) return undefined;
+  if (!hash || !ownAddress(s, server)) return undefined;
   return objectOfRoute(routeFromHash(hash));
 }
 

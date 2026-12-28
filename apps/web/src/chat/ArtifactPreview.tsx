@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { htmlPreviewDoc, htmlThemeAt } from "@based/editor";
+import { htmlLook, htmlPreviewDoc, htmlThemeAt, watchAppearance } from "@based/editor";
 import { BasedButton, BasedEmpty } from "@based/ui/astryx";
 import { ArtifactFrame, type ShownPage } from "../mobile/ArtifactFrame.js";
 import { keepStill, parseStill, stillScript } from "./stills.js";
@@ -28,6 +28,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
   const [phase, setPhase] = useState<"loading" | "ready" | "stopped">("loading");
   const [again, setAgain] = useState(0);
   const [page, setPage] = useState<ShownPage>();
+  const [look, setLook] = useState<string>();
   const frame = useRef<HTMLIFrameElement>(null);
   const place = useRef<HTMLDivElement>(null);
   /** Hält das Speichern an, solange der Stand gerade gelöscht wird: Ein später Rest käme sonst danach zurück. */
@@ -91,6 +92,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
     };
     setState({});
     setPhase("loading");
+    setLook(undefined);
     const at = native ? place.current! : frame.current!;
     const doc = htmlPreviewDoc(REPORT_SCRIPT + (plain ? stillScript(load) : "") + init + inputs + source, htmlThemeAt(at));
     if (native) {
@@ -103,6 +105,20 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
     el.srcdoc = doc;
     return () => { active = false; window.removeEventListener("message", receive); };
   }, [source, counts, initial, data, slot, native, again]);
+
+  // Hell und Dunkel wechseln unter der laufenden Seite. Sie neu zu laden nähme ihr den Stand.
+  useEffect(() => {
+    const at = native ? place.current : frame.current;
+    if (!at || initial === undefined) return;
+    let last = htmlLook(htmlThemeAt(at)), next = 0;
+    const stop = watchAppearance(() => { cancelAnimationFrame(next); next = requestAnimationFrame(() => {
+      const css = htmlLook(htmlThemeAt(at));
+      if (css === last) return;
+      last = css;
+      if (native) setLook(css); else frame.current?.contentWindow?.postMessage({ basedLook: css }, "*");
+    }); }, at);
+    return () => { stop(); cancelAnimationFrame(next); };
+  }, [native, initial, page]);
 
   // Meist steht sie sofort: Erst wer wartet, liest etwas.
   const [waited, setWaited] = useState<"" | "some" | "long">("");
@@ -149,7 +165,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
     : phase === "loading" && waited ? <p className="t-desc">{waited === "long" ? "This page is taking unusually long to load." : "Loading preview…"}</p> : null;
   return <>
     <div className="artifact-stage" aria-busy={phase === "loading" || undefined}>
-      {native ? <ArtifactFrame ref={place} page={phase === "stopped" ? undefined : page} shown={phase === "ready" && !hidden} onReady={() => setPhase("ready")} onStopped={() => setPhase("stopped")} />
+      {native ? <ArtifactFrame ref={place} page={phase === "stopped" ? undefined : page} look={look} shown={phase === "ready" && !hidden} onReady={() => setPhase("ready")} onStopped={() => setPhase("stopped")} />
         : initial !== undefined && <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setPhase("ready")} />}
       {cover && <div className="artifact-cover" role="status" data-solid={hidden || undefined}>{cover}</div>}
     </div>

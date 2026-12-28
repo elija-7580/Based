@@ -16,6 +16,7 @@ import { circleOfOption, dismissedPopover, Icon, Popover, type Anchor } from "..
 import { StatusCircle } from "@based/ui";
 import { useDateViewKeys, type DateViewAction } from "./dateViewKeys.js";
 import { useDateDrag, dayFromPoint, type DateDrag } from "./dateDrag.js";
+import { scoped } from "../logic/filters.js";
 import { EmptyState, groupProperty, newRowValues, RowMenu, useRowMenu } from "./shared.js";
 import { rowTitle, spansIn, useToday, useViewSpans, type ViewSpans } from "./spans.js";
 
@@ -182,12 +183,14 @@ function useHeight(ref: React.RefObject<HTMLElement | null>): number {
 interface ViewProps {
   v: ViewSpans; todayDay: number; weekStart: number; a: EntryActions; drag: DateDrag | null;
   onCreate: (day: number) => void; onMore: (day: number, el: HTMLElement) => void;
+  /** Ein Tag im gezeigten Zeitraum: Monat und Woche bleiben beim Wechsel an derselben Stelle. */
+  at: { current: number };
   scrollRef: React.RefObject<HTMLDivElement | null>;
   /** Kopfzeile (Titel und Blättern) – je Modus. */
   header: (title: string, prev: () => void, next: () => void, goToday: () => void) => React.ReactNode;
 }
 
-function MonthView({ v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRef, header }: ViewProps) {
+function MonthView({ v, todayDay, weekStart, a, drag, onCreate, onMore, at, scrollRef, header }: ViewProps) {
   const height = useHeight(scrollRef);
   const weekH = Math.max(MIN_WEEK_H, Math.floor((height || MIN_WEEK_H * WEEKS_VISIBLE) / WEEKS_VISIBLE));
   const lanes = Math.max(1, Math.floor((weekH - WEEK_HEAD - MORE_H - 2) / LANE_H));
@@ -206,7 +209,7 @@ function MonthView({ v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRe
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !height) return;
-    if (anchor.current === null) anchor.current = weekIndex(startOfMonth(todayDay));
+    if (anchor.current === null) anchor.current = weekIndex(startOfMonth(at.current));
     else if (shown.current.weekH !== weekH || shown.current.first !== range.first) {
       anchor.current = el.scrollTop / shown.current.weekH + (shown.current.first - range.first) / 7;
     } else return;
@@ -218,7 +221,14 @@ function MonthView({ v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRe
   }, [height, weekH, range.first]);
 
   const offset = virtualizer.scrollOffset ?? 0;
-  const focusDay = range.first + (Math.floor((offset + weekH / 2) / weekH) + 1) * 7 + 3;
+  const focusAt = (top: number) => range.first + (Math.floor((top + weekH / 2) / weekH) + 1) * 7 + 3;
+  const focusDay = focusAt(offset);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || anchor.current === null) return;
+    const month = startOfMonth(focusAt(el.scrollTop));
+    if (startOfMonth(at.current) !== month) at.current = startOfMonth(todayDay) === month ? todayDay : month;
+  });
   const { year, month } = ymdOf(focusDay);
   const jump = (day: number) => { const el = scrollRef.current; if (el) el.scrollTop = weekIndex(day) * weekH; };
   const goToday = () => {
@@ -268,8 +278,11 @@ const Lane = memo(function Lane({ placements, top, drag, a }: { placements: Lane
   );
 });
 
-function WeekView({ v, todayDay, weekStart, a, drag, onCreate, scrollRef, header }: ViewProps) {
-  const [first, setFirst] = useState(() => startOfWeek(todayDay, weekStart));
+function WeekView({ v, todayDay, weekStart, a, drag, onCreate, at, scrollRef, header }: ViewProps) {
+  const [first, setFirst] = useState(() => startOfWeek(at.current, weekStart));
+  useEffect(() => {
+    if (at.current < first || at.current > first + 6) at.current = todayDay >= first && todayDay <= first + 6 ? todayDay : first + 3;
+  }, [first]);
   const height = useHeight(scrollRef);
   const layout = useMemo(() => layoutLanes(spansIn(v, first, first + 6, drag), first, 7), [v, first, drag]);
   const byLane = useMemo(() => {
@@ -306,17 +319,19 @@ function WeekView({ v, todayDay, weekStart, a, drag, onCreate, scrollRef, header
 // MARK: Kalender
 
 function Calendar({ view, result }: { view: DatabaseView; result: QueryResult }) {
-  const { store, db, locked, weekStart, onOpenPage, isAgentEdit } = useDB();
+  const { store, db, locked, weekStart, onOpenPage, isAgentEdit, scope, engine } = useDB();
   const v = useViewSpans(view, result);
   const todayDay = useToday();
   const [mode, setModeState] = useState<Mode>(view.calendarMode === "week" ? "week" : "month");
   useEffect(() => { setModeState(view.calendarMode === "week" ? "week" : "month"); }, [view.calendarMode]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const at = useRef(todayDay);
   const [pop, setPop] = useState<{ kind: "day"; day: number; anchor: Anchor } | { kind: "undated"; anchor: Anchor } | null>(null);
   const writable = v.writable;
   const props = v.props;
 
   const { drag, begin } = useDateDrag({
+    target: v.target,
     dayAt: (x, y) => dayFromPoint(x, y, scrollRef.current),
     scrollEl: () => scrollRef.current,
     onDrop: (d) => { if (props && d.kind === "move" && d.delta !== 0) moveRowSpan(store, d.rowID, props, d.delta); },
@@ -329,9 +344,11 @@ function Calendar({ view, result }: { view: DatabaseView; result: QueryResult })
   const a: EntryActions = useMemo(() => ({ writable, begin, open, nudge, onMenu, isAgentEdit }), [writable, begin, open, nudge, onMenu, isAgentEdit]);
   const onCreate = useCallback((day: number) => {
     if (!props || !writable) return;
-    const id = addRowOnDay(store, db.id, props, day, { values: newRowValues(db, view, groupProperty(db, view), null) });
-    if (id) onOpenPage?.(id);
-  }, [store, db, view, props, writable, onOpenPage]);
+    const id = addRowOnDay(store, db.id, props, day, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), null) });
+    if (!id) return;
+    engine.keep(scoped(view, scope), id);
+    onOpenPage?.(id);
+  }, [store, db, view, scope, engine, props, writable, onOpenPage]);
   const onMore = useCallback((day: number, el: HTMLElement) => setPop({ kind: "day", day, anchor: el }), []);
   const setMode = (m: Mode) => {
     setModeState(m);
@@ -377,7 +394,7 @@ function Calendar({ view, result }: { view: DatabaseView; result: QueryResult })
     </div>
   ));
 
-  const vp: ViewProps = { v, todayDay, weekStart, a, drag, onCreate, onMore, scrollRef, header };
+  const vp: ViewProps = { v, todayDay, weekStart, a, drag, onCreate, onMore, at, scrollRef, header };
   const dayRows = pop?.kind === "day" ? v.index.query(pop.day, pop.day).map((s) => s.row) : [];
   return (
     <div className={"dbui-calendar" + (drag ? " dragging" : "")} data-testid="calendar" data-mode={mode} ref={root}>

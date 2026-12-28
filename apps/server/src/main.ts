@@ -26,7 +26,7 @@ import { createApp } from "./app.js";
 import { githubOptions } from "./github.js";
 import { ServerAgents } from "./agent-engine.js";
 import { CliChecks } from "./cli-checks.js";
-import type { CodingHost } from "./plan-backend.js";
+import { claudeSignInFor, type CodingHost } from "./plan-backend.js";
 import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
@@ -39,7 +39,7 @@ import { createLogger, fileLog, parseLogLevel, type Logger } from "./log.js";
 import { lifecycle, LOCAL_STOP_LIMIT_MS, STOP_LIMIT_MS } from "./lifecycle.js";
 import { createMcpServer, mcpToolList } from "./mcp.js";
 import { Pages, BETA_REQUEST_PLACE } from "./pages.js";
-import { loginShellPath, mergePath, newLocalToken, portInUseMessage, removeLocalDiscovery, replaceStaleLocal, writeLocalDiscovery } from "./local.js";
+import { loginPathFile, loginShellPath, newLocalToken, portInUseMessage, removeLocalDiscovery, replaceStaleLocal, useLoginPath, writeLocalDiscovery } from "./local.js";
 import { tailnetAddresses, urlFor } from "./tailnet.js";
 import { SyncService } from "./sync.js";
 import { whisperFromEnv } from "./transcribe.js";
@@ -134,7 +134,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     sandbox: undefined,
     sandboxDir: env.BASED_SANDBOX_DIR,
     codingRoots: (env.BASED_CODING_ROOTS ?? "").split(":").filter((r) => r !== ""),
-    codingEnv: parseCodingEnv(env.BASED_CODING_ENV),
+    codingEnv: parseCodingEnv(env.BASED_CODING_ENV, desktopChannel(env.BASED_CHANNEL) === "stable"),
     codingAgents: env.BASED_CODING_AGENTS,
     local: false,
     tailnet: env.BASED_TAILNET === "1",
@@ -205,12 +205,12 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
   return o;
 }
 
-/** `claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY` → { claude: [...], gemini: [...] } (nur Namen, nie Werte). */
-export function parseCodingEnv(raw: string | undefined): Record<string, string[]> {
+/** `claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY` → { claude: [...], gemini: [...] } (nur Namen, nie Werte). `ownLogin`: kein abgelegter Claude-Abo-Token (plan-backend.ts, `claudeSignIn`). */
+export function parseCodingEnv(raw: string | undefined, ownLogin = false): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const part of (raw ?? "").split(/[,;\s]+/)) {
     const m = /^([A-Za-z0-9_-]+)=([A-Za-z_][A-Za-z0-9_]*)$/.exec(part);
-    if (m) (out[m[1]!] ??= []).push(m[2]!);
+    if (m && !(ownLogin && m[2] === "CLAUDE_CODE_OAUTH_TOKEN")) (out[m[1]!] ??= []).push(m[2]!);
   }
   return out;
 }
@@ -257,17 +257,18 @@ export async function serverAgentDefinitions(env: CodingHost["env"], overrides: 
 }
 
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
-async function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): Promise<CodingSessions> {
+async function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): Promise<{ sessions: CodingSessions; lookAgain: () => Promise<void> }> {
   // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
   const extra = new Set(CLI_AGENTS.map((a) => a.id));
-  const agents = await serverAgentDefinitions(host.env, opts.codingAgents ? JSON.parse(readFileSync(opts.codingAgents, "utf8")) : []);
+  const overrides: unknown = opts.codingAgents ? JSON.parse(readFileSync(opts.codingAgents, "utf8")) : [];
+  let agents = await serverAgentDefinitions(host.env, overrides);
   const present = new Set<string>();
   const probe = async () => {
     for (const a of agents) if (extra.has(a.id)) { if (await which(a.command, process.env)) present.add(a.id); else present.delete(a.id); }
   };
   void probe();
   setInterval(() => void probe(), 60_000).unref();
-  return new CodingSessions({
+  const sessions = new CodingSessions({
     agents: () => agents.filter((a) => !extra.has(a.id) || present.has(a.id)),
     roots: opts.codingRoots,
     // BSD-257: Chat-Sitzungen (ChatGPT über Codex) bekommen die Werkzeuge des Workspaces über das eigene /mcp.
@@ -278,6 +279,12 @@ async function codingSessions(opts: Options, log: Logger, host: CodingHost, self
     connect: (agent, cwd, roots, permissions) =>
       spawnAgent(agent, { cwd, allowedRoots: roots, permissions, approvedEnv: opts.codingEnv[agent.id] ?? [], onLog: (l) => log.debug("coding agent stderr", { agent: agent.id, bytes: l.length }) }),
   });
+  /** Programme noch einmal suchen (der PATH hat sich geändert). */
+  const lookAgain = async () => {
+    agents = await serverAgentDefinitions(host.env, overrides);
+    await probe();
+  };
+  return { sessions, lookAgain };
 }
 
 /** /mcp dieses Servers für eine eigene Sitzung: welche Verbindungen sie sieht und welche Sitzung ruft (Schwärzen). */
@@ -413,7 +420,13 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
 
   if (!opts.token && opts.local) opts.token = newLocalToken();
   // BSD-138: als Beilage aus dem Finder gestartet → PATH der Login-Shell, damit Coding-Agenten gefunden werden.
-  if (opts.local) process.env.PATH = mergePath(await (loginPath ?? loginShellPath(process.env.SHELL)), process.env.PATH);
+  // Nennt die Shell inzwischen einen anderen PATH als beim letzten Start, gilt er ohne Neustart (`pathChanged`).
+  let pathChanged: (() => Promise<void>) | undefined = undefined;
+  let pathStale = false;
+  if (opts.local) await useLoginPath({
+    env: process.env, file: loginPathFile(opts.db), fresh: loginPath ?? loginShellPath(process.env.SHELL),
+    changed: () => { pathStale = true; return pathChanged?.(); },
+  });
   if (!opts.token) {
     process.stderr.write("based-server: no token. Set BASED_TOKEN or pass --token <secret>; the server does not start without one.\n");
     process.exit(2);
@@ -437,16 +450,22 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
   };
   const codingHost: CodingHost = {
-    home: homedir(), env: process.env, approvedEnv: opts.codingEnv,
+    home: homedir(), env: process.env, approvedEnv: opts.codingEnv, ...claudeSignInFor(process.env.BASED_CHANNEL, opts.local),
     ...(opts.local && opts.codingRoots[0] && { projectFolder: opts.codingRoots[0] }),
   };
-  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? await codingSessions(opts, log, codingHost, selfMcp) : undefined;
+  const started = opts.codingRoots.length > 0 ? await codingSessions(opts, log, codingHost, selfMcp) : undefined;
+  const coding: CodingSessions | undefined = started?.sessions;
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
-  const agentEnv = {
+  const agentEnv: NodeJS.ProcessEnv = {
     ...process.env, BASED_AGENT_DEVICE_ID: agentDeviceID,
     BASED_PYTHON_DIR: process.env.BASED_PYTHON_DIR ?? (opts.db !== ":memory:" ? resolve(opts.db + ".python") : undefined),
   };
+  pathChanged = async () => {
+    agentEnv.PATH = process.env.PATH;
+    await started?.lookAgain();
+  };
+  if (pathStale) await pathChanged();
   const shared = new SharedAccounts(sharedAccountFiles(opts.db));
   const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht

@@ -10,11 +10,14 @@
 // seit 15.11. gibt es keinen Client mehr dafür. Ihr Inhalt steht in den Records (die alte Brücke schrieb jede Änderung
 // nach 120 ms und beim Entladen, und beim Laden gewannen ohnehin die Records); die gespeicherten Y-Zustände bleiben in
 // der Datenbank unangetastet.
+// Eingeladene (27.12.2026, Elijá: „Ja, alle auf der Seite“): Wer eine Seite über eine Freigabe sieht, hängt am selben
+// Dokument, wer nur lesen darf, nur lesend. Rechte prüft `share.ts` je Seite: beim Verbinden, vor jeder Nachricht und
+// sofort, wenn sich Freigabe, Konto, Ort oder Papierkorb ändern (`recheck`). Namen von Gästen setzt der Server.
 // Auth: Bearer-Token im Hocuspocus-Auth-Nachricht (Provider-Option `token`), nie in der URL.
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { Hocuspocus, type Connection, type Document } from "@hocuspocus/server";
-import { isPageLike, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
+import { isPageLike, safeParseRecordOfKind, type Block, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
 import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -51,6 +54,17 @@ export class YStateStore {
   }
 }
 
+/** `who` unterscheidet Gäste (`ShareService.who`), `name` sehen die anderen auf der Seite. */
+export interface GuestAccess { who: string; name: string; write: boolean }
+
+/** Bleibt an der Verbindung. `guest` fehlt beim Besitzer und seinen Geräten. */
+interface Context { page: string; token: string; guest?: GuestAccess }
+const contextOf = (c: Connection | undefined) => c?.context as Context | undefined;
+const whoOf = (c: Connection | undefined) => contextOf(c)?.guest?.who;
+
+/** So oft endet eine offene Verbindung, deren Link abgelaufen ist, auch ohne dass jemand etwas tut. */
+const EXPIRY_MS = 15_000;
+
 export interface CollabOptions {
   store: WorkspaceStore;
   states: YStateStore;
@@ -62,8 +76,14 @@ export interface CollabOptions {
   materializeDelay?: number;
   /** BSD-315: weitere gültige Tokens (Geräte des Besitzers); ohne: nur `token`. */
   acceptToken?: (token: string) => boolean;
-  /** Gültige Tokens, für die es keinen Echtzeit-Text gibt (Mitglieder, Gäste): abgewiesen, aber kein Rateversuch. */
+  /** Gültige Tokens von Mitgliedern und Gästen: Ohne Zugang zur Seite abgewiesen, aber kein Rateversuch. */
   knownToken?: (token: string) => boolean;
+  /** Was ein Mitglied oder Gast mit diesem Token auf der Seite darf; `undefined`: nichts. Ohne: nur der Besitzer. */
+  guest?: (token: string, pageID: string) => GuestAccess | undefined;
+  /** Wessen Push gerade eingespielt wird (`SyncService.pushing`). */
+  pushing?: () => string | undefined;
+  /** Bevor Text, an dem ein Gast schrieb, als Record gilt (Dateiverweise, share-assets.ts); das Ergebnis läuft danach. */
+  guestWrote?: (guest: { who: string; token: string }, blocks: readonly Block[]) => () => void;
   /** Sperre nach falschen Tokens (auth-guard.ts); ohne: eine eigene. */
   guard?: AuthGuard;
 }
@@ -75,17 +95,30 @@ export class Collab {
   /** Geladene Dokumente mit ihrer Brücke zum Store. */
   readonly sessions = new Map<string, TextSession>();
 
+  private readonly unobserve: () => void;
+  private readonly expiry: NodeJS.Timeout;
+
+  private isOwner(given: string): boolean {
+    return this.opts.acceptToken ? this.opts.acceptToken(given) : tokenEquals(given, this.opts.token);
+  }
+
+  /** Gilt noch, womit sich die Verbindung angemeldet hat? Beim Gast auch: darf er noch dasselbe? */
+  private holds(at: Context): boolean {
+    if (!at.guest) return this.isOwner(at.token);
+    const now = this.opts.guest?.(at.token, at.page);
+    return now !== undefined && now.who === at.guest.who && now.write === at.guest.write;
+  }
+
   /**
-   * Nach einem Widerruf (Gerät entfernt, Konto abgemeldet): Verbindungen schließen, deren Token nicht mehr gilt.
-   * Vorher blieb eine offene Verbindung bis zum nächsten Verbindungsaufbau gültig.
+   * Nach einem Widerruf (Gerät entfernt, Konto abgemeldet, Freigabe geändert): Verbindungen schließen, die so nicht
+   * mehr gelten. Wer noch etwas anderes darf, verbindet sich damit neu. `guests`: nur die der Gäste.
    */
-  recheck(): number {
-    const { acceptToken, token } = this.opts;
+  recheck(guests = false): number {
     let closed = 0;
     for (const document of this.hocuspocus.documents.values()) {
       for (const connection of document.getConnections()) {
-        const given = (connection.context as { token?: unknown } | undefined)?.token;
-        if (typeof given !== "string" || (acceptToken ? acceptToken(given) : tokenEquals(given, token))) continue;
+        const at = contextOf(connection);
+        if (!at || (guests && !at.guest) || this.holds(at)) continue;
         connection.close({ code: 4401, reason: "unauthorized" });
         closed++;
       }
@@ -94,23 +127,47 @@ export class Collab {
   }
 
   constructor(readonly opts: CollabOptions) {
-    const { store, states, token, log } = opts;
+    const { store, states, log } = opts;
     const sessions = this.sessions;
+    const isOwner = (given: string) => this.isOwner(given), holds = (at: Context) => this.holds(at);
+    // Vor den Sitzungen angemeldet: Zieht der Besitzer eine Seite aus dem geteilten Bereich, ist der Gast getrennt,
+    // bevor ihr neuer Text verteilt wird.
+    this.unobserve = store.observe(() => { if (this.sessions.size > 0) this.recheck(true); });
+    this.expiry = setInterval(() => this.recheck(true), EXPIRY_MS);
+    this.expiry.unref();
+    /** Nach einem Widerruf können noch Nachrichten warten, die vorher ankamen. */
+    const stillAllowed = (connection: Connection | undefined) => {
+      const at = contextOf(connection);
+      if (at?.guest && !holds(at)) throw new Error("unauthorized");
+    };
     const guard = opts.guard ?? new AuthGuard(log);
     this.hocuspocus = new Hocuspocus({
       name: "based-collab",
       quiet: true,
       debounce: opts.debounce ?? 2000,
       maxDebounce: 10_000,
-      async onAuthenticate({ token: given, documentName, requestHeaders }) {
-        const accepted = guard.check(requestHeaders.get(CLIENT_HEADER) ?? "unknown", given, COLLAB_PATH, () => ((opts.acceptToken ? opts.acceptToken(given) : tokenEquals(given, token)) ? "owner" : opts.knownToken?.(given) ? "guest" : undefined), (who) => ({ kind: `${who} collab` }));
+      async onAuthenticate({ token: given, documentName, requestHeaders, connectionConfig }) {
+        const accepted = guard.check(requestHeaders.get(CLIENT_HEADER) ?? "unknown", given, COLLAB_PATH, () => (isOwner(given) ? "owner" : opts.knownToken?.(given) ? "guest" : undefined), (who) => ({ kind: `${who} collab` }));
         if (!accepted.ok) throw new Error(accepted.retryAfter === undefined ? "unauthorized" : "too many failed attempts");
-        if (accepted.value !== "owner") throw new Error("unauthorized");
         if (documentName.startsWith(DOC_PREFIX)) throw new Error(RETIRED_DOC_MESSAGE);
         const id = documentName.startsWith(TEXT_DOC_PREFIX) ? documentName.slice(TEXT_DOC_PREFIX.length) : "";
+        if (accepted.value !== "owner") {
+          // Ob es die Seite gibt, erfährt ein Gast nicht: Beides heißt „unauthorized“.
+          const guest = isPageLike(store.blocks.get(id)) ? opts.guest?.(given, id) : undefined;
+          if (!guest) throw new Error("unauthorized");
+          connectionConfig.readOnly = !guest.write;
+          return { page: id, token: given, guest } satisfies Context;
+        }
         if (!isPageLike(store.blocks.get(id))) throw new Error("no such page");
         // Das Token bleibt an der Verbindung: nach einem Widerruf wird es neu geprüft (`recheck`).
-        return { page: id, token: given };
+        return { page: id, token: given } satisfies Context;
+      },
+      async beforeSync({ connection }) {
+        stillAllowed(connection);
+      },
+      async beforeHandleAwareness({ connection, document, states, removedClients }) {
+        stillAllowed(connection);
+        if (connection) checkPresence(document, connection, states, removedClients);
       },
       async onLoadDocument({ document, documentName }) {
         const state = states.load(documentName);
@@ -118,7 +175,11 @@ export class Collab {
         const save = () => states.save(documentName, Y.encodeStateAsUpdate(document));
         // Nur `text:`-Dokumente kommen bis hierher (onAuthenticate).
         const pageID = documentName.slice(TEXT_DOC_PREFIX.length);
+        // Gäste, die seit dem letzten Schreiben der Records getippt haben (who → Token).
+        const typed = new Map<string, string>();
         document.on("update", (_u: Uint8Array, origin: unknown) => {
+          const from = contextOf((origin as { connection?: Connection } | null)?.connection);
+          if (from?.guest) typed.set(from.guest.who, from.token);
           if (origin === TEXT_STORE_ORIGIN) save();
         });
         keepClients(document);
@@ -127,10 +188,23 @@ export class Collab {
           role: "server",
           debounceMs: opts.materializeDelay ?? 120,
           // Geräte, die an diesem Dokument hängen (Awareness `node`): ihr Text kommt über Yjs, nicht über Records.
-          participants: () => participantNodes(document),
+          // Es zählen nur die Geräte dessen, der gerade pusht: Sonst könnte ein Gast sich als Gerät eines anderen
+          // ausgeben, und dessen Änderungen gälten als veraltet.
+          participants: () => participantNodes(document, opts.pushing?.()),
           // Der Y-Zustand muss vor den Records auf der Platte sein: Nach einem Absturz dazwischen füllte der Server den
           // fehlenden Text sonst neu aus den Records, und mit den Dokumenten der Geräte stünde er doppelt da.
-          beforeRecords: () => save(),
+          beforeRecords: (blocks) => {
+            save();
+            const after = [...typed].map(([who, given]) => opts.guestWrote?.({ who, token: given }, blocks));
+            typed.clear();
+            return () => { for (const fn of after) fn?.(); };
+          },
+          // Ein Push mit ungültigem Text wird abgewiesen; was ein Gast über Yjs schickt, prüft dieselbe Regel.
+          accepts: (block) => {
+            if (typed.size === 0 || safeParseRecordOfKind("block", block).ok) return true;
+            log.warning("collab text refused");
+            return false;
+          },
           onError: (e) => log.warning("collab text materialize failed", { error: e instanceof Error ? e.name : "unknown" }),
         });
         if (!state) document.transact(() => document.getMap(META_MAP).set(META_ORIGIN, "server"), TEXT_STORE_ORIGIN);
@@ -163,7 +237,15 @@ export class Collab {
     if (blocks.length > 0) for (const s of this.sessions.values()) s.settle(blocks);
   }
 
-  /** Hängt dieses Gerät am Echtzeit-Dokument, in dem der Block steht? */
+  /**
+   * Vor jeder Antwort mit Records: Was der Server über Yjs schon bestätigt hat, steht darin. Sonst hielte ein Gerät
+   * seinen eigenen, eben bestätigten Text für anderswo gelöscht (`TextSession.flush` schreibt ihn erst nach 120 ms).
+   */
+  flush() {
+    for (const s of this.sessions.values()) s.flushSafely();
+  }
+
+  /** Hängt dieses Gerät (dessen, der gerade pusht) am Echtzeit-Dokument, in dem der Block steht? */
   isLive(blockID: string, node: string): boolean {
     for (const s of this.sessions.values()) if (s.isLive(blockID, node)) return true;
     return false;
@@ -205,6 +287,8 @@ export class Collab {
 
   /** Offene Dokumente speichern, Verbindungen schließen. */
   async close() {
+    this.unobserve();
+    clearInterval(this.expiry);
     // Brücken zuerst schließen (schreibt Ausstehendes als Records, sichert den Y-Zustand): die Entlade-Hooks laufen
     // danach asynchron weiter und dürfen die Datenbank nicht mehr brauchen.
     for (const s of this.sessions.values()) {
@@ -242,10 +326,53 @@ function keepClients(document: Document) {
   });
 }
 
-/** Knoten der Geräte an einem Dokument (Awareness-Feld `node`, gesetzt vom Editor). */
-function participantNodes(doc: Y.Doc): Set<string> {
-  const out = new Set<string>();
-  const aw = (doc as Y.Doc & { awareness?: { getStates(): Map<number, Record<string, unknown>> } }).awareness;
-  for (const st of aw?.getStates().values() ?? []) if (typeof st.node === "string") out.add(st.node);
+/**
+ * Knoten der Geräte an einem Dokument (Awareness-Feld `node`, gesetzt vom Editor): die des Besitzers, mit `who` die
+ * dieses Gastes. Wer nur lesen darf, schreibt nicht über Yjs und zählt nicht.
+ */
+function participantNodes(document: Document, who: string | undefined): Set<string> {
+  const out = new Set<string>(), states = document.awareness.getStates();
+  for (const [connection, { clients }] of document.connections) {
+    if (whoOf(connection) !== who || connection.readOnly) continue;
+    for (const id of clients) {
+      const node = (states.get(id) as { node?: unknown } | undefined)?.node;
+      if (typeof node === "string") out.add(node);
+    }
+  }
   return out;
+}
+
+const shortText = (v: unknown, max: number) => (typeof v === "string" && v ? v.slice(0, max) : undefined);
+
+/**
+ * Was ein Gast über sich sagt (Awareness), bevor es die anderen sehen: Er spricht nur für sich, heißt so, wie der
+ * Server ihn kennt, und gibt sich nicht als Gerät eines anderen aus.
+ */
+function checkPresence(document: Document, connection: Connection, states: Map<number, Record<string, unknown>>, removed: Set<number>) {
+  const guest = contextOf(connection)?.guest, others: { connection: Connection; clients: Set<number> }[] = [];
+  for (const [c, { clients }] of document.connections) if (whoOf(c) !== guest?.who) others.push({ connection: c, clients });
+  const now = document.awareness.getStates();
+  const using = (node: unknown) => others.filter((o) => [...o.clients].some((id) => (now.get(id) as { node?: unknown } | undefined)?.node === node));
+  if (!guest) {
+    // Ein Gast nannte sich schon so, bevor das echte Gerät kam: Er meldet sich neu und bekommt eine andere Kennung.
+    for (const st of states.values()) if (typeof st.node === "string") for (const o of using(st.node)) if (whoOf(o.connection)) o.connection.close({ code: 4401, reason: "unauthorized" });
+    return;
+  }
+  const mine = document.connections.get(connection)?.clients ?? new Set<number>();
+  const foreign = (id: number) => others.some((o) => o.clients.has(id));
+  let own = [...mine][0];
+  for (const id of [...removed]) if (foreign(id)) removed.delete(id);
+  for (const [id, st] of [...states]) {
+    if (foreign(id) || (own !== undefined && id !== own)) { states.delete(id); continue; }
+    own = id;
+    const node = shortText(st.node, 64), cursor = st.cursor as { block?: unknown; from?: unknown; to?: unknown } | null | undefined;
+    const block = shortText(cursor?.block, 64);
+    states.set(id, {
+      ...(node ? { node: using(node).length > 0 ? `guest-${id}` : node } : {}),
+      person: guest.name,
+      name: guest.name,
+      device: shortText(st.device, 60) ?? null,
+      cursor: block && Number.isSafeInteger(cursor?.from) && Number.isSafeInteger(cursor?.to) ? { block, from: cursor!.from, to: cursor!.to } : null,
+    });
+  }
 }

@@ -6,7 +6,7 @@
 // nichts wird kopiert. Den Vorschlag für die Zuordnung macht brain/crm/peopleSource.ts (guessColumns).
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedDialog, BasedPicker, type BasedPickerOption } from "@based/ui/astryx";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 import type { PeopleSourceState, SourceColumns, SourceField } from "../worker/customers.js";
 
@@ -21,12 +21,15 @@ function PeopleDatabaseDialogContent({ client, onClose, onDone }: { client: Stor
   const [dbID, setDB] = useState(NONE);
   const [columns, setColumns] = useState<SourceColumns>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void client.customers<PeopleSourceState>({ op: "peopleSource" }).then((s) => {
+  const [error, setError] = useState<string>();
+  const load = useCallback(() => {
+    setError(undefined);
+    client.customers<PeopleSourceState>({ op: "peopleSource" }).then((s) => {
       setState(s);
       if (s.source) { setDB(s.source.databaseID); setColumns(s.source.columns); }
-    });
+    }, () => setError("Your databases could not be loaded."));
   }, [client]);
+  useEffect(load, [load]);
   const choice = state?.choices.find((c) => c.databaseID === dbID);
   const dbOptions = useMemo<BasedPickerOption[]>(() => [
     { id: NONE, label: "None", description: "People live only in the Customers list" },
@@ -35,11 +38,13 @@ function PeopleDatabaseDialogContent({ client, onClose, onDone }: { client: Stor
   const columnOptions: BasedPickerOption[] = [{ id: NONE, label: "None" }, ...(choice?.columns ?? []).map((c) => ({ id: c.id, label: c.name }))];
   const pickDB = (id: string) => { setDB(id); setColumns(state?.choices.find((c) => c.databaseID === id)?.guess ?? {}); };
   const save = async () => {
+    if (!state || busy) return;
     setBusy(true);
+    setError(undefined);
     try {
       await client.customers(dbID ? { op: "setPeopleSource", source: { databaseID: dbID, columns } } : { op: "setPeopleSource" });
       onDone();
-    } finally { setBusy(false); }
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
     <BasedDialog open onClose={onClose} title="Your people database" busy={busy} onSubmit={() => void save()} testID="people-db-dialog"
@@ -55,6 +60,8 @@ function PeopleDatabaseDialogContent({ client, onClose, onDone }: { client: Stor
           ))}
         </>
       ) : null}
+      {error ? <p className="t-desc" role="alert">{error}</p> : null}
+      {error && !state ? <BasedButton label="Try again" onClick={load} /> : null}
     </BasedDialog>
   );
 }

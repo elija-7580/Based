@@ -38,6 +38,76 @@ describe("CodingModel", () => {
     m.stop();
   });
 
+  it("langer Verlauf: ein neues Textstück lässt beendete Antworten dieselben Objekte sein, die laufende nicht", async () => {
+    const events: unknown[] = [{ type: "userMessage", text: "one" }, { type: "text", text: "first" }, { type: "result", text: "first", isError: false }, { type: "userMessage", text: "two" }, { type: "textDelta", text: "se" }];
+    const fetch = (async (url: string | URL | Request) => {
+      const u = new URL(String(url)), since = Number(u.searchParams.get("since") ?? 0);
+      if (u.pathname.endsWith("/events")) {
+        if (since >= events.length) await new Promise((r) => setTimeout(r, 5));
+        return new Response(JSON.stringify({ events: events.slice(since), next: events.length, state: "running" }));
+      }
+      return new Response(JSON.stringify(u.pathname.endsWith("/agents") ? { agents: [] } : u.pathname.endsWith("/sessions") ? { sessions: [session] } : { version: 0, items: [] }));
+    }) as typeof globalThis.fetch;
+    const m = new CodingModel({ url: "http://s", token: "t", fetch }, 10);
+    await m.start();
+    m.select("cs-1");
+    const text = () => { const last = m.getState().items[3]; return last?.kind === "assistant" ? last.turn.parts.map((p) => p.text).join("") : ""; };
+    await vi.waitFor(() => expect(text()).toBe("se"));
+    const before = m.getState().items;
+    events.push({ type: "textDelta", text: "cond" });
+    await vi.waitFor(() => expect(text()).toBe("second"));
+    const now = m.getState().items;
+    expect(now.map((x, i) => x === before[i])).toEqual([true, true, true, false]);
+    // Endet die Antwort, kommt ihr letzter Stand noch an.
+    events.push({ type: "result", text: "second", isError: false }, { type: "userMessage", text: "three" });
+    await vi.waitFor(() => expect(m.getState().items).toHaveLength(5));
+    const done = m.getState().items[3];
+    expect(done?.kind === "assistant" && done.turn.done).toBe(true);
+    m.stop();
+  });
+
+  it("C02-7, C02-11: solange eine Ansicht offen ist, verbindet sie sich von selbst wieder und hält die Liste frisch", async () => {
+    let up = false, sessions = [session];
+    const { fetch } = fakeServer({
+      "GET /coding/agents": () => up ? { json: { agents: [] } } : { status: 503, json: { error: "restarting" } },
+      "GET /coding/sessions": () => up ? { json: { sessions } } : { status: 503, json: { error: "restarting" } },
+      "GET /coding/inbox": () => ({ json: { version: 0, items: [] } }),
+    });
+    const m = new CodingModel({ url: "http://s", token: "t", fetch }, 10, 10);
+    const leave = m.watch();
+    await vi.waitFor(() => expect(m.getState().error).toBeTruthy());
+    up = true;
+    await vi.waitFor(() => expect(m.getState()).toMatchObject({ error: undefined, sessions: [{ id: "cs-1" }] }));
+    sessions = [session, { ...session, id: "cs-2" }];
+    await vi.waitFor(() => expect(m.getState().sessions).toHaveLength(2));
+    leave();
+    m.stop();
+  });
+
+  it("C02-8: eine Sitzung, die der Server nach einem Neustart nicht mehr kennt, verschwindet mit einer Erklärung", async () => {
+    const { fetch } = fakeServer({
+      "GET /coding/agents": () => ({ json: { agents: [] } }),
+      "GET /coding/sessions": () => ({ json: { sessions: [session] } }),
+      "GET /coding/inbox": () => ({ json: { version: 0, items: [] } }),
+    });
+    const m = new CodingModel({ url: "http://s", token: "t", fetch }, 10);
+    await m.start();
+    m.select("cs-1");
+    await vi.waitFor(() => expect(m.getState().error).toContain("ended with the server"));
+    expect(m.getState()).toMatchObject({ sessions: [], selected: undefined });
+    m.stop();
+  });
+
+  it("C02-9: zweimal schnell geklickt legt eine Sitzung an, nicht zwei", async () => {
+    const { fetch, calls } = fakeServer({ "POST /coding/sessions": () => ({ json: { session } }) });
+    const m = new CodingModel({ url: "http://s", token: "t", fetch }, 10);
+    const input = { agentId: "fake", cwd: "/w" } as never;
+    await Promise.all([m.create(input), m.create(input)]);
+    expect(calls.filter((c) => c === "POST /coding/sessions")).toHaveLength(1);
+    expect(m.getState().creating).toBe(false);
+    m.stop();
+  });
+
   it("Server ohne Coding-Agenten: verständlicher Fehler statt Absturz", async () => {
     const { fetch } = fakeServer({});
     const m = new CodingModel({ url: "http://s", token: "t", fetch }, 10);

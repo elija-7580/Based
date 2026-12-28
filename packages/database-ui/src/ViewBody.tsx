@@ -26,7 +26,7 @@ export const ViewBody = memo(function ViewBody({ view, search, compact, requestE
   const { renderForm } = useContext(ShellSlots);
   const { store, db, locked } = useDB();
   switch (view.type) {
-    case "form": return renderForm ? <>{renderForm({ store, db, view, locked, responses: result.rows.length })}</> : <EmptyState>Forms open in the Based app ({result.rows.length} responses).</EmptyState>;
+    case "form": return renderForm ? <>{renderForm({ store, db, view, locked, responses: result.rows.length })}</> : <EmptyState>Forms open in the Based app ({result.rows.length} pages).</EmptyState>;
     case "table": return <TableLayout view={view} search={search} result={result} requestEdit={requestEdit} />;
     case "board": return <BoardLayout view={view} result={result} />;
     case "list": return <ListLayout view={view} search={search} result={result} />;

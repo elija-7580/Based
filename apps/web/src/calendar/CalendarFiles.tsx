@@ -7,6 +7,8 @@ import type { CalendarEvent } from "@based/brain/calendar";
 import type { StoreClient } from "../worker/client.js";
 import { appointmentsICS, importPreview } from "./transfer.js";
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 export function CalendarFiles({ client, visible, year, writable, close }: {
   client: StoreClient; visible: CalendarEvent[]; year: number; writable: boolean; close: (message?: string) => void;
 }) {
@@ -34,7 +36,7 @@ export function CalendarFiles({ client, visible, year, writable, close }: {
     setBusy(true);
     try {
       const count = await client.agents<number>({ op: "calendarImport", fields: rows });
-      close(count + " added to Based · " + (rows.length - count) + " duplicates skipped");
+      close(count + " added to Based · " + plural(rows.length - count, "duplicate") + " skipped");
     } catch (e) { setError(e instanceof Error ? e.message : "The appointments could not be imported."); }
     finally { setBusy(false); }
   };
@@ -50,7 +52,7 @@ export function CalendarFiles({ client, visible, year, writable, close }: {
       {writable && file ? <BasedButton label="Import to Based" variant="primary" busy={busy} disabled={!rows.length || rows.length > 500} onClick={apply} /> : null}</>}>
     <div className="calendar-transfer">
       <strong>Export the visible dates</strong>
-      <p className="t-desc">{visible.length} appointments from visible calendars. Includes titles, times and locations. Guest lists and task links stay in Based.</p>
+      <p className="t-desc">{plural(visible.length, "appointment")} from visible calendars. Includes titles, times and locations. Guest lists and task links stay in Based.</p>
       <BasedButton label="Download .ics" disabled={busy || !visible.length} onClick={download} />
       {writable ? <>
         <strong>Import appointments</strong>
@@ -59,7 +61,7 @@ export function CalendarFiles({ client, visible, year, writable, close }: {
         <BasedButton label="Choose .ics file" onClick={() => picker.current?.click()} disabled={busy} />
         {file ? <>
           <BasedField label="Year" inputMode="numeric" value={selectedYear} onChange={(value) => { setYear(value); setError(""); }} />
-          <p role="status">{file.title} · {rows.length} appointments{rows.length > 500 ? " · Choose a smaller file." : ""}</p>
+          <p role="status">{file.title} · {plural(rows.length, "appointment")}{rows.length > 500 ? " · Choose a smaller file." : ""}</p>
           {rows.slice(0, 4).map((row, i) => <div className="t-desc" key={i}>{new Date(row.startMs).toLocaleDateString()} · {row.title}</div>)}
         </> : null}
         {error || parsed.error ? <p role="alert">{error || parsed.error}</p> : null}

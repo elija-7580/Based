@@ -20,16 +20,22 @@ export function ActivityRetention({ server, onChanged }: { server: SyncConfig; o
   const second = useSecondFactor();
   const latest = useRef(server);
   latest.current = server;
+  const [counting, setCounting] = useState(false);
   const load = useCallback(async (count = false) => {
+    // Eine frühere Zählung gilt nicht mehr: gezeigt wird nur, was jetzt gezählt ist.
+    if (count) { setCounting(true); setNow((n) => { if (!n) return n; const { expired: _, ...rest } = n; return rest; }); }
     const next = await readRetention(latest.current, count).catch(() => undefined);
     if (next) setNow(next);
+    if (count) setCounting(false);
   }, []);
   useEffect(() => { void load(); }, [load, server.url, server.token]);
   if (!now) return null;
 
-  const expired = now.expired?.[years] ?? 0, same = Number(years) === now.years;
+  const same = Number(years) === now.years, deletes = years !== "0" && !same;
+  // `undefined`: nicht gezählt. Das ist nicht dasselbe wie „keine“ (C14-3).
+  const expired = now.expired ? now.expired[years] ?? 0 : undefined, waiting = deletes && counting;
   const save = async () => {
-    if (busy || same || !password || second.missing) return;
+    if (busy || same || waiting || !password || second.missing) return;
     setBusy(true);
     setError("");
     try {
@@ -39,7 +45,7 @@ export function ActivityRetention({ server, onChanged }: { server: SyncConfig; o
     } catch (e) { setError(second.explain(e, "Could not save the setting.")); } finally { setBusy(false); }
   };
   const effect = years === "0" ? "Nothing is deleted from now on."
-    : `Entries older than ${retentionLabel(Number(years))} are deleted now, and from then on once a week. ${expired ? `${expired.toLocaleString("en")} ${expired === 1 ? "entry goes" : "entries go"} right away and can't be brought back. Export the log first if you need ${expired === 1 ? "it" : "them"}.` : "No entry is that old yet."}`;
+    : `Entries older than ${retentionLabel(Number(years))} are deleted now, and from then on once a week. ${waiting ? "Counting how many that is…" : expired === undefined ? "Based couldn't count them. Deleted entries can't be brought back. Export the log first if you need them." : expired ? `${expired.toLocaleString("en")} ${expired === 1 ? "entry goes" : "entries go"} right away and can't be brought back. Export the log first if you need ${expired === 1 ? "it" : "them"}.` : "No entry is that old yet."}`;
   const who = !now.canChange ? " Only the owner of this server can change this." : now.hasAccount ? "" : " To change this, create your account on this server first.";
   return <>
     <Row label="Keep entries" hint={<span data-testid="activity-retention">{now.years ? `For ${retentionLabel(now.years)}. Older entries are deleted once a week.` : "Forever. Nothing is deleted."}{who}</span>}>
@@ -50,7 +56,7 @@ export function ActivityRetention({ server, onChanged }: { server: SyncConfig; o
         subtitle="Applies to the activity log of this server. The change itself is recorded in the log."
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(false)} />
-          <BasedButton label={expired && !same ? "Save and delete" : "Save"} variant={expired && !same ? "danger" : "primary"} busy={busy} disabled={same || !password || second.missing} onClick={() => void save()} keys="Mod+Enter" />
+          <BasedButton label={deletes && !waiting && expired !== 0 ? "Save and delete" : "Save"} variant={deletes && !waiting && expired !== 0 ? "danger" : "primary"} busy={busy} disabled={same || waiting || !password || second.missing} onClick={() => void save()} keys="Mod+Enter" />
         </>}>
         <BasedPicker label="Keep" value={years} onChange={(id) => { setYears(id); setError(""); }} options={RETENTION_OPTIONS} testID="retention-years" />
         <p className="t-desc" data-testid="retention-effect" aria-live="polite">{same ? "This is the current setting." : effect}</p>

@@ -164,8 +164,8 @@ if (handleOAuthReturn()) {
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
-      // Echtzeit-Text gibt es nur für Geräte des Besitzers, der Server weist Gäste dort ab: gar nicht erst anklopfen.
-      syncConfig.set({ url: config.server, token: config.secret, collab: false });
+      // Echtzeit-Text wie beim Besitzer (27.12.2026); wo ihn der Server Gästen nicht gibt, bleibt es beim Sync.
+      syncConfig.set({ url: config.server, token: config.secret });
       document.title = "Shared · Based";
       start({ id, config, me, start: guestStartPage(config, me) });
     });
@@ -438,7 +438,8 @@ function start(guest: GuestBoot | undefined) {
   void client
     .init({})
     .then((r) => {
-      if (!guest) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
+      // Ohne dauerhaften Speicher bleibt das Journal liegen: es holte die Zeichen nur in den Arbeitsspeicher und wäre dann gelöscht.
+      if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)

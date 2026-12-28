@@ -8,6 +8,7 @@
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
 import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { useRowWindow } from "../shell/rowWindow.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
@@ -15,6 +16,7 @@ import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatB
 import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedToolbar, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
+import { flushSync } from "react-dom";
 import { useListPreference } from "../shell/batchSelection.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { mcpRuntime } from "../chat/mcp.js";
@@ -30,11 +32,13 @@ import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { idleFocus } from "../shell/idleFocus.js";
+import { countLabel, defaultOrder, type DriveOrder, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import type { Navigate, Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { showMessage } from "../shell/prompts.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { sharedObjectActions } from "../shell/objects.js";
 
@@ -96,7 +100,10 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const [sources, setSources] = useState<DrivePanel>();
   const [keptKind, setKind] = useListPreference("drive.kind", "all");
   const kind = KIND_FILTERS.find((k) => k.id === keptKind)?.id ?? "all";
-  const [sort, setSort] = useState<{ by: DriveSort; desc: boolean }>({ by: DEFAULT_VIEW.sort, desc: false });
+  // Je Reiter eine eigene Wahl: „Recent“ und „Trash“ beginnen mit dem Neuesten.
+  const [sorts, setSorts] = useState<Partial<Record<DriveTab, DriveOrder>>>({});
+  const sort = sorts[tab] ?? defaultOrder(tab);
+  const setSort = (next: DriveOrder) => setSorts((all) => ({ ...all, [tab]: next }));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
@@ -116,13 +123,24 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const [at, setAt] = useListPreference("drive.place");
   useEffect(() => { if (at !== place) { setQuery(""); setAt(place); } setSelected(new Set()); anchor.current = undefined; }, [place]);
 
-  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort]);
+  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort.by, sort.desc]);
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const listing = useMemo(() => (snap && ix ? driveListing(snap, view, ix) : undefined), [snap, ix, view]);
   const rows = listing?.rows ?? [];
   const order = useMemo(() => rows.map((r) => r.item.id), [rows]);
   // Was es nicht mehr gibt (gelöscht, anderer Ordner), fällt aus der Auswahl.
   const picked = useMemo(() => order.filter((id) => selected.has(id)), [order, selected]);
+  // Nur die Zeilen im Fenster stehen im DOM (shell/rowWindow.ts); die benutzte Zeile bleibt, wenn sie herausrollt.
+  const [held, setHeld] = useState<string>();
+  const kept = editing?.kind === "rename" ? editing.item.id : held;
+  const { height: rowHeight, style: listStyle, parts } = useRowWindow("drive", list, rows.length, useMemo(() => (kept ? order.indexOf(kept) : -1), [order, kept]), newFolder ? 1 : 0);
+  /** Zeile nach Nummer anwählen, auch eine, die noch nicht im DOM steht. */
+  const focusRow = (i: number) => {
+    const id = order[i];
+    if (!id) return;
+    flushSync(() => setHeld(id));
+    list.current?.querySelector<HTMLElement>(`[data-drive-row="${CSS.escape(id)}"] a.drive-open`)?.focus();
+  };
   const inTrash = tab === "trash";
   // „Neu… → File“ aus der Hülle (shell/createIntent.ts): Dateiauswahl wie „Upload files“.
   useCreateIntent("file", () => picker.current?.click(), !inTrash);
@@ -162,6 +180,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
   // MARK: Aktionen
 
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const addFiles = useCallback(async (files: readonly File[], into: string | undefined) => {
     if (files.length === 0) return;
     let done = 0;
@@ -179,6 +199,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         failed.push(e instanceof DOMException ? `“${f.name}” couldn't be read. Folders can't be dropped yet.` : `“${f.name}” couldn't be added: ${message(e)}`);
       }
     }
+    // Inzwischen eine Datei geöffnet: diese Liste gibt es nicht mehr, ein Fehler muss trotzdem ankommen.
+    if (!alive.current) { if (failed.length) await showMessage(failed.join("\n"), { title: failed.length === 1 ? "1 file was not added" : `${failed.length} files were not added` }); return; }
     setBusy(undefined);
     say(uploadSummary(done, failed));
   }, [client, say]);
@@ -261,19 +283,26 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   keys.current = (e) => {
     // Aus der Suche führen Esc und ↓ zurück in die Liste.
     if (e.target instanceof HTMLInputElement && e.target.closest(".drive-search") && (e.key === "Escape" || e.key === "ArrowDown" || e.key === "Enter") && !e.isComposing) {
-      const first = root.current?.querySelector<HTMLElement>("a.drive-open");
-      if (first || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (first) first.focus(); else e.target.blur(); }
+      const hit = root.current?.querySelector<HTMLElement>("[data-drive-hit] a.drive-open");
+      if (order.length || hit || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (order.length) focusRow(0); else if (hit) hit.focus(); else e.target.blur(); }
       return;
     }
     if (!driveKeyFree(e)) return;
+    // Pfeile, Enter und Anfang/Ende gehören dem, was den Fokus hat: in der Seitenleiste wandern sie dort (Astra,
+    // 27.12.2026, M228). Die Buchstaben gelten weiter im ganzen Bereich.
+    const at = e.target instanceof Element ? e.target : null;
+    if (e.key.length > 1 && e.key !== "Escape" && at && !idleFocus(at) && !root.current?.contains(at)) return;
     // Zeilen der Liste und darunter die Treffer im Inhalt: j/k laufen durch beide.
-    const links = [...(root.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
+    const hits = [...(root.current?.querySelectorAll<HTMLElement>("[data-drive-hit]") ?? [])];
+    const links = order.length + hits.length;
+    const focusAt = (i: number) => { if (i < order.length) focusRow(i); else hits[i - order.length]?.querySelector<HTMLElement>("a.drive-open")?.focus(); };
     const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row], [data-drive-hit]") ?? null;
     const it = li && ix ? ix.byID.get(li.dataset.driveRow!) : undefined;
     const done = () => { e.preventDefault(); e.stopPropagation(); };
     const step = (d: 1 | -1) => {
-      const at = links.findIndex((l) => l.closest("[data-drive-row], [data-drive-hit]") === li);
-      links[at < 0 ? (d === 1 ? 0 : links.length - 1) : Math.max(0, Math.min(links.length - 1, at + d))]?.focus();
+      const hit = li ? hits.indexOf(li) : -1;
+      const at = hit >= 0 ? order.length + hit : li ? order.indexOf(li.dataset.driveRow!) : -1;
+      focusAt(at < 0 ? (d === 1 ? 0 : links - 1) : Math.max(0, Math.min(links - 1, at + d)));
     };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") { if (li) { done(); setSelected(new Set(order)); } return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -287,8 +316,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     switch (e.key) {
       case "j": case "ArrowDown": done(); step(1); return;
       case "k": case "ArrowUp": done(); step(-1); return;
-      case "Home": if (links.length) { done(); links[0]!.focus(); } return;
-      case "End": if (links.length) { done(); links[links.length - 1]!.focus(); } return;
+      case "Home": if (links) { done(); focusAt(0); } return;
+      case "End": if (links) { done(); focusAt(links - 1); } return;
       case "Escape": if (picked.length) { done(); setSelected(new Set()); } else if (up()) done(); return;
       case "h": if (up()) done(); return;
       case "N": if (!inTrash) { done(); setEditing({ kind: "folder" }); } return;
@@ -329,6 +358,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     const ids = picked.includes(it.id) ? picked : [it.id];
     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
     e.dataTransfer.effectAllowed = "move";
+    setHeld(it.id);
   };
   const dragged = (e: DragEvent): string[] => {
     try { const v = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
@@ -367,7 +397,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const header = (by: DriveSort, label: string, cls: string) => (
     <span className={cls} role="columnheader" aria-sort={sort.by === by ? (sort.desc ? "descending" : "ascending") : undefined}>
       <BasedButton label={sort.by === by ? `${label} ${sort.desc ? "↓" : "↑"}` : label} ariaLabel={`Sort by ${label.toLowerCase()}`} variant="ghost"
-        onClick={() => setSort((s) => (s.by === by ? { by, desc: !s.desc } : { by, desc: by === "modified" || by === "size" }))} />
+        onClick={() => setSort(sort.by === by ? { by, desc: !sort.desc } : { by, desc: by === "modified" || by === "size" })} />
     </span>
   );
 
@@ -376,7 +406,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.create, label: "upload" }, { keys: "Shift+N", label: "new folder" }, ...(inTrash ? [{ keys: "R", label: "restore" }] : [{ keys: ACTION_KEYS.edit, label: "rename" }]), { keys: ACTION_KEYS.search, label: "search" }, { keys: ACTION_KEYS.more, label: "actions" }]} />
       <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>}
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? [rows.length || !found?.files.length ? countLabel(rows.length) : "", found?.files.length ? `${found.files.length === 1 ? "1 document" : `${found.files.length.toLocaleString("en-US")} documents`} by content` : ""].filter(Boolean).join(" · ") : ""}</p>}
           main={inTrash ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
           more={inTrash ? undefined : [
             { label: "New folder…", description: "Also with ⇧N", onSelect: () => setEditing({ kind: "folder" }) },
@@ -392,7 +422,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         <BasedToolbar label="Files tools" className="based-tools based-tools-filters drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
           <BasedPicker label="Type" brief options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
-          <BasedPicker label="Sort" brief options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
+          <BasedPicker label="Sort" brief options={[...SORTS]} value={sort.by} defaultValue={defaultOrder(tab).by} testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
           <span className="based-tools-search drive-search">
             <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"
@@ -448,7 +478,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
               : listing.filtered ? { action: { label: "Clear search and filter", onClick: () => { setQuery(""); setKind("all"); } } }
               : tab === "drive" ? { action: { label: "Upload files", keys: ACTION_KEYS.create, onClick: () => picker.current?.click() } } : {})} />
         ) : (
-          <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} data-location={listing.showLocation ? "" : undefined}>
+          <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} aria-rowcount={rows.length + 1} data-location={listing.showLocation ? "" : undefined}>
             <div className="drive-head" role="row" data-native-skip="">
               {header("name", "Name", "drive-c-name")}
               {listing.showLocation ? <span className="drive-c-location t-label" role="columnheader">Location</span> : null}
@@ -457,7 +487,9 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
               {header("modified", inTrash ? "Deleted" : "Modified", "drive-c-modified")}
               <span className="drive-c-actions" role="columnheader" aria-label="Actions" />
             </div>
-            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="open select" data-arrow-nav="off" data-testid="drive-rows">
+            <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="open select" data-arrow-nav="off" data-testid="drive-rows"
+              style={listStyle}
+              onFocus={(e) => { const id = e.target.closest<HTMLElement>("[data-drive-row]")?.dataset.driveRow; if (id) setHeld(id); }}>
               {newFolder ? (
                 <li className="drive-row" role="row" data-naming="">
                   <span className="drive-c-name" role="cell"><span className="drive-open">
@@ -467,12 +499,12 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
                   </span></span>
                 </li>
               ) : null}
-              {rows.map((r) => (
-                <Row key={r.item.id} row={r} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)}
+              {parts.flatMap((p) => p.gap ? [<li key={`gap:${p.from}`} aria-hidden="true" style={{ height: p.gap * rowHeight }} />] : rows.slice(p.from, p.to).map((r, i) => (
+                <Row key={r.item.id} row={r} at={p.from + i} showLocation={listing.showLocation} inTrash={inTrash} selected={selected.has(r.item.id)}
                   naming={editing?.kind === "rename" && editing.item.id === r.item.id ? { save: (name) => client.drive({ op: "rename", id: r.item.id, name }), close: () => setEditing(undefined) } : undefined} dropping={dropTarget === r.item.id}
                   onClick={onRowClick} onMenu={menuFor} onStar={(it) => void star([it.id], !it.starred)} onRestore={(it) => void restore([it.id])} onDragStart={onDragStart}
                   drop={r.item.kind === "folder" && !inTrash ? dropOn(r.item.id, `“${r.item.name}”`) : undefined} />
-              ))}
+              )))}
             </ul>
           </div>
         )}
@@ -526,6 +558,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
 interface RowProps {
   row: DriveRow;
+  /** Nummer in der ganzen Liste (nicht alle Zeilen stehen im DOM). */
+  at: number;
   showLocation: boolean;
   inTrash: boolean;
   selected: boolean;
@@ -540,13 +574,13 @@ interface RowProps {
   drop: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void } | undefined;
 }
 
-function Row({ row, showLocation, inTrash, selected, dropping, onClick, onMenu, onStar, onRestore, onDragStart, drop, naming }: RowProps) {
+function Row({ row, at, showLocation, inTrash, selected, dropping, onClick, onMenu, onStar, onRestore, onDragStart, drop, naming }: RowProps) {
   const it = row.item;
   const [base, ext] = it.kind === "file" ? splitExtension(it.name) : [it.name, ""];
   const href = "#" + driveRouteToHash(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id });
   const when = fromSwift(row.modified);
   return (
-    <li className="drive-row" role="row" data-drive-row={it.id} data-name={it.name} data-kind={row.kind} data-selected={selected ? "" : undefined} data-drop={dropping ? "" : undefined}
+    <li className="drive-row" role="row" aria-rowindex={at + 2} data-row-at={at} data-drive-row={it.id} data-name={it.name} data-kind={row.kind} data-selected={selected ? "" : undefined} data-drop={dropping ? "" : undefined}
       aria-selected={selected} draggable={!inTrash && !naming} onDragStart={(e) => onDragStart(e, it)} {...(drop ?? {})}
       onContextMenu={(e) => { e.preventDefault(); onMenu(it, { x: e.clientX, y: e.clientY }); }}>
       <span className="drive-c-name" role="cell">

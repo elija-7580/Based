@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
+  isPageLike,
   recordKey,
   compareStamps,
   keyOf,
@@ -45,6 +46,9 @@ export const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 /** So viele Einträge des Change-Logs liest eine Seite mit Byte-Grenze auf einmal. */
 const PULL_LOG_CHUNK = 1024;
 export const MAX_WAIT_SECONDS = 55;
+/** `first`: Gliederung höchstens so groß (als JSON), eine Seite ebenso; Zeilen einer Datenbank darin höchstens so viele. */
+const FIRST_BYTES = 4 * 1024 * 1024;
+const FIRST_ROWS = 1_000;
 
 const KINDS = new Set<RecordKind>(["workspace", "block", "database", "view", "property"]);
 
@@ -132,8 +136,8 @@ export interface DecodedPush {
   stamps: Map<RecordKeyString, Stamp>;
   /** Je Block die Stände (Stempel), die das Gerät kennt; ohne: der neuere Stempel gewinnt wie immer. */
   seen?: Map<string, Stamp[]> | undefined;
-  /** Von einem Gast: Ob der Besitzer die Seite gerade offen hat, geht ihn nichts an. */
-  guest?: true;
+  /** Von einem Gast: wer (`ShareService.who`). Ob ein anderer die Seite gerade offen hat, geht ihn hier nichts an. */
+  guest?: string;
 }
 
 export function decodePush(body: unknown): DecodedPush {
@@ -208,8 +212,12 @@ export class WaitLimit extends Error {
 export class SyncService {
   /** Läuft vor dem Einspielen eines Pushs (Echtzeit-Text schreibt, was noch aussteht, als Records). */
   beforePush?: (records: readonly WireRecord[]) => void;
-  /** Schreibt dieses Gerät den Block gerade über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
+  /** Läuft, bevor Records an ein Gerät gehen (Echtzeit-Text schreibt alles, was er schon bestätigt hat). */
+  beforeReply?: () => void;
+  /** Schreibt dieses Gerät dessen, der gerade pusht (`pushing`), den Block über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
   isLive?: (blockID: string, node: string) => boolean;
+  /** Wessen Push gerade eingespielt wird: ein Gast; `undefined`: der Besitzer oder keiner. */
+  pushing: string | undefined;
   readonly store: WorkspaceStore;
   readonly persistence: SqlitePersistence;
   /** Je Block, seit dem Start: Stände, die im jetzigen enthalten sind, und solche, die ein Push ungenannt ersetzte. */
@@ -313,7 +321,7 @@ export class SyncService {
   info() {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, first: true } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */
@@ -323,6 +331,15 @@ export class SyncService {
 
   /** Push nach dem Dekodieren (Teilen: die Freigabeprüfung filtert dazwischen). */
   pushDecoded(p: DecodedPush, trusted = false, owner = false): PushReply {
+    this.pushing = p.guest;
+    try {
+      return this.takePush(p, trusted, owner);
+    } finally {
+      this.pushing = undefined;
+    }
+  }
+
+  private takePush(p: DecodedPush, trusted: boolean, owner: boolean): PushReply {
     this.beforePush?.(p.records);
     const unseen = this.holdUnseen(p);
     const before = this.replaced(p);
@@ -360,6 +377,7 @@ export class SyncService {
       if (!stale.has(k)) newer.push(r);
       back.push(wireDeletion(k, undefined));
     }
+    if (unseen.size > 0) this.beforeReply?.();
     for (const k of unseen.keys()) {
       const r = this.store.record(k);
       if (r) newer.push(r);
@@ -423,7 +441,7 @@ export class SyncService {
       // Angenommen würde der Text gleich wieder aus dem Y.Doc abgeleitet: Das Gerät hielte ihn für angekommen, obwohl er
       // bei einem Abbruch in diesem Augenblick nirgends steht.
       const text = (t: RichText | undefined) => JSON.stringify(toRichText(runsOf(t)));
-      const live = !p.guest && text(now.data.text) !== text(r.data.text) && this.isLive?.(r.data.id, stamp.node) === true;
+      const live = text(now.data.text) !== text(r.data.text) && this.isLive?.(r.data.id, stamp.node) === true;
       if (!live && (!known || known.some((s) => compareStamps(s, at) === 0))) return true;
       held.set(recordKey(r), live);
       return false;
@@ -563,6 +581,7 @@ export class SyncService {
    * älteres Gerät folgt `more`.
    */
   pull(after: number, limit = DEFAULT_PAGE, maxBytes?: number): PullPage {
+    this.beforeReply?.();
     const n = Math.max(1, Math.min(Math.floor(limit), MAX_PAGE));
     const budget = maxBytes !== undefined && Number.isFinite(maxBytes) && maxBytes > 0 ? Math.min(Math.floor(maxBytes), MAX_PAGE_BYTES) : MAX_PAGE_BYTES;
     // Mit Byte-Grenze in Stücken: bei großen Records endet die Seite lange vor `n` Einträgen, und der Rest des Logs wäre
@@ -606,6 +625,70 @@ export class SyncService {
     if (unreadable.length > 0) page.unreadable = unreadable;
     pageTexts.set(records, texts);
     return page;
+  }
+
+  /**
+   * Was ein Gerät beim ersten Abgleich zuerst braucht (docs/sync-protocol.md, `first`). Ohne `page` die Gliederung:
+   * Workspace, Datenbanken und alle Seiten außer Datenbankzeilen. Mit `page` diese Seite ganz, dazu alles, worin sie liegt.
+   * Dieselben Records wie im `pull`, nur früher; der Cursor hat damit nichts zu tun. Eltern stehen vor ihren Kindern,
+   * was über die Grenze geht, fehlt und kommt mit dem `pull`.
+   */
+  first(page?: string): WireRecord[] {
+    this.beforeReply?.();
+    const store = this.store, out: WireRecord[] = [], done = new Set<RecordKeyString>();
+    let bytes = 0;
+    const add = (key: RecordKeyString): boolean => {
+      if (done.has(key)) return true;
+      const r = bytes < FIRST_BYTES ? store.record(key) : undefined;
+      if (!r) return false;
+      done.add(key);
+      out.push(r);
+      bytes += JSON.stringify(r).length;
+      return true;
+    };
+    const database = (id: string) => {
+      add(keyOf("database", id));
+      if (store.propertyRecords) for (const p of store.propertyRecordsOf(id)) add(keyOf("property", p.id));
+      for (const v of store.views.values()) if (v.databaseID === id) add(keyOf("view", v.id));
+    };
+    /** Der Block und davor alles, worin er liegt. */
+    const within = (id: string): boolean => {
+      const line: string[] = [], databases: string[] = [];
+      for (let at: string | undefined = id; at !== undefined && !done.has(keyOf("block", at)) && !line.includes(at); ) {
+        const parent: string | undefined = store.blocks.get(at)?.parent;
+        if (parent === undefined) break;
+        line.push(at);
+        const db: string | undefined = parent.startsWith("d:") ? parent.slice(2) : undefined;
+        if (db !== undefined) databases.push(db);
+        at = db !== undefined ? store.databases.get(db)?.blockID : parent.startsWith("b:") ? parent.slice(2) : undefined;
+      }
+      const ok = line.reverse().every((b) => add(keyOf("block", b)));
+      for (const db of databases) database(db);
+      return ok;
+    };
+    // Der unberührte Standard (Stempel 0) steht nicht im Change-Log: Auch der `pull` nennt ihn nicht.
+    if (store.workspace.stamp.millis > 0) add(keyOf("workspace", store.workspace.id));
+    if (page === undefined) {
+      for (const id of store.databases.keys()) add(keyOf("database", id));
+      if (store.propertyRecords) for (const id of store.properties.keys()) add(keyOf("property", id));
+      for (const id of store.views.keys()) add(keyOf("view", id));
+      for (const b of store.skeletonBlocks()) if (isPageLike(b) && !b.parent.startsWith("d:") && !within(b.id)) break;
+      return out;
+    }
+    if (!store.blocks.has(page) || !within(page)) return [];
+    // Seiten darin nur mit ihrem Titel; was in ihnen steht, kommt, wenn jemand sie öffnet.
+    const open = [page];
+    for (let id = open.pop(); id !== undefined; id = open.pop()) {
+      const db = store.blocks.get(id)?.props?.databaseID;
+      if (db) {
+        database(db);
+        for (const row of store.children("d:" + db).slice(0, FIRST_ROWS)) if (!add(keyOf("block", row))) return out;
+      }
+      const kids = store.children("b:" + id);
+      for (const kid of kids) if (!add(keyOf("block", kid))) return out;
+      for (let i = kids.length - 1; i >= 0; i--) if (!isPageLike(store.blocks.get(kids[i]!))) open.push(kids[i]!);
+    }
+    return out;
   }
 
   /**

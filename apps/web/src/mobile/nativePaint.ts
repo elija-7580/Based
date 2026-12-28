@@ -148,8 +148,9 @@ async function math(tex: string): Promise<Painted> {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/[^\s\u200b]/.test(n.nodeValue ?? "") && n.parentElement && !n.parentElement.closest("svg")) words.push({ node: n as Text, el: n.parentElement });
     const font = (el: Element) => { const c = getComputedStyle(el); return `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; };
-    // Die Schriften kommen erst, wenn sie jemand braucht; vorher stünden falsche Buchstaben an falschen Stellen.
-    await Promise.all([...new Set(words.map((w) => font(w.el)))].map((f) => document.fonts.load(f).catch(() => undefined)));
+    // Die Schriften kommen erst, wenn sie jemand braucht; vorher stünden falsche Buchstaben an falschen Stellen. Lädt eine
+    // nicht, ist das ein Fehler, der vorübergeht (`AGAIN`): Ein Bild mit Ersatzzeichen bliebe für immer.
+    await Promise.all([...new Set(words.map((w) => font(w.el)))].map((f) => document.fonts.load(f).catch(() => { throw new Error("This formula could not be drawn."); })));
     await document.fonts.ready;
     const marks = [...root.querySelectorAll("*")];
     const box = root.getBoundingClientRect(), pad = 4;

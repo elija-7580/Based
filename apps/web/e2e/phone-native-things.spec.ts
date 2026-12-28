@@ -200,6 +200,14 @@ test("Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den E
   await expect(page.locator(".bx2-flash", { hasText: "Add a line" }).first()).toBeVisible();
 });
 
+test("„Edit button“ zeigt den Namen des Knopfs auch, wenn er am Ende einer langen Seite steht (Astra, 27.12.2026, F023)", async ({ page }) => {
+  await open(page, "", [...Array.from({ length: 40 }, (_, i) => ({ id: "p" + i, type: "paragraph", text: "Line " + i })), { id: "n", type: "button", text: "" }]);
+  await ask(page, "page", "thing", (await line(page, "n"))!.id, "edit");
+  await expect(page.getByLabel("Button name")).toBeFocused();
+  await page.waitForTimeout(600);
+  await expect(page.getByLabel("Button name")).toBeInViewport({ ratio: 1 });
+});
+
 test("Ein Transkript ohne seine Besprechung bleibt im Web", async ({ page }) => {
   const id = await page.evaluate(async () => {
     const { client } = (window as unknown as { __based: Opened }).__based;

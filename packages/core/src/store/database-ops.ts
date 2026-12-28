@@ -1021,6 +1021,9 @@ export function valueForGroup(row: Block, p: PropertySchema, fromGroup: string |
   }
 }
 
+/** Lässt sich der Wert setzen, nach dem gruppiert ist? Bei Datum, Titel, Formel und Zeiten der App nicht. */
+export const groupSettable = (p: PropertySchema): boolean => valueForGroup({ id: "", type: "page", parent: "", sk: "", createdAt: 0, updatedAt: 0 }, p, undefined, "0") !== undefined;
+
 /** Karte in eine andere Gruppe (und an eine Stelle) ziehen: Wert und Position in einem Undo-Schritt. */
 export function moveRowToGroup(store: WorkspaceStore, rowID: string, propertyID: string, fromGroup: string | undefined, toGroup: string, position?: InsertPosition): boolean {
   const row = store.blocks.get(rowID);

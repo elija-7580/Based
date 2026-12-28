@@ -20,10 +20,10 @@ data class Capture(val id: String, val at: Long, val source: String, val mime: S
 class CaptureQueue(private val directory: File) {
     init { directory.mkdirs() }
 
-    inner class Batch : AutoCloseable {
-        init { sweep() }
-        private val id = UUID.randomUUID().toString()
-        private val staging = File(directory, ".$id").apply { if (!mkdirs()) throw IOException("No room for the shared item.") }
+    /** `id`: a share that was ended in the middle and begins again takes its own place, and not a second one. */
+    inner class Batch(private val id: String = UUID.randomUUID().toString()) : AutoCloseable {
+        init { require(valid(id)); sweep() }
+        private val staging = File(directory, ".$id").apply { deleteRecursively(); if (!mkdirs()) throw IOException("No room for the shared item.") }
         private var count = 0
 
         fun append(capture: Capture, data: ByteArray) {
@@ -36,6 +36,8 @@ class CaptureQueue(private val directory: File) {
         fun commit() { if (count == 0 || !staging.renameTo(File(directory, id))) throw IOException("The shared item could not be stored.") }
         override fun close() { staging.deleteRecursively() }
     }
+    /** Stored already, and not yet taken by the workspace. */
+    fun holds(id: String) = valid(id) && File(directory, id).exists()
     class TooLarge : IOException("This file is larger than 32 MB. Choose a smaller attachment.")
 
     /** What a share left behind that was ended in the middle. A younger one may still be writing. */

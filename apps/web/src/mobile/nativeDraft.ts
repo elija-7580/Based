@@ -2,19 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Ein Eingabefeld der iPhone-App, das Based etwas fragt („Ask Based“, Chat). Die Hülle hält, was man sieht („@Titel“);
-// hier steht dieselbe Nachricht mit Links, samt Entwurf und Vorschlägen für „@“.
+// hier steht dieselbe Nachricht mit Links, samt Entwurf und Vorschlägen für „@“. Der Entwurf übersteht das Ende der App.
 import { useMemo, useRef, useState } from "react";
 import { OBJECT_ICON, useObjectHits } from "../components/ObjectPicker.js";
 import { mentionTypes } from "../components/useComposeMention.js";
 import { mentionAt } from "../phone/askCard.js";
-import { composerDraft } from "../shell/composerDraft.js";
+import { deviceDraft } from "../shell/composerDraft.js";
 import { editShownMentions, insertMention, readMentions, shownMentions } from "../shell/composeMention.js";
 import { objectNoun } from "../shell/objectDirectory.js";
 import type { StoreClient } from "../worker/client.js";
 import { symbolLead, type nativeRows, type NativeRow } from "./nativeScreens.js";
 
 export function useNativeDraft(client: StoreClient, key: string) {
-  const draft = useMemo(() => composerDraft(key), [key]);
+  const draft = useMemo(() => deviceDraft(key), [key]);
   const [text, setText] = useState(draft.read);
   const [given, setGiven] = useState<{ text: string; rev: number; over?: string[] }>(() => ({ text: shownMentions(text), rev: 0 }));
   const [cursor, setCursor] = useState(0);
@@ -35,8 +35,8 @@ export function useNativeDraft(client: StoreClient, key: string) {
     setCursor(said.length);
   };
   const typed = mentionAt(shown, cursor);
-  // Eine fertige Erwähnung sucht nicht weiter.
-  const at = typed !== undefined && [...readMentions(text)].some((m) => shown.startsWith("@" + m.label, typed)) ? undefined : typed;
+  // Eine fertige Erwähnung sucht nicht weiter. Es zählt die Stelle: Nach „@Ada“ ist „@Adam“ weiter hinten eine neue.
+  const at = typed !== undefined && [...readMentions(text)].some((m) => shownMentions(text.slice(0, m.start)).length === typed) ? undefined : typed;
   const found = useObjectHits(client, at === undefined ? "" : shown.slice(at + 1, cursor), mentionTypes, [], 6);
   return {
     text, shown, given, latest, write, put,

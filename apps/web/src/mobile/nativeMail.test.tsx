@@ -58,3 +58,23 @@ it("sagt beim Tipp, dass die gewählte Zeit inzwischen vorbei ist", () => {
   expect(shown().save?.disabled).toBe(true);
   expect(shown().sections[0]!.note).toBe("Choose a time in the future.");
 });
+
+it("ein Vorschlag von gestern erinnert nicht an einen anderen Tag (B3-028)", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 26, 23, 59, 30) });
+  type Times = { sections: { items: { id: string; label: string }[] }[] };
+  let form: Times | null = null;
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { part?: string; model: Times | null }) => { if (m.part === "form") form = m.model; return true; } } } };
+  const root = createRoot(document.createElement("main")), pick = vi.fn();
+  const draw = () => flushSync(() => root.render(<NativeRemind thread={undefined} onPick={pick} onClose={() => undefined} />));
+  const tomorrow = () => form!.sections[0]!.items.find((x) => x.label === "Tomorrow")!.id;
+  draw();
+  end = () => { flushSync(() => root.unmount()); };
+  const seen = tomorrow();
+  vi.setSystemTime(new Date(2026, 11, 27, 0, 0, 30));
+  draw();
+  flushSync(() => { void shell.basedScreens!.act("form", "press", seen); });
+  expect(pick).not.toHaveBeenCalled();
+  flushSync(() => { void shell.basedScreens!.act("form", "press", tomorrow()); });
+  expect(pick).toHaveBeenCalledExactlyOnceWith({ at: new Date(2026, 11, 28, 8).getTime(), kind: "later" });
+});

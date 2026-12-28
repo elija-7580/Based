@@ -33,7 +33,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     /** Two screens on their way past each other. `step`: 1 deeper, -1 back. `whole`: places side by side move the whole way. */
     class Slide(val from: String, val to: String, val step: Int, val whole: Boolean)
 
-    val store = Store(scope, haptics) { target, values, done -> bridge.call(target, "", values, done) }
+    val store = Store(scope, haptics, DraftFiles.of(context)) { target, values, done -> bridge.call(target, "", values, done) }
 
     var bars by mutableStateOf<BarsState?>(null); private set
     /** The window is as wide as a tablet: the workspace shows everything itself, and nothing of ours may lie behind it. */

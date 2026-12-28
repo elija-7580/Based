@@ -9,6 +9,7 @@
 import { AgentStore } from "../agents/store.js";
 import { computeWaves, dependencyState, PLAN_TEMPLATES, planProgress, runsByID, type AgentPlanData, type AgentPlanStatus, type PlanNode } from "../agents/graph.js";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData, type RunStatus } from "../agents/records.js";
+import { isRunFinished } from "../agents/basics.js";
 import { assignmentTitle } from "../agents/squads.js";
 import { bool, needStr, obj, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -280,6 +281,41 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
         if (!status && result === undefined && !usage) throw new ToolError("Nothing to update: pass status, result or usage.");
         const next = s.updateRun(r.id, { ...(status ? { status } : {}), ...(result !== undefined ? { result } : {}), ...(usage ? { addUsage: { inputTokens: inTok, outputTokens: outTok, costUSD: cost } } : {}) })!;
         return `Updated ${next.data.title || next.name}: ${RUN_STATUS_LABEL[next.data.status] ?? next.data.status} · ${eur(next.data.costEUR ?? 0)}.`;
+      }),
+    },
+    {
+      group: "team", write: true,
+      spec: {
+        name: "stop_run",
+        description: "Stop a queued, running or waiting run. What it already changed stays. Only when the user asks for it or the run is one you started. A whole plan: cancel_plan.",
+        inputSchema: obj({ id: str("Run id from list_runs") }, ["id"]),
+      },
+      run: (a) => toolGuard(() => {
+        const s = new AgentStore(store);
+        const r = runOrFail(needStr(a, "id"));
+        const name = `“${r.data.title || r.name || "Untitled run"}”`;
+        if (isRunFinished(r.data.status)) return `${name} is not running any more: ${RUN_STATUS_LABEL[r.data.status] ?? r.data.status}.`;
+        // Eine offene Freigabe, ein Chat und der Lauf des Hauptagenten hängen an etwas, das nur der Mensch dort beendet.
+        if (r.data.kind === "request") throw new ToolError(`${name} is a request to the user. Only the user can answer it, in Based's inbox.`);
+        if (r.data.kind === "chat" || r.data.kind === "main") throw new ToolError(`${name} belongs to a chat or a request to the main agent. The user stops it there.`);
+        s.updateRun(r.id, { requireOpen: true, status: "cancelled", lease: null, approval: null });
+        return `Stopped ${name}. What it already changed stays.`;
+      }),
+    },
+    {
+      group: "team", write: true,
+      spec: {
+        name: "retry_run",
+        description: "Start a failed or stopped run again with the same instructions. Refused when it may already have changed something. Only when the user asks for it or the run is one you started; to change the task, use assign_task.",
+        inputSchema: obj({ id: str("Run id from list_runs") }, ["id"]),
+      },
+      run: (a) => toolGuard(() => {
+        const s = new AgentStore(store);
+        const r = runOrFail(needStr(a, "id"));
+        const name = `“${r.data.title || r.name || "Untitled run"}”`;
+        if (!["failed", "cancelled"].includes(r.data.status)) throw new ToolError(`${name} did not fail and was not stopped: ${RUN_STATUS_LABEL[r.data.status] ?? r.data.status}.`);
+        s.restartRun(r.id);
+        return `Started ${name} again. Follow it with get_run.`;
       }),
     },
   ];

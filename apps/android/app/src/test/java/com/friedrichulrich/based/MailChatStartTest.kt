@@ -6,6 +6,7 @@ import com.friedrichulrich.based.model.MailLine
 import com.friedrichulrich.based.model.Told
 import com.friedrichulrich.based.ui.MailPen
 import com.friedrichulrich.based.ui.folds
+import com.friedrichulrich.based.ui.holdsPicture
 import com.friedrichulrich.based.ui.merged
 import com.friedrichulrich.based.ui.returned
 import kotlinx.coroutines.CompletableDeferred
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,6 +103,37 @@ class MailChatStartTest {
         desk.calls[3].complete(null)
         assertFalse(again.getCompleted())
         desk.scope.cancel()
+    }
+
+    @Test fun anAnswerThatNeverComesIsANo() {
+        val desk = Desk()
+        desk.pen.load(line(""), 1)
+        desk.pen.insert("a")
+        assertFalse(runBlocking { desk.pen.settled(20) })
+        // It came after all.
+        desk.calls[0].complete(1)
+        assertTrue(runBlocking { desk.pen.settled(20) })
+        desk.scope.cancel()
+    }
+
+    @Test fun chosenBackwardsIsChosenAllTheSame() {
+        val desk = Desk()
+        desk.pen.load(line("ABCDE"), 1)
+        desk.pen.move(4, 2)
+        desk.pen.toggle('b')
+        assertEquals(listOf(MailLine("text", null, listOf(MailLine.Run("AB"), MailLine.Run("CD", "b"), MailLine.Run("E")))), desk.pen.lines)
+        assertTrue(desk.pen.turned)
+        desk.pen.insert("X")
+        assertEquals("ABXE", desk.pen.says())
+        desk.scope.cancel()
+    }
+
+    @Test fun onlyPicturesNearbyAreHeld() {
+        assertTrue(holdsPicture(500f, 2000, false)); assertTrue(holdsPicture(500f, 2000, true))
+        // Far below: not yet, whether seen before or not.
+        assertFalse(holdsPicture(9000f, 2000, false)); assertFalse(holdsPicture(9000f, 2000, true))
+        // Far above: once, for its height.
+        assertTrue(holdsPicture(-9000f, 2000, false)); assertFalse(holdsPicture(-9000f, 2000, true))
     }
 
     @Test fun aLateSuggestionChangesNothing() {

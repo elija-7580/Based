@@ -496,6 +496,12 @@ describe("Diagramm, Berechnungen, Anzeige", () => {
     expect(chartPoints(e, [tagged], db, { ...base, xPropertyID: "tags", limit: 1 }).at(-1)).toMatchObject({ label: "Other", value: 2, rowIDs: [tagged.id] });
     const named = [{ ...one!, values: { note: pv("text", "Caf\u00e9") } }, { ...two!, values: { note: pv("text", "Cafe\u0301") } }];
     expect(chartPoints(e, named, db, { ...base, xPropertyID: "note" }).map((p) => p.value)).toEqual([2]);
+    // „Other“ rechnet mit den Zeilen der restlichen Gruppen, nicht mit der Summe ihrer Werte.
+    const spread = rows.map((r, i) => ({ ...r, values: { note: pv("text", "abc"[i]!), est: pv("number", [1, 10, 30][i]!) } }));
+    for (const [aggregate, value] of [["average", 20], ["median", 20], ["min", 10], ["max", 30], ["sum", 40], ["count", 2]] as const)
+      expect(chartPoints(new QueryEngine(s), spread, db, { ...base, xPropertyID: "note", yPropertyID: "est", aggregate, limit: 1 }).at(-1), aggregate).toMatchObject({ label: "Other", value });
+    // Gibt es die gewählte Spalte nicht mehr, zählen Balken und Einzelzahl beide die Zeilen.
+    expect(chartPoints(e, rows, db, { ...base, yPropertyID: "gone", aggregate: "average" }).map((p) => p.value)).toEqual([3]);
     expect(chartNumber(e, rows, db, { ...base, kind: "number" })).toBe(3);
     expect(chartNumber(e, rows, db, { ...base, kind: "number", yPropertyID: "f", aggregate: "average" })).toBe(6);
   });

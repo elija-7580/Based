@@ -20,17 +20,16 @@ export function mapProperty(db: Database, view: DatabaseView): PropertySchema | 
   return p?.type === "place" ? p : db.properties.find((x) => x.type === "place");
 }
 
-function useSize(ref: React.RefObject<HTMLElement | null>): Size | undefined {
+function useSize(el: HTMLElement | null): Size | undefined {
   const [size, setSize] = useState<Size>();
   useLayoutEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const read = () => setSize((s) => (s && s.width === el.clientWidth && s.height === el.clientHeight ? s : { width: el.clientWidth, height: el.clientHeight }));
     read();
     const o = new ResizeObserver(read);
     o.observe(el);
     return () => o.disconnect();
-  }, [ref]);
+  }, [el]);
   return size;
 }
 
@@ -120,8 +119,12 @@ function Basemap({ vp, size }: { vp: Viewport; size: Size }) {
 function SelectedCard({ rows, view, onClose, onFocus }: { rows: LocatedRow[]; view: DatabaseView; onClose: () => void; onFocus: (r: LocatedRow) => void }) {
   const { db, onOpenPage } = useDB();
   const props = cardProperties(view, db);
-  const [i, setI] = useState(0);
-  const cur = rows[Math.min(i, rows.length - 1)];
+  // Die gezeigte Seite merken, nicht nur ihre Stelle: Fällt eine davor weg, zählt der Zeiger sonst über das Ende hinaus.
+  const [at, setAt] = useState({ id: rows[0]?.row.id, i: 0 });
+  const found = rows.findIndex((r) => r.row.id === at.id);
+  const i = found >= 0 ? found : Math.min(at.i, rows.length - 1);
+  const setI = (n: number) => setAt({ id: rows[n]?.row.id, i: n });
+  const cur = rows[i];
   if (!cur) return null;
   return (
     <div className="dbui-map-card" role="dialog" aria-label="Selected page" data-testid="map-card">
@@ -166,8 +169,11 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
   const prop = mapProperty(db, view);
   const { located, unlocated } = useMemo(() => mapRows(result.rows, prop?.id), [result.rows, prop?.id]);
   const projected = useMemo(() => projectRows(located), [located]);
-  const box = useRef<HTMLDivElement>(null);
-  const size = useSize(box);
+  const box = useRef<HTMLDivElement | null>(null);
+  // Die Fläche kommt erst mit der ersten Place-Property: gemessen wird, sobald sie da ist.
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
+  const stageRef = useCallback((el: HTMLDivElement | null) => { box.current = el; setStage(el); }, []);
+  const size = useSize(stage);
   const [vp, setVp] = useState<Viewport | undefined>();
   const [selected, setSelected] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<{ row: Block; anchor: Anchor } | null>(null);
@@ -220,14 +226,21 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
     if (d?.moved) { box.current?.releasePointerCapture(e.pointerId); e.preventDefault(); }
   };
   const zoomBy = (delta: number) => size && setVp((v) => v && zoomAt(v, delta, { x: size.width / 2, y: size.height / 2 }, size));
+  /** Karte schließen. Lag der Fokus darin, geht er zum Pin zurück, sonst auf die Karte. */
+  const closeCard = () => {
+    const inside = document.activeElement?.closest(".dbui-map-card"), id = selected?.[0];
+    setSelected(null);
+    if (inside) ((id && box.current?.querySelector<HTMLElement>(`.dbui-map-pin[data-row-id="${CSS.escape(id)}"]`)) || box.current)?.focus({ preventScroll: true });
+  };
   const onKey = (e: React.KeyboardEvent) => {
+    // Esc gilt auch von einem Pin oder einem Knopf der Karte aus.
+    if (e.key === "Escape" && selected && !e.defaultPrevented) { e.preventDefault(); closeCard(); return; }
     if (!size || e.target !== e.currentTarget) return;
     const step = 80;
     const moves: Record<string, Pt> = { ArrowLeft: { x: step, y: 0 }, ArrowRight: { x: -step, y: 0 }, ArrowUp: { x: 0, y: step }, ArrowDown: { x: 0, y: -step } };
     if (moves[e.key]) { e.preventDefault(); const m = moves[e.key]!; setVp((v) => v && pan(v, m.x, m.y, size)); }
     else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBy(1); }
     else if (e.key === "-") { e.preventDefault(); zoomBy(-1); }
-    else if (e.key === "Escape" && selected) { e.preventDefault(); setSelected(null); }
   };
 
   const openCluster = (items: LocatedRow[]) => {
@@ -241,7 +254,7 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
   return (
     <div className="dbui-map" data-testid="map-view">
       <div className="dbui-map-stage" style={{ height: `calc(var(--space-8) * ${heightUnits})` }}>
-        <div className="dbui-map-canvas" ref={box} role="application" aria-roledescription="map" aria-label={`Map of ${prop.name}`} tabIndex={0}
+        <div className="dbui-map-canvas" ref={stageRef} role="application" aria-roledescription="map" aria-label={`Map of ${prop.name}`} tabIndex={0}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey} data-zoom={vp?.zoom.toFixed(2)} data-center={vp ? `${vp.cx.toFixed(6)} ${vp.cy.toFixed(6)}` : undefined}>
           {vp && size && <Basemap vp={vp} size={size} />}
           {vp && size && clusters.map((c) => {
@@ -267,7 +280,7 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
           </div>
           <span className="dbui-map-credit">Coastlines: Natural Earth · {located.length.toLocaleString("en-US")} on map</span>
           {selectedRows.length > 0 && (
-            <SelectedCard key={selected!.join(",")} rows={selectedRows} view={view} onClose={() => setSelected(null)}
+            <SelectedCard key={selected!.join(",")} rows={selectedRows} view={view} onClose={closeCard}
               onFocus={(r) => { const p = project(r.place); if (size) setVp((v) => clampViewport({ cx: p.x, cy: p.y, zoom: Math.max(v?.zoom ?? 0, 12) }, size)); }} />
           )}
         </div>

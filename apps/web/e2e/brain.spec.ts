@@ -192,28 +192,6 @@ test("memory suggestions are saved only after Save", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: "Agent Brain" })).toBeVisible();
 });
 
-// Screenshots für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium).
-test("Screenshots web-brain-*", async ({ page, browserName }) => {
-  test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  for (const theme of ["light", "dark"] as const) {
-    await fresh(page, theme);
-    await skillFlow(page);
-    await redactFlow(page);
-    const pageID = await citationFlow(page);
-    await page.goto(`/#page-${pageID}`);
-    await input(page).fill("Summarize this week's meeting notes and plan priorities for next week");
-    await expect(panel(page).getByTestId("skill-chip").first()).toBeVisible();
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}web-brain-chat-${theme}.png` });
-    await page.goto("/#prefs-agent-privacy");
-    await expect(page.getByTestId("redact-preview")).toBeVisible();
-    await page.mouse.move(0, 0);
-    await page.screenshot({ path: `${SHOTS}web-brain-settings-${theme}.png`, fullPage: true });
-  }
-});
-
 // BSD-163: Löschen des Agent Brain wird verweigert – nicht still, sondern mit Hinweis; die Seite bleibt.
 async function refuseTrash(page: Page) {
   await importSkills(page);
@@ -229,30 +207,18 @@ async function refuseTrash(page: Page) {
 test("trashing the Agent Brain shows why it stays", async ({ page }) => {
   await fresh(page);
   const notice = await refuseTrash(page);
+  // Er passt in jede Fenstergröße.
+  const before = page.viewportSize()!;
+  for (const [width, height] of [[900, 600], [1728, 1000], [1280, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(before);
   // Der Hinweis überdeckt nichts dauerhaft: Dismiss schließt ihn.
   await notice.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
   await page.goto("/#trash");
   await expect(page.getByRole("main").getByText("Agent Brain")).toHaveCount(0);
-});
-
-// Checkliste (BSD-163): drei Größen, hell und dunkel; der Hinweis passt in die Breite und liegt über dem Inhalt.
-test("Screenshots web-brain-refused-*", async ({ page, browserName }) => {
-  test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
-  for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const theme of ["light", "dark"] as const) {
-      await fresh(page, theme);
-      const notice = await refuseTrash(page);
-      const box = (await notice.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(w);
-      expect(box.y + box.height).toBeLessThanOrEqual(h);
-      await page.mouse.move(0, 0);
-      await page.waitForTimeout(200);
-      await page.screenshot({ path: `${SHOTS}web-brain-refused-${w}-${theme}.png` });
-    }
-  }
 });
 
 // Das Gedächtnis lernt von selbst (opt-in): eine Seite, die ruht, wird einmal gelesen; was das Modell findet, steht

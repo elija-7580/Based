@@ -68,7 +68,7 @@ async function call<T>(server: GithubServer, path: string, method = "GET", body?
   if (!response.ok) {
     const data = await response.json().catch(() => ({})) as { error?: string };
     // Ein älterer Server kennt die Route nicht.
-    throw new Error(response.status === 404 && (!data.error || data.error === "not found") ? "Update your Based server to connect GitHub here." : data.error ?? "GitHub is not available on this server.");
+    throw Object.assign(new Error(response.status === 404 && (!data.error || data.error === "not found") ? "Update your Based server to connect GitHub here." : data.error ?? "GitHub is not available on this server."), { status: response.status });
   }
   return await response.json() as T;
 }

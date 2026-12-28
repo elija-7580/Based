@@ -62,6 +62,7 @@ import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { NeedsYou as NeedsYouRows } from "../home/NeedsYou.js";
 import { HomeList } from "../home/HomeList.js";
+import { LateDetail } from "../shell/LateDetail.js";
 import { ASSIGN_KEY, HomeBatch, HomePreview, type PreviewAssign } from "../home/HomePreview.js";
 import { assignables } from "../tasks/assignees.js";
 import { statusLabel } from "../team/model.js";
@@ -399,8 +400,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const pickAnchor = useRef<string | undefined>(undefined);
   const clearPicked = () => { pickAnchor.current = undefined; setPicked((old) => (old.size ? new Set() : old)); };
-  const moveSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); selectKey(next); };
+  const moveSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); lateStage.current = false; selectKey(next); };
   const setSelectedKey: typeof selectKey = (next) => { clearPicked(); moveSelectedKey(next); };
+  // Nach J/K und Esc darf die große Fläche ein Bild später folgen (shell/LateDetail.tsx), sonst wechselt sie sofort.
+  const lateStage = useRef(false);
   const [stage, setStage] = useState<StageView>(prefs.stage);
   // Eine Seite, die in der Vorschau offen ist, bleibt offen, auch wenn ihr Eintrag die Liste verlässt (z. B. weil
   // man das Kästchen in der Seite selbst abhakt): sonst schlösse sich die Seite mitten im Schreiben.
@@ -742,8 +745,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const markDock = () => { const el = dockRef.current; el?.toggleAttribute("data-focus", el.contains(document.activeElement)); };
   useLayoutEffect(markDock);
   const closePreview = () => {
-    flushSync(() => setSelectedKey(undefined));
     const home = homeRef.current;
+    flushSync(() => { setSelectedKey(undefined); lateStage.current = !!home?.querySelector(".home-list"); });
     const origin = home?.querySelector<HTMLElement>(".home-list, .phone-today button") ?? home?.querySelector<HTMLElement>(".based-switcher button");
     origin?.focus();
   };
@@ -819,6 +822,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         if (next === undefined) return;
         e.preventDefault();
         k.moveSelectedKey(next);
+        lateStage.current = !k.phone;
       } else if (e.key === "e" && k.selected?.canDone) {
         // „e“ gedrückt halten erledigt der Reihe nach (24.12.2026); die Folge hat ein gemeinsames Undo
         e.preventDefault();
@@ -863,7 +867,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const answerApproval = async (it: HomeItem, allow: boolean) => {
     if (it.needs?.kind !== "approval") return;
     setError(undefined);
-    try { await rt.agents.approve(it.needs.runID, it.needs.callID, allow); }
+    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny", ""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);
@@ -1101,6 +1105,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             onPageEdited={() => setDueRev((n) => n + 1)} />;
   const stageArea = (
     <aside className="home-side" aria-label={batch ? "Selection" : (selected && !inline) || step ? "Preview" : "Projects"}>
+      <LateDetail id={batch ? "batch" : selected ? "item:" + selected.key : step ? "step" : undefined} late={lateStage.current}>
       {batch && !writing ? <HomeBatch items={batch} onDone={() => doneMany(batch)} onClear={clearPicked} /> : selected && !writing && !inline ? (
         preview
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
@@ -1132,6 +1137,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
           </section>
       )}
+      </LateDetail>
     </aside>
   );
   const bottom = (

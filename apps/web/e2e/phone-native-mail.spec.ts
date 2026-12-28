@@ -201,6 +201,26 @@ test("Signatur: formatiert schreiben, je Anlass eine", async ({ page }) => {
   expect((await calls(page, "updateAccount")).at(-1)![1]).toEqual({ signature: { text: "", html: '<div><b>Ann Lee</b></div><div><a href="https://northwind.example">northwind.example</a></div>' }, replySignature: { text: "Ann" } });
 });
 
+test("Signatur: Was in „Formatted“ dazukam, geht beim Wechsel zu Plain text und HTML mit (Astra F109)", async ({ page }) => {
+  await openMail(page, { accounts: 1 });
+  await act(page, "list", "tool", "Account settings");
+  await title(page).toBe("Edit Work");
+  await act(page, "form", "set", "name", "Ada Test");
+  await act(page, "form", "press", "signature");
+  await title(page).toBe("Signature");
+  await act(page, "form", "set", "text:signature", "Alt");
+  await act(page, "form", "set", "way", "rich");
+  await expect.poll(async () => (await item(page, "rich:signature"))?.lines?.length).toBe(1);
+  await act(page, "form", "lines", "rich:signature", [line("text", { t: "Alt Mittwoch" })]);
+  await act(page, "form", "set", "way", "plain");
+  await expect.poll(async () => (await item(page, "text:signature"))?.value).toBe("Alt Mittwoch");
+  await act(page, "form", "set", "way", "html");
+  await expect.poll(async () => (await item(page, "html:signature"))?.value).toBe("<div>Alt Mittwoch</div>");
+  await act(page, "form", "save");
+  await expect.poll(async () => (await calls(page, "updateAccount")).length).toBeGreaterThan(0);
+  expect((await calls(page, "updateAccount")).at(-1)![1]).toEqual({ signature: { text: "", html: "<div>Alt Mittwoch</div>" } });
+});
+
 test("Eine Signatur mit Logo bleibt HTML, die Vorschau kommt ohne Skript", async ({ page }) => {
   await openMail(page, { accounts: 1, signature: "html", signatureHtml: SIGNATURE_HTML });
   await act(page, "list", "tool", "Account settings");
@@ -426,6 +446,18 @@ test("„Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen ein
   await expect.poll(async () => (await shown()).at(-1)).not.toBe(chosen);
   await act(page, "form", "save");
   await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }]]]);
+});
+
+test("Eine offene Nachricht bleibt offen, wenn eine neue dazukommt", async ({ page }) => {
+  await openMail(page);
+  await expect.poll(async () => (await rowIDs(page)).includes("t-numbers")).toBe(true);
+  await act(page, "list", "tap", "t-numbers");
+  const shown = async () => ((await part(page, "thread")) as unknown as { messages?: { id: string; open: boolean }[] } | null)?.messages ?? [];
+  await expect.poll(async () => (await shown()).at(-1)?.open).toBe(true);
+  const read = (await shown()).at(-1)!.id;
+  await page.evaluate(() => (window as unknown as { __mailFake: MailFakeControl }).__mailFake.receive("Re: Quarterly numbers are in", "t-numbers"));
+  await expect.poll(async () => (await shown()).at(-1)!.id).not.toBe(read);
+  expect((await shown()).find((m) => m.id === read)!.open).toBe(true);
 });
 
 test("„Redirect“ geht nicht hinaus, solange in der Zeile etwas anderes als eine Adresse steht", async ({ page }) => {

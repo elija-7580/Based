@@ -34,9 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
@@ -211,8 +213,8 @@ fun StartLayer(shell: Shell) {
     }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = look.value }.clipToBounds().semantics { testTag = "start" }
-        // Nothing below hears of a finger here.
-        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+        // Nothing below hears of a finger here, and once the start is going nothing in it either.
+        .pointerInput(model == null) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (model == null) it.consume() } } }) {
         val width = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val room = StartRoom(maxWidth, maxHeight, WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), WindowInsets.ime.asPaddingValues().calculateBottomPadding())
         val slide = stage.slide
@@ -226,7 +228,11 @@ fun StartLayer(shell: Shell) {
                     if (slide == null) return@graphicsLayer
                     val part = if (slide.by > 0) stage.travel.value else 1 - stage.travel.value
                     translationX = size.width * if (above) 1 - part else -0.3f * part
-                }) { store.startSteps[id]?.let { StartScreen(shell, it, room) } }
+                }) { store.startSteps[id]?.let {
+                    // One that is only pulled in from the side takes no keyboard and says nothing.
+                    val here = id == stage.at
+                    Box(if (here) Modifier else Modifier.clearAndSetSemantics {}) { StartScreen(shell, it, room, here) }
+                } }
             }
         }
     }

@@ -54,7 +54,7 @@ import com.friedrichulrich.based.model.Block
 /** What a tapped link does. Each screen says it itself: a thing of Based goes back to the workspace. */
 val LocalOpen = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-private val pieces = Regex("""`([^`]+)`|\[((?:[^\[\]]|\[[^\]]*])*)]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])|\\([\\`*_{}\[\]()#+\-.!~|>])""")
+private val pieces = Regex("""`([^`]+)`|\[((?:[^\[\]]|\[[^\]]*])*)]\(<?((?:[^()\s>]++|\([^()\s>]*+\))+|[^)\s>]+)>?(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])|\\([\\`*_{}\[\]()#+\-.!~|>])""")
 
 /** Bold, italics, code and links inside a line. Everything larger arrives as its own block. */
 fun marked(text: String, link: Color, open: (String) -> Unit): AnnotatedString = buildAnnotatedString { mark(text, link, open) }

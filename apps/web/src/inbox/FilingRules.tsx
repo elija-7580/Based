@@ -13,7 +13,8 @@ type Root = { id: string; name: string; provider: string };
 const categories = ["Invoice", "Receipt", "Contract", "Document"];
 const route = "/agents/v1/capture-filing";
 
-export function FilingRules({ target }: { target: Target }) {
+/** `onCount`: wie viele Regeln es gibt; `undefined`, solange das nicht bekannt ist. */
+export function FilingRules({ target, onCount }: { target: Target; onCount?: (n: number | undefined) => void }) {
   const [data, setData] = useState<{ target: Target; rules: Rule[]; roots: Root[] }>();
   const [dialog, setDialog] = useState<"pick" | "confirm">();
   const [category, setCategory] = useState("");
@@ -30,6 +31,8 @@ export function FilingRules({ target }: { target: Target }) {
     return () => { live = false; };
   }, [target, reload]);
   const current = data?.target === target ? data : undefined;
+  const count = current?.rules.length;
+  useEffect(() => { onCount?.(count); }, [count, onCount]);
   const choices = categories.filter((c) => !current?.rules.some((r) => r.category === c));
   const root = current?.roots.find((r) => r.id === folder);
   async function change(name: string, add: boolean) {

@@ -15,7 +15,8 @@ export const ROW_DRAG_TYPE = "application/x-based-row";
 /** Wohin die gezogene Zeile fällt: vor oder hinter eine Zeile, oder ans Ende einer Gruppe. */
 export interface RowDrop { rowID?: string; side?: "before" | "after"; groupID: string | null }
 
-let dragging: { rowID: string; groupID: string | null } | null = null;
+/** `root`: die Liste, aus der gezogen wird. Eine andere Ansicht kann nach etwas anderem gruppiert sein, ihre Gruppen passen nicht zu dieser. */
+let dragging: { rowID: string; groupID: string | null; root: Element | null } | null = null;
 
 /** Ziel unter dem Zeiger. `axis`: Liste vergleicht die Höhe, Galerie die Breite der Karte. */
 export function dropTarget(e: { target: EventTarget | null; clientX: number; clientY: number }, axis: "x" | "y"): RowDrop | null {
@@ -29,6 +30,9 @@ export function dropTarget(e: { target: EventTarget | null; clientX: number; cli
   const head = el?.closest<HTMLElement>("[data-group-head]");
   return head ? { groupID: head.dataset.groupHead ?? "" } : null;
 }
+
+/** Der Kopf der eigenen Gruppe ist kein Ziel: Die Zeile liegt schon darin. */
+const nowhere = (t: RowDrop, from: string | null) => !t.rowID && t.groupID === from;
 
 /** Zug ausführen: Gruppe wechseln (mit Stelle, falls nicht sortiert) oder nur umsortieren. Gibt zurück, ob sich etwas tat. */
 export function applyRowDrop(store: WorkspaceStore, view: DatabaseView, group: PropertySchema | undefined, rowID: string, from: string | null, drop: RowDrop): boolean {
@@ -54,14 +58,17 @@ export function useRowDrag(o: {
   // Bleibt dieselbe Funktion, damit gemerkte Zeilen (`memo`) nicht bei jedem Rendern der Ansicht neu zeichnen.
   const row = useCallback((rowID: string, groupID: string | null) => fixed ? {} : {
     draggable: true,
-    onDragStart: (e: DragEvent<HTMLElement>) => { dragging = { rowID, groupID }; e.dataTransfer.setData(ROW_DRAG_TYPE, rowID); e.dataTransfer.effectAllowed = "move"; },
+    onDragStart: (e: DragEvent<HTMLElement>) => { dragging = { rowID, groupID, root: e.currentTarget.closest(".dbui-vlist") }; e.dataTransfer.setData(ROW_DRAG_TYPE, rowID); e.dataTransfer.effectAllowed = "move"; },
     onDragEnd: () => { dragging = null; setDrop(null); },
   }, [fixed]);
+  const place = (rowID: string, from: string | null, to: RowDrop) => {
+    if (!applyRowDrop(o.store, o.view, o.group, rowID, from, to) && to.rowID && to.rowID !== rowID && o.view.sorts?.length) o.onSorted?.(rowID, to);
+  };
   const container = o.locked || o.touch ? {} : {
     onDragOver: (e: DragEvent<HTMLElement>) => {
-      if (!dragging) return;
+      if (!dragging || dragging.root !== e.currentTarget) return;
       const t = dropTarget(e, o.axis);
-      if (!t) return;
+      if (!t || nowhere(t, dragging.groupID)) { if (drop) setDrop(null); return; }
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       if (t.rowID !== drop?.rowID || t.side !== drop?.side || t.groupID !== drop?.groupID) setDrop(t);
@@ -70,11 +77,12 @@ export function useRowDrag(o: {
     onDrop: (e: DragEvent<HTMLElement>) => {
       const d = dragging;
       const t = dropTarget(e, o.axis);
-      dragging = null;
       setDrop(null);
-      if (!d || !t) return;
+      if (!d || d.root !== e.currentTarget) return;
+      dragging = null;
+      if (!t || nowhere(t, d.groupID)) return;
       e.preventDefault();
-      applyRowDrop(o.store, o.view, o.group, d.rowID, d.groupID, t);
+      place(d.rowID, d.groupID, t);
     },
   };
   /** Ziehen mit dem Finger: dieselben Ziele und derselbe Schritt wie mit der Maus. */
@@ -84,14 +92,14 @@ export function useRowDrag(o: {
       move(clientX, clientY) {
         const target = document.elementFromPoint(clientX, clientY);
         const t = target && root?.contains(target) ? dropTarget({ target, clientX, clientY }, o.axis) : null;
-        if (!t || (last && t.rowID === last.rowID && t.side === last.side && t.groupID === last.groupID)) return;
+        if (!t || nowhere(t, groupID) || (last && t.rowID === last.rowID && t.side === last.side && t.groupID === last.groupID)) return;
         last = t;
         setDrop(t);
       },
       drop() {
         setDrop(null);
         if (!last || last.rowID === rowID) return;
-        if (!applyRowDrop(o.store, o.view, o.group, rowID, groupID, last) && last.rowID && o.view.sorts?.length) o.onSorted?.(rowID, last);
+        place(rowID, groupID, last);
       },
       cancel() { setDrop(null); },
     };

@@ -1,7 +1,7 @@
 // Formular-Ansicht (Notion „Forms“) aus Astryx-Formkomponenten. Zwei Modi: „Edit form“ (Fragen aus den Properties
 // ein-/ausblenden, ordnen, Pflicht, Hilfetext, Titel/Beschreibung) und „Fill out“ (ausfüllen, absenden → neue Zeile).
 // Logik und Speicherformat: @based/database-ui logic/form.ts.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -26,12 +26,13 @@ import { Icon } from "../icons.js";
 import "./form.css";
 import { BasedSwitcher } from "@based/ui/astryx";
 
-/** Eingabe, die lokal tippt und an den Store schreibt (ohne dass Store-Echos den Cursor springen lassen). */
+/** Eingabe, die lokal tippt und an den Store schreibt (ohne dass Store-Echos den Cursor springen lassen). Beim Verlassen endet
+ *  das Tippen: Dann gilt wieder der Stand des Stores, auch was inzwischen woanders geändert wurde. */
 function useLocalText(stored: string, key: string): [string, (v: string) => void, () => void] {
   const [value, setValue] = useState(stored);
   const editing = useRef(false);
   useEffect(() => { if (!editing.current) setValue(stored); }, [stored, key]);
-  return [value, (v) => { editing.current = true; setValue(v); }, () => { editing.current = false; }];
+  return [value, (v) => { editing.current = true; setValue(v); }, () => { editing.current = false; setValue(stored); }];
 }
 
 function EditQuestion({ p, q, index, count, prev }: { p: FormRenderProps; q: FormQuestion; index: number; count: number; prev: (dir: -1 | 1) => number }) {
@@ -45,7 +46,7 @@ function EditQuestion({ p, q, index, count, prev }: { p: FormRenderProps; q: For
         <IconButton label={`Move ${name} down`} variant="ghost" icon={<Icon name="down" size={16} />} isDisabled={index === count - 1} onClick={() => movePropertyInView(p.store, p.view.id, q.prop.id, prev(1))} />
         {q.prop.type !== "title" && <Button label={`Remove ${name}`} variant="ghost" onClick={() => setPropertyVisible(p.store, p.view.id, q.prop.id, false)}>Remove</Button>}
       </HStack>
-      <TextInput label="Help text" width="100%" placeholder="Add a description for this question" value={desc} onChange={(v) => { setDesc(v); setQuestionDescription(p.store, p.view.id, q.prop.id, v); }} onKeyDown={(e) => { if (e.key === "Enter") doneDesc(); }} />
+      <TextInput label="Help text" width="100%" placeholder="Add a description for this question" value={desc} onChange={(v) => { setDesc(v); setQuestionDescription(p.store, p.view.id, q.prop.id, v); }} onBlur={doneDesc} onKeyDown={(e) => { if (e.key === "Enter") doneDesc(); }} />
       <Switch label="Required" value={q.required} onChange={(on) => setQuestionRequired(p.store, p.view.id, q.prop.id, on)} />
     </section>
   );
@@ -53,14 +54,14 @@ function EditQuestion({ p, q, index, count, prev }: { p: FormRenderProps; q: For
 
 function Editor({ p }: { p: FormRenderProps }) {
   const questions = formQuestions(p.view, p.db);
-  const [title, setTitle] = useLocalText(formTitle(p.view), p.view.id);
-  const [desc, setDesc] = useLocalText(formDescription(p.view, p.db), p.view.id);
+  const [title, setTitle, doneTitle] = useLocalText(formTitle(p.view), p.view.id);
+  const [desc, setDesc, doneDesc] = useLocalText(formDescription(p.view, p.db), p.view.id);
   const hidden = hiddenFormProperties(p.view, p.db);
   const visible = visiblePropertyIDs(p.view, p.db);
   return (
     <VStack gap={4}>
-      <TextInput label="Form title" width="100%" value={title} onChange={(v) => { setTitle(v); setFormTitle(p.store, p.view.id, v); }} />
-      <TextArea label="Form description" width="100%" rows={2} value={desc} onChange={(v) => { setDesc(v); setFormDescription(p.store, p.view.id, v); }} />
+      <TextInput label="Form title" width="100%" value={title} onChange={(v) => { setTitle(v); setFormTitle(p.store, p.view.id, v); }} onBlur={doneTitle} />
+      <TextArea label="Form description" width="100%" rows={2} value={desc} onChange={(v) => { setDesc(v); setFormDescription(p.store, p.view.id, v); }} onBlur={doneDesc} />
       {questions.map((q, i) => (
         <EditQuestion key={q.prop.id} p={p} q={q} index={i} count={questions.length}
           prev={(dir) => visible.indexOf(questions[i + dir]!.prop.id)} />
@@ -120,8 +121,16 @@ function Field({ q, value, onChange, error }: { q: FormQuestion; value: FormAnsw
 function Filler({ p }: { p: FormRenderProps }) {
   const { questions, answers, errors, submitted, set, submit, dismiss } = useFormFill(p.store, p.db, p.view);
   const description = formDescription(p.view, p.db);
+  const send = () => { if (!p.locked) submit(); };
+  // Gehaltenes Enter schickt nur einmal ab; während einer Eingabe mit Zeichenauswahl gehört es der Auswahl.
+  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    const now = e.metaKey || e.ctrlKey;
+    if (now || (e.repeat && (e.target as Element).matches("input"))) e.preventDefault();
+    if (now && !e.repeat) send();
+  };
   return (
-    <form className="db-form-fill" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}>
+    <form className="db-form-fill" noValidate onSubmit={(e) => { e.preventDefault(); send(); }} onKeyDown={onKeyDown}>
       <VStack gap={5}>
         <VStack gap={1}>
           <Heading level={2}>{formTitle(p.view)}</Heading>
@@ -136,7 +145,7 @@ function Filler({ p }: { p: FormRenderProps }) {
         </FormLayout>
         <HStack gap={3}>
           <Button label="Submit" variant="primary" type="submit" isDisabled={p.locked} tooltip="Submit (⌘↩)" />
-          <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "response" : "responses"}</Text>
+          <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "page" : "pages"} in this database</Text>
         </HStack>
       </VStack>
     </form>
@@ -153,7 +162,7 @@ export function FormView(p: FormRenderProps) {
         <BasedSwitcher label="Form mode" value={shown} onChange={(v) => setMode(v === "fill" ? "fill" : "edit")}
           items={[{ id: "edit", label: "Edit form" }, { id: "fill", label: "Fill out" }]} />
       )}
-      {shown === "edit" ? <Editor p={p} /> : <Filler p={p} />}
+      {shown === "edit" ? <Editor p={p} /> : <Filler key={p.view.id} p={p} />}
     </div>
     </div>
   );

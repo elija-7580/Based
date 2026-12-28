@@ -207,39 +207,6 @@ test("Einstellungen: Schlüssel nie im Klartext im localStorage", async ({ page 
   await expect(panel(page).getByTestId("chat-model")).toContainText("my-model-a · Anthropic API");
 });
 
-// Screenshots für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium).
-test("Screenshots web-chat-*", async ({ page, browserName }) => {
-  test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  for (const theme of ["light", "dark"] as const) {
-    await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t, style: "default", marker: "butter", density: "comfortable", calm: false, agentDetails: false })), theme);
-    await page.evaluate(() => localStorage.setItem("based.chatOpen", "1"));
-    await page.reload();
-    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    if (theme === "light") {
-      await useScript(page, LISBON, 0);
-      await input(page).fill("Make a page for my Lisbon trip");
-      await input(page).press("Enter");
-      await panel(page).getByRole("button", { name: "Allow" }).click();
-      await expect(panel(page).getByTestId("assistant-message")).toHaveAttribute("data-done", "");
-      await useScript(page, [{ text: "It has **3 blocks**: a note that flights are booked, and a packing list with sunscreen and tram tickets.\n\n| Item | Status |\n|---|---|\n| Flights | booked |\n| Hotel | open |" }]);
-      await input(page).fill("What's on it?");
-      await input(page).press("Enter");
-      await expect(panel(page).getByTestId("assistant-message")).toHaveCount(2);
-      await expect(panel(page).getByTestId("assistant-message").nth(1)).toHaveAttribute("data-done", "");
-    }
-    await page.getByRole("treeitem", { name: "Lisbon trip" }).click();
-    await expect(panel(page).getByTestId("assistant-message").nth(1)).toBeVisible();
-    await page.mouse.move(0, 0);
-    await page.screenshot({ path: `test-results/screens/web-chat-panel-${theme}.png` });
-    await panel(page).getByRole("button", { name: "Open full size" }).click();
-    await expect(page.getByTestId("chat-page").getByTestId("assistant-message").nth(1)).toBeVisible();
-    await page.mouse.move(0, 0);
-    await page.screenshot({ path: `test-results/screens/web-chat-page-${theme}.png` });
-    await page.getByTestId("chat-page").getByRole("button", { name: "Open as side panel" }).click();
-  }
-});
-
 // Agent-Parität E35 (Entscheidung 18.11.): an jeder Agenten-Aktion im Chat ein „Undo“, das genau diesen Schritt
 // zurücknimmt – auch wenn danach weitergearbeitet wurde. Fotos: test-results/screens/web-chat-undo-*.png.
 const TWO_PAGES: Step[] = [

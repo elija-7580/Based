@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { composing } from "../shell/composing.js";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
 import { BasedKeys } from "@based/ui/astryx";
@@ -133,7 +134,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
   };
   /** true = die Taste gehört der Liste; das Feld sendet dann nicht. */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!inline || e.nativeEvent.isComposing) return false;
+    if (!inline || composing(e)) return false;
     const stop = () => { e.preventDefault(); e.stopPropagation(); return true; };
     const n = hits.current.length;
     if (e.key === "Escape") { dismiss(true); return stop(); }

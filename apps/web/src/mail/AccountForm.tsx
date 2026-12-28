@@ -8,7 +8,7 @@
 import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPreset, mailProviderPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
-import { addAccount, addedMessage } from "../connections/linkedAccounts.js";
+import { addAccount, addedMessage, renewCalendar } from "../connections/linkedAccounts.js";
 import { serverPlace } from "../connections/model.js";
 import { GoogleMailForm } from "./GoogleMailForm.js";
 import { supportsGmailLabels } from "./gmail.js";
@@ -120,7 +120,8 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
       if (account) {
         const patch: MailAccountPatch = google ? { senderName: senderName.trim() } : { senderName: senderName.trim(), user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
         await mailStore().updateAccount(account.id, patch);
-        onDone(`Saved ${account.name}.`);
+        const calendar = !google && password ? await renewCalendar(i.value.host, [account.email, user.trim()], password) : true;
+        onDone(`Saved ${account.name}.${calendar ? "" : " The calendar did not accept this password."}`);
       } else {
         // iCloud, Fastmail: derselbe Login öffnet auch den Kalender. Mit den vorgeschlagenen Serverdaten geht das Konto
         // denselben Weg wie in Connections (eine Anmeldung für Mail und Kalender, F19); eigene Angaben bleiben bei Mail allein.

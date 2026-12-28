@@ -135,29 +135,6 @@ test("Ein eingeschleuster toter Knopf fällt auf", async ({ page }) => {
   await expect(page.locator("output")).toHaveText("Done");
 });
 
-// Fotos der in BSD-300 geänderten Screens (Home ohne „Attach“, Chat mit „New chat“ aus, Diagnose-Kopieren), hell
-// und dunkel in drei Größen: nur mit BASED_SCREENSHOTS=1 in Chromium.
-test("Fotos: Home, Chat, Diagnose", async ({ page, browserName }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur für Fotos");
-  await page.goto("/");
-  await ready(page);
-  for (const theme of ["light", "dark"] as const) {
-    await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.reload();
-    await ready(page);
-    for (const [name, hash] of [["home", "#home"], ["chat-empty", "#chat"], ["settings-diagnostics", "#prefs-diagnostics"]] as const) {
-      await goHash(page, hash);
-      if (name === "settings-diagnostics") await page.getByRole("button", { name: "Copy report" }).click();
-      for (const [w, h, suffix] of [[1280, 820, ""], [900, 600, "-900"], [1728, 1000, "-1728"]] as const) {
-        await page.setViewportSize({ width: w, height: h });
-        await page.mouse.move(w - 10, h - 10);
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: `test-results/screens/web-crawl-${name}-${theme}${suffix}.png` });
-      }
-    }
-  }
-});
-
 const hostile = ["@", "name@", "ü", "🌍", "مرحبا", "a".repeat(5000), "<b>hello</b>", "%", "/", ""];
 const editable = 'input:not([type]),input:is([type=text],[type=search],[type=email],[type=url],[type=tel],[type=password]),textarea,[contenteditable=true]';
 

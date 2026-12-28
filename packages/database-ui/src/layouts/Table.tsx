@@ -3,11 +3,11 @@
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useImperativeHandle, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
+import { dbops, withRowContents, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type Database, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore,
 } from "@based/core";
-import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
+import { cellRow, cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellPos, type CellRange } from "../logic/cellRange.js";
 import { dropDraft, noteDraft } from "../logic/draftRow.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { justDeleted, undoThis, type Deleted } from "../logic/undoNote.js";
@@ -24,6 +24,7 @@ import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
+import { spotsBetween, type RowSpot } from "./rowPick.js";
 import { useItemKeys } from "./itemKeys.js";
 import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
@@ -38,9 +39,9 @@ const TAIL = 64;
 /** Ab dieser Breite trägt „Open“ in der Namensspalte sein Wort. */
 const OPEN_LABEL_WIDTH = 320;
 
-interface Active { rowID: string; col: number }
+type Active = CellPos;
 /** Bearbeitet wird eine Property, nicht eine Spalte: sortiert jemand die Spalten um, bleibt das Feld bei seiner. */
-interface Editing { rowID: string; propID: string; anchor: Anchor; initialText?: string }
+interface Editing { rowID: string; group?: string | null | undefined; propID: string; anchor: Anchor; initialText?: string }
 
 interface RowProps {
   row: Block;
@@ -63,14 +64,16 @@ interface RowProps {
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
   /** Zeilen der App (Runs) legt nur ein Lauf an: dort fehlt „Duplicate“. */
   canDuplicate: boolean;
-  /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift)`. Fehlt: keine Auswahl (gesperrt). */
+  /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift, group)`. Fehlt: keine Auswahl (gesperrt). */
   selected: boolean;
-  onSelect: ((row: Block, shift: boolean) => void) | undefined;
+  onSelect: ((row: Block, shift: boolean, group: string | null) => void) | undefined;
   /** Aufgaben nach Status gruppiert: der Kreis steht vor dem Namen, die Spalte „Status“ entfällt. */
   status: PropertySchema | undefined;
   onStatus: ((row: Block, el: HTMLElement) => void) | undefined;
 }
 
+/** Gruppe, in der eine Zelle steht (`null` ohne Gruppen). */
+const groupOfEl = (el: Element): string | null => el.closest<HTMLElement>("[data-row-id]")?.dataset.groupId ?? null;
 /** BSD-544: ID der aktiven Zelle für aria-activedescendant – der Fokus bleibt am Raster, Screenreader und der
  *  Tab-Durchlauf sehen die Zelle mit dem einen Fokusrahmen (docs/design/elements.md, Abschnitt 3). */
 const activeCellID = (rowID: string, col: number) => `dbui-active-${rowID}-${col}`;
@@ -92,7 +95,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} data-tip={`Select row (${visibleKeys("Shift+Space")})`} aria-label={`Select ${rowTitle(row)}`}
             // BSD-359: kein preventDefault – sonst setzt der Browser das Häkchen nach dem Klick zurück und die gewählte Zeile
             // zeigt ein leeres Kästchen; der Zustand kommt ohnehin aus `selected`.
-            onClick={(e) => onSelect(row, e.shiftKey)} onChange={() => undefined} />
+            onClick={(e) => onSelect(row, e.shiftKey, groupOfEl(e.currentTarget))} onChange={() => undefined} />
         )}
         <button type="button" className="dbui-row-handle" aria-label="Row actions" tabIndex={-1} onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
       </div>
@@ -176,7 +179,7 @@ export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[
       {bulk.map((p) => <BasedMenu key={p.id} label={p.name} size="sm" variant="ghost" items={itemsFor(p)} />)}
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
-      {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
+      {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); onClear(); }}>Duplicate</button>}
       {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); const gone = justDeleted(store, n); onClear(); onDeleted(gone); }}>Delete</button>}
       <BasedKeys keys="Esc" />
       <BasedIconButton label="Clear selection" size="sm" icon={<Icon name="close" size={14} />} onClick={onClear} />
@@ -331,10 +334,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const markDone = (ids: string[]) => {
     const n = completeRows(store, db, ids);
     setSelected(new Set());
+    setDeleted(null);
     if (n) setNote({ text: completedNote(n), label: "Undo", run: undoThis(store) });
     gridRef.current?.focus({ preventScroll: true });
   };
-  const selectAnchor = useRef<string | null>(null);
+  /** Wo eine ⇧-Auswahl beginnt, mit Gruppe: nach Tags gruppiert steht eine Zeile mehrmals da. Ohne Auswahl gibt es keinen Anfang. */
+  const selectAnchor = useRef<RowSpot | null>(null);
+  useEffect(() => { if (!selected.size) selectAnchor.current = null; }, [selected]);
   const addRow = useAddRow(view);
   const appRows = hasAppRows(store, db);
   const wrap = view.wrapCells === true;
@@ -464,7 +470,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   });
   useLayoutEffect(() => {
     if (!visit || !scrollRef.current) return;
-    if (rowIndex(visit.cell.rowID) < 0 || !props[visit.cell.col]) {
+    if (rowIndex(visit.cell) < 0 || !props[visit.cell.col]) {
       setActive(null);
       setRange(null);
     }
@@ -479,9 +485,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
 
   // `getItemKey` wechselt genau dann, wenn andere Zeilen da sind oder anders stehen.
   const indexOfItem = useMemo(() => lazyIndex(items, (it) => (it.kind === "row" ? it.row.id : undefined)), [getItemKey]);
-  const rowIndex = useCallback((rowID: string) => indexOfItem(rowID), [indexOfItem]);
+  const rowIndex = useCallback((c: { rowID: string; group?: string | null | undefined }) => {
+    // Nach Tags gruppiert steht eine Zeile mehrmals da: gemeint ist die in `group`, sonst die erste.
+    const first = indexOfItem(c.rowID);
+    if (first < 0 || c.group === undefined) return first;
+    for (let i = first; i < items.length; i++) { const it = items[i]!; if (it.kind === "row" && it.row.id === c.rowID && it.groupID === c.group) return i; }
+    return first;
+  }, [indexOfItem]);
 
-  const cellEl = (rowID: string, col: number) => gridRef.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(rowID)}:${col}"]`) ?? null;
+  const cellEl = (rowID: string, col: number, group?: string | null) => {
+    const found = [...(gridRef.current?.querySelectorAll<HTMLElement>(`[data-cell="${CSS.escape(rowID)}:${col}"]`) ?? [])];
+    return (group === undefined ? undefined : found.find((el) => groupOfEl(el) === group)) ?? found[0] ?? null;
+  };
 
   const revealCol = useCallback((col: number) => {
     const el = scrollRef.current;
@@ -503,7 +518,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   /** Das Feld ist bestellt, aber noch nicht gezeichnet: `editing` aus dem letzten Bild weiß davon nichts. */
   const coming = useRef(false);
   useEffect(() => { coming.current = false; if (!editing) typeAhead.current = null; }, [editing]);
-  const beginEdit = useCallback((rowID: string, col: number, initialText?: string) => {
+  const beginEdit = useCallback((rowID: string, col: number, initialText?: string, group?: string | null) => {
     const row = store.blocks.get(rowID);
     const p = props[col];
     typeAhead.current = null;
@@ -517,21 +532,26 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       return;
     }
     if (!canEdit(store, db, p)) return;
-    let el = cellEl(rowID, col);
+    let el = cellEl(rowID, col, group);
     if (!el) {
-      // Spalte (noch) nicht gerendert: hinscrollen, dann im nächsten Frame öffnen.
+      // Zeile oder Spalte (noch) nicht gerendert: hinscrollen und öffnen, sobald die Zelle da ist.
+      const at = rowIndex({ rowID, group });
+      if (at >= 0) virtualizer.scrollToIndex(at, { align: "auto" });
       revealCol(col);
       coming.current = true;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        el = cellEl(rowID, col);
-        if (!el) coming.current = false;
-        else setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
-      }));
+      const wait = (frames: number) => requestAnimationFrame(() => {
+        el = cellEl(rowID, col, group);
+        if (el) setEditing({ rowID, group, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+        else if (frames > 0) wait(frames - 1);
+        // Die Zelle kommt nicht: Tasten gehören wieder der Tabelle, statt im Puffer zu verschwinden.
+        else { coming.current = false; typeAhead.current = null; }
+      });
+      wait(10);
       return;
     }
     coming.current = true;
-    setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
-  }, [store, db, props, locked, revealCol]);
+    setEditing({ rowID, group, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+  }, [store, db, props, locked, revealCol, rowIndex, virtualizer]);
 
   // BSD-372: Ein Klick auf eine Zelle fokussiert die Tabelle selbst. Der Fokus-Handler darf dann nicht „erste Zelle“
   // setzen – sein `active` ist noch der alte Stand (nach Escape leer), und die Auswahl sprang an den Anfang statt auf
@@ -545,22 +565,23 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const open = editingNow.current;
     if (open && open.rowID === row.id && open.propID === props[col]?.id) return;
     setRange(null);
-    setActive({ rowID: row.id, col });
+    const group = groupOfEl(el);
+    setActive({ rowID: row.id, col, group });
     focusByPointer.current = true;
     gridRef.current?.focus({ preventScroll: true });
     focusByPointer.current = false;
     const p = props[col];
-    if (p && p.type !== "checkbox" && canEdit(store, db, p) && !locked) setEditing({ rowID: row.id, propID: p.id, anchor: el });
+    if (p && p.type !== "checkbox" && canEdit(store, db, p) && !locked) setEditing({ rowID: row.id, group, propID: p.id, anchor: el });
   }, [store, db, props, locked]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
-  const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0 }); setStage({ row, anchor: el }); }, []);
+  const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0, group: groupOfEl(el) }); setStage({ row, anchor: el }); }, []);
   /** Zeile duplizieren oder löschen – aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫. Gewählte Zeilen zählen mit. */
   const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete", byKey?: boolean) => void>(() => undefined);
   rowAction.current = (rowID, tool, byKey) => {
     if (locked) return;
     // Tasten gelten der Auswahl, auch wenn die aktive Zelle daneben steht; das Werkzeug einer Zeile gilt dieser Zeile.
     const ids = selected.has(rowID) || (byKey && selected.size) ? [...selected] : [rowID];
-    if (tool === "duplicate") { if (appRows) return; dbops.duplicateRows(store, ids); return; }
+    if (tool === "duplicate") { if (appRows) return; withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); return; }
     // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
     if (active && ids.includes(active.rowID)) {
       const order = visibleOrder.filter((id) => !ids.includes(id) || id === active.rowID);
@@ -570,6 +591,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     }
     deleteRows(store, ids);
     setSelected(new Set());
+    setNote(null);
     setDeleted(justDeleted(store, ids.length));
   };
   const onTool = useCallback((row: Block, tool: RowTool) => rowAction.current(row.id, tool), []);
@@ -587,7 +609,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   // Neue Zeile: hinscrollen und den Titel bearbeiten, sobald sie gerendert ist.
   useEffect(() => {
     if (!pendingEdit) return;
-    const i = rowIndex(pendingEdit);
+    const i = rowIndex({ rowID: pendingEdit });
     if (i < 0) {
       // Die neue Zeile gibt es, sie steht nur nicht da: Gruppe eingeklappt, hinter „Load more“ oder nicht in der Suche.
       const groups = result.groups?.filter((g) => g.rows.some((r) => r.id === pendingEdit)) ?? [];
@@ -597,6 +619,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (at >= limit) { setLimit(at + 1); return; }
       if (!there && search && clearSearch && uncovered.current !== pendingEdit) { uncovered.current = pendingEdit; clearSearch(); return; }
       typeAhead.current = null;
+      opening.current = null;
       setPendingEdit(null);
       return;
     }
@@ -615,6 +638,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useLayoutEffect(() => {
     if (!requestEdit) return;
     const { rowID } = requestEdit;
+    setRange(null);
     // A visible task title can accept native keystrokes immediately. Only wait for
     // the virtualizer when the new cell actually needs to scroll into the DOM.
     const col = props.findIndex(p => p.type === "title");
@@ -622,7 +646,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
       setActive({ rowID, col });
       beginEdit(rowID, col);
-    } else setPendingEdit(rowID);
+    } else { typeAhead.current = ""; opening.current = rowID; setPendingEdit(rowID); }
   }, [requestEdit]);
 
   const newRow = (groupID: string | null) => {
@@ -633,6 +657,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     // verlor den ersten Buchstaben. Die Tabelle nimmt ihn und sammelt (BSD-536).
     typeAhead.current = "";
     opening.current = id;
+    setRange(null);
     focusByPointer.current = true;
     gridRef.current?.focus({ preventScroll: true });
     focusByPointer.current = false;
@@ -646,25 +671,28 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const firstCell = (): Active | null => {
     const n = nextRowIndex(items, -1, 1);
     const it = n >= 0 ? items[n] : undefined;
-    return it?.kind === "row" ? { rowID: it.row.id, col: 0 } : null;
+    return it?.kind === "row" ? { rowID: it.row.id, col: 0, group: it.groupID } : null;
   };
 
   /** Zeilen-IDs in Anzeigereihenfolge (ohne Gruppenköpfe und „+ New“) – Grundlage für Bereiche. */
-  const visibleOrder = useMemo(() => { const ids: string[] = []; for (const it of items) if (it.kind === "row") ids.push(it.row.id); return ids; }, [getItemKey]);
-  const indexInOrder = useMemo(() => lazyIndex(visibleOrder, (id) => id), [visibleOrder]);
+  const { visibleOrder, visibleGroups } = useMemo(() => {
+    const visibleOrder: string[] = [], visibleGroups: (string | null)[] = [];
+    for (const it of items) if (it.kind === "row") { visibleOrder.push(it.row.id); visibleGroups.push(it.groupID); }
+    return { visibleOrder, visibleGroups };
+  }, [getItemKey]);
 
   /** Nächste Zelle für Tab/⇧Tab: am Rand weiter in die nächste/vorige Zeile; `null` am Ende des Rasters. */
   const tabFrom = (cell: Active, dir: 1 | -1): { cell: Active; index: number } | null => {
     const col = cell.col + dir;
-    const i = rowIndex(cell.rowID);
-    if (col >= 0 && col < props.length) return { cell: { rowID: cell.rowID, col }, index: i };
+    const i = rowIndex(cell);
+    if (col >= 0 && col < props.length) return { cell: { ...cell, col }, index: i };
     const n = nextRowIndex(items, i, dir);
     const it = n >= 0 ? items[n] : undefined;
-    return it?.kind === "row" ? { cell: { rowID: it.row.id, col: dir > 0 ? 0 : props.length - 1 }, index: n } : null;
+    return it?.kind === "row" ? { cell: { rowID: it.row.id, col: dir > 0 ? 0 : props.length - 1, group: it.groupID }, index: n } : null;
   };
 
   const goTo = (cell: Active, extend: boolean) => {
-    const idx = rowIndex(cell.rowID);
+    const idx = rowIndex(cell);
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "auto" });
     revealCol(cell.col);
     if (extend && active) setRange((r) => ({ anchor: r?.anchor ?? active, head: cell }));
@@ -674,8 +702,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   /** Zellen im Bereich leeren (ein Undo-Schritt); Spalten ohne Eingabe (Formel, Rollup …) bleiben. */
   const clearRange = (r: CellRange) => {
     // über `clip` lesen: wird auch aus dem Ausschneiden-Handler (einmal gebunden) aufgerufen
-    const { visibleOrder: order, props: ps, locked: ro } = clip.current;
-    const rect = rangeRect(r, order);
+    const { visibleOrder: order, visibleGroups: groups, props: ps, locked: ro } = clip.current;
+    const rect = rangeRect(r, order, groups);
     if (!rect || ro) return;
     const edits = [];
     for (let i = rect.r0; i <= rect.r1; i++) for (let j = rect.c0; j <= rect.c1; j++) {
@@ -718,7 +746,25 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       typeAhead.current = null;
       opening.current = null;
       setActive({ rowID: fresh, col: titleCol });
+      setRange(null);
       setPendingEdit(null);
+      return;
+    }
+    // Bis das bestellte Feld offen ist, steht die aktive Zelle noch auf der alten Zeile: Keine Taste darf sie treffen
+    // (⌫ nach einem Tippfehler leerte sie). ⌫ nimmt das letzte gesammelte Zeichen zurück.
+    if ((e.key === "Backspace" || e.key === "Delete") && (fresh || coming.current || editing)) {
+      e.preventDefault();
+      if (e.key === "Backspace" && typeAhead.current && !typeAhead.current.endsWith("\n")) typeAhead.current = e.metaKey || e.ctrlKey ? "" : [...typeAhead.current].slice(0, -1).join("");
+      return;
+    }
+    if (fresh) {
+      if (e.key === "Escape") {
+        typeAhead.current = null;
+        opening.current = null;
+        setActive({ rowID: fresh, col: Math.max(0, props.findIndex((p) => p.type === "title")) });
+        setPendingEdit(null);
+      } else if ((e.metaKey || e.ctrlKey) && !["a", "d", "e"].includes(e.key.toLowerCase())) return;
+      e.preventDefault();
       return;
     }
     // Das Feld ist schon da, hat den Fokus aber noch nicht, oder es ist bestellt und noch nicht gezeichnet: Das Enter
@@ -731,7 +777,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (editing) return;
     if (!locked && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === "KeyC") {
       e.preventDefault();
-      const anchor = cellEl(active?.rowID ?? "", active?.col ?? 0);
+      const anchor = cellEl(active?.rowID ?? "", active?.col ?? 0, active?.group);
       setAddProp(anchor ?? e.currentTarget.querySelector<HTMLElement>(".dbui-th") ?? e.currentTarget);
       return;
     }
@@ -746,8 +792,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (!e.repeat) markDone([...selected]);
       return;
     }
+    // ⌘D und ⌘⌫ gelten der Auswahl auch ohne aktive Zelle (Esc, dann ⌘A).
+    if (selected.size && !locked && (!active || rowIndex(active) < 0) && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "Backspace" || e.key.toLowerCase() === "d")) {
+      e.preventDefault();
+      if (!e.repeat) rowAction.current("", e.key === "Backspace" ? "delete" : "duplicate", true);
+      return;
+    }
     // Eine Zeile, die der Filter oder eine zugeklappte Gruppe verbirgt, trifft keine Taste: ⌘⌫ löschte sie sonst ungesehen.
-    if (!active || rowIndex(active.rowID) < 0) {
+    if (!active || rowIndex(active) < 0) {
       if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
         setActive(firstCell());
@@ -757,17 +809,17 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const mod = e.metaKey || e.ctrlKey;
     // Bei ⇧ bewegt sich das freie Ende des Bereichs, sonst die aktive Zelle.
     const from = e.shiftKey && range ? range.head : active;
-    const fi = rowIndex(from.rowID);
+    const fi = rowIndex(from);
     const firstRow = nextRowIndex(items, -1, 1), lastRow = nextRowIndex(items, items.length, -1);
-    const rowAt = (idx: number) => { const it = items[idx]; return it?.kind === "row" ? it.row.id : undefined; };
-    const vertical = (target: number) => { const id = target >= 0 ? rowAt(target) : undefined; if (id) goTo({ rowID: id, col: from.col }, e.shiftKey); };
+    const rowAt = (idx: number) => { const it = items[idx]; return it?.kind === "row" ? { rowID: it.row.id, group: it.groupID } : undefined; };
+    const vertical = (target: number) => { const at = target >= 0 ? rowAt(target) : undefined; if (at) goTo({ ...at, col: from.col }, e.shiftKey); };
     switch (e.key) {
       case "ArrowDown": e.preventDefault(); vertical(mod ? lastRow : nextRowIndex(items, fi, 1)); break;
       case "ArrowUp": e.preventDefault(); vertical(mod ? firstRow : nextRowIndex(items, fi, -1)); break;
-      case "ArrowRight": e.preventDefault(); goTo({ rowID: from.rowID, col: mod ? props.length - 1 : Math.min(props.length - 1, from.col + 1) }, e.shiftKey); break;
-      case "ArrowLeft": e.preventDefault(); goTo({ rowID: from.rowID, col: mod ? 0 : Math.max(0, from.col - 1) }, e.shiftKey); break;
-      case "Home": e.preventDefault(); if (mod) vertical(firstRow); else goTo({ rowID: from.rowID, col: 0 }, e.shiftKey); break;
-      case "End": e.preventDefault(); if (mod) vertical(lastRow); else goTo({ rowID: from.rowID, col: props.length - 1 }, e.shiftKey); break;
+      case "ArrowRight": e.preventDefault(); goTo({ ...from, col: mod ? props.length - 1 : Math.min(props.length - 1, from.col + 1) }, e.shiftKey); break;
+      case "ArrowLeft": e.preventDefault(); goTo({ ...from, col: mod ? 0 : Math.max(0, from.col - 1) }, e.shiftKey); break;
+      case "Home": e.preventDefault(); if (mod) vertical(firstRow); else goTo({ ...from, col: 0 }, e.shiftKey); break;
+      case "End": e.preventDefault(); if (mod) vertical(lastRow); else goTo({ ...from, col: props.length - 1 }, e.shiftKey); break;
       case "PageDown": case "PageUp": {
         e.preventDefault();
         const dir = e.key === "PageDown" ? 1 : -1;
@@ -777,7 +829,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         break;
       }
       // F2 öffnet das Feld wie Enter (Tabellenkalkulation); in Tasks der Weg zum Namen, weil Enter dort die Aufgabe öffnet.
-      case "Enter": case "F2": e.preventDefault(); setRange(null); beginEdit(active.rowID, active.col); break;
+      case "Enter": case "F2": e.preventDefault(); setRange(null); beginEdit(active.rowID, active.col, undefined, active.group); break;
       // BSD-238: Tab/⇧Tab wandern durch die Zellen (am Rand weiter in die nächste Zeile, am Ende raus aus dem Raster).
       case "Tab": {
         if (mod || e.altKey) break;
@@ -797,7 +849,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             for (const id of ids) { if (remove) next.delete(id); else next.add(id); }
             return next;
           });
-          selectAnchor.current = active.rowID;
+          selectAnchor.current = { id: active.rowID, group: active.group ?? null };
         } else if (!e.shiftKey) onOpenPage?.(active.rowID);
         break;
       case "Escape": if (isMulti(range)) setRange(null); else if (!selected.size) setActive(null); break;
@@ -811,7 +863,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       case "Backspace": case "Delete": {
         e.preventDefault();
         // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
-        if (mod && !locked) { rowAction.current(active.rowID, "delete", true); break; }
+        // Gehalten nur einmal: Danach ist die Auswahl leer, und die nächste Wiederholung träfe die Zeile daneben.
+        if (mod && !locked) { if (!e.repeat) rowAction.current(active.rowID, "delete", true); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);
@@ -838,18 +891,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             break;
           }
           // Ohne Zellbereich bleibt ⌘D wie bisher „Zeile duplizieren“.
-          rowAction.current(active.rowID, "duplicate", true);
+          if (!e.repeat) rowAction.current(active.rowID, "duplicate", true);
           break;
         }
         const p = props[active.col];
         // Ohne `typeToEdit` (Tasks) schreibt ein Zeichen nur in einen noch leeren Namen: dort kann nichts überschrieben
         // werden, und nach „New“ getippter Text kommt an, auch wenn das Feld noch nicht offen war (WebKit).
-        const cur = items[rowIndex(active.rowID)];
+        const cur = items[rowIndex(active)];
         const blankTitle = p?.type === "title" && cur?.kind === "row" && !plainText(cur.row.text).trim();
         if ((typeToEdit || blankTitle) && e.key.length === 1 && !mod && !e.altKey && p && ["title", "text", "number", "url", "email", "phone", "place"].includes(p.type)) {
           e.preventDefault();
           setRange(null);
-          beginEdit(active.rowID, active.col, e.key);
+          beginEdit(active.rowID, active.col, e.key, active.group);
         }
       }
     }
@@ -857,24 +910,26 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
 
   // ⌘C/⌘X/⌘V auf dem Raster: Kopieren/Einfügen von Zellen als TSV (verträgt sich mit Excel, Numbers, Sheets, Notion).
   // Das Raster hat keine Textauswahl – das Ereignis geht an body, also auf dem Dokument hören und den Fokus prüfen.
-  const clip = useRef({ active, range, visibleOrder, props, locked });
-  clip.current = { active, range, visibleOrder, props, locked };
+  const clip = useRef({ active, range, visibleOrder, visibleGroups, props, locked });
+  clip.current = { active, range, visibleOrder, visibleGroups, props, locked };
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     const doc = grid.ownerDocument;
     const rectNow = () => {
-      const { active: a, range: r, visibleOrder: order } = clip.current;
-      if (r && isMulti(r)) return rangeRect(r, order);
+      const { active: a, range: r, visibleOrder: order, visibleGroups: groups } = clip.current;
+      if (r && isMulti(r)) return rangeRect(r, order, groups);
       if (!a) return undefined;
-      const k = order.indexOf(a.rowID);
+      const k = cellRow(a, order, groups);
       return k < 0 ? undefined : { r0: k, r1: k, c0: a.col, c1: a.col };
     };
+    /** Ein Feld öffnet gerade: Kopieren, Ausschneiden und Einfügen dürfen nicht mehr die alte Zelle treffen. */
+    const busy = () => !!opening.current || coming.current || !!editingNow.current;
     const copy = (e: ClipboardEvent, cut: boolean) => {
-      if (doc.activeElement !== grid || !e.clipboardData) return;
+      if (doc.activeElement !== grid || !e.clipboardData || busy()) return;
       const rect = rectNow();
       if (!rect) return;
-      const { visibleOrder: order, props: ps } = clip.current;
+      const { visibleOrder: order, visibleGroups: groups, props: ps } = clip.current;
       const table: string[][] = [];
       for (let r = rect.r0; r <= rect.r1; r++) {
         const row = store.blocks.get(order[r]!);
@@ -886,7 +941,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       e.preventDefault();
       e.clipboardData.setData("text/plain", encodeTSV(table));
       if (cut && !clip.current.locked) {
-        const a = { rowID: order[rect.r0]!, col: rect.c0 }, b = { rowID: order[rect.r1]!, col: rect.c1 };
+        const a = { rowID: order[rect.r0]!, col: rect.c0, group: groups[rect.r0] }, b = { rowID: order[rect.r1]!, col: rect.c1, group: groups[rect.r1] };
         clearRange({ anchor: a, head: b });
       }
     };
@@ -895,6 +950,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const onPaste = (e: ClipboardEvent) => {
       if (doc.activeElement !== grid || clip.current.locked) return;
       const text = e.clipboardData?.getData("text/plain");
+      if (busy()) {
+        e.preventDefault();
+        const typed = typeAhead.current;
+        if (text && typed !== null && !typed.endsWith("\n")) typeAhead.current = typed + text.trim().replace(/\s*[\r\n]+\s*/g, " ");
+        return;
+      }
       const rect = rectNow();
       if (!text || !rect) return;
       e.preventDefault();
@@ -903,10 +964,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       // Eingefügten Bereich markieren (wie Tabellenprogramme)
       const single = grid_.length === 1 && grid_[0]!.length === 1;
       if (!single) {
-        const order = clip.current.visibleOrder, ps = clip.current.props;
+        const order = clip.current.visibleOrder, groups = clip.current.visibleGroups, ps = clip.current.props;
         const r1 = Math.min(order.length - 1, rect.r0 + grid_.length - 1);
         const c1 = Math.min(ps.length - 1, rect.c0 + Math.max(...grid_.map((r) => r.length)) - 1);
-        if (r1 > rect.r0 || c1 > rect.c0) setRange({ anchor: { rowID: order[rect.r0]!, col: rect.c0 }, head: { rowID: order[r1]!, col: c1 } });
+        if (r1 > rect.r0 || c1 > rect.c0) setRange({ anchor: { rowID: order[rect.r0]!, col: rect.c0, group: groups[rect.r0] }, head: { rowID: order[r1]!, col: c1, group: groups[r1] } });
       }
     };
     doc.addEventListener("copy", onCopy);
@@ -921,7 +982,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const el = gridRef.current?.ownerDocument.elementFromPoint(x, y)?.closest<HTMLElement>("[data-cell]");
     if (!el || !gridRef.current?.contains(el)) return null;
     const v = el.dataset.cell!, k = v.lastIndexOf(":");
-    return { rowID: v.slice(0, k), col: Number(v.slice(k + 1)) };
+    return { rowID: v.slice(0, k), col: Number(v.slice(k + 1)), group: groupOfEl(el) };
   };
   const onGridPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || editing) return;
@@ -943,9 +1004,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const update = () => {
       frame = 0;
       const c = cellAt(last.x, last.y);
-      if (c && (moved || c.rowID !== start.rowID || c.col !== start.col)) {
+      if (c && (moved || c.rowID !== start.rowID || c.col !== start.col || c.group !== start.group)) {
         if (!moved) { moved = true; setActive(start); }
-        setRange((r) => (r && r.head.rowID === c.rowID && r.head.col === c.col && r.anchor === start ? r : { anchor: start, head: c }));
+        setRange((r) => (r && r.head.rowID === c.rowID && r.head.col === c.col && r.head.group === c.group && r.anchor === start ? r : { anchor: start, head: c }));
       }
       // Am Rand des eigenen Scrollbereichs weiterrollen
       if (moved && scroller) {
@@ -996,19 +1057,19 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const live = rowOrder.filter((id) => selected.has(id));
     if (live.length !== selected.size) setSelected(new Set(live));
   }, [rowOrder, selected]);
-  const onSelect = useCallback((row: Block, shift: boolean) => {
+  const onSelect = useCallback((row: Block, shift: boolean, group: string | null) => {
+    const from = selectAnchor.current, to = { id: row.id, group };
+    // Gewählt wird, was zwischen den beiden Kästchen zu sehen ist: ohne zugeklappte Gruppen.
+    const { visibleOrder: order, visibleGroups: groups } = clip.current;
+    const between = shift && from && (from.id !== to.id || from.group !== to.group) ? spotsBetween(order.map((id, i) => ({ id, group: groups[i] ?? null })), from, to) : undefined;
+    selectAnchor.current = to;
     setSelected((prev) => {
       const next = new Set(prev);
-      const anchor = selectAnchor.current;
-      if (shift && anchor && anchor !== row.id) {
-        const a = rowOrder.indexOf(anchor), b = rowOrder.indexOf(row.id);
-        if (a >= 0 && b >= 0) for (const id of rowOrder.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(id);
-      } else if (next.has(row.id)) next.delete(row.id);
-      else next.add(row.id);
-      selectAnchor.current = row.id;
+      if (between) for (const id of between) next.add(id);
+      else if (!next.delete(row.id)) next.add(row.id);
       return next;
     });
-  }, [rowOrder]);
+  }, []);
   const allSelected = rowOrder.length > 0 && selected.size === rowOrder.length;
 
   const columnDrag = useColumnDrag({ store, view, locked: locked || touchOnly(), first: props[0]?.type === "title" ? props[0].id : undefined });
@@ -1022,10 +1083,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const menuRow = menu ? store.blocks.get(menu.row.id) : undefined;
   const stageRow = stage ? store.blocks.get(stage.row.id) : undefined;
   const vItems = virtualizer.getVirtualItems();
-  const rect = isMulti(range) ? rangeRect(range, visibleOrder) : undefined;
-  const rangeOf = (rowID: string) => {
+  const rect = isMulti(range) ? rangeRect(range, visibleOrder, visibleGroups) : undefined;
+  const activeItem = active ? rowIndex(active) : -1;
+  const rangeOf = (rowID: string, group: string | null) => {
     if (!rect) return "";
-    const k = indexInOrder(rowID);
+    const k = cellRow({ rowID, col: 0, group }, visibleOrder, visibleGroups);
     return k >= rect.r0 && k <= rect.r1 ? `${rect.c0}:${rect.c1}` : "";
   };
 
@@ -1086,12 +1148,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           }
           if (it.kind !== "row") return null;
           return (
-            <BasedTableRow key={vi.key} className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id} data-active={active?.rowID === it.row.id ? "" : undefined}
+            <BasedTableRow key={vi.key} className={"dbui-vrow" + (wrap ? " wrap" : "") + (selected.has(it.row.id) ? " selected" : "")} selected={selected.has(it.row.id) || undefined} style={style} data-index={vi.index} data-row-id={it.row.id} data-group-id={it.groupID ?? undefined} data-active={activeItem === vi.index ? "" : undefined}
               // Rechtsklick auf die Zeile = Zeilenmenü wie in Liste, Board und Kalender (15.12.2026); im offenen
               // Zelleneditor bleibt das Menü für Text (Kopieren, Einsetzen).
               onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
-              <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
+              <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active && activeItem === vi.index ? active.col : -1} range={rangeOf(it.row.id, it.groupID)} agent={isAgentEdit(it.row)} wrap={wrap}
                 onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} canDuplicate={!appRows} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} status={status} onStatus={locked ? undefined : onStatus} />
             </BasedTableRow>
           );
@@ -1116,14 +1178,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         <CellEditor row={editingRow} prop={editingProp} anchor={editing.anchor} initialText={editing.initialText} typeAhead={typeAhead}
           onClose={() => { typeAhead.current = null; setEditing(null); gridRef.current?.focus({ preventScroll: true }); }}
           onTab={(dir) => {
-            const next = tabFrom({ rowID: editing.rowID, col: editingCol }, dir);
+            const next = tabFrom({ rowID: editing.rowID, col: editingCol, group: editing.group }, dir);
             if (next) goTo(next.cell, false);
           }}
           onCommitNext={() => {
             setRange(null);
-            const n = nextRowIndex(items, rowIndex(editing.rowID), 1);
+            const n = nextRowIndex(items, rowIndex(editing), 1);
             const it = n >= 0 ? items[n] : undefined;
-            if (it?.kind === "row") { setActive({ rowID: it.row.id, col: editingCol }); virtualizer.scrollToIndex(n, { align: "auto" }); }
+            if (it?.kind === "row") { setActive({ rowID: it.row.id, col: editingCol, group: it.groupID }); virtualizer.scrollToIndex(n, { align: "auto" }); }
             else if (canAppend && editingProp.type === "title") { setActive(null); setEntering(true); }
           }} />
       )}

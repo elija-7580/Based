@@ -20,6 +20,7 @@ export type ImportWorkerEvent =
 export interface ImportWorkerLike {
   postMessage(msg: ImportWorkerMessage, transfer?: Transferable[]): void;
   addEventListener(type: "message", fn: (e: { data: ImportWorkerEvent }) => void): void;
+  addEventListener(type: "error" | "messageerror", fn: () => void): void;
   terminate(): void;
 }
 
@@ -37,6 +38,13 @@ export interface PreparingImport {
 
 export const createImportWorker = (): ImportWorkerLike =>
   new Worker(new URL("./import.worker.ts", import.meta.url), { type: "module", name: "based-import" }) as unknown as ImportWorkerLike;
+
+/** Das Programm des Workers fehlt (offline, oder nach einem Update liegt die alte Datei nicht mehr da) oder ist abgestürzt. */
+export const IMPORT_NOT_STARTED = "The import couldn’t run. Check your connection, then reload this window.";
+export function onWorkerFailure(worker: { addEventListener(type: "error" | "messageerror", fn: () => void): void }, fail: () => void): void {
+  worker.addEventListener("error", fail);
+  worker.addEventListener("messageerror", fail);
+}
 
 /**
  * Import im Worker vorbereiten. `cancel()` beendet den Worker sofort. `onAsset` (BSD-254): Dateien gehen einzeln
@@ -57,6 +65,7 @@ export function prepareInWorker(files: ImportRequestFile[], onProgress: (f: numb
     worker.terminate();
     if (abandoned && onAbandon) void Promise.all(forwarded).then(() => onAbandon()).catch(() => undefined);
   };
+  onWorkerFailure(worker, () => finish(() => settle!.reject(new Error(IMPORT_NOT_STARTED)), true));
   worker.addEventListener("message", (e) => {
     const m = e.data;
     if (m.type === "progress") { if (settle) onProgress(m.fraction); }

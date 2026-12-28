@@ -15,7 +15,11 @@ export interface LazyView<P> {
 export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>): LazyView<P> {
   let ready: ComponentType<P> | undefined;
   const get = async () => (ready = await load());
-  const Later = lazy(async () => ({ default: await get() as ComponentType<object> })) as unknown as ComponentType<P>;
+  // `lazy` merkt sich auch einen Fehler für immer: nach einem gescheiterten Laden steht für den nächsten Versuch ein neues bereit.
+  const make = (): ComponentType<P> => lazy(async () => {
+    try { return { default: await get() as ComponentType<object> }; } catch (e) { Later = make(); throw e; }
+  }) as unknown as ComponentType<P>;
+  let Later = make();
   function View(props: P) {
     // Einmal je Einhängen entschieden: wird der Chunk erst danach fertig, bleibt die gezeichnete Ansicht dieselbe.
     const [Screen] = useState<ComponentType<P>>(() => ready ?? Later);

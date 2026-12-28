@@ -2,6 +2,7 @@
 // Tippen filtert, Pfeiltasten wählen, Enter führt aus, Esc schließt. Aussehen wie Quick Find.
 // BSD-256: Bei leerem Suchfeld führen die Ziffern 1–9 den Eintrag mit dieser Nummer sofort aus (Nummer rechts sichtbar);
 // beim Tippen filtern Ziffern wie jeder andere Buchstabe.
+import { composing } from "../shell/composing.js";
 import { BasedButton, BasedKeys, BasedIconButton, visibleKeys } from "@based/ui/astryx";
 import { bindDigit, defaultBindings, moveAction, readBindings, saveBindings, type CreatePrefs } from "../shell/createPrefs.js";
 import "./commands.css";
@@ -144,7 +145,7 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New" className="qf create-palette" data-testid="new-palette"
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing) return;
+          if (composing(e)) return;
           if (e.key === "Escape") { e.preventDefault(); cancel(); }
           if (e.key !== "Tab") return;
           const stops = e.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled), [role=slider]");
@@ -202,7 +203,7 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
                       setDrag({ from: i, to: i, offset: 0 });
                     }}
                     onKeyDown={e => {
-                      if (pointer.current || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+                      if (pointer.current || e.metaKey || e.ctrlKey || e.altKey || composing(e)) return;
                       const digit = /^[1-9]$/.test(e.key);
                       const to = digit ? Number(e.key) - 1 : e.key === "ArrowUp" ? i - 1 : e.key === "ArrowDown" ? i + 1 :
                         e.key === "Home" ? 0 : e.key === "End" ? order.length - 1 : undefined;
@@ -237,7 +238,7 @@ function NewPaletteContent({ commands, onClose }: { commands: readonly PaletteCo
               aria-label="New" placeholder="Create something new…" value={query}
               onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
+                if (composing(e)) return;
                 if (!query && /^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
                   const assigned = prefs.slots[Number(e.key) - 1];
                   if (assigned) { e.preventDefault(); run(items.findIndex(c => c.id === assigned)); }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-226: welche Spuren eine Stelle im Meeting abspielt.
-import { describe, expect, it } from "vitest";
-import { pieceAfter, tracksAt } from "./player.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MeetingPlayer, pieceAfter, soundBlob, tracksAt } from "./player.js";
 
 const t = (role: "microphone" | "system", offset: number, duration: number, id: string) => ({ role, offset, duration, asset: { id, name: id } });
 
@@ -27,5 +27,26 @@ describe("tracksAt", () => {
     expect([pieceAfter(long, s1, m), pieceAfter(long, s2, m), pieceAfter(long, s3, m)]).toEqual([s2, s3, undefined]);
     // eine zweite Aufnahme danach gehört nicht dazu
     expect(pieceAfter([...tracks, t("system", 60, 30, "s2")], tracks[1]!, tracks[0]!)).toBeUndefined();
+  });
+});
+
+describe("Wiedergabe", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("ist am Ende wieder am Anfang, und ein Fehler bleibt stehen", async () => {
+    const heard: Record<string, () => void> = {};
+    let play = async () => {};
+    vi.stubGlobal("Audio", class { play = () => play(); pause() {} addEventListener(name: string, on: () => void) { heard[name] = on; } removeAttribute() {} });
+    const player = new MeetingPlayer({ url: async () => "blob:a" }, () => {}), tracks = [t("microphone", 0, 12, "m")];
+    await player.play("m", tracks, 0);
+    expect(player.playback).toMatchObject({ playing: true });
+    heard.ended!();
+    expect(player.playback).toBeUndefined();
+    play = async () => { throw new Error("The operation is not supported."); };
+    await player.play("m", tracks, 0);
+    expect(player.playback).toMatchObject({ playing: false, error: "Can't play the recording: The operation is not supported." });
+  });
+  it("sagt WebKit, was für Ton es ist (F114)", () => {
+    const bytes = (...b: (number | string)[]) => new Uint8Array(b.flatMap((x) => (typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : [x]))).buffer;
+    expect([bytes(0, 0, 0, 28, "ftypiso5"), bytes(0x1a, 0x45, 0xdf, 0xa3), bytes("RIFF", 0, 0, 0, 0, "WAVE"), bytes(1, 2, 3)].map((b) => soundBlob(b).type)).toEqual(["audio/mp4", "audio/webm", "audio/wav", ""]);
   });
 });

@@ -146,6 +146,8 @@ export function sortConnections(items: readonly ConnectionItem[]): ConnectionIte
 /**
  * Mail- und Kalenderzeilen mit demselben Login (`account`) werden eine Zeile: „iCloud · Mail · Calendar“. Vorher stand
  * dasselbe iCloud-Konto zweimal da, mit zwei Passwörtern. Aktionen beider Dienste bleiben, „Remove“ nimmt beide weg.
+ * Zwei Postfächer mit demselben Login bleiben zwei Zeilen: In einer stünde „Pause“ zweimal, ohne zu sagen, welches
+ * Postfach gemeint ist, und „Remove“ nähme beide (Astra, 27.12.2026, M216).
  */
 export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[] {
   const byKey = new Map<string, ConnectionItem[]>();
@@ -156,7 +158,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
   for (const i of items) {
     // Mail vor Kalender, gleich in welcher Reihenfolge die Quellen sich angemeldet haben.
     const parts = i.group === "accounts" && i.account ? [...byKey.get(i.account)!].sort((a, b) => Number(a.icon === "calendar") - Number(b.icon === "calendar")) : undefined;
-    if (!parts || parts.length < 2) { out.push(i); continue; }
+    if (!parts || parts.length < 2 || parts.filter((p) => p.icon !== "calendar").length > 1) { out.push(i); continue; }
     if (done.has(i.account!)) continue;
     done.add(i.account!);
     const state = parts.map((p) => p.state).sort((a, b) => worst[a] - worst[b])[0]!;
@@ -166,6 +168,8 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     const offerID = parts.find(p => p.offerID)?.offerID;
     const offerIDs = [...new Set(parts.flatMap((p) => (p.offerID ? [p.offerID] : [])))];
     const edit = parts.find((p) => p.Edit)?.Edit;
+    // Lehnt die Mail das Passwort ab, hilft „Check again“ am Kalender nicht: dann führt der Weg über „Edit“.
+    const fixInEdit = parts.some((p) => p.Edit && p.state === "reconnect" && !p.actions.some((a) => a.id === "reconnect"));
     const text = parts.filter((p) => (p.state === state || p.actions.some(a => a.id.startsWith("contacts-"))) && p.stateText).map((p) => p.stateText!);
     out.push({
       ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
@@ -176,7 +180,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
         ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),
         ...(removes.length ? [{ id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password for mail and calendar. Nothing changes in the account itself.", run: async () => { for (const a of removes) await a.run(); } }] : []),
       ],
-      ...(edit ? { Edit: edit } : {}),
+      ...(edit ? { Edit: edit } : {}), ...(fixInEdit ? { fixInEdit } : {}),
     });
   }
   return out;
@@ -232,8 +236,9 @@ export function moveRow(keys: readonly string[], current: string | undefined, de
 }
 
 /** Was Enter auf einer Verbindung tut: erst beheben, sonst bearbeiten, sonst auffrischen. */
-export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "Edit">): { kind: "action"; id: string } | { kind: "edit" } | undefined {
+export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "Edit" | "fixInEdit">): { kind: "action"; id: string } | { kind: "edit" } | undefined {
   const fix = item.actions.find((a) => a.id === "reconnect");
+  if (item.fixInEdit && item.Edit) return { kind: "edit" };
   if (item.state === "reconnect" && fix) return { kind: "action", id: fix.id };
   if (item.Edit) return { kind: "edit" };
   const resume = item.actions.find((a) => a.id === "resume");

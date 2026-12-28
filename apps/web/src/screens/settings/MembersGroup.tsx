@@ -88,7 +88,11 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
       else if (ask.kind === "withdraw") await revokeInvite(server, ask.invite.id);
       else showCode((await resetMemberPassword(server, ask.member.id)).code, "reset", ask.member.login);
       await load();
-    } catch (e) { setError(message(e, "Could not save the change.")); } finally { setBusy(false); setAsk(undefined); }
+    } catch (e) {
+      // Vielleicht hat es jemand anders inzwischen geändert: erst neu laden, dann sagen, was war.
+      await load();
+      setError(message(e, "Could not save the change."));
+    } finally { setBusy(false); setAsk(undefined); }
   };
 
   // Admins verwaltet nur der Besitzer (der Server lehnt es sonst ab).

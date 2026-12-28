@@ -45,7 +45,6 @@ html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-heigh
 .shell[data-phone] .based-work-status { font-weight: var(--type-heading-weight); }
 .shell[data-phone] .project-overview h1 { font-size: var(--type-title-size); font-weight: var(--type-title-weight); letter-spacing: -0.02em; }
 .shell[data-phone] .metric .v { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); }
-.shell[data-phone] .project-tile { border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); }
 .shell[data-phone] .home .home-side { display: flex; flex-direction: column; gap: var(--space-3); }
 .shell[data-phone] :is(.detail-col > section, .panel-box):has(.composer) { padding: 0; background: none; box-shadow: none; }
 /* Listen: Zeilen in Daumenhöhe mit kräftigem Titel, die Liste als weiße Karte; Vorschau ebenso. */

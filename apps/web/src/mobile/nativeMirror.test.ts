@@ -53,6 +53,18 @@ it("eine Handlung aus dem Menü einer Zeile bleibt dieselbe, wenn sich das Menü
   expect(done).toHaveLength(2);
 });
 
+it("ein Formular, das in der Fläche aufgeht, sagt, wo es beginnt (F129)", () => {
+  const form = `<section role="form" class="based-form"><header><h2>Edit attendees</h2></header><ul><li><strong>a@b.at</strong></li></ul>
+    <label for="w">Attendee email</label><input id="w" type="email"><label for="z">Note</label><input id="z"><button>Save</button></section>`;
+  const view = read(`<h2>Details</h2><p>Started today</p>${form}<h2>Notes</h2><p>Nothing yet</p>`);
+  expect(view.sections.map((s) => [s.title, !!s.form])).toEqual([["Details", false], ["Edit attendees", true], ["Notes", false]]);
+  expect(itemsOf(view).filter((x) => "focus" in x && x.focus).map((x) => x.label)).toEqual(["Attendee email"]);
+  // Als eigenes Blatt regelt es das selbst.
+  document.body.innerHTML = form;
+  const sheet = readMirror($(".based-form"), pressed)!;
+  expect(sheet.sections.some((s) => s.form) || itemsOf(sheet).some((x) => "focus" in x)).toBe(false);
+});
+
 it("mehrere Antworten bleiben mehrere", () => {
   const view = read(`<label for="a">Tags</label><select id="a" multiple><option value="x" selected>X</option><option value="y">Y</option><option value="z" selected>Z</option></select>`);
   const tags = named(view, "Tags");
@@ -192,6 +204,31 @@ it("Tag und Uhrzeit sind die Räder von iOS, auch in den Feldern von Based", () 
   expect(named(view, "Due")).not.toHaveProperty("none");
   on.set(named(view, "Time").id, "14:35");
   expect($<HTMLInputElement>("#b").value).toBe("14:35");
+  // Eine Uhrzeit, die fehlen darf, lässt sich wieder entfernen.
+  expect(named(view, "Reminder")).toHaveProperty("none");
+  on.set(named(view, "Reminder").id, "08:00");
+  expect($<HTMLInputElement>("#c").value).toBe("08:00");
+  on.set(named(view, "Reminder").id, "");
+  expect($<HTMLInputElement>("#c").value).toBe("");
+});
+
+it("eine Zahl mit Komma kommt an, eine halbe löscht nicht, was dasteht", () => {
+  const view = read(`<label for="a">Hours</label><input id="a" type="number" step="any" value="2">`), set = (value: string) => { on.set(named(view, "Hours").id, value); return $<HTMLInputElement>("#a").value; };
+  expect(["1", "1,", "1,5", "-", "", "3."].map(set)).toEqual(["1", "1", "1.5", "1.5", "", "3"]);
+});
+
+it("eine Wahl, die es nicht mehr gibt, ändert nichts", () => {
+  const view = read(`<label for="a">Model</label><select id="a"><option value="one">One</option><option value="two">Two</option></select>`), id = named(view, "Model").id;
+  $("#a").lastElementChild!.remove();
+  on.set(id, "two");
+  expect($<HTMLSelectElement>("#a").value).toBe("one");
+});
+
+it("eine Zeile trägt den Ton, den ihre Fläche nennt", () => {
+  const view = read(`<ul><li class="astryx-list-item"><button><span data-native-tone="sun"><svg data-icon="settings"></svg></span>Account</button></li><li class="astryx-list-item"><button><span><svg data-icon="settings"></svg></span>Plain</button></li></ul>`);
+  const lead = (label: string) => { const item = named(view, label); return item.kind === "row" ? item.row.lead : undefined; };
+  expect(lead("Account")).toMatchObject({ tone: "sun" });
+  expect(lead("Plain")).toEqual({ symbol: "gearshape" });
 });
 
 it("Code behält seine Einrückung", () => {
@@ -216,4 +253,43 @@ it("die Tage der Agenda gehen mit einem zweiten Tipp wieder zu", () => {
   expect(view.tabs).toMatchObject({ free: true, choices: [{ label: "Today" }, { label: "Sun 27", on: true }] });
   on.set(view.tabs!.id, view.tabs!.choices[1]!.id);
   expect(did).toEqual(["27"]);
+});
+
+it("eine ausgeblendete Tabellenzeile kommt nicht mit ihrem Namen zurück (R2-012)", () => {
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) { return (this.closest("[hidden]") ? [] : [{}]) as unknown as DOMRectList; });
+  document.body.innerHTML = `<main><table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody><tr><td>Ada</td><td hidden>Owner</td></tr><tr hidden style="display: none"><td>Bob</td><td>Guest</td></tr></tbody></table></main>`;
+  document.querySelector<HTMLElement>("td[hidden]")!.style.display = "none";
+  expect(itemsOf(again()).map((x) => x.kind === "row" && [x.row.title, x.row.detail])).toEqual([["Ada", ""]]);
+});
+
+it("ein beschriftetes Häkchen in einer Tabelle bleibt ein Schalter, das zum Wählen der Zeile nicht (R2-011)", () => {
+  const view = read(`<table><tbody><tr><td><input type="checkbox" aria-label="Select row">Ada</td><td><label><input type="checkbox" id="on"> Active</label></td></tr></tbody></table>`);
+  expect(itemsOf(view).filter((x) => x.kind === "toggle").map((x) => x.label)).toEqual(["Active"]);
+  on.set(named(view, "Active").id, true);
+  expect($<HTMLInputElement>("#on").checked).toBe(true);
+});
+
+it("was hinter einem Vorhang liegt, nimmt keinen Tipp mehr an (B3-034)", () => {
+  const view = read(`<div id="under"><button>Remove</button></div>`), did = clicks();
+  $("#under").setAttribute("aria-hidden", "true");
+  on.press(named(view, "Remove").id);
+  expect(did).toEqual([]);
+});
+
+it("eine gesperrte Antwort, die gerade gilt, und ein Tag nur zum Lesen sind gesperrt (B3-035)", () => {
+  const view = read(`<label>Role <select><option value="a" disabled selected>Owner</option><option value="b">Guest</option></select></label><label>Day <input type="date" readonly value="2026-12-27"></label>`);
+  expect(named(view, "Role")).toMatchObject({ choices: [{ label: "Owner", disabled: true }, { label: "Guest" }] });
+  expect(named(view, "Day")).toMatchObject({ kind: "date", disabled: true });
+});
+
+it("ein Name über dem Feld steht nicht noch einmal darin (Astra F155)", () => {
+  const view = read(`<label for="a">New comment</label><textarea id="a"></textarea><label for="b">Mail</label><input id="b" placeholder="name@example.com"><input aria-label="Name">`);
+  expect(named(view, "New comment")).toMatchObject({ kind: "text", named: true, placeholder: "" });
+  expect(named(view, "Mail")).toMatchObject({ named: true, placeholder: "name@example.com" });
+});
+
+it("die Reiter von Coding stehen einzeln wie die der anderen Bereiche (Astra F138)", () => {
+  const view = read(`<div class="coding-actions coding-tabs"><div class="based-switcher"><div role="radiogroup" aria-label="View"><button role="radio" aria-checked="true">Sessions</button><button role="radio" aria-checked="false">Setup</button></div></div></div>`);
+  expect(view.tabs?.choices.map((x) => [x.label, x.on === true])).toEqual([["Sessions", true], ["Setup", false]]);
+  expect(itemsOf(view)).toEqual([]);
 });

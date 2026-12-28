@@ -1,0 +1,330 @@
+{
+ "accounts.spec.ts": [
+  "iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides ({theme})"
+ ],
+ "action-keys.spec.ts": [
+  "Mail: beim Halten steht jede Taste an ihrem Knopf; ⌘Z holt Archiviertes zurück, ⇧⌘Z wiederholt ({theme})"
+ ],
+ "agent-devices.spec.ts": [
+  "Pin a task and a routine, keep an offline device, then clear the pin · {theme}"
+ ],
+ "agent-memory.spec.ts": [
+  "Agents → Memory: was jeder Agent sich gemerkt hat ({theme})",
+  "Memory edit, favorite and restore ({theme})"
+ ],
+ "agent-text.spec.ts": [
+  "Texte von Agenten sind formatiert: Lauf, Protokoll, Vorschau · {theme}"
+ ],
+ "ai-logos.spec.ts": [
+  "Logo des Anbieters neben jedem Modell ({theme})"
+ ],
+ "anywhere.spec.ts": [
+  "settings: Write anywhere shows what is missing and notices the access ({theme}, 1280)",
+  "settings: Write anywhere shows what is missing and notices the access ({theme}, 1728)",
+  "settings: Write anywhere shows what is missing and notices the access ({theme}, 900)",
+  "write anywhere: ask, see the result, insert ({theme})",
+  "write anywhere: without Accessibility access it says so and leads there ({theme})"
+ ],
+ "app-heads.spec.ts": [
+  "Köpfe der App-Screens: Titel 20/650 im Kopf der Fläche, Anzahl daneben ({theme})"
+ ],
+ "area-keys.spec.ts": [
+  "Library and database share the panel footer · {theme} · desktop",
+  "Library and database share the panel footer · {theme} · touch"
+ ],
+ "area-sidebar.spec.ts": [
+  "Desktop chrome keeps native controls clear and centers documents · {theme}"
+ ],
+ "block-drag.spec.ts": [
+  "Ziehen: Geisterbild, Einfügestrich, kein Überlauf ({theme}, 1280×820)",
+  "Ziehen: Geisterbild, Einfügestrich, kein Überlauf ({theme}, 1728×1000)",
+  "Ziehen: Geisterbild, Einfügestrich, kein Überlauf ({theme}, 900×600)"
+ ],
+ "board.spec.ts": [
+  "Fläche 1280 × 820 {theme}: leer und gefüllt, nichts läuft über oder überdeckt sich",
+  "Fläche 1728 × 1000 {theme}: leer und gefüllt, nichts läuft über oder überdeckt sich",
+  "Fläche 900 × 600 {theme}: leer und gefüllt, nichts läuft über oder überdeckt sich",
+  "Verbindung 1280 × 820 {theme}: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück",
+  "Verbindung 1728 × 1000 {theme}: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück",
+  "Verbindung 900 × 600 {theme}: Form im Rechtsklick-Menü wählen, Häkchen folgt, Undo holt die alte Form zurück"
+ ],
+ "brain.spec.ts": [
+  "learn from my notes: a settled page becomes a memory ({theme})"
+ ],
+ "bulk-tasks.spec.ts": [
+  "Calendar list: select all tasks, mark them done together, one undo brings all back ({theme})",
+  "Database Board: select with clicks and keys, mark done together, one undo ({theme})",
+  "Database List: select with clicks and keys, mark done together, one undo ({theme})",
+  "Tasks: select all right after opening, mark done with E, one undo ({theme})"
+ ],
+ "calendar-busycal-select.spec.ts": [
+  "Several events are selected and moved, duplicated and deleted in one step ({theme})",
+  "Working hours are shown and the hours zoom ({theme})",
+  "“todo” in Quick Entry adds a task ({theme})"
+ ],
+ "calendar-busycal.spec.ts": [
+  "Quick Entry reads a sentence, shows what it understood and creates the event ({theme})"
+ ],
+ "calendar.spec.ts": [
+  "Home opens calendar notes with Enter ({theme})",
+  "Kalender verbinden, Termine auf der Startseite, entfernen ({theme})"
+ ],
+ "calls.spec.ts": [
+  "Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo ({theme})",
+  "Calls: leer, Liste, Suche, Tastatur ({theme})"
+ ],
+ "chat-artifacts.spec.ts": [
+  "artifact layout 1280 {theme}",
+  "artifact layout 1728 {theme}",
+  "artifact layout 390 {theme}",
+  "artifact layout 900 {theme}"
+ ],
+ "chat-compare.spec.ts": [
+  "Compare models and keep one answer ({theme})"
+ ],
+ "chat-mail-approval.spec.ts": [
+  "Empfänger, Text und neue Empfänger stehen auf der Karte (1280, {theme})",
+  "Empfänger, Text und neue Empfänger stehen auf der Karte (1728, {theme})",
+  "Empfänger, Text und neue Empfänger stehen auf der Karte (900, {theme})"
+ ],
+ "chat-release.spec.ts": [
+  "lange und breite Antworten passen (1280, {theme})",
+  "lange und breite Antworten passen (1728, {theme})",
+  "lange und breite Antworten passen (900, {theme})",
+  "zeichnet ein Skript mit, steht erst nach dem Öffnen ein Bild da, dann dasselbe wie rechts ({theme})"
+ ],
+ "chat-requests.spec.ts": [
+  "Freigaben und Schritte passen (1280, {theme})",
+  "Freigaben und Schritte passen (1728, {theme})",
+  "Freigaben und Schritte passen (900, {theme})"
+ ],
+ "chat-search.spec.ts": [
+  "Chat search across transcripts and Quick Find ({theme})"
+ ],
+ "chat.spec.ts": [
+  "Draft through setup · 1280 · {theme}",
+  "Draft through setup · 1728 · {theme}",
+  "Draft through setup · 390 · {theme}",
+  "Draft through setup · 430 · {theme}",
+  "Draft through setup · 900 · {theme}"
+ ],
+ "computer-access.spec.ts": [
+  "Computer folders · scoped AI access · {theme}"
+ ],
+ "connected-devices.spec.ts": [
+  "control a connected browser 1280 {theme}",
+  "control a connected browser 1728 {theme}",
+  "control a connected browser 390 {theme}",
+  "control a connected browser 900 {theme}"
+ ],
+ "connected-link.spec.ts": [
+  "Connected: Person mit Projekt verbinden, lösen, rückgängig ({theme})"
+ ],
+ "connections.spec.ts": [
+  "Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen ({theme})",
+  "Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen ({theme})"
+ ],
+ "contacts-sales.spec.ts": [
+  "Adressbuch: vCard aus iCloud oder Google importieren ({theme})",
+  "Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person ({theme})",
+  "Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette ({theme})",
+  "Netz einer Person: Mitte, Ring, außen; Personen sind Links ({theme})",
+  "Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur ({theme})"
+ ],
+ "crm-native.spec.ts": [
+  "Companies: create, star, edit as database and embed ({theme})"
+ ],
+ "customers.spec.ts": [
+  "Customers: 1 200 Firmen, lange Namen, suchen und sortieren ({theme})",
+  "Customers: leer, Firma, Person, Pipeline, archivieren, löschen ({theme})"
+ ],
+ "database-entry.spec.ts": [
+  "Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1280 - {theme}",
+  "Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1728 - {theme}",
+  "Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 390 - {theme}",
+  "Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 430 - {theme}",
+  "Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 900 - {theme}"
+ ],
+ "drive.spec.ts": [
+  "Drive: hochladen, Ordner, öffnen, Papierkorb ({theme})"
+ ],
+ "editor-menus.spec.ts": [
+  "Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, {theme})",
+  "Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, {theme})",
+  "Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, {theme})"
+ ],
+ "empty-page.spec.ts": [
+  "Leere Seite zeigt den Hinweis, Klick legt die erste Zeile an ({theme})"
+ ],
+ "fields-and-lists.spec.ts": [
+  "Kommentare stehen neben dem Text, Meilenstein und Person als Felder auf der Seite ({theme})",
+  "Monat: ein voller Tag zeigt, was hineinpasst, der Rest steht als eine Zahl neben dem Datum ({theme})",
+  "Projekte: nächster Schritt, Zuständige und Fortschritt auf einen Blick ({theme})"
+ ],
+ "find.spec.ts": [
+  "Quick Find 1280×820 {theme}: passt ins Fenster, nichts läuft heraus",
+  "Quick Find 1728×1000 {theme}: passt ins Fenster, nichts läuft heraus",
+  "Quick Find 900×600 {theme}: passt ins Fenster, nichts läuft heraus",
+  "Quick Find: Filterzeile erst beim Tippen ({theme})"
+ ],
+ "go-keys.spec.ts": [
+  "Area jump, search and sidebar lead to the same People list · {theme}",
+  "People remains a two-tap destination · {theme}"
+ ],
+ "home-results.spec.ts": [
+  "Ergebnisse stehen auf Home lesbar in Liste, Vorschau und Verlauf · {theme}"
+ ],
+ "home.spec.ts": [
+  "Good morning: Liste, Woche und Vorschau in drei Größen ({theme})",
+  "Plan-Graph an der Auftragskarte ({theme})"
+ ],
+ "idea-filing-entry.spec.ts": [
+  "Ablage für Ideen: Einstieg an der Idee im Eingang und über ⌘K ({theme})"
+ ],
+ "inbox.spec.ts": [
+  "For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten ({theme})",
+  "For you: gefundene Automation zeigt Zeitplan, Auftrag und Rechte, läuft erst nach Turn on ({theme})",
+  "Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen ({theme})",
+  "Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, {theme})"
+ ],
+ "mail-approval-everywhere.spec.ts": [
+  "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (1280, {theme})",
+  "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (1728, {theme})",
+  "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (900, {theme})"
+ ],
+ "meeting-follow-up.spec.ts": [
+  "Meeting task returns to the original passage from a contact ({theme})"
+ ],
+ "model-picker.spec.ts": [
+  "One task can use a different account without changing chat · {theme}"
+ ],
+ "native-free.spec.ts": [
+  "Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig ({theme})"
+ ],
+ "object-mention.spec.ts": [
+  "@ erwähnt eine Person, die Erwähnung öffnet sie ({theme})"
+ ],
+ "people-database.spec.ts": [
+  "Eigene Personen-Datenbank verknüpfen ({theme})"
+ ],
+ "person-history.spec.ts": [
+  "Person: private Notiz und Verlauf ({theme})"
+ ],
+ "phone-lookup.spec.ts": [
+  "Handy · Nachschlagen und zurück zur Lesestelle · 320×640 {theme}",
+  "Handy · Nachschlagen und zurück zur Lesestelle · 390×844 {theme}",
+  "Handy · Nachschlagen und zurück zur Lesestelle · 430×932 {theme}",
+  "Handy · Nachschlagen und zurück zur Lesestelle · 844×390 {theme}",
+  "Handy · Nachschlagen und zurück zur Lesestelle · 932×430 {theme}"
+ ],
+ "phone-writing.spec.ts": [
+  "Writing 320 × 640 {theme} touch editing keeps the selection above the keyboard on a long page",
+  "Writing 390 × 844 {theme} touch editing keeps the selection above the keyboard on a long page",
+  "Writing 430 × 932 {theme} touch editing keeps the selection above the keyboard on a long page",
+  "Writing 640 × 320 {theme} touch editing keeps the selection above the keyboard on a long page",
+  "Writing 844 × 390 {theme} touch editing keeps the selection above the keyboard on a long page",
+  "Writing 932 × 430 {theme} touch editing keeps the selection above the keyboard on a long page"
+ ],
+ "phone.spec.ts": [
+  "Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - {theme}",
+  "Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - {theme}"
+ ],
+ "plan-usage.spec.ts": [
+  "Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes ({theme})"
+ ],
+ "plans.spec.ts": [
+  "Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten ({theme})",
+  "Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur ({theme})"
+ ],
+ "private-actions.spec.ts": [
+  "Private actions 1280 {theme}",
+  "Private actions 1728 {theme}",
+  "Private actions 390 {theme}",
+  "Private actions 900 {theme}"
+ ],
+ "project-delete.spec.ts": [
+  "Löschen passt in jedes Fenster ({theme})"
+ ],
+ "project-page.spec.ts": [
+  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, {theme})",
+  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, {theme})",
+  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, {theme})"
+ ],
+ "report.spec.ts": [
+  "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",
+  "⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext ({theme})"
+ ],
+ "review-calendar.spec.ts": [
+  "26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick ({theme})"
+ ],
+ "routine-result-page.spec.ts": [
+  "Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an ({theme})"
+ ],
+ "routines.spec.ts": [
+  "Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen ({theme})"
+ ],
+ "run-follow-up.spec.ts": [
+  "Lauf: Nachfrage und Retry ({theme})"
+ ],
+ "run-memories.spec.ts": [
+  "Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt ({theme})"
+ ],
+ "run-written.spec.ts": [
+  "Ein Lauf zeigt die Seite, die er angelegt hat: Lauf-Seite, Home, Agents · {theme}"
+ ],
+ "runs-database.spec.ts": [
+  "Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry ({theme})"
+ ],
+ "screen-keys.spec.ts": [
+  "Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen ({theme})",
+  "Datenbank ohne Maus: Zeitachse und Kalender ({theme})",
+  "People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf ({theme})",
+  "Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen ({theme})"
+ ],
+ "screen-review.spec.ts": [
+  "Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · {theme}"
+ ],
+ "settings.spec.ts": [
+  "Liste der Einstellungen: 1280×820 {theme} – kein „Not yet“, nichts gekürzt",
+  "Liste der Einstellungen: 1728×1000 {theme} – kein „Not yet“, nichts gekürzt",
+  "Liste der Einstellungen: 900×600 {theme} – kein „Not yet“, nichts gekürzt"
+ ],
+ "shared-accounts.spec.ts": [
+  "API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit ({theme})",
+  "Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte ({theme})",
+  "Werkzeug: am ersten Gerät verbunden, am zweiten sofort da, Token nur am Server ({theme})",
+  "kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter ({theme})"
+ ],
+ "sidebar-nav.spec.ts": [
+  "Hülle: Leiste und Calendar in drei Größen ({theme})"
+ ],
+ "split.spec.ts": [
+  "Geteilte Ansicht in drei Größen ({theme}): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste"
+ ],
+ "squad-builder.spec.ts": [
+  "Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor ({theme})",
+  "Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo ({theme})"
+ ],
+ "squad-map.spec.ts": [
+  "Squad handoffs follow live work ({theme})"
+ ],
+ "task-tracker.spec.ts": [
+  "Aufgaben-Tracker anlegen: Ansichten und Spalten ({theme})"
+ ],
+ "tasks-area.spec.ts": [
+  "Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf ({theme})",
+  "Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte ({theme})",
+  "Tasks: Projekt in der Leiste filtert alle Ansichten ({theme})",
+  "Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe ({theme})",
+  "Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter ({theme})"
+ ],
+ "team.spec.ts": [
+  "Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken ({theme})",
+  "Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt ({theme})",
+  "Team: Agenten, Squad, Aufgaben zuweisen ({theme})",
+  "Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics ({theme})"
+ ],
+ "ui-finish-list.spec.ts": [
+  "Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig ({theme})"
+ ]
+}

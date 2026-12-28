@@ -52,12 +52,14 @@ struct PanelScreen: View {
         .scrollDismissesKeyboard(.interactively)
         // A name or an amount turns into a field where it stands: the hand writes on.
         .onChange(of: writes) { _, field in if let field { focus = field } }
-        .modifier(KeepsFocus(focus: focus))
+        .modifier(KeepsFocus(focus: focus, rows: store.panels[page]?.sections.flatMap(\.items).map(\.id) ?? [], opens: opens) { if $0 == writes { focus = $0 } })
         // A list that comes up filtered says by what.
         .onChange(of: store.panels[page] != nil, initial: true) { if store.panels[page]?.search?.value.isEmpty == false { searches = true } }
         .accessibilityIdentifier("panel-\(page)")
     }
 
+    /// A form opened between the groups, perhaps above what is being read (Astra F129): where it begins.
+    private var opens: String? { (store.panels[page]?.sections.first { $0.form == true && !$0.items.isEmpty }?.items).flatMap { ($0.first { $0.focus == true } ?? $0.first)?.id } }
     private var writes: String? { store.panels[page]?.sections.lazy.flatMap(\.items).first { $0.focus == true }?.id }
 
     private func second(_ empty: PanelModel.Empty) -> (label: String, press: () -> Void)? {
@@ -126,6 +128,7 @@ struct FormSection: View {
     var leads = false
     let press: (FormModel.Item) -> Void
     @Environment(\.seat) private var seat
+    @Environment(\.inSight) private var inSight
 
     var body: some View {
         Section {
@@ -133,6 +136,7 @@ struct FormSection: View {
                 FormRow(store: store, part: part, item: item, focus: focus, press: press).disabled(item.disabled == true || busy)
                     .environment(\.rowLeads, leads)
                     .listRowBackground(Palette.card)
+                    .onAppear { inSight?.ids.insert(item.id) }.onDisappear { inSight?.ids.remove(item.id) }
             }
         } header: {
             if let fold = model.fold { header(fold).disabled(busy) } else { SectionTitle(title: model.title) }
@@ -170,6 +174,8 @@ struct FormLine: View {
     let item: FormModel.Item
     let row: RowModel
     @Environment(\.rowLeads) private var leads
+    /// What the words need beside a button to read as sentences (Astra F132).
+    @ScaledMetric(relativeTo: .body) private var column = 120
     /// The answer that counts among several rows.
     private var chosen: Bool { item.on == true && item.kind == "row" }
 
@@ -185,15 +191,19 @@ struct FormLine: View {
         } else if item.tap == true {
             ListRow(store: store, part: part, row: row, lines: 3, chosen: chosen)
         } else if item.bold == true {
-            RowLine(row: row, lines: 3, chosen: chosen).fontWeight(.semibold)
+            // It explains what follows and opens nothing: said in full, or nobody reads its end (Astra F140).
+            RowLine(row: row, lines: 12, chosen: chosen).fontWeight(.semibold)
         } else {
-            HStack(spacing: 8) {
-                // What a connection may read and write stands at the end of its description: never cut short.
-                RowLine(row: row, lines: 12, chosen: chosen)
-                if let actions = row.actions, let first = actions.first {
-                    if actions.count == 1 { single(first) } else { more(actions) }
-                }
-            }
+            // What a connection may read and write stands at the end of its description: never cut short.
+            let words = RowLine(row: row, lines: 12, chosen: chosen)
+            if let actions = row.actions, let first = actions.first {
+                if actions.count == 1 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { words.frame(minWidth: column, idealWidth: column, maxWidth: .infinity, alignment: .leading); single(first) }
+                        VStack(alignment: .leading, spacing: 4) { words; single(first) }
+                    }
+                } else { HStack(spacing: 8) { words; more(actions) } }
+            } else { words }
         }
     }
 
@@ -257,46 +267,54 @@ struct MenuItems: View {
     }
 }
 
-/// The parts of an area. A few short names stand side by side as in every app of iOS, more of them slide.
+/// The parts of an area, as the places at the top: capsules beside each other, only the open one has a ground.
 struct TabLine: View {
     let tabs: [ChoiceModel]
     var chosen: String?
     /// None of them may be open, and a second tap on the open one closes it.
     var free = false
+    /// On a card within the text of a page nothing slides: in a sliding row there, accessibility finds no place to tap (testTalk, 27.12.2026).
+    var wraps = false
     let choose: (String) -> Void
     private var on: String { chosen ?? tabs.first { $0.on == true }?.id ?? (free ? "" : tabs.first?.id ?? "") }
     private static let shut = "-"
-    private var short: Bool { !free && tabs.count <= 4 && tabs.reduce(0) { $0 + $1.label.count } <= 36 }
 
     var body: some View {
         // The workspace opens and closes with the same tap, so what is told is always the tab the hand meant.
         Answer(value: on) { choose(free && $0.hasPrefix(Self.shut) ? String($0.dropFirst(Self.shut.count)) : $0) } content: { said in
-            if short {
-                Picker("Show", selection: said) { ForEach(tabs) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
-            } else {
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(tabs) { tab in
-                                Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
-                                    Text(tab.label).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
-                                        .foregroundStyle(said.wrappedValue == tab.id ? Palette.ground : Color.primary)
-                                        .background(said.wrappedValue == tab.id ? Color.primary : Palette.raised, in: Capsule())
-                                        .frame(minHeight: 44).contentShape(Rectangle())
-                                }
-                                .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
-                            }
-                        }
-                        // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
-                        .padding(.horizontal, 4)
-                    }
-                    .scrollIndicators(.hidden).scrollClipDisabled()
-                    .onAppear { reader.scrollTo(on, anchor: .center) }
-                    .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
-                }
+            // Only what doesn't fit slides.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 2) { capsules(said) }.padding(.horizontal, 4)
+                if wraps { Flow(spacing: 2) { capsules(said) }.padding(.horizontal, 4) } else { sliding(said) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabs")
+    }
+
+    private func capsules(_ said: Binding<String>) -> some View {
+        ForEach(tabs) { tab in
+            Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
+                Text(tab.label).font(.subheadline.weight(.medium)).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 34)
+                    .foregroundStyle(said.wrappedValue == tab.id ? Color.primary : Palette.quiet)
+                    .background { if said.wrappedValue == tab.id { Capsule().fill(Color(uiColor: Palette.chosenColor)).shadow(color: .black.opacity(0.06), radius: 6, y: 2) } }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
+        }
+    }
+
+    private func sliding(_ said: Binding<String>) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
+                HStack(spacing: 2) { capsules(said) }.padding(.horizontal, 4)
+            }
+            .scrollIndicators(.hidden).scrollClipDisabled()
+            .onAppear { reader.scrollTo(on, anchor: .center) }
+            .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
+        }
     }
 }
 

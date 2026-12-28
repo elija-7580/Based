@@ -47,7 +47,7 @@ export function NativeLibrary(p: NativeLibraryProps) {
     ],
     sections: [{ id: "", rows: p.items.slice(0, limit).map((item) => rows.row({
       id: item.id, title: item.title, detail: [item.libraryType?.name ?? (item.kind === "page" ? "" : KIND[item.kind]), item.location].filter(Boolean).join(" · "),
-      end: relative(fromSwift(item.edited), now), lead: pageLead(item.icon, item.kind === "database"),
+      end: relative(fromSwift(item.edited), now), lead: pageLead(item.icon, item.kind === "database", item.id),
     }, () => p.onOpen(item.id), p.readOnly ? [] : [
       { id: "favorite", label: item.favorite ? "Remove from Favorites" : "Add to Favorites", symbol: item.favorite ? "star.slash" : "star", edge: "leading", run: () => p.onFavorite(item) },
       { id: "move", label: "Move to…", symbol: "folder", run: () => p.onMove(item.id) },

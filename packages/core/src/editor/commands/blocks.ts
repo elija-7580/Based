@@ -11,7 +11,7 @@ import { newBlockID } from "../block-id.js";
 import type { Block, BlockProps, RichText } from "../../model/records.js";
 import { keyBetween } from "../../sortkeys.js";
 import { graphemes } from "../../graphemes.js";
-import { isAtomic, PLAIN } from "../../interop/runs.js";
+import { isAtomic, PLAIN, slice } from "../../interop/runs.js";
 import { makeBlock } from "../../interop/builder.js";
 import { copyTree, isPageLike, sortKeys } from "../../store/pages.js";
 import type { Tx, WorkspaceStore } from "../../store/store.js";
@@ -156,6 +156,27 @@ export function replaceText(store: WorkspaceStore, range: TextRange, insert: str
   const coalesce = opts.coalesce === null ? undefined : opts.coalesce ?? "text:" + b.id;
   store.transact("Typing", (tx) => writeText(tx, b.id, next), coalesce === undefined ? {} : { coalesce });
   return at(b.id, from + added);
+}
+
+/** Markierten Text an eine andere Stelle ziehen, samt Formatierung: ein Schritt im Rückgängig. Auf sich selbst: nichts. */
+export function moveText(store: WorkspaceStore, from: TextRange, to: { blockId: string; offset: number }): Focus | undefined {
+  const source = store.blocks.get(from.blockId), target = store.blocks.get(to.blockId);
+  if (!source || !isTextBlock(source) || !target || !isTextBlock(target)) return undefined;
+  const runs = textOf(source);
+  const [a, b] = snapRange(runs, Math.min(from.from, from.to), Math.max(from.from, from.to));
+  const same = from.blockId === to.blockId;
+  if (a === b || (same && to.offset >= a && to.offset <= b)) return undefined;
+  const moved = slice(runs, a, b);
+  const insert = target.type === "code" ? moved.map((r) => r.t).join("") : moved;
+  // Was hinten liegt, zuerst: so stimmt die vordere Stelle noch.
+  return store.atomic("Move text", () => {
+    const remove = () => { replaceText(store, { blockId: from.blockId, from: a, to: b }, "", { coalesce: null }); };
+    if (same && to.offset < a) remove();
+    const end = replaceText(store, { blockId: to.blockId, from: to.offset, to: to.offset }, insert, { coalesce: null });
+    if (!same || to.offset > b) remove();
+    if (!end || !("offset" in end)) return end;
+    return at(to.blockId, same && to.offset > b ? end.offset - (b - a) : end.offset);
+  });
 }
 
 /** Ganzen Text eines Blocks setzen (z. B. nach IME-Komposition oder Rechtschreibkorrektur). */

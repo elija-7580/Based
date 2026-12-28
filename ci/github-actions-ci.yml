@@ -10,7 +10,9 @@
 #   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Wer mergen will, wartet nur
 #             hierauf. Lokal: ci/typecheck/run-ts.sh --fast
 #   e2e       voller Playwright-Lauf ohne @perf als Matrix, fail-fast aus; ci/e2e-shard.mjs verteilt die Specs nach Dauer.
-#   perf      Zeitmessungen (@perf) in eigenem Job, blockiert nicht (continue-on-error); Ergebnis als Warnung im Log.
+#             Nicht für Entwürfe. In Pull Requests laufen gleiche Abläufe hell in Chromium und dunkel in WebKit
+#             (ci/e2e-theme-split.json), auf main und von Hand alle vier Fälle.
+#   perf      Zeitmessungen (@perf) in eigenem Job, nur auf main und von Hand, blockiert nicht (continue-on-error).
 #   report    sammelt alles und schreibt ts/status.txt (grün | rot | abgebrochen) – auch bei Abbruch oder Zeitlimit.
 #   fixtures  BSD-168: Swift (legacy/) nur noch als Golden-Fixture-Quelle, nur wenn legacy/ oder fixtures/ sich ändern.
 # Logs auf ci-logs: main → ts/, ts-fast/, core/; andere Branches → branch-<name>/… (überschreiben main nicht).
@@ -26,7 +28,9 @@ on:
   push:
     branches: [main, "nightly/**"]
     paths-ignore: ["replica/**", "**/*.md"]
+  # Ein Entwurf bekommt nur den Merge-Check; „Ready for review“ startet den vollen Lauf (Jobs e2e und report).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Von Hand ohne Angaben: der volle Lauf. Mit „only“: nur diese Fälle, oft hintereinander und ohne zweiten Versuch,
   # um einen Test einzugrenzen, der nur manchmal scheitert (Job „repeat“).
   workflow_dispatch:
@@ -73,7 +77,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
-          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/e2e-shard.test.mjs ci/release.test.mjs; } 2>&1 | tee static.log
+          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/release.test.mjs; } 2>&1 | tee static.log
       - name: Log sichern
         if: always()
         run: mkdir -p out && { echo "--- typen und lint"; grep -E "error|not ok|^# (pass|fail)" static.log | head -n 100; } > out/ts-static.txt || true
@@ -110,6 +114,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 8
+      # Ohne diese Programme überspringen sich die Tests für Sprachnotizen am Server und für getrennte Abo-Konten.
+      # Ubuntu verbietet bwrap sonst die eigenen Namensräume.
+      - name: ffmpeg und bubblewrap
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Unit-Tests (inkl. Fixture-Runner)
         timeout-minutes: 16
         env: { BASED_PROPERTY_RECORDS: "${{ matrix.records }}" }
@@ -176,6 +188,11 @@ jobs:
         run: |
           set -o pipefail
           CI=1 pnpm --filter @based/web exec playwright test --project=chromium --grep @smoke 2>&1 | tee smoke.log
+      # Was fest ins Startskript gerät, lädt vor dem ersten Bild. Die Grenzen stehen im Skript; vor dem Beta-Build, der
+      # denselben Ordner überschreibt.
+      - name: Größe des Startskripts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node apps/web/scripts/bundle-budget.mjs
       # BSD-612: Durchgang im echten Beta-Build (erster Start, Einstellungen, Problem melden, Rückfragen von KI-Apps).
       # Ohne BASED_CHANNEL=beta überspringen sich diese Specs – hier eigener Build auf eigenem Port.
       - name: Beta-Build-Durchgang (BASED_CHANNEL=beta, Chromium)
@@ -234,8 +251,10 @@ jobs:
     name: Playwright ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }}
     # 24.12.2026: erst der Merge-Check, dann der volle Lauf (auch nach einem roten Merge-Check). Bei vielen offenen PRs
     # standen die Merge-Checks sonst stundenlang hinter den neun Browser-Jobs der anderen an.
+    # 27.12.2026: nicht für Entwürfe. Die 20 Plätze bei GitHub waren die Hälfte der Zeit fast voll, ein Fünftel
+    # der Browserzeit ging an Läufe, die der nächste Push abbrach.
     needs: [static, unit, smoke]
-    if: ${{ !cancelled() && !inputs.only }}
+    if: ${{ !cancelled() && !inputs.only && !github.event.pull_request.draft }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 35) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
@@ -301,7 +320,9 @@ jobs:
         with: { name: web-dist, path: apps/web/dist }
       - name: Playwright (ohne @perf)
         timeout-minutes: 35
-        env: { BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}" }
+        env:
+          BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}"
+          BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail
           # WebKit rechnet je Test deutlich mehr: mit drei Tests auf vier Kernen rissen dort Fristen von 5 Sekunden.
@@ -326,7 +347,7 @@ jobs:
   perf:
     name: Zeitmessungen (@perf, nicht blockierend)
     needs: [static, unit, smoke]
-    if: ${{ !cancelled() && !inputs.only }}
+    if: ${{ !cancelled() && !inputs.only && github.event_name != 'pull_request' }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -423,7 +444,8 @@ jobs:
   report:
     name: Status (ts/status.txt)
     needs: [ts-fast, e2e, perf]
-    if: ${{ always() && !inputs.only }}
+    # Kein Ergebnis für Entwürfe: ein grüner Haken ohne vollen Lauf sähe aus wie ein geprüfter Stand.
+    if: ${{ always() && !inputs.only && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -445,6 +467,7 @@ jobs:
           FAST: ${{ needs.ts-fast.result }}
           E2E: ${{ needs.e2e.result }}
           PERF: ${{ needs.perf.result }}
+          SCOPE: ${{ github.event_name == 'pull_request' && 'Pull Request (hell in Chromium, dunkel in WebKit, ohne @perf)' || 'voll' }}
         run: |
           mkdir -p /tmp/out
           # perf zählt nicht (continue-on-error); abgebrochen schlägt rot, rot schlägt grün
@@ -452,7 +475,7 @@ jobs:
           if [ "$FAST" = cancelled ] || [ "$FAST" = skipped ] || [ "$E2E" = cancelled ] || [ "$E2E" = skipped ]; then s=abgebrochen
           elif [ "$FAST" = success ] && [ "$E2E" = success ]; then s=grün
           else s=rot; fi
-          echo "$s ${{ github.sha }} ${{ github.ref_name }} · ts-fast=$FAST e2e=$E2E perf=$PERF (nicht blockierend) · run ${{ github.run_id }}" | tee /tmp/out/status.txt
+          echo "$s ${{ github.sha }} ${{ github.ref_name }} · ts-fast=$FAST e2e=$E2E perf=$PERF (nicht blockierend) · Umfang: $SCOPE · run ${{ github.run_id }}" | tee /tmp/out/status.txt
           echo "status=$s" >> "$GITHUB_OUTPUT"
       - name: Publish log
         if: always() && github.event_name == 'push'

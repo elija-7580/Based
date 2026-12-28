@@ -8,30 +8,52 @@ import { ENUMS } from "../model/enums.js";
 
 const HEX = "0123456789abcdef";
 const DASHED = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-const TWO32 = 4294967296;
 const utf8 = new TextEncoder();
 
-/** 64-Bit-Zahl als [hi, lo] (je 32 Bit, vorzeichenlos). */
-type U64 = [number, number];
+/** Byte → zwei Hexziffern. */
+const HEX2 = Array.from({ length: 256 }, (_, x) => HEX[x >> 4]! + HEX[x & 15]!);
 
-/** x · 0x100000001b3 mod 2^64 (FNV-Primzahl = 2^40 + 0x1b3). */
-function mulFNV(hi: number, lo: number): U64 {
-  const l = lo * 0x1b3;
-  const carry = Math.floor(l / TWO32);
-  const nlo = l >>> 0;
-  let nhi = (hi * 0x1b3 + carry) % TWO32;
-  nhi = (nhi + ((lo * 256) % TWO32)) % TWO32;
-  return [nhi >>> 0, nlo];
+/**
+ * Zwei 64-Bit-Bahnen FNV-1a (die zweite mit Zuschlag je Byte) als [aHi, aLo, bHi, bLo] in Int32. Mal 0x100000001b3
+ * (2^40 + 435) geht in 16-Bit-Hälften und ohne Zwischenobjekte: ein Import rechnet das für jeden Block mehrmals.
+ */
+type Lanes = Int32Array;
+const lanes = (aHi: number, aLo: number, bHi: number, bLo: number): Lanes => Int32Array.of(aHi, aLo, bHi, bLo);
+
+function feed(s: Lanes, bytes: Uint8Array, length = bytes.length): void {
+  let ah = s[0]!, al = s[1]!, bh = s[2]!, bl = s[3]!;
+  for (let i = 0; i < length; i++) {
+    const byte = bytes[i]!;
+    al ^= byte;
+    let low = (al & 0xffff) * 435, high = (al >>> 16) * 435 + (low >>> 16);
+    ah = (Math.imul(ah, 435) + (high >>> 16) + (al << 8)) | 0;
+    al = (high << 16) | (low & 0xffff);
+    bl ^= byte;
+    low = (bl & 0xffff) * 435;
+    high = (bl >>> 16) * 435 + (low >>> 16);
+    bh = (Math.imul(bh, 435) + (high >>> 16) + (bl << 8)) | 0;
+    bl = (((high << 16) | (low & 0xffff)) + 0x7f4a7c15) | 0;
+    bh = (bh + 0x9e3779b9 + (bl >>> 0 < 0x7f4a7c15 ? 1 : 0)) | 0;
+  }
+  s[0] = ah; s[1] = al; s[2] = bh; s[3] = bl;
 }
 
-function add64(a: U64, b: U64): U64 {
-  const lo = a[1] + b[1];
-  return [((a[0] + b[0] + (lo >= TWO32 ? 1 : 0)) % TWO32) >>> 0, lo >>> 0];
+const scratch = new Uint8Array(4096);
+
+/** Wie `feed` mit den UTF-8-Bytes von `text`; kurze Texte ohne eigenen Puffer. */
+function feedText(s: Lanes, text: string): void {
+  if (text.length * 3 > scratch.length) return feed(s, utf8.encode(text));
+  let n = 0;
+  for (; n < text.length; n++) {
+    const c = text.charCodeAt(n);
+    if (c > 0x7f) break;
+    scratch[n] = c;
+  }
+  if (n < text.length) n += utf8.encodeInto(text.slice(n), scratch.subarray(n)).written;
+  feed(s, scratch, n);
 }
 
-const big = (x: U64) => (BigInt(x[0]) << 32n) | BigInt(x[1]);
-const fromBig = (x: bigint): U64 => [Number((x >> 32n) & 0xffffffffn), Number(x & 0xffffffffn)];
-const GOLDEN: U64 = [0x9e3779b9, 0x7f4a7c15];
+const big = (hi: number, lo: number) => (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
 
 /** Notion-ID (32 Hexziffern, mit oder ohne Striche) → kleingeschriebene UUID mit Strichen. */
 export function notionUUID(raw: string): string | undefined {
@@ -92,22 +114,14 @@ function compactID(s: string): string | undefined {
 
 /** Deterministische UUID aus Texten (FNV-1a, 128 Bit) für Records ohne ID in der Quelle. */
 export function derivedID(...parts: string[]): string {
-  let a: U64 = [0xcbf29ce4, 0x84222325], b: U64 = [0x84222325, 0xcbf29ce4];
-  parts.forEach((p, n) => {
-    const bytes = utf8.encode(p + (n < parts.length - 1 ? "\u001f" : ""));
-    for (const byte of bytes) {
-      a = mulFNV(a[0], (a[1] ^ byte) >>> 0);
-      b = add64(mulFNV(b[0], (b[1] ^ byte) >>> 0), GOLDEN);
-    }
-  });
-  const out = new Uint8Array(16);
-  for (let k = 0; k < 8; k++) {
-    out[k] = k < 4 ? (a[1] >>> (k * 8)) & 0xff : (a[0] >>> ((k - 4) * 8)) & 0xff;
-    out[8 + k] = k < 4 ? (b[1] >>> (k * 8)) & 0xff : (b[0] >>> ((k - 4) * 8)) & 0xff;
-  }
-  out[6] = (out[6]! & 0x0f) | 0x50;
-  out[8] = (out[8]! & 0x3f) | 0x80;
-  return notionUUID([...out].map((x) => HEX[x >> 4]! + HEX[x & 15]!).join(""))!;
+  const s = lanes(0xcbf29ce4, 0x84222325, 0x84222325, 0xcbf29ce4);
+  for (let n = 0; n < parts.length; n++) feedText(s, n < parts.length - 1 ? parts[n]! + "\u001f" : parts[n]!);
+  // Je Bahn die acht Bytes ab dem niedrigsten; Version 5 und Variante wie bei einer UUID.
+  const [ah, al, bh, bl] = s as unknown as [number, number, number, number];
+  const at = (x: number, k: number) => HEX2[(x >>> (k * 8)) & 0xff]!;
+  return at(al, 0) + at(al, 1) + at(al, 2) + at(al, 3) + "-" + at(ah, 0) + at(ah, 1) +
+    "-" + HEX2[((ah >>> 16) & 0x0f) | 0x50]! + at(ah, 3) + "-" + HEX2[(bl & 0x3f) | 0x80]! + at(bl, 1) +
+    "-" + at(bl, 2) + at(bl, 3) + at(bh, 0) + at(bh, 1) + at(bh, 2) + at(bh, 3);
 }
 
 export const ImportIDs = { notion: notionUUID, notionID: notionIDInName, derived: derivedID };
@@ -122,13 +136,9 @@ const BLOCK_TYPES = new Set<string>(ENUMS.BlockType);
 
 /** Swift `VersionHistory.hash`: zwei 64-Bit-FNV-1a-Bahnen mit abschließender Durchmischung, hex. */
 export function versionHash(bytes: Uint8Array): string {
-  let a: U64 = [0xcbf29ce4, 0x84222325];
-  const n = fromBig(BigInt(bytes.length));
-  let b: U64 = [(0x84222325 ^ n[0]) >>> 0, (0xcbf29ce4 ^ n[1]) >>> 0];
-  for (const byte of bytes) {
-    a = mulFNV(a[0], (a[1] ^ byte) >>> 0);
-    b = add64(mulFNV(b[0], (b[1] ^ byte) >>> 0), GOLDEN);
-  }
+  // Die Länge ist Teil des Startwerts der zweiten Bahn.
+  const s = lanes(0xcbf29ce4, 0x84222325, 0x84222325 ^ Math.floor(bytes.length / 4294967296), 0xcbf29ce4 ^ bytes.length);
+  feed(s, bytes);
   const M = 0xffffffffffffffffn;
   const mix = (x: bigint) => {
     let z = x;
@@ -136,7 +146,7 @@ export function versionHash(bytes: Uint8Array): string {
     z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & M;
     return z ^ (z >> 31n);
   };
-  const ab = big(a), bb = big(b);
+  const ab = big(s[0]!, s[1]!), bb = big(s[2]!, s[3]!);
   return mix(ab).toString(16).padStart(16, "0") + mix(bb ^ ab).toString(16).padStart(16, "0");
 }
 

@@ -94,6 +94,8 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
                 parts.add(rest.take(at)); rest = rest.drop(at)
             }
             parts.add(rest)
+            // A recording may have begun meanwhile.
+            if (RecordingService.on) { end(of); return@launch }
             val taken = parts.indices.all { index -> voice.speak(parts[index], if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (index == parts.lastIndex) "$of/end" else "$of/$index") == TextToSpeech.SUCCESS }
             if (!taken) end(of)
         }

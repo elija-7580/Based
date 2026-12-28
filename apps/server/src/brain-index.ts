@@ -1,13 +1,14 @@
 // BSD-541: Suche nach Bedeutung auf dem Server (und im lokalen Server der Mac-App) – damit `recall` über MCP auch
 // ohne gemeinsames Wort und über Sprachen findet. Das Modell (multilingual-e5-small, Katalog aus BSD-231) wird nur auf
 // ausdrücklichen Aufruf geladen (POST /local/brain/model {"action":"download"}), liegt im Ordner `<db>.models` und
-// läuft im Server-Prozess. Der Index ist eine abgeleitete Datei `<db>.vectors` (nie synchronisiert, jederzeit neu
-// berechenbar). Fehlt Modell oder Laufzeit, bleibt alles wie ohne: `recall` nutzt Wörter und Nachbarn.
+// läuft in einem eigenen Thread (embed-thread.ts). Der Index ist eine abgeleitete Datei `<db>.vectors` (nie
+// synchronisiert, jederzeit neu berechenbar). Fehlt Modell oder Laufzeit, bleibt alles wie ohne: `recall` nutzt Wörter
+// und Nachbarn.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { localModels, SemanticIndexer, VectorIndex, type ImageTextSource, type TextEmbedder } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
+import { openEmbedThread } from "./embed-thread.js";
 import type { Logger } from "./log.js";
 import { FileModelStore } from "./models.js";
 import { error, json, type Router } from "./router.js";
@@ -28,22 +29,6 @@ export interface OrtRuntime {
   kind: "native" | "wasm";
 }
 
-/**
- * ONNX-Laufzeit laden: zuerst onnxruntime-node (wenn installiert – der Server im Container), sonst onnxruntime-web
- * (WebAssembly, liegt dem lokalen Server der Desktop-App bei). Fehlen beide: `undefined`, keine Suche nach Bedeutung.
- */
-export function loadOrt(): OrtRuntime | undefined {
-  const req = createRequire(import.meta.url);
-  for (const [name, kind] of [["onnxruntime-node", "native"], ["onnxruntime-web", "wasm"]] as const) {
-    try {
-      return { ort: req(name) as OrtLike, kind };
-    } catch {
-      /* nächste */
-    }
-  }
-  return undefined;
-}
-
 export interface BrainIndexOptions {
   store: WorkspaceStore;
   pages: Pages;
@@ -53,13 +38,13 @@ export interface BrainIndexOptions {
   /** Datei des Index (`<db>.vectors`); ohne: nur im Arbeitsspeicher. */
   indexFile?: string | undefined;
   fetch?: typeof fetch | undefined;
-  /** Laufzeit (Tests: Doppel). */
-  runtime?: (() => OrtRuntime | undefined) | undefined;
-  /** Fertiger Embedder statt Modell + Laufzeit (Tests). */
+  /** Fertiger Embedder statt Modell und Thread (Tests). */
   embedder?: (() => Promise<TextEmbedder | undefined>) | undefined;
   threads?: number | undefined;
   /** Gelesene Schrift in Bildern (`ImageIndex.imageText`): zählt zum Abschnitt des Bildes. */
   imageText?: ImageTextSource | undefined;
+  /** Wartezeit, bis ein abgebrochenes Modell neu geladen wird (Standard 5 min). */
+  retryMs?: number | undefined;
   /** Pause zwischen zwei Schritten des Indexers in ms (Standard 20) – lässt dem Server Luft. */
   pauseMs?: number | undefined;
 }
@@ -81,6 +66,9 @@ export class BrainIndex {
   private starting: Promise<void> | undefined;
   private closed = false;
   private lastSave = 0;
+  /** Thread des Modells beenden. */
+  private closeModel: (() => void) | undefined;
+  private again: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly o: BrainIndexOptions) {
     if (o.modelsDir && this.spec) {
@@ -154,11 +142,7 @@ export class BrainIndex {
   /** Modell und Index entfernen; `recall` läuft danach wieder über Wörter und Nachbarn. */
   async remove(): Promise<void> {
     this.cancel();
-    this.halt();
-    this.embedder = undefined;
-    this.index = undefined;
-    this.indexer = undefined;
-    this.starting = undefined;
+    this.forget();
     if (this.manager && this.spec) await this.manager.remove(this.spec);
     this.installed = false;
     if (this.o.indexFile) rmSync(this.o.indexFile, { force: true });
@@ -172,34 +156,36 @@ export class BrainIndex {
     const model = spec.files.find((f) => f.path.endsWith(".onnx"));
     const bytes = model && (await this.manager.file(spec, model.path));
     if (!tokenizer || !bytes) return undefined;
-    const rt = (this.o.runtime ?? loadOrt)();
-    if (!rt) {
+    const threads = Math.max(1, this.o.threads ?? Math.min(4, Math.ceil(availableParallelism() / 2)));
+    const thread = await openEmbedThread(bytes, { threads, ended: (e) => this.lost(e) });
+    if (!thread) {
       this.lastError = "no ONNX runtime (onnxruntime-node or onnxruntime-web) next to the server";
       return undefined;
     }
-    const threads = Math.max(1, this.o.threads ?? Math.min(4, Math.ceil(availableParallelism() / 2)));
-    if (rt.kind === "wasm" && rt.ort.env?.wasm) {
-      rt.ort.env.wasm.numThreads = threads;
-      rt.ort.env.wasm.proxy = false;
-    }
-    const session = await rt.ort.InferenceSession.create(bytes, rt.kind === "native" ? { intraOpNumThreads: threads } : {});
-    this.runtimeKind = rt.kind;
-    // Eine Sitzung rechnet immer nur einen Aufruf (Anfrage und Indexer teilen sie sich).
-    let queue: Promise<unknown> = Promise.resolve();
-    const runner: localModels.OnnxRunner = {
-      run(f) {
-        const next = queue.then(async () => {
-          const t = (d: BigInt64Array) => new rt.ort.Tensor("int64", d, [...f.dims]);
-          const r = await session.run({ input_ids: t(f.input_ids), attention_mask: t(f.attention_mask), token_type_ids: t(f.token_type_ids) });
-          const out = r.last_hidden_state;
-          if (!out) throw new Error("embedding model has no last_hidden_state");
-          return { data: out.data as Float32Array, dims: out.dims };
-        });
-        queue = next.catch(() => undefined);
-        return next;
-      },
-    };
-    return new localModels.E5Embedder(new localModels.UnigramTokenizer(new TextDecoder().decode(tokenizer)), runner, { id: `${spec.id}@${spec.version}` });
+    this.closeModel = thread.close;
+    this.runtimeKind = thread.kind;
+    return new localModels.E5Embedder(new localModels.UnigramTokenizer(new TextDecoder().decode(tokenizer)), thread.runner, { id: `${spec.id}@${spec.version}` });
+  }
+
+  /** Der Thread des Modells ist weg: bis zum nächsten Versuch sucht `recall` nach Wörtern, was gerechnet ist, bleibt. */
+  private lost(e: Error): void {
+    this.o.log.warning("embedding model stopped", { message: e.message });
+    this.lastError = e.message;
+    if (this.index?.dirty) this.save();
+    this.forget();
+    if (this.closed) return;
+    this.again = setTimeout(() => { this.again = undefined; void this.start(); }, this.o.retryMs ?? 5 * 60_000);
+    this.again.unref?.();
+  }
+
+  private forget(): void {
+    this.halt();
+    this.closeModel?.();
+    this.closeModel = undefined;
+    this.embedder = undefined;
+    this.index = undefined;
+    this.indexer = undefined;
+    this.starting = undefined;
   }
 
   /** Modell in den Speicher holen, Index laden bzw. anlegen, dem Workspace folgen. Ohne Modell passiert nichts. */
@@ -212,7 +198,7 @@ export class BrainIndex {
       try {
         const embedder = await this.loadEmbedder();
         if (!embedder || this.closed) {
-          this.starting = undefined;
+          this.forget();
           return;
         }
         const probe = (await embedder.embed(["ok"], undefined, "query"))[0];
@@ -221,6 +207,7 @@ export class BrainIndex {
         if (this.o.indexFile && existsSync(this.o.indexFile)) index = VectorIndex.deserialize(new Uint8Array(readFileSync(this.o.indexFile)), { dim, model: embedder.id });
         index ??= new VectorIndex(dim, embedder.id);
         const indexer = new SemanticIndexer(this.o.store, embedder, index, { imageText: this.o.imageText });
+        this.lastError = undefined;
         this.embedder = embedder;
         this.index = index;
         this.indexer = indexer;
@@ -230,7 +217,7 @@ export class BrainIndex {
         this.o.log.info("brain index started", { model: embedder.id, runtime: this.runtimeKind ?? "custom", sections: index.size, pending: indexer.pending });
         this.kick();
       } catch (e) {
-        this.starting = undefined;
+        this.forget();
         this.lastError = e instanceof Error ? e.message : String(e);
         this.o.log.warning("brain index failed to start", { message: this.lastError });
       }
@@ -260,7 +247,7 @@ export class BrainIndex {
       const left = await indexer.step(4);
       if (this.index?.dirty && (left === 0 || Date.now() - this.lastSave > 30_000)) this.save();
     } catch (e) {
-      this.o.log.warning("brain index step failed", { message: e instanceof Error ? e.message : String(e) });
+      if (this.indexer === indexer) this.o.log.warning("brain index step failed", { message: e instanceof Error ? e.message : String(e) });
     } finally {
       this.running = false;
     }
@@ -287,7 +274,8 @@ export class BrainIndex {
 
   private halt(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = undefined;
+    if (this.again) clearTimeout(this.again);
+    this.timer = this.again = undefined;
     this.unfollow?.();
     this.unobserve?.();
     this.unfollow = this.unobserve = undefined;
@@ -296,8 +284,8 @@ export class BrainIndex {
   close(): void {
     this.closed = true;
     this.cancel();
-    this.halt();
     if (this.index?.dirty) this.save();
+    this.forget();
   }
 }
 

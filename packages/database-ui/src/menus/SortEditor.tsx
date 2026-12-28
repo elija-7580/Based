@@ -42,7 +42,7 @@ export function SortEditor({ view, anchor, onClose }: { view: DatabaseView; anch
       ))}
       <div className="dbui-row-actions">
         {free.length > 0 && <button type="button" className="dbui-btn ghost" onClick={() => setAdding(true)}><Icon name="plus" size={14} />Add sort</button>}
-        <button type="button" className="dbui-btn ghost danger" onClick={() => { save([]); onClose(); }}>Delete sort</button>
+        <button type="button" className="dbui-btn ghost danger" onClick={() => { save([]); onClose(); }}>{sorts.length > 1 ? "Delete all sorts" : "Delete sort"}</button>
       </div>
       </div>
     </Popover>

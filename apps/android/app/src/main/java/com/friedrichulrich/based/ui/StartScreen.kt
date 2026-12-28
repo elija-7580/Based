@@ -64,7 +64,7 @@ private val Side = StartRoom.Side
 /** One step of the first start: a table in one colour, one figure, one dry sentence (docs/design/README.md, "Einstieg"). What it
  *  says and what a tap does decides the workspace. The table stays light in the dark: paper needs light. */
 @Composable
-fun StartScreen(shell: Shell, step: StartModel.Step, room: StartRoom) {
+fun StartScreen(shell: Shell, step: StartModel.Step, room: StartRoom, here: Boolean = true) {
     val dark = palette.dark && !step.isAllDesk
     BasedTheme(dark) { CompositionLocalProvider(LocalStep provides step.id) {
         Column(Modifier.fillMaxSize().background(if (step.isAllDesk) palette.desk(step.tone) else palette.ground).semantics { testTag = "start-step-" + step.id }) {
@@ -72,7 +72,7 @@ fun StartScreen(shell: Shell, step: StartModel.Step, room: StartRoom) {
             Spacer(Modifier.fillMaxWidth().height(room.top).background(palette.desk(step.tone)))
             when {
                 step.whole == true -> StartQuestion(shell, step, room)
-                step.fields != null -> StartForm(shell, step, step.fields, room)
+                step.fields != null -> StartForm(shell, step, step.fields, room, here)
                 else -> StartTour(shell, step, room)
             }
         }
@@ -118,7 +118,7 @@ private fun StartWords(step: StartModel.Step) = Column(verticalArrangement = Arr
 /** The fields for an address, a token or an account. The main button rides above the keyboard. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: List<StartModel.Field>, room: StartRoom) {
+private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: List<StartModel.Field>, room: StartRoom, here: Boolean) {
     val store = shell.store
     val manager = LocalFocusManager.current
     val fields = given.distinctBy { it.id }
@@ -133,7 +133,8 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
     val busy = step.busy == true
     fun go(id: String) { runCatching { spots[id]?.requestFocus() } }
     val wanting = fields.filter { it.focus == true }.map { it.id }
-    LaunchedEffect(wanting) {
+    LaunchedEffect(wanting, here) {
+        if (!here) return@LaunchedEffect
         val next = wanting.lastOrNull { it !in asked }
         asked.retainAll(wanting.toSet())
         if (next == null) return@LaunchedEffect
@@ -143,6 +144,10 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
     }
     LaunchedEffect(busy) { if (busy) manager.clearFocus() }
     LaunchedEffect(step.error, step.tries) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(if (opens == step.error to step.tries) 600 else 80); reach.bringIntoView() } }
+    // Larger letters push it out of sight again.
+    val type = LocalDensity.current.fontScale
+    val typed = remember { floatArrayOf(type) }
+    LaunchedEffect(type) { if (typed[0] != type) { typed[0] = type; delay(80); if (step.error != null) reach.bringIntoView() else if (step.code != null) numbers.bringIntoView() } }
     LaunchedEffect(step.code?.value) { if (step.code != null) { delay(if (number == step.code.value) 600 else 80); numbers.bringIntoView() } }
 
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {
@@ -158,9 +163,9 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
         step.status?.let { Words(it, color = palette.ink) }
         fields.forEachIndexed { at, field ->
             key(field.id) {
-                StartField(shell, field, spots.getOrPut(field.id) { FocusRequester() }, at == fields.lastIndex, { on -> if (on) focus = field.id else if (focus == field.id) focus = null }) {
+                StartField(shell, field, spots.getOrPut(field.id) { FocusRequester() }, fields.drop(at + 1).none { it.disabled != true }, { on -> if (on) focus = field.id else if (focus == field.id) focus = null }) {
                     // Return leads to the next field, in the last one it sends.
-                    val next = fields.getOrNull(at + 1)
+                    val next = fields.drop(at + 1).firstOrNull { it.disabled != true }
                     if (next != null) go(next.id) else { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.start, "submit", seat = step.id) }
                 }
             }

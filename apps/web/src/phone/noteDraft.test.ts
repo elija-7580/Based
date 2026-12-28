@@ -57,6 +57,17 @@ it("sagt, wenn der neue Stand nicht mehr auf das Gerät passt", () => {
   expect(noteDraft(false).write("C")).toBe(true);
 });
 
+it("vergisst nach dem Speichern auch den Anfang, der noch auf das Gerät passte (F116)", () => {
+  const draft = noteDraft(true);
+  draft.write("Astra");
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+  expect(draft.write("Astra Morgen")).toBe(false);
+  spy.mockRestore();
+  draft.acknowledge("Astra Morgen");
+  sessionStorage.clear();
+  expect(noteDraft(true).read()).toBe("");
+});
+
 it("trifft mit einer eingereihten Datei den Workspace, für den sie gedacht war", async () => {
   const slot = (name: string) => ({ bytes: new ArrayBuffer(1), name, type: "" });
   kv.held.set("two", slot("theirs.txt"));

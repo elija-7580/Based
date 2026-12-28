@@ -115,6 +115,8 @@ describe("Verbindungen: Tastatur", () => {
     expect(primaryAction({ state: "reconnect", actions: [act("reconnect")], Edit })).toEqual({ kind: "action", id: "reconnect" });
     expect(primaryAction({ state: "connected", actions: [act("reconnect")], Edit })).toEqual({ kind: "edit" });
     expect(primaryAction({ state: "connected", actions: [act("reconnect"), act("pause")] })).toEqual({ kind: "action", id: "reconnect" });
+    // C08-5: die Mail lehnt das Passwort ab, da hilft kein neuer Versuch.
+    expect(primaryAction({ state: "reconnect", actions: [act("reconnect")], Edit, fixInEdit: true })).toEqual({ kind: "edit" });
     expect(primaryAction({ state: "paused", actions: [act("resume"), act("remove")] })).toEqual({ kind: "action", id: "resume" });
     expect(primaryAction({ state: "connected", actions: [act("remove")] })).toBeUndefined();
   });
@@ -171,6 +173,11 @@ describe("Ein Konto je Anbieter (Etappe 2)", () => {
     expect(merged.actions.map((a) => a.id)).toEqual(["sync", "reconnect", "remove"]);
     await merged.actions.find((a) => a.id === "remove")!.run();
     expect(log).toEqual(["remove-mail", "remove-cal"]);
+  });
+
+  it("M216: zwei Postfächer mit demselben Login bleiben zwei Zeilen", () => {
+    const box = (id: string, icon: "mail" | "calendar") => ({ id, group: "accounts" as const, account: "me@example.org", name: id, icon, state: "connected" as const, actions: [act("pause"), act("remove", true)] });
+    expect(mergeAccounts([box("mail:1", "mail"), box("mail:2", "mail"), box("caldav:1", "calendar")]).map((i) => i.id)).toEqual(["mail:1", "mail:2", "caldav:1"]);
   });
 
   it("der schlechtere Zustand gilt für die Zeile", () => {

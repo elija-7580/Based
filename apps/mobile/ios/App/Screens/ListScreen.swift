@@ -21,6 +21,8 @@ struct ListScreen: View {
     /// What stands in the field came back, because the workspace did not take it. It waits without calling the keyboard,
     /// and in the store until it is on its way again.
     @State private var returned: UnsentRow?
+    /// The last title that was refused while the next one was being written.
+    @State private var refused: String?
     /// Calls the keyboard back to the field that is open already.
     @State private var calls = 0
     /// Counts what Return has sent off from the field at the top.
@@ -214,7 +216,7 @@ struct ListScreen: View {
     /// The chosen day of a calendar. It doesn't fold, it leads back to today.
     private func dayHeader(_ section: SectionModel, _ month: ListModel.Month) -> some View {
         HStack(spacing: 6) {
-            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
             Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
             Spacer(minLength: 8)
             if month.day != month.today {
@@ -233,7 +235,7 @@ struct ListScreen: View {
         } label: {
             HStack(spacing: 6) {
                 if let state = section.state { GroupMark(state: state) }
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
                 Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.quiet)
@@ -400,7 +402,11 @@ struct ListScreen: View {
             if entry == Self.top, let create = list.create {
                 entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
             }
-            PlaceMap(store: store, model: map).id(list.seat).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+            if let empty = list.empty, entry == nil, list.searching == true, map.pins.isEmpty, map.none.count == 0 {
+                EmptyScreen(model: empty, symbol: "magnifyingglass").frame(maxHeight: .infinity)
+            } else {
+                PlaceMap(store: store, model: map).id(list.seat).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+            }
         }
         .background(Palette.ground.ignoresSafeArea())
         .buttonStyle(.borderless)
@@ -451,9 +457,15 @@ struct ListScreen: View {
     func entryField(_ create: ListModel.Create, at field: String) -> some View {
         // Another group may have the field by the time this one has lost the keyboard.
         let words = Binding<String>(get: { entry == field ? draft : "" }, set: { if entry == field { draft = $0 } })
-        return HStack(spacing: 12) {
-            Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
-            EntryField(hint: create.label, text: words, id: "list-entry", opens: returned == nil, calls: calls, entered: { if entry == field { add($0) } }, left: { if entry == field { close() } })
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
+                EntryField(hint: create.label, text: words, id: "list-entry", opens: returned == nil, calls: calls, entered: { if entry == field { add($0) } }, left: { if entry == field { close() } })
+            }
+            if entry == field, let refused {
+                Text("“\(refused)” wasn’t added. It comes back here when you’re done.").font(.footnote).foregroundStyle(Palette.danger)
+                    .padding(.leading, 40).accessibilityIdentifier("list-refused")
+            }
         }
         .listRowBackground(Palette.card)
     }
@@ -461,10 +473,12 @@ struct ListScreen: View {
     func write(in group: String) {
         guard entry != group else { calls += 1; return }
         // What stands in the other group still belongs there.
-        let note = take()
+        let back = returned, note = take()
         opened = seat
+        refused = nil
         withAnimation(.snappy) { entry = group }
-        if let note { hand(note) }
+        // One that came back untouched waits on: nobody has asked for a second try.
+        if let note { if note == back { park(note) } else { hand(note) } }
     }
 
     /// Return keeps the field open for the next one; empty, it closes it.
@@ -478,6 +492,7 @@ struct ListScreen: View {
     /// Whoever taps elsewhere has not thrown away what was written.
     private func close() {
         guard entry != nil else { return }
+        refused = nil
         let note = take()
         withAnimation(.snappy) { entry = nil }
         if let note { hand(note) }
@@ -511,7 +526,11 @@ struct ListScreen: View {
         guard note.seat == seat, top || holds(note.place) else { park(note); return }
         let group = top ? (list?.sections.first { $0.title != nil }?.id ?? "") : note.place
         store.call(ScreenStore.Part.list.rawValue, "add", [note.title, group, top], seat: note.seat) { value in
-            if value as? Bool != true { park(note) }
+            guard value as? Bool != true else { return }
+            Haptics.shared.play(.error)
+            // The field is taken: said beneath it, until the title can come back.
+            if entry != nil { refused = note.title }
+            park(note)
         }
     }
 
@@ -546,7 +565,7 @@ struct ListScreen: View {
     /// Its group is there and unfolded. The columns of a board don't fold.
     private func shows(_ group: String) -> Bool {
         guard let list else { return false }
-        return list.sections.contains { $0.id == group && ($0.open != false || list.layout == .board) } || (list.lanes ?? []).contains { lane in lane.open && lane.sections.contains { $0.id == group } }
+        return list.sections.contains { $0.id == group && (list.layout == .board || $0.open != false && ($0.title != nil || !$0.rows.isEmpty)) } || (list.lanes ?? []).contains { lane in lane.open && lane.sections.contains { $0.id == group } }
     }
 
     // MARK: Undo
@@ -555,7 +574,7 @@ struct ListScreen: View {
         if let note = list?.note {
             HStack(spacing: 12) {
                 Text(note.text).font(.subheadline.weight(.medium))
-                Button(note.button) { store.undo(seat: seat) }
+                Button(note.button) { store.undo(note.id, seat: seat) }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
             }
             .foregroundStyle(.primary).tint(.primary)

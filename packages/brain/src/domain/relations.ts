@@ -348,7 +348,8 @@ export interface Connected {
  */
 export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: LinkIndex } = {}): Connected {
   const store = ix.store;
-  const alive = (r: ObjectRef) => (r.type === "notion" && /^notion:[a-f0-9-]{36}$/.test(r.id)) || (r.type === "agent" && r.id === MAIN_AGENT_ID) || (store.blocks.has(r.id) && store.blocks.get(r.id)!.trashedAt === undefined);
+  // Eine Mail ist kein Record hier: ihre Kennung ist undurchsichtig, gelöscht wird sie im Postfach (Astra, 27.12.2026, M210).
+  const alive = (r: ObjectRef) => (r.type === "mail" && r.id.startsWith("mail:")) || (r.type === "notion" && /^notion:[a-f0-9-]{36}$/.test(r.id)) || (r.type === "agent" && r.id === MAIN_AGENT_ID) || (store.blocks.has(r.id) && store.blocks.get(r.id)!.trashedAt === undefined);
   // Aufgaben und einfache Zeilen teilen sich die Kennung; Aufrufer dürfen „row“ für eine Aufgabe sagen.
   const asTask = ref.type === "row" ? [ref, { type: "task" as const, id: ref.id }] : [ref];
   const outgoing = [...asTask.flatMap((r) => ix.outgoing(r)), ...rowRelations(store, ref)];

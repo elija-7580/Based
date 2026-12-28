@@ -16,8 +16,11 @@ describe("object links", () => {
   });
   it("reads the old window address of the Mac app and web addresses", () => {
     expect(objectFromLink("tauri://localhost/#page-abc")).toEqual({ type: "page", id: "abc" });
-    expect(objectFromLink("https://host.ts.net:8448/#customer-c9")).toEqual({ type: "person", id: "c9" });
+    expect(objectFromLink("https://host.ts.net:8448/#customer-c9", "https://host.ts.net:8447")).toEqual({ type: "person", id: "c9" });
     expect(objectFromLink("https://example.com/about")).toBeUndefined();
+    // C16-2: „#…“ auf einer fremden Seite ist kein Ding in Based.
+    expect(objectFromLink("https://example.com/docs#project-setup", "https://host.ts.net:8447")).toBeUndefined();
+    expect(objectFromLink("https://example.com/#company-overview")).toBeUndefined();
     expect(objectFromLink("two words")).toBeUndefined();
   });
   it("round-trips routes", () => {

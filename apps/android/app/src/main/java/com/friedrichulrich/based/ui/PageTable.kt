@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,19 +97,48 @@ import androidx.compose.ui.unit.em
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.PageDoc
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.TableMove
 import com.friedrichulrich.based.TablePlan
 import com.friedrichulrich.based.TableSheet
 import com.friedrichulrich.based.TableSpot
+import com.friedrichulrich.based.after
 import com.friedrichulrich.based.apart
+import com.friedrichulrich.based.merged
 import com.friedrichulrich.based.model.PageCell
 import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PageTableRow
 import java.util.IdentityHashMap
 import kotlin.math.max
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val Pad = 12.dp
+
+/** What the tables need of the text they stand in. */
+interface TableText {
+    val readOnly: Boolean
+    val writing: Boolean
+    /** The text shows what the workspace said last. */
+    var caughtUp: () -> Unit
+    fun follow(link: String)
+    fun edit(vararg edit: Pair<String, Any?>)
+    fun front(id: String): Int?
+    /** Null at the end of the page. */
+    fun behind(id: String): Int?
+    /** The text of the page goes on there. */
+    fun enter(place: Int?)
+}
+private class FieldText(private val field: PageField) : TableText {
+    override val readOnly get() = field.readOnly
+    override val writing get() = field.writing
+    override var caughtUp by field::caughtUp
+    override fun follow(link: String) = field.follow(link)
+    override fun edit(vararg edit: Pair<String, Any?>) = field.edit(*edit)
+    override fun front(id: String) = field.front(id)
+    override fun behind(id: String) = field.behind(id)?.takeIf { it < field.length() }
+    override fun enter(place: Int?) { field.enter(); field.setSelection((place ?: field.length()).coerceIn(0, field.length())) }
+}
 
 /**
  * Writes in the cells of the tables of a page. Like the title, a cell is a field of its own inside the page; what is typed
@@ -116,7 +146,9 @@ private val Pad = 12.dp
  * PageTable.swift.
  */
 @Stable
-class PageTables(private val shell: Shell, private val doc: PageDoc, private val field: PageField) {
+class PageTables internal constructor(private val haptics: Haptics, private val scope: CoroutineScope, private val doc: PageDoc, private val field: TableText, private val copies: (String) -> Unit) {
+    constructor(shell: Shell, doc: PageDoc, field: PageField) : this(shell.haptics, shell.scope, doc, FieldText(field), { copy(shell.context, shell.haptics, it) })
+
     /** The cell being written. */
     var at by mutableStateOf<TableSpot?>(null); private set
     var value by mutableStateOf(TextFieldValue()); private set
@@ -124,13 +156,19 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     var want by mutableStateOf<Pair<PageCell, Long>?>(null); private set
     /** A command asked where writing goes on, and nobody has gone elsewhere since. */
     private var waits = false
-    /** The table whose rows are just changing their places, and whether one of them goes. Without names a row there can't be told from its neighbour until the answer. */
-    private var moving: Pair<String, Boolean>? = null
+    /** Rows and columns that come or go have no answer yet. What is typed meanwhile already names its cell as it stands after them. */
+    private var asked = emptyList<TableMove>()
+    /** Our last edit when the hand left a cell. Where writing goes on after an edit up to there no longer counts. */
+    private var left = doc.last
     /** A locked page only shows its tables and opens links. */
     val reads get() = field.readOnly
     /** Gives the keyboard back. */
     var release: () -> Unit = {}
     private var sent = ""
+    /** What the workspace said in this cell before anything was typed, all that it may say because of us, and whether anything was typed. */
+    private var ground = ""
+    private var own = HashSet<String>()
+    private var wrote = false
     /** The last letters still have to be said again. */
     private var owed = false
     /** The workspace was loaded again: what was typed in cells that were left may never have reached it. */
@@ -145,7 +183,15 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         doc.tablesChanged = taken
         // The text shows what the workspace said.
         field.caughtUp = {
-            if (missed) { missed = false; for (sheet in doc.tables.values) for ((spot, words) in sheet.owed()) send(spot, "op" to "cell", "text" to words) }
+            if (missed) {
+                missed = false
+                for (sheet in doc.tables.values) for ((spot, words) in sheet.owed()) {
+                    // The one being written speaks for itself.
+                    if (field.readOnly || at?.let { it.id == sheet.id && it.row == spot.row && it.col == spot.col } == true) continue
+                    send(sheet.spot(spot.row, spot.col), "op" to "cell", "text" to words)
+                    sheet.keep(words, spot.row, spot.col, doc.last)
+                }
+            }
             if (owed) { owed = false; say() }
         }
     }
@@ -157,54 +203,71 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     private fun changed(ids: List<String>, next: PageCell?) {
         if (doc.unheard) missed = true else if (!missed) ids.forEach { doc.tables[it]?.owed() }
         // Without a cell it is a table just put into the text: its first cell takes over while somebody still writes there.
-        if (next != null && (waits || at == null && field.writing)) want = next to System.currentTimeMillis() + 2000
-        if (doc.settled) { waits = false; moving = null }
+        if (next != null && (waits || at == null && field.writing && doc.ack > left)) want = next to System.currentTimeMillis() + 2000
+        if (doc.settled) waits = false
+        val (done, rest) = asked.partition { doc.settled || it.seq <= doc.ack }
+        asked = rest
         val spot = at ?: return
         if (doc.lines.none { it.id == spot.id }) { drop(); return }
         // With the last answer also a table it doesn't name: what an earlier one said about it was not taken over yet.
-        if (spot.id in ids || doc.settled) follow(spot)
+        if (spot.id in ids || doc.settled) follow(spot, spot.after(done))
     }
 
-    /** The cell being written may stand elsewhere now, be gone, or say something else (Undo, another device). */
-    private fun follow(old: TableSpot) {
+    private fun TableSpot.after(moves: List<TableMove>): TableSpot? = moves.filter { it.id == id }.fold(this as TableSpot?) { spot, move -> spot?.after(move) }
+    /** Where the workspace finds a cell once it has done everything asked before. Null: it is gone, or on its way out. */
+    private fun there(spot: TableSpot): TableSpot? = if (doc.tables[spot.id]?.meet(spot, own) == null) null else spot.after(asked)
+
+    /** The cell being written may stand elsewhere now, be gone, or say something else (Undo, another device). `next`: where our own commands
+     *  have put it. Loaded again, the workspace may never have heard of them. */
+    private fun follow(old: TableSpot, next: TableSpot?) {
         val sheet = doc.tables[old.id] ?: return
-        val row = sheet.find(old)
-        // Another cell may stand in its place now. What is in the field no longer belongs anywhere. With the place to go on
-        // already said, the keyboard stays.
-        if (row == null) {
-            sent = value.text
+        val spot = (if (doc.unheard) listOf(old, next) else listOf(next, old)).filterNotNull().firstNotNullOfOrNull { one -> sheet.meet(one, own)?.let { one.copy(row = it) } }
+        // Another cell may stand in its place now. With the place to go on already said, the keyboard stays, and what is typed until
+        // then goes there.
+        if (spot == null) {
             if (want?.first?.id != old.id) drop()
             // It doesn't wait for it forever.
-            else shell.scope.launch { delay(2000); if (at == old && doc.tables[old.id]?.find(old) == null) drop() }
+            else scope.launch { delay(2000); if (at == old && doc.tables[old.id]?.find(old) == null) drop() }
             return
         }
+        val (row, col) = spot.row to spot.col
         // Not answered yet, but the workspace has it before it hears the next.
-        at = sheet.spot(row, old.col).let { if (doc.settled) it else it.says(sent) }
-        // The workspace was loaded again and never heard what was typed last. It is told once the text shows its new beginning.
-        if (doc.unheard && sheet.plain(row, old.col) != value.text) { sent = sheet.plain(row, old.col); owed = true; return }
+        at = sheet.spot(row, col).let { if (doc.settled) it else it.says(sent) }
+        val now = sheet.said(row, col)
+        // The workspace was loaded again and never heard what was typed last. It is told once the text shows its new beginning. What
+        // somebody else has written there stays beside it, and where nothing was typed it simply counts.
+        if (doc.unheard) {
+            val words = if (now in own) value.text else merged(ground, value.text, now)
+            if (words != now) { if (words != value.text) put(words); ground = now; own += now; sent = now; owed = true; return }
+        }
         // What was typed counts until the workspace has all of it.
-        if (doc.settled && value.text == sent && sheet.plain(row, old.col) != sent) fill(sheet, row, old.col)
+        if (doc.settled && value.text == sent) { if (now != sent) fill(sheet, row, col) else { ground = now; own = hashSetOf(now); wrote = false } }
     }
 
-    private fun drop() { sent = value.text; at = null; waits = false; release() }
+    private fun drop() { sent = value.text; at = null; waits = false; left = doc.last; release() }
 
     // Writing in a cell
 
     fun tap(sheet: TableSheet, row: Int, col: Int, letter: Int?) {
-        if (field.readOnly) linkAt(sheet.runs(row, col), letter)?.let { shell.haptics.play(Haptics.Kind.Soft); field.follow(it) }
+        if (field.readOnly) linkAt(sheet.runs(row, col), letter)?.let { haptics.play(Haptics.Kind.Soft); field.follow(it) }
         else begin(sheet.id, row, col, letter)
     }
 
-    fun begin(id: String, row: Int, col: Int, letter: Int? = null) {
+    fun begin(id: String, row: Int, col: Int, letter: Int? = null) = begin(id, row, col, letter, false)
+    /** `heir`: it takes the place of the one being written. */
+    private fun begin(id: String, row: Int, col: Int, letter: Int?, heir: Boolean) {
         val sheet = doc.tables[id] ?: return
-        if (field.readOnly || !sheet.has(row, col) || moving?.first == id && sheet.rows[row].id == null) return
+        if (field.readOnly || !sheet.has(row, col) || sheet.rows[row].id == null && asked.any { it.id == id && (it.what == "row" || it.what == "deleteRow") }) return
         val here = at != null
+        val typed = value.takeIf { heir && it.text != sent && at?.let { old -> doc.tables[old.id]?.find(old) } == null }
+        val said = sent
         finish()
         waits = false
         want = null
         at = sheet.spot(row, col)
         fill(sheet, row, col)
         if (here) other = before != null else before = null
+        if (typed != null) { value = moved(said, typed, value); say() }
         if (letter != null) value = value.copy(selection = TextRange(letter.coerceIn(0, value.text.length)))
     }
 
@@ -214,19 +277,25 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         if (cell.id != id) return
         want = null
         // A colour or a heading for the cell that is being written: the hand stays where it is.
-        if (at?.let { it.id == id && it.row == cell.row && it.col == cell.col } == true) return
+        if (at?.let { it.id == id && it.col == cell.col && doc.tables[id]?.find(it) == cell.row } == true) return
         // Tapped twice, "Add row" still has a second answer to come.
         val more = waits
-        if (System.currentTimeMillis() < until && !field.readOnly && doc.tables[id]?.has(cell.row, cell.col) == true) { begin(id, cell.row, cell.col); waits = more }
+        if (System.currentTimeMillis() < until && !field.readOnly && doc.tables[id]?.has(cell.row, cell.col) == true) { begin(id, cell.row, cell.col, null, true); waits = more }
         // The cell before may be gone, and only this one kept the keyboard.
         else at?.let { if (doc.tables[it.id]?.find(it) == null) drop() }
     }
 
     private fun fill(sheet: TableSheet, row: Int, col: Int) {
         val words = sheet.plain(row, col)
+        put(words)
+        sent = words
+        ground = sheet.said(row, col)
+        own = hashSetOf(words, ground).apply { addAll(sheet.sent(row, col)) }
+        wrote = false
+    }
+    private fun put(words: String) {
         if (before == null && value.text != words) before = value.text
         value = TextFieldValue(words, TextRange(words.length))
-        sent = words
     }
 
     /** The field shows these words now. */
@@ -238,7 +307,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         other = false
         // Return leads down, also when the keyboard corrects the last word with it. Pasted lines stay in the cell.
         val at = next.selection.min
-        val down = next.selection.collapsed && isReturn(value.text, next.text, at)
+        val down = next.selection.collapsed && isReturn(value.text, next.text, at, value.composition)
         value = if (down) TextFieldValue(next.text.removeRange(at - 1, at), TextRange(at - 1)) else next
         say()
         if (down) use("down")
@@ -255,7 +324,9 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val old = at ?: return
         say()
         at = null
-        if (!doc.settled) doc.tables[old.id]?.let { sheet -> sheet.find(old)?.let { sheet.keep(sent, it, old.col, doc.last) } }
+        left = doc.last
+        // Only looked into, it goes on saying what the workspace says.
+        if (wrote && !doc.settled) doc.tables[old.id]?.let { sheet -> sheet.find(old)?.let { sheet.keep(sent, it, old.col, doc.last, own) } }
     }
 
     /** Nobody writes in a cell any more. */
@@ -267,10 +338,12 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     private fun say() {
         val spot = at ?: return
         if (value.text == sent) return
+        // Its row or column is on its way out: the cell that takes its place gets this.
+        val there = there(spot) ?: return
         sent = value.text
-        // Its row is on its way out, and the next one would get these words.
-        if (spot.rid == null && moving == spot.id to true) return
-        send(spot, "op" to "cell", "text" to sent)
+        own += sent
+        wrote = true
+        send(there, "op" to "cell", "text" to sent)
         at = spot.says(sent)
     }
 
@@ -279,7 +352,9 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     /** What a cell says right now, also while it is written. */
     private fun said(spot: TableSpot): String {
         val sheet = doc.tables[spot.id] ?: return ""
+        // The row of an old menu may be gone. The one that stands in its place now was not meant.
         val row = if (spot.rid != null) sheet.rows.indexOfFirst { it.id == spot.rid } else spot.row
+        if (row !in sheet.rows.indices) return ""
         return if (at?.let { it.id == spot.id && it.row == row && it.col == spot.col } == true) value.text else sheet.plain(row, spot.col)
     }
 
@@ -291,13 +366,13 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val last = sheet.rows.size - 1
         when (tool) {
             "next" -> if (spot.col < sheet.cols - 1) begin(spot.id, spot.row, spot.col + 1) else if (spot.row < last) begin(spot.id, spot.row + 1, 0) else run("row", spot.copy(col = 0))
-            "previous" -> if (spot.col > 0) begin(spot.id, spot.row, spot.col - 1) else if (spot.row > 0) begin(spot.id, spot.row - 1, sheet.cols - 1) else shell.haptics.play(Haptics.Kind.Warning)
+            "previous" -> if (spot.col > 0) begin(spot.id, spot.row, spot.col - 1) else if (spot.row > 0) begin(spot.id, spot.row - 1, sheet.cols - 1) else haptics.play(Haptics.Kind.Warning)
             "down" -> if (spot.row < last) begin(spot.id, spot.row + 1, spot.col) else leave(spot)
             // The arrow keys, at the edge of the words.
             "left" -> if (spot.col > 0) begin(spot.id, spot.row, spot.col - 1) else if (spot.row > 0) begin(spot.id, spot.row - 1, sheet.cols - 1)
             "right" -> if (spot.col < sheet.cols - 1) begin(spot.id, spot.row, spot.col + 1, 0) else if (spot.row < last) begin(spot.id, spot.row + 1, 0, 0)
             "up" -> if (spot.row > 0) begin(spot.id, spot.row - 1, spot.col) else field.front(spot.id)?.let(::out)
-            "below" -> if (spot.row < last) begin(spot.id, spot.row + 1, spot.col) else field.behind(spot.id)?.takeIf { it < field.length() }?.let(::out)
+            "below" -> if (spot.row < last) begin(spot.id, spot.row + 1, spot.col) else field.behind(spot.id)?.let(::out)
             "row", "column" -> run(tool, spot)
             "undo" -> { say(); field.edit("op" to "undo") }
             "close" -> end()
@@ -315,28 +390,29 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         finish()
         waits = false
         want = null
-        field.enter()
-        place?.let { field.setSelection(it.coerceIn(0, field.length())) }
+        field.enter(place)
     }
 
     private fun run(what: String, spot: TableSpot, vararg more: Pair<String, Any?>) {
         // A row of an old table has no name. With another number of rows by now, another one may stand in its place.
-        if (spot.rid == null && what != "delete" && doc.tables[spot.id]?.rows?.size != spot.count) { shell.haptics.play(Haptics.Kind.Warning); return }
+        if (spot.rid == null && what != "delete" && doc.tables[spot.id]?.rows?.size != spot.count) { haptics.play(Haptics.Kind.Warning); return }
         val writes = at?.id == spot.id
         if (writes) say()
         // The menu was made before the last letters of this row.
         val meant = at?.takeIf { writes && it.row == spot.row }?.let { spot.copy(was = it.was) } ?: spot
+        // Nobody can say which one is meant once it is gone. The table itself is always the same.
+        val there = there(meant) ?: if (what in TableMove.ALL || what == "color") { haptics.play(Haptics.Kind.Warning); return } else meant
         if (writes && what == "delete") { at = null; release() }
         if (writes && what != "delete") waits = true
-        if (writes && what != "delete") send(meant, "op" to "table", "do" to what, "write" to true, *more) else send(meant, "op" to "table", "do" to what, *more)
-        if (spot.rid == null && (what == "row" || what == "deleteRow")) moving = spot.id to (what == "deleteRow")
+        if (writes && what != "delete") send(there, "op" to "table", "do" to what, "write" to true, *more) else send(there, "op" to "table", "do" to what, *more)
+        if (what in TableMove.ALL) asked = asked + TableMove(spot.id, what, there.row, there.col, doc.last)
     }
 
     /** The colours that can lie behind a cell, its row or its column. `now` has the check. */
     private fun grounds(colors: Palette, spot: TableSpot, now: String?, whole: String? = null): List<Entry> = (listOf<String?>(null) + Colors).map { name ->
         val color = name?.let { it + PageInk.GROUND }
         Entry(name?.replaceFirstChar(Char::uppercase) ?: "Default", on = whole == null && color == now?.takeIf { it != "default" }, swatch = (name?.let { colors.grounds[it] } ?: colors.paper) to (name?.let { colors.inks[it] } ?: colors.quiet)) {
-            shell.haptics.play(Haptics.Kind.Selection)
+            haptics.play(Haptics.Kind.Selection)
             run("color", spot, *listOfNotNull(color?.let { "color" to it }, whole?.let { "whole" to it }).toTypedArray())
         }
     }
@@ -345,10 +421,10 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val spot = sheet.spot(row, col)
         val read = sheet.runs(row, col).mapNotNull { run -> run.link?.let { link -> Entry("Open “${run.t}”", "link") { field.follow(link) } } } +
             // Read when it is chosen: the menu may be older than the last letters.
-            listOfNotNull(if (said(spot).isEmpty()) null else Entry("Copy", "doc.on.doc") { copy(shell.context, shell.haptics, said(spot)) })
+            listOfNotNull(if (said(spot).isEmpty()) null else Entry("Copy", "doc.on.doc") { said(spot).takeIf { it.isNotEmpty() }?.let { words -> copies(words) } })
         if (field.readOnly) return read
         fun act(label: String, symbol: String?, what: String, danger: Boolean = false, on: Boolean? = null, enabled: Boolean = true) =
-            Entry(label, symbol, on = on, danger = danger, enabled = enabled) { shell.haptics.play(if (danger) Haptics.Kind.Medium else Haptics.Kind.Soft); run(what, spot) }
+            Entry(label, symbol, on = on, danger = danger, enabled = enabled) { haptics.play(if (danger) Haptics.Kind.Medium else Haptics.Kind.Soft); run(what, spot) }
         return (if (read.isEmpty()) read else read + Entry()) + listOf(
             act("Add row below", "table.row.below", "row"), act("Add column to the right", "table.column.right", "column"), Entry(),
             // The whole row and column first, or they would lie below nine colours.
@@ -359,11 +435,12 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     }
 }
 
-/** Return, perhaps together with the last word the keyboard corrected. A passage pasted with a break at its end has gaps between its words. */
-internal fun isReturn(old: String, now: String, at: Int): Boolean {
+/** Return, perhaps together with the last word the keyboard corrected: `word` is the one it was still writing. Whatever else comes with a
+ *  break at its end was pasted, and the break stays in the cell. */
+internal fun isReturn(old: String, now: String, at: Int, word: TextRange? = null): Boolean {
     if (now.getOrNull(at - 1) != '\n' || now.count { it == '\n' } != old.count { it == '\n' } + 1) return false
     val head = apart(old, now).first
-    return head >= at || now.substring(head, at - 1).none(Char::isWhitespace)
+    return head >= at - 1 || word != null && head in word.min..word.max && now.substring(head, at - 1).none(Char::isWhitespace)
 }
 
 /** What was typed while the field still showed `old`, in what stands there by now. Null when both changed the same place: then the hand counts. */
@@ -644,16 +721,22 @@ fun TableBar(shell: Shell, tables: PageTables, doc: PageDoc, modifier: Modifier 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().height(48.dp).floats().padding(horizontal = if (narrow) 0.dp else 4.dp).semantics { testTag = "table-bar" }, verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).floats().padding(horizontal = if (narrow) 0.dp else 4.dp).semantics { testTag = "table-bar" }) {
+            // Where seven don't fit side by side, they slide, and the way out stays.
+            val wide = maxOf(48.dp, maxWidth / 7)
             @Composable fun tool(id: String, symbol: String, label: String, act: () -> Unit = { tables.use(id) }) =
-                Box(Modifier.weight(1f).height(48.dp).press { shell.haptics.play(Haptics.Kind.Soft); act() }.semantics { contentDescription = label; testTag = "table-$id" }, Alignment.Center) { SignView(symbol, size = 21.dp) }
-            tool("previous", "chevron.backward", "Previous cell")
-            tool("next", "chevron.forward", "Next cell")
-            tool("row", "table.row.below", "Add row")
-            tool("column", "table.column.right", "Add column")
-            tool("undo", "arrow.uturn.backward", "Undo")
-            tool("more", "ellipsis", "Table options") { more = !more }
-            tool("close", "keyboard.chevron.compact.down", "Hide keyboard")
+                Box(Modifier.width(wide).height(48.dp).press { shell.haptics.play(Haptics.Kind.Soft); act() }.semantics { contentDescription = label; testTag = "table-$id" }, Alignment.Center) { SignView(symbol, size = 21.dp) }
+            Row {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                    tool("previous", "chevron.backward", "Previous cell")
+                    tool("next", "chevron.forward", "Next cell")
+                    tool("row", "table.row.below", "Add row")
+                    tool("column", "table.column.right", "Add column")
+                    tool("undo", "arrow.uturn.backward", "Undo")
+                    tool("more", "ellipsis", "Table options") { more = !more }
+                }
+                tool("close", "keyboard.chevron.compact.down", "Hide keyboard")
+            }
         }
     }
 }

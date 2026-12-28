@@ -18,6 +18,7 @@ export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from ".
 export { StampClock, ZERO_STAMP, compareStamps, parseStamp, stampToString, type Stamp } from "./hlc.js";
 export { FIRST_KEY, isValidKey, keyBetween, keysBetween } from "./sortkeys.js";
 export { plainText } from "./richtext.js";
+export { personOf, presenceName } from "./person.js";
 export { MemoryPersistence, StoreReadOnlyError, Tx, WorkspaceStore, keyOf, parseKey, recordKey, WORKSPACE_ID, SKELETON_TYPES, isSkeletonBlock } from "./store/store.js";
 export type { LazyPersistence } from "./store/store.js";
 export { heldMeetings, liveScan, meetingBlocks, prepareScans, rowCount, type LiveScan } from "./store/live.js";
@@ -76,7 +77,8 @@ export type { ExtractOptions, ExtractResult, ZipEntry, ZipErrorKind, ZipLimits, 
 export { extractTar, isTar } from "./interop/tar.js";
 export { convertForeignExport } from "./interop/foreign/index.js";
 export type { ForeignExport } from "./interop/foreign/index.js";
-export { AssetRejected, DEFAULT_MAX_ASSET_BYTES, ImportBuilder, LimitedAssetSink, MemoryAssetSink, formatBytes, importAssetFrom, looksLikeLocalFile, cleanBlock, commitImport, emptyReport, makeBlock, makeRecordID, mimeFor } from "./interop/builder.js";
+export { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./interop/asset-size.js";
+export { AssetRejected, ImportBuilder, LimitedAssetSink, MemoryAssetSink, importAssetFrom, looksLikeLocalFile, cleanBlock, commitImport, emptyReport, makeBlock, makeRecordID, mimeFor } from "./interop/builder.js";
 export type { AssetRef, AssetSink, ImportBuilderOptions, LazyAsset, ImportBuilderWire, ImportReport, NewBlock } from "./interop/builder.js";
 // BSD-260 Teil 12: Vorschau von Text-, Code- und CSV-Dateien in Seiten.
 export { decodeTextBytes, parseDelimited, previewFile, previewKind, previewLanguage, sniffDelimiter } from "./interop/file-preview.js";
@@ -122,7 +124,7 @@ export {
   dashboardInsert, dashboardMove, dashboardRemove, dashboardSetWidth, dashboardWidgetIDs, defaultViewName, deleteOption, deleteProperty,
   deleteRows, deleteView, duplicateProperty, duplicateRow, duplicateView, evenWidths, filledCellCount, filterRemovingOption,
   filterRemovingProperty, forgetOption, forgetProperty, formulaPropertyReferences, linkMirrors, makeRelationTwoWay, makeWidgetView,
-  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
+  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, groupSettable, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
   renameProperty, renameView, renamingFormulaReferences, renamingRelatedReferences, setAllPropertiesVisible, setCalculation,
   setColumnWidth, setColumnWidths, setDashboardRowHeight, setDashboardWidgetWidth, setDatabaseLocked, setDatabaseTitle, setFilter, setGroupBy,
   setGroupHidden, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup, setRowTitle, setSorts, setValue, setValues, setViewType,
@@ -133,6 +135,7 @@ export {
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
+export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
 export { chartDateBucket, chartNumber, chartPoints } from "./query/chart.js";
 export type { ChartPoint } from "./query/chart.js";
@@ -211,7 +214,7 @@ export { IMPORT_MARK_KEYS, withImportMarksOf, withoutImportMarks } from "./inter
 export { planReimport } from "./interop/reimport-plan/index.js";
 export type { ChangeItem, PlanAction, PlanEntry, PlanInput, PlanMatch, PlanWarning, PlanWorkspace, ReimportPlan } from "./interop/reimport-plan/index.js";
 export { graphemes, firstGrapheme, graphemeCount, cutText } from "./graphemes.js";
-export { BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, contentBlocks, describeButtonAction, effectiveButtonActions, isKnownButtonAction, runButton, setButton } from "./store/button-ops.js";
+export { BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, contentBlocks, describeButtonAction, effectiveButtonActions, isKnownButtonAction, runButton, setButton, withoutStep } from "./store/button-ops.js";
 export type { ButtonAction, ButtonActionKind, ButtonEffect, ButtonPause, OpenMode, RunButtonOptions } from "./store/button-ops.js";
 export {
   beginSession, buildReport, DiagnosticsLog, endSession, formatEntry, heartbeat, LOG_LIMIT, previousSessionNotice, redact, redactSecrets, SESSION_KEY, startStallDetector,
@@ -278,7 +281,7 @@ export type { BasedClipboard, BlockPlace, DropZone as BlockDropZone, Focus as Ed
 export { createFuzzyIndex, normalizeSearch, type FuzzyFields, type FuzzyIndex } from "./fuzzy.js";
 
 export { dateText } from "./model/dateText.js";
-export { sameJSON } from "./model/property-records.js";
+export { sameJSON } from "./same-json.js";
 export { calendarDayStart, localDay, normalizeDate, resolveDate, stampDay, withCalendarDays } from "./model/calendar-day.js";
 // Drive (11.12.2026): Dateien und Ordner als Records auf dem Dateispeicher des Syncs.
 export { DRIVE_DEPTH_MAX, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, DRIVE_NAME_MAX, DRIVE_RECORD_TYPES, DriveStore, driveDescendants, driveIndex, driveName, driveParent, drivePath, driveTrashed, splitExtension } from "./drive/drive.js";

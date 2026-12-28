@@ -68,7 +68,9 @@ struct HourGrid: View {
                 }
             }
         }
-        .background(Palette.card)
+        // A card like those of Home, down to the edge of the screen.
+        .padding(.top, 6)
+        .background { UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous).fill(Palette.card).ignoresSafeArea(edges: .bottom) }
         .onChange(of: shown) { _, new in
             // Compared with the last wish, not with what the workspace has answered so far: back again is a wish too.
             guard let new, new != told.last ?? model.day else { return }
@@ -106,21 +108,26 @@ struct HourGrid: View {
 
     private var visible: [Int] { Array(first..<first + count) }
 
+    /// Where the columns are too narrow for larger text, the names of the days get shorter, and then go. The number stays.
     private var names: some View {
+        ViewThatFits(in: .horizontal) { heads(3); heads(1); heads(0) }.frame(height: 40)
+    }
+
+    private func heads(_ letters: Int) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: Self.gutter, height: 1)
             ForEach(visible, id: \.self) { day in
                 let today = day == model.today
-                HStack(spacing: 6) {
-                    Text(DayName.name(day)).foregroundStyle(today ? Palette.accent : Palette.quiet)
+                HStack(spacing: letters > 1 ? 6 : 3) {
+                    if letters > 0 { Text(DayName.name(day).prefix(letters > 1 ? 20 : 1)).foregroundStyle(today ? Palette.accent : Palette.quiet) }
                     Text(DayName.number(day)).fontWeight(.semibold).monospacedDigit().foregroundStyle(today ? Color.white : Color.primary)
                         .padding(.horizontal, today ? 7 : 0).frame(minHeight: 26).background(today ? Palette.action : .clear, in: Capsule())
+                        .layoutPriority(1)
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore).accessibilityLabel(DayName.spoken(day)).accessibilityAddTraits(.isHeader)
             }
         }
-        .frame(height: 40)
     }
 
     /// All day and due. Two lines are always there, the rest unfolds.
@@ -211,7 +218,7 @@ struct HourGrid: View {
             held = Held(row: hit, day: at.day, minute: spot[0], length: spot[1] - spot[0], grip: at.minute - spot[0])
         } else {
             guard model.create == true else { return false }
-            let start = max(0, min(at.minute / 30 * 30, 23 * 60))
+            let start = max(0, min(at.minute / 30 * 30, 23 * 60 + 30))
             held = Held(row: nil, day: at.day, minute: start, length: 60, grip: at.minute - start)
         }
         Haptics.shared.play(.medium)
@@ -287,7 +294,7 @@ private struct DayColumn: View {
         Canvas { context, size in
             if let work = model.work, work.count == 2 {
                 let off = CalendarModel.weekday(day) % 6 == 0 ? [(0, 24)] : [(0, work[0]), (work[1], 24)]
-                for (from, to) in off where to > from { context.fill(Path(CGRect(x: 0, y: y(from * 60), width: size.width, height: y((to - from) * 60))), with: .color(Palette.well.opacity(0.5))) }
+                for (from, to) in off where to > from { context.fill(Path(CGRect(x: 0, y: y(from * 60), width: size.width, height: y((to - from) * 60))), with: .color(Palette.ground.opacity(0.7))) }
             }
             for at in 0...24 { context.fill(Path(CGRect(x: 0, y: min(y(at * 60), size.height - 0.5), width: size.width, height: 0.5)), with: .color(Palette.raised)) }
             if narrow { context.fill(Path(CGRect(x: 0, y: 0, width: 0.5, height: size.height)), with: .color(Palette.raised)) }
@@ -349,7 +356,12 @@ private struct EventBlock: View {
         HStack(spacing: 0) {
             Rectangle().fill(row.clash == true ? Palette.danger : ink).frame(width: 3)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(slim ? .caption2.weight(.semibold) : narrow ? .caption.weight(.semibold) : .footnote.weight(.semibold)).lineLimit(slim ? max(1, Int((height - 8) / 13)) : narrow && height > 54 ? 3 : 1)
+                if slim {
+                    // Three beside each other in one of five days: the name begins and is cut at the edge. Broken into lines it fell apart into letters.
+                    Text(row.title).font(.caption2.weight(.semibold)).lineLimit(1).fixedSize().frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped()
+                } else {
+                    Text(row.title).font(narrow ? .caption.weight(.semibold) : .footnote.weight(.semibold)).lineLimit(narrow && height > 54 ? 3 : 1)
+                }
                 if height > 38, !slim {
                     Text([narrow ? row.end : row.end.map { $0 + (row.until.map { " – " + $0 } ?? "") }, narrow ? nil : row.detail].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(height > 70 ? 2 : 1)

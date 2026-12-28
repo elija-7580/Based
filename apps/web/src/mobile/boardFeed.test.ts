@@ -306,6 +306,20 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.objects).toHaveLength(3);
   });
 
+  it("wegen einer Sperre gewarteter Text bleibt, auch wenn sein Objekt inzwischen weg ist (Astra Pro R7-002)", () => {
+    const { session, hand, ctl } = open([note("a", 100, 100)]);
+    ctl.startEdit("a");
+    hand.type("Draft 17", 40);
+    session.setLocked(true);
+    session.setLocked(false);
+    expect(session.get("a")).toMatchObject({ text: "Draft 17" });
+    let kept: BoardDraft[] = [{ of: { id: "gone", kind: "note", rect: { x: 10, y: 20, w: 200, h: 80 }, text: "Old", n: 0 } as unknown as BoardDraft["of"], text: "Draft 18", height: 40, locked: true }];
+    const more = open([]), h = new BoardHand(more.session, { drafts: { read: () => kept, write: (d) => { kept = d; } }, taskAt: boardTaskAt, onOpenPage: () => undefined, onOpenFile: () => undefined });
+    stop.push(() => h.ctl.destroy());
+    expect(more.session.objects).toMatchObject([{ kind: "text", text: "Draft 18" }]);
+    expect(kept).toEqual([]);
+  });
+
   it("was nach „Done“ noch getippt wurde, kommt nach, auch neben einem offenen Feld (Astra Pro P7-003)", () => {
     const { hand, ctl, session } = open([note("a", 100, 100), note("b", 300, 100, "a1")]);
     ctl.startEdit("a");

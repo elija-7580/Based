@@ -519,7 +519,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       favorites={state.outline?.favorites ?? NONE} readOnly={state.status.state === "readonly" || isGuest()} onArea={onSwitch}
       onSelect={setSelected} onShow={(id) => { setSelected(id); setGoal({ id, rev: ++beats }); }} onOpen={onOpenPage} onAround={around}
       onQuery={setQuery} onFull={(v) => { setFull(v); resetView(); }} onSection={(id) => { setSection(id); setFocus(undefined); setSelected(undefined); resetView(); }}
-      onConnected={(v) => { setConnectedOnly(v); resetView(); }} onKinds={(v) => { setKinds(v); resetView(); }} onDepth={(n) => { setDepth(n); resetView(); }}
+      onConnected={() => { setConnectedOnly((on) => !on); resetView(); }} onKind={(kind) => { setKinds((now) => GRAPH_EDGE_KINDS.filter((k) => (k === kind) !== now.includes(k))); resetView(); }} onDepth={(n) => { setDepth(n); resetView(); }}
       onArrange={() => { arrange(); setTurn(turn + 1); setFits(++beats); }} onClear={() => { setSection(ALL); setConnectedOnly(false); setKinds(GRAPH_EDGE_KINDS); setFocus(undefined); resetView(); }}
       onRetry={() => { setFailed(undefined); setTries(tries + 1); }} onFavorite={(id, on) => void client.command({ op: "favorite", ids: [id], on })} onDuplicate={(id) => void client.command({ op: "duplicate", ids: [id] })}
       onTrash={(id) => { if (selected === id) setSelected(undefined); if (focus === id) setFocus(undefined); void client.command({ op: "trash", ids: [id] }).then(() => movedToTrash([id], undefined, client)); }} />;

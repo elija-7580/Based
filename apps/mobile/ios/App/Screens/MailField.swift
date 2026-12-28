@@ -172,6 +172,12 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
 
     // MARK: View
 
+    /// A list may make a field twice, to measure a row or to move it. The one that is written in counts.
+    private func hold(_ writing: UITextView) {
+        guard view !== writing, let writing = writing as? MailTextView else { return }
+        view = writing
+    }
+
     func make(_ label: String, _ identifier: String) -> MailTextView {
         let made = MailTextView(usingTextLayoutManager: true)
         made.pen = self
@@ -273,11 +279,13 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     private func tell() {
         guard let view, view.markedTextRange == nil else { return }
         let now = read(), held = waiting
-        waiting = nil
         guard now != lines || due else {
+            waiting = nil
             if let held { renew(held.lines, rev: held.rev) }
             return
         }
+        // What the hand wrote counts more. The same lines once again say nothing new: the answer decides which are newer.
+        if now != lines { waiting = nil }
         lines = now
         let nothing = Self.blank(now)
         if nothing != empty { empty = nothing }
@@ -291,13 +299,17 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     private func answered(_ mine: Int, _ text: Int, _ rev: Int?) {
         guard text == edition else { return }
         heard = max(heard, mine)
-        // Every message holds all lines, so only the last one counts.
-        guard sent == heard else { return }
+        // Every message holds all lines, so only the last one counts, also when an older answer comes after it.
+        guard mine == sent else { return }
         due = rev == nil
+        // Whoever waits for this answer is told in any case. Taking other lines over forgets them.
+        let done = asking
+        asking = []
+        var changed = false
         if let rev {
             tries = 0
             // A newer text of the workspace came before this answer. An older one has just been replaced by what the hand wrote.
-            if let held = waiting { waiting = nil; if held.rev > rev { renew(held.lines, rev: held.rev) } }
+            if let held = waiting { waiting = nil; if held.rev > rev { changed = held.lines != lines; renew(held.lines, rev: held.rev) } }
         } else if tries < 5 {
             tries += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -305,9 +317,8 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
                 self.tell()
             }
         }
-        let done = asking
-        asking = []
-        for each in done { each(rev != nil) }
+        // Other words stand here now than those that were to be sent.
+        for each in done { each(rev != nil && !changed) }
     }
 
     /// Calls back once the workspace has answered to the last lines: `true` if it has them all.
@@ -508,17 +519,21 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
             while link(at: to) == old { to += 1 }
             at = NSRange(location: from, length: to - from)
         }
+        link(at, old, (view.textStorage.string as NSString).substring(with: at), edition, over: host)
+    }
+
+    /// `at` said `words` when the question came up. `typed`: what was written into it before the text size changed.
+    private func link(_ at: NSRange, _ old: String, _ words: String, _ text: Int, typed: String? = nil, over host: UIViewController) {
         let ask = UIAlertController(title: "Link", message: nil, preferredStyle: .alert)
         ask.addTextField { input in
             input.placeholder = "https://… or name@example.com"
-            input.text = old
+            input.text = typed ?? old
             input.keyboardType = .URL
             input.autocapitalizationType = .none
             input.autocorrectionType = .no
             input.clearButtonMode = .whileEditing
             input.accessibilityIdentifier = "mail-link"
         }
-        let words = (view.textStorage.string as NSString).substring(with: at), text = edition
         ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
         if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { [weak self] _ in
             guard let self, text == self.edition else { return }
@@ -534,7 +549,10 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
                 if let href { self?.connect(spot, words, href, typed, of: stand) } else { self?.refuse() }
             }
         })
-        ask.closes(with: view.window) { [weak self] in self?.focus() }
+        ask.returns(with: view?.window) { [weak self, weak host] typed in
+            guard let self, let host, self.view?.window != nil, host.presentedViewController == nil, text == self.edition else { return }
+            self.link(at, old, words, text, typed: typed, over: host)
+        }
         host.present(ask, animated: true)
     }
 
@@ -617,6 +635,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     // MARK: What iOS says
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        hold(view)
         guard view.markedTextRange == nil else { return true }
         let all = view.textStorage.string as NSString, words = Self.clean(text)
         // The last break belongs to the field. Whoever chooses everything and deletes it keeps an empty line to write on.
@@ -643,6 +662,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     }
 
     func textViewDidChange(_ view: UITextView) {
+        hold(view)
         view.invalidateIntrinsicContentSize()
         changes += 1
         guard !applying, view.markedTextRange == nil else { return }
@@ -665,6 +685,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     }
 
     func textViewDidBeginEditing(_ view: UITextView) {
+        hold(view)
         writes = true
         settle(again: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.reveal() }

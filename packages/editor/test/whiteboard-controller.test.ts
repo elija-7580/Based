@@ -366,3 +366,76 @@ describe("Getipptes geht nicht verloren (Durchsicht 26. 12. 2026)", () => {
     expect(text(s, "a")).toBe("new");
   });
 });
+
+describe("Durchsicht 26. 12. 2026", () => {
+  const textOf = (store: WorkspaceStore, id: string) => { const b = store.blocks.get(id); return b ? (boardObjectFromBlock(b) as { text?: string }).text : undefined; };
+  const outside = (store: WorkspaceStore, id: string, text: string) => store.transact("Agent", (tx) => tx.update(id, (b) => { b.text = text; }));
+
+  it("C13-5: beide ändern denselben Zettel – beide Fassungen bleiben, je Bearbeitung nur ein zweiter Zettel", () => {
+    const { ctl, store, session } = setup([note("a", 0, 0, "a0", { text: "old" })]);
+    ctl.startEdit("a");
+    outside(store, "a", "from the agent");
+    ctl.draftEdit("mine");
+    ctl.saveDraft();
+    outside(store, "a", "from the agent again");
+    ctl.commitEdit("mine, longer");
+    expect(textOf(store, "a")).toBe("mine, longer");
+    const others = session.objects.filter((o) => o.id !== "a");
+    expect(others.map((o) => (o as { text?: string }).text)).toEqual(["from the agent again"]);
+    expect(others[0]).toMatchObject({ kind: "note", x: 116, y: 0 });
+  });
+
+  it("C13-5: nur angesehen oder nur geleert schreibt nichts über eine fremde Fassung", () => {
+    const { ctl, store, session } = setup([note("a", 0, 0, "a0", { text: "old" })]);
+    for (const mine of ["old", ""]) {
+      outside(store, "a", "old");
+      ctl.startEdit("a");
+      outside(store, "a", "new");
+      ctl.commitEdit(mine);
+      expect(textOf(store, "a")).toBe("new");
+    }
+    expect(session.objects).toHaveLength(1);
+  });
+
+  it("C13-5: woanders gelöscht, während man schreibt – das Getippte wird ein eigener Text; selbst gelöscht nicht", () => {
+    const { ctl, store, session } = setup([note("a", 0, 0, "a0", { text: "old" }), note("b", 300, 0, "a1", { text: "b" })]);
+    ctl.startEdit("a");
+    ctl.draftEdit("still typing");
+    store.transact("Agent", (tx) => tx.remove("block:a"));
+    ctl.commitEdit("still typing");
+    expect(session.objects.map((o) => (o as { text?: string }).text).sort()).toEqual(["b", "still typing"]);
+    expect(session.byID.has("a")).toBe(false);
+    ctl.startEdit("b");
+    ctl.draftEdit("gone with it");
+    expect(ctl.deleteSelection()).toBe(true);
+    ctl.commitEdit("gone with it");
+    expect(session.objects).toHaveLength(1);
+  });
+
+  it("C13-8: „Lock in place“ gilt auch nach ⌘A – ziehen, Pfeil, Größe, Entf und Radierer lassen es liegen", () => {
+    const { ctl, session, drag, at } = setup([note("free"), note("pinned", 300, 0, "a1", { style: { pin: true } })]);
+    ctl.selectAll();
+    drag([50, 40], [110, 100]);
+    expect([at("free")!.x, at("pinned")!.x]).toEqual([60, 300]);
+    ctl.selectAll();
+    ctl.nudge({ x: 5, y: 0 });
+    expect([at("free")!.x, at("pinned")!.x]).toEqual([65, 300]);
+    ctl.selectAll();
+    expect(ctl.deleteSelection()).toBe(true);
+    expect(session.objects.map((o) => o.id)).toEqual(["pinned"]);
+    ctl.selectAll();
+    ctl.deleteSelection();
+    expect(session.objects).toHaveLength(1);
+    expect(ctl.announcement).toBe("Locked objects stay in place");
+  });
+
+  it("M214: „Find in page“ findet Text auf dem Board in Leserichtung und zeigt den Treffer", () => {
+    const { ctl, at } = setup([note("far", 4000, 3000, "a1", { text: "Plant the TULIPS" }), note("near", 0, 0, "a0", { text: "tulips" }), note("other", 300, 0, "a2", { text: "Roses" })]);
+    expect(ctl.find("tulips")).toEqual(["near", "far"]);
+    expect(ctl.find("")).toEqual([]);
+    ctl.showFound("far");
+    expect([...ctl.selection]).toEqual(["far"]);
+    const o = at("far")!, c = ctl.camera, x = (o.x - c.x) * c.zoom, y = (o.y - c.y) * c.zoom;
+    expect(x >= 0 && x + o.w * c.zoom <= 800 && y >= 0 && y + o.h * c.zoom <= 600).toBe(true);
+  });
+});

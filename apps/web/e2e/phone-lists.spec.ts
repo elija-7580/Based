@@ -39,7 +39,7 @@ test("Abhaken bleibt stehen und lässt sich zurücknehmen", async ({ page }) => 
   await tasks(page);
   await act(page, "list", "check", (await row(page, "Alpha")).id, true);
   await expect.poll(async () => (await row(page, "Alpha"))?.lead).toEqual({ check: true, on: true });
-  await expect.poll(async () => (await part(page, "list"))?.["note"]).toEqual({ text: "Completed", button: "Undo" });
+  await expect.poll(async () => (await part(page, "list"))?.["note"]).toEqual({ id: expect.any(Number), text: "Completed", button: "Undo" });
   // Erledigtes drängt nicht mehr.
   expect((await row(page, "Alpha")).tone).toBeUndefined();
   await act(page, "list", "note");
@@ -222,6 +222,8 @@ test("Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Ze
   await expect.poll(async () => (await bars(page))?.screen).toBe("list:library");
   await expect.poll(() => names(page)).toEqual(expect.arrayContaining(["Alpha plan", "Zebra list"]));
   await expect(page.locator(".lib-row")).toHaveCount(0);
+  // Jede Seite trägt die Farbe ihrer Karte auf Home.
+  for (const title of ["Alpha plan", "Zebra list"]) expect((await row(page, title)).lead).toMatchObject({ tone: expect.stringMatching(/^(sun|mint|sky|peach|lilac)$/) });
   const tool = async (id: string) => ((await part(page, "list"))!["tools"] as { id: string; choices?: { id: string; on: boolean }[] }[]).find((t) => t.id === id)!;
   await act(page, "list", "tool", "sort", "title");
   await expect.poll(async () => (await tool("sort")).choices!.find((c) => c.on)?.id).toBe("title");

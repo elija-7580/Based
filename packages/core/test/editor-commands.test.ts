@@ -98,6 +98,26 @@ describe.each([false, true])("Block-Editor E1 (propertyRecords=%s)", (pr) => {
       expect(plainText(s.blocks.get("a")!.text)).toBe("Hello!");
     });
 
+    it("C12-8: markierten Text ziehen verschiebt ihn samt Formatierung in einem Schritt", () => {
+      const s = make(pr, [blk("a", "text", "b:P", "a0", { text: [bold("Hello"), { t: " world" }] }), blk("b", "text", "b:P", "a1", { text: [{ t: "Say:" }] })]);
+      const move = (id: string, from: number, to: number, into: string, offset: number) => cmd.moveText(s, { blockId: id, from, to }, { blockId: into, offset });
+      // in einen anderen Block
+      expect(step(s, () => move("a", 0, 5, "b", 4))).toEqual({ blockId: "b", offset: 9 });
+      expect(s.blocks.get("b")!.text).toEqual([{ t: "Say:" }, bold("Hello")]);
+      expect(plainText(s.blocks.get("a")!.text)).toBe(" world");
+      s.undo();
+      expect(plainText(s.blocks.get("a")!.text)).toBe("Hello world");
+      expect(plainText(s.blocks.get("b")!.text)).toBe("Say:");
+      // im selben Block nach hinten und nach vorn
+      expect(move("a", 0, 5, "a", 11)).toEqual({ blockId: "a", offset: 11 });
+      expect(plainText(s.blocks.get("a")!.text)).toBe(" worldHello");
+      expect(move("a", 6, 11, "a", 0)).toEqual({ blockId: "a", offset: 5 });
+      expect(plainText(s.blocks.get("a")!.text)).toBe("Hello world");
+      // auf sich selbst: nichts
+      expect(move("a", 0, 5, "a", 3)).toBeUndefined();
+      expect(plainText(s.blocks.get("a")!.text)).toBe("Hello world");
+    });
+
     it("leerer Block: Text weg = Feld weg", () => {
       const s = make(pr, [blk("a", "text", "b:P", "a0", { text: "x" })]);
       step(s, () => cmd.replaceText(s, { blockId: "a", from: 0, to: 1 }, ""));

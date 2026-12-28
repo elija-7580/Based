@@ -26,7 +26,7 @@ Host-Werkzeuge wie Teilen). Rückfragen in der Inbox tragen dieselbe Vorschau
 - Rechte-Stufen Private/Balanced/Open gibt es in Based noch nicht. Bis dahin gilt: „Work freely“ = Open, alles andere
   fragt beim Freigeben und bei Skills in der Inbox.
 - Stand 26.12.2026, was der Mensch in der App kann und ein Agent noch nicht: Agenten und Squads anlegen, ändern, löschen;
-  einen Lauf anhalten oder wiederholen; Meilensteine (Befehle fertig in `ROADMAP_COMMANDS`, nicht freigegeben);
+  Meilensteine (Befehle fertig in `ROADMAP_COMMANDS`, nicht freigegeben);
   Kommentare auf Seiten; eine Erinnerung oder einen Skill löschen.
 - „Undo“ im Chat gilt, solange die App läuft; nach einem Neustart bleibt der Versionsverlauf der Seite.
 

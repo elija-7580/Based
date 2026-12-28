@@ -87,7 +87,7 @@ verweigert den Start.
 | POST | `/sync/push`, GET `/sync/pull?since` | Owner | 32 MiB | v1 für sehr alte Apps (Stempel-Cursor) |
 | POST | `/mcp` | Owner | 32 MiB | MCP Streamable HTTP (zustandslos, JSON-Antworten) |
 | GET/DELETE | `/mcp` | Owner | | 405 (kein SSE) |
-| WS | `/collab` | Token in der Auth-Nachricht | 16 MiB/Nachricht | Hocuspocus, Dokument `text:<id>` (`page:<id>` seit BSD-407 Teil 4c abgewiesen) |
+| WS | `/collab` | Owner; Gast je Seite, Token in der Auth-Nachricht | 16 MiB/Nachricht | Hocuspocus, Dokument `text:<id>` (`page:<id>` seit BSD-407 Teil 4c abgewiesen) |
 
 „Gast“ = Geräte-Token (`bdu_…`) oder Access-Link-Geheimnis (`bdl_…`); ein gültiger Gast-Token an einer Owner-Route
 bekommt 403. Router-Kette wie Swift `ServerRouter` (ADR 0006): CORS-Preflight → Route (404, 405 mit `Allow`) →
@@ -174,12 +174,30 @@ Nachricht (Provider-Option `token`), unbekannte Seiten werden abgewiesen. Speich
 - **Text gewinnt über Yjs.** Y-Änderungen der Geräte schreibt der Server nach 120 ms Ruhe als eine
   Store-Transaktion (frische HLC-Stempel) – so erreichen sie Sync v2 und den Swift-Client. Zwei Geräte, die offline
   denselben Absatz ändern, behalten beide Änderungen (Yjs-Merge statt LWW).
+- **Was bestätigt ist, steht in der nächsten Antwort** (27.12.2026): Yjs bestätigt sofort, der Record folgt erst nach
+  den 120 ms. Vor jeder Antwort mit Records (Pull, zurückgegebene Blöcke eines Pushs) schreibt der Server deshalb, was
+  aussteht (`Collab.flush`). Sonst hielte ein Gerät, das nach einem Funkloch gerade wieder da ist, seinen eigenen Text
+  für dort gelöscht, und beim nächsten Zusammenführen stünde er doppelt da. War die Antwort schon unterwegs, als die
+  Bestätigung kam, gilt der Text auf dem Gerät noch als offen (`SqlitePersistence.basesForReply`).
 - **Records von außen** (Sync-Push eines Geräts ohne Yjs, Swift-Client, MCP, Agenten) übernimmt der Server per Diff
   ins Y.Doc; die Geräte bekommen sie über Yjs. Für solche Records gilt weiter LWW je Block gegen gleichzeitige
   Y-Änderungen desselben Blocks.
 - **Kein Zustand geht verloren, den Geräte kennen:** Diffs aus dem Store speichert der Server sofort (vor dem
   Verteilen), Y-Änderungen der Geräte vor dem Materialisieren; beim Laden wird nach dem Nachziehen gespeichert.
 - Ein Update, das nicht zum Schema passt, wird protokolliert (ohne Inhalt) und ändert keine Records.
+
+**Eingeladene (27.12.2026):** Mitglieder, eingeladene Personen und Links hängen am selben Dokument, aber nur auf Seiten,
+die sie über eine Freigabe lesen dürfen (`ShareService.canRead`, `rolePage`). „view“ und „comment“ verbinden sich nur
+lesend. Geprüft wird beim Verbinden, vor jeder Nachricht, bei jeder Änderung an Freigaben, Links und Konten
+(`share.onAccessChange`) und am Store (Seite verschoben oder im Papierkorb), dazu alle 15 s wegen ablaufender Links.
+Darf jemand nicht mehr oder etwas anderes, endet die Verbindung (4401); das Gerät verbindet sich neu, wenn es noch darf.
+
+- **Name und Kennung:** Der Server setzt den Namen eines Gastes (aus einer Adresse nur den Namen darin, über einen Link
+  „Guest“), lässt ihn nur für sein eigenes Gerät sprechen und gibt ihm eine andere Kennung, wenn er die eines anderen nennt.
+- **Teilnehmer:** Als „schreibt selbst live“ zählen beim Push nur Geräte dessen, der pusht (`SyncService.pushing`), und
+  nur solche, die schreiben dürfen. Sonst könnte ein Gast Änderungen des Besitzers als veraltet gelten lassen.
+- **Dateien:** Nennt ein Gast live eine fremde Datei, zählt der Verweis nicht, wie beim Push (`share-assets.ts`).
+- **Tor:** Das öffentliche Tor (unten) hat weiter keinen `/collab`. Wer darüber kommt, schreibt über den normalen Sync.
 
 **Web-Client, Y-Zustände (BSD-220 Teil 2):** Der Store-Worker legt den Y-Zustand jeder Dokument-Wurzel in
 `ydocs.sqlite` neben dem Workspace ab (Tabelle `ydocs(root, state, updated)`, nie gesynct; eigene Datei wie
@@ -265,7 +283,7 @@ gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Do
 
 | Anbieter (Präfix im Modell) | Einrichten |
 | --- | --- |
-| `claude` – Claude-Abo über Claude Code | in Based: Settings → Models → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
+| `claude` – Claude-Abo über Claude Code | in Based: Settings → Models → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN`. **Based Notes** (`BASED_CHANNEL=stable`, App und fertiges Image): nur von Hand mit `claude` und `/login` |
 | `chatgpt` – ChatGPT-Abo über Codex | in Based: „ChatGPT“ → „Sign in on server“ (Einmal-Code für auth.openai.com); von Hand: auf dem Server `codex login --device-auth` |
 | `gemini`, `opencode`, `copilot`, `cursor`, `grok`, `amp`, `goose`, `auggie`, `cline`, `droid`, `kilo`, `kimi`, `kiro`, `vibe`, `qwen`, `devin`, `hermes`, `pi-acp` – weitere CLIs über ACP (`CLI_AGENTS` in `@based/brain`) | CLI auf dem Server installieren und dort anmelden; angeboten wird sie, sobald ihr Befehl im PATH liegt. Based sieht die Anmeldung nicht. Im Image: Gemini CLI, OpenCode, Copilot (`BASED_EXTRA_CLIS`) |
 | `anthropic` | `BASED_ANTHROPIC_API_KEY` |
@@ -817,8 +835,7 @@ SWIFT_BIN=…/swift/usr/bin ci/server/swift-client-compat.sh [--skip-build] [--r
   byte-gleich, Offline, Tombstones, GC mit Full-Pull, Live über Long-Poll, falscher Token).
 - `ci/server/swift-client-compat.sh`: startet den TS-Server (Port 18120) und lässt den **unveränderten** Swift-
   Client (`ServerSync`) über HTTP dagegen laufen: `legacy/Swift/BasedBrain/Tests/BasedBrainTests/ExternalServerCompatTests.swift`
-  (übersprungen ohne `BASED_COMPAT_SERVER_URL`/`_TOKEN`). Danach liest der TS-Client denselben Server
-  (`test/external-mixed.test.ts`: alles, was Swift schrieb, ist im TS-Kern lesbar und byte-gleich). `--reference`
+  (übersprungen ohne `BASED_COMPAT_SERVER_URL`/`_TOKEN`). `--reference`
   wiederholt die Swift-Suite gegen den Swift-Server als Kontrolle. Braucht Swift 6.x unter Linux.
 
 ## Offen

@@ -58,7 +58,9 @@ applies in both directions:
   The TypeScript client keeps what the block looked like before its own edit (`meta sync.base.<id>`, see
   `docs/data-format.md`). With such edits waiting it pulls before it pushes and merges both changes against that version
   (`mergeConcurrentBlock`): text keeps what both sides wrote, table values and block properties merge one by one, anything
-  that can hold only one value takes the later one. The result is a new local edit. The same happens when a push reply or
+  that can hold only one value takes the later one. A calendar event merges field by field too (27 Dec 2026): its time
+  (start, end, zone, days, repeat) comes from one side as a whole, changed days of a series merge per day, and a result
+  neither side had gets a new revision, the same on every device. The result is a new local edit. The same happens when a push reply or
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
@@ -125,7 +127,7 @@ client adds `boot=1` to `push` and `pull`; only then do those replies carry `boo
 they come from the start it just checked. Clients that don't send it get the same replies as before.
 
 `sync` (ADR 0017 A2, optional): what the server can do beyond the base protocol –
-`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true}`. A client uses a capability only when it is listed here; a
+`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true, "first": true}`. A client uses a capability only when it is listed here; a
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
 (`limit=500`, no `bytes`, uncompressed bodies). Clients treat a failing `info` as "no capabilities".
 
@@ -178,7 +180,8 @@ server versions it knows. The reply then may carry `unseen`:
 - **Real-time text:** while the device that stamped the block is connected to the open real-time document containing it,
   a push with a different text is held even if the stamp is known, or the block has no entry. Accepted, that text would
   be replaced from the document at once and the device would take it for delivered. Such an entry in `unseen` carries
-  `"live": true`. It needs a `seen` in the body (possibly empty) and does not apply to guests of a shared page.
+  `"live": true`. It needs a `seen` in the body (possibly empty) and for guests of a shared page it
+  speaks only about their own device: whether someone else has the page open stays with them.
 - **Client:** it merges the returned version into its own (see "Two devices edited the same block") and pushes the block
   again with a new stamp, also when there was nothing to merge. After five returns in a row it sends the block without
   `seen`, so the later stamp decides and nothing gets stuck. Returns with `live` don't count: they end by themselves.
@@ -222,6 +225,23 @@ older clients see the reply they know:
 (server cap 8 MiB). At least one entry is always returned, so a single large record never blocks the cursor. The
 TypeScript client asks for `limit=5000&bytes=2097152`: few requests for many small records, and still a bounded
 transaction per page for large ones.
+
+### `GET /sync/v2/first?page=<block id>`
+
+Only if `info.sync.first`, only for the owner's own devices. Records a new device needs first, ahead of the pull:
+`{"records": […]}`, plus `had`/`blind`/`boot` as in `pull`. No cursor, no deletions.
+
+- Without `page`: the outline, i.e. workspace, databases with their properties and views, and every page except database
+  rows, each after the blocks it sits in. No page text.
+- With `page`: that page with its blocks and everything it sits in; for a database its first 1,000 rows. Pages inside it
+  come as their own record only. An unknown id gives an empty list.
+- The reply is capped at about 4 MiB. Whatever is missing comes with the pull.
+
+The TypeScript client asks when more than 10,000 log entries are missing: outline and open page in parallel, later any
+page the user opens during that pull. These are the same records the pull delivers again, so last writer wins makes the
+second copy a no-op. Two rules keep an interrupted first sync safe: records are applied only once a cursor above 0 is
+stored (a one-entry pull goes first; otherwise the device could never notice `oldestSeq`), and records the running pull
+has already reported as deleted are dropped. If the request fails, the pull runs as before.
 
 ### `GET /sync/v2/wait?after=<seq>&timeout=<seconds>`
 
@@ -402,6 +422,6 @@ channel ("Server", "iCloud", "Server + iCloud", "Local only").
 |------------------------|--------------------------------------------------------------------------|
 | macOS / iOS (Swift)    | `ServerSync` in BasedBrain; v2 with automatic fallback to v1               |
 | Linux (Swift)          | BasedCore + BasedBrain build and test on Linux; `based-server` runs there |
-| TypeScript (`packages/sync`) | v2 only (BSD-152): `SqlitePersistence` (same file format and migrations as the Swift app), `SyncClient`; drivers `@based/sync/node` (node:sqlite) and `@based/sync/wasm` (SQLite-WASM + OPFS in a worker). Tested against an in-process server and, with `BASED_SERVER_BIN`, the Swift `based-server`. Orphan rescue (BSD-104) not ported yet |
+| TypeScript (`packages/sync`) | v2 only (BSD-152): `SqlitePersistence` (same file format and migrations as the Swift app), `SyncClient`; drivers `@based/sync/node` (node:sqlite) and `@based/sync/wasm` (SQLite-WASM + OPFS in a worker). Tested against an in-process server. Orphan rescue (BSD-104) not ported yet |
 | TypeScript server (`apps/server`) | v2 + v1 (BSD-158) on the same file format; assets (BSD-78); long poll event-driven; tested with `SyncClient` and the unchanged Swift `ServerSync` (`ci/server/swift-client-compat.sh`). See `docs/server.md` |
 | Web / Windows / Linux UI | planned. See `docs/platforms.md`                                         |

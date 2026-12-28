@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type M
 import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { calendarStore } from "../calendar/store.js";
 import { routeToHash, type Route } from "../shell/router.js";
+import { keepSame } from "../shell/shellState.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { RELATION_CHOICES } from "@based/brain/crm/types";
 import type { AddEntryResult, CompanyItem, Created, CustomersOverview, Encounter, LinkResult, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
@@ -26,7 +27,7 @@ export function useOverview(client: StoreClient, state: ShellState): { data: Cus
     if (!state.ready) return;
     let live = true;
     setFailed(false);
-    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(d); }, () => { if (live) setFailed(true); });
+    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(keepSame(d)); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, state.ready, state.titles, revision, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
@@ -84,6 +85,10 @@ export function matchesOf<T extends CompanyItem | PersonItem>(items: readonly T[
   const exact = items.find((r) => !r.archived && ("domains" in r ? domain !== undefined && r.domains.includes(domain) : email !== undefined && r.email === email));
   return exact ? [exact] : items.filter((r) => !r.archived && r.name.toLowerCase() === low);
 }
+
+/** Zeilen der eigenen Personen-Datenbank stehen nicht in Customers: Pipelines und Beziehungen kennen sie nicht (C08-7). */
+const fromElsewhere = (r: CompanyItem | PersonItem | undefined) =>
+  r && "source" in r && r.source ? `${personLabel(r as PersonItem)} comes from your own database “${r.source}”. Add them to Customers first.` : undefined;
 
 /** Auswahl bei mehreren Treffern; ohne Wahl wird nichts gespeichert. */
 function SameName({ matches, value, onChange, noun }: { matches: readonly (CompanyItem | PersonItem)[]; value: string; onChange: (id: string) => void; noun: string }) {
@@ -241,6 +246,8 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
     : `No ${noun} with this ${company ? "name or domain" : "name or address"} yet. It will be created and added to ${pipeline.name}.`;
   const save = async () => {
     if (!q || busy || unclear) return;
+    const foreign = fromElsewhere(match);
+    if (foreign) return setError(foreign);
     setBusy(true);
     setError(undefined);
     try {
@@ -300,6 +307,8 @@ function AddRelationDialogContent({ client, onClose, onDone, person, people }: D
   const plan = !q || self || unclear ? "" : `${person.name}: ${label.toLowerCase()} ${match ? chosenLabel(match, matches) : q}.${match ? "" : " This person isn't in Customers yet and will be added."}`;
   const save = async () => {
     if (!q || busy || self || unclear) return;
+    const foreign = fromElsewhere(match) ?? fromElsewhere(people.find((p) => p.id === person.id));
+    if (foreign) return setError(foreign);
     setBusy(true);
     setError(undefined);
     try {

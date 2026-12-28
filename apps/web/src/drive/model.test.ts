@@ -3,7 +3,7 @@
 // Drive: Zeilen der Liste aus dem Stand – Reiter, Ordner, Suche, Art, Sortierung, Ziele zum Verschieben.
 import { driveIndex, type DriveFile, type DriveFolder, type DriveSnapshot } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, driveSidebar, moveTargets, rangeSelect, siblingFile, uploadSummary } from "./model.js";
+import { countLabel, DEFAULT_VIEW, defaultOrder, driveKind, driveListing, driveSidebar, moveTargets, rangeSelect, siblingFile, uploadSummary } from "./model.js";
 
 let t = 100;
 const file = (id: string, name: string, x: Partial<DriveFile> = {}, size = 1000): DriveFile => ({ kind: "file", id, name, asset: { id: id.repeat(64).slice(0, 64), name, size }, starred: false, createdAt: (t += 1), updatedAt: t, ...x });
@@ -63,10 +63,17 @@ describe("Drive-Liste", () => {
     expect(driveKind(file("x", "backup.zip"))).toBe("archive");
   });
 
+  it("Recent folgt der gewählten Sortierung", () => {
+    expect(names(snap(), { tab: "recent", sort: "size", desc: true })[0]).toBe("alpha 10.pdf");
+    expect(defaultOrder("recent")).toEqual({ by: "modified", desc: true });
+    expect(defaultOrder("starred")).toEqual({ by: "name", desc: false });
+  });
+
+  const newest = { sort: "modified", desc: true } as const;
   it("Recent: nur Dateien, neueste zuerst; Starred; Trash zeigt nur selbst Gelöschtes", () => {
-    expect(names(snap(), { tab: "recent" })).toEqual(["nda.pdf", "alpha 2.png", "alpha 10.pdf", "zeta.pdf"]);
+    expect(names(snap(), { tab: "recent", ...newest })).toEqual(["nda.pdf", "alpha 2.png", "alpha 10.pdf", "zeta.pdf"]);
     expect(names(snap(), { tab: "starred" })).toEqual(["alpha 2.png"]);
-    expect(names(snap(), { tab: "trash" })).toEqual(["gone.docx", "Old"]);
+    expect(names(snap(), { tab: "trash", ...newest })).toEqual(["gone.docx", "Old"]);
   });
 
   it("leere Zustände und ein Ordner, den es nicht mehr gibt", () => {

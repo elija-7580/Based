@@ -130,12 +130,26 @@
   .wb-hint { display: none; }
   .wb-options { bottom: calc(var(--space-4) + var(--wb-pill) + var(--space-4)); }
 }
+/* Steht die Leiste des Stifts offen, reicht der Platz erst darüber für beide (Astra, 27.12.2026, M213). Unsichtbar statt
+   weg: Die Minimap misst ihre Größe nur, wenn sich die Fläche ändert. */
+@container (min-width: 66em) and (max-width: 80em) {
+  .wb-root:has(.wb-options) .wb-minimap { visibility: hidden; pointer-events: none; }
+}
+/* em zählt hier die Schrift der Fläche (14 px). Neben der Werkzeugleiste ist kein Platz mehr: Rückgängig und Zoom lagen auf ihren äußeren Knöpfen (27.12.2026). */
+@container (max-width: 66em) {
+  .wb-history, .wb-corner { top: var(--space-4); bottom: auto; }
+  .wb-corner { flex-direction: column-reverse; }
+}
+/* Mit „Present“ ist die Zoom-Leiste breiter. */
+@container (max-width: 78em) {
+  .wb-root:has(.wb-zoom[data-slides]) :is(.wb-history, .wb-corner) { top: var(--space-4); bottom: auto; }
+  .wb-root:has(.wb-zoom[data-slides]) .wb-corner { flex-direction: column-reverse; }
+}
 @container (max-width: 36em) {
   .wb-minimap { display: none; }
 }
 @container (max-width: 30em) {
   .wb-zoom .wb-sep, .wb-zoom-label { display: none; }
-  .wb-history, .wb-corner { top: var(--space-4); bottom: auto; }
 }
 @container (max-height: 22em) {
   .wb-minimap, .wb-hint { display: none; }

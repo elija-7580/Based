@@ -5,6 +5,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
+import { keepSame, onTitles } from "../shell/shellState.js";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
 import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
@@ -66,7 +67,7 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   const remote=useSyncExternalStore(dav.subscribe,dav.getState);
   const revision=useSyncExternalStore(client.subscribe,()=>client.getState().agents?.workspaceCalendarRevision);
   const zone=deviceZone();
-  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]; done:boolean}>();
+  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]; done:boolean; /** Dieser Zeitraum hat schon einmal ganz geantwortet. */ full:boolean}>();
   const range=JSON.stringify([fromMs,toMs,zone]);
   const key=JSON.stringify([range,revision,reload]);
   /** Was jede Quelle für diesen Zeitraum zuletzt sagte: steht weiter da, bis sie neu geantwortet hat. */
@@ -90,7 +91,7 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
       const map=new Map<string,CalendarEvent>();
       for(const id of parts.keys()) for(const e of now.get(id)??(open?before.get(id):undefined)??[]) map.set(eventKey(e),e);
       const events=Array.from(map.values()).sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title));
-      setResult({key,events,failed,problems:[...missing],done:open===0});
+      setResult({key,events,failed,problems:[...missing],done:open===0,full:open===0||before.size>0});
     };
     const held=new Set(["based","links"]);
     for(const [id,part] of parts) void part.then(rows=>{if(Array.isArray(rows)) now.set(id,rows); else failed=true;},()=>{failed=true;}).then(()=>{
@@ -109,7 +110,9 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   const problem=remote.problems[0]??current?.problems[0];
   const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
   const shown=current??(keep?result:undefined);
-  return {s,events:shown?.events??EMPTY,// Solange noch jemand antworten kann, heißt „nichts da“ nicht „keine Termine“.
+  // Beim Blättern gehören die Termine noch zum Zeitraum davor: Außerhalb davon heißt „nichts da“ nicht „frei“.
+  const known=useMemo(()=>{ if(!shown?.full) return undefined; const [a,b]=JSON.parse((JSON.parse(shown.key) as [string])[0]) as [number,number]; return {from:a,to:b}; },[shown]);
+  return {s,known,events:shown?.events??EMPTY,// Solange noch jemand antworten kann, heißt „nichts da“ nicht „keine Termine“.
     loading:!shown||!s.loaded||(!!current && !current.done && !current.events.length),checking:!current?.done,incomplete,problem,mailbox};
 }
 
@@ -171,7 +174,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const {from,to}=native?nativeRange(day,view,first,drawn,pagesShown,search):drawn;
   const cells=view==="day"?1:view==="month"?7*(weeksShown||6):view==="week"?daysShown||7:7;
   const offerStart=view==="week"||view==="list"?from:day;
-  const {s,events,loading,checking,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
+  const {s,known:answered,events,loading,checking,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
   const [signInError,setSignInError]=useState<string>();
   const [panel,setPanel]=useState<"filters"|"booking"|"files">();
   const [tasks,setTasks]=useState<Task[]>();
@@ -239,17 +242,21 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return ()=>{active=false;};
   },[client,showTasks,reload]);
   // Neu holen wie Home: jede Minute und wenn sich Titel im Workspace ändern (Aufgabe angelegt, umbenannt).
-  const titles=useSyncExternalStore(client.subscribe,()=>client.getState().titles);
+  // Neue Titel laden nur nach (onTitles); neu gezeichnet wird erst, wenn sich im Kalender etwas ändert.
   useEffect(()=>{
     if(!dueOn || view==="year") {setDue([]);return;}
-    let active=true;
+    let round=0;
     // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt. „Alle erledigen“ meint wirklich alle,
     // deshalb kommt das Überfällige nicht in Stücken zu 50.
-    const parts=[client.dueItems(from,to-1)];
-    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
-    void Promise.all(parts).then(rows=>{if(active)setDue(rows.flat());},()=>{if(active)setDue([]);});
-    return ()=>{active=false;};
-  },[client,dueOn,from,to,today,view,reload,now,titles]);
+    const load=()=>{
+      const mine=++round, parts=[client.dueItems(from,to-1)];
+      if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
+      void Promise.all(parts).then(rows=>{if(mine===round)setDue(keepSame(rows.flat()));},()=>{if(mine===round)setDue([]);});
+    };
+    load();
+    const off=onTitles(client,load);
+    return ()=>{round=-1;off();};
+  },[client,dueOn,from,to,today,view,reload,now]);
   const { finish: finishTasks, finished, count: justDone, undo: undoTasks, close: closeDone } = useFinishTasks(client,()=>refresh(n=>n+1),showToast);
   const dayTasks=useMemo(()=>tasksByDay(due.filter(t=>!finished.has(t.rowID)),today),[due,finished,today]);
   const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
@@ -258,6 +265,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const only = included.length === 1 ? included[0] : undefined;
   const toggle = (id: string) => {
     const key = derivedID("visible-calendar", id);
+    // Der Stand von jetzt, nicht der gezeichnete: Zwei Tipps am iPhone können vor dem nächsten Bild kommen.
+    const hidden = hiddenCalendarIDs.get();
     hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
   };
   // Kalender-Sets (BusyCal: Smart Filter): die Auswahl der Kalender unter einem Namen, umschalten mit Alt+1–9.
@@ -274,16 +283,20 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const [sources,setSources]=useState<DatedSource[]>([]);
   const [pages,setPages]=useState<DatedPage[]>([]);
   useEffect(()=>{
-    let active=true;
-    void client.datedSources().then(rows=>{if(active)setSources(rows);},()=>undefined);
-    return ()=>{active=false;};
-  },[client,titles,panel]);
+    let round=0;
+    const load=()=>{const mine=++round; void client.datedSources().then(rows=>{if(mine===round)setSources(keepSame(rows));},()=>undefined);};
+    load();
+    const off=onTitles(client,load);
+    return ()=>{round=-1;off();};
+  },[client,panel]);
   useEffect(()=>{
     if(!pageSources.length) {setPages([]);return;}
-    let active=true;
-    void client.datedPages(from,to,pageSources).then(rows=>{if(active)setPages(rows);},()=>{if(active)setPages([]);});
-    return ()=>{active=false;};
-  },[client,pageSources,from,to,titles,reload]);
+    let round=0;
+    const load=()=>{const mine=++round; void client.datedPages(from,to,pageSources).then(rows=>{if(mine===round)setPages(keepSame(rows));},()=>{if(mine===round)setPages([]);});};
+    load();
+    const off=onTitles(client,load);
+    return ()=>{round=-1;off();};
+  },[client,pageSources,from,to,reload]);
   const pageEvents=useMemo(()=>pages.map((p):CalendarEvent=>({id:PAGE_EVENT+p.rowID,title:p.title,startMs:p.startMs,endMs:p.endMs,allDay:p.allDay,
     free:true,calendar:p.databaseTitle,calendarID:PAGE_CALENDAR+p.databaseID})),[pages]);
   const inRange=useMemo(()=>{
@@ -724,7 +737,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
   const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!checking}),[events,from,to,offerStart,checking]);
   const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void)=><EventClash {...{client,known,range,use}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
-  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.defaultEnd,dialog.defaultAllDay,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
           setDialog(undefined);
           if(created) { reveal(created.startMs); setFresh(created); }
           if(m){showToast(m);refresh(n=>n+1);}
@@ -744,7 +757,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return <div className="content cal-planner" data-testid="calendar-screen" ref={body}>
       {actions}{editor}{quickEntry}{booking}{toast}
       {files ? <aside aria-label="Calendar details" data-native-dialog="">{files}</aside> : null}
-      <NativeCalendar {...{view,day,today,now,first,from,to,loading,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
+      <NativeCalendar {...{view,day,today,now,first,from,to,loading,known:answered,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
         calendars={shownCalendars.map(({readOnly:_,...c})=>c)} sets={sets.length?[{id:"",label:"All calendars",on:!hidden.length},...sets.map(x=>({id:x.name,label:x.name,on:sameSet(x.hidden)}))]:[]}
         free={nextSlot && freeLabel?{label:freeLabel,...nextSlot}:undefined} canSchedule={hasLocal}
         note={!loading && !checking && incomplete && !s.loading && !none?{text:signInError??problem?.message??"Some calendars could not be checked.",button:mailbox?"Sign in":"Retry"}:undefined}
