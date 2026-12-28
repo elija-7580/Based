@@ -5,6 +5,7 @@
 // Overview (Pipelines, Beziehungen zu anderen Personen, Angaben), People (nur Firma), Timeline (was zuletzt war –
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
+import { objectLink } from "@based/core";
 import { AssignSource } from "../components/AssignSource.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { personVCard } from "@based/brain/crm";
@@ -20,6 +21,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useDetailKeys, useListKeys } from "../shell/areaKeys.js";
 import { useScreenKeys } from "../shell/screenKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
+import { copyText } from "../shell/copyText.js";
 import { useDraftOwner } from "../shell/draftGuard.js";
 import { writeMailTo } from "./mailTo.js";
 import { loadChatRuntime } from "../chat/load.js";
@@ -39,12 +41,18 @@ import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relat
 import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, matchesOf, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
+import { RecordEmails } from "./RecordEmails.js";
+import { RecordLinked } from "./RecordLinked.js";
+import { webAddress } from "./model.js";
+import { openWeb } from "./openWeb.js";
 import { PrivateNote } from "./PrivateNote.js";
 import { LastContact, Timeline } from "./Timeline.js";
 import { MeetingTasks } from "./MeetingTasks.js";
 import "./customers.css";
 
-type Tab = "overview" | "people" | "timeline" | "calls" | "notes";
+type Tab = "overview" | CustomerTab;
+/** Reiter in ihrer Reihenfolge; die Ziffern folgen ihr. „People“ gibt es nur an einer Firma. */
+const TABS: readonly { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, { id: "people", label: "People" }, { id: "timeline", label: "Timeline" }, { id: "emails", label: "Emails" }, { id: "tasks", label: "Tasks" }, { id: "files", label: "Files" }, { id: "calls", label: "Meetings" }, { id: "notes", label: "Notes" }];
 
 const DAY_MS = 86_400_000;
 const NO_RHYTHM = "off";
@@ -147,14 +155,14 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const root = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   useListKeys(root, "ul.group a.row", true);
-  const tabIDs: readonly Tab[] = detail?.kind === "company" ? ["overview", "people", "timeline", "calls", "notes"] : ["overview", "timeline", "calls", "notes"];
+  const tabs = TABS.filter((t) => t.id !== "people" || detail?.kind === "company");
   const editName = () => {
     flushSync(() => setTab("overview"));
     nameField.current?.focus();
     nameField.current?.select();
   };
   useScreenKeys(root, detail ? {
-    ...Object.fromEntries(tabIDs.map((id, i) => [String(i + 1), () => setTab(id)])),
+    ...Object.fromEntries(tabs.map(({ id }, i) => [String(i + 1), () => setTab(id)])),
     [ACTION_KEYS.done]: () => void archive(!(detail.kind === "company" ? detail.company : detail.person).archived),
     [ACTION_KEYS.edit]: editName,
     [ACTION_KEYS.remove]: () => setConfirm(true),
@@ -261,7 +269,6 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     ...(fitting.length ? [{}] : []),
     { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No people pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
   ];
-  const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Meetings" }, { id: "notes", label: "Notes" }];
   // Abnahme 22.12. (am Handy nachschauen): die Nummer steht oben und lässt sich antippen, nicht erst im Formular unten.
   // Sie bleibt beisammen (cust-phone): am Handy brach die Zeile sonst mitten in der Nummer um („+43“ / „660 …“).
   const subtitle: ReactNode[] = (company
@@ -275,6 +282,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   // Nächster Termin mit dieser Person bzw. jemandem aus der Firma (aus den verbundenen Kalendern, über die Adresse).
   const addresses = new Set(emails.map((e) => e.toLowerCase()));
   const next = addresses.size ? events.find((e) => e.endMs >= now && e.people?.some((p) => addresses.has(p.email))) : undefined;
+  const webLink = company ? (detail.company.domains[0] ? "https://" + detail.company.domains[0] : undefined) : webAddress(detail.person.linkedin);
+  const copyLink = async () => setNotice(await copyText(objectLink({ type: detail.kind, id: recordID })) ? "Link copied" : "Couldn’t copy the link.");
   const logContact = () => attempt(async () => {
     await client.customers({ op: "touch", id: recordID });
     setNotice("Contact logged for today");
@@ -320,6 +329,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: ACTION_KEYS.ask, onSelect: ask }] : []),
             ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
             ...(person ? [{ label: "Contact briefing…", description: "History and related records in one place", onSelect: () => setDialog("briefing") }] : []),
+            ...(webLink ? [{ label: company ? "Open website" : "Open LinkedIn", description: webLink.replace(/^https?:\/\//, ""), onSelect: () => openWeb(webLink) }] : []),
+            { label: "Copy link", description: "For notes, chats and tasks in Based", onSelect: () => void copyLink() },
             { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
             // Eine Zeile aus der eigenen Personen-Datenbank wird dort archiviert (die Taste E sagt es).
             ...(fromDB ? [] : [item.archived
@@ -467,6 +478,15 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           <section className="cust-section cust-list" aria-label="Timeline" data-testid="customer-timeline">
             <h2 className="t-section">Timeline</h2>
             <Timeline events={extras?.timeline} emails={emails} name={title} now={now} onNavigate={onNavigate} />
+          </section>
+        ) : tab === "emails" ? (
+          <section className="cust-section cust-list" aria-label="Emails" data-testid="customer-emails">
+            <h2 className="t-section">Emails</h2>
+            <RecordEmails key={recordID} emails={emails} name={title} now={now} onNavigate={onNavigate} />
+          </section>
+        ) : tab === "tasks" || tab === "files" ? (
+          <section className="cust-section cust-list" aria-label={tab === "tasks" ? "Tasks" : "Files"} data-testid={`customer-${tab}`}>
+            <RecordLinked key={recordID + tab} client={client} state={state} id={recordID} name={title} kind={tab} now={now} readOnly={state.status.state === "readonly"} />
           </section>
         ) : tab === "calls" ? (
           <section className="cust-section cust-list" aria-label="Meetings" data-testid="customer-calls">

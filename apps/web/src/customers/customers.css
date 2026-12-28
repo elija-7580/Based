@@ -26,6 +26,16 @@
 .cust-tile { font-weight: var(--weight-heading); user-select: none; }
 .cust-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: 0; }
 .cust-empty p { margin: 0; }
+/* Mehrere wählen: das Kästchen liegt über der Kachel, damit nichts verrutscht, und zeigt sich unter dem Zeiger, beim
+   Fokus und an allen Zeilen, sobald etwas gewählt ist. */
+.cust-list li.cust-row { position: relative; }
+.cust-pick { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: 0; inline-size: calc(var(--space-3) * 2 + var(--icon-lg)); display: flex; align-items: center; justify-content: center; opacity: 0; }
+.cust-row:is(:hover, :focus-within) > .cust-pick, [data-picking] .cust-pick { opacity: 1; }
+.cust-row:is(:hover, :focus-within) .cust-tile, [data-picking] .cust-tile { visibility: hidden; }
+.cust-row[data-picked] > .row { background: var(--selected); }
+.cust-picked-count { white-space: nowrap; }
+.cust-picked-clear { display: flex; margin-inline-end: auto; }
+@media (max-width: 62rem) { .cust-picked { gap: var(--space-1); } }
 .cust-more { display: flex; justify-content: center; padding: var(--space-2) 0; }
 /* Das Board braucht die Breite: die Pipeline-Ansicht nutzt das ganze Panel, Kopf und Leiste bleiben linksbündig. */
 .column.cust-wide { max-width: none; }
@@ -69,6 +79,9 @@
   .cust-col-side { display: none; }
   .cust-col-time { width: auto; }
 }
+/* Mit Rolle und Firma braucht die Zeile mehr Platz; wird es eng, geht die Rolle zuerst. */
+@container cust-list (max-width: 60rem) { .cust-head:has(.cust-col-role) .cust-col-side, .cust-row:has(.cust-col-role) .cust-col-side { width: 18%; } }
+@container cust-list (max-width: 46rem) { .cust-col-role { display: none; } }
 /* Netz einer Person: Linien als Zeichnung, Personen als Pillen darüber (Lage in Prozent, customers/model.ts). */
 .cust-net { position: relative; aspect-ratio: 3 / 2; min-width: 0; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface-raised); }
 .cust-net svg { position: absolute; inset: 0; width: 100%; height: 100%; }

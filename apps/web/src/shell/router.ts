@@ -49,7 +49,7 @@ export type Route =
   | { name: "page"; id: string; block?: string };
 
 /** Reiter einer Person oder Firma, die in der Adresse stehen („overview“ ist der erste und fehlt). */
-const CUSTOMER_TABS = ["people", "timeline", "calls", "notes"] as const;
+const CUSTOMER_TABS = ["people", "timeline", "emails", "tasks", "files", "calls", "notes"] as const;
 export type CustomerTab = (typeof CUSTOMER_TABS)[number];
 
 /**

@@ -6,7 +6,7 @@ import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, parseCSV, peopleCSV, toCSV } from "./csv.js";
 import { companyNameFromDomain, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeDomain, normalizeEmail, parseDomains, personNameFromEmail } from "./domains.js";
-import { DEFAULT_SORT, durationLabel, filterCompanies, filterPeople, initial, matchCalls, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor } from "./model.js";
+import { DEFAULT_SORT, bestToKeep, durationLabel, filterCompanies, filterPeople, initial, matchCalls, mergedFields, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, webAddress } from "./model.js";
 
 const co = (id: string, name: string, domain: string, lastMs?: number, archived = false): CompanyItem => ({ id, name, domains: domain ? [domain] : [], archived, people: 0, ...(lastMs !== undefined ? { lastMs } : {}) });
 const pe = (id: string, name: string, email?: string, companyName?: string, lastMs?: number): PersonItem => ({ id, name, archived: false, ...(email ? { email } : {}), ...(companyName ? { companyName } : {}), ...(lastMs !== undefined ? { lastMs } : {}) });
@@ -211,5 +211,46 @@ describe("vCard", () => {
       skipped: 1,
     });
     expect(contactsFromVCard("Name,Email")).toEqual({ error: "This file has no contacts. Export a vCard (.vcf) from your address book." });
+  });
+});
+
+describe("Filter und Zusammenführen (28.12.2026)", () => {
+  const DAY = 86_400_000, now = 1000 * DAY;
+  const a: PersonItem = { ...pe("a", "Ann", "ann@acme.com", "Acme", now - 5 * DAY), title: "Head of Sales" };
+  const b: PersonItem = { ...pe("b", "Ben", undefined, undefined, now - 200 * DAY), phone: "+43 660 123 45 67" };
+  const c = pe("c", "Cem");
+  const ids = (f: Partial<Parameters<typeof filterPeople>[1]>) => filterPeople([a, b, c], { query: "", archived: false, now, ...f }).map((p) => p.id);
+
+  it("findet Rolle und Nummer, bei der Nummer zählen nur Ziffern", () => {
+    expect(ids({ query: "head of" })).toEqual(["a"]);
+    expect(ids({ query: "660 12345" })).toEqual(["b"]);
+    expect(ids({ query: "+43 (660) 123" })).toEqual(["b"]);
+    expect(ids({ query: "66" })).toEqual([]);
+  });
+
+  it("letzter Kontakt: vor Kurzem, länger nicht, nie", () => {
+    expect(ids({ contacted: "any" })).toEqual(["a", "b", "c"]);
+    expect(ids({ contacted: "recent" })).toEqual(["a"]);
+    expect(ids({ contacted: "quiet" })).toEqual(["b"]);
+    expect(ids({ contacted: "never" })).toEqual(["c"]);
+  });
+
+  it("schlägt den vollsten Record vor und nennt, was in die Notizen kommt", () => {
+    expect(bestToKeep([c, b, a])?.id).toBe("a");
+    expect(mergedFields(a, [b, { ...c, email: "ann@home.example" }])).toEqual([
+      { label: "Name", value: "Ann", also: ["Ben", "Cem"] }, { label: "Email", value: "ann@acme.com", also: ["ann@home.example"] },
+      { label: "Phone", value: "+43 660 123 45 67", also: [] }, { label: "Role", value: "Head of Sales", also: [] }, { label: "Company", value: "Acme", also: [] },
+    ]);
+    expect(mergedFields(co("x", "Acme", "acme.com"), [co("y", "ACME", "acme.at")])).toEqual([
+      { label: "Name", value: "Acme", also: [] }, { label: "Domains", value: "acme.com, acme.at", also: [] },
+    ]);
+  });
+
+  it("LinkedIn-Feld wird nur als Web-Adresse geöffnet", () => {
+    expect(webAddress("linkedin.com/in/ann")).toBe("https://linkedin.com/in/ann");
+    expect(webAddress("https://linkedin.com/in/ann")).toBe("https://linkedin.com/in/ann");
+    expect(webAddress("javascript:alert(1)")).toBeUndefined();
+    expect(webAddress("ann")).toBeUndefined();
+    expect(webAddress("")).toBeUndefined();
   });
 });

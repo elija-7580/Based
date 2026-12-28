@@ -24,12 +24,14 @@ import { PagePickerDialog } from "../components/MoveDialog.js";
 import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import { connectIntent } from "../connections/intent.js";
-import type { CompanyItem, ContactSuggestion, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
+import type { BulkResult, CompanyItem, ContactSuggestion, CustomersQuery, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
 import { companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, peopleCSV } from "./csv.js";
 import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
-import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
+import { CONTACTED, DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type Contacted, type ListName, type Sort } from "./model.js";
+import { MergeForm } from "./MergeForm.js";
+import { RowCheck, SelectionBar, usePeopleSelection } from "./selection.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
 import { useListPreference } from "../shell/batchSelection.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
@@ -53,7 +55,7 @@ const PAGE = 400;
 // Die Reihenfolge bleibt beim Wechsel zwischen Companies und People und beim Zurückkommen stehen (pro Sitzung).
 let keptSort: Sort = DEFAULT_SORT;
 
-type Editing = { kind: "company" } | { kind: "contact" } | { kind: "pipeline" } | { kind: "entry"; pipeline: PipelineInfo } | undefined;
+type Editing = { kind: "company" } | { kind: "contact" } | { kind: "pipeline" } | { kind: "entry"; pipeline: PipelineInfo } | { kind: "merge"; items: (CompanyItem | PersonItem)[] } | undefined;
 
 function useReplica(client: StoreClient, pageID: string | undefined): { store?: WorkspaceStore; failed?: boolean } {
   const [state, setState] = useState<{ id?: string; store?: WorkspaceStore; failed?: boolean }>({});
@@ -241,6 +243,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const [shelf, setShelf] = useListPreference("people.shelf");
   const archived = shelf === "archived";
   const setArchived = (on: boolean) => setShelf(on ? "archived" : "");
+  const [contactedID, setContacted] = useListPreference("people.contacted", "any");
+  const contacted: Contacted = CONTACTED.find((c) => c.id === contactedID)?.id ?? "any";
   // Ist beim Zurückkommen nichts mehr archiviert (die letzte Person gelöscht oder zurückgeholt), wieder alle zeigen.
   const opened = useRef(false);
   useEffect(() => {
@@ -267,10 +271,10 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
 
   const setSort = (s: Sort) => { keptSort = s; setSortState(s); };
   const go = (list: ListName, pipelineID?: string) => onNavigate({ name: "customers", ...(viewFor(list, pipelineID) ? { view: viewFor(list, pipelineID)! } : {}) });
-  useEffect(() => { setShown(PAGE); }, [at.list, query, archived, sort]);
+  useEffect(() => { setShown(PAGE); }, [at.list, query, archived, contacted, sort]);
 
-  const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived }), sort) : []), [data, query, archived, sort]);
-  const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);
+  const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived, contacted, now }), sort) : []), [data, query, archived, contacted, now, sort]);
+  const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived, contacted, now }), sort) : []), [data, query, archived, contacted, now, sort]);
   const pipelines = data?.pipelines ?? [];
   const pipeline = pipelines.find((p) => p.id === at.pipelineID) ?? pipelines[0];
   // Die Zahl gehört zu dem, was die Liste zeigt: im Archiv die archivierten.
@@ -304,6 +308,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     }
   };
 
+  const noun = at.list === "people" ? "people" : "companies";
+  const readOnly = state.status.state === "readonly";
   // Tasten auf der gewählten Zeile: E legt ins Archiv (im Archiv: holt zurück), M schreibt eine Mail.
   const picked = () => {
     const id = document.activeElement?.closest<HTMLElement>("[data-record]")?.dataset.record;
@@ -319,9 +325,33 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     leaving.current = undefined;
     if (l.to && idleFocus(document.activeElement)) find(l.to)?.focus();
   });
+  const listed = at.list === "people" || at.list === "companies";
+  const order = useMemo(() => (at.list === "people" ? people : at.list === "companies" ? companies : []).slice(0, shown).map((r) => r.id), [at.list, people, companies, shown]);
+  const selection = usePeopleSelection(order, rootRef, listed && !readOnly && !editing);
+  useEffect(() => { selection.clear(); }, [at.list, archived]);
+  const chosen = (): (CompanyItem | PersonItem)[] => { const pool = at.list === "people" ? people : companies; return selection.ids.flatMap((id) => pool.find((r) => r.id === id) ?? []); };
+  const named = (n: number) => countLabel(n, at.list === "people" ? "person" : "company", noun);
+  /** Zeilen der eigenen Personen-Datenbank kennen weder Archiv noch Pipelines noch Zusammenführen; sie bleiben, wie sie sind. */
+  const ownRows = (items: readonly (CompanyItem | PersonItem)[]) => items.filter((r) => !("source" in r && r.source));
+  const skippedText = (n: number) => (n ? `, ${n.toLocaleString("en-US")} skipped` : "");
+  /** Eine Aktion auf alle Gewählten: ein Schritt für ⌘Z, ein Satz als Hinweis, danach ist nichts mehr gewählt. */
+  const forAll = async (q: Extract<CustomersQuery, { op: "archiveMany" | "removeMany" | "addEntries" }>, said: (r: BulkResult) => string) => {
+    try {
+      const r = await runUndoableResult<BulkResult>(client, { op: "crm", q }, said);
+      if (!r.undoable) setNotice(said(r.value));
+      if (r.value.done) selection.clear();
+      reload();
+    } catch (e) { setNotice(message(e)); }
+  };
   const archive = async () => {
+    if (readOnly) return;
+    if (selection.ids.length) {
+      const own = ownRows(chosen()), left = selection.ids.length - own.length;
+      if (!own.length) return setNotice("These people come from your own database. Change the rows there.");
+      return forAll({ op: "archiveMany", ids: own.map((r) => r.id), archived: !archived }, (r) => `${named(r.done)} ${archived ? "restored" : "archived"}${skippedText(r.skipped + left)}`);
+    }
     const item = picked();
-    if (!item || readOnly) return;
+    if (!item) return;
     const name = "domains" in item ? companyLabel(item) : personLabel(item);
     if (!("domains" in item) && item.source) return setNotice(`${name} comes from ${item.source}. Change the row there.`);
     const row = document.activeElement!.closest("li");
@@ -332,29 +362,43 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       reload();
     } catch (e) { leaving.current = undefined; setNotice(message(e)); }
   };
+  const addressesOf = (r: CompanyItem | PersonItem) => ("domains" in r ? (data?.people ?? []).filter((p) => p.companyID === r.id && !p.archived && p.email).map((p) => p.email!) : r.email ? [r.email] : []);
   const mail = async () => {
-    const item = picked();
-    if (!item) return;
-    const to = "domains" in item ? (data?.people ?? []).filter((p) => p.companyID === item.id && !p.archived && p.email).map((p) => p.email!) : item.email ? [item.email] : [];
-    if (!to.length) return setNotice(`${"domains" in item ? companyLabel(item) : personLabel(item)} has no email address yet`);
+    const one = picked();
+    const items = selection.ids.length ? chosen() : one ? [one] : [];
+    if (!items.length) return;
+    const to = [...new Set(items.flatMap(addressesOf))];
+    if (!to.length) return setNotice(items.length > 1 ? "None of them has an email address yet" : `${"domains" in items[0]! ? companyLabel(items[0]) : personLabel(items[0]!)} has no email address yet`);
     await writeMailTo(to, () => onNavigate({ name: "mail" }));
   };
+  const addAll = (p: PipelineInfo) => {
+    const own = ownRows(chosen()), left = selection.ids.length - own.length;
+    if (!own.length) return setNotice("These people come from your own database. Add them to Customers first.");
+    void forAll({ op: "addEntries", pipelineID: p.id, ids: own.map((r) => r.id) }, (r) => (r.done ? `${named(r.done)} added to ${p.name}${skippedText(r.skipped + left)}` : `Already in ${p.name}`));
+  };
+  const mergeAll = () => {
+    const own = ownRows(chosen());
+    if (own.length < 2) return setNotice("Choose at least two people from Customers to merge.");
+    setEditing({ kind: "merge", items: own });
+  };
+  const removeAll = () => void forAll({ op: "removeMany", ids: selection.ids }, (r) => `${named(r.done)} moved to Trash${skippedText(r.skipped)}`);
+  const fits = pipelines.filter((p) => p.tracks === (at.list === "people" ? "contact" : "company"));
+  const togglePicked = (range: boolean) => { const id = picked()?.id; if (id && listed && !readOnly) selection.toggle(id, range); };
   useScreenKeys(rootRef, {
     ...Object.fromEntries(LISTS.map((l, i) => [String(i + 1), () => go(l.id)])),
-    [ACTION_KEYS.done]: () => void archive(),
-    M: () => void mail(),
+    ...(listed && !editing ? { [ACTION_KEYS.done]: () => void archive(), M: () => void mail(), [ACTION_KEYS.select]: () => togglePicked(false), [ACTION_KEYS.selectRange]: () => togglePicked(true) } : {}),
+    ...(selection.ids.length ? { Escape: selection.clear } : {}),
   });
 
-  const clear = () => { setQuery(""); setArchived(false); };
-  const filtered = query.trim() !== "";
-  const noun = at.list === "people" ? "people" : "companies";
+  const clear = () => { setQuery(""); setArchived(false); setContacted("any"); };
+  const filtered = query.trim() !== "" || contacted !== "any";
 
   const emptyList = (count: number) => {
     if (!data || count > 0) return null;
     if (filtered) return (
       <div className="cust-empty" data-testid="customers-empty">
-        <p className="t-desc">No {archived ? "archived " : ""}{noun} match “{query.trim()}”. Try a different name{at.list === "people" ? " or email address" : " or domain"}.</p>
-        <BasedButton label="Clear search" onClick={clear} />
+        <p className="t-desc">No {archived ? "archived " : ""}{noun} {query.trim() ? <>match “{query.trim()}”{contacted !== "any" ? " and this filter" : ""}. Try a different name{at.list === "people" ? " or email address" : " or domain"}.</> : "match this filter."}</p>
+        <BasedButton label={query.trim() ? "Clear search" : "Clear filter"} onClick={clear} />
       </div>
     );
     if (archived) return (
@@ -379,8 +423,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const time = (ms: number | undefined) => (ms === undefined ? <span className="cust-col-time" /> : <time className="t-meta cust-col-time" dateTime={new Date(ms).toISOString()} title={fullDate(ms)}>{relativeTime(ms, now)}</time>);
 
   const companyRow = (c: CompanyItem) => (
-    <li key={c.id}>
-      <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={onNavigate} label={companyLabel(c)} id={c.id}>
+    <li key={c.id} className="cust-row" data-picked={selection.has(c.id) ? "" : undefined}>
+      <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={onNavigate} label={companyLabel(c)} id={c.id} onRange={readOnly ? undefined : () => selection.toggle(c.id, true)}>
         <Tile name={c.name} fallback={c.domains[0] ?? ""} />
         <span className="grow cust-text">
           <span className="cust-name"><strong>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
@@ -388,19 +432,24 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         </span>
         {time(c.lastMs)}
       </RowLink>
+      {readOnly ? null : <RowCheck selection={selection} id={c.id} label={companyLabel(c)} />}
     </li>
   );
+  // Die Spalte steht nur da, wenn jemand in der Liste eine Rolle hat.
+  const roles = people.some((p) => p.title);
   const personRow = (p: PersonItem) => (
-    <li key={p.id}>
-      <RowLink to={{ name: "customer", id: p.id }} onNavigate={onNavigate} label={personLabel(p)} id={p.id}>
+    <li key={p.id} className="cust-row" data-picked={selection.has(p.id) ? "" : undefined}>
+      <RowLink to={{ name: "customer", id: p.id }} onNavigate={onNavigate} label={personLabel(p)} id={p.id} onRange={readOnly ? undefined : () => selection.toggle(p.id, true)}>
         <Tile name={p.name} fallback={p.email ?? ""} />
         <span className="grow cust-text">
           <span className="cust-name"><strong title={personLabel(p)}>{personLabel(p)}</strong>{p.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
           {p.email && p.name ? <span className="t-desc" title={p.email}>{p.email}</span> : null}
         </span>
+        {roles ? <span className="t-desc cust-col-side cust-col-role" title={p.title}>{p.title ?? ""}</span> : null}
         <span className="t-desc cust-col-side" title={p.companyName}>{p.companyName ?? ""}</span>
         {time(p.lastMs)}
       </RowLink>
+      {readOnly ? null : <RowCheck selection={selection} id={p.id} label={personLabel(p)} />}
     </li>
   );
 
@@ -412,7 +461,6 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const title = (source && state.titles.get(source.blockID)) || listName;
   const favorite = source && state.outline?.favorites.includes(source.blockID);
   const [embedding, setEmbedding] = useState<string>();
-  const readOnly = state.status.state === "readonly";
   // Nur eine bewusste Aktion richtet in einem leeren Workspace die beiden Tabellen ein.
   const openSource = async (databaseID: string, star?: boolean) => {
     try {
@@ -432,7 +480,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
       <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
-        ...(at.list === "people" || at.list === "companies" ? [{ keys: ACTION_KEYS.done, label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: ACTION_KEYS.search, label: "search" }] : []),
+        ...(listed ? [{ keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.done, label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: ACTION_KEYS.search, label: "search" }] : []),
         { keys: "1–4", label: "people, companies, follow-ups, pipelines" }]} />
       <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={(to) => { setEditing(undefined); onNavigate(to); }} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
@@ -468,8 +516,12 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         {editing?.kind === "contact" ? <NewContactDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
         {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
         {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
+        {editing?.kind === "merge" ? <MergeForm client={client} items={editing.items} onClose={() => setEditing(undefined)} onDone={() => { setEditing(undefined); selection.clear(); reload(); }} /> : null}
         <div className="form-behind" hidden={!!editing}>
-        <BasedToolbar label="Contacts tools" className="based-tools based-tools-filters cust-bar">
+        {selection.ids.length ? (
+          <SelectionBar count={selection.ids.length} archived={archived} onMail={() => void mail()} onArchive={() => void archive()} onMerge={mergeAll} onDelete={removeAll} onClear={selection.clear}
+            pipelines={[...fits.map((p) => ({ label: p.name, onSelect: () => addAll(p) })), ...(fits.length ? [{}] : []), { label: "New pipeline…", onSelect: () => setEditing({ kind: "pipeline" }) }]} />
+        ) : <BasedToolbar label="Contacts tools" className="based-tools based-tools-filters cust-bar">
           {/* Am Rechner führt der Pfad im Kopf zur Library. Am Telefon fehlt er neben „Back“, dort bleibt der Weg nach oben hier. */}
           {isPhone && !sideShown ? <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} /> : null}
           {sideShown ? null : <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
@@ -481,14 +533,15 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             ) : null
           ) : at.list === "sales" ? null : (
             <>
-              <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
+              <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" brief onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
+              <BasedPicker label={at.list === "people" ? "Contacted" : "Last interaction"} options={CONTACTED} value={contacted} defaultValue="any" emptyLabel={at.list === "people" ? "Contacted" : "Last interaction"} onChange={setContacted} testID="customers-contacted" />
               <span className="based-tools-search cust-search">
                 <BasedField label={at.list === "people" ? "Search people" : "Search companies"} labelHidden type="search" value={query} onChange={setQuery}
                   placeholder={at.list === "people" ? "Search people" : "Search companies"} />
               </span>
             </>
           )}
-        </BasedToolbar>
+        </BasedToolbar>}
 
         {failed && <LoadFailure label="Customers" retry={reload} />}
         {!data && failed ? null : !data ? <p className="t-desc" aria-busy="true">Loading…</p> : at.list === "pipelines" ? (
@@ -508,10 +561,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           <section className="cust-list" aria-label={at.list === "people" ? "People" : "Companies"}>
             <div className="cust-head">
               <span className="cust-col-main"><SortHead label={at.list === "people" ? "Person" : "Company"} column="name" sort={sort} onSort={setSort} /></span>
+              {at.list === "people" && roles ? <span className="t-meta cust-col-side cust-col-role">Role</span> : null}
               {at.list === "people" ? <span className="t-meta cust-col-side">Company</span> : null}
               <span className="cust-col-time"><SortHead label={at.list === "people" ? "Last contacted" : "Last interaction"} column="last" sort={sort} onSort={setSort} /></span>
             </div>
-            <ul className="group lines" data-testid={at.list === "people" ? "customers-people" : "customers-companies"}>
+            <ul className="group lines" data-picking={selection.ids.length ? "" : undefined} data-testid={at.list === "people" ? "customers-people" : "customers-companies"}>
               {at.list === "people" ? people.slice(0, shown).map(personRow) : companies.slice(0, shown).map(companyRow)}
             </ul>
             {rows.length > shown ? (
