@@ -7,6 +7,9 @@ import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./write
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
+import { basedTool } from "../tools/toolNames.js";
+import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingContext } from "../memory/decisions.js";
+import type { MemoryRecord } from "../memory/suggestions.js";
 import { objectLinks } from "../domain/links.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
 import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
@@ -202,6 +205,8 @@ export interface PlanningContext {
   /** Pausierte und fertige Projekte: der Planer darf sie ändern und löschen, aber nichts Neues hineinlegen. */
   inactive?: { id: string; name: string; permissions?: string }[];
   examples: PlannerExample[];
+  /** Was der Nutzer selbst entschieden hat oder mag; fehlt bei älteren Hosts. */
+  decisions?: MemoryRecord[];
   main: AgentData;
   spentEUR: number;
   /** Eigene Agenten (Name, Rolle) für `plan_graph`; fehlt bei älteren Hosts. */
@@ -603,6 +608,7 @@ export class AgentStore {
         ...(p.data.budgetEUR !== undefined ? { budgetEUR: p.data.budgetEUR, spentEUR: projectSpentThisMonth(runs, p.id, now) } : {}) })),
       inactive: this.projects().filter((p) => p.data.status !== "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.permissions ? { permissions: p.data.permissions } : {}) })),
       examples: (main as { examples?: PlannerExample[] }).examples ?? [],
+      decisions: this.allowedStanding(MAIN_AGENT_ID),
       main,
       spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, now),
       agents: this.agents().map((a) => ({ name: a.name, ...(typeof a.data.role === "string" && a.data.role ? { role: a.data.role } : {}) })),
@@ -1324,7 +1330,7 @@ export class AgentStore {
     const query = (instructions?.trim() || run.name.trim()).slice(0, 2000);
     if (!query) return this.contextPack(runID);
     const project = projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, projectID) : undefined;
-    const facts = this.allowedFacts(agentID, project?.data.permissions);
+    const facts = [...this.allowedFacts(agentID, project?.data.permissions), ...this.allowedStanding(agentID, project?.data.permissions)];
     if (facts.length < 2) return this.contextPack(runID);
     const before = new Map(facts.map(m => [m.id, m.title]));
     let hits: readonly string[] = [];
@@ -1359,7 +1365,11 @@ export class AgentStore {
       };
       facts.sort((a, b) => priority(a) - priority(b));
     }
-    const memory = this.memoryContext(facts);
+    // Was der Nutzer entschieden hat, steht vor allem anderen und gilt für jeden Agenten gleich.
+    const standing = this.allowedStanding(run.data.agentID, project?.data.permissions);
+    const decided = standingContext({ memories: standing, query: `${run.name} ${run.data.instructions ?? ""}`.slice(0, 2000), agent: true,
+      ranked: standing.filter(m => matches?.get(m.id)?.title === m.title).sort((a, b) => matches!.get(a.id)!.rank - matches!.get(b.id)!.rank).slice(0, 5).map(m => m.id) });
+    const memory = [decided, this.memoryContext(facts.filter(f => !standing.some(m => m.id === f.id)))].filter(Boolean).join("\n");
     if (!ids.length) return memory;
     const exporter = new MarkdownExporter(this.store);
     const header = "Context for this run (pages chosen for the project; read them before you start):\n";
@@ -1383,13 +1393,23 @@ export class AgentStore {
 
   private brain?: AgentBrain;
 
-  private allowedFacts(agentID: string, projectRules?: string) {
+  private allowedFacts(agentID: string, projectRules?: string): { id: string; title: string }[] {
+    return this.readable(agentID, projectRules, b => b.factsFor(agentID));
+  }
+
+  /** Eigene Entscheidungen des Nutzers, die dieser Agent (in diesem Projekt) lesen darf. */
+  allowedStanding(agentID: string, projectRules?: string): MemoryRecord[] {
+    return this.readable(agentID, projectRules, b => b.standing());
+  }
+
+  /** Nur, was die Regeln des Agenten und des Projekts ihn auch selbst lesen ließen. */
+  private readable<T extends { id: string; title: string }>(agentID: string, projectRules: string | undefined, from: (brain: AgentBrain) => T[]): T[] {
     const agent = agentID === MAIN_AGENT_ID ? this.main() : getRecord<AgentData>(this.store, AGENT_TYPE, agentID)?.data;
     if (!agent) return [];
     const main = this.main().permissions;
     const permissions = Permissions.from(main.rules, main.mode).layered(agent.permissions?.rules).layered(projectRules);
     const brain = this.brain ??= new AgentBrain(this.store);
-    return brain.factsFor(agentID).filter(m => {
+    return from(brain).filter(m => {
       if (!m.title.trim()) return false;
       const paths = pagePathCandidates(this.store, m.id);
       return !["based.recall", "based.about_me", "based.read_page"].some(tool => {
@@ -1397,6 +1417,27 @@ export class AgentStore {
         return verdict && verdict.effect !== "allow";
       });
     });
+  }
+
+  /**
+   * `use_decision`: Der Lauf beruft sich für ein Werkzeug auf eine Entscheidung des Nutzers. Geprüft wird hier, nicht vom
+   * Modell: eigenes, geltendes Wort des Nutzers, für diesen Agenten lesbar, ein umkehrbares Werkzeug, und der Lauf hat
+   * nichts gelesen, was andere geschrieben haben. Ob danach wirklich niemand fragt, entscheidet der Runner; Regeln,
+   * Modus und Vorgaben des Besitzers gelten weiter. Gibt den Titel zurück, wirft mit dem Grund.
+   */
+  useDecision(runID: string, memoryID: string, tool: string): string {
+    const name = basedTool(tool) ?? "", run = this.run(runID);
+    if (!run || run.data.status !== "running") throw new Error("This works only inside an active run.");
+    if (startsForeign(run.data)) throw new Error("This run read text written by others, so changes need the user's yes. Make the call and the user is asked.");
+    if (!DECIDABLE_TOOLS.has(name)) throw new Error(`A decision never covers ${name || "this"}. Make the call; if it needs permission, the user is asked.`);
+    const project = run.data.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, run.data.projectID) : undefined;
+    const memory = this.allowedStanding(run.data.agentID, project?.data.permissions).find(m => m.id === memoryID && isStanding(m));
+    if (!memory) throw new Error("That is not a current decision of the user. Use an id from “What the user decided”.");
+    const used = runDecisions(run.data.decisions);
+    if (used.some(d => d.id === memoryID && d.tool === name)) return memory.title;
+    if (used.length >= MAX_RUN_DECISIONS) throw new Error("This run already relied on many decisions. Make the call and the user is asked.");
+    this.store.transact("Use decision", tx => updateRecord<RunData>(tx, RUN_TYPE, runID, d => { d.decisions = [...used, { id: memory.id, title: memory.title.slice(0, 160), tool: name }]; }), { undoable: false });
+    return memory.title;
   }
 
   private memoryContext(allowed: readonly { id: string; title: string }[]): string {
