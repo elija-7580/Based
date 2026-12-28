@@ -50,7 +50,7 @@ export function deliveryDraft(input: MailSendInput): MailDraft {
   const cc = input.cc?.map(formatAddress).join(", ") ?? "";
   const bcc = input.bcc?.map(formatAddress).join(", ") ?? "";
   return {
-    mode: "new", accountId: input.accountId, to, cc, bcc, showCc: !!(cc || bcc), subject: input.subject,
+    mode: "new", accountId: input.accountId, ...(input.from ? { from: { accountId: input.accountId, ...input.from } } : {}), to, cc, bcc, showCc: !!(cc || bcc), subject: input.subject,
     text: input.text, initial: "", replyTo: input.replyTo, signature: false,
     ...(input.html ? { restoredHTML: input.html } : {}), ...(files?.length ? { files } : {}),
   };
