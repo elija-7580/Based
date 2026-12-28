@@ -279,13 +279,23 @@ export class Collab {
           participants: () => participantNodes(document, opts.pushing?.()),
           // Der Y-Zustand muss vor den Records auf der Platte sein: Nach einem Absturz dazwischen füllte der Server den
           // fehlenden Text sonst neu aus den Records, und mit den Dokumenten der Geräte stünde er doppelt da.
+          // Scheitern sie dann (Platte voll), gilt wieder der Zustand von davor: Sonst löschte ein Neustart den Text beim
+          // Füllen aus den älteren Records, auch auf den Geräten. So bringen sie ihn wieder mit.
           beforeRecords: (blocks) => {
+            const before = states.load(documentName);
             save();
             const after = [...typed].map(([who, given]) => opts.guestWrote?.({ who, token: given }, blocks));
             typed.clear();
             return () => {
               // Ließ es sich nicht schreiben, meldet das der Store, nicht die Transaktion.
-              if (store.isReadOnly) notSaved(documentName);
+              if (store.isReadOnly) {
+                notSaved(documentName);
+                try {
+                  if (before) states.save(documentName, before);
+                } catch {
+                  // auch diese Datei nimmt nichts mehr an
+                }
+              }
               for (const fn of after) fn?.();
             };
           },
@@ -312,7 +322,7 @@ export class Collab {
       },
       async onStoreDocument({ document, documentName }) {
         try {
-          saveState(documentName, document);
+          persist(documentName, document); // mit dem Text darin, der noch nicht als Record steht
         } catch (e) {
           notSaved(documentName);
           throw e;

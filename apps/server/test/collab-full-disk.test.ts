@@ -19,8 +19,7 @@ afterEach(async () => {
 });
 
 /** Eine Datenbank, die wie auf einer vollen Platte nichts Neues mehr annimmt. */
-function onDisk(disk: { full: boolean }): SqlDatabase {
-  const db = openNodeDatabase();
+function onDisk(disk: { full: boolean }, db: SqlDatabase = openNodeDatabase()): SqlDatabase {
   const check = (sql: string) => { if (disk.full && /^\s*(insert|update|delete|replace)/i.test(sql)) throw new Error("database or disk is full"); };
   return new Proxy(db, { get: (t, k) => {
     if (k === "run") return (sql: string, params?: never[]) => { check(sql); t.run(sql, params); };
@@ -111,5 +110,33 @@ describe("Echtzeit-Text auf voller Platte", () => {
     fill(false);
     store.retryWrites();
     await expect.poll(async () => (await pull()).text, soon).toEqual(["alpha written"]);
+  });
+
+  it("Neustart, bevor der bestätigte Text als Record stand: Er kommt vom Gerät wieder, statt überall zu verschwinden", async () => {
+    const texts = openNodeDatabase(), records = openNodeDatabase(), disk = { full: false };
+    // Zwei Starte auf denselben Dateien; der erste stirbt, ohne noch etwas zu schreiben
+    const boot = async (gone: { full: boolean }) => startApp({ collabDebounce: 50, collabRetryMs: 100, db: keep(onDisk(disk, records), gone), collabDb: keep(texts, gone) });
+    const keep = (db: SqlDatabase, gone: { full: boolean }) => { const on = onDisk(gone, db); return new Proxy(on, { get: (t, k) => (k === "close" ? () => undefined : Reflect.get(t, k) as unknown) }); };
+    const gone = { full: false }, one = await boot(gone);
+    const page = createPage(one.sync.store, { title: "Offer" }), now = one.sync.store.now();
+    one.sync.store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "h", type: "text", parent: "b:" + page, sk: "a0", text: "alpha", createdAt: now, updatedAt: now } as Block }));
+    const doc = new Y.Doc(), text = () => doc.getMap<Y.Text>(TEXTS).get("h")?.toString();
+    const connect = (url: string) => new HocuspocusProvider({ url: url.replace("http", "ws") + "/collab", name: `text:${page}`, token: TOKEN, document: doc });
+    const first = connect(one.url);
+    await expect.poll(text, soon).toBe("alpha");
+    disk.full = true;
+    doc.getMap<Y.Text>(TEXTS).get("h")!.insert(5, " written");
+    await expect.poll(() => one.collab.unwritten().size, soon).toBe(1);
+    await new Promise((r) => setTimeout(r, 300));
+    first.destroy();
+    gone.full = true;
+    await one.close();
+    disk.full = false;
+    const two = await boot({ full: false });
+    cleanup.push(() => two.close());
+    const again = connect(two.url);
+    cleanup.push(() => again.destroy());
+    await expect.poll(() => plainText(two.sync.store.blocks.get("h")?.text), soon).toBe("alpha written");
+    expect(text()).toBe("alpha written");
   });
 });
