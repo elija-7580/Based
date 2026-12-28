@@ -1,0 +1,10 @@
+{"score": 5, "issues": [
+{"title": "Tour step 4 shows no choice or button without scrolling", "severity": "major", "screen": "Onboarding", "screens": ["04", "05", "06"]},
+{"title": "Search and view-options icons overlap and reach the right edge", "severity": "major", "screen": "Notes / Tasks", "screens": ["07", "09", "21"]},
+{"title": "Start and welcome text sliced and squeezed above large buttons", "severity": "minor", "screen": "Start", "screens": ["01", "02", "03"]},
+{"title": "Labels cut off or broken mid-word at largest text size", "severity": "minor", "screen": "Page / Tasks / Chat / Home / Settings", "screens": ["10", "11", "19", "21", "24", "30"]},
+{"title": "Tag icon overlaps the word Tags", "severity": "cosmetic", "screen": "Page", "screens": ["10", "12", "18"]},
+{"title": "To-do circle clipped at left edge with cursor inside it", "severity": "cosmetic", "screen": "Page", "screens": ["16"]},
+{"title": "Touch targets under 44 pt", "severity": "minor", "screen": "Top bar / Search", "screens": ["07", "19", "23"]},
+{"title": "Controls with no accessible name", "severity": "minor", "screen": "Notes / Page / Tasks / Chat", "screens": ["07", "10", "21", "24"]}
+]}
