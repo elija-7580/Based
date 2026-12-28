@@ -21,6 +21,7 @@ import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
+import { missingCalendar } from "./linkedAccounts.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { GOOGLE_WORKSPACE } from "./providers.js";
@@ -457,10 +458,16 @@ export function mailOfferFor(host: string | undefined): string | undefined {
   return host ? MAIL_HOSTS.find(([pattern]) => pattern.test(host))?.[1] : undefined;
 }
 function mailProvider(item: ConnectionItem): ConnectionItem {
-  if (item.offerID) return item;
   const account = mailStore().getState().accounts.find((a) => `mail:${a.id}` === item.id);
-  // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
-  return { ...item, offerID: mailOfferFor(account?.imap?.host) ?? "mail" };
+  // iCloud und Fastmail: „Connected“ gilt nur für die Mail, solange der Kalender derselben Anmeldung fehlt. Das steht da.
+  const missing = account && account.auth !== "google" ? missingCalendar(account.imap?.host, [account.email, account.user]) : undefined;
+  return {
+    ...item,
+    // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
+    offerID: item.offerID ?? mailOfferFor(account?.imap?.host) ?? "mail",
+    detail: ["Mail", item.detail].filter(Boolean).join(" · "),
+    ...(missing ? { finishInEdit: "Connect calendar", stateText: [item.stateText, "Calendar not connected"].filter(Boolean).join(" · ") } : {}),
+  };
 }
 
 let registered = false;
