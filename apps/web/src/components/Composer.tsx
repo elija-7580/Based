@@ -131,8 +131,9 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
     sentAt.current = typed.current;
     const done = (ok: boolean | void) => {
       if (ok === false) { delivery.finish(); return; }
+      // A field opened during delivery has no local edit history. The shared revision also covers retyped identical words.
+      if (draft.revision() !== at) { delivery.finish(); return; }
       draft.acknowledge(sent, at);
-      // Nur leeren, wenn inzwischen nichts Neues getippt wurde
       delivery.finish(sent);
       if (mayRefocus(field.current)) field.current?.focus();
     };

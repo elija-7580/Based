@@ -120,8 +120,16 @@ it("mirrors both open views of one conversation, clears on receipt and keeps edi
   expect(send).toHaveBeenCalledTimes(2);
   type(b, "Changed");
   type(a, "Again");
+  // Open full chat after the edit, while the original request is still pending.
+  flushSync(() => root.render(<>{view("home", mainDraftKey)}{view("panel", mainDraftKey)}
+    {view("other", "unrelated")}{view("full", mainDraftKey)}</>));
+  const full = host.querySelector<HTMLTextAreaElement>("#full")!;
+  expect(full.value).toBe("Again");
   finish();
   await pending;
   await new Promise(r => setTimeout(r, 0));
-  expect([a.value, b.value, other.value]).toEqual(["Again", "Again", ""]);
+  expect([a.value, b.value, other.value, full.value]).toEqual(["Again", "Again", "", "Again"]);
+  submit(full);
+  expect(send).toHaveBeenCalledTimes(3);
+  expect([a.value, b.value, full.value]).toEqual(["", "", ""]);
 });
