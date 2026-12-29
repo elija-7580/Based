@@ -1,61 +1,61 @@
-success ebfb059cc7c73a07ac46b848532160d0a8944f12
-  -  228 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  229 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  230 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  231 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  232 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  233 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  234 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  235 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  236 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  237 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  238 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  239 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  210 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.9s)
-  ✓  254 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.1s)
+failure f7ecf9ca9f78c606f1d052940e9b1cceca76e556
+  ✓  210 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.5s)
+  ✓  209 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (9.8s)
+  ✓  211 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (8.3s)
+{"t":"2026-12-29T23:31:12.986Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  212 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (11.5s)
+  ✓  214 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (892ms)
+  ✓  213 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (8.4s)
+  ✓  216 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (7.6s)
+  ✓  217 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (5.3s)
+  ✓  218 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (9.1s)
+  ✓  215 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (29.4s)
+  ✓  219 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (9.4s)
+  ✓  220 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (8.8s)
+  ✓  221 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.2s)
+  ✓  222 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.5s)
 
 
-  1) [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
+  1) [webkit] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
 
-    Error: expect(received).toEqual(expected) // deep equality
+    Error: expect(received).toBe(expected) // Object.is equality
 
-    - Expected  - 1
-    + Received  + 3
+    Expected: "main"
+    Received: "worker"
 
-    - Array []
-    + Array [
-    +   "calendar",
-    + ]
+      71 |   await hang(page, 300);
+      72 |   const short = await testHang(page, 300);
+    > 73 |   expect(short.source).toBe("main");
+         |                        ^
+      74 |   expect(short.ms).toBeGreaterThanOrEqual(250);
+      75 |   expect(short.ms).toBeLessThan(1000);
+      76 |   expect(short.activity).toBe("route settings");
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:73:24
 
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
+    Error Context: test-results/hangs-Busy-Loops-von-300-m-0c2eb-vität-Ursache-und-Schritten-webkit/error-context.md
 
-      35 |   await expect.poll(async () => !!(await part(page, "calendar"))).toBe(true);
-      36 |   await page.setViewportSize({ width: 1024, height: 1366 });
-    > 37 |   await expect.poll(() => sent(page)).toEqual([]);
-         |                                       ^
-      38 | });
-      39 |
-      40 | // Astra F160: Unter Uhrzeit und Batterie nimmt iOS die Tipps weg. Dort steht nichts, was man antippen kann.
-        at /home/runner/work/Based/Based/apps/web/e2e/ipad-native.spec.ts:37:39
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error Context: test-results/ipad-native-Wird-das-Fenst-a7595-nd-breit-gibt-sie-wieder-ab-webkit/error-context.md
+    Error: expect(received).toBe(expected) // Object.is equality
 
-  1 flaky
-    [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
-  51 skipped
-  201 passed (12.2m)
+    Expected: "main"
+    Received: "worker"
+
+      71 |   await hang(page, 300);
+      72 |   const short = await testHang(page, 300);
+    > 73 |   expect(short.source).toBe("main");
+         |                        ^
+      74 |   expect(short.ms).toBeGreaterThanOrEqual(250);
+      75 |   expect(short.ms).toBeLessThan(1000);
+      76 |   expect(short.activity).toBe("route settings");
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:73:24
+
+    Error Context: test-results/hangs-Busy-Loops-von-300-m-0c2eb-vität-Ursache-und-Schritten-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
+  3 skipped
+  217 passed (14.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/board\.spec\.ts$ /e2e/home\.spec\.ts$ /e2e/gast-abnahme\.spec\.ts$ /e2e/routines\.spec\.ts$ /e2e/mac-review\.spec\.ts$ /e2e/hangs\.spec\.ts$ /e2e/phone\.spec\.ts$ /e2e/sidebar-steady\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/home-start\.spec\.ts$ /e2e/mac-round-2\.spec\.ts$ /e2e/split\.spec\.ts$ /e2e/agent-devices\.spec\.ts$ /e2e/two-factor-company\.spec\.ts$ /e2e/area-sidebar\.spec\.ts$ /e2e/phone-rows\.spec\.ts$ /e2e/block-drag\.spec\.ts$ /e2e/apps\.spec\.ts$ /e2e/coding-hosts\.spec\.ts$ /e2e/home-calendar-open\.spec\.ts$ /e2e/phone-room\.spec\.ts$ /e2e/storage-loss\.spec\.ts$ /e2e/image-block\.spec\.ts$ /e2e/ai-apps\.spec\.ts$ /e2e/editor-mermaid\.spec\.ts$ /e2e/crash-report\.spec\.ts$ /e2e/phone-native-table\.spec\.ts$ /e2e/area-column-head\.spec\.ts$ /e2e/settings-rows\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/run-memories\.spec\.ts$ /e2e/find-habits\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/editor-corpus\.spec\.ts$ /e2e/elements-size\.spec\.ts$ /e2e/appearance-baked\.spec\.ts$ /e2e/plan-usage\.spec\.ts$ /e2e/google-contacts\.spec\.ts$ /e2e/web-app\.spec\.ts$
