@@ -7,7 +7,7 @@ import { sendProjectTurn } from "./sendMainTurn.js";
 import { ChatSchedule, useScheduleForm } from "./ChatSchedule.js";
 import { serverRuntime } from "./serverRuntime.js";
 import { BasedButton, BasedEmpty, BasedPicker, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer as Composer } from "../components/RequestComposer.js";
 import { RestoreProject } from "../home/deleteProject.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
@@ -141,7 +141,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           {writable && <p className="t-meta thread-hint">{lead ? leadName + " · " + (useOpenCode ? "OpenCode · " + (project?.data.codeFolder || "Set a code folder") : recipient?.data.model || "Default model") : ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
             label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
-            placeholder={lead ? "Message " + leadName + "…" : "Give the main agent a task"}
+            snap={snap} projectID={projectID} placeholder={lead ? "Message " + leadName + "…" : "Give the main agent a task"}
             onSubmit={async (text) => {
               if (!writable || disabled) return false;
               setError(undefined);
