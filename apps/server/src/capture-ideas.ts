@@ -44,8 +44,7 @@ type Options = {
 async function elaborate(engine: ChatEngine, text: string, signal: AbortSignal, usage: RunData["usage"], voice: boolean) {
   const parts: string[] = [];
   let complete = false;
-  const request = voice ? { system: VOICE_SYSTEM, prompt: JSON.stringify({ transcript: text }) }
-    : { system: SYSTEM, prompt: JSON.stringify({ idea: text }) };
+  const request = { system: voice ? VOICE_SYSTEM : SYSTEM, prompt: JSON.stringify({ idea: text }) };
   for await (const event of engine.run(request, signal)) {
     if (signal.aborted || event.type === "failed" || event.type === "toolUse" || event.type === "permissionRequest") throw new Error();
     if (event.type === "usage") {
