@@ -162,11 +162,13 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
   html:not([data-phone]) .home .home-needs li > .based-approval .based-approval-text + * { grid-column: 2; justify-self: start; }
   html:not([data-phone]) .home .home-needs li > .based-approval :is(.based-approval-title, .based-approval-detail) { white-space: normal; }
 }
-/* Auf wenig Platz bleibt der Projektbezug unter der Aufgabe sichtbar. */
+/* Die Übersicht bleibt kompakt, im gewählten Tag ist Platz für Titel und Quelle. */
 html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 @container agenda (max-width: 26rem) {
   html:not([data-phone]) .home .home-list .based-fit { flex-wrap: nowrap; }
   html:not([data-phone]) .home .home-list .based-row-desc { flex: 1 0 4rem; }
+  html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-title { flex-grow: 1; }
+  html:not([data-phone]) .home .home-list :is([data-kind="due"]:not([data-source]), [data-kind="event"]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   /* Gleicher Name in zwei Datenbanken: die Quelle entscheidet, welche gemeint ist, und bekommt höchstens zwei Fünftel. */
   html:not([data-phone]) .home .home-list [data-source] .based-row-title { flex: 1 1 0; }
   html:not([data-phone]) .home .home-list [data-source] .based-row-desc { flex: 0 1 auto; max-width: 40%; }
@@ -268,13 +270,13 @@ html:not([data-phone]) .home-needs-first .based-review-body { -webkit-line-clamp
   .home .agenda-strip li .t-meta::after { content: attr(data-short); font-size: var(--type-meta-size); }
 }
 @container agenda (max-width: 26rem) {
-  html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-fit {
+  html:not([data-phone]) .home .home-main:has(.agenda-strip[data-chosen]) .home-list :is([data-kind="due"], [data-kind="event"]) .based-fit {
     flex-wrap: wrap;
     height: auto;
     padding-block: var(--space-1);
-    line-height: var(--space-5);
+    line-height: var(--space-4);
   }
-  html:not([data-phone]) .home .home-list .home-row:is([data-kind="due"], [data-kind="event"]) .based-row-title {
+  html:not([data-phone]) .home .home-main:has(.agenda-strip[data-chosen]) .home-list .home-row:is([data-kind="due"], [data-kind="event"]) .based-row-title {
     flex: 0 0 100%;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -283,7 +285,7 @@ html:not([data-phone]) .home-needs-first .based-review-body { -webkit-line-clamp
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
-  html:not([data-phone]) .home .home-list .home-row:is([data-kind="due"], [data-kind="event"]) .based-row-desc {
+  html:not([data-phone]) .home .home-main:has(.agenda-strip[data-chosen]) .home-list .home-row:is([data-kind="due"], [data-kind="event"]) .based-row-desc {
     position: static;
     flex: 0 0 100%;
     width: auto;

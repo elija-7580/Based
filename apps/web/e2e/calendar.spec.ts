@@ -109,6 +109,19 @@ for (const theme of ["light", "dark"] as const) {
     await expect(events.filter({ hasText: "Standup" })).toHaveCount(0);
     // Ein Tag in der Agenda grenzt die Liste auf seine Termine ein, derselbe Klick zeigt wieder alles.
     // (Den Tagesbalken gibt es seit dem 22.12.2026 nur noch am Telefon.)
+    const today = page.locator(".agenda-strip button").first();
+    await today.click();
+    await expect(page.getByTestId("home-agenda").getByRole("button", { name: "All days" })).toBeVisible();
+    // The selected day can spend two lines on a long title, with location and calendar below.
+    await expect.poll(() => review.evaluate(el => {
+      const title = el.querySelector(".based-row-title")!.getBoundingClientRect();
+      const details = el.querySelector(".based-row-desc")!.getBoundingClientRect();
+      const row = el.getBoundingClientRect();
+      return title.height > 20 && title.height <= 40 && details.width > 20 && details.top >= title.bottom - 1
+        && details.bottom <= row.bottom + 1 && row.height <= 64;
+    })).toBe(true);
+    await today.click();
+    await expect.poll(async () => (await review.boundingBox())?.height).toBe(32);
     const secondDay = page.locator(".agenda-strip button").nth(1);
     await secondDay.click();
     await expect(events.filter({ hasText: "Dinner" })).toHaveCount(1);
