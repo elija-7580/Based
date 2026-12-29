@@ -4,7 +4,7 @@ import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import type { AgentSnapshot } from "@based/brain";
 import { expect, it } from "vitest";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
-import { sendMainTurn } from "./sendMainTurn.js";
+import { sendMainTurn, sendProjectTurn } from "./sendMainTurn.js";
 
 it("queues Home and panel follow-ups in the same conversation without opening planner tasks", async () => {
   const host = new AgentHost(new WorkspaceStore({ node: "home", persistence: new MemoryPersistence() }));
@@ -24,4 +24,41 @@ it("queues Home and panel follow-ups in the same conversation without opening pl
   } finally {
     host.dispose();
   }
+});
+
+it("recovers a lost acknowledgement without duplicating the request, then accepts intentional repeats", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "laptop", persistence: new MemoryPersistence() }));
+  let writes = 0;
+  const client = { agents: async <T>(a: AgentAction) => {
+    const result = await host.handle(a);
+    if (a.op === "say" && ++writes === 1) throw new Error("reply lost");
+    return result as T;
+  } };
+  try {
+    await Promise.all([sendMainTurn(client, "Status?"), sendMainTurn(client, "Status?")]);
+    expect(writes).toBe(1);
+    await sendMainTurn(client, "Status?");
+    expect((await client.agents<AgentSnapshot>({ op: "snapshot" })).runs).toHaveLength(2);
+  } finally { host.dispose(); }
+});
+
+it("redelivers to the original project once after a disconnect and keeps same-name projects distinct", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence() }));
+  let disconnected = true;
+  const client = { agents: async <T>(a: AgentAction) => {
+    const result = await host.handle(a);
+    if (disconnected && (a.op === "messageProject" || a.op === "run")) throw new Error("offline");
+    return result as T;
+  } };
+  try {
+    const create = () => client.agents<{ id: string; data: { lead: { agentID: string } } }>({ op: "createProject", name: "Atlas", createLead: true });
+    const east = await create(), west = await create();
+    const send = (p: typeof east) => sendProjectTurn(client, p.id, "Check build", p.data.lead);
+    await expect(send(east)).rejects.toThrow("offline");
+    disconnected = false;
+    await Promise.all([send(east), send(west)]);
+    const snap = await client.agents<AgentSnapshot>({ op: "snapshot" });
+    expect(snap.runs).toHaveLength(2);
+    for (const p of [east, west]) expect(snap.runs.find(r => r.data.projectID === p.id)?.data.agentID).toBe(p.data.lead.agentID);
+  } finally { host.dispose(); }
 });

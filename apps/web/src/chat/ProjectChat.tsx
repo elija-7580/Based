@@ -3,6 +3,7 @@
 
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isGuest } from "../shell/guest.js";
+import { sendProjectTurn } from "./sendMainTurn.js";
 import { ChatSchedule, useScheduleForm } from "./ChatSchedule.js";
 import { serverRuntime } from "./serverRuntime.js";
 import { BasedButton, BasedEmpty, BasedPicker, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
@@ -145,7 +146,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
               if (!writable || disabled) return false;
               setError(undefined);
               if (useOpenCode && !openCodeReady) throw new Error("Reconnect OpenCode or choose the agent default.");
-              if (lead) await client.agents({ op: "messageProject", id: projectID, text, expected: lead, useOpenCode });
+              if (lead) await sendProjectTurn(client, projectID, text, lead, useOpenCode);
               else await rt.submit(text, { projectID });
               setSettings(false);
               if (thread.current) thread.current.scrollTop = 0;
