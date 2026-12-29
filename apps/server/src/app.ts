@@ -3,6 +3,7 @@ import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
 import { pipeline } from "node:stream";
 import { createServer, type Server } from "node:http";
+import { httpDefaults, privateResponse } from "./http-policy.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -648,7 +649,7 @@ export function createApp(opts: AppOptions): App {
         "Content-Type": "application/octet-stream",
         "Content-Length": String(found.size === 0 ? 0 : end - start + 1),
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, max-age=31536000, immutable",
+        "Cache-Control": "private, no-store",
         "Accept-Ranges": "bytes",
         ...(range ? { "Content-Range": `bytes ${start}-${end}/${found.size}` } : {}),
       });
@@ -1039,7 +1040,8 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/mcp", noSSE);
   router.add("DELETE", "/mcp", noSSE);
 
-  const makeServer = () => createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => {
+  const makeServer = () => createServer(httpDefaults, (req, res) => {
+    privateResponse(res);
     // CardDAV spricht eigene Methoden (PROPFIND, REPORT) und Basic-Anmeldung; das öffentliche Tor kennt diese Pfade nicht
     if (CardDav.handles(requestURL(req)?.pathname ?? "")) { carddav.handle(req, res).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } }); return; }
     void router.handle(req, res);
@@ -1053,7 +1055,7 @@ export function createApp(opts: AppOptions): App {
   // Widerruf gilt sofort: offene Echtzeit- und Terminal-Verbindungen des Geräts enden, nicht erst beim nächsten Verbinden.
   devices.removed.add((id) => { members.forgetDevice(id); collab.recheck(); terminals?.recheck(); });
   account.onTokenRemote = () => { collab.recheck(); terminals?.recheck(); };
-  collab.attach(server, terminals?.handle);
+  collab.attach(server, terminals?.handle, origins);
 
   let gc: NodeJS.Timeout | undefined, firstGC: NodeJS.Timeout | undefined;
   const compact = () => {
@@ -1112,7 +1114,10 @@ export function createApp(opts: AppOptions): App {
     },
     listenPublic(port, host = "127.0.0.1") {
       // Kein Collab-WebSocket und kein Terminal: das Tor spricht nur HTTP für Teilen
-      const gate = createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => void router.handlePublic(req, res));
+      const gate = createServer(httpDefaults, (req, res) => {
+        privateResponse(res);
+        void router.handlePublic(req, res);
+      });
       gate.timeout = 0;
       extraServers.push(gate);
       return new Promise((resolve, reject) => {
@@ -1126,7 +1131,7 @@ export function createApp(opts: AppOptions): App {
     listenAlso(port, host) {
       const extra = makeServer();
       extra.timeout = 0;
-      collab.attach(extra, terminals?.handle);
+      collab.attach(extra, terminals?.handle, origins);
       extraServers.push(extra);
       return new Promise((resolve, reject) => {
         extra.once("error", reject);

@@ -10,32 +10,13 @@ import type { BlockProps, WireRecord } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { AssetRejected, emptyReport, makeBlock, makeRecordID, mimeFor, type AssetRef, type AssetSink, type ImportReport } from "./builder.js";
 import { basename, extname, joinPath, normalizePath, type ImportFiles } from "./files.js";
-import { decodeEntities, trimSpaces } from "./html.js";
+import { trimSpaces } from "./html.js";
 import { normalize, PLAIN, toRichText, type Marks, type Run } from "./runs.js";
 
 // MARK: kleines XML
 
-export interface XNode { name: string; attrs: Record<string, string>; children: XNode[]; text: string }
-
-/** Minimaler XML-Leser (Elemente, Attribute, Text; keine DTD). Namen behalten das Präfix (`w:p`). */
-export function parseXML(xml: string): XNode {
-  const root: XNode = { name: "#root", attrs: {}, children: [], text: "" };
-  const stack: XNode[] = [root];
-  const re = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>|<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
-  for (let m = re.exec(xml); m; m = re.exec(xml)) {
-    const top = stack[stack.length - 1]!;
-    if (m[1] !== undefined) { top.children.push({ name: "#text", attrs: {}, children: [], text: m[1] }); continue; }
-    if (m[6] !== undefined) { if (m[6].trim() !== "" || top.name === "w:t") top.children.push({ name: "#text", attrs: {}, children: [], text: decodeEntities(m[6]) }); continue; }
-    if (m[3] === undefined) continue;
-    if (m[2] === "/") { if (stack.length > 1) stack.pop(); continue; }
-    const attrs: Record<string, string> = {};
-    for (const a of (m[4] ?? "").matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[a[1]!] = decodeEntities(a[2] ?? a[3] ?? "");
-    const node: XNode = { name: m[3], attrs, children: [], text: "" };
-    top.children.push(node);
-    if (m[5] !== "/") stack.push(node);
-  }
-  return root;
-}
+import { parseXML, type XNode } from "./xml-reader.js";
+export { parseXML, type XNode };
 
 const kids = (n: XNode | undefined, name: string) => (n ? n.children.filter((c) => c.name === name) : []);
 const kid = (n: XNode | undefined, name: string) => n?.children.find((c) => c.name === name);

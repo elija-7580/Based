@@ -20,6 +20,7 @@ import { Hocuspocus, type Connection, type Document } from "@hocuspocus/server";
 import { isPageLike, safeParseRecordOfKind, StoreReadOnlyError, type Block, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
 import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
+import { allowUpgrade } from "./http-policy.js";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
 import { AuthGuard, clientAddress } from "./auth-guard.js";
@@ -398,10 +399,14 @@ export class Collab {
    * WebSocket-Upgrades auf /collab annehmen; `other` darf andere Pfade übernehmen (BSD-314: Terminal), alles
    * Übrige wird geschlossen.
    */
-  attach(server: Server, other?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean) {
+  attach(server: Server, other?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean, origins: readonly string[] = []) {
     server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       // Ab hier gehört der Socket nicht mehr Node: Fehler der Verbindung selbst behandeln.
       socket.on("error", () => socket.destroy());
+      if (!allowUpgrade(req, origins)) {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
       const path = requestURL(req)?.pathname;
       if (path !== COLLAB_PATH && other?.(req, socket, head)) return;
       if (path !== COLLAB_PATH) {

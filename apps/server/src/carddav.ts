@@ -119,6 +119,8 @@ export class CardDav {
     if (!auth.ok && auth.retryAfter !== undefined) return send(429, "", { "Retry-After": String(auth.retryAfter) });
     if (!auth.ok) return send(401, "", { "WWW-Authenticate": 'Basic realm="Based contacts", charset="UTF-8"' });
     const body = method === "PROPFIND" || method === "REPORT" ? await readText(req) : "";
+    // CardDAV braucht weder eine DTD noch Entity-Deklarationen.
+    if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(body)) return send(400);
     const depth = String(req.headers.depth ?? "0");
     const dir = path.endsWith("/") ? path : path + "/";
 
