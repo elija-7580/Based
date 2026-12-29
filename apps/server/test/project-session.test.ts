@@ -96,3 +96,23 @@ it.each(["example", "claude", "codex"])("passes the project folder through the s
   await expect(run()).rejects.toThrow("Reached session creation");
   expect(s.create).toHaveBeenCalledWith(expect.objectContaining({ agentId: id, cwd: s.folder, connections: { run: req.runID } }));
 });
+
+it.each(["move", "add", "delegate"])("does not redirect waiting work to a newly selected project folder (%s)", async change => {
+  const s = setup(), projectID = s.projectID;
+  if (change === "add") s.agents.updateProject(projectID, { codeFolder: "" });
+  const job = { kind: "subagent" as const, agentID: MAIN_AGENT_ID, status: "queued" as const, projectID, title: "Review" };
+  const original = s.agents.createRun(job);
+  s.agents.updateProject(projectID, { codeFolder: s.first });
+  s.agents.updateRun(original.id, { status: "running" });
+  const runID = change === "delegate"
+    ? s.agents.createRun({ ...job, parentID: original.id, status: "running" }).id
+    : original.id;
+  // The engine sees the updated project when it finally comes online.
+  const project = s.agents.projects().find(p => p.id === projectID)!.data;
+  const backend = localPlanBackend(s.coding, s.host, s.store,
+    { runID, agentID: MAIN_AGENT_ID, policy: { mode: "plan" }, project }, projectID);
+  await expect(backend.create({ agent: "opencode", cwd: s.first })).rejects.toThrow(/folder changed/);
+  expect(s.create).not.toHaveBeenCalled();
+  await expect(s.start(projectID)()).rejects.toThrow("Reached session creation");
+  expect(s.create).toHaveBeenCalledWith(expect.objectContaining({ cwd: s.first }));
+});
