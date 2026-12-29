@@ -510,6 +510,9 @@ export class AgentRunner {
       // Freigabe vor. Im Fortsetzungs-Turn nach dieser Freigabe wird nichts mehr gesammelt (keine Schleife).
       const held: JSONValue[] = [];
       const memoriesResume = !!resume && isMemories(resume);
+      // A live engine can retry with a new call id. Never ask again for the same declined action
+      // in this execution. A different target or another run still needs its own decision.
+      const declined: RunApproval[] = [];
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && canonicalEqual(a.arguments, c.arguments);
       let chatID: string | undefined = resume || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
       const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
@@ -541,6 +544,7 @@ export class AgentRunner {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
+          if (declined.some(a => sameCall(a, call))) return "deny";
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
           // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
@@ -593,6 +597,7 @@ export class AgentRunner {
           return preApproved.arguments as ToolCall["arguments"];
         },
         approve: async (call) => {
+          if (declined.some(a => sameCall(a, call))) return false;
           // Schon entschieden: Der Lauf beruft sich auf ein eigenes Wort des Nutzers (`use_decision`).
           const decided = preApproved && sameCall(preApproved, call) ? undefined : await decidedBefore(call);
           if (!decided) return ask(call);
@@ -656,6 +661,7 @@ export class AgentRunner {
                 abort.abort();
                 return resolve(false);
               }
+              if (!ok) declined.push(approval);
               // API-Modelle reservieren selbst vor jeder Anfrage. Andere Engines brauchen den Rest erneut.
               await meter.resume?.();
               resolve(ok && !abort.signal.aborted);
