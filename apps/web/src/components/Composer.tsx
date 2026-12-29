@@ -67,6 +67,7 @@ export function Composer(props: ComposerProps) {
 function ComposerField({ client, pictures, pictureRecipient, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
+  const pictureChanged = !!attached.images.length && !pictures?.matches(pictureRecipient);
   /** Zählt jede Änderung am Feld; `sentAt` ist der Stand beim Senden (ein neu geöffnetes Feld kennt keinen und beginnt bei null). */
   const typed = useRef(0), sentAt = useRef(0);
   const [text, setTextState] = useState(() => draft.read() || (!attached.busy && attached.caption) || "");
@@ -137,6 +138,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
     // Paste can start in another view before this field renders the update.
     const current = pictures?.snapshot() ?? attached;
     if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || dictation.pending() || (!text.trim() && !current.images.length)) return;
+    if (current.images.length && !pictures?.matches(pictureRecipient)) return;
     setFailed(undefined);
     const sent = text, at = draft.revision();
     sentAt.current = typed.current;
@@ -247,6 +249,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
         <label htmlFor={inputID} className="sr-only">{label}</label>
         {notice}
         {pictures ? <PictureStrip draft={pictures} /> : null}
+        {pictureChanged && !attached.busy && <p className="t-desc" role="status">Recipient or model changed. Switch back or reattach the pictures.</p>}
         {live ? (
           <textarea
             id={inputID}
@@ -307,7 +310,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
               <Icon name="stop" size={14} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || pictureChanged || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
             <Icon name="send" size={16} />
           </button>
           </span>

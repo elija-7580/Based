@@ -80,3 +80,21 @@ it("keeps the previous preview and blocks text-only fallback after a rejected se
     expect(ui.send).not.toHaveBeenCalled();
   } finally { ui.close(); }
 });
+
+it("blocks a changed target before sending without discarding the original picture", async () => {
+  const ui = setup();
+  try {
+    ui.button().click();
+    ui.choose([photo()]);
+    await vi.waitFor(() => expect(ui.host.querySelector("img")).toBeTruthy());
+    ui.render("second");
+    const send = ui.host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(send.disabled).toBe(true);
+    expect(ui.host.textContent).toContain("Recipient or model changed");
+    flushSync(() => ui.host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(ui.send).not.toHaveBeenCalled();
+    ui.render("first");
+    expect(send.disabled).toBe(false);
+    expect(ui.host.querySelector("img")).toBeTruthy();
+  } finally { ui.close(); }
+});
