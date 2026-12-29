@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { IMAGE, releaseCompose, releaseEnv, writeBundle } from "../deploy/release-bundle.mjs";
 import { compare, notesVersion, problems } from "./release-check.mjs";
+import * as next from "./next-check.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const read = (file) => readFileSync(join(root, file), "utf8");
@@ -35,6 +36,46 @@ test("Prüfung: nur höhere Versionen mit eigenen Notizen, von main, mit grünem
 test("Prüfung: der Name des Merge-Checks stimmt mit ci.yml überein", async () => {
   const { CHECK_NAME } = await import("./release-check.mjs");
   assert.ok(read(".github/workflows/ci.yml").includes(`name: ${CHECK_NAME}\n`));
+});
+
+test("Based Next: nur ein neuerer Stand von main mit grünem vollem Lauf", () => {
+  const good = { onMain: true, full: "success", last: "next-0.1.9", relation: "newer", changed: true, manual: false };
+  assert.deepEqual(next.problems(good), []);
+  assert.deepEqual(next.problems({ ...good, last: undefined, changed: false }), []);
+  assert.match(next.problems({ ...good, onMain: false })[0], /not on main/);
+  for (const full of [undefined, "failure"]) assert.match(next.problems({ ...good, full })[0], /not success/);
+  for (const manual of [true, false]) assert.match(next.problems({ ...good, relation: "older", manual })[0], /not newer/);
+  // Nichts an der App geändert: von selbst kein Bau, von Hand schon.
+  assert.match(next.problems({ ...good, changed: false })[0], /nothing in the app/);
+  assert.deepEqual(next.problems({ ...good, changed: false, manual: true }), []);
+
+  // Pull Requests, abgebrochene Läufe und Läufe mit „only“ (ohne den Job) sind kein voller Lauf; der neueste zählt.
+  const run = (id, full, event = "push", conclusion = full) => ({ id, event, conclusion, full });
+  assert.equal(next.fullResult([]), undefined);
+  assert.equal(next.fullResult([run(3, "success", "pull_request"), run(4, undefined, "workflow_dispatch", "success"), run(5, "failure", "push", "cancelled")]), undefined);
+  assert.equal(next.fullResult([run(2, "success"), run(1, "failure")]), "success");
+  assert.equal(next.fullResult([run(1, "success"), run(2, "failure", "workflow_dispatch")]), "failure");
+
+  assert.equal(next.newestTag(["next-latest", "next-0.1.99", "next-0.1.735", "v9.0.0", "next-0.1.8-x", ""]), "next-0.1.735");
+  assert.equal(next.newestTag(["", "next-latest"]), undefined);
+  for (const f of ["apps/web/src/a.ts", "apps/server/src/main.ts", "packages/core/x.ts", "pnpm-lock.yaml"]) assert.ok(next.inApp(["docs/a.md", f]), f);
+  assert.ok(!next.inApp(["", "docs/a.md", "apps/server/test/a.ts", "ci/next-check.mjs", ".github/workflows/ci.yml"]));
+});
+
+test("Based Next: der Ablauf baut erst nach dem Testlauf und genau den geprüften Commit", () => {
+  const wf = read(".github/workflows/desktop.yml"), ci = read(".github/workflows/ci.yml");
+  const on = wf.slice(wf.indexOf("\non:"), wf.indexOf("\npermissions:"));
+  assert.match(on, /workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]\n {4}branches: \[main\]/);
+  assert.doesNotMatch(on, /^ {2}(push|schedule|pull_request)/m);
+  assert.match(ci, /^name: CI$/m);
+  assert.ok(ci.includes(`name: ${next.FULL_RUN}\n`));
+  const [check, mac] = wf.split("\n  mac:\n");
+  assert.match(check, /workflow_run\.conclusion == 'success'/);
+  assert.match(mac, /needs: check\n {4}if: needs\.check\.outputs\.build == 'true'/);
+  assert.match(mac, /ref: \$\{\{ needs\.check\.outputs\.commit \}\}/);
+  // GITHUB_SHA wäre der neueste Commit von main; nur für den Bau wird es auf den geprüften gesetzt.
+  assert.deepEqual(mac.match(/^.*GITHUB_SHA.*$/gm).filter((l) => !l.trim().startsWith("#")).map((l) => l.trim()), ['export GITHUB_SHA="$COMMIT"']);
+  assert.doesNotMatch(wf, /run:[^\n]*\$\{\{ *(inputs|github\.event)/);
 });
 
 test("Ablauf: nur von Hand, ohne Haken wird nichts veröffentlicht, latest.json kommt zuletzt", () => {

@@ -8,14 +8,14 @@ ADR 0011). Sie läuft **neben** der Swift-App „Based“: eigener Name, eigene 
 |---|---|
 | Download (immer die neueste) | <https://github.com/elija-7580/Based/releases/download/next-latest/Based-Next.dmg> |
 | Alle Versionen | Releases `next-<version>` (Vorabversionen) |
-| Gebaut von | `.github/workflows/desktop.yml` bei jedem Push auf `main`, der `apps/web`, `apps/desktop` oder `packages` ändert (oder per Hand: Actions → Desktop → Run workflow; dann nur als Artefakt, ohne Release) |
+| Gebaut von | `.github/workflows/desktop.yml`, sobald der volle Testlauf (`ci.yml`) auf `main` grün ist und sich etwas an der App geändert hat (`ci/next-check.mjs`). Per Hand: Actions → Desktop → Run workflow, mit einem voll geprüften Commit; auf einem anderen Branch nur als Artefakt, ohne Release |
 | Systemvoraussetzung | macOS 13 oder neuer, Apple Silicon oder Intel (universelle App) |
 
 ## Drei Apps, drei Kanäle
 
 | App | Für wen | Gebaut | Kennung | Update aus |
 |---|---|---|---|---|
-| Based Next | Entwicklung | jeder Push auf `main` | `com.friedrich-ulrich.based.next` | Release `next-latest` |
+| Based Next | Entwicklung | jeder voll geprüfte Stand von `main` | `com.friedrich-ulrich.based.next` | Release `next-latest` |
 | Based Notes Beta | Tester (nur Notizen) | jeder Push auf `beta` | eigene, siehe `docs/beta/README.md` | Release `beta-latest` |
 | Based Notes | alle | nur von Hand, eine geprüfte Version: `release.yml` | `com.friedrich-ulrich.based.notes` | Release `stable-latest` |
 
@@ -56,7 +56,9 @@ ersten Start nicht einfach durch:
   neuere Version, kommt die Frage **„Install and Restart“** – ein Klick lädt das Paket, prüft seine Signatur gegen den
   öffentlichen Schlüssel in `apps/desktop/src-tauri/tauri.conf.json`, ersetzt die App und startet sie neu.
 - Von Hand: Menü **Based Next → Check for Updates…** (meldet auch „kein Update“ und Fehler).
-- Versionsnummer: `0.1.<Laufnummer des Desktop-Workflows>`; jeder Lauf auf `main` ist damit neuer als der vorige.
+- Versionsnummer: `0.1.<Laufnummer des Desktop-Workflows>`; jede Version ist damit neuer als die vorige. Läufe, die
+  nichts bauen, zählen mit, die Nummern haben also Lücken.
+- Angeboten wird nur, was den vollen Testlauf bestanden hat. Ist er rot, wartet das Update auf den nächsten grünen Stand.
 - Updates gibt es nur, wenn der Workflow mit dem Secret unten gelaufen ist. Fehlt es, entsteht trotzdem eine DMG
   (Release `next-<version>`, Warnung im Workflow-Log), aber kein Update-Paket – installierte Kopien merken davon nichts.
 
