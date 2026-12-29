@@ -29,7 +29,7 @@ vi.mock("../team/unassign.js", () => ({ assignTaskTo: seen.assign, assignSteps: 
 type Preview = Parameters<typeof HomePreview>[0];
 const preview = () => seen.preview as Preview;
 const row = (id: string, title: string) => ({ rowID: id, title, databaseID: "db", dueMs: 0 });
-const snap = { agents: [{ id: "A", name: "Ada", data: {} }], squads: [], projects: [], runs: [], tasks: [], schedules: [], notifications: [], main: { permissions: { rules: [] } } } as unknown as AgentSnapshot;
+const snap = { agents: [{ id: "A", name: "Ada", data: {} }], squads: [], projects: [], runs: [], tasks: [], schedules: [], notifications: [], main: { permissions: { mode: "askEdits", rules: "" } } } as unknown as AgentSnapshot;
 let ops: Record<string, (c: Record<string, unknown>) => unknown>, open: object[], fails: Set<string>, view: ReturnType<typeof mount>;
 const state = (agents = snap) => ({ ready: true, status: { state: "local" }, titles: new Map(), agents, outline: { workspaceName: "W", sections: [], nodes: {}, trash: [], favorites: [] } }) as unknown as ShellState;
 const load = (name: string, value: () => unknown) => vi.fn(async () => { if (fails.has(name)) throw new Error("offline"); return value(); });
