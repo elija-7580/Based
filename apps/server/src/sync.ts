@@ -487,20 +487,24 @@ export class SyncService {
     const protectedIDs = new Set<string>();
     const actions = new Map<string, RunData>();
     let assignments: Set<string> | undefined;
-    const protect = (id: string) => {
+    const protect = (id: string, next?: RunData) => {
       if (!runIDs.has(id)) return false;
       const prev = agents.run(id)?.data;
       // Only the designated runner is authoritative for a pinned run. Other replicas
       // must accept its lease, approval and result instead of reverting to their queued copy.
       if (!prev || !onAgentDevice(prev, this.agentDeviceID, this.agentPinnedOnly)) return false;
-      if (!prev.deviceID && !prev.captureIdea && ((!prev.taskRowID && !prev.scheduleID) || prev.external)) return false;
+      // An offline reply to a server approval can have a newer stamp than the finished run.
+      // Apply it only to the matching pending question, also for chat and project runs.
+      const serverReply = (prev.kind === "chat" || prev.kind === "subagent") &&
+        ((next?.status === "queued" && next.resume?.server) || (next?.status === "failed" && next.declinedApprovalID));
+      if (!prev.deviceID && !prev.captureIdea && (prev.external || (!prev.taskRowID && !prev.scheduleID && !serverReply))) return false;
       protectedIDs.add(id);
       return true;
     };
     p.records = p.records.filter((record) => {
       if (record.kind !== "block") return true;
       const next = dataOf<RunData>(record.data, RUN_TYPE);
-      if (!protect(record.data.id)) {
+      if (!protect(record.data.id, next)) {
         if (next?.taskRowID && !next.parentID && next.assignee && personRef(next.assignee) && next.status === "queued" && !runIDs.has(record.data.id)) {
           // A pre-upgrade device can still send a random run ID for the same field.
           assignments ??= new Set(agents.runs().filter((r) => r.data.taskRowID && !r.data.parentID).map((r) => JSON.stringify([r.data.taskRowID, r.data.assignee])));
