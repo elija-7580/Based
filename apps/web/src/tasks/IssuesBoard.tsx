@@ -11,7 +11,8 @@ import { untouchedIssue, type AgentSnapshot, type Assignee } from "@based/brain"
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { StatusCircle, type CircleState } from "@based/ui";
 import { BasedButton, BasedField, BasedMenu, BasedPicker, BasedSheet, BasedFaces } from "@based/ui/astryx";
-import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { personalIssueIDs } from "../shell/storage.js";
+import { useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { openExternal } from "../desktop.js";
 import { useNow } from "../home/hooks.js";
 import { IssueReview } from "../home/IssueReview.js";
@@ -32,6 +33,7 @@ const ISSUE_CIRCLE: Record<IssueColumnID, CircleState> = { new: "open", needsYou
 const labelOf = (c: IssueCard) => ISSUE_COLUMNS.find((x) => x.id === c.column)!.label;
 
 export function IssuesBoard({ client, snap, writable }: { client: StoreClient; snap: AgentSnapshot; writable: boolean }) {
+  const personal = useSyncExternalStore(personalIssueIDs.subscribe, personalIssueIDs.get);
   const now = useNow(60_000);
   const [query, setQuery] = useState("");
   const [repo, setRepo] = useState(ALL);
@@ -173,6 +175,11 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
             {canAssign(detail) ? <BasedMenu label="Assign" variant={detail.runID ? "secondary" : "primary"} items={assignItems(detail)} /> : null}
             {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <BasedButton label="Plan a response" onClick={() => { const id = detail.taskID, mine = ++attempt.current; setError(undefined); planIssue(client, detailTask).catch((e: unknown) => mine === attempt.current && setError({ id, text: e instanceof Error ? e.message : String(e) })); }} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}
+            {detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account</span> :
+              <BasedButton label={personal.includes(detail.taskID) ? "Remove from my tasks" : "Add to my tasks"} onClick={() => {
+                const ids = personalIssueIDs.get();
+                personalIssueIDs.set(ids.includes(detail.taskID) ? ids.filter(id => id !== detail.taskID) : [...ids, detail.taskID]);
+              }} />}
             <BasedButton label="Open on GitHub" onClick={() => github(detail)} />
           </span>
           {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <span className="t-meta">{PLAN_HINT}.</span> : null}

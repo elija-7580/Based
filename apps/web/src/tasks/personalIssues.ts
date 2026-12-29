@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { githubIssueRowID, type AgentSnapshot } from "@based/brain";
+import { useMemo, useSyncExternalStore } from "react";
+import { personalIssueIDs } from "../shell/storage.js";
+
+export function projectOnlyRows(tasks: AgentSnapshot["tasks"], personal: readonly string[]) {
+  const included = new Set(personal), rows = new Set<string>();
+  for (const { id, data: { projectID, githubIssue: issue } } of tasks) {
+    if (!projectID || !issue || issue.assignedToAccount || included.has(id)) continue;
+    rows.add(githubIssueRowID(projectID, issue.repo, issue.number));
+  }
+  return rows;
+}
+
+export function useProjectOnlyRows(snap?: AgentSnapshot) {
+  const personal = useSyncExternalStore(personalIssueIDs.subscribe, personalIssueIDs.get);
+  return useMemo(() => projectOnlyRows(snap?.tasks ?? [], personal), [snap?.tasks, personal]);
+}
