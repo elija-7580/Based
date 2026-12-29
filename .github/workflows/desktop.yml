@@ -15,6 +15,9 @@ on:
     paths:
       - "apps/web/**"
       - "apps/desktop/**"
+      # The desktop sidecar bundles apps/server/src/main.ts into based-server.cjs.
+      - "apps/server/src/**"
+      - "apps/server/package.json"
       - "packages/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/desktop.yml"
