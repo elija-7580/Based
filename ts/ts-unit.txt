@@ -38,7 +38,9 @@ agents-skills: 67/67 grün
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss StoreReadOnlyError: read-only: write failed
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
-[22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 The above error occurred in the <Panel> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-[2m      Tests [22m [1m[32m11299 passed[39m[22m[2m | [22m[33m23 skipped[39m[90m (11322)[39m
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+[41m[1m FAIL [22m[49m [30m[46m @based/web [49m[39m src/components/RequestComposer.test.tsx[2m > [22mmirrors both open views of one conversation, clears on receipt and keeps edits across a late reply
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m11298 passed[39m[22m[2m | [22m[33m23 skipped[39m[90m (11322)[39m
+::error file=/home/runner/work/Based/Based/apps/web/src/components/RequestComposer.test.tsx,title=[@based/web] src/components/RequestComposer.test.tsx > mirrors both open views of one conversation%2C clears on receipt and keeps edits across a late reply,line=133,column=16::AssertionError: expected "vi.fn()" to be called 3 times, but got 2 times%0A ❯ src/components/RequestComposer.test.tsx:133:16%0A%0A
