@@ -20,6 +20,7 @@ import { openChatPanel } from "./panel.js";
 import { pastViewPrompt, viewContextAbout } from "./viewContext.js";
 import { secretsClient } from "../secrets/client.js";
 import { chatPrivateTools } from "./privateActionsClient.js";
+import { agentBrowserTools } from "../shell/agentBrowser.js";
 import { connectedTools } from "./stations.js";
 import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
@@ -146,7 +147,7 @@ export function chatController(client: StoreClient): ChatController {
     // laufende Verbindungsaufbauten warten (höchstens 4 s), damit frisch eingerichtete Server schon mitmachen.
     const mcp = mcpRuntime(client);
     const brain = shared.hooks;
-    type Loaded = { allowKDrive?: boolean; secrets?: Awaited<ReturnType<ReturnType<typeof secretsClient>["tools"]>>; privateActions?: Awaited<ReturnType<typeof chatPrivateTools>>; stations?: Awaited<ReturnType<typeof connectedTools>>; computer?: Awaited<ReturnType<typeof computerTools>> };
+    type Loaded = { allowKDrive?: boolean; secrets?: Awaited<ReturnType<ReturnType<typeof secretsClient>["tools"]>>; privateActions?: Awaited<ReturnType<typeof chatPrivateTools>>; stations?: Awaited<ReturnType<typeof connectedTools>>; browser?: Awaited<ReturnType<typeof agentBrowserTools>>; computer?: Awaited<ReturnType<typeof computerTools>> };
     // Mehrere Chats bereiten zugleich vor: Ein Stand gilt erst, wenn er ganz da ist, und ein älterer ersetzt keinen neueren.
     let loaded: Loaded = {}, asked = 0, applied = 0;
     shared.hooks = {
@@ -155,7 +156,7 @@ export function chatController(client: StoreClient): ChatController {
       prepare: async (text, ctx) => {
         const mine = ++asked, next: Loaded = {};
         // Fällt eine Verbindung aus, fehlen nur ihre Werkzeuge. Skills und Schwärzen (brain.prepare) laufen immer.
-        await Promise.allSettled([secretsClient().tools().then(host => { next.secrets = host; }), chatPrivateTools(client).then(host => { next.privateActions = host; }), connectedTools(client, "chat").then(host => { next.stations = host; }), computerTools(client, { chat: true }).then((tools) => { next.computer = tools; }), kDriveStatus().then((s) => { next.allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadBookingTools(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        await Promise.allSettled([secretsClient().tools().then(host => { next.secrets = host; }), chatPrivateTools(client).then(host => { next.privateActions = host; }), connectedTools(client, "chat").then(host => { next.stations = host; }), agentBrowserTools("chat").then(host => { next.browser = host; }), computerTools(client, { chat: true }).then((tools) => { next.computer = tools; }), kDriveStatus().then((s) => { next.allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadBookingTools(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         if (mine > applied) { applied = mine; loaded = next; }
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
@@ -168,8 +169,8 @@ export function chatController(client: StoreClient): ChatController {
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
         // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
         // Web (chat/web.ts): `web_search` und `web_fetch` über den Based-Server, nur lesen.
-        const { allowKDrive = false, computer, stations, privateActions, secrets } = loaded;
-        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), bookingTools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, stations, privateActions, secrets, webTools()].filter((h) => h !== undefined);
+        const { allowKDrive = false, computer, stations, browser, privateActions, secrets } = loaded;
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), bookingTools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, stations, browser, privateActions, secrets, webTools()].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };

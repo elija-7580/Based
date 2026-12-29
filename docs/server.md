@@ -65,6 +65,9 @@ verweigert den Start.
 | GET | `/mail/v1/messages/:id` | Owner | | `{message}` |
 | GET | `/mail/v1/messages/:id/attachments/:att` | Owner | | Bytes des Anhangs, immer `application/octet-stream` mit `Content-Disposition: attachment` und `nosniff` (nie als HTML ausgeliefert) |
 | POST | `/mail/v1/messages/flags` | Owner | 1 MiB | `{ids, unread?, flagged?, flagColor?}` (höchstens 500 Kennungen) → `{ok: true}`. `flagColor` (`red` … `gray`) setzt die Flagge mit |
+| GET, POST | `/agents/v1/browser` | Owner | 1 MiB | Browser für Agenten → `{available, enabled, canChange, sessions}`; ändern mit `{enabled}` oder `{forget: true}` ([agent-browser.md](agent-browser.md)) |
+| POST | `/agents/v1/browser/act` | Owner | 1 MiB | `{agent, action}`: zusehen, übernehmen, zurückgeben → `{text, error?, jpeg?}` |
+| GET, POST | `/mail/v1/agent-address` | Owner | 1 MiB | Mailadresse des Hauptagenten → `{address, choices}`; setzen mit `{address}`, `null` schaltet aus, nur Adressen verbundener Konten ([main-agent.md](main-agent.md)) |
 | GET | `/mail/v1/searches` | Owner | | Gespeicherte Suchen mit der Zahl der ungelesenen Unterhaltungen (höchstens 99) → `{searches}` |
 | POST | `/mail/v1/searches` | Owner | 1 MiB | Anlegen oder ersetzen: `{id?, name, q, accountId?, apply?}`, `apply` = `{to?, read?, flag?}` für neue Mail im Posteingang → `{search}`; 409 über 30 |
 | POST | `/mail/v1/searches/delete` | Owner | 1 MiB | `{id}` → `{ok: true}`; Mails bleiben, wo sie sind |

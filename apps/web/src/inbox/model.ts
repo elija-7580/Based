@@ -33,6 +33,7 @@ export function targetRoute(t: NotificationTarget | SuggestionAbout | undefined)
     case "task": return { name: "tasks", request: t.id };
     case "row": case "page": return { name: "page", id: t.id, ...("blockID" in t && t.blockID ? { block: t.blockID } : {}) };
     case "event": return { name: "calendar", event: t.id };
+    case "conversation": return { name: "chat", id: t.id };
     case "routine": return { name: "team", tab: "routines", item: t.id };
     default: return undefined;
   }
@@ -46,6 +47,7 @@ export function targetLabel(t: NotificationTarget | SuggestionAbout | undefined)
     case "row": return "Open page";
     case "page": return "Open page";
     case "event": return "Open calendar";
+    case "conversation": return "Open chat";
     case "routine": return "Open routines";
     default: return "Open";
   }

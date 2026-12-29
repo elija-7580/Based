@@ -16,16 +16,25 @@ const OWN = ":not(:has(.row-peek-body))";
 /** Die Listen am Schreibfeld (Erwähnung, Rechte) und im Text einer Seite („/“, „@“) gibt es nur, solange sie offen sind. Andere Listen stehen fest auf der Seite. */
 const ROLES = `[aria-modal=true]${OWN}, [role=dialog]${OWN}, [role=alertdialog], [role=menu], .composer [role=listbox], .bx2-menu[role=listbox]`;
 
-function closeTop(over: Element) {
+/** Ein Blatt, das gerade aufgeht, ist schon gezeichnet, aber noch nicht `open`. Rückfragen, die zu im DOM warten, sind es nicht. */
+const opening = () => [...document.querySelectorAll(`dialog:not([open])${OWN}`)].find((el) => el.getClientRects().length > 0);
+const top = () => openOverlay(document, ROLES, `dialog[open]${OWN}`) ?? opening();
+
+/**
+ * Wer Escape beantwortet, hält es an (preventDefault). Ein Blatt, das gerade aufgeht, hört noch nicht auf Tasten. Blieb
+ * Escape ohne Antwort und liegt es noch da, kommt es deshalb noch einmal; sonst wäre Zurück verloren.
+ */
+function closeTop(over: Element, tries = 5) {
   const focus = document.activeElement;
-  (focus && focus !== document.body ? focus : over)
+  const unanswered = (focus && focus !== document.body ? focus : over)
     .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+  if (unanswered && tries > 1) setTimeout(() => { if (top() === over) closeTop(over, tries - 1); }, 60);
 }
 
 export function installPhoneBack(history: History): () => void {
   if (barsPort()) return () => undefined;
   const uninstall = backSteps.cover(() => {
-    const over = openOverlay(document, ROLES, `dialog[open]${OWN}`);
+    const over = top();
     return over ? noteBackStep(over) ?? { close: () => closeTop(over) } : undefined;
   });
   // Ohne Eintrag davor verließe Zurück die App, bevor Based etwas schließen kann.

@@ -245,3 +245,26 @@ test("reply mentions only include visible reference text in the fake outgoing me
   await expect.poll(sent).toHaveLength(1);
   expect((await sent())[0]).toMatchObject({ text });
 });
+
+for (const area of ["home", "chat"]) test(area + " previews a chosen page and preserves the draft", async ({ page }) => {
+  const id = await start(page, area);
+  const field = area === "home" ? page.locator("#home-ask") : page.getByLabel("Ask Based", { exact: true }).first();
+  await field.fill("Compare @Weekend plan with ");
+  await expect(page.getByTestId("draft-pages")).toHaveCount(0);
+  await page.keyboard.type("@Weekend");
+  await expect(page.getByTestId("mention-list").getByRole("option", { name: /Weekend plan/ }).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  const before = await field.inputValue();
+  const chosen = page.getByTestId("draft-pages").getByRole("button");
+  await expect(chosen).toHaveCount(1);
+  await chosen.click();
+  const preview = page.getByTestId("draft-page-preview");
+  await expect(preview.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "#page-" + id);
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(before);
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue(before + "!");
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
+});

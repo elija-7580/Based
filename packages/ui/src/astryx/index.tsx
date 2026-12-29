@@ -38,6 +38,7 @@ import { ariaKeys, BasedKeys, ButtonKeys } from "./keys.js";
 export { ariaKeys, BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, createPanGesture, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
+export { BasedSwitch, type BasedSwitchProps } from "./switch.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
 export { BasedFieldList, type BasedFieldListItem, type BasedFieldListProps } from "./fieldlist.js";
 export { BasedTokenField, type BasedTokenItem, type BasedTokenFieldProps } from "./tokenField.js";

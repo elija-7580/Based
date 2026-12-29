@@ -178,6 +178,8 @@ const EFFECTS: Readonly<Record<string, string>> = {
   trash_project: "Allowing moves the project to the Trash with its page and open requests. Its tasks and finished runs stay, unfinished runs stop and its routines pause. You can restore it from the Trash.",
   share_page: "Allowing gives people outside this workspace access to the page.",
   mail_send: "Allowing sends this email from your account. It can't be taken back.",
+  browser_send: "Allowing sends exactly this from the page. It can't be taken back.",
+  browser_handoff: "Take over the browser, do your part, then allow. The agent goes on from there.",
   calendar_invite: "Allowing sends calendar invitations to the guests.",
   workspace_calendar_delete_event: "Allowing deletes this event from Based Calendar. Any linked task stays.",
   secret_ssh: "Allowing runs this command on the server with your saved sign-in. Based can't undo it.",

@@ -4,7 +4,7 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { conversationEntries, isRunFinished, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
 import { BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -30,6 +30,7 @@ import { reviewRun } from "../team/runReview.js";
 import type { StoreClient } from "../worker/client.js";
 import { askAbout } from "./askAbout.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
+import { unreadTalk } from "./AgentButton.js";
 import { AnswerHooksContext, AnswerMarkdown, ChatMessages, type AnswerHooks, type MessageActions } from "./ChatMessages.js";
 import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
@@ -105,6 +106,15 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setPending(undefined));
   };
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
+  // Wer hier liest, hat gesehen, was der Agent von selbst geschrieben hat: Punkt am Knopf und Eintrag im Eingang sind erledigt.
+  const unread = unreadTalk(snap).join(" ");
+  useEffect(() => {
+    if (unread && writable && !document.hidden) void client.agents({ op: "inboxSeen", ids: unread.split(" ") }).catch(() => undefined);
+  }, [client, unread, writable, now]);
+  // Einmal anbieten; ein „Not now“ gilt auf allen Geräten, danach steht der Schalter in den Einstellungen.
+  const offer = writable && !!snap && ui.ready && !answering && !snap.checkIn;
+  const checkIn = (enabled: boolean) => act("check-in", () => client.agents({ op: "setCheckIn", patch: { enabled }, timeZone: deviceTimeZone() }));
+
   // Fragen zum Anfang passen zu dem, was offen ist, solange es mitgeht.
   const view = useSyncExternalStore(subscribeViewContext, viewContextState);
   const about = context && !view.dismissed ? view.context?.key : undefined;
@@ -155,6 +165,11 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
+      {offer ? <aside className="talk-offer" data-testid="check-in-offer">
+        <p className="t-desc">It can also look at your mail, calendar and tasks every few hours, and write here only when something needs you.</p>
+        <span><BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
+          <BasedButton label="Not now" variant="ghost" onClick={() => checkIn(false)} disabled={!!pending} /></span>
+      </aside> : null}
     </div>
     {away && ready ? <aside className="chat-latest">
       {asking ? <BasedButton label="Review request" icon={<Icon name="down" size={16} />} onClick={latest} />
@@ -233,6 +248,7 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
   const plain = useContext(AnswerHooksContext);
   const hooks = useMemo<AnswerHooks>(() => (memory ? { ...plain, turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> } : plain), [plain, memory, events]);
   return <AnswerHooksContext.Provider value={hooks}><div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
+    {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
     {latest && <ContextRing events={events} />}
@@ -244,7 +260,7 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
 const Background = memo(function Background(p: RunProps) {
   const { run, client, onNavigate } = p, d = run.data, finished = isRunFinished(d.status);
   return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={d.status}>
-    <BasedLinkRow label={d.title || run.name} icon={<StatusCircle state={circleOf(d.status)} size={16} />} meta={WORD[d.status] ?? d.status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
+    <BasedLinkRow label={d.role === CHECK_IN_ROLE ? "Checked in on its own" : d.title || run.name} icon={<StatusCircle state={circleOf(d.status)} size={16} />} meta={d.kind === "schedule" && d.status === "done" ? formatFire(toMs(d.endedAt ?? d.startedAt), p.now) : WORD[d.status] ?? d.status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
     {finished ? null : <RunWait run={d} now={p.now} />}
     <Approvals {...p} />
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}

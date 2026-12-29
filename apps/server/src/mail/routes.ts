@@ -7,7 +7,7 @@
 import { MAIL_IMAGE_COUNT, mailImageLoader, type MailImageLoader } from "./images.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MAIL_UNSURE, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
+import { agentAddresses, MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MAIL_UNSURE, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
 import type { OnceRule } from "../once.js";
 import type { ContactsSync } from "../contacts-sync.js";
@@ -113,6 +113,15 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   };
   const bad = (message: string): RouteResult => ({ status: 400, json: { error: message } });
 
+  // Die eigene Adresse des Hauptagenten (agent-address.ts). Kein Werkzeug für Agenten.
+  const agentAddress = () => json({ address: mail.agentAddress?.address ?? null, choices: agentAddresses(mail.store.accounts()) });
+  router.add("GET", "/mail/v1/agent-address", () => agentAddress());
+  router.add("POST", "/mail/v1/agent-address", ({ body }) => {
+    const input = read(z.object({ address: address.shape.address.nullable() }).strict(), body);
+    if (!input.ok) return input.reply;
+    if (!mail.agentAddress?.set(input.value.address ?? undefined)) return bad("Choose an address of one of your connected mail accounts.");
+    return agentAddress();
+  });
   router.add("POST", "/mail/v1/gmail/config", async ({ body }) => {
     const input = read(z.object({ accountID: id.optional() }).strict(), body);
     if (!input.ok) return input.reply;
