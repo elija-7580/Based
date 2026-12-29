@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Element-System v12 (docs/design/elements.md): Titel (20 / 650, seit 25. 12. 2026 wie am iPhone), Anzahl in `meta` und Hauptaktion stehen in der einen
+// Element-System (docs/design/elements.md): Titel (20 / 650, seit 25. 12. 2026 wie am iPhone), Anzahl in `meta` und Hauptaktion stehen in der einen
 // Kopfzeile der Fläche; darunter Umschalter, Filter, Suchfeld (md).
 // Der große Titel (32) gehört nur eigenen Seiten und Datenbanken.
 

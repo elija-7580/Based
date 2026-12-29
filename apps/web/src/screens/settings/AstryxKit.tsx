@@ -161,7 +161,7 @@ export function AstryxKit() {
         </Card>
       </VStack>
 
-      {/* Element-System v11 (docs/design/elements.md, Abschnitt 4): Umschalter, Filter, Seitenblatt, Hinweis */}
+      {/* Element-System (docs/design/elements.md): Umschalter, Filter, Seitenblatt, Hinweis */}
       <VStack gap={2}>
         <Heading level={2}>Switcher, picker, sheet, toast</Heading>
         <Card>

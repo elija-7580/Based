@@ -57,19 +57,27 @@ or write to [hello@basednotes.app](mailto:hello@basednotes.app).
 
 ## Develop
 
-Based Next is a TypeScript stack ([ADR 0011](docs/adr/0011-typescript-stack.md)) with one interface for every platform:
-a web client, a Tauri 2 desktop app for the Mac and a TypeScript `based-server` for sync, real-time text, MCP and sharing.
-The original Swift app is frozen in [`legacy/`](legacy/README.md) and serves only as the specification and the source of
-the golden fixtures.
+Start with [the architecture map](docs/architecture/README.md) to find the code and tests for a change.
+[AGENTS.md](AGENTS.md) collects the working rules. [Architecture decisions](docs/adr/README.md) record the
+reasoning behind earlier choices. The original Swift app in [legacy](legacy/README.md) is frozen and supplies
+the golden fixtures. Active iOS and watchOS code lives under `apps/`.
+
+Use Node 22 (the CI version) and the pnpm version pinned in [package.json](package.json). Run from the repository root.
 
 ```bash
-corepack enable && pnpm install
+pnpm install --frozen-lockfile
 pnpm --filter @based/web dev                 # http://localhost:5173
-pnpm --filter @based/desktop dev             # desktop app (Rust toolchain needed)
-ci/typecheck/run-ts.sh --e2e                 # the gate: typecheck, lint, unit tests, Playwright
+pnpm --filter @based/desktop dev             # alternative for macOS, requires Rust
 ```
 
-Before an E2E run: `pnpm --filter @based/web exec playwright install --with-deps chromium webkit`.
+Run the relevant tests first, then the checks in [AGENTS.md](AGENTS.md).
+
+```bash
+pnpm --filter @based/editor test            # example for a single package
+pnpm --filter @based/web exec playwright install --with-deps chromium webkit
+ci/typecheck/run-ts.sh --fast
+ci/typecheck/run-ts.sh --e2e                # full local browser suite
+```
 
 <details>
 <summary><b>Repository layout</b></summary>
@@ -79,16 +87,18 @@ Before an E2E run: `pnpm --filter @based/web exec playwright install --with-deps
 | `packages/core` | Model, store, editing, databases, formulas, import and export, search (platform-free) |
 | `packages/sync` | Sync v2 client, SQLite persistence |
 | `packages/editor` | Block editor (own block layer on Yjs, ADR 0016), whiteboard |
-| `packages/database-ui`, `packages/ui`, `packages/design-tokens` | Database views, shared UI, design language "Based Default" |
+| `packages/database-ui`, `packages/ui`, `packages/design-tokens` | Database views, shared UI, [design system](docs/design/elements.md) |
 | `packages/brain` | Chat engines, agents, runs, permissions, skills, MCP connections |
 | `apps/web` | The app (React and Vite), Playwright on WebKit and Chromium |
 | `apps/desktop` | Tauri 2 shell for the Mac ([docs/desktop.md](docs/desktop.md)) |
+| `apps/mobile/ios`, `apps/watch` | [SwiftUI and WebKit](docs/mobile.md), [watchOS companion](docs/watch.md) |
+| `apps/android` | [Jetpack Compose and WebView](apps/android/README.md) |
 | `apps/server` | `based-server` ([docs/server.md](docs/server.md), deploy: [`deploy/`](deploy/README.md)) |
 | `apps/cli` | `based` command line |
 | `apps/website` | [basednotes.app](https://basednotes.app) and the waitlist service |
 | `fixtures/` | Golden fixtures exported from the Swift code ([README](fixtures/README.md)) |
 | `docs/` | [Architecture overview](docs/architecture/README.md), sync protocol, sharing, MCP, platforms, design; decisions in `docs/adr/` ([index](docs/adr/README.md)) |
-| `replica/` | Parity matrix (`features.csv`, column `ts`), backlog, build log |
+| `replica/` | Parity matrix (`features.csv`, column `ts`), backlog and historical build log |
 | `legacy/` | Frozen Swift app, Swift server and their scripts (no new features) |
 
 Packages never import from `apps/*` (lint rule). Logic lives in `packages/*`, views stay thin.

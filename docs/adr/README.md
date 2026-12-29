@@ -1,7 +1,9 @@
 # Architecture decision records
 
-Short records of architecture decisions for Based. Each file has: title, status, context, options,
-decision, consequences. Source: the architecture review of 2026-11-08.
+For the current implementation, start with the [architecture map](../architecture/README.md).
+ADRs 0001–0010 describe the Swift era. ADR 0011 records the TypeScript transition. Some choices changed later,
+including the [editor](0016-block-editor.md) and [mobile clients](../platforms.md).
+For current UI rules use [the element system](../design/elements.md). A proposed ADR describes an option.
 
 | ADR | Decision |
 | --- | --- |

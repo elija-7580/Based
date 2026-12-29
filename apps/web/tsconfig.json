@@ -1,5 +1,4 @@
-// exactOptionalPropertyTypes aus: die Web-App prüft die Quellen von @based/editor mit, und die BlockNote-Typen
-// kompilieren damit nicht (dort ebenfalls aus). Alle anderen Pakete behalten die strenge Einstellung.
+// Die Web-App prüft auch die Editorquellen. Beide Projekte verwenden dieselbe Einstellung für optionale Felder.
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
