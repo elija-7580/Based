@@ -45,7 +45,7 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
   const state = useSyncExternalStore(config.subscribe, config.getState);
   const [kind, setKind] = useState<ProviderKind | undefined>(initialKind);
   const active = config.activeModel();
-  const selected = kind ?? active?.kind;
+  const selected = kind ?? (active?.program ? undefined : active?.kind);
   const connected = (id: Plan) => config.providers().some(p => p.id === id && p.ready);
   useEffect(() => { if (!state.loaded) void config.load(); }, [config, state.loaded]);
   const permissions = PERMISSIONS.map((x) => ({ id: x.mode, label: x.name }));
@@ -74,7 +74,7 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
           <QuickModelSetup onChoose={setKind} />
         </Row>
         <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
-        <Programs />
+        <Programs config={config} />
         <ProgramVersions />
       </Group>
     </section>

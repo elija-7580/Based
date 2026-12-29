@@ -59,10 +59,16 @@ export class AgentPrograms {
       return [];
     }
   }
+  private async installedProgram(entry: Program) {
+    if (entry.id === "antigravity-acp" && await which("agy", this.host.env)) return { ...entry, command: "agy" };
+    return entry;
+  }
   async list(){
     const enabled=this.coding.agents();
-    const available=await Promise.all(registry.map(async r=>({...r,installed:!!await which(r.command,this.host.env),
-      enabled:enabled.some(e=>e.command===r.command)})));
+    const available=await Promise.all(registry.map(async entry => {
+      const r = await this.installedProgram(entry);
+      return {...r, installed:!!await which(r.command,this.host.env), enabled:enabled.some(e=>e.command===r.command)};
+    }));
     return {available,added:this.rows};
   }
   async change(action:string,raw:unknown){
@@ -73,7 +79,8 @@ export class AgentPrograms {
       if(!this.rows.some(r=>r.id===id))throw new CodingError("Choose a saved program.",404);
       next=this.rows.filter(p=>p.id!==id);
     }else{
-      const item=checked(action==="enable"?registry.find(r=>r.id===id):action==="add"?raw:null);
+      const entry = action === "enable" && registry.find(r => r.id === id);
+      const item=checked(entry ? await this.installedProgram(entry) : action==="add"?raw:null);
       if(!await which(item.command,this.host.env))throw new CodingError("Install the program on the server first.",409);
       if(this.coding.agents().some(p=>p.command===item.command))throw new CodingError("Already enabled.",409);
       next=[...this.rows,{...item,id:"program-"+randomUUID()}];
