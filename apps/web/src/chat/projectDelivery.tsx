@@ -1,27 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { type AgentSnapshot } from "@based/brain";
+import { MAIN_AGENT_ID, isProjectTurn, type AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
 import { useMemo, useSyncExternalStore } from "react";
+import { usePictures } from "../components/PictureDraft.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import { isGuest } from "../shell/guest.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
-import { projectThread } from "./projectThread.js";
+import { agentPictureDraft } from "./agentPictures.js";
+import { projectFollowUp, projectThread } from "./projectThread.js";
 import { requestContext } from "./requestContext.js";
 import { sendProjectTurn } from "./sendMainTurn.js";
 import { serverRuntime } from "./serverRuntime.js";
 
 // Home and ProjectChat may mount in the same frame. Keep the choice with this
 // workspace and project, including while its field is moving between views.
-type Selection = { openCode?: string | undefined };
+type Selection = { target?: string | undefined; openCode?: string | undefined };
 const choices = new WeakMap<StoreClient, Map<string, ReturnType<typeof selection>>>();
-function selection() {
-  let value: Selection = {};
+function selection(projectID: string) {
+  const draft = composerDraft(JSON.stringify(["project-chat", projectID]));
+  // A restored draft has no reliable reply ID. Never attach it to the latest result by accident.
+  let writing = !!draft.read().trim();
+  let value: Selection = writing ? { target: "review" } : {};
   const listeners = new Set<() => void>();
   return {
     read: () => value,
     listen(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    draftChanged(text: string, id: string) {
+      const wasWriting = writing;
+      writing = !!text.trim();
+      if (writing && value.target === undefined) this.update({ target: id });
+      else if (wasWriting && !writing && value.target !== undefined) this.update({ target: undefined });
+    },
     update(change: Selection) {
       value = { ...value, ...change };
       for (const fn of listeners) fn();
@@ -33,8 +45,24 @@ function choiceFor(client: StoreClient, projectID: string) {
   let projects = choices.get(client);
   if (!projects) choices.set(client, projects = new Map());
   let choice = projects.get(projectID);
-  if (!choice) projects.set(projectID, choice = selection());
+  if (!choice) projects.set(projectID, choice = selection(projectID));
   return choice;
+}
+
+function projectTargets(entries: ReturnType<typeof projectThread>, projectID: string, lead: { agentID: string; squadID?: string } | undefined) {
+  const matches = (reply: ReturnType<typeof projectFollowUp>) =>
+    !!reply && reply.agentID === (lead?.agentID ?? MAIN_AGENT_ID) && reply.squadID === lead?.squadID;
+  const replies = entries.flatMap(entry => {
+    const reply = projectFollowUp([entry], projectID);
+    return reply && matches(reply) ? [{ ...reply, key: entry.key }] : [];
+  });
+  const latest = projectFollowUp(entries, projectID);
+  const candidates = entries.filter(e => e.request ? !e.request.data.githubIssue : e.runs[0] && isProjectTurn(e.runs[0].data));
+  // If a question starts while a single result is pending, remember that entry.
+  // An unrelated completion must never move already typed text.
+  const latestKey = latest && matches(latest) ? replies.find(r => r.replyTo === latest.replyTo)?.key : undefined;
+  const target = latestKey ?? (!candidates.length ? "new" : !latest && candidates.length === 1 ? candidates[0]!.key : "review");
+  return { replies, target };
 }
 
 export function useProjectDelivery(client: StoreClient, projectID: string, snap: AgentSnapshot | undefined) {
@@ -43,34 +71,58 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
   const choice = choiceFor(client, projectID);
   const selected = useSyncExternalStore(choice.listen, choice.read);
   const scope = JSON.stringify([projectID, lead?.agentID, lead?.squadID]);
-  const openCode = !!lead && selected.openCode === scope;
   const server = serverRuntime();
   const runtime = useSyncExternalStore(server.subscribe, server.getState);
   const available = !!lead && runtime.executes && runtime.reachable && server.providerList().some(p => p.id === "opencode" && p.ready);
+  const pictures = usePictures(projectID ? agentPictureDraft(client, JSON.stringify(["project-chat", projectID])) : undefined);
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
-  const reason = openCode && !available ? "Reconnect OpenCode or choose the agent default."
+  const { replies, target } = useMemo(() => projectTargets(entries, projectID, lead), [entries, projectID, lead]);
+  const id = selected.target ?? target;
+  const reply = replies.find(r => r.key === id);
+  const openCode = !!lead && id === "new" && selected.openCode === scope;
+  const previous = reply && snap?.runs.find(r => r.id === reply.replyTo)?.data;
+  const replyModel = reply ? previous?.modelRef ?? previous?.model ?? "Original model" : undefined;
+  const waiting = !reply && entries.some(e => e.key === id && (e.status === "running" || e.status === "queued" || e.needsYou || (e.request && e.request.data.state !== "done")));
+  const changed = !reply && id !== "new" && !waiting;
+  const reason = changed ? "Choose a result to reply to or start a new request."
+    : waiting ? "Wait for the result or choose New request."
+    : reply && pictures.images.length ? "Remove the pictures or choose New request to send them."
+    : reply && previous?.projectFolderAtDispatch !== undefined && previous.projectFolderAtDispatch !== (project?.data.codeFolder ?? null) ? "Project folder changed. Review it before starting a new request."
+    : openCode && !available ? "Reconnect OpenCode or choose the agent default."
     : openCode && !project?.data.codeFolder?.trim() ? "Open the project and set a code folder for OpenCode."
     : undefined;
   const notice = project && <div className="thread-actions">
-    <span className="t-meta">New request</span>
-    {lead && (available || openCode) && <BasedPicker label="Run with" value={openCode ? "opencode" : "default"}
+    {entries.length || changed || waiting ? <BasedPicker label="Send as" value={id} testID="project-delivery"
+      options={[
+        ...(waiting || changed ? [{ id, label: waiting ? "Waiting for a result" : "Choose a request" }] : []),
+        ...replies.map(r => ({ id: r.key, label: "Reply to “" + r.title + "”" })),
+        { id: "new", label: "New request" },
+      ]} onChange={target => choice.update({ target })} /> : <span className="t-meta">New request</span>}
+    {id === "new" && lead && (available || openCode) && <BasedPicker label="Run with" value={openCode ? "opencode" : "default"}
       options={[{ id: "default", label: "Agent default" }, { id: "opencode", label: available ? "OpenCode" : "OpenCode unavailable" }]}
       onChange={value => choice.update({ openCode: value === "opencode" ? scope : undefined })} />}
     {reason && <span className="t-desc" role="status">{reason}</span>}
   </div>;
 
+  const onDraftChange = (value: string) => { if (projectID) choice.draftChanged(value, id); };
   const send = async (text: string) => {
     const current = client.getState();
     const active = current.agents;
     const destination = active && requestContext(active, projectID);
     const currentLead = active?.projects.find(p => p.id === projectID)?.data.lead;
     if (!project || !active || !destination || !current.ready || current.status.state === "readonly" || isGuest() ||
-      currentLead?.agentID !== lead?.agentID ||
-      currentLead?.squadID !== lead?.squadID || (choice.read().openCode === scope) !== openCode)
+      (choice.read().target ?? target) !== id || currentLead?.agentID !== lead?.agentID ||
+      currentLead?.squadID !== lead?.squadID || (id === "new" && choice.read().openCode === scope) !== openCode)
       throw new Error("Check the project and recipient before sending.");
     if (reason) throw new Error(reason);
-    if (lead) await sendProjectTurn(client, projectID, text, lead, openCode);
+    const fresh = projectTargets(projectThread(active, projectID), projectID, currentLead);
+    if (reply && !fresh.replies.some(r => r.key === id && r.replyTo === reply.replyTo))
+      throw new Error("Check the selected result before sending.");
+    const recipient = reply
+      ? { agentID: reply.agentID, ...(reply.squadID ? { squadID: reply.squadID } : {}), replyTo: reply.replyTo }
+      : lead;
+    if (recipient) await sendProjectTurn(client, projectID, text, recipient, openCode);
     else await tasksRuntime(client).submit(text, { projectID });
   };
-  return { entries, openCode, send, composer: { notice, overrideModel: openCode ? "opencode/auto" : undefined, sendDisabled: !!reason } };
+  return { entries, openCode, replyModel, send, composer: { notice, overrideModel: openCode ? "opencode/auto" : undefined, sendDisabled: !!reason, onDraftChange } };
 }

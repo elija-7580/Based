@@ -55,7 +55,48 @@ test("@smoke Home, dock and full chat keep one main conversation", async ({ page
   await expect(field).toHaveValue("Review the first cover");
 });
 
-test("@smoke Phone web keeps an unsupported image and caption before sending", async ({ page }) => {
+test("A question typed during a project reply keeps its run across docking", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  const id = await page.evaluate(async () => {
+    const { __basedTasks, __based } = globalThis as unknown as Hooks;
+    __basedTasks.useRunScript([{ text: "The blue cover is ready." }], 2400);
+    return (await __based.client.agents<{ id: string }>({ op: "createProject", name: "Cover design", createLead: true })).id;
+  });
+  await page.goto("/#chat-project/" + id);
+  const thread = page.getByTestId("project-thread");
+  const field = page.locator(".project-chat textarea.composer-input");
+  await field.fill("Which cover?");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await expect(page.getByText("Wait for the result or choose New request.", { exact: true })).toBeVisible();
+  await field.fill("Which font?");
+  await expect(page.locator(".project-chat .send")).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+Shift+j");
+  await expect(page.getByTestId("chat-panel").getByTestId("project-thread")).toBeVisible();
+  await expect(field).toHaveValue("Which font?");
+  await expect(thread).toContainText("The blue cover is ready.", { timeout: 20_000 });
+  await expect(page.getByTestId("project-delivery")).toContainText("Reply to");
+  await page.evaluate(() => (globalThis as unknown as Hooks).__basedTasks.useRunScript([{ text: "Use a serif." }]));
+  await field.press("Enter");
+  await expect(thread).toContainText("Use a serif.", { timeout: 20_000 });
+  type Run = { id: string; data: { projectID?: string; instructions?: string; parentID?: string; via?: string } };
+  const snapshot = await page.evaluate(() => (globalThis as unknown as Hooks).__based.client
+    .agents<{ runs: Run[]; tasks: unknown[] }>({ op: "snapshot" }));
+  const runs = snapshot.runs.filter(run => run.data.projectID === id);
+  expect(runs).toHaveLength(2);
+  const original = runs.find(run => run.data.instructions === "Which cover?");
+  expect(original).toBeDefined();
+  expect(runs.find(run => run.data.instructions === "Which font?")?.data).toMatchObject({
+    via: "project-reply", parentID: original!.id,
+  });
+  expect(snapshot.tasks).toHaveLength(0);
+});
+
+test("Phone web keeps an unsupported image and caption before sending", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
   await page.goto("/#chat/main");

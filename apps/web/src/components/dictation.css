@@ -14,3 +14,41 @@
   max-height: calc(var(--space-7) * 2);
 }
 html[data-phone] .dictation-status button { min-height: var(--phone-hit); }
+.dictation-meter, .dictation-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dictation-meter time {
+  font: inherit;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dictation-wave {
+  gap: var(--space-half);
+  color: var(--accent);
+  height: var(--space-5);
+}
+.dictation-wave i {
+  display: none;
+  background: currentColor;
+  border-radius: var(--radius-pill);
+}
+.dictation-wave:not([data-live]) i:first-child {
+  display: block;
+  width: var(--space-2);
+  height: var(--space-2);
+  background: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-wave:not([data-live]) i:first-child { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
+  .dictation-wave[data-live] i {
+    display: block;
+    height: 100%;
+    width: var(--space-half);
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+}
+.dictation-status:has(.dictation-meter) > .t-desc { flex-basis: 6rem; }
+.dictation-trigger { display: contents; }

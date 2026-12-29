@@ -271,6 +271,8 @@ export interface NavCommand {
   label: string;
   /** Weitere Suchwörter. */
   keywords: string[];
+  /** Suchwörter für Funktionen, die nur mit eingeschalteter KI verfügbar sind. */
+  aiKeywords?: string[];
 }
 
 export const NAV_COMMANDS: readonly NavCommand[] = [
@@ -279,7 +281,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   // immer das Dashboard (Zeitbogen), auch wenn als Home eine Seite gewählt ist
   { id: "dashboard", label: TODAY_NAME, keywords: ["arc", "agents", "overview", "dashboard", "home dashboard"] },
   { id: "chat", label: "Chat", keywords: ["ask", "ai"] },
-  { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
+  { id: "tasks", label: "All tasks", keywords: ["tasks", "inbox"], aiKeywords: ["agents"] },
   { id: "projects", label: "Projects", keywords: ["goals", "roadmap", "timeline"] },
   { id: "calendar", label: "Calendar", keywords: ["events", "agenda", "schedule"] },
   { id: "team", label: "Agents", keywords: ["team", "squads", "assign", "routines", "automations"] },
@@ -313,7 +315,7 @@ const AI_COMMANDS = new Set(["chat", "team", "projects", "coding", "dashboard", 
 
 /**
  * Befehle passend zur Eingabe (Wortanfang in Name oder Suchwort); leere Eingabe: keine. Coding gibt es hier immer,
- * solange AI an ist; mit `ai: false` fallen Chat, Tasks, Coding und Dashboard weg.
+ * solange AI an ist; ohne AI bleibt die persönliche Aufgabenliste erreichbar.
  */
 export function matchCommands(query: string, opts: { ai?: boolean; channel?: Channel; guest?: boolean } = {}): NavCommand[] {
   // „create meeting“, „add meeting“: dasselbe wie „new …“, wie bei den Befehlen zum Anlegen (Astra, E16-025).
@@ -321,7 +323,10 @@ export function matchCommands(query: string, opts: { ai?: boolean; channel?: Cha
   if (!q) return [];
   const starts = (s: string) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || s.toLowerCase().startsWith(q);
   const channel = opts.channel ?? CHANNEL;
-  const fixed = NAV_COMMANDS.filter((c) => guestAllowsCommand(c.id, opts.guest) && (opts.ai !== false || !AI_COMMANDS.has(c.id)) && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts)));
+  const fixed = NAV_COMMANDS.filter((c) => guestAllowsCommand(c.id, opts.guest) && (opts.ai !== false || !AI_COMMANDS.has(c.id))
+    && commandVisible(c.id, channel) && (starts(c.label) || c.keywords.some(starts) || (opts.ai !== false && c.aiKeywords?.some(starts))));
+  // Auch ohne Desktop-Sortierung soll „Agents“ zuerst den gleichnamigen Bereich öffnen.
+  fixed.sort((a, b) => Number(b.label.toLowerCase() === q) - Number(a.label.toLowerCase() === q));
   // Befehle aus dem Workspace (Agenten) gibt es für Gäste nicht.
   return opts.ai === false || !dynamicCommands || !guestAllowsCommand("team", opts.guest) ? fixed : [...fixed, ...dynamicCommands(query.trim())];
 }

@@ -455,7 +455,7 @@ export class AgentRunner {
         }
         const granted = approved !== undefined && this.resumed.has(approved) ? "uncertain" : await this.o.reserve(runID, step, this.owner);
         if (this.stopped) return undefined;
-        if (granted === "uncertain") await this.o.backend.updateRun(runID, { status: "failed", result: APPROVED_UNCONFIRMED, lease: null, resume: null });
+        if (granted === "uncertain") await this.o.backend.updateRun(runID, { expectedQueuedStep: step, status: "failed", result: APPROVED_UNCONFIRMED, lease: null, resume: null });
         if (granted !== true) return undefined;
       }
       if (!(await this.o.backend.claimRun(runID, this.owner))) return undefined;
@@ -684,6 +684,9 @@ export class AgentRunner {
       if (before.some((d) => startsForeign(d.data))) await noteForeign();
       // Eine Nachricht im Gespräch kennt, was davor gesagt wurde, auch von anderen Geräten (conversation.ts).
       const turnOfTalk = isConversationTurn(run.data);
+      // Auch eine direkte Antwort der Projektleitung (einschließlich Nachfrage) steht im Gespräch.
+      const projectReply = run.data.kind === "subagent" && !!run.data.projectID && !run.data.taskID
+        && !run.data.taskRowID && !run.data.planID && !run.data.squadPart;
       const talk = (turnOfTalk || looks) && b.conversation && !memoriesResume ? await conversationHistory(await b.conversation(), runID, b.chatLoad?.bind(b)) : undefined;
       if (talk?.foreign) await noteForeign();
       const keeps = turnOfTalk && run.data.keepDecisions === true && !!b.memories && !!b.saveOwn;
@@ -713,7 +716,8 @@ export class AgentRunner {
         throw new Error("Check the selected model and privacy settings before sending pictures.");
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
-      const modelRef = selected = engine.modelRef ?? selected;
+      // After a restart, model may only be the previous engine's display label.
+      const modelRef = selected = engine.modelRef ?? (run.data.chatID && run.data.projectID ? run.data.modelRef : selected);
       const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = memoriesResume
@@ -781,7 +785,7 @@ export class AgentRunner {
             }
           }
           // Im Gespräch liest jemand mit, während die Antwort entsteht, auch auf einem anderen Gerät.
-          if (turnOfTalk) showSoon();
+          if (turnOfTalk || projectReply) showSoon();
           else if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
             savedAt = this.now();
             void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
@@ -835,7 +839,7 @@ export class AgentRunner {
       const answer = (page?.text ?? final).trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
-        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : run.data.squadPart ? 2000 : 280);
+        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) || projectReply ? CONVERSATION_RESULT_CHARS : run.data.squadPart ? 2000 : 280);
       // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined
@@ -859,7 +863,10 @@ export class AgentRunner {
       // Die nächste Nachricht wartet nicht darauf. Hat er schon über Merksätze dieser Antwort entschieden, bleibt es dabei.
       if (finished?.data.status === "done" && keeps && !memoriesResume)
         this.reading = this.reading.then(() => this.remember(finished, chat.id, { model: selected, ...(agentLow.forceLow ? { forceLow: true } : {}) })).catch(() => undefined);
-      if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
+      if (finished?.data.status === "done" && project && b.projectUpdate) {
+        const preview = projectReply && !inConversation(run.data) ? result.slice(0, 280) : result;
+        await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${preview}`, runID).catch(() => undefined);
+      }
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

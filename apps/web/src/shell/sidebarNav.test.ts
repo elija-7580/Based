@@ -83,7 +83,7 @@ describe("Seitenleiste: Einträge", () => {
     expect(NAV_COMMANDS.find((c) => c.id === "calendar")?.label).toBe("Calendar");
     expect(NAV_COMMANDS.find((c) => c.id === "team")?.label).toBe("Agents");
     for (const q of ["team", "squads", "routines", "automat"]) expect(matchCommands(q).map((c) => c.id), q).toEqual(["team"]);
-    expect(matchCommands("agents").map((c) => c.id)).toEqual(["dashboard", "tasks", "team"]);
+    expect(matchCommands("agents").map((c) => c.id)).toEqual(["team", "dashboard", "tasks"]);
   });
 });
 
@@ -156,7 +156,9 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
     expect(matchCommands("chat", { ai: false })).toEqual([]);
     expect(matchCommands("dash", { ai: false })).toEqual([]);
     expect(matchCommands("cod", { ai: false })).toEqual([]);
-    expect(matchCommands("agents", { ai: false }).map((c) => c.id)).toEqual(["tasks"]);
+    expect(matchCommands("agents", { ai: false })).toEqual([]);
+    expect(matchCommands("projects", { ai: false })).toEqual([]);
+    expect(matchCommands("Inbox", { ai: false })[0]?.id).toBe("notifications");
     expect(matchCommands("ta", { ai: false }).map((c) => c.id)).toEqual(["tasks"]);
     expect(matchCommands("team", { ai: false })).toEqual([]);
     expect(matchCommands("chat").map((c) => c.id)).toContain("chat");

@@ -206,7 +206,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [error, setError] = useState<string>();
   const [projectID, changeProject] = useState(() => composerDraft("home-project").read());
   // Finish any draft from the earlier single Home field in place. Never overwrite another conversation.
-  const [legacyDraft] = useState(() => !!composerDraft("home").read());
+  const [legacyProject, setLegacyProject] = useState(() => composerDraft("home").read() ? projectID : undefined);
   const setProject = (id: string) => {
     composerDraft("home-project").write(id);
     changeProject(id);
@@ -520,10 +520,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const currentProject = useRef(projectID);
   currentProject.current = projectID;
   const canChat = aiSetting.get() && rt.canConverse();
+  const legacyDraft = !following && legacyProject === projectID;
   const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, canChat);
-  const sharedInput = useHomeInput(client, draftKey, !phone);
+  const sharedInput = useHomeInput(client, homeDraftKey(projectID, following?.id, false, canChat), !phone);
   const projectDelivery = projectID && !following ? delivery.composer : undefined;
-  const activeProjects = sharedInput ? snap?.projects.filter(p => p.data.status === "active") ?? [] : [];
+  const activeProjects = sharedInput || delivery.replyModel || delivery.openCode ? snap?.projects.filter(p => p.data.status === "active") ?? [] : [];
   const turns = !sharedInput && !projectID && !following && canChat
     ? snap?.runs.filter(r => isConversationTurn(r.data) && !isRunFinished(r.data.status)) : undefined;
   const answering = turns?.find(r => r.data.status !== "queued") ?? turns?.[0];
@@ -1110,7 +1111,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Kein Modell eingerichtet: steht die Karte der Anfrage schon da und sagt es, entfällt der Hinweis am Feld.
   const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
     .some(card => card?.phase === "received" && card.waiting === "no model set up");
-  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : (
+  const projectPicker = activeProjects.length > 0 && <BasedPicker label="Project" defaultValue="" emptyLabel="No project" value={projectID} testID="home-context"
+          options={[{ id: "", label: "None" }, ...activeProjects.map(p => ({ id: p.id, label: p.name }))]} onChange={setProject} />;
+  const fixedModel = delivery.replyModel ?? (delivery.openCode ? "OpenCode" : undefined);
+  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : fixedModel && destination
+    ? <>{projectPicker}<span className="t-meta request-context" data-testid="request-context">{destination.name} · {fixedModel} · {delivery.replyModel ? "Read-only reply" : destination.access}</span></> : (
     <PlannerControls ready={ui.ready} details={showDetails} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={!phone || waitingShown} />
   );
@@ -1122,9 +1127,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         <BasedButton label={projectID ? "Continue in project chat" : "Continue in main chat"} variant="ghost"
           icon={<Icon name="chat" size={16} />} disabled={!state.ready || !available || state.status.state === "readonly"}
           onClick={() => sharedInput.focus()} />
-        {activeProjects.length > 0 && <BasedPicker label="Project" defaultValue="" emptyLabel="No project" value={projectID} testID="home-context"
-          options={[{ id: "", label: "None" }, ...activeProjects.map(p => ({ id: p.id, label: p.name }))]} onChange={setProject} />}
+        {projectPicker}
       </div> : <RequestComposer {...projectDelivery} snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit}
+        onDraftChange={text => {
+          if (draftKey === "home") setLegacyProject(text ? projectID : undefined);
+          projectDelivery?.onDraftChange(text);
+        }}
         disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
         {...(answering ? { busy: true, onStop: () => stopRun(answering.id) } : {})}
         placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
@@ -1132,7 +1140,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         notice={<>
           {projectDelivery?.notice}
           {!phone && !projectID && !following && canChat && <span className="t-meta request-context">{answering ? "Main chat · Queue after this reply" : "Continue in main chat"}</span>}
-          {!phone && !waitingShown && !following && !destination?.agent && <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} />}
+          {!phone && !waitingShown && !following && !fixedModel && !destination?.agent && <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} />}
         </>} />}
       {phone && planner}
     </div>

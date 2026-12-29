@@ -53,7 +53,7 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
   const project = snap?.projects.find((p) => p.id === projectID);
   const lead = project?.data.lead;
   const delivery = useProjectDelivery(client, projectID, snap);
-  const { entries, openCode } = delivery;
+  const { entries, openCode, replyModel } = delivery;
   const recipient = lead && snap?.agents?.find(a => a.id === lead.agentID);
   const showLead = recipient && !isGuest() ? () => history.navigate({ name: "team", tab: "agents", item: recipient.id }) : undefined;
   const leadName = lead ? recipient?.name ?? "Unavailable project agent" : "Main agent";
@@ -141,16 +141,16 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} onChoose={choose} />
             {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />}
-            {writable && lead && destination && <span className="t-meta request-context" data-testid="request-context">
-              {destination.name} · {openCode ? "OpenCode" : recipient?.data.model || "Default model"} · {destination.access}
+            {writable && (lead || replyModel) && destination && <span className="t-meta request-context" data-testid="request-context">
+              {destination.name} · {replyModel ?? (openCode ? "OpenCode" : recipient?.data.model || "Default model")} · {replyModel ? "Read-only reply" : destination.access}
             </span>}
             {writable && lead && !destination && <p role="alert" className="t-desc">Choose an available lead in the project.</p>}
-            {writable && !lead && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
+            {writable && !lead && !replyModel && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
-          {writable && !lead && !ui.ready && <p className="t-meta thread-hint">Requests wait until the planner is ready.</p>}
+          {writable && !lead && !replyModel && !ui.ready && <p className="t-meta thread-hint">Requests wait until the planner is ready.</p>}
           <Composer client={client} inputID={inputID} draftKey={draftKey} {...delivery.composer}
-            label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={setDraft}
+            label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={value => { setDraft(value); delivery.composer.onDraftChange(value); }}
             showDetails={false} disabled={!writable || disabled}
             snap={snap} projectID={projectID} placeholder={"Message " + leadName + "…"}
             onSubmit={async (text) => {

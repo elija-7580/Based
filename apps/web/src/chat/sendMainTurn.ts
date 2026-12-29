@@ -32,13 +32,14 @@ function deliver(client: Client, target: readonly unknown[], send: (id: string) 
   return entry.sending;
 }
 
-export async function sendProjectTurn(client: Client, id: string, text: string, expected: { agentID: string; squadID?: string }, useOpenCode = false) {
+export async function sendProjectTurn(client: Client, id: string, text: string, expected: { agentID: string; squadID?: string; replyTo?: string }, useOpenCode = false) {
   if (pastedSecret(text)) throw new Error("Remove the key first, or use the main chat to store it safely.");
   const recipient = { ...expected };
-  const { agentID, squadID } = recipient;
-  return deliver(client, ["project", id, agentID, squadID, useOpenCode, text.trim()],
+  const { agentID, squadID, replyTo } = recipient;
+  return deliver(client, ["project", id, agentID, squadID, replyTo, useOpenCode, text.trim()],
     runID => client.agents<Run>({ op: "messageProject", id, runID, text, expected: recipient, useOpenCode }),
-    data => data.kind === "subagent" && data.projectID === id && !data.parentID && !data.pictureCount
+    data => data.kind === "subagent" && data.projectID === id && data.parentID === replyTo && !data.pictureCount
+      && (!replyTo || data.via === "project-reply")
       && data.agentID === agentID && data.squadID === squadID && data.instructions === text.trim()
       && (!useOpenCode || (data.modelRef ?? data.model)?.startsWith("opencode/") === true));
 }

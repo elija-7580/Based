@@ -53,10 +53,12 @@ export function localBackend(s: {
   };
 }
 
+type PlannerEngine = ChatEngine & Pick<RunPatch, "plannerSelection">;
+
 export interface TaskRunnerOptions {
   backend: TaskBackend;
   /** Engine für den Planer (`undefined`: kein Modell eingerichtet → Auftrag wartet). */
-  engine: () => Promise<ChatEngine | undefined> | ChatEngine | undefined;
+  engine: () => Promise<PlannerEngine | undefined> | PlannerEngine | undefined;
   /** Verbindung da? (Standard: immer). Offline wartet der Auftrag in „received“. */
   online?: () => boolean;
   /** Kennung dieses Tabs/Prozesses für Leases. */
@@ -355,6 +357,16 @@ export class TaskRunner {
             }
             const runID = t.data.runID;
             if (!runID) { await b.apply(id, { type: "understand" }); break; }
+            // Bind the actual planner choice, never the current settings or a usage label.
+            const choice = engine.plannerSelection;
+            if (t.data.projectID && !this.o.serverProjects && choice && choice.model === engine.modelRef) {
+              const saved = await b.updateRun(runID, { requireOpen: true, plannerSelection: choice });
+              if (!saved || stop.aborted) return;
+              if (saved.data.modelRef !== choice.model || saved.data.account !== choice.account) {
+                await b.apply(id, { type: "fail", error: "Restore the original model and account before retrying this project request." });
+                return;
+              }
+            }
             const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), (usage, model) => b.addTaskUsage(id, usage, model));
             if (stop.aborted) return;
             let attempt: Pick<PlanAttempt, "parse" | "raw">;

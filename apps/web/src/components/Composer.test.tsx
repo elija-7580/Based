@@ -36,7 +36,7 @@ it("draws no menu of its own: the permission is the shared picker, named in full
   } finally { app.unmount(); }
 });
 
-it("requires an explicit first start, inserts only confirmed speech and leaves sending to the user", () => {
+it("requires an explicit first start, inserts only confirmed speech and leaves sending to the user", async () => {
   const app = mount();
   const start = vi.fn();
   let api: SpeechInput | undefined;
@@ -44,6 +44,7 @@ it("requires an explicit first start, inserts only confirmed speech and leaves s
   vi.stubGlobal("SpeechRecognition", class {
     constructor() { api = this as unknown as SpeechInput; }
     start = start;
+    stop = vi.fn();
     abort = vi.fn();
   });
   try {
@@ -55,6 +56,7 @@ it("requires an explicit first start, inserts only confirmed speech and leaves s
     expect(start).toHaveBeenCalledOnce();
     flushSync(() => api!.onresult?.({ results: [{ 0: { transcript: "Bild" }, isFinal: false }] }));
     expect(field.value).toBe("");
+    app.tap('[data-testid="dictate"]');
     flushSync(() => {
       api!.onresult?.({ results: [{ 0: { transcript: "Bilder auswählen" }, isFinal: true }] });
       api!.onend?.();
@@ -63,6 +65,16 @@ it("requires an explicit first start, inserts only confirmed speech and leaves s
     expect(app.onSubmit).not.toHaveBeenCalled();
     app.tap('[type="submit"]');
     expect(app.onSubmit).toHaveBeenCalledExactlyOnceWith("Bilder auswählen");
+    await Promise.resolve();
+    app.tap('[data-testid="dictate"]');
+    expect(start).toHaveBeenCalledTimes(2);
+    flushSync(() => api!.onstart!());
+    expect(app.host.querySelector(".dictation-meter")).toBeTruthy();
+    app.tap(".dictation-status button");
+    const mic = app.host.querySelector('[data-testid="dictate"]')!;
+    flushSync(() => mic.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true })));
+    expect(app.host.textContent).toContain("Start dictation");
+    expect(start).toHaveBeenCalledTimes(2);
   } finally { app.unmount(); }
 });
 

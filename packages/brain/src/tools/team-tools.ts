@@ -7,7 +7,7 @@
 // Jede Aufgabe wird ein wartender Lauf; ausgeführt wird er von Based (App oder Server mit Modellzugang).
 import { findAgent, squadMembers } from "../agents/squads.js";
 import { AgentStore } from "../agents/store.js";
-import { START_BACKGROUND_TASK } from "../agents/conversation.js";
+import { inConversation, START_BACKGROUND_TASK } from "../agents/conversation.js";
 import type { JSONValue, WorkspaceStore } from "@based/core";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "../agents/records.js";
 import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
@@ -18,14 +18,18 @@ const TASK = { type: "string", minLength: 1, maxLength: 8000, description: "What
 /** Agent nach Name oder ID („main“ = Hauptagent); unbekannt → ToolError mit der Liste. Auch für graph-tools.ts. */
 export function agentByRef(s: AgentStore, ref: string): { id: string; name: string } {
   if (/^main( agent)?$/i.test(ref.trim()) || ref.trim() === MAIN_AGENT_ID) return { id: MAIN_AGENT_ID, name: "Main agent" };
-  const a = findAgent(s.agents(), ref);
+  const agents = s.agents(), a = findAgent(agents, ref);
+  if (a && a.id !== ref.trim() && agents.some(other => other.id !== a.id && other.name.toLowerCase() === ref.trim().toLowerCase()))
+    throw new ToolError("Several agents have this name. Choose one by ID from list_team.");
   if (!a) throw new ToolError(`No agent named “${ref}”. Agents: ${["Main agent", ...s.agents().map((x) => x.name)].join(", ")}`);
   return { id: a.id, name: a.name };
 }
 
 function squadByRef(s: AgentStore, ref: string) {
   const k = ref.trim();
-  const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
+  const squads = s.squads(), q = squads.find((x) => x.id === k) ?? squads.find((x) => x.name.toLowerCase() === k.toLowerCase());
+  if (q && q.id !== k && squads.some(other => other.id !== q.id && other.name.toLowerCase() === k.toLowerCase()))
+    throw new ToolError("Several squads have this name. Choose one by ID from list_team.");
   if (!q) throw new ToolError(`No squad named “${ref}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
   return q;
 }
@@ -132,9 +136,9 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
         if (parentID && !parent) throw new ToolError(`No run with id ${parentID}. Use the run id from your instructions.`);
         // Ohne `parent_run` (Modelle lassen ihn gern weg): arbeitet gerade genau eine Leitung, gehört die Weitergabe zu ihr.
         if (!parent) {
-          const leads = s.runs().filter((r) => r.data.status === "running" && typeof r.data.squadID === "string" && !r.data.parentID);
+          const leads = s.runs().filter((r) => r.data.status === "running" && typeof r.data.squadID === "string" && !r.data.squadPart && (!r.data.parentID || inConversation(r.data)));
           if (leads.length === 1) parent = leads[0];
-          else if (leads.some(r => r.data.deviceID !== undefined)) throw new ToolError("Specify parent_run so the assignment keeps its execution device.");
+          else if (leads.length > 1) throw new ToolError("Several leads are active. Specify parent_run from your instructions to keep the project and execution device.");
         }
         let who: { id: string; name: string };
         if (parent?.data.squadID) {
