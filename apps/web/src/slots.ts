@@ -55,6 +55,7 @@ export interface DatabaseViewProps {
   narrowList?: boolean;
   /** Zusätzlicher Filter von außen, für alle Ansichten (z. B. ein Projekt aus der Leiste des Bereichs Tasks); wird nicht gespeichert. */
   scope?: FilterGroup | undefined;
+  excludeRows?: ReadonlySet<string> | undefined;
   /** In einer eigenen App: der Baustein trägt den Titel; `use` lässt die Werkzeuge der Ansicht weg, `edit` zeigt sie. */
   inApp?: "use" | "edit" | undefined;
   /** iPhone-App: Rahmen, in dem SwiftUI die Liste zeichnet (mobile/NativeList.tsx). Ohne ihn zeichnet das Web. */

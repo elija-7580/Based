@@ -83,6 +83,8 @@ export interface TaskData {
     deliveries?: string[];
     /** Only an explicit task completion, never the completion of a planning run. */
     closeRequestedFor?: number;
+    /** Assignment to the verified account on the workspace connection at last sync. */
+    assignedToAccount?: boolean;
     /** Label names on GitHub (22. 12. 2026, additive). Untrusted text; at most 20. */
     labels?: string[];
     /** Pull requests that reference this issue, newest first, at most 10 (additive). */

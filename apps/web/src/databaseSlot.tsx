@@ -71,7 +71,7 @@ const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="s
 const renderAppForm = (p: FormRenderProps) => renderForm({ ...p, fill: true });
 const renderAppFormEditor = (p: FormRenderProps) => renderForm({ ...p, fill: false });
 
-export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, narrowList, scope, historyEntry, createRowRef, native, drawn, inApp }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, narrowList, scope, excludeRows, historyEntry, createRowRef, native, drawn, inApp }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
@@ -154,7 +154,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage && !inApp} tools={inApp !== "use"} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={inApp === "use" ? renderAppForm : inApp === "edit" ? renderAppFormEditor : renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} cellDrafts={cellDrafts} scope={scope} startView={kept ? viewID : undefined} onViewChange={onViewChange} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage && !inApp} tools={inApp !== "use"} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={inApp === "use" ? renderAppForm : inApp === "edit" ? renderAppFormEditor : renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} cellDrafts={cellDrafts} scope={scope} excludeRows={excludeRows} startView={kept ? viewID : undefined} onViewChange={onViewChange} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

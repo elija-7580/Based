@@ -16,6 +16,7 @@ import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingC
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { objectLinks } from "../domain/links.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
+import { githubIssueRowID } from "./taskCreate.js";
 import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
@@ -56,6 +57,8 @@ export interface AgentSnapshot {
   workspaceCalendarRevision?: string;
   workspaceEvents?: import("../calendar/ics.js").CalendarEvent[];
   tasks: TaskView[];
+  /** Compact mirror index, independent of the recent conversation/task limit. */
+  issueRows?: { taskID: string; rowID: string; assigned: boolean }[];
   runs: Rec<RunData>[];
   projects: Rec<ProjectData>[];
   schedules: Rec<ScheduleData>[];
@@ -332,8 +335,8 @@ export class AgentStore {
   }
 
   /** Die neuesten 200 plus offene Übergaben – eine späte Rückgabe muss beantwortbar bleiben. */
-  tasks(): TaskView[] {
-    return this.taskRecords().sort((a, b) => b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1))
+  tasks(records = this.taskRecords()): TaskView[] {
+    return records.sort((a, b) => b.data.createdAt - a.data.createdAt || (a.id < b.id ? -1 : 1))
       .filter(({ data }, index) => index < TASK_LIMIT || (!!data.serverRequest && !["done", "filed", "undone"].includes(data.state))
         || (!!data.githubIssue && data.state === "question") || (data.delegatedRunIDs?.length && (data.state === "delegated" || data.state === "question")));
   }
@@ -1925,7 +1928,13 @@ export class AgentStore {
 
   snapshot(): AgentSnapshot {
     const runs = this.runs();
-    const tasks = this.tasks();
+    const records = this.taskRecords(), tasks = this.tasks(records);
+    const issueRows = records.flatMap(({ id, data: { projectID, githubIssue: issue } }) => {
+      if (!issue || !projectID) return [];
+      const rowID = githubIssueRowID(projectID, issue.repo, issue.number);
+      if (!this.store.blocks.has(rowID) || isTrashed(this.store, rowID)) return [];
+      return [{ taskID: id, rowID, assigned: issue.assignedToAccount === true }];
+    });
     const linked = new Set(tasks.flatMap(({ data }) =>
       data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],
     ));
@@ -1943,7 +1952,7 @@ export class AgentStore {
     }
     const visible = runs.filter(r => show.has(r.id));
     const schedules = this.schedules(), checkIn = schedules.find((s) => s.id === CHECK_IN_ID);
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: checkIn ? schedules.filter((s) => s !== checkIn) : schedules, ...(checkIn ? { checkIn } : {}), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
+    return { tasks, issueRows, runs: visible, devices: this.devices(), projects: this.projects(), schedules: checkIn ? schedules.filter((s) => s !== checkIn) : schedules, ...(checkIn ? { checkIn } : {}), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
   }
 }
 

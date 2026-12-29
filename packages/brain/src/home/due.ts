@@ -62,7 +62,7 @@ export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => st
  * stiller Schnitt nimmt immer die spätesten Tage weg. `cuts` (aufsteigend) teilt das Fenster in Abschnitte; `limit`
  * gilt dann je Abschnitt, damit ein voller Tag die folgenden nicht verdrängt.
  */
-export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = Infinity, cuts: readonly number[] = []): DueItem[] {
+export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = Infinity, cuts: readonly number[] = [], exclude?: ReadonlySet<string>): DueItem[] {
   const found: { row: Block; dueMs: number; allDay: boolean; db: Database }[] = [];
   for (const db of store.databases.values()) {
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
@@ -78,7 +78,7 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
     // im Kalender, und das Abhaken ging nicht. `dueRule` bleibt, wie es ist (andere lesen daraus nur die Datums-Spalte).
     if (!doneValue(db)) continue;
     for (const row of rowsOf(store, db.id)) {
-      if (row.props?.isTemplate) continue;
+      if (exclude?.has(row.id) || row.props?.isTemplate) continue;
       const v = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
       if (!v) continue;
       const at = toMs(v.start);
@@ -108,7 +108,7 @@ export const HOME_OPEN_LIMIT = 8;
  * man in Tasks ohne Fälligkeit anlegt. Nur dieser eine Tracker (andere Datenbanken ohne Datum würden Home fluten),
  * neueste zuerst, höchstens `limit`.
  */
-export function openTasks(store: WorkspaceStore, limit = HOME_OPEN_LIMIT): DueItem[] {
+export function openTasks(store: WorkspaceStore, limit = HOME_OPEN_LIMIT, exclude?: ReadonlySet<string>): DueItem[] {
   const db = store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
   if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID) || hiddenOnHome(store, db)) return [];
   const rule = dueRule(db);
@@ -117,7 +117,7 @@ export function openTasks(store: WorkspaceStore, limit = HOME_OPEN_LIMIT): DueIt
   const out: DueItem[] = [];
   for (const row of [...rowsOf(store, db.id)].reverse()) {
     if (out.length >= limit) break;
-    if (row.props?.isTemplate || rule.isDone(row)) continue;
+    if (exclude?.has(row.id) || row.props?.isTemplate || rule.isDone(row)) continue;
     if ((row.values?.[rule.date.id] as { date?: { _0?: unknown } } | undefined)?.date?._0) continue;
     out.push({ rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: dbTitle, dueMs: 0, allDay: true, undated: true });
   }

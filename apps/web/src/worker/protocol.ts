@@ -417,10 +417,10 @@ export type Request =
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
-  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number; cuts?: readonly number[] }
+  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number; cuts?: readonly number[]; exclude?: string[] }
   | { type: "datedSources" }
   | { type: "datedPages"; fromMs: number; toMs: number; databaseIDs: string[] }
-  | { type: "openTasks" }
+  | { type: "openTasks"; exclude?: string[] }
   /** Startseite, „e“: eine fällige Zeile abhaken (Status in die Erledigt-Gruppe bzw. Checkbox an). Antwort: boolean. */
   | { type: "completeDue"; rowID: string }
   /** BSD-686: offene Kästchen aus allen Seiten (Antwort: `{ items: DueItem[]; total }`), eines abhaken (boolean), eines zur Aufgabe machen (Antwort: Kennung der Zeile). */

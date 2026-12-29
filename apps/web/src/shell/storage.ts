@@ -383,6 +383,14 @@ function devicePref<T>(key: string, fallback: T, valid: (v: unknown) => v is T) 
 }
 
 /** Coding: worin man zuletzt begonnen hat, „based“ oder ein anderes Programm (brain acp/hosts.ts). */
+export type SavedProjectView = { name: string; filter: string; search: string; layout: string; sort: string; secondary: string; people: boolean };
+export const savedProjectViews = devicePref<SavedProjectView[]>("based.projects.views", [], (v): v is SavedProjectView[] =>
+  Array.isArray(v) && v.every(view => view && typeof view.people === "boolean" &&
+    ["name", "filter", "search", "layout", "sort", "secondary"].every(key => typeof view[key] === "string")));
+export const personalIssueIDs = devicePref<string[]>("based.tasks.personalIssues", [], (v): v is string[] => Array.isArray(v) && v.every(id => typeof id === "string"));
+export const projectHomePins = devicePref<string[]>("based.projects.pins", [], (v): v is string[] => Array.isArray(v) && v.every(id => typeof id === "string"));
+export const projectHomeHidden = devicePref<string[]>("based.projects.hidden", [], (v): v is string[] => Array.isArray(v) && v.every(id => typeof id === "string"));
+
 export const codingPlacePref = devicePref<string>("based.coding.runsIn", "based", (v): v is string => typeof v === "string");
 
 export interface NewPageFormat { font: "default" | "serif" | "mono"; smallText: boolean; fullWidth: boolean }
