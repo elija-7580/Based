@@ -91,7 +91,8 @@ it("uses one upload for simultaneous Home and panel sends and recovers a lost re
   });
   vi.stubGlobal("fetch", requests);
   const view = (inputID: string) => <RequestComposer key={inputID} inputID={inputID} client={client} snap={store.snapshot()}
-    projectID="" draftKey={mainDraftKey} showDetails={false} onSubmit={submit} />;
+    projectID="" draftKey={mainDraftKey} showDetails={false} onSubmit={submit}
+    pictureContext={inputID === "panel" ? () => "Looking at Calendar" : undefined} />;
   try {
     flushSync(() => root.render(<>{view("home")}{view("panel")}</>));
     const home = host.querySelector<HTMLTextAreaElement>("#home")!, panel = host.querySelector<HTMLTextAreaElement>("#panel")!;
@@ -112,13 +113,21 @@ it("uses one upload for simultaneous Home and panel sends and recovers a lost re
     expect(requests).toHaveBeenCalledTimes(1);
     expect(id).toBeTruthy();
     expect(JSON.parse(String(requests.mock.calls[0]![1].body))).toMatchObject({
-      id, model: "openai/mock", projectID: "", images: [{ mimeType: "image/png", data }],
+      id, model: "openai/mock", projectID: "", context: "Looking at Calendar", images: [{ mimeType: "image/png", data }],
     });
+    // Home has no panel context. It may check the run but never re-upload it with a different context.
+    requests.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    send(home);
+    await vi.waitFor(() => expect(host.textContent).toContain("Check the conversation"));
+    expect(requests).toHaveBeenCalledTimes(2);
+    expect(host.querySelectorAll("img")).toHaveLength(2);
     send(home);
     await vi.waitFor(() => expect(host.querySelectorAll("img")).toHaveLength(0));
-    expect(requests).toHaveBeenCalledTimes(2);
-    expect(requests.mock.calls[1]![0]).toBe(server.url + "/agents/v1/picture-turns/" + id);
-    expect(requests.mock.calls[1]![1].body).toBeUndefined();
+    expect(requests).toHaveBeenCalledTimes(3);
+    for (const [url, init] of requests.mock.calls.slice(1)) {
+      expect(url).toBe(server.url + "/agents/v1/picture-turns/" + id);
+      expect(init.body).toBeUndefined();
+    }
     expect(submit).not.toHaveBeenCalled();
     expect(JSON.stringify([sessionStorage, localStorage])).not.toContain(data);
   } finally {

@@ -19,6 +19,25 @@ function read(file: File): Promise<ChatImage> {
   });
 }
 
+const unreadable = "Couldn’t read the picture. Copy it again.";
+type PictureReads = { batches: File[][]; error?: string; done?: Promise<void> };
+
+// Clipboard items are readable only during the paste event. A browser can expose
+// the same image in both lists, so use items only if files supplied no images.
+function clipboardImages(data: DataTransfer) {
+  const files = Array.from(data.files).filter(f => f.type.startsWith("image/"));
+  if (files.length) return files;
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind !== "file" || !item.type.startsWith("image/")) continue;
+    try {
+      const file = item.getAsFile();
+      if (!file) return null;
+      files.push(file);
+    } catch { return null; }
+  }
+  return files;
+}
+
 /** Lives with the conversation in this window. No file names, disk writes or asset uploads. */
 export class PictureDraft {
   private current = empty;
@@ -34,30 +53,52 @@ export class PictureDraft {
   }
   private recipient: string | undefined;
   matches(recipient: string | undefined) { return this.recipient === recipient; }
+  private reading?: PictureReads;
   async paste(event: ClipboardEvent<HTMLTextAreaElement>, recipient?: string) {
-    const files = Array.from(event.clipboardData.files).filter(f => f.type.startsWith("image/"));
-    if (!files.length) return;
+    const files = clipboardImages(event.clipboardData);
+    if (files?.length === 0) return;
     event.preventDefault();
-    if (this.current.busy) return;
+    // A send owns a fixed batch. During a read, accept further pastes in order.
+    if (this.current.busy && !this.reading) return;
     const { images } = this.current;
-    if (!images.length) this.recipient = recipient;
+    if (!images.length && !this.reading) this.recipient = recipient;
+    const intake: PictureReads = this.reading ?? { batches: [] };
+    const pending = intake.batches.flat();
     if (!this.matches(recipient)) {
-      this.update({ ...this.current, rejected: true, error: "Recipient changed. Remove the previous pictures before adding new ones." });
-      return;
-    }
-    if (files.length + images.length > MAX_CHAT_IMAGES || files.reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES ||
+      intake.error = "Recipient changed. Remove the previous pictures before adding new ones.";
+    } else if (!files) {
+      intake.error = unreadable;
+    } else if (images.length + pending.length + files.length > MAX_CHAT_IMAGES ||
+        [...pending, ...files].reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES ||
         files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
-      this.update({ ...this.current, rejected: true, error: limit });
+      intake.error = limit;
+    } else {
+      intake.batches.push(files);
+    }
+    if (this.reading) return intake.done;
+    if (intake.error) {
+      this.update({ ...this.current, rejected: true, error: intake.error });
       return;
     }
+    this.reading = intake;
     this.update({ ...this.current, busy: true });
-    try {
-      const next = [...images, ...await Promise.all(files.map(read))];
-      if (validChatImages(next)) this.update({ images: next, busy: false });
-      else this.update({ images, busy: false, rejected: true, error: limit });
-    } catch {
-      this.update({ images, busy: false, rejected: true, error: "Couldn’t read the picture. Copy it again." });
+    intake.done = this.readBatches(intake);
+    return intake.done;
+  }
+  private async readBatches(intake: PictureReads) {
+    let { images } = this.current;
+    // The iterator includes batches appended while the previous read was pending.
+    for (const files of intake.batches) {
+      try {
+        const next = [...images, ...await Promise.all(files.map(read))];
+        if (validChatImages(next)) images = next;
+        else intake.error = limit;
+      } catch {
+        intake.error = unreadable;
+      }
     }
+    this.reading = undefined;
+    this.update({ images, busy: false, ...(intake.error ? { rejected: true, error: intake.error } : {}) });
   }
   dismissRejected() {
     if (!this.current.busy && this.current.rejected) this.update({ images: this.current.images, busy: false });
