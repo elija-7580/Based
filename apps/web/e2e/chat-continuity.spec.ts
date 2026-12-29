@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test } from "@playwright/test";
+
+type Hooks = {
+  __based: { client: { agents<T>(action: unknown): Promise<T> } };
+  __basedTasks: { useTalkScript(answer: unknown[], background: unknown[], delay?: number): void };
+};
+
+test("@smoke Home, dock and full chat keep one main conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(() => {
+    localStorage.setItem("based.ai", "true");
+    localStorage.setItem("based.appearance", JSON.stringify({ theme: "dark" }));
+  });
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  const project = await page.evaluate(async () => {
+    const { __basedTasks, __based } = globalThis as unknown as Hooks;
+    __basedTasks.useTalkScript([{ text: "The draft is ready." }], [], 400);
+    return __based.client.agents<{ id: string }>({ op: "createProject", name: "Studio review" });
+  });
+  const sample = async (label: string) => {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const data = await page.screenshot({ type: "jpeg", quality: 85, animations: "disabled" });
+    // Draft review only. Only a fresh synthetic test workspace is rendered here.
+    for (const part of data.toString("base64").match(/.{1,3000}/g) ?? []) console.log("CHAT_SAMPLE_" + label + " " + part);
+  };
+  const draft = "Which cover is ready?";
+  await page.locator("#home-ask").fill(draft);
+  await page.getByTestId("agent-button").click();
+  const panel = page.getByTestId("chat-panel");
+  await expect(panel.getByRole("textbox", { name: "Message the main agent" })).toHaveValue(draft);
+  await sample("home");
+  await page.goto("/#chat-project/" + project.id);
+  await expect(page.getByTestId("project-thread")).toContainText("Studio review");
+  await page.getByRole("textbox", { name: "Ask the main agent", exact: true }).fill("Review the first cover");
+  await sample("project");
+});
