@@ -131,6 +131,25 @@ function wavHeader(bytes: number): Buffer {
   return h;
 }
 
+/** Auto detection uses sample offsets relative to the PCM data. A WAV from an
+ * uploaded voice note can carry LIST or JUNK chunks between fmt and data.
+ * Leave ordinary WAV and unknown or inconsistent layouts untouched. */
+function speechWav(wav: Uint8Array): Uint8Array {
+  if (wav.length < 44) return wav;
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  if (view.getUint32(16, true) !== 16 || view.getUint32(4, true) !== wav.length - 8) return wav;
+  for (let pos = 36; pos + 8 <= wav.length;) {
+    const tag = view.getUint32(pos), size = view.getUint32(pos + 4, true);
+    if (tag === 0x64617461) { // data
+      if (pos === 36 || size % 2 || pos + 8 + size !== wav.length) return wav;
+      return Buffer.concat([wavHeader(size), wav.subarray(pos + 8)]);
+    }
+    if (tag !== 0x4c495354 && tag !== 0x4a554e4b) return wav; // LIST, JUNK
+    pos += 8 + size + size % 2; // RIFF pads odd chunk sizes to a word boundary.
+  }
+  return wav;
+}
+
 export type TranscriptLine = { start: number; end: number; text: string };
 /** Was der Server intern transkribiert: eine fertige WAV im Speicher oder eine Datei in einem der erkannten Formate. */
 export type TranscribeInput = Uint8Array | { path: string };
@@ -446,7 +465,9 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
   const submit = (bin: string, model: string, wav: Uint8Array, options: { language?: string; prompt?: string; signal?: AbortSignal }) => {
     const run = queue.then(async () => {
       options.signal?.throwIfAborted(); // niemand wartet mehr auf dieses Stück
-      const cuts = options.language && options.language !== "auto" ? [] : languageCuts(wav);
+      const auto = !options.language || options.language === "auto";
+      const audio = auto ? speechWav(wav) : wav;
+      const cuts = auto ? languageCuts(audio) : [];
       if (!cuts.length) return runWhisper({ ...cfg, bin, model }, wav, options);
       // Whisper detects only one language per call. A deliberate pause gives it a fresh
       // start, with the same cancellation signal and total time budget for the recording.
@@ -454,11 +475,11 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
       const languages = new Set<string>();
       const transcription: NonNullable<localModels.WhisperJSON["transcription"]> = [];
       let start = 0;
-      for (const end of [...cuts, (wav.length - 44) / 32]) {
+      for (const end of [...cuts, (audio.length - 44) / 32]) {
         options.signal?.throwIfAborted();
         const timeoutMs = Math.ceil(deadline - performance.now());
         if (timeoutMs <= 0) throw new Error("whisper timed out");
-        const samples = wav.subarray(44 + start * 32, 44 + end * 32);
+        const samples = audio.subarray(44 + start * 32, 44 + end * 32);
         const part = Buffer.concat([wavHeader(samples.length), samples]);
         const result = await runWhisper({ ...cfg, bin, model, timeoutMs }, part, options) as localModels.WhisperJSON;
         if (!Array.isArray(result.transcription)) throw new Error("Whisper did not return a transcript");
