@@ -44,6 +44,7 @@ export const CLI_REDACT_WARNING = "Redaction is on, but this engine sends your t
 export const PLAN_REDACT_WARNING = "Redaction is on. Your messages go out with placeholders, but this agent reads your pages itself, unredacted. Use an API model for private content.";
 
 export function redactMessages(r: Redactor, messages: readonly ChatMessage[]): ChatMessage[] {
+  if (messages.some(m => m.images?.length)) throw new Error("Redaction cannot hide details in pictures.");
   for (const m of messages) r.reserve(m.content, m.role !== "assistant");
   return messages.map((m) => {
     const out: ChatMessage = { ...m, content: r.redact(m.content).text };
@@ -172,6 +173,7 @@ export class RedactingEngine implements ChatEngine {
   run(request: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent> {
     const r = this.redactor;
     for (const t of [request.system ?? "", request.prompt]) r.reserve(t, true);
+    if (request.images?.length) throw new Error("Redaction cannot hide details in pictures.");
     const redacted: ChatRequest = { prompt: r.redact(request.prompt).text };
     if (request.history) redacted.history = redactMessages(r, request.history);
     if (request.system) redacted.system = r.redact(request.system).text;
