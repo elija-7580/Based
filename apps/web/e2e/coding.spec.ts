@@ -199,10 +199,10 @@ test("Bestehende Coding-Links öffnen weiterhin Sitzungen, die Hauptleiste bleib
     await expect(page.getByTestId("coding-start")).toBeVisible();
     await shot("new");
 
-    // Dieselben Gespräche stehen dann nicht noch einmal unter den Chats
+    // Der Chat zeigt den CLI-Verlauf auch bei erreichbarer alter Coding-Ansicht.
     await page.evaluate(() => { location.hash = "#chat"; });
     await expect(page.getByTestId("chat-page")).toBeVisible();
-    await expect(page.getByTestId("cli-chats")).toHaveCount(0);
+    await expect(page.getByTestId("cli-chats").getByText("Fix the login bug")).toBeVisible();
   } finally {
     rmSync(join(dir, "bare-1.jsonl")); rmSync(join(dir, "agent-9.jsonl"));
   }
