@@ -1,8 +1,8 @@
 /// <reference lib="webworker" />
 // Import-Worker: bereitet einen Import vor (entpacken, HTML/Markdown lesen), ohne den Store-Worker zu blockieren.
 // Abbrechen beendet ihn (terminate) – das wirkt auch mitten in einer langen, synchronen Vorbereitung.
-import { MemoryAssetSink, type ByteSource } from "@based/core";
-import { drainDeferred, packImportPayload, prepareFiles, StreamingAssetSink, type ImportFile } from "./importer.js";
+import { MemoryAssetSink } from "@based/core";
+import { blobSource, drainDeferred, packImportPayload, prepareFiles, StreamingAssetSink, type ImportFile } from "./importer.js";
 import type { ImportWorkerEvent, ImportWorkerMessage, ImportWorkerRequest } from "./importClient.js";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -55,16 +55,4 @@ async function run(req: ImportWorkerRequest, post: (m: ImportWorkerEvent) => voi
   // ZIP-Puffer werden kopiert), damit sie ohne Kopieren übertragen werden.
   const packed = packImportPayload(payload);
   self.postMessage({ type: "done", payload: packed.payload } satisfies ImportWorkerEvent, packed.transfer);
-}
-
-/** BSD-254: Bereiche einer gewählten Datei synchron lesen (FileReaderSync gibt es in Dedicated Workern). */
-function blobSource(blob: Blob): ByteSource {
-  const reader = new FileReaderSync();
-  return {
-    size: blob.size,
-    read: (offset, length) => {
-      if (offset < 0 || offset + length > blob.size) throw new RangeError("read past end");
-      return new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, offset + length)));
-    },
-  };
 }

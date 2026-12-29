@@ -5,9 +5,9 @@
 // einzeln hinaus und sind bestätigt, bevor ein Schritt geschrieben wird, der auf sie zeigt.
 import {
   DEFAULT_MAX_ASSET_BYTES, HybridImportError, HybridNotionImport, LimitedAssetSink, NotionClient, hybridDiagnosticReport, openNotionExport,
-  type ByteSource, type HybridProgress, type HybridTarget, type NotionExportIndex, type NotionResponse, type NotionTransport,
+  type HybridProgress, type HybridTarget, type NotionExportIndex, type NotionResponse, type NotionTransport,
 } from "@based/core";
-import { StreamingAssetSink } from "./importer.js";
+import { blobSource, StreamingAssetSink } from "./importer.js";
 import type { HybridWorkerEvent, HybridWorkerRequest } from "./notionHybridClient.js";
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -54,18 +54,6 @@ const target: HybridTarget = {
   loadState: () => rpc("loadState"),
   saveState: (s) => rpc("saveState", s),
 };
-
-/** Bereiche der gewählten Datei synchron lesen (FileReaderSync gibt es in Dedicated Workern). */
-function blobSource(blob: Blob): ByteSource {
-  const reader = new FileReaderSync();
-  return {
-    size: blob.size,
-    read: (offset, length) => {
-      if (offset < 0 || offset + length > blob.size) throw new RangeError("read past end");
-      return new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, offset + length)));
-    },
-  };
-}
 
 self.addEventListener("message", (e: MessageEvent<HybridWorkerRequest>) => {
   const m = e.data;

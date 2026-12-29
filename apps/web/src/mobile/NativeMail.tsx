@@ -22,6 +22,7 @@ import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
 import { nativeRows, useNativePart, type NativeButton, type NativeChoice, type NativeMailFile, type NativeMessage, type NativeNote } from "./nativeScreens.js";
+import { base64 } from "./filePieces.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -47,15 +48,7 @@ export function fileSymbol(name: string, type: string) {
   return kind === "image" ? "photo" : /pdf/i.test(type) || /\.pdf$/i.test(name) ? "doc.richtext" : /sheet|excel|csv/i.test(type) ? "tablecells" : /zip|compressed/i.test(type) ? "doc.zipper" : /^video/i.test(type) ? "film" : /^audio/i.test(type) ? "waveform" : "doc";
 }
 
-/** Bytes für die Hülle, die sie als Datei öffnet. */
-export async function base64(blob: Blob): Promise<string> {
-  return new Promise((done, fail) => {
-    const reader = new FileReader();
-    reader.onload = () => done(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => fail(reader.error ?? new Error("The file could not be read."));
-    reader.readAsDataURL(blob);
-  });
-}
+export { base64 };
 
 // MARK: Liste
 
