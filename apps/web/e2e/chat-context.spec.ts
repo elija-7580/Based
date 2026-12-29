@@ -62,6 +62,41 @@ test("der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abw
   }
 });
 
+test("the open chat follows Projects, Agents and a project through Back and Forward", async ({ page }) => {
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await open(page, "team-projects");
+  const project = await page.evaluate(() => {
+    const { client } = (globalThis as unknown as { __based: { client: { agents(action: unknown): Promise<{ id: string }> } } }).__based;
+    return client.agents({ op: "createProject", name: "Atlas" });
+  });
+  await page.keyboard.press(`${mod}+j`);
+  await expect(chip(page)).toBeVisible();
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+
+  const top = page.getByTestId("area-topbar");
+  const rail = page.getByTestId("rail");
+  const check = async (area: "Projects" | "Agents", label: string, hint: string) => {
+    await expect(rail.locator('[aria-current="page"]')).toHaveAccessibleName(area);
+    if (label === area) await expect(top.getByRole("heading", { level: 1 })).toHaveText(area);
+    else await expect(page.getByTestId("project-name-text")).toContainText("Atlas");
+    await expect(chip(page)).toHaveAccessibleName(label);
+    await expect(chip(page)).toHaveAttribute("aria-pressed", "true");
+    expect(await system(page)).toContain(hint);
+  };
+  await check("Projects", "Projects", "list_projects");
+  await rail.getByRole("button", { name: "Agents", exact: true }).click();
+  await check("Agents", "Agents", "list_team");
+  await page.evaluate((id) => { location.hash = "project-" + id; }, project.id);
+  await check("Projects", "Project “Atlas”", `project id: ${project.id}`);
+  const back = top.getByRole("button", { name: "Back", exact: true });
+  await back.click();
+  await check("Agents", "Agents", "list_team");
+  await back.click();
+  await check("Projects", "Projects", "list_projects");
+  await top.getByRole("button", { name: "Forward", exact: true }).click();
+  await check("Agents", "Agents", "list_team");
+});
+
 test("auf einer Seite nennt die Pille den Titel, und das Modell bekommt die ID der Seite", async ({ page }) => {
   await open(page, "home");
   await page.keyboard.press(`${mod}+Alt+n`);
