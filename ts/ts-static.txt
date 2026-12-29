@@ -1,5 +1,5 @@
 --- typen und lint
 # Subtest: Skript: hängender Download bricht nach dem Zeitlimit mit ::error ab
 ok 4 - Skript: hängender Download bricht nach dem Zeitlimit mit ::error ab
-# pass 36
+# pass 38
 # fail 0
