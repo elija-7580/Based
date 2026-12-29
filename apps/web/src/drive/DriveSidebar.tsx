@@ -43,7 +43,7 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google 
         {data?.folders.map((f) => (
           <BasedNavRow key={f.id} label={f.name} icon={<Icon name="folder" size={16} />} {...(f.count ? { count: f.count } : {})} current={top === f.id} onClick={() => onNavigate({ name: "drive", folder: f.id })} />
         ))}
-        {data && data.folders.length === 0 ? <p className="t-desc area-section-note">No folders yet</p> : null}
+        {!route.source && data && data.folders.length === 0 ? <p className="t-desc area-section-note">No folders yet</p> : null}
       </AreaSection>
       <AreaSection label="External storage">
         {google && <BasedNavRow label="Google Drive" icon={<Icon name={google.connected ? "drive" : "plus"} size={16} />}

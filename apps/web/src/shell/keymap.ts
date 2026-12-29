@@ -334,7 +334,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
   on("notifications.undo", "undo", "Take back mark done", "Notifications"),
   { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
-  { id: "notifications.views", label: "All, Needs you, Ideas, Suggestions", keys: "1 / 2 / 3 / 4", scope: "area", area: "Notifications", group: "Notifications" },
+  { id: "notifications.views", label: "For you, All, Needs you, Ideas, Suggestions", keys: "0 / 1 / 2 / 3 / 4", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "foryou.dismiss", label: "Dismiss", keys: "D", scope: "area", area: "For you", group: "For you", ai: true },
   on("foryou.undo", "undo", "Take back the last action", "For you", { ai: true }),
   { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },

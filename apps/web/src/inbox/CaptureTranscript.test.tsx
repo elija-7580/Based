@@ -9,7 +9,8 @@ import { getRecord, NOTIFICATION_TYPE, saveQuickCapture, type NotificationData }
 import { FixedTranscriber, MeetingRecorder } from "@based/brain/meeting";
 import type { StoreClient } from "../worker/client.js";
 import { captureMeeting } from "./captureMeeting.js";
-import { CaptureTranscript, ideaHint } from "./CaptureTranscript.js";
+import { syncConfig } from "../shell/storage.js";
+import { CaptureTranscript, ideaHint, IdeaStatus } from "./CaptureTranscript.js";
 
 const mock = vi.hoisted(() => ({ host: vi.fn() }));
 vi.mock("../editorSlot.js", () => ({ meetingHost: mock.host }));
@@ -74,4 +75,44 @@ it("says why an idea that no server picked up stays in Inbox (Abnahme Runde 2, A
   expect(ideaHint({ ...data, captureIdea: { status: "waiting", runID: "r", reason: "Daily idea limit reached." } }, true, { enabled: true })).toBeUndefined();
   expect(ideaHint({ ...data, captureIdea: { status: "filed", runID: "r", pageID: "p" } }, true, { enabled: false })).toBeUndefined();
   expect(ideaHint({ ...data, state: "done" }, true, { enabled: false })).toBeUndefined();
+});
+
+it("only confirms a full Watch transcript after review, once, in a writable workspace", async () => {
+  const store = new WorkspaceStore({ node: "watch", persistence: new MemoryPersistence() });
+  const asset = { id: "b".repeat(64), name: "Watch.m4a", size: 16, mime: "audio/mp4" };
+  saveQuickCapture(store, { source: "watch", id: "long", at: Date.now(), asset });
+  const id = derivedID("capture-inbox-v1", "watch", "long");
+  const data = getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)!.data;
+  data.captureIdea = { status: "waiting", runID: "run", stage: "transcribed", transcriptVersion: "version1" };
+  const server = { url: "https://example.test", token: "test" };
+  const target = vi.spyOn(syncConfig, "get").mockReturnValue(server);
+  const post = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ accepted: true }));
+  const proto = HTMLDialogElement.prototype;
+  const { showModal, close } = proto;
+  proto.showModal = function () { this.open = true; };
+  proto.close = function () { this.open = false; };
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  const show = (writable: boolean) => flushSync(() => root.render(<IdeaStatus id={id} data={data} writable={writable} revision={1} />));
+  try {
+    show(false);
+    expect(element.querySelector("button")).toBeNull();
+    show(true);
+    expect(element.textContent).toContain("Send full transcript");
+    flushSync(() => element.querySelector("button")!.click());
+    expect(post).not.toHaveBeenCalled();
+    expect(document.querySelector("dialog")?.textContent).toContain("subscription");
+    const button = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(b => b.textContent?.trim() === "Send full transcript")!;
+    flushSync(() => { button.click(); button.click(); });
+    await vi.waitFor(() => expect(element.textContent).toContain("Requested"));
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(post.mock.calls[0]?.[1]?.body))).toEqual({ retry: id, transcriptVersion: "version1" });
+  } finally {
+    root.unmount();
+    element.remove();
+    post.mockRestore();
+    target.mockRestore();
+    Object.assign(proto, { showModal, close });
+  }
 });

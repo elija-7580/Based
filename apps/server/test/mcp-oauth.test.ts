@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { openNodeDatabase } from "@based/sync/node";
 import { OwnerDevices } from "../src/devices.js";
+import { DOCUMENT_RETRY_MS, DOCUMENT_TTL_MS, isDocumentURL, MAX_DOCUMENTS_PER_MINUTE, type GetDocument } from "../src/mcp-client-document.js";
 import { ACCESS_TTL_MS, MAX_OAUTH_CLIENTS, McpGrants, PENDING_CLIENT_MS, REFRESH_REUSE_GRACE_MS, redirectKey } from "../src/mcp-oauth.js";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
 
@@ -20,9 +21,9 @@ const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
 let close: (() => Promise<void> | void) | undefined;
 afterEach(async () => { await close?.(); close = undefined; });
 
-async function setup() {
+async function setup(clientDocument: GetDocument = async () => ({ status: 404, body: Buffer.alloc(0) })) {
   let now = 1_800_000_000_000;
-  const app = await startApp({ db: ":memory:", nowMillis: () => now });
+  const app = await startApp({ db: ":memory:", nowMillis: () => now, clientDocument });
   close = () => app.close();
   const form = (path: string, fields: Record<string, string>) => fetch(app.url + path, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields) });
   const register = async (redirect_uris: string[], client_name = "Claude") => post(app.url + "/oauth/register", { client_name, redirect_uris }, {});
@@ -55,11 +56,11 @@ it("tells an MCP client where sign-in starts and serves the discovery documents"
   });
 });
 
-it("registers only Claude's callback and loopback addresses", async () => {
+it("registers only the callbacks of Claude and ChatGPT and loopback addresses", async () => {
   const t = await setup();
   expect(redirectKey("http://localhost:3118/callback")).toBe(redirectKey("http://localhost:52001/callback"));
   expect(redirectKey("http://127.0.0.1:1/callback")).not.toBe(redirectKey("http://localhost:1/callback"));
-  for (const bad of ["https://evil.example/cb", "https://claude.ai/api/mcp/auth_callback?x=1", "https://claude.ai.evil.example/api/mcp/auth_callback", "http://192.168.1.5/callback", "javascript:alert(1)", "http://user@localhost/callback"]) {
+  for (const bad of ["https://evil.example/cb", "https://claude.ai/api/mcp/auth_callback?x=1", "https://claude.ai.evil.example/api/mcp/auth_callback", "http://192.168.1.5/callback", "javascript:alert(1)", "https://chatgpt.com/connector/oauth/", "https://chatgpt.com/connector/oauth/a/b", "https://chatgpt.com/connector/oauth/a?x=1", "https://chatgpt.com/other", "https://chatgpt.com.evil.example/connector_platform_oauth_redirect", "http://user@localhost/callback"]) {
     expect(redirectKey(bad), bad).toBeUndefined();
     expect((await t.register([bad])).status, bad).toBe(400);
   }
@@ -115,6 +116,8 @@ it("asks for the Based account, never redirects to an address the app did not re
   expect(ok.to!.origin + ok.to!.pathname).toBe(CLAUDE);
   expect(ok.to!.searchParams.get("state")).toBe("s 1");
   expect(ok.to!.searchParams.get("code")).toMatch(/^[\w-]{43}$/);
+  // Jede Antwort an die App nennt diesen Server, auch eine Absage (RFC 9207).
+  for (const u of [ok.to!, new URL(denied.headers.get("location")!), new URL(plain.headers.get("location")!)]) expect(u.searchParams.get("iss")).toBe(t.app.url);
   // Vor dem Tausch steht noch nichts in der Geräteliste.
   expect((await get(t.app.url + "/devices")).body!.devices).toEqual([]);
 });
@@ -291,4 +294,68 @@ it("keeps the connection when two renewals overlap and the first answer arrives 
   devices.remove(grants.device(used.access_token)!);
   expect(grants.refresh(late.refresh_token, app.id)).toBeUndefined();
   db.close();
+});
+
+const CHATGPT = "https://chatgpt.com/connector_platform_oauth_redirect", CHATGPT_ID = "https://chatgpt.com/oauth/client.json";
+const chatgpt = (over: Record<string, unknown> = {}) => Buffer.from(JSON.stringify({ client_id: CHATGPT_ID, client_name: "ChatGPT", redirect_uris: [CHATGPT, "https://elsewhere.example/cb"], token_endpoint_auth_method: "private_key_jwt", ...over }));
+
+it("lets ChatGPT register and return to its fixed address or the one per connection", async () => {
+  const t = await setup();
+  await t.account();
+  for (const redirect of [CHATGPT, "https://chatgpt.com/connector/oauth/abc_DEF-123"]) {
+    const client = String((await t.register([redirect], "ChatGPT")).body!.client_id);
+    const { to } = await t.allow(client, { redirect_uri: redirect });
+    expect(to!.origin + to!.pathname).toBe(redirect);
+    const made = await t.token({ grant_type: "authorization_code", code: to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: client, redirect_uri: redirect, resource: t.app.url + "/mcp" });
+    expect((await t.mcp(made.body.access_token)).status).toBe(200);
+  }
+});
+
+it("connects an app that identifies itself with an address, and renews without loading it again", async () => {
+  let loads = 0, online = true;
+  const t = await setup(async (url) => { loads++; if (!online) throw new Error("offline"); return url === CHATGPT_ID ? { status: 200, body: chatgpt() } : { status: 404, body: Buffer.alloc(0) }; });
+  await t.account();
+  const meta = (await get(t.app.url + "/.well-known/oauth-authorization-server", {})).body!;
+  expect(meta).toMatchObject({ client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true, issuer: t.app.url });
+  const page = (extra: Record<string, string>) => fetch(t.app.url + "/oauth/authorize?" + new URLSearchParams(t.query(CHATGPT_ID, extra)), { redirect: "manual" });
+  const html = await (await page({ redirect_uri: CHATGPT })).text();
+  expect(html).toContain("Connect ChatGPT to Based");
+  expect(html).toContain("identifies itself as <strong>chatgpt.com</strong>");
+  // Im Dokument, aber keine erlaubte Adresse; und erlaubt, aber nicht im Dokument.
+  for (const redirect_uri of ["https://elsewhere.example/cb", CLAUDE]) {
+    const r = await page({ redirect_uri });
+    expect([r.status, r.headers.get("location")]).toEqual([400, null]);
+  }
+  const { to } = await t.allow(CHATGPT_ID, { redirect_uri: CHATGPT });
+  expect(to!.searchParams.get("iss")).toBe(t.app.url);
+  expect(loads).toBe(1);
+  const made = await t.token({ grant_type: "authorization_code", code: to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: CHATGPT_ID, redirect_uri: CHATGPT });
+  expect((await t.mcp(made.body.access_token)).status).toBe(200);
+  expect((await get(t.app.url + "/devices")).body!.devices).toMatchObject([{ name: "ChatGPT" }]);
+  online = false;
+  t.advance(DOCUMENT_TTL_MS + 1);
+  const next = await t.token({ grant_type: "refresh_token", refresh_token: made.body.refresh_token!, client_id: CHATGPT_ID });
+  expect(next.status).toBe(200);
+  expect(loads).toBe(1);
+  // Einmal erlaubt: ein zweites Verbinden geht auch, wenn die Beschreibung gerade nicht zu holen ist.
+  expect((await page({ redirect_uri: CHATGPT })).status).toBe(200);
+});
+
+it("refuses a description that does not match its address and limits how often it loads one", async () => {
+  for (const bad of ["http://chatgpt.com/oauth/client.json", "https://chatgpt.com/", "https://chatgpt.com/a#b", "https://u:p@chatgpt.com/a", "https://chatgpt.com:8443/a", "https://chatgpt.com/a/../b", "https://CHATGPT.com/a", 5]) expect(isDocumentURL(bad), String(bad)).toBe(false);
+  let loads = 0, answer = { status: 200, body: chatgpt({ client_id: "https://chatgpt.com/other.json" }) };
+  const t = await setup(async () => { loads++; return answer; });
+  await t.account();
+  const open = async (id = CHATGPT_ID) => (await fetch(t.app.url + "/oauth/authorize?" + new URLSearchParams(t.query(id, { redirect_uri: CHATGPT })), { redirect: "manual" })).status;
+  for (const next of [answer, { status: 302, body: chatgpt() }, { status: 200, body: Buffer.from("<html>") }, { status: 200, body: chatgpt({ redirect_uris: [] }) }, { status: 200, body: chatgpt({ client_secret: "x" }) }, { status: 200, body: chatgpt({ token_endpoint_auth_method: "client_secret_post" }) }, { status: 200, body: chatgpt({ pad: "x".repeat(70_000) }) }]) {
+    answer = next;
+    expect(await open()).toBe(400);
+    expect(await open()).toBe(400); // gemerkt, nicht noch einmal geholt
+    t.advance(DOCUMENT_RETRY_MS + 1);
+  }
+  expect(loads).toBe(7);
+  answer = { status: 200, body: chatgpt() };
+  for (let i = 0; i < MAX_DOCUMENTS_PER_MINUTE + 10; i++) await open(`https://chatgpt.com/oauth/${i}/client.json`);
+  expect(loads).toBe(7 + MAX_DOCUMENTS_PER_MINUTE);
+  expect((await t.token({ grant_type: "refresh_token", refresh_token: "bdr_x", client_id: CHATGPT_ID })).status).toBe(401);
 });

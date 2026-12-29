@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ensureRuntimeDir } from "./runtime-accounts.js";
 import { CodingError, secretInArguments, type AgentDefinition, type CodingSessions } from "@based/brain";
 import { which } from "@based/brain/acp-node";
+import { programVersions } from "./program-versions.js";
 import { registry } from "./agent-registry.js";
 import { createLogger } from "./log.js";
 import type { CodingHost } from "./plan-backend.js";
@@ -86,6 +87,12 @@ export class AgentPrograms {
 }
 export function registerPrograms(router:Router,coding:CodingSessions,host:CodingHost,root:string){
   const programs=new AgentPrograms(coding,host,root);
+  let checking: ReturnType<typeof programVersions> | undefined;
+  router.add("POST", "/coding/program-versions", async ({ caller }) => {
+    if (caller?.kind !== "owner") return error("Owner access required", 403);
+    checking ??= programVersions(host.env).finally(() => { checking = undefined; });
+    return json(await checking);
+  }, { bodyLimit: 128 });
   for(const method of ["GET","POST"] as const)router.add(method,"/coding/programs",async({body,caller})=>{
     if(caller?.kind!=="owner")return error("Owner access required",403);
     try{

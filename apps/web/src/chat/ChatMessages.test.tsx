@@ -92,3 +92,39 @@ it("M221: eine leere Antwort sagt es und bietet Retry an", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
 });
+
+it("keeps the answer and one live decision visible above thirty completed technical steps", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host), onAnswer = vi.fn();
+  const events: StoredChatEvent[] = [{ type: "userMessage", text: "Check the build" }];
+  for (let i = 0; i < 30; i++) {
+    const id = "step-" + i;
+    events.push({ type: "toolUse", id, name: i % 2 ? "node check.js" : "Guardian Review", input: { kind: i % 2 ? "execute" : "think" } },
+      { type: "toolResult", id, output: "success " + i, isError: false });
+  }
+  events.push({ type: "toolUse", id: "failed", name: "node lint.js", input: { kind: "execute" } },
+    { type: "toolResult", id: "failed", output: "One check failed", isError: true },
+    { type: "text", text: "The report is ready." },
+    { type: "toolUse", id: "pending", name: "create_page", input: { title: "Report" } },
+    { type: "permissionRequest", id: "pending", name: "create_page" });
+  const items = foldTranscript(events).items;
+  try {
+    flushSync(() => root.render(<ChatMessages items={items} running empty={null} onRetry={vi.fn()} onAnswer={onAnswer}
+      approvals={[{ key: "pending-once", call: { id: "pending", name: "create_page", arguments: { title: "Report" } }, resolve: vi.fn() }]} />));
+    const trace = host.querySelector<HTMLElement>('[data-testid=tool-card][data-count="30"]')!;
+    expect(trace?.textContent).toContain("Checks and commands");
+    expect(host.textContent).toContain("The report is ready.");
+    expect(host.querySelectorAll("[data-testid=chat-approval]")).toHaveLength(1);
+    expect(host.querySelectorAll('[data-testid=tool-card][data-status=failed]')).toHaveLength(1);
+    expect(host.querySelectorAll("[data-testid=tool-card]")).toHaveLength(3);
+    flushSync(() => trace.querySelector("button")!.click());
+    const details = trace.querySelectorAll("[data-testid=tool-card]");
+    expect(details).toHaveLength(30);
+    expect(details[0]?.textContent).toContain("Safety review");
+    expect(details[29]?.textContent).toContain("Run command");
+    flushSync(() => trace.querySelector("button")!.click());
+    expect(host.querySelectorAll("[data-testid=tool-card]")).toHaveLength(3);
+    expect(onAnswer).not.toHaveBeenCalled();
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
+});

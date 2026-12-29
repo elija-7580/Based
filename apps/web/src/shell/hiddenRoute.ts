@@ -15,5 +15,6 @@ const AI_ROUTES = new Set<Route["name"]>(["chat", "team", "coding", "agent", "pr
 export function hiddenRoute(r: Route, ai: boolean, visible: (id: string) => boolean = commandVisible, allowed: (r: Route) => boolean = guestAllowsRoute): boolean {
   if (!allowed(r)) return true;
   if (GATED.has(r.name) && !visible(r.name)) return true;
+  if (r.name === "foryou" && !r.at) return !visible("notifications");
   return !ai && AI_ROUTES.has(r.name);
 }

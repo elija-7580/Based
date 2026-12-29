@@ -37,7 +37,7 @@ import { tasksRuntime } from "./runtime.js";
 import { IssuesBoard } from "./IssuesBoard.js";
 import { isIssue, openIssues } from "./issues.js";
 import { projectScope, TaskTracker, type TrackerNav } from "./TaskTracker.js";
-import { useTasksProjectIntent, type TasksProjectIntent } from "./projectIntent.js";
+import { projectTaskPlace, projectTaskRoute } from "./projectIntent.js";
 import "./tasks.css";
 import { PlanGraphSteps } from "./PlanGraphSteps.js";
 import { aiSetting } from "../shell/ai.js";
@@ -46,7 +46,6 @@ import { holdTyping } from "../shell/holdTyping.js";
 
 type Tab = "tasks" | "issues" | "requests";
 const asTab = (id: string | undefined): Tab => (id === "requests" || id === "issues" ? id : "tasks");
-const PROJECT = "project/";
 
 export function TasksScreen({ request, client, state, onReview, onOpenProject }: {
   /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */
@@ -82,8 +81,9 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
     return () => window.removeEventListener("keydown", onKey);
   }, [tab, paneActive, ai]);
   // Projekt aus der Leiste: filtert alle Ansichten (wie ein Projekt bei Macro); nochmal klicken hebt auf.
-  const project = place.at?.startsWith(PROJECT) ? place.at.slice(PROJECT.length) : undefined;
-  const setProject = (id: string | undefined, opts?: { settle?: boolean }) => place.go(id === undefined ? undefined : PROJECT + id, opts);
+  const intent = projectTaskPlace(place.at);
+  const project = intent?.optionID;
+  const setProject = (id: string | undefined, opts?: { settle?: boolean }) => place.go(id === undefined ? undefined : projectTaskRoute(id).at, opts);
   const known = nav?.projects.some((p) => p.id === project) ? project : undefined;
   // Mit gewähltem Projekt zählt der Kopf nur dessen offene Aufgaben.
   const chosen = nav?.projects.find((p) => p.id === known);
@@ -110,17 +110,13 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
   const sideShown = useAreaSidebarShown();
   const pick = (id: string) => place.go(asTab(id) === "tasks" ? undefined : id);
   // Von der Projektseite: dieses Projekt filtern und, falls gewünscht, gleich den Gantt zeigen (projectIntent.ts).
-  const [wantView, setWantView] = useState<TasksProjectIntent["view"]>();
-  useTasksProjectIntent((intent) => {
-    setProject(intent.optionID, { settle: true });
-    setWantView(intent.view);
-  });
   useEffect(() => {
-    if (!wantView || !nav) return;
-    const v = nav.views.find((x) => x.type === wantView);
+    if (!paneActive || !intent?.view || !nav || !known) return;
+    const v = nav.views.find(x => x.type === intent.view);
     if (v) nav.show(v.id);
-    setWantView(undefined);
-  }, [wantView, nav]);
+    // Replace the one-off layout request without adding an extra Back step.
+    setProject(known, { settle: true });
+  }, [paneActive, intent?.view, nav, known]);
   const [creating, setCreating] = useState(false);
   useCreateIntent("task", () => {
     if (state.status.state === "readonly") return;

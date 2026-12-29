@@ -5,6 +5,7 @@ import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
+import { requestContext } from "../chat/requestContext.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
 import { modelText } from "../chat/modelChoices.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -20,9 +21,10 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
   const choices = config.models().filter((m) => m.usable);
   const fallback = config.taskModel();
   const projects = (snap?.projects ?? []).filter((p) => p.data.status === "active");
+  const context = snap && requestContext(snap, projectID);
   const selected = snap?.main.model ? config.taskModel(snap.main.model, snap.main.account) : undefined;
   const save = async (v: string, account?: string) => {
-    if (saving || !snap) return;
+    if (saving || !snap || !context || context.agent) return;
     setSaving(true);
     onSaving(true);
     onError(undefined);
@@ -35,14 +37,16 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
       setSaving(false);
     }
   };
-  return <section className="home-planner" aria-label="Main agent settings">
+  return <section className="home-planner" aria-label={context?.agent ? "Project agent" : "Main agent settings"}>
     {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" emptyLabel="No project" testID="home-context"
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
-    {snap ? <ModelPicker label="Planner" short={details ? "thinking" : "name"} config={config} testID="home-planner" disabled={saving}
+    {context && <span className="t-meta request-context" data-testid="request-context">{context.label}</span>}
+    {snap && context && !context.agent ? <ModelPicker label="Planner" short={details ? "thinking" : "name"} config={config} testID="home-planner" disabled={saving}
       setup={setup ? { label: choices.length ? "Manage models…" : "Set up a model…", open: () => setup({ name: "settings", page: "agents" }) } : undefined}
       fixed={{ account: snap.main.account, value: selected?.ref ?? snap.main.model ?? "", id: "", label: choices.length || fallback ? "Auto" : "No model",
         api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : choices.length ? "Unavailable" : "", scope: "Main agent · Future requests", onChange: save }} /> : null}
-    {setup && !hideNotice && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
+    {setup && !hideNotice && context && !context.agent && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
+    {snap && !context && projects.some(p => p.id === projectID) && <p role="alert" className="t-desc">Choose an available lead in the project.</p>}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}
   </section>;
 }

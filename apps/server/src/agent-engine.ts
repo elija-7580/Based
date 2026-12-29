@@ -9,6 +9,7 @@ import { kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import { scopedSecretTools } from "./secrets.js";
 import type { WorkspaceStore } from "@based/core";
 import { serverPrivateTools } from "./private-actions.js";
+import type { AgentBrowser } from "./agent-browser/index.js";
 import { serverStationTools } from "./stations/transport.js";
 import { backgroundFolderTools, runAllows } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
@@ -36,6 +37,8 @@ export interface ServerModelOptions {
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
+  /** Browser der Agenten (agent-browser), wenn der Besitzer ihn eingeschaltet hat. */
+  browser?: AgentBrowser | undefined;
   /** GitHub (github.ts): Issue lesen; kommentieren, Labels setzen und schließen brauchen eine Freigabe. */
   github?: ToolHost | undefined;
 }
@@ -114,6 +117,8 @@ export interface ServerAgentConfig {
   calendar?: ToolHost | undefined;
   /** Websuche und Seiten lesen (web-research.ts), nur lesend. */
   web?: ToolHost | undefined;
+  /** Browser der Agenten (agent-browser), wenn der Besitzer ihn eingeschaltet hat. */
+  browser?: AgentBrowser | undefined;
   /** Aus der App abgelegte API-Schlüssel; einer aus der Umgebung des Servers geht vor. */
   shared?: SharedAccounts | undefined;
   /** Verbindungen, deren Anmeldung am Server liegt. */
@@ -332,9 +337,10 @@ export class ServerAgents {
       const linked = runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;
       const { shared } = this.c;
       const drive = shared && runID ? kDriveTools(shared, kDrivePermits(shared, () => runScope(this.store, runID))) : undefined;
+      const browser = runID ? this.c.browser?.tools(id) : undefined;
       const secrets = shared && runID ? scopedSecretTools(shared.secrets, () => runScope(this.store, runID)) : undefined;
       const tools = combineToolHosts(workspace, ...(drive ? [drive] : []), ...(secrets ? [secrets] : []), ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail, { pdf: pdfTextNode })] : []),
-        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
+        ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(browser ? [browser] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;
       const own = attributeMemories(host, { id, name, runID: req.runID });

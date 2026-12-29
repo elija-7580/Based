@@ -101,6 +101,19 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   const stored = await agents<{ id: string; data: { trackerOptions?: unknown } }[]>(page, { op: "projects" });
   expect(stored.find((p) => p.id === project.id)!.data.trackerOptions).toBeUndefined();
 
+  // No intermediate unfiltered Tasks entry. Both history directions retain the selected option.
+  await tasks.getByRole("button", { name: "Open in Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/#tasks~project\/.+/);
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  const filtered = page.url();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`#project-${project.id}`));
+  await page.goForward();
+  await expect(page).toHaveURL(filtered);
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  await page.goBack();
+  await expect(tasks).toContainText("Write the press release");
+
   // Home: im Baum unter dem Projekt, mit Fortschritt; der Schritt öffnet die Aufgabe in der Vorschau
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   await expect(page.getByTestId("home")).toBeVisible();

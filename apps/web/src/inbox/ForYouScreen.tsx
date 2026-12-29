@@ -53,7 +53,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
   const place = useAreaView();
   const topic = place.at?.startsWith(TOPIC) ? place.at.slice(TOPIC.length) : undefined;
   const list = SUGGESTION_LISTS.find((l) => l.id === place.at)?.id ?? "today";
-  const setList = (l: SuggestionList) => place.go(l === "today" ? undefined : l);
+  const setList = (l: SuggestionList) => place.go(l);
   const { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary } = useSuggestionActions(client, onNavigate, ui.ready);
   const [refreshing, setRefreshing] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -120,12 +120,12 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
   return (
     <div className="inbox" data-testid="foryou-screen" tabIndex={-1} ref={rootRef} onKeyDown={onKeyDown}>
       <div className="inbox-panes foryou-panes">
-        <AreaSidebar label="For you" sub={<>
+        <AreaSidebar label="Suggestion lists" sub={<>
           <BasedNavRow label="Notifications" onClick={() => onNavigate({ name: "notifications" })} />
-          <BasedNavRow label="For you" current onClick={() => undefined} />
+          <BasedNavRow label="Suggestion lists" current onClick={() => undefined} />
           <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} />
         </>}>
-          <AreaSection label="For you">
+          <AreaSection label="Suggestion lists">
             {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => setList(l.id)} testID={`foryou-list-${l.id}`} />)}
           </AreaSection>
           {topics.length ? (

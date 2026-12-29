@@ -52,7 +52,7 @@ export function agentSystem(name: string, d: Pick<AgentData, "role" | "instructi
 
 /** System-Text für die Leitung eines Squads: wer dazugehört und wie verteilt wird. `runID`: der Lauf der Leitung. */
 export function squadLeadSystem(o: { squad: string; instructions?: string | undefined; lead: string; members: readonly TeamMember[]; runID: string }): string {
-  const roster = o.members.map((m) => `- ${m.name}${m.role ? ` — ${m.role}` : ""}`).join("\n");
+  const roster = o.members.map((m) => `- ${m.name}${m.role ? ` — ${m.role}` : ""} (id: ${m.id})`).join("\n");
   return [
     o.lead,
     `You lead the squad “${o.squad}”. Split the task below into parts and hand each part to the member whose role fits best with the tool delegate_task (if it is not in your tool list, call it through run_tool with name delegate_task; agent: the member's name, task: everything they need to know, parent_run: ${o.runID}). Members work in parallel and cannot see this conversation, so each task must stand on its own. Do a part yourself only if no member fits.`,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { unreadCount } from "@based/brain/inbox";
+import { forYouCount } from "../inbox/forYouRows.js";
 import { BasedAskField, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
@@ -43,7 +43,7 @@ interface PhoneBarProps {
   route: Route;
   ai: boolean;
   advanced: boolean;
-  notifications: Parameters<typeof unreadCount>[0] | undefined;
+  notifications: Parameters<typeof forYouCount>[0] | undefined;
   onHome: () => void;
   onNavigate: (r: Route) => void;
   onSearch: () => void;
@@ -139,7 +139,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
   });
   const active = currentArea(route);
   const [missing, setMissing] = useState(false);
-  const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
+  const personalCount = useMemo(() => forYouCount(notifications ?? []), [notifications]);
   const searchNow = useEffectEvent(() => onSearch());
   useEffect(() => {
     const search = () => searchNow();
@@ -162,7 +162,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
   if ((barsPort() ? capsules.tabs as Area[] : tabs).includes(active)) last.current = active;
   const bars = useRef<ReturnType<typeof followBars>>(undefined);
   const barTabs = useEffectEvent(() => ({
-    tabs: capsules.tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
+    tabs: capsules.tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && personalCount ? { badge: Math.min(99, personalCount) } : {}) })),
     tab: last.current, ...(ai && writable ? { ask: missing ? "No model yet" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note", ...(quickNote ? { types: true as const } : {}) } : {}),
     ...(!isGuest() && deviceNode.get() ? { room: deviceNode.get()! } : {}), workspace: client?.getState().outline?.workspaceName.trim() || "Workspace", ...(writable && create?.length ? { creates: true as const } : {}),
     // Eine Unterhaltung, ein Projekt, ein Agent liegen eine Ebene tiefer: Dort führt „Zurück“ hinaus.
@@ -200,7 +200,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
     return (
       <BasedNavRow key={id} testID={"phone-" + id} label={id === "connections" ? "Connect" : PLACE_LABEL[id]} current={selected}
         icon={<Icon name={icon} size={24} filled={selected && solid.has(icon)} cut={cuts[icon]} />}
-        count={id === "notifications" ? Math.min(99, unread) : 0} onClick={() => go(id)} />
+        count={id === "notifications" ? Math.min(99, personalCount) : 0} onClick={() => go(id)} />
     );
   }
   // Auf Home ist das Feld offen da; anderswo bleibt die Konsole eine Zeile hoch, fragen geht dort über den Kopf.

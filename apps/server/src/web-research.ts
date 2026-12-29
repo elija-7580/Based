@@ -96,8 +96,11 @@ function decoded(res: IncomingMessage): NodeJS.ReadableStream {
 const tooLate = () => new WebError("The page took too long to answer.", 504);
 
 /** Eine Adresse holen: geschützt, mit Weiterleitungen, gedeckelt. */
-/** `httpsOnly`: jede Adresse der Kette muss https sein, auch jede Umleitung (geprüft vor dem Sprung). */
-export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean; totalMs?: number } = {}): Promise<Raw> {
+/**
+ * `httpsOnly`: jede Adresse der Kette muss https sein, auch jede Umleitung (geprüft vor dem Sprung).
+ * `noRedirects`: eine Umleitung ist die Antwort, ihr wird nicht gefolgt.
+ */
+export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean; noRedirects?: boolean; totalMs?: number } = {}): Promise<Raw> {
   // Für die ganze Kette samt Kopfzeilen und Inhalt; `timeout` je Anfrage zählt nur Stille.
   const stop = new AbortController(), state = { late: false };
   const timer = setTimeout(() => { state.late = true; stop.abort(); }, o.totalMs ?? TOTAL_MS);
@@ -107,7 +110,7 @@ export async function guardedGet(url: string, o: { allowPrivate?: boolean; signa
   try { return await follow(url, o, stop.signal, () => state.late); } finally { clearTimeout(timer); o.signal?.removeEventListener("abort", cancel); }
 }
 
-async function follow(url: string, o: { allowPrivate?: boolean; httpsOnly?: boolean }, signal: AbortSignal, late: () => boolean): Promise<Raw> {
+async function follow(url: string, o: { allowPrivate?: boolean; httpsOnly?: boolean; noRedirects?: boolean }, signal: AbortSignal, late: () => boolean): Promise<Raw> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let u: URL;
@@ -131,7 +134,7 @@ async function follow(url: string, o: { allowPrivate?: boolean; httpsOnly?: bool
     });
     res.on("error", () => undefined);
     const status = res.statusCode ?? 0;
-    if (status >= 300 && status < 400 && res.headers.location) {
+    if (!o.noRedirects && status >= 300 && status < 400 && res.headers.location) {
       res.destroy();
       current = new URL(res.headers.location, u).href;
       continue;

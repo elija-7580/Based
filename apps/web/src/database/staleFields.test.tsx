@@ -76,7 +76,7 @@ test("Formular: Titel, Beschreibung und Hilfetext zeigen nach dem Verlassen, was
     expect(el().value).toBe("Mein Text");
     await act(() => el().blur());
     await act(() => set("Von woanders"));
-    expect([label, el().value]).toEqual([label, "Von woanders"]);
+    await vi.waitFor(() => expect([label, el().value]).toEqual([label, "Von woanders"]));
   }
 });
 

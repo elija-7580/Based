@@ -7,7 +7,7 @@ import { isTauri } from "../desktop.js";
 import { deniedForDictation, openMacSettings, type MacAccessKind } from "../desktop/macAccess.js";
 import { insertSpeech, listen, speechInput } from "./dictation.js";
 import type { TranscriptionServer } from "../meeting/servers.js";
-import { dictationLanguage, languages, readyServer, recordDictation, rememberLanguage } from "./serverDictation.js";
+import { alternativeServer, dictationLanguage, languages, readyServer, recordDictation, rememberLanguage } from "./serverDictation.js";
 import "./dictation.css";
 
 /** Darf das Feld den Fokus zurückholen? Nur, wenn er noch im Eingabebereich steht oder nirgends: wer schon anderswo tippt, schreibt dort weiter. */
@@ -24,6 +24,7 @@ const DENIED: Partial<Record<MacAccessKind, string>> = {
 export function useDictation(field: RefObject<HTMLTextAreaElement | null>, update: (text: string) => void, disabled: boolean, scope?: string) {
   const probe = useRef<AbortController | undefined>(undefined);
   const [server, setServer] = useState<TranscriptionServer>();
+  const [mac, setMac] = useState<TranscriptionServer>();
   const [language, setLanguage] = useState(dictationLanguage);
   const session = useRef<ReturnType<typeof listen> | undefined>(undefined);
   const [state, setState] = useState<"idle" | "checking" | "explain" | "active" | "stopping" | "help">("idle");
@@ -35,6 +36,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     probe.current?.abort();
     probe.current = undefined;
     setServer(undefined);
+    setMac(undefined);
     session.current?.abort();
     session.current = undefined;
     setState("idle");
@@ -58,6 +60,24 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
   }, [scope]);
   useEffect(() => { cancel(); }, [disabled, scope]);
 
+  const alternate = state === "explain" && server?.local ? alternativeServer(server) : undefined;
+  const choose = (target: TranscriptionServer) => {
+    probe.current?.abort();
+    const check = probe.current = new AbortController();
+    setState("checking");
+    setServer(undefined);
+    void readyServer(check.signal, target).catch(() => undefined).then(found => {
+      if (check.signal.aborted) return;
+      probe.current = undefined;
+      if (!found) {
+        setMessage("Voice model unavailable. Check the connection and try again.");
+        setState("help");
+        return;
+      }
+      setServer(found);
+      setState("explain");
+    });
+  };
   const start = (begin = false) => {
     const el = field.current;
     if (!el || disabled || session.current) return;
@@ -72,6 +92,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
       if (mayRefocus(el)) el.focus();
     };
     if (!begin) {
+      setMac(undefined);
       setDenied(undefined);
       setServer(undefined);
       if (typeof navigator.mediaDevices?.getUserMedia === "function" && typeof MediaRecorder !== "undefined" && typeof OfflineAudioContext !== "undefined") {
@@ -82,6 +103,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
           if (check.signal.aborted) return;
           probe.current = undefined;
           if (!found && !Recognition) return help("Set up a voice model on your Based server.");
+          if (found?.local) setMac(found);
           setServer(found);
           setState("explain");
         });
@@ -115,7 +137,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
             });
           }
           if (error) help(error);
-          else { setServer(undefined); setState("idle"); }
+          else { setMac(undefined); setServer(undefined); setState("idle"); }
         },
       };
       const recorder = server ? recordDictation(server, language, events)
@@ -145,6 +167,9 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
           options={server ? languages : languages.map(l => l.id === "auto" ? { ...l, label: "Device language" } : l)}
           onChange={value => { rememberLanguage(value); setLanguage(value); }} />
       </>}
+      {alternate && <BasedButton variant="ghost" label="Use Based server" onClick={() => choose(alternate)} />}
+      {mac && !server?.local && (state === "explain" || state === "help") &&
+        <BasedButton variant="ghost" label="Use this Mac" onClick={() => choose(mac)} />}
       {state === "help" && denied && <BasedButton label="Open System Settings" onClick={() => void openMacSettings(denied)} />}
       <BasedButton label={state === "help" ? "Dismiss" : "Cancel"} variant="ghost" onClick={cancel} />
     </div> : null,
