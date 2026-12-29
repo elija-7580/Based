@@ -68,9 +68,36 @@ it("never appends another recipient's image or changes the batch already being s
   draft.begin("Look");
   const sending = draft.snapshot();
   await draft.paste(paste([file(jpeg)]).event, "first");
-  expect(draft.snapshot()).toBe(sending);
+  expect(draft.snapshot().images).toBe(sending.images);
+  expect(draft.snapshot()).toMatchObject({ busy: true, caption: "Look", rejected: true });
+  draft.dismissRejected();
+  expect(draft.snapshot().rejected).toBe(true);
   draft.finish(true);
-  expect(draft.snapshot().images).toEqual([]);
+  expect(draft.snapshot()).toMatchObject({ images: [], busy: false, rejected: true });
+  expect(draft.snapshot().error).toBeTruthy();
+  await draft.paste(paste([file(jpeg)]).event, "second");
+  expect(draft.snapshot().images.map(i => i.data)).toEqual([jpeg]);
+  expect(draft.matches("second")).toBe(true);
+  expect(draft.snapshot().rejected).toBeFalsy();
+});
+
+it("keeps the original batch and the paste decision if the send fails", async () => {
+  const draft = new PictureDraft();
+  await draft.paste(paste([file(png)]).event, "first");
+  draft.begin("Look");
+  const sent = draft.snapshot().images;
+  await draft.paste(paste([file(jpeg)]).event, "second");
+  draft.finish(false, "Server offline");
+  expect(draft.snapshot()).toMatchObject({ busy: false, rejected: true, caption: "Look" });
+  expect(draft.snapshot().error).toContain("Server offline");
+  expect(draft.snapshot().images).toBe(sent);
+  expect(draft.matches("second")).toBe(false);
+  draft.edited();
+  expect(draft.snapshot().rejected).toBe(true);
+  draft.dismissRejected();
+  expect(draft.snapshot().rejected).toBeFalsy();
+  expect(draft.snapshot().images).toBe(sent);
+  expect(draft.matches("first")).toBe(true);
 });
 
 it("does not allow a caption alone when clipboard image data cannot be read", async () => {

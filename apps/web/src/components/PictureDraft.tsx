@@ -59,7 +59,11 @@ export class PictureDraft {
     if (files?.length === 0) return;
     event.preventDefault();
     // A send owns a fixed batch. During a read, accept further pastes in order.
-    if (this.current.busy && !this.reading) return;
+    if (this.current.busy && !this.reading) {
+      // The next caption is editable already. Keep it from being sent without this picture.
+      this.update({ ...this.current, rejected: true, error: "Picture not added. Paste it again after the current message finishes." });
+      return;
+    }
     const { images } = this.current;
     if (!images.length && !this.reading) this.recipient = recipient;
     const intake: PictureReads = this.reading ?? { batches: [] };
@@ -111,6 +115,12 @@ export class PictureDraft {
   }
   begin(caption: string) { this.update({ images: this.current.images, busy: true, caption }); }
   finish(sent: boolean, error?: string) {
+    if (this.current.rejected) {
+      // The receipt belongs to the original batch, not the later paste.
+      this.update({ ...(sent ? empty : this.current), busy: false, rejected: true,
+        error: [error, this.current.error].filter(Boolean).join(" ") });
+      return;
+    }
     this.update(sent ? empty : { ...this.current, busy: false, ...(error ? { error } : {}) });
   }
 }
