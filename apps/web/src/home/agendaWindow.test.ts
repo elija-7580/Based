@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { type HomeItem, type HomeList } from "@based/brain/home";
+import { workList } from "./overview.js";
 import { agendaWindow, onAgendaDay } from "./agendaWindow.js";
 
 const day = +new Date(2026, 2, 29);
@@ -23,6 +24,15 @@ describe("Agenda by local date", () => {
     expect(onAgendaDay(task, day)).toBe(true);
     expect(onAgendaDay(task, next)).toBe(false);
     expect(onAgendaDay({ ...task, group: "open" }, day)).toBe(false);
+  });
+  it("keeps undated inbox reviews in All days, without repeating them on every date", () => {
+    const review: HomeItem = { ...event, kind: "notification", group: "review", key: "idea", title: "A link" };
+    const all: HomeList = { items: [review, event], waiting: 0, groups: [review, event].map(i => ({ id: i.group, label: i.group, items: [i] })) };
+    for (const filter of [agendaWindow, (list: HomeList, date?: number) => workList(list, "all", date)]) {
+      expect(filter(all, undefined).items).toEqual([review, event]);
+      expect(filter(all, day).items).toEqual([event]);
+      expect(filter(all, next).groups).toEqual([]);
+    }
   });
   it("keeps decisions and overdue work regardless of the filter, preserving original groups", () => {
     const items: HomeItem[] = [{ ...event, kind: "question", group: "needs", key: "q" },

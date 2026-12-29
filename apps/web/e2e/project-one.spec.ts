@@ -118,6 +118,10 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   const lane = page.getByTestId("home-flow").getByTestId("home-project").filter({ hasText: "Launch" });
   await expect(lane.getByTestId("axis-step").filter({ hasText: "Write the press release" })).toBeVisible();
 
+  await lane.getByRole("button", { name: "Open project Launch", exact: true }).click();
+  await expect(page.getByTestId("project-detail")).toBeVisible();
+  await expect(page.getByTestId("project-tasks")).toContainText("Write the press release");
+
   // Projektliste: dieselben Zähler
   await page.goto("/#team-projects");
   await expect(page.getByTestId("projects").getByTestId("project-task-count")).toHaveText("0 of 1 done");

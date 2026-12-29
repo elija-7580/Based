@@ -10,7 +10,7 @@ describe("Zeitachse", () => {
 
   it.each(["Europe/Vienna", "UTC"])("der Bereich endet mit dem letzten Tag der Achse, auch am Tag der Zeitumstellung (%s)", (tz) => {
     process.env.TZ = tz;
-    const html = renderToStaticMarkup(<Axis map={[]} now={new Date(2027, 2, 23, 10).getTime()} onStep={() => {}} />);
+    const html = renderToStaticMarkup(<Axis map={[]} now={new Date(2027, 2, 23, 10).getTime()} onStep={() => {}} onOpen={() => {}} />);
     const range = /data-testid="axis-range">([^<]*)</.exec(html)?.[1]?.split(" – ").map((d) => /\d+/.exec(d)?.[0]);
     const days = [...html.matchAll(/<b>(\d+)<\/b>/g)].map((m) => m[1]);
     expect(range).toEqual(["21", "28"]);
