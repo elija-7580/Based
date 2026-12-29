@@ -1,61 +1,61 @@
-success a91a1b0ec107f2b9679a806bcf24bb7e09777152
-  ✓  198 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (6.3s)
-  ✓  200 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (6.7s)
-  ✓  201 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (5.3s)
-  ✓  202 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (5.1s)
-  ✓  203 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (7.7s)
-  ✓  204 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (9.3s)
-  ✓  205 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (6.5s)
-  ✓  206 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (8.6s)
-  ✓  207 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (8.4s)
-  ✓  208 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.7s)
-  ✓  210 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (4.5s)
-  -  211 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  212 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  213 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  214 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  215 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  216 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  217 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  218 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  219 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  220 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  221 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  222 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  223 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  224 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  225 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  ✓  209 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (7.8s)
-  -  226 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  228 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  229 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  230 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  231 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  232 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  233 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  234 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  235 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  236 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  237 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  238 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  239 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  227 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.4s)
-  ✓  255 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.0s)
+success ebfb059cc7c73a07ac46b848532160d0a8944f12
+  ✓  171 [webkit] › e2e/phone-sheets.spec.ts:72:1 › Sort und Group sind Blätter, das Gewählte gilt sofort (3.4s)
+  ✓  170 [webkit] › e2e/phone-lookup.spec.ts:201:1 › Pull to search respects the editor, scroll position, other gestures and overlays (6.4s)
+  ✓  172 [webkit] › e2e/phone-sheets.spec.ts:90:1 › View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück (3.4s)
+  ✓  173 [webkit] › e2e/review-library.spec.ts:24:1 › Library: Suche, Filter und Sortierung bleiben beim Öffnen und Zurück; gleiche Titel zählen in der Liste, die man sieht (4.4s)
+  ✓  174 [webkit] › e2e/phone-sheets.spec.ts:115:1 › View settings: Eigenschaft anlegen, benennen, umbenennen und löschen (4.8s)
+  ✓  175 [webkit] › e2e/review-library.spec.ts:42:1 › Library: die Meldung im Kopf verschwindet, wenn man den Schritt zurücknimmt (3.2s)
+  ✓  176 [webkit] › e2e/phone-sheets.spec.ts:153:1 › Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu verlassen (3.4s)
+  ✓  177 [webkit] › e2e/review-library.spec.ts:56:1 › Library: ohne Spalte „Location“ steht die Herkunft am Namen, und die Leiste braucht höchstens zwei Zeilen (3.1s)
+  ✓  178 [webkit] › e2e/phone-sheets.spec.ts:173:1 › Versionsverlauf: erst die Versionen, dann was dastand, dann Restore (3.2s)
+  ✓  179 [webkit] › e2e/review-library.spec.ts:73:1 › People: der Zähler folgt dem Archiv, der Name wird nicht gekürzt, solange Platz ist (5.0s)
+  ✓  180 [webkit] › e2e/phone-sheets.spec.ts:192:1 › Agenda von Home: Tage als Reiter, Gruppen, und zurück (3.4s)
+  ✓  182 [webkit] › e2e/phone-sheets.spec.ts:213:1 › Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt (3.6s)
+  ✓  181 [webkit] › e2e/review-library.spec.ts:96:1 › Neue Seite: unberührt verlassen räumt sie weg, Zurück holt sie wieder; mit Titel bleibt sie (6.5s)
+  ✓  183 [webkit] › e2e/phone-sheets.spec.ts:248:1 › Was auf die Ablage wartet, ist eine Zeile der Inbox (2.2s)
+  ✓  184 [webkit] › e2e/review-library.spec.ts:122:1 › Papierkorb: „Empty Trash“ sieht aus wie in den Einstellungen (3.1s)
+  ✓  185 [webkit] › e2e/phone-sheets.spec.ts:264:1 › Workflow der Aufgaben ist ein Blatt über der Liste und speichert (3.9s)
+  ✓  187 [webkit] › e2e/phone-sheets.spec.ts:283:1 › Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite (2.6s)
+  ✓  186 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (4.4s)
+  ✓  189 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (2.7s)
+  ✓  188 [webkit] › e2e/phone-sheets.spec.ts:303:1 › Open run zeigt den Lauf mit seinen Schritten (3.7s)
+  ✓  191 [webkit] › e2e/phone-sheets.spec.ts:318:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.8s)
+  ✓  190 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (5.6s)
+(node:22085) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  193 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (4.2s)
+  ✓  192 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.2s)
+(node:22263) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  194 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (5.0s)
+  ✓  195 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (6.9s)
+  ✓  196 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (5.2s)
+  ✓  197 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (6.7s)
+  ✓  198 [webkit] › e2e/steady-answers.spec.ts:23:1 › Papierkorb: Enter zweimal oder gehalten löscht nicht, Cancel hat den Fokus (3.7s)
+  ✓  200 [webkit] › e2e/steady-answers.spec.ts:37:1 › Seite im Papierkorb: Enter zweimal im Hinweis löscht nicht (4.4s)
+  ✓  199 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (7.7s)
+  ✓  201 [webkit] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (5.6s)
+  ✓  202 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (7.3s)
+  ✓  203 [webkit] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (3.8s)
+  ✓  204 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (4.1s)
+  ✓  205 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (4.6s)
+  ✓  206 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (5.1s)
+  ✓  207 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (9.3s)
+  ✓  208 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (5.7s)
+  ✓  209 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (4.2s)
+  ✓  210 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (5.4s)
+  -  212 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  213 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  214 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  215 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  216 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  217 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  218 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  211 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.5s)
+  ✓  219 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.9s)
+  ✓  220 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.6s)
+  ✓  221 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.6s)
+  ✓  222 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.7s)
 
-  44 skipped
-  211 passed (13.7m)
+  7 skipped
+  215 passed (13.4m)
