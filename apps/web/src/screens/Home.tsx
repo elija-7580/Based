@@ -92,7 +92,7 @@ import { reuse } from "../worker/reuse.js";
 import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { nativeScreens } from "../mobile/nativeScreens.js";
-import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
+import { homeVisit, recentPages, resumePages, startPage, WELCOME_TITLE } from "../shell/storage.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
@@ -178,7 +178,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
     const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
-      recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
+      recent: resumePages(recentList).filter(r => show(r.id) && state.titles.get(r.id)?.trim()).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
     };
   }, [phone, recentList, state.outline, state.titles]);
