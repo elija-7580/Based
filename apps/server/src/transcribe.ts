@@ -179,11 +179,16 @@ export async function runWhisper(cfg: Pick<WhisperConfig, "bin" | "threads" | "t
       const command = [...args, "-of", output, ...(cpu ? ["-ng"] : [])];
       execFile(cfg.bin, command, { timeout: remaining, maxBuffer: 4 << 20, windowsHide: true, ...(opts.signal ? { signal: opts.signal } : {}) }, (e, _stdout, stderr) => {
         if (!e) return resolve(true);
-        // whisper.cpp can abort in backend initialization when the GPU cannot allocate a buffer.
-        // Only this failure gets one CPU pass. Never retry cancellation, timeout or invalid input.
-        if (!cpu && !e.killed && !opts.signal?.aborted && (e.signal === "SIGABRT" || e.code === 134)
-          && /ggml-backend\.cpp:\d+: GGML_ASSERT\(buffer\) failed/.test(stderr)) return resolve(false);
-        reject(new Error(`whisper failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
+        // A backend buffer abort reports its assertion. The bundled Mac build instead
+        // exits with SIGSEGV and no output. Both can recover with GPU use disabled.
+        const bufferAbort = (e.signal === "SIGABRT" || e.code === 134)
+          && /ggml-backend\.cpp:\d+: GGML_ASSERT\(buffer\) failed/.test(stderr);
+        const macCrash = process.platform === "darwin" && e.signal === "SIGSEGV" && !stderr.trim()
+          && cfg.bin.endsWith("/Contents/Resources/whisper/whisper-cli");
+        if (!cpu && !e.killed && !opts.signal?.aborted && (bufferAbort || macCrash)) return resolve(false);
+        // execFile's default error includes the full argument list, possibly a private prompt.
+        const detail = stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300);
+        reject(new Error(`whisper failed: ${detail || e.signal || e.code || "decoder stopped"}`));
       });
     });
     let output = out;
