@@ -23,6 +23,7 @@ describe("Liste der Benachrichtigungen", () => {
     expect(targetRoute({ type: "event", id: "e" })).toEqual({ name: "calendar", event: "e" });
     expect(targetRoute({ type: "task", id: "t" })).toEqual({ name: "tasks", request: "t" });
     expect(targetRoute({ type: "routine", id: "s" })).toEqual({ name: "team", tab: "routines", item: "s" });
+    expect(targetRoute({ type: "conversation", id: "main" })).toEqual({ name: "chat", id: "main" });
     expect(targetRoute({ type: "future", id: "?" })).toBeUndefined();
     expect(targetRoute(undefined)).toBeUndefined();
     expect(targetLabel({ type: "task", id: "t" })).toBe("Open task");

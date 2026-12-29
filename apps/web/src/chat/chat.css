@@ -235,6 +235,7 @@
 .talk { display: flex; flex-direction: column; gap: var(--space-4); }
 .talk-turn, .talk-task { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .talk-task, .talk-approval, .talk-turn > p { padding-inline: var(--space-3); }
+.talk-turn > .talk-via { align-self: flex-end; }
 .talk .thread-entry, .talk .thread-entry + .thread-entry { padding-block: 0; border-top: 0; }
 .talk .thread-entry[data-needs] { padding: var(--space-3); margin-bottom: 0; }
 .talk-earlier { display: flex; justify-content: center; padding-bottom: var(--space-3); }
@@ -341,7 +342,11 @@ html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
   background: var(--bg); border: 1px solid var(--control-edge); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 .agent-tab button { border-radius: var(--radius-md) var(--radius-md) 0 0; }
-.agent-tab[data-state="needs"] { background: var(--accent-soft); }
+.agent-tab:is([data-state="needs"], [data-state="new"]) { background: var(--accent-soft); }
+.agent-tab-new { width: var(--space-2); height: var(--space-2); margin: var(--space-1); border-radius: var(--radius-pill); background: var(--accent); }
+.talk-offer { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.talk-offer p { max-width: 34rem; margin: 0 0 var(--space-2); }
+.talk-offer span { display: flex; gap: var(--space-2); }
 /* Listen enden mit etwas Platz für ihn. Was in .content liegt und eine klebende Fußzeile hat (Seite im Kalender), bekommt
    keinen eigenen Abstand: Er höbe die Fußzeile an, und darunter schauten Zeilen hervor. Die Summenzeile einer Tabelle
    rückt deshalb mit der ganzen Tabelle hoch. Auf Home hält .home-side schon Platz für das Feld darunter (overview.css). */

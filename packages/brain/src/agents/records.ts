@@ -54,6 +54,8 @@ export interface RunData {
   parentID?: string;
   taskID?: string;
   projectID?: string;
+  /** null = no folder at dispatch, absent = legacy run. Never grants access to the folder. */
+  projectFolderAtDispatch?: string | null;
   chatID?: string;
   scheduleID?: string;
   /** Auftrag an einen Unteragenten / geplanten Lauf. */
@@ -89,6 +91,8 @@ export interface RunData {
   system?: string;
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
+  /** Created by delegate_task. A follow-up can share the parent and squad without belonging to that answer. */
+  squadPart?: true;
   /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
   taskRowID?: string;
   fromPersonField?: boolean;
@@ -141,9 +145,13 @@ export interface RunData {
    * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.
    */
   foreign?: boolean;
+  /** Woher eine Nachricht im Gespräch kam, wenn nicht aus der App (heute nur „mail“). */
+  via?: string;
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
   conversation?: string;
+  /** Der Hauptagent hat von selbst nachgesehen und nichts gefunden (checkIn.ts): steht nicht im Gespräch. */
+  quiet?: boolean;
   /** Eine Nachricht im Gespräch: Nach der Antwort merkt sich Based, was der Nutzer darin entschieden hat (28.12.2026, seine Einstellung am Gerät). */
   keepDecisions?: boolean;
   [key: string]: unknown;
@@ -272,6 +280,10 @@ export interface ScheduleData {
    * (Dialog der Routine), kein Werkzeug.
    */
   targetPageID?: string;
+  /** 28.12.2026: `"main"`: Die Ergebnisse stehen im Gespräch mit dem Hauptagenten (conversation.ts). */
+  conversation?: string;
+  /** 28.12.2026: Der Hauptagent sieht von selbst nach (checkIn.ts): Stunden, in denen er das darf, und was zuletzt anstand. */
+  checkIn?: import("./checkIn.js").CheckInData;
   [key: string]: unknown;
 }
 

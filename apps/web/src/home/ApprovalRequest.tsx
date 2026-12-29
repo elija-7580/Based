@@ -5,6 +5,7 @@
 // stehen die geprüften Empfänger da, und Allow wartet auf diese Prüfung.
 import type { ReactNode } from "react";
 import { BasedApproval, type BasedApprovalProps } from "@based/ui/astryx";
+import { ShowBrowser } from "../chat/AgentBrowserPanel.js";
 import { ApprovalDetails } from "./ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "./useMailEnvelope.js";
 
@@ -13,6 +14,7 @@ export function ApprovalRequest({ tool, input, note, ...props }: { tool: string;
   return <BasedApproval {...props} checked={!mail.needed || !!mail.envelope} details={<>
     <ApprovalDetails input={input} envelope={mail.envelope} mail={mail.needed} />
     {note}
+    <ShowBrowser tool={tool} input={input} />
     {mail.failed ? <p className="t-desc approval-unchecked" role="alert">{MAIL_UNCHECKED}</p> : null}
   </>} />;
 }

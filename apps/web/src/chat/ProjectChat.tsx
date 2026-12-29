@@ -3,11 +3,13 @@
 
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isGuest } from "../shell/guest.js";
+import { sendProjectTurn } from "./sendMainTurn.js";
 import { ChatSchedule, useScheduleForm } from "./ChatSchedule.js";
 import { serverRuntime } from "./serverRuntime.js";
 import { BasedButton, BasedEmpty, BasedPicker, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer as Composer } from "../components/RequestComposer.js";
 import { RestoreProject } from "../home/deleteProject.js";
+import { requestContext } from "./requestContext.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
@@ -69,7 +71,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
     finally { setPending(undefined); }
   };
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
-  const disabled = !!pending || saving;
+  const destination = snap && requestContext(snap, projectID);
+  const disabled = !!pending || saving || !destination;
   const trashed = project ? undefined : snap?.trashedProjects?.find((p) => p.id === projectID);
   const status = !state.ready ? "Connecting…" : state.status.state === "readonly" ? "Read-only workspace"
     : !snap ? "Loading project…" : trashed ? `“${trashed.name}” is in the Trash.` : !project ? "This project is unavailable. Choose another context."
@@ -131,21 +134,25 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
             {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />}
+            {writable && lead && destination && <span className="t-meta request-context" data-testid="request-context">
+              {useOpenCode ? "OpenCode" : recipient?.data.model || "Default model"} · {destination.access}
+            </span>}
+            {writable && lead && !destination && <p role="alert" className="t-desc">Choose an available lead in the project.</p>}
             {writable && lead && (openCodeReady || useOpenCode) && <BasedPicker label="Run with" value={useOpenCode ? "opencode" : "default"}
               options={[{ id: "default", label: "Agent default" }, { id: "opencode", label: openCodeReady ? "OpenCode" : "OpenCode unavailable" }]}
               onChange={value => setOverride(value === "opencode" ? scope : undefined)} />}
             {writable && !lead && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
-          {writable && <p className="t-meta thread-hint">{lead ? leadName + " · " + (useOpenCode ? "OpenCode · " + (project?.data.codeFolder || "Set a code folder") : recipient?.data.model || "Default model") : ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
+          {writable && <p className="t-meta thread-hint">{lead ? leadName + " · " + (useOpenCode ? "OpenCode · " + (project?.data.codeFolder || "Set a code folder") : "Project requests") : ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
             label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
-            placeholder={lead ? "Message " + leadName + "…" : "Give the main agent a task"}
+            snap={snap} projectID={projectID} placeholder={lead ? "Message " + leadName + "…" : "Give the main agent a task"}
             onSubmit={async (text) => {
               if (!writable || disabled) return false;
               setError(undefined);
               if (useOpenCode && !openCodeReady) throw new Error("Reconnect OpenCode or choose the agent default.");
-              if (lead) await client.agents({ op: "messageProject", id: projectID, text, expected: lead, useOpenCode });
+              if (lead) await sendProjectTurn(client, projectID, text, lead, useOpenCode);
               else await rt.submit(text, { projectID });
               setSettings(false);
               if (thread.current) thread.current.scrollTop = 0;

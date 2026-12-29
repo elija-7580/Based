@@ -6,6 +6,7 @@
 import { recordKey, setRowContentsLoader, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
+import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
@@ -39,6 +40,7 @@ export class PageReplica {
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
+  private lastMarked = 0;
 
   constructor(private readonly client: StoreClient, data: PageRecords) {
     this.pageID = data.pageID;
@@ -91,6 +93,12 @@ export class PageReplica {
           this.lastError = undefined;
           for (const key of sent) this.confirmed.set(key, mine.get(key));
           done();
+          // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
+          const now = Date.now();
+          if (sent.length && !req.derived && !req.apart && now - this.lastMarked >= 60_000) {
+            this.lastMarked = now;
+            recentPages.edited(this.pageID, now);
+          }
         },
         (e: Error) => {
           this.lastError = e.message;

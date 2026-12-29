@@ -5,7 +5,8 @@ import { TODAY_NAME } from "../shell/names";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
-import { unreadCount, unreadLabel } from "@based/brain/inbox";
+import { forYouCount } from "../inbox/forYouRows.js";
+import { unreadLabel } from "@based/brain/inbox";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { requestSettingsSection } from "../shell/quickCommands.js";
 import { useLayoutOptions } from "../shell/layoutOptions.js";
@@ -509,7 +510,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   useEffect(() => sidebarNavPrefs.subscribe(() => setNavPrefs(cleanNavPrefs(sidebarNavPrefs.get()))), []);
   type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
   // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
-  const unread = useUnread(client);
+  const personalCount = usePersonalCount(client);
   const mailCount = useSyncExternalStore(mailUnread.subscribe, mailUnread.get);
   const entries: Record<NavID, NavEntry> = {
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
@@ -531,8 +532,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
-    foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
-    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
+    foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "notifications" }) },
+    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(personalCount ? { badge: unreadLabel(personalCount), badgeLabel: `${personalCount} for you` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const columnRoom = useAreaColumnRoom();
   const subFilled = useAreaSubFilled();
@@ -553,8 +554,14 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     ? { ...entries.calls, active: entries.calls.active || route.name === "meetings" } : undefined;
   // Mit Spalte steht unter „More“ nur, wessen Bereich selbst nicht in der Leiste steht (ausgeblendet, auf diesem Kanal nicht da).
   const orphan = (id: NavID) => !familyMode || !direct(areaParent(id));
+  // Chat and Projects have their own views. Keep the current destination visible
+  // without moving the other rows or changing the user's saved pins.
+  const independent = (["projects", "chat"] as const).filter(listed);
+  const current = independent.find((id) => entries[id].active);
+  const paired = familyMode && current && layout.top.includes(areaParent(current)) ? current : undefined;
+  const railTop = rail && current ? [...layout.top, current] : layout.top;
   const secondary: NavEntry[] = [
-    ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...independent.filter((id) => id !== paired && (rail ? id !== current : orphan(id) || id === current)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
     ...(["customers", "drive", "apps", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
@@ -576,8 +583,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
-    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
+    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"],
+    ["calls", "calendar"], ["foryou", "notifications"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
   }
@@ -723,11 +730,11 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // nichts hinter „More“ verschwindet, nur weil die Namen Platz brauchen.
   const railRoom = railHeight === undefined ? Infinity : railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH;
   // In der schmalen Höhe 44 statt 52 für die sieben Bereiche, auch mit der zusätzlichen Taste zum Aufklappen.
-  const compactNames = options.railLabels && !tiny && (layout.top.length <= 7 || layout.footer.length < 3) && railRoom < layout.top.length * RAIL_PITCH_NAMED && railRoom >= layout.top.length * (RAIL_PITCH + 4);
-  const labelled = options.railLabels && (compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED);
+  const compactNames = options.railLabels && !tiny && (railTop.length <= 7 || layout.footer.length < 3) && railRoom < railTop.length * RAIL_PITCH_NAMED && railRoom >= railTop.length * (RAIL_PITCH + 4);
+  const labelled = options.railLabels && (compactNames || railRoom >= railTop.length * RAIL_PITCH_NAMED);
   const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
-  const activeNav = layout.top.find((id) => entries[id].active);
-  const fold = foldRail(layout.top, rail ? railFit : Infinity, activeNav, secondary.length > 0);
+  const activeNav = railTop.find((id) => entries[id].active);
+  const fold = foldRail(railTop, rail ? railFit : Infinity, activeNav, secondary.length > 0);
   const showButton = (className: string) => (
     <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
       aria-expanded={narrow ? pinned : undefined}
@@ -767,9 +774,9 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       </div>
   ) : (
       <div className="workspace-nav" role="group" aria-label="Areas" data-testid="rail" ref={railRef}>
-        {areaRows.map((n) => (
-          <Fragment key={n.name}>{railButton(n, "top")}</Fragment>
-        ))}
+        {areaRows.map((n) => paired && areaParent(paired) === n.id ? (
+          <span className="rail-pair" key={n.name}>{railButton(n, "top")}{railButton(entries[paired], "top")}</span>
+        ) : <Fragment key={n.name}>{railButton(n, "top")}</Fragment>)}
         {inMore.length ? (
           <span className={"rail-more" + (openMore ? " rail-more-open" : "")}>
             {openMore ? railButton(openMore, "top") : null}
@@ -1014,11 +1021,11 @@ const sameFields = (a: object, b: object) => a === b || (Object.keys(a).length =
 const sameRow = (a: RowProps, b: RowProps) => (Object.keys(b) as (keyof RowProps)[]).every((k) => (k === "row" || k === "style" ? sameFields(a[k], b[k]) : Object.is(a[k], b[k])));
 
 /** Ungelesenes im Eingang als Zahl: gezählt wird nur, wenn sich die Meldungen geändert haben. */
-function useUnread(client: StoreClient): number {
+function usePersonalCount(client: StoreClient): number {
   const seen = useRef<{ list: unknown; count: number }>({ list: undefined, count: 0 });
   return useShell(client, (s) => {
     const list = s.agents?.notifications;
-    if (list !== seen.current.list) seen.current = { list, count: unreadCount(list ?? []) };
+    if (list !== seen.current.list) seen.current = { list, count: forYouCount(list ?? []) };
     return seen.current.count;
   });
 }

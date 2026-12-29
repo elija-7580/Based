@@ -120,23 +120,27 @@ export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: str
   const [message, setMessage] = useState("");
   const progress = ideaProgress(data);
   const failed = data.captureIdea?.status === "failed";
-  const attempt = id + ":" + data.captureIdea?.runID;
+  const version = data.captureIdea?.transcriptVersion;
+  const confirm = !!version && data.captureIdea?.status === "waiting";
+  const actionable = failed || confirm;
+  const action = version ? "Send full transcript" : "Retry filing";
+  const attempt = id + ":" + data.captureIdea?.runID + ":" + (version ?? "");
   const requested = target && accepted.get(target)?.get(attempt) === revision;
   useEffect(() => {
     // A new waiting/running receipt can precede the run snapshot. Even when
     // both failures lack a completion timestamp, allow a new decision.
-    if (!failed && target) accepted.get(target)?.delete(attempt);
+    if (!actionable && target) accepted.get(target)?.delete(attempt);
     setChecking(undefined);
     setMessage("");
-  }, [attempt, failed, revision, target]);
+  }, [attempt, actionable, failed, revision, target]);
   const retry = async () => {
-    if (!checking || checking !== syncConfig.get() || busy || accepted.get(checking)?.get(attempt) === revision) return;
+    if (!writable || !actionable || !checking || checking !== syncConfig.get() || busy || accepted.get(checking)?.get(attempt) === revision) return;
     const receipts = accepted.get(checking) ?? new Map<string, number>();
     receipts.set(attempt, revision);
     accepted.set(checking, receipts);
     setBusy(true);
     try {
-      await workspaceAPI(checking, ideaRoute, { retry: id });
+      await workspaceAPI(checking, ideaRoute, { retry: id, ...(version && { transcriptVersion: version }) });
     } catch (error) {
       if (receipts.get(attempt) === revision) receipts.delete(attempt);
       setMessage(error instanceof Error ? error.message : "Check the server connection.");
@@ -146,12 +150,12 @@ export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: str
     }
   };
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested && !busy ? " · Retry requested." : failed && message ? " · " + message : ""}{hint ? " · " + hint.text : ""}</span>
+    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{actionable && requested && !busy ? (version ? " · Requested." : " · Retry requested.") : actionable && message ? " · " + message : ""}{hint ? " · " + hint.text : ""}</span>
     {hint?.setup && onFiling ? <BasedButton label="Set up filing" onClick={onFiling} /> : null}
-    {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} disabled={requested} onClick={() => setChecking(target)} />
+    {writable && actionable ? target ? <BasedButton label={action} busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
-    {writable && failed && checking && checking === target ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"
-      description="The server will process the original again using your filing rule and subscription." danger={false}
+    {writable && actionable && checking && checking === target ? <BasedConfirm open title={version ? "Send the full transcript?" : "Retry filing this idea?"} actionLabel={action}
+      description={version ? "Your server will send the complete transcript to your configured subscription and file the result. The recording stays in Based." : "The server will process the original again using your filing rule and subscription."} danger={false}
       busy={busy} onConfirm={retry} onClose={() => setChecking(undefined)} /> : null}
   </div>;
 }

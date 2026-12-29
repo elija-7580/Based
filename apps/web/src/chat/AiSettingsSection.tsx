@@ -11,6 +11,7 @@ import { ModelPicker } from "./ModelPicker.js";
 import { NativeModels } from "./NativeModels.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { ProviderEditor } from "./ProviderEditor.js";
+import { ProgramVersions } from "../coding/ProgramVersions.js";
 import { Programs } from "../coding/Programs.js";
 import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -22,12 +23,8 @@ import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { appShellPort } from "../desktop.js";
 import { BasedButton, BasedPicker } from "@based/ui/astryx";
 
-export const PERMISSIONS: { mode: PermissionMode; name: string; short: string; desc: string }[] = [
-  { mode: "ask", name: "Ask every time", short: "Ask always", desc: "Confirm each action, also searching and reading" },
-  { mode: "askEdits", name: "Ask before edits", short: "Ask first", desc: "Reads freely, asks before writing" },
-  { mode: "free", name: "Work freely", short: "Freely", desc: "Edits without asking — every change is one undo step" },
-  { mode: "plan", name: "Plan first", short: "Plan", desc: "Reads freely and proposes a plan; changes run only after you run the plan" },
-];
+import { PERMISSIONS } from "./permissionChoices.js";
+export { PERMISSIONS };
 
 export type QuickProvider = "chatgpt" | "claude" | "openrouter" | "ollama";
 
@@ -78,6 +75,7 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
         </Row>
         <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
         <Programs />
+        <ProgramVersions />
       </Group>
     </section>
   );

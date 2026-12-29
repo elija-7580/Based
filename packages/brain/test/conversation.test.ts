@@ -7,6 +7,7 @@ import {
   AgentBrain, AgentRunner, AgentStore, MEMORY_EXTRACTOR_SYSTEM, memorySuggestionsOf, BACKGROUND_TASKS_MAX, ChatStore, CONVERSATION_SYSTEM, conversationEntries, conversationHistory, fromMs, isConversationTurn, MAIN_AGENT_ID,
   ScriptedEngine, type AgentRunBackend, type ChatEngine, type ChatRequest, type ScriptStep,
 } from "../src/index.js";
+import { runNotifications } from "../src/inbox/notifications.js";
 import { WorkspaceTools } from "../src/tools.js";
 
 type Script = (prompt: string, request: ChatRequest) => readonly ScriptStep[];
@@ -25,9 +26,11 @@ function setup(script: Script, opts: { concurrency?: number } = {}) {
     contextPack: (id) => a(() => agents.contextPack(id)), conversation: () => a(() => agents.conversation()),
     memories: () => a(() => brain.memories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
   };
+  const selections = new Map<string, [string | undefined, string | undefined]>();
   const runner = new AgentRunner({
     backend, now: () => ms, autoRetry: true, ...opts,
-    engine: ({ runID, policy }): ChatEngine => {
+    engine: ({ runID, policy, model, account }): ChatEngine => {
+      if (runID) selections.set(runID, [model, account]);
       const e = new ScriptedEngine({ script: (r) => { requests.push(r); return script(r.prompt, r); }, tools: tools.host(runID), policy });
       return e;
     },
@@ -42,10 +45,27 @@ function setup(script: Script, opts: { concurrency?: number } = {}) {
     }
     throw new Error("still running");
   };
-  return { store, brain, agents, chats, tools, runner, requests, idle, pass: (d: number) => { ms += d; } };
+  return { store, brain, agents, chats, tools, runner, requests, selections, idle, pass: (d: number) => { ms += d; } };
 }
 
 describe("Gespräch mit dem Hauptagenten", () => {
+  it("uses the model, reasoning and account chosen at send time, even after a redelivery", async () => {
+    const t = setup(() => [{ text: "OK" }]);
+    const account = "11111111-1111-4111-8111-111111111111";
+    t.agents.saveMain(d => { d.model = "chatgpt/example@high"; d.account = account; });
+    const first = t.agents.say("One");
+    t.agents.saveMain(d => { d.model = "local/next"; delete d.account; });
+    expect(t.agents.say("One", { id: first.id }).id).toBe(first.id);
+    const second = t.agents.say("Two");
+    t.agents.saveMain(d => { delete d.model; });
+    const auto = t.agents.say("Three");
+    await t.idle();
+    expect(t.selections.get(first.id)).toEqual(["chatgpt/example@high", account]);
+    expect(t.selections.get(second.id)).toEqual(["local/next", undefined]);
+    expect(t.selections.get(auto.id)).toEqual([undefined, undefined]);
+    expect(t.requests).toHaveLength(3);
+  });
+
   it("jede Nachricht ist ein Lauf; die nächste kennt, was davor gesagt wurde", async () => {
     const t = setup((p) => [{ text: p === "My dog is called Pixel." ? "Nice name." : "Pixel." }]);
     const one = t.agents.say("  My dog is called Pixel. ");
@@ -126,6 +146,96 @@ describe("Gespräch mit dem Hauptagenten", () => {
     for (let i = 0; i < BACKGROUND_TASKS_MAX; i++) expect((await t.tools.callForRun(turn.id, "start_background_task", { task: "part " + i })).isError).toBe(false);
     expect((await t.tools.callForRun(turn.id, "start_background_task", { task: "one more" })).text).toContain("already started");
     expect((await t.tools.callForRun(turn.id, "start_background_task", { task: "z", agent: "Nobody" })).text).toContain("No agent named");
+  });
+
+  it("one background squad stays open until both parts finish and reports one result after approval", async () => {
+    let projectID = "";
+    const t = setup(p => {
+      if (p === "Prepare launch") return [{ tool: "start_background_task", input: { task: "Cover both parts", project_id: projectID } }, { text: "Started." }];
+      if (p === "Cover both parts") return [
+        { tool: "delegate_task", input: { agent: "Editor", task: "Write copy" } },
+        { tool: "delegate_task", input: { agent: "Reviewer", task: "Check dates" } },
+        { text: "Assigned both parts." },
+      ];
+      if (p === "Write copy") return [{ tool: "create_page", input: { title: "Release draft" } }, { text: "Copy ready." }];
+      return [{ text: p === "Check dates" ? "Friday confirmed." : "Done." }];
+    }, { concurrency: 3 });
+    const lead = t.agents.createAgent({ name: "Producer" });
+    const editor = t.agents.createAgent({ name: "Editor" }), reviewer = t.agents.createAgent({ name: "Reviewer" });
+    const team = t.agents.createSquad({ name: "Launch", leaderID: lead.id, memberIDs: [editor.id, reviewer.id] });
+    projectID = t.agents.createProject("Site").id;
+    t.agents.updateProject(projectID, { lead: { agentID: lead.id, squadID: team.id } });
+    t.agents.say("Prepare launch");
+    const approvals = () => runNotifications({ runs: t.agents.runs(), agentName: id => id }, Date.UTC(2026, 11, 28, 9)).filter(n => n.data.kind === "needsYou");
+    let pending;
+    for (let i = 0; i < 120; i++) {
+      await t.runner.tick(false);
+      await new Promise(r => setTimeout(r, 2));
+      const runs = t.agents.runs();
+      pending = runs.find(r => r.data.agentID === editor.id && r.data.approval);
+      if (pending && runs.some(r => r.data.agentID === reviewer.id && r.data.status === "done")) break;
+    }
+    expect(pending?.data.approval?.name).toBe("create_page");
+    const runID = pending!.id, callID = pending!.data.approval!.callID;
+    const phone = new WorkspaceStore({ node: "phone", persistence: new MemoryPersistence() });
+    const delivered = t.store.allRecords();
+    phone.applyRemote(delivered);
+    const synced = new AgentStore(phone);
+    try {
+      const open = synced.conversation().filter(e => e.kind === "background");
+      expect(open).toHaveLength(1);
+      expect(open[0]?.team?.status).toBe("needsYou");
+      expect(open[0]?.team?.parts.map(p => p.data.status).sort()).toEqual(["done", "needsYou"]);
+      expect(approvals()).toHaveLength(1);
+      expect(approvals()[0]?.data.target).toEqual({ type: "run", id: runID });
+    } finally {
+      await t.runner.approve(runID, callID, true);
+      await t.idle();
+    }
+    expect(await t.runner.approve(runID, callID, true)).toBe(false);
+    expect(approvals()).toHaveLength(0);
+    phone.applyRemote(t.store.allRecords());
+    phone.applyRemote(delivered);
+    const result = synced.conversation().filter(e => e.kind === "background");
+    expect(result).toHaveLength(1);
+    expect(result[0]?.team?.status).toBe("done");
+    expect(result[0]?.team?.parts).toHaveLength(2);
+    expect(synced.run(runID)?.data.approval).toBeUndefined();
+    t.agents.say("What did they find?");
+    await t.idle();
+    const history = JSON.stringify(t.requests.at(-1)!.history);
+    expect(history.match(/Friday confirmed\./g)).toHaveLength(1);
+    expect(history.match(/Copy ready\./g)).toHaveLength(1);
+    expect(t.agents.runs().filter(r => r.data.squadID === team.id)).toHaveLength(3);
+  });
+
+  it("keeps the whole group across the snapshot limit and excludes follow-ups and unrelated runs", async () => {
+    const t = setup(() => []);
+    const agent = t.agents.createAgent({ name: "Reports" });
+    const team = t.agents.createSquad({ name: "Desk", leaderID: MAIN_AGENT_ID, memberIDs: [agent.id] });
+    const project = t.agents.createProject("Example");
+    const turn = t.agents.say("Start");
+    t.agents.updateRun(turn.id, { status: "running" });
+    const lead = t.agents.startBackground(turn.id, { squadID: team.id }, "Summary", undefined, project.id);
+    t.agents.updateRun(lead.id, { status: "running" });
+    const host = t.tools.host(lead.id);
+    await host.call("delegate_task", { agent: agent.id, task: "Review" });
+    const part = t.agents.runs().find(r => r.data.parentID === lead.id)!;
+    t.agents.updateRun(lead.id, { status: "done", result: "Assigned" });
+    t.agents.updateRun(turn.id, { status: "done" });
+    t.agents.followUp(lead.id, "Separate follow-up");
+    for (let i = 0; i < 205; i++) t.agents.createRun({ kind: "subagent", status: "done", agentID: MAIN_AGENT_ID, title: "Other" });
+    const visible = conversationEntries(t.agents.snapshot().runs).find(e => e.kind === "background");
+    expect(visible?.team?.status).toBe("running");
+    t.agents.updateRun(part.id, { status: "failed", foreign: true, result: "Check the date" });
+    const wrong = { ...part, id: "unrelated", data: { ...part.data, projectID: "other", result: "Unrelated" } };
+    const entries = conversationEntries([wrong, ...t.agents.runs()]);
+    const group = entries.find(e => e.kind === "background");
+    expect(group?.team?.parts.map(p => p.id)).toEqual([part.id]);
+    expect(group?.team?.status).toBe("failed");
+    const history = await conversationHistory(entries, "later");
+    expect(history.foreign).toBe(true);
+    expect(JSON.stringify(history.messages)).not.toContain("Unrelated");
   });
 
   it("ein Auftrag aus einem offenen Projekt gehört zu diesem Projekt", async () => {

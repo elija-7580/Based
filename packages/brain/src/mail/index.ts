@@ -15,4 +15,5 @@ export * from "./review.js";
 export * from "./archive.js";
 export * from "./delivery.js";
 export * from "./source.js";
+export * from "./agentAddress.js";
 export * from "../operation.js";

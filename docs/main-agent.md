@@ -29,10 +29,42 @@ im Panel (⌘J).
 - **Rückfragen.** Es gelten die Regeln des Hauptagenten. Senden und Löschen brauchen immer ein Ja. Hängt die Antwort von
   fremdem Text ab (Mail, Web, GitHub, auch weiter oben im Gespräch), fragt jede Änderung, auch bei „Work freely“. Die
   Freigabe steht unter der Antwort.
+- **Er meldet sich.** Eingeschaltet (im Gespräch oder Settings → Agents → „Check in on its own“, ab Werk aus) sieht er alle
+  paar Stunden nach Mail, Terminen, Aufgaben und Läufen und schreibt nur, wenn etwas jemanden braucht (`checkIn.ts`). Er liest
+  dabei nur, fragt nichts und ändert nichts; über ein Abo sperrt der Server das Schreiben (`RunRules.lookOnly`). Kam seit dem
+  letzten Mal nichts dazu, fragt er kein Modell. Der Reiter sagt dann „Main agent wrote to you“, im Eingang steht es einmal.
+  Das Morning Briefing (Routinen) geht ebenfalls ins Gespräch; je Routine wählbar unter „Result“.
+- **Per Mail** (Settings → Agents → „Email your main agent“, ab Werk aus). Er bekommt eine Adresse eines verbundenen Kontos, gewöhnlich
+  mit Zusatz: `name+agent@…`. Was du von einem verbundenen Konto dorthin schickst oder weiterleitest, steht als deine Nachricht im
+  Gespräch, mit „By mail“. Er antwortet dort, nie von selbst per Mail. Zustellen tut Based, was neu in „Sent“ dieses Kontos liegt;
+  ein gefälschter Absender kommt so nicht durch, und Post von anderen an die Adresse bleibt einfach im Posteingang. Der Text gilt
+  als fremd: jede Änderung fragt nach, auch mit einem Zugang, der sonst ohne Rückfrage läuft. Wer sich dasselbe Konto teilt, kann ihm also schreiben, aber ohne dein Ja nichts ändern. Das Mailprogramm muss Gesendetes am Server ablegen (tun Mail von Apple, Gmail und Based), und
+  der Anbieter Adressen mit „+“ annehmen (Gmail, iCloud, Fastmail; sonst ein eigenes Postfach verbinden). Code:
+  `apps/server/src/mail/agent-address.ts`, Tests `apps/server/test/agent-address.test.ts`, `apps/web/e2e/agent-mail.spec.ts`.
 - **Mitlesen.** Während er antwortet, wird die Mitschrift etwa jede Sekunde gespeichert; „Stop“ behält, was schon dasteht.
 - **Zusammen aktualisieren.** Ältere Apps zeigen die Mitschriften als einzelne Chats, ein älterer Server beantwortet
   Nachrichten nicht.
 
-Code: `packages/brain/src/agents/conversation.ts`, `apps/web/src/chat/MainConversation.tsx`. Tests:
+Code: `packages/brain/src/agents/conversation.ts`, `checkIn.ts`, `apps/web/src/chat/MainConversation.tsx`. Tests:
 `packages/brain/test/conversation.test.ts`, `apps/server/test/main-conversation.test.ts`, `apps/web/e2e/main-conversation.spec.ts`,
-`apps/web/e2e/agent-button.spec.ts`.
+`apps/web/e2e/agent-button.spec.ts`, `packages/brain/test/check-in.test.ts`, `apps/web/e2e/check-in.spec.ts`.
+
+Webseiten bedient er mit dem Browser am Server, wenn der eingeschaltet ist: [Agent browser](agent-browser.md).
+
+## Teilaufträge im Hauptgespräch
+
+Ein Hintergrundauftrag an ein Squad bleibt der gemeinsame Bezugspunkt. Die Leitung kann mit
+`delegate_task` mehrere Mitglieder auf unabhängige Aufgaben ansetzen. Nur direkte, ausdrücklich
+als Teilauftrag markierte Läufe desselben Squads, Projekts und Geräts werden beim Auftrag gezeigt.
+Eine Rückfrage im Verlauf hat ebenfalls eine Eltern-ID und gehört deshalb nicht automatisch dazu.
+Die Anzeige wird aus den gespeicherten Läufen aufgebaut. So braucht es weder eine zweite Warteschlange
+noch eine neue Bibliothek oder eine weitere Modellanfrage für das Zusammenführen.
+
+Die Freigabe bleibt am einzelnen Lauf. Solange sie aussteht, bleibt das Ergebnis anderer Mitglieder
+sichtbar. Die nächste Nachricht erhält begrenzte Auszüge als Daten. Die Kennzeichnung fremder Inhalte
+bleibt erhalten. Eine identische Übergabe an dasselbe Mitglied unter demselben Auftrag verwendet
+den bereits bekannten Lauf. Das garantiert keine einmalige Ausführung auf zwei getrennten Geräten.
+
+Abhängigkeiten erfordern weiterhin einen Plan. Die gebündelte Anzeige ist eine Ebene tief.
+Sie erteilt keine neuen Zugriffsrechte und startet keine automatische Rückfrage in einem anderen Team.
+Verhalten bei Freigabe, erneutem Zustellen und längerem Verlauf siehe `packages/brain/test/conversation.test.ts`.

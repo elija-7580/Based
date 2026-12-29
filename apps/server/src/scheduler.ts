@@ -34,6 +34,8 @@ export interface SchedulerOptions {
   /** Kennung dieses Prozesses für Leases und die Kennungen früherer Starts (run-owners.ts). */
   owner?: string | undefined;
   deadOwner?: AgentRunnerOptions["deadOwner"];
+  /** Was außerhalb des Workspaces dazukam (neueste Mail), als kurze Kennung: entscheidet mit, ob der Hauptagent nachsieht. */
+  outside?: (() => string) | undefined;
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
 }
@@ -110,6 +112,7 @@ export class Scheduler {
     this.now = opts.now ?? Date.now;
     this.owner = opts.owner ?? "server:" + randomUUID();
     this.agents = new AgentStore(store, this.now, opts.deviceID, opts.pinnedOnly);
+    this.agents.outside = opts.outside;
     this.runRows = new RunRows(store, this.agents, { onError: () => opts.log?.warning("scheduler: run row failed") });
     this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {

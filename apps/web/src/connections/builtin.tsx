@@ -33,7 +33,7 @@ import { appSetupPrompt, GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupP
 import { SetupPrompt } from "./SetupPromptButton.js";
 import { PLACES } from "../desktop/localServer.js";
 import { isTauri } from "../desktop.js";
-import { caldavConnectionSource } from "../calendar/caldav.js";
+import { CalDavForm, caldavConnectionSource } from "../calendar/caldav.js";
 import { ConnectionForm } from "./ConnectionForm.js";
 export { ConnectionForm };
 import { sharedAccounts } from "./shared.js";
@@ -480,7 +480,13 @@ function mailProvider(item: ConnectionItem): ConnectionItem {
     // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
     offerID: item.offerID ?? mailOfferFor(account?.imap?.host) ?? "mail",
     detail: ["Mail", item.detail].filter(Boolean).join(" · "),
-    ...(missing ? { finishInEdit: "Connect calendar", stateText: [item.stateText, "Calendar not connected"].filter(Boolean).join(" · ") } : {}),
+    ...(missing && account ? {
+      finishInEdit: "Connect calendar",
+      stateText: [item.stateText, "Calendar not connected for this login"].filter(Boolean).join(" · "),
+      Finish: ({ onDone }: { onDone(message?: string): void }) => <CalDavForm preset="other"
+        linked={{ ...missing, login: account.user.includes("@") ? account.user : account.email }}
+        onDone={onDone} onCancel={() => onDone()} />,
+    } : {}),
   };
 }
 

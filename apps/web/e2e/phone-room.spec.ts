@@ -62,6 +62,9 @@ test("Schmales Telefon: Namen in „For you“ stehen ganz da, Leerzustände hal
   await ready(page);
   await command(page, { op: "seedDueTasks", overdue: 2 });
   await page.evaluate(() => { location.hash = "foryou"; });
+  await expect(page.getByTestId("notifications-screen")).toBeVisible();
+  await expect(page.getByTestId("notifications-views").getByRole("radio", { name: "For you" })).toBeChecked();
+  await page.evaluate(() => { location.hash = "foryou~today"; });
   const name = page.locator(".foryou-row strong").filter({ hasText: "File the tax return" });
   await expect(name).toBeVisible();
   // Jede gezeichnete Zeile liegt ganz im Feld des Namens; bei Rot stehen die Maße da.

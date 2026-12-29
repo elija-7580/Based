@@ -160,8 +160,8 @@ it("ein Gerät mit vorgehender Uhr nimmt niemandem den Lauf weg", async () => {
   await rb.tick(false);
   expect(b.agents.run(id)?.data).toMatchObject({ status: "running", lease: { owner: "a" } });
   expect(begun).toEqual([]);
-  // Wirklich verlassen: auch nach der Uhr des Servers.
-  at.now += later;
+  // Wirklich verlassen: auch nach der Uhr des Servers. Gezählt ab jetzt, die Lease begann erst nach `rig()`.
+  at.now = Date.now() + later;
   await rb.tick(false);
   await rb.tick(false);
   await idle(rb);

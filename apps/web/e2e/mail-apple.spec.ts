@@ -151,6 +151,8 @@ test("Unterhaltung sichtbar verbinden und zur Aufgabe machen", async ({ page }) 
   const picker = page.getByTestId("connected-link-dialog");
   await picker.getByRole("searchbox").fill("Welcome to Based");
   await picker.getByTestId("object-picker-hit").first().click();
+  // Der Dialog liegt in `connected` und nennt den Titel selbst: Erst wenn er zu ist, steht dort die Verbindung.
+  await expect(picker).toHaveCount(0, { timeout: 15_000 });
   await expect(connected).toContainText("Welcome to Based", { timeout: 15_000 });
 
   // „T“ legt eine Aufgabe an; der Betreff ist der Vorschlag für den Titel.

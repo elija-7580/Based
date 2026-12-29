@@ -86,6 +86,9 @@ export function localPlanBackend(
       if (!run || run.status !== "running" || run.projectID !== projectID || ((projectID !== undefined || req.agentID !== undefined) && run.agentID !== req.agentID)) {
         throw new CodingError("This agent run is no longer active with the same project. Start it again.", 409);
       }
+      if (projectID && run.projectFolderAtDispatch !== undefined && run.projectFolderAtDispatch !== (req.project?.codeFolder ?? null)) {
+        throw new CodingError("The project folder changed after assignment. Check the folder and send a new request.", 409);
+      }
     }
     if (projectID === undefined && !req.project) return fallback;
     const project = projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, projectID)?.data : undefined;

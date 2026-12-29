@@ -170,14 +170,16 @@ function Blocks({ page, editing, selected, select, edit, onDropNew, ...rest }: B
   const { blocks } = page;
   const focusBlock = (id: string | undefined) => requestAnimationFrame(() => grid.current?.querySelector<HTMLElement>(id ? `[data-block="${CSS.escape(id)}"]` : "[data-block]")?.focus());
 
+  // Nebeneinander entscheidet links/rechts, bei voller Breite oben/unten.
+  const behind = (e: DragEvent, el: Element) => {
+    const box = el.getBoundingClientRect();
+    return box.width < (grid.current?.clientWidth ?? 0) * 0.75 ? e.clientX > box.left + box.width / 2 : e.clientY > box.top + box.height / 2;
+  };
   const over = (e: DragEvent<HTMLElement>, b: AppBlock) => {
     if (!editing || !e.dataTransfer.types.includes(DRAG)) return;
     e.preventDefault();
     e.stopPropagation();
-    const box = e.currentTarget.getBoundingClientRect();
-    // Nebeneinander entscheidet links/rechts, bei voller Breite oben/unten.
-    const half = box.width < (grid.current?.clientWidth ?? 0) * 0.75;
-    const after = half ? e.clientX > box.left + box.width / 2 : e.clientY > box.top + box.height / 2;
+    const after = behind(e, e.currentTarget);
     if (drop?.id !== b.id || drop.after !== after) setDrop({ id: b.id, after });
   };
   const dropped = (e: DragEvent) => {
@@ -185,7 +187,11 @@ function Blocks({ page, editing, selected, select, edit, onDropNew, ...rest }: B
     if (!what) return;
     e.preventDefault();
     e.stopPropagation();
-    const target = drop ? blocks.findIndex((b) => b.id === drop.id) + (drop.after ? 1 : 0) : blocks.length;
+    // Es zählt, wo losgelassen wurde. `drop` ist nur die Anzeige und bei schnellem Loslassen noch nicht gezeichnet:
+    // Der Baustein landete dann am Ende (WebKit, 29.12.2026). Zwischen zwei Bausteinen gilt die letzte Anzeige.
+    const el = (e.target as Element).closest?.("[data-block]");
+    const at = el && blocks.some((b) => b.id === el.getAttribute("data-block")) ? { id: el.getAttribute("data-block")!, after: behind(e, el) } : drop;
+    const target = at ? blocks.findIndex((b) => b.id === at.id) + (at.after ? 1 : 0) : blocks.length;
     setDrop(undefined);
     if (what.startsWith("new:")) return onDropNew(what.slice(4), target);
     const from = blocks.findIndex((b) => b.id === what);

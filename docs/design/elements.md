@@ -834,6 +834,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | Element | Baustein | Festlegung |
 |---|---|---|
 | **Button** | `BasedButton` | Radius `radius-control`, `md`, `label`. `primary` = Blau (`button`), einmal pro Ansicht. `secondary` = `bg` mit feiner Kante. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, bekommt der Knopf `keys` (seit 11. 12. 2026). Die Kappe erscheint seit 24. 12. 2026 erst beim längeren Halten von ⌘, halb über der unteren rechten Ecke, ohne etwas zu verschieben |
+| **Schalter** | `BasedSwitch` (28. 12. 2026) | An oder aus, gilt sofort. Am rechten Ende einer Einstellungszeile, `label` ist der Name für Screenreader. Ältere Stellen nehmen `Switch` noch direkt |
 | **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü (Ausnahme seit 28. 12. 2026: die Reiter einer Person oder Firma in People, 7 bzw. 8 kurze Wörter in einer Zeile; die Ziffern folgen ihnen). Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
 | **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite Was man nur abschreibt (Zugangsdaten), ist `readOnly`: markierbar, nicht änderbar. |
 | **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: `bg` mit feiner Kante, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
@@ -1381,6 +1382,15 @@ holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „
 
 Am Telefon gibt es kein Chat-Panel: Was es am Rechner öffnet („Open in Chat“, „Ask Based“ bei einem Kunden), führt dort in den
 Bereich Chat. Über einem Schirm aus SwiftUI bekommt das Web keinen Finger; was dort läge, ließe sich nicht schließen.
+
+### Browser der Agenten (28.12.2026)
+
+`chat/AgentBrowserPanel.tsx`, geöffnet an einer Rückfrage („Open browser“ beim Übergeben, sonst „Show page“) oder „Show“ in Settings → Agents. Ein breites Seitenblatt:
+im Kopf wessen Browser und welche Website, darunter das Bild der Seite im Verhältnis 16:10, unten eine Zeile mit dem Stand und
+einem Knopf. Sieht man zu, heißt er „Take over“ und das Bild nimmt keine Klicks an; hat man übernommen, heißt er „Hand back“,
+das Bild trägt den Fokusrahmen, und Maus, Rad und Tasten gehen an die Seite. Es gibt keine nachgebaute Adresszeile: Der Agent
+öffnet Seiten, der Mensch hilft an der offenen weiter. Rückfragen zum Senden zeigen „Website“, „Button“ und „Sends“ so, wie die
+Seite sie hat, nie die Kennungen dahinter.
 
 ### Eigene Apps (28.12.2026)
 
