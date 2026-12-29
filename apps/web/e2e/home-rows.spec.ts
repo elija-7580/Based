@@ -64,6 +64,7 @@ test("Eine Frage klappt in „Needs you“ auf; Projekte und Agenda bleiben steh
   await needs.getByRole("button", { name: /^Answer/ }).click();
   const opened = needs.getByTestId("home-preview");
   await expect(opened.getByRole("heading", { name: "Add this to the project: rent a tent" })).toBeVisible();
+  await expect(opened.getByText("Which project?", { exact: true })).toHaveCount(1);
   await expect(needs.getByText("Add this to the project: rent a tent")).toHaveCount(1);
   await expect(page.locator(".home-main").getByText("Add this to the project: rent a tent")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeAttached();

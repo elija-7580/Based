@@ -661,3 +661,42 @@ it("keeps project details and the 24-hour and ten-item bounds in the short Home 
   expect(items[0]).toMatchObject({ taskID: done.id, context: "Prepared", projectID, card: { state: "done", projectID } });
   expect(items.slice(1).map(i => i.runID)).toEqual(recent.slice(0, 9).map(r => r.id));
 });
+
+describe("Home decisions", () => {
+  const needs = (tasks: TaskView[], project = "Atlas") => {
+    const model = homeModel({ snapshot: snap({ tasks }), projectName: id => id === "p" ? project : undefined,
+      approvals: [], nowMs: NOW, frame: "today" });
+    return homeList({ model, nowMs: NOW }).items.filter(i => i.group === "needs");
+  };
+
+  it("shows the actual question with the project and request, then clears it when answered", () => {
+    const q = task("q", { input: "And now?", state: "question", projectID: "p", question: { text: "Which date works?", options: ["Monday", "Friday"] } });
+    expect(needs([q])).toMatchObject([{ key: "task:q", title: "Which date works?", context: "Atlas · And now?", taskID: "q", projectID: "p" }]);
+    expect(needs([q], "Launch")[0]).toMatchObject({ key: "task:q", context: "Launch · And now?" });
+    expect(needs([task("q", { state: "done", answer: "Friday" })])).toEqual([]);
+  });
+
+  it("shows the proposed effect, excludes blocked actions and retains the original request", () => {
+    const q = task("proposal", { input: "Organize", state: "proposal", decisions: { a1: "deny", a2: "propose" },
+      plan: { summary: "", actions: [
+        { id: "a1", type: "schedule", title: "Blocked", when: "daily 07:30", reason: "", confidence: 1 },
+        { id: "a2", type: "schedule", title: "Review", when: "daily 09:00", reason: "", confidence: 1 },
+      ] } });
+    expect(needs([q])).toMatchObject([{ title: "Schedule “Review” · daily 09:00", context: "Organize", key: "task:proposal" }]);
+  });
+
+  it("shows the number of remaining changes without counting steps already applied", () => {
+    const q = task("proposal", { input: "Plan the week", state: "proposal", applied: ["a1"],
+      plan: { summary: "", actions: ["Monday", "Tuesday", "Friday"].map((title, i) => ({
+        id: "a" + (i + 1), type: "schedule" as const, title, when: "daily 09:00", reason: "", confidence: 1,
+      })) } });
+    expect(needs([q])[0]?.title).toBe("Schedule “Tuesday” · daily 09:00 + 1 more");
+  });
+
+  it("keeps two identical questions distinct without repeating the question as context", () => {
+    const question = { text: "Which file?", options: ["A", "B"] };
+    const items = needs(["a", "b"].map(id => task(id, { input: question.text, state: "question", question })));
+    expect(items.map(i => i.key).sort()).toEqual(["task:a", "task:b"]);
+    expect(items.every(i => i.title === question.text && !i.context?.includes(question.text))).toBe(true);
+  });
+});
