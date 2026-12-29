@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  MemoryPersistence, TRANSCRIPT_CHUNK_SIZE, WorkspaceStore, addMeetingContext, appendTranscript, applyMeetingSummary, applySpeakerTurns, citations,
+  HTMLExporter, MarkdownExporter, MemoryPersistence, TRANSCRIPT_CHUNK_SIZE, WorkspaceStore, addMeetingContext, appendTranscript, applyMeetingSummary, applySpeakerTurns, citations,
   createMeeting, createPage, dropRepeatedTranscript, encodeRecord, findMeetingSection, meetingContaining, meetingContextText, meetingInfo, meetingNotesText, meetingSection,
   meetingTranscript, meetingVocabulary, mergeSpeakers, parseRecord, renamePage, renameSpeaker, replaceTranscript, nameImportedMeeting, setMeetingTitle, titleFromFileName, secondsFromTimecode, segmentsFromWords,
   splitCitations, stampNote, stampedNotes, timecode, transcriptChunks, transcriptText, unstampedNotes, updateMeeting, type Block, type TranscriptSegment,
@@ -304,5 +304,39 @@ describe("Swift-Wire-Format", () => {
     }
     const chunk = transcriptChunks(s, m)[0]!;
     expect(JSON.parse(encodeRecord({ kind: "block", data: chunk })).data.props.segments[0]).toEqual({ e: 1.5, id: "1", s: 0, sp: "me", t: "Hallo", tr: "microphone" });
+  });
+});
+
+describe("Transkript im HTML- und Markdown-Export", () => {
+  it("ordnet, trennt nach acht Sekunden Pause und maskiert nur im HTML", () => {
+    const { s } = store();
+    const id = createMeeting(s, { parent: "w", title: "Test" });
+    replaceTranscript(s, id, [
+      seg("d", 3601, 3602, "Ende", { sp: "others" }),
+      seg("c", 19, 20, "Neu", { sp: "me" }),
+      seg("b", 9, 10, "weiter", { sp: "me" }),
+      seg("a", 0, 1, "<Start>", { sp: "me" }),
+      seg("p", 2, 3, "Entwurf", { p: true }),
+    ]);
+    const block = s.blocks.get(id)!;
+    const md = new MarkdownExporter(s).meeting(block);
+    const html = new HTMLExporter(s).block(block);
+    expect(md).toBe("## Test\n\n### Transcript\n\n**Me** [0:00]: <Start> weiter\n\n**Me** [0:19]: Neu\n\n**Others** [1:00:01]: Ende");
+    expect(html).toContain('<strong>Me</strong> <span class="time">0:00</span><br>&lt;Start&gt; weiter');
+    expect(html).toContain('<strong>Me</strong> <span class="time">0:19</span><br>Neu');
+    expect(html).toContain('<strong>Others</strong> <span class="time">1:00:01</span><br>Ende');
+    expect(html).not.toContain("Entwurf");
+    const noInfo = { ...block, props: {} };
+    expect(new MarkdownExporter(s).meeting(noInfo)).toContain("**Unknown** [0:00]");
+    expect(new HTMLExporter(s).block(noInfo)).toContain("<strong>Unknown</strong>");
+  });
+
+  it("erhält bei ausschließlich vorläufigem Text die bisherige Überschrift nur in Markdown", () => {
+    const { s } = store();
+    const id = createMeeting(s, { parent: "w", title: "Test" });
+    replaceTranscript(s, id, [seg("a", 0, 1, "Entwurf", { p: true })]);
+    const block = s.blocks.get(id)!;
+    expect(new MarkdownExporter(s).meeting(block)).toBe("## Test\n\n### Transcript\n\n");
+    expect(new HTMLExporter(s).block(block)).not.toContain("Transcript");
   });
 });

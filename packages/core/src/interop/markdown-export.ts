@@ -1,6 +1,7 @@
 // Seiten → Markdown, Datenbanken → CSV (Swift Interop/MarkdownExport.swift).
 import type { Block, BlockProps, Database, DatabaseView, PropertySchema } from "../model/records.js";
-import { cellText, QueryEngine, rowsOf, titleOf } from "../query/engine.js";
+import { speakerName, timecode, transcriptParagraphs } from "../model/meeting.js";
+import { cellText, contentBlocks, QueryEngine, rowsOf, titleOf, titleProperty } from "../query/engine.js";
 import { isEmptyValue, longDate, plainNumber, toJSDate } from "../query/value.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { encodeCSV, encodeInlineMarkdown } from "./markdown.js";
@@ -29,19 +30,7 @@ export function markdownFileName(title: string): string {
   return s === "" ? "Untitled" : graphemes(s.slice(0, 1024)).slice(0, 120).join("");
 }
 
-const contentBlocks = (store: WorkspaceStore, id: string): Block[] =>
-  store.children("b:" + id).map((k) => store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
-
 const isList = (t: string) => t === "bulletedList" || t === "numberedList" || t === "todo";
-
-function timecode(seconds: number): string {
-  const t = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const p2 = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${p2(m)}:${p2(s)}` : `${m}:${p2(s)}`;
-}
-
-const titleProp = (db: Database): PropertySchema => db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
 
 /** Swift `DatabaseView.visiblePropertyIDs(in:)`. */
 export function visiblePropertyIDs(v: DatabaseView, db: Database): string[] {
@@ -49,7 +38,7 @@ export function visiblePropertyIDs(v: DatabaseView, db: Database): string[] {
   const ids = configured.filter((p) => p.visible).map((p) => p.id).filter((id) => db.properties.some((p) => p.id === id));
   const known = new Set(configured.map((p) => p.id));
   for (const p of db.properties) if (!known.has(p.id) && (v.type === "table" || p.type === "title")) ids.push(p.id);
-  const title = titleProp(db).id;
+  const title = titleProperty(db).id;
   if (!ids.includes(title)) ids.unshift(title);
   return ids;
 }
@@ -243,22 +232,10 @@ export class MarkdownExporter {
     }
     const segs = content.filter((c) => c.type === "transcript").flatMap((c) => c.props?.segments ?? []);
     if (segs.length > 0) {
-      const finals = segs.filter((s) => s.p !== true).sort((x, y) => (x.s !== y.s ? x.s - y.s : x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
-      const paragraphs: { speaker: string | undefined; segs: typeof finals }[] = [];
-      for (const s of finals) {
-        const last = paragraphs[paragraphs.length - 1];
-        if (last && last.speaker === s.sp && s.s - last.segs[last.segs.length - 1]!.e <= 8) last.segs.push(s);
-        else paragraphs.push({ speaker: s.sp, segs: [s] });
-      }
-      const speakerName = (id: string | undefined) => {
-        if (!info) return "Unknown";
-        if (id === undefined) return "Unknown";
-        const sp = info.speakers?.find((x) => x.id === id);
-        if (sp) return sp.name;
-        return id === "me" ? "Me" : id === "others" ? "Others" : id;
-      };
+      // Markdown behält die Überschrift auch bei ausschließlich vorläufigen Segmenten.
+      const paragraphs = transcriptParagraphs(segs.filter((s) => s.p !== true));
       parts.push("### Transcript");
-      parts.push(paragraphs.map((para) => `**${speakerName(para.speaker)}** [${timecode(para.segs[0]!.s)}]: ${para.segs.map((s) => s.t).join(" ")}`).join("\n\n"));
+      parts.push(paragraphs.map((para) => `**${info ? speakerName(info, para.speaker) : "Unknown"}** [${timecode(para.start)}]: ${para.text}`).join("\n\n"));
     }
     return parts.join("\n\n");
   }
@@ -288,13 +265,13 @@ export class MarkdownExporter {
     const v = viewID !== undefined ? this.store.views.get(viewID) : undefined;
     if (v) {
       rows = this.query.run(v).rows;
-      props = visiblePropertyIDs(v, db).map((id) => db.properties.find((p) => p.id === id) ?? (titleProp(db).id === id ? titleProp(db) : undefined))
+      props = visiblePropertyIDs(v, db).map((id) => db.properties.find((p) => p.id === id) ?? (titleProperty(db).id === id ? titleProperty(db) : undefined))
         .filter((p): p is PropertySchema => p !== undefined);
     } else {
       rows = rowsOf(this.store, databaseID).filter((r) => r.props?.isTemplate !== true);
     }
     const ti = props.findIndex((p) => p.type === "title");
-    if (ti >= 0) props.unshift(...props.splice(ti, 1)); else props.unshift(titleProp(db));
+    if (ti >= 0) props.unshift(...props.splice(ti, 1)); else props.unshift(titleProperty(db));
     const table: string[][] = [props.map((p) => p.name)];
     for (const r of rows) {
       table.push(props.map((p) => {
