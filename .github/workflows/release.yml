@@ -4,7 +4,7 @@
 #   ghcr.io/elija-7580/based-server:<version>   Server-Image (amd64, arm64)
 #   Release stable-v<version>                   DMG, Update-Paket, Server-Paket (based-server-<version>.tar.gz)
 #   Release stable-latest                       latest.json für den Updater, DMG und Server-Paket unter festem Namen
-# Based Next (desktop.yml) baut weiter bei jedem Push auf main; die beiden Apps teilen sich nichts.
+# Based Next (desktop.yml) baut weiter jeden voll geprüften Stand von main; die beiden Apps teilen sich nichts.
 # Ablauf und erste Einrichtung: docs/releases/README.md
 name: Release
 

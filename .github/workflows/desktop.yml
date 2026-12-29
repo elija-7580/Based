@@ -1,6 +1,7 @@
 # BSD-164: „Based Next“ – die Web-App (apps/web) in der Tauri-Hülle (apps/desktop) als Mac-App.
 # Baut auf macos-15 (Intel) eine universelle .app (Apple Silicon + Intel), ad hoc signiert (kein Apple Developer Team),
-# prüft die Signatur, packt sie in eine DMG und veröffentlicht sie bei Pushes auf main:
+# prüft die Signatur, packt sie in eine DMG und veröffentlicht sie, sobald der volle Testlauf (ci.yml) auf main grün ist.
+# Installierte Kopien bieten jede neue Version von selbst an, deshalb kommt nur Geprüftes hinaus (ci/next-check.mjs):
 #   Release next-<version> (prerelease, nie „latest“ – die Swift-Releases v* bleiben unberührt)
 #     Based-Next.dmg            → zum Installieren (erstes Öffnen: Rechtsklick → Öffnen)
 #     Based-Next.app.tar.gz/.sig → Update-Paket für den Tauri-Updater (nur mit Signatur-Secret)
@@ -10,32 +11,62 @@
 name: Desktop
 
 on:
-  push:
+  # Läuft nach jedem Lauf von „CI“ auf main. Ob gebaut wird, entscheidet der Job „check“.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - "apps/web/**"
-      - "apps/desktop/**"
-      # The desktop sidecar bundles apps/server/src/main.ts into based-server.cjs.
-      - "apps/server/src/**"
-      - "apps/server/package.json"
-      - "packages/**"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/desktop.yml"
+  # Von Hand auf main: ein bestimmter, voll geprüfter Stand. Auf einem anderen Branch: nur bauen, ohne Release.
   workflow_dispatch:
-
-# Ein laufender Build wird zu Ende gebaut (mit Notarisierung dauert er rund 25 Minuten). Vorher brach jeder neue Push
-# auf main den laufenden ab – bei Pushes im Viertelstundentakt wurde so nie eine Version fertig (17.11.). Von den
-# wartenden Läufen bleibt nur der neueste.
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: false
+    inputs:
+      commit: { description: "Commit auf main mit grünem vollem Lauf, leer = neuester", default: "", type: string }
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
+  check:
+    name: Voller Testlauf grün?
+    # „event“ schließt Pull Requests aus: ein Fork kann seinen Branch auch „main“ nennen.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Reihenfolge der Commits und Tags next-*
+          filter: blob:none
+          sparse-checkout: ci
+      - name: Stand prüfen
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            printf 'build=true\ncommit=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            node ci/next-check.mjs --commit "$COMMIT" --manual
+          else
+            node ci/next-check.mjs --commit "$COMMIT"
+          fi
+
   mac:
     name: Based Next (DMG)
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    # Ein laufender Bau wird zu Ende gebaut (mit Notarisierung rund 25 Minuten), von den wartenden bleibt der neueste.
+    # Die Gruppe steht hier und nicht oben: sonst würde ein Lauf, der nichts baut, einen wartenden Bau verdrängen.
+    concurrency:
+      group: desktop-${{ github.ref }}
+      cancel-in-progress: false
     # Intel statt macos-15 (Apple Silicon): dort bekommen Läufe immer wieder keinen Rechner und enden nach 15 Minuten
     # mit „The job was not acquired by Runner of type hosted“ (14.–16.12., zuletzt 25.12. bei macos-26). Gebaut wird
     # auf beiden dieselbe universelle App.
@@ -44,9 +75,12 @@ jobs:
     env:
       APP_NAME: Based Next
       TARGET: universal-apple-darwin
+      # Der geprüfte Stand. GITHUB_SHA ist nach einem CI-Lauf der neueste Commit von main, nicht der geprüfte.
+      COMMIT: ${{ needs.check.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.check.outputs.commit }}
           fetch-depth: 0 # BSD-168: Tags next-* für die Update-Notizen
           # Ganze Geschichte (Commits, Tags), Dateiinhalte aber nur für diesen Stand und ohne die Bildschirmfotos der
           # Doku (490 MB, kein Teil der App): 37 statt 969 MB.
@@ -153,6 +187,8 @@ jobs:
           fi
           echo "{\"version\":\"$V\",\"bundle\":{\"createUpdaterArtifacts\":$UPD,\"macOS\":{\"signingIdentity\":$SIGN}}}" > "$CONF"
           cat "$CONF"
+          # apps/web/vite.config.ts schreibt diesen Commit in die App.
+          export GITHUB_SHA="$COMMIT"
           cd apps/desktop
           pnpm exec tauri build --target "$TARGET" --bundles app --config "$CONF"
 
@@ -210,26 +246,33 @@ jobs:
           retention-days: 14
 
       - name: Release veröffentlichen
-        # BSD-337: auch ein Lauf von Hand (workflow_dispatch) auf main veröffentlicht – sonst baut er nur.
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        # BSD-337: auch ein Lauf von Hand (workflow_dispatch) auf main veröffentlicht, ein anderer Branch baut nur.
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.version.outputs.version }}
         run: |
+          # Kam während des Wartens ein neuerer Stand hinaus (alter Testlauf wiederholt), bleibt es bei diesem.
+          git fetch --quiet --tags origin
+          LAST="$(git tag -l 'next-[0-9]*' --sort=-version:refname | head -n 1)"
+          if [ -n "$LAST" ] && ! git merge-base --is-ancestor "$LAST" "$COMMIT"; then
+            echo "::notice::$LAST ist neuer als dieser Stand, kein Release."
+            exit 0
+          fi
           NOTES="Based Next $V – die neue Oberfläche (TypeScript/Tauri) als Mac-App, ad hoc signiert.
           Installieren: Based-Next.dmg öffnen, „Based Next“ nach Programme ziehen, beim ersten Start Rechtsklick → Öffnen.
-          Läuft neben „Based“ (Swift); eigene Daten. Commit ${GITHUB_SHA}.
+          Läuft neben „Based“ (Swift); eigene Daten. Commit ${COMMIT}.
 
           Neu:
           $(cat dist/notes.md)"
           ASSETS=(dist/Based-Next.dmg)
           [ -f dist/Based-Next.app.tar.gz ] && ASSETS+=(dist/Based-Next.app.tar.gz dist/Based-Next.app.tar.gz.sig)
-          gh release create "next-$V" "${ASSETS[@]}" --target "$GITHUB_SHA" --title "Based Next $V" \
+          gh release create "next-$V" "${ASSETS[@]}" --target "$COMMIT" --title "Based Next $V" \
             --notes "$NOTES" --prerelease --latest=false
 
           # Fester Kanal für Download-Link und Updater.
           if ! gh release view next-latest >/dev/null 2>&1; then
-            gh release create next-latest --target "$GITHUB_SHA" --title "Based Next (neueste Version)" --prerelease --latest=false \
+            gh release create next-latest --target "$COMMIT" --title "Based Next (neueste Version)" --prerelease --latest=false \
               --notes "Fester Link auf die neueste Based-Next-DMG und latest.json für den Updater. Versionen: Releases next-<version>."
           fi
           UP=(dist/Based-Next.dmg)
