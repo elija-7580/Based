@@ -12,7 +12,7 @@ import type { ChatEngine, ChatRequest, ToolPolicy } from "../engine.js";
 import { ModelEngine, runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
-import type { ToolCall } from "../messages.js";
+import type { ChatImage, ToolCall } from "../messages.js";
 import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemory } from "../memory/reading.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
@@ -125,6 +125,8 @@ export interface AgentRunnerOptions {
   backend: AgentRunBackend;
   /** Optional local recorder. Never part of workspace records or transcripts. */
   replays?: AgentReplays | undefined;
+  /** Single-use attachments. Only the executor that received the original request can supply them. */
+  takePictures?: ((run: Rec<RunData>) => readonly ChatImage[] | undefined) | undefined;
   engine: (req: AgentEngineRequest) => Promise<ChatEngine | undefined> | ChatEngine | undefined;
   owner?: string;
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
@@ -504,6 +506,9 @@ export class AgentRunner {
       const routineTarget = run.data.scheduleID ? (await b.schedules()).find((s) => s.id === run.data.scheduleID)?.data.targetPageID : undefined;
       // BSD-168: nach einem Neustart erteilte Freigabe – genau dieser Aufruf (Name + Argumente) ist einmal erlaubt.
       const resume = run.data.resume;
+      const pictures = run.data.pictureCount && !resume ? this.o.takePictures?.(run) : undefined;
+      if (run.data.pictureCount && !resume && pictures?.length !== run.data.pictureCount)
+        throw new Error("The pictures are no longer available. Paste them in a new message.");
       // Lokale Freigaben gelten nie für ein Werkzeug auf dem Server.
       let preApproved: RunApproval | undefined = resume?.ok && (this.o.approvals !== "defer" || resume.server) ? resume : undefined;
       // Merksätze eines Laufs (22.12.2026): statt je Satz zu fragen, sammelt der Lauf sie und legt sie am Ende in einer
@@ -704,6 +709,8 @@ export class AgentRunner {
         await update({ status: "failed", result: "No model is set up. Settings → Models: sign in to a plan or add a key.", lease: null });
         return;
       }
+      if (pictures && (engine.modelRef !== selected || !engine.imageInput))
+        throw new Error("Check the selected model and privacy settings before sending pictures.");
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
       const modelRef = selected = engine.modelRef ?? selected;
@@ -714,7 +721,7 @@ export class AgentRunner {
         : resume
         ? `The user approved ${resume.name} once. Run the pending call with exactly this input: ${JSON.stringify(resume.arguments)}. Then finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
-      events.push({ type: "userMessage", text: prompt, at: this.now(), ...(turnOfTalk && !resume ? {} : { agentPrompt: true }) });
+      events.push({ type: "userMessage", text: prompt, at: this.now(), ...(pictures ? { pictureCount: pictures.length } : {}), ...(turnOfTalk && !resume ? {} : { agentPrompt: true }) });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
         const updated = await update({ addUsage, ...(settled ? { reserveUSD: null } : {}) });
@@ -738,12 +745,12 @@ export class AgentRunner {
           void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
         }, Math.max(0, savedAt + 1000 - Date.now()));
       };
-      const request = { prompt, system: instructions, ...(history ? { history } : {}) };
-      const capture = this.o.replays?.capture(runID, meter.engine, request);
+      const request = { prompt, system: instructions, ...(history ? { history } : {}), ...(pictures ? { images: pictures } : {}) };
+      const capture = pictures ? undefined : this.o.replays?.capture(runID, meter.engine, request);
       const active = capture?.engine ?? meter.engine;
       let finishing = false;
       const turn: ChatEngine = {
-        label: engine.label,
+        label: engine.label, imageInput: engine.imageInput === true,
         // Der zweite Durchgang gehört nicht zur Aufzeichnung des ersten.
         run: (request, signal) => (finishing ? meter.engine : active).run(request, pause ? AbortSignal.any([signal, pause.signal]) : signal),
       };
@@ -796,7 +803,7 @@ export class AgentRunner {
         final = "";
       }
       if (expired || staleApproval) return;
-      if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
+      if (!pictures && !meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
         const current = await this.run(runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
           if (resume) this.resumed.delete(`${runID} ${runStep(run.data)}`);

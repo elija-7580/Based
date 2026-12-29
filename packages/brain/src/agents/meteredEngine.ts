@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { ModelEngine, type ChatEngine } from "../engine.js";
+import { ContextBudget } from "../context.js";
 import { AbortError } from "../messages.js";
 import { estimateCost } from "../pricing.js";
 import type { Rec, RunData, Usage3 } from "./records.js";
@@ -34,7 +35,10 @@ export function meteredEngine(
       const model = provider.id + "/" + opts.model;
       // Konservativ ein Eingabe-Token pro UTF-8-Byte plus Platz für die Nachrichten-Hülle. Einschließlich der
       // Werkzeuge und des gesamten zulässigen Antwortumfangs. Explizit lokale Modelle brauchen kein €-Budget.
-      const inputTokens = new TextEncoder().encode(JSON.stringify([messages, opts.tools])).length + 256;
+      // Base64 bytes are transport overhead. Use the same image allowance as the chat context.
+      const count = messages.reduce((sum, m) => sum + (m.images?.length ?? 0), 0);
+      const billable = count ? messages.map(m => m.images ? { ...m, images: undefined } : m) : messages;
+      const inputTokens = new TextEncoder().encode(JSON.stringify([billable, opts.tools])).length + 256 + count * ContextBudget.imageTokens;
       const amount = estimateCost(model, { inputTokens, outputTokens: opts.maxTokens });
       if (amount > 0) await reserve(amount);
       try {

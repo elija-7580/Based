@@ -30,7 +30,7 @@ export function planMemory(engine: ChatEngine, req: AgentEngineRequest, store: W
   };
   if (!allowed()) return engine;
   return {
-    label: engine.label, ...(engine.modelRef ? { modelRef: engine.modelRef } : {}),
+    label: engine.label, imageInput: engine.imageInput === true, ...(engine.modelRef ? { modelRef: engine.modelRef } : {}),
     async *run(request, signal) {
       const tag = "based-memory-" + randomUUID();
       const marker = new RegExp(`(?:^|\\n)<${tag}>([^<>\\r\\n]{1,320})</${tag}>\\s*$`);
