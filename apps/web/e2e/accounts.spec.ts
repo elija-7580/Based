@@ -11,7 +11,7 @@ const SERVER = "http://based-server.test";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 function fakeServer(page: Page) {
-  const state = { mail: [] as Record<string, unknown>[], calendars: [] as Record<string, unknown>[], posted: [] as unknown[] };
+  const state = { mailEdits: 0, mail: [] as Record<string, unknown>[], calendars: [] as Record<string, unknown>[], posted: [] as unknown[] };
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   void page.route(`${SERVER}/**`, async (route) => {
     const req = route.request();
@@ -27,9 +27,10 @@ function fakeServer(page: Page) {
     }
     if (method === "GET" && path === "/mail/v1/accounts") return json(route, { accounts: state.mail });
     if (method === "DELETE" && path.startsWith("/mail/v1/accounts/")) { state.mail = []; return json(route, { ok: true }); }
-    if (method === "PATCH" && path === "/mail/v1/accounts/m1") return json(route, { account: state.mail[0] });
+    if (method === "PATCH" && path === "/mail/v1/accounts/m1") { state.mailEdits++; return json(route, { account: state.mail[0] }); }
     if (method === "POST" && path === "/calendar/v1/accounts") {
       const { name, user, server } = req.postDataJSON() as Record<string, string>;
+      if (req.postDataJSON().password === "rejected") return json(route, { error: "Use an app-specific password." }, 422);
       state.posted.push(req.postDataJSON());
       const account = { id: "c1", name, user, server };
       state.calendars.push(account);
@@ -131,18 +132,27 @@ for (const theme of ["light", "dark"] as const) {
     await photo("mail-only");
     await row.getByRole("button", { name: "Connect calendar for me@icloud.com" }).click();
     const form = page.getByTestId("connection-dialog");
-    await expect(form.getByText("Your iCloud calendars are not connected yet.", { exact: false })).toBeVisible();
-    await expect(form.getByLabel("App password")).toBeFocused();
+    await expect(row.getByTestId("connection-state")).toHaveText("Mail only");
+    await expect(form.getByLabel("Apple ID")).toHaveValue("me@icloud.com");
+    await expect(form.getByText(/Your mailbox and its password stay unchanged/)).toBeVisible();
+    await expect(form.getByLabel("App-specific password")).toBeFocused();
     for (const size of SIZES) {
       await page.setViewportSize(size);
-      const [field, line] = await Promise.all([form.getByLabel("App password").boundingBox(), row.boundingBox()]);
+      const [field, line] = await Promise.all([form.getByLabel("App-specific password").boundingBox(), row.boundingBox()]);
       expect(field!.x + field!.width, `${size.width}: Feld bleibt in der Zeile`).toBeLessThanOrEqual(line!.x + line!.width);
     }
     await page.setViewportSize(SIZES[0]!);
     await photo("mail-only-form");
-    await form.getByLabel("App password").fill("app-pw");
-    await form.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Connected your iCloud calendars.", { exact: false })).toBeVisible();
+    await form.getByLabel("Apple ID").fill("different@example.org");
+    await form.getByLabel("App-specific password").fill("rejected");
+    await form.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(form.getByText("Use an app-specific password.")).toBeVisible();
+    await expect(form.getByLabel("Apple ID")).toHaveValue("different@example.org");
+    await form.getByLabel("Apple ID").fill("me@icloud.com");
+    await form.getByLabel("App-specific password").fill("app-pw");
+    await form.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(page.getByText("Connected iCloud with 2 calendars.", { exact: false })).toBeVisible();
+    expect(server.mailEdits).toBe(0);
     expect(server.posted).toEqual([{ name: "iCloud", server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "app-pw" }]);
     await expect(row).toHaveCount(1);
     await expect(row.getByTestId("connection-detail")).toContainText("Mail and Calendar");
