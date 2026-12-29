@@ -13,6 +13,7 @@ import type { StoreClient } from "../worker/client.js";
 import { AiConfig } from "./aiConfig.js";
 import { ChatController, type ChatBackend } from "./controller.js";
 import { ChatView } from "./ChatView.js";
+import { picturesFor } from "../components/PictureDraft.js";
 
 let view: ReturnType<typeof mountView> | undefined;
 beforeEach(() => {
@@ -220,5 +221,89 @@ it("iPhone-App: scheitert das Bearbeiten, kommt der Text nur in ein leeres Feld 
     await go(b);
     await edit();
     expect(field().value).toBe("B1 third");
+  } finally { view?.close(); view = undefined; delete shell.basedShell; delete shell.webkit; }
+});
+
+it("iPhone-App: Das reine Textfeld sendet weder unsichtbare Bilder noch ihre Bildunterschrift", async () => {
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...v: unknown[]): unknown } };
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async () => undefined } } };
+  try {
+    const { controller, field } = await open("page");
+    const text = vi.spyOn(controller, "send"), images = vi.spyOn(controller, "sendPictures").mockResolvedValue();
+    const draft = picturesFor(controller.pictureScope);
+    const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const paste = (type: string) => draft.paste({ clipboardData: { files: [new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], "fixture.png", { type })] }, preventDefault() {} } as unknown as React.ClipboardEvent<HTMLTextAreaElement>);
+    const send = () => flushSync(() => { shell.basedScreens!.act("chat", "send", "Caption"); });
+    await paste("image/png");
+    send();
+    expect(images).not.toHaveBeenCalled();
+    expect(text).not.toHaveBeenCalled();
+    expect(field().value).toBe("Caption");
+    expect(draft.snapshot().images).toEqual([{ mimeType: "image/png", data }]);
+    draft.remove(0);
+    await paste("image/gif");
+    send();
+    expect(text).not.toHaveBeenCalled();
+    expect(field().value).toBe("Caption");
+    draft.dismissRejected();
+    send();
+    expect(text).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe("");
+  } finally { view?.close(); view = undefined; delete shell.basedShell; delete shell.webkit; }
+});
+
+it("iPhone-App: „Add or review pictures“ öffnet dasselbe Gespräch, übergibt den Entwurf und sendet nur nach Bestätigung", async () => {
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...v: unknown[]): unknown } };
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  shell.basedShell = { screens: true };
+  let action: string | undefined;
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async (message: { part: string; model?: { field?: { menu: { id: string }[] } } }) => {
+    if (message.part === "chat") action = message.model?.field?.menu.find(m => m.id.startsWith("pictures:"))?.id;
+  } } } };
+  try {
+    const { controller, field, go, ids: [a, b], host, idle } = await open("page");
+    const act = (name: string, value: string) => flushSync(() => { shell.basedScreens!.act("chat", name, value); });
+    const first = action!;
+    expect(first).toBeTruthy();
+    await go(a!);
+    act("menu", first);
+    expect(field().hidden).toBe(true);
+    await go(b!);
+    const engine = Object.assign(new ScriptedEngine({ script: [{ text: "ok" }], delayMs: 40 }), { imageInput: true });
+    controller.setEngineFactory(() => engine);
+    act("type", "Caption");
+    act("menu", action!);
+    expect(field().hidden).toBe(false);
+    expect(field().value).toBe("Caption");
+    expect(controller.getState().chatID).toBe(b);
+    const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { files: [new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], "fixture.png", { type: "image/png" })] } });
+    flushSync(() => { field().dispatchEvent(event); });
+    const preview = () => document.querySelectorAll('[aria-label="Attached images"] img').length;
+    await vi.waitFor(() => expect(preview()).toBe(1));
+    flushSync(() => document.querySelector<HTMLButtonElement>("[data-native-back] button")!.click());
+    expect(field().hidden).toBe(true);
+    expect(field().value).toBe("Caption");
+    act("send", "Caption");
+    expect(engine.requests).toHaveLength(0);
+    act("menu", action!);
+    expect(preview()).toBe(1);
+    expect(engine.requests).toHaveLength(0);
+    submit(field());
+    flushSync(() => document.querySelector<HTMLButtonElement>("[data-native-back] button")!.click());
+    expect(field().hidden).toBe(false);
+    await vi.waitFor(() => expect(engine.requests).toHaveLength(1));
+    await idle();
+    expect(engine.requests[0]?.images).toEqual([{ mimeType: "image/png", data }]);
+    expect(engine.requests[0]?.prompt).toContain("Caption");
+    expect(controller.getState().chatID).toBe(b);
+    expect(JSON.stringify(host.chats.load(b!))).not.toContain(data);
+    expect(preview()).toBe(0);
+    flushSync(() => document.querySelector<HTMLButtonElement>("[data-native-back] button")!.click());
+    expect(field().hidden).toBe(true);
+    expect(field().value).toBe("");
   } finally { view?.close(); view = undefined; delete shell.basedShell; delete shell.webkit; }
 });

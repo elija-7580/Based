@@ -1,7 +1,7 @@
 // Eingabefeld an Based auf Home, Projektseite und im Chat (docs/design/elements.md, „Eingabefeld an Based“).
 // BSD-159: mehrzeilig, Enter sendet, Shift+Enter bricht um, Stop-Knopf während einer Antwort. Auswahlen (Modell, Rechte)
 // kommen als fertige Bausteine von außen; das Feld zeichnet keine eigenen Menüs (28.12.2026).
-import { PictureStrip, usePictures, type PictureDraft } from "./PictureDraft.js";
+import { PicturePicker, PictureStrip, usePictures, type PictureDraft } from "./PictureDraft.js";
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
@@ -127,7 +127,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
       }
     });
   }, [delivery, draftKey]);
-  const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
+  const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey, client, pictureRecipient);
   // The first send assigns a new chat ID and remounts this field during delivery.
   useEffect(() => {
     if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption, true);
@@ -136,7 +136,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
   const submit = () => {
     // Paste can start in another view before this field renders the update.
     const current = pictures?.snapshot() ?? attached;
-    if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || (!text.trim() && !current.images.length)) return;
+    if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || dictation.pending() || (!text.trim() && !current.images.length)) return;
     setFailed(undefined);
     const sent = text, at = draft.revision();
     sentAt.current = typed.current;
@@ -288,6 +288,8 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
+          {pictures && live && <PicturePicker draft={pictures} recipient={pictureRecipient}
+            disabled={disabled || dictation.active || sending || attached.busy} />}
           {tools}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
