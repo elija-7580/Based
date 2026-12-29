@@ -134,3 +134,18 @@ it("previews pasted files, leaves plain text alone and keeps the remaining pictu
     expect(host.textContent).toContain("PNG or JPEG");
   } finally { root.unmount(); host.remove(); sessionStorage.clear(); }
 });
+
+it("retains the reason for a failed picture send when the first chat ID remounts the composer", async () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  const pictures = new PictureDraft();
+  try {
+    const png = new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUg=="), c => c.charCodeAt(0))], "a.png", { type: "image/png" });
+    await pictures.paste({ clipboardData: { files: [png] }, preventDefault() {} } as unknown as Parameters<PictureDraft["paste"]>[0]);
+    pictures.begin("What colour?");
+    flushSync(() => root.render(<Composer draftKey="assigned" pictures={pictures} onSubmit={() => false} showDetails={false} />));
+    flushSync(() => pictures.finish(false, "Pictures kept"));
+    await vi.waitFor(() => expect(host.querySelector("textarea")?.value).toBe("What colour?"));
+    expect(host.textContent).toContain("Pictures kept");
+    expect(host.querySelectorAll("img")).toHaveLength(1);
+  } finally { root.unmount(); host.remove(); sessionStorage.clear(); }
+});

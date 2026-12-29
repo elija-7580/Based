@@ -69,8 +69,8 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
   const typed = useRef(0), sentAt = useRef(0);
   const [text, setTextState] = useState(() => draft.read() || (!attached.busy && attached.caption) || "");
   useEffect(() => { if (draftKey) onDraftChange?.(text); }, [draftKey]);
-  const setText = (t: string) => {
-    pictures?.edited();
+  const setText = (t: string, restore = false) => {
+    if (!restore) pictures?.edited();
     draft.write(t);
     if (t !== source.current || t !== text) typed.current++;
     setTextState(t);
@@ -112,7 +112,7 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
   const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
   // The first send assigns a new chat ID and remounts this field during delivery.
   useEffect(() => {
-    if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption);
+    if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption, true);
   }, [attached.busy, attached.caption]);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
