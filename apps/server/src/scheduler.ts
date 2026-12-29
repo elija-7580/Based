@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
 import { AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
+import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
 import { adoptHomeTasks, HomeWatch } from "./home-tasks.js";
@@ -37,6 +38,7 @@ export interface SchedulerOptions {
   deadOwner?: AgentRunnerOptions["deadOwner"];
   /** Was außerhalb des Workspaces dazukam (neueste Mail), als kurze Kennung: entscheidet mit, ob der Hauptagent nachsieht. */
   outside?: (() => string) | undefined;
+  routineUsage?: RoutineUsage;
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
 }
@@ -82,6 +84,7 @@ const PROJECT_STOP_MS = 2_000;
 
 export class Scheduler {
   private readonly owner: string;
+  private readonly shutdown = new AbortController();
   private readonly calendarFailures = new Map<string, number>();
   private activeCalendars = new Set<string>();
   private settled: ReturnType<typeof setTimeout> | undefined;
@@ -107,6 +110,7 @@ export class Scheduler {
   /** Mit aktiver Engine zählen auch Offline-Änderungen aus dem Sync. */
   readonly routines: RoutineWatcher;
   private wake: ReturnType<typeof setImmediate> | undefined;
+  private quotaAlarm: { at: number; timer: ReturnType<typeof setTimeout> } | undefined;
   private unobserve: (() => void) | undefined;
 
   constructor(readonly store: WorkspaceStore, private readonly opts: SchedulerOptions = {}) {
@@ -119,12 +123,14 @@ export class Scheduler {
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
       server: true, wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
     }) : undefined;
+    const quota = opts.routineUsage && new RoutineQuota(this.agents, opts.routineUsage, this.now,
+      () => this.wakeRunner("quota"), at => this.recheckQuotaAt(at));
     this.runner = opts.engine
       ? new AgentRunner({
         replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run)
-          && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)),
+          && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)) && (!quota || quota.ready(run)),
         approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
@@ -167,7 +173,7 @@ export class Scheduler {
   }
 
   start() {
-    if (this.timer) return;
+    if (this.timer || this.shutdown.signal.aborted) return;
     if (!this.opts.pinnedOnly && !this.store.isReadOnly) this.agents.reconcileDelegations();
     if (this.executes) this.agents.announceDevice();
     this.routines.prime();
@@ -247,14 +253,29 @@ export class Scheduler {
   }
 
   // A burst of changes wakes the queue once after the transaction, without checking calendar or clock triggers.
-  private wakeRunner() {
-    if (this.wake) return;
+  private wakeRunner(reason: "change" | "quota" = "change") {
+    // A caller can request a single cycle without starting the recurring timer.
+    // Finish its asynchronous quota lookup without enabling general background processing.
+    if (this.shutdown.signal.aborted || this.wake || (!this.unobserve && reason !== "quota")) return;
     this.wake = setImmediate(() => {
       this.wake = undefined;
-      if (this.unobserve && !this.store.isReadOnly) {
+      if (!this.shutdown.signal.aborted && !this.store.isReadOnly) {
         void this.runner?.tick(false).catch(() => this.opts.log?.warning("scheduler: queue failed"));
       }
     });
+  }
+
+  // Only the earliest account deadline needs a timer. The queue rechecks eligibility
+  // and sets the next deadline, including when a waiting run has since been cancelled.
+  private recheckQuotaAt(at: number) {
+    if (!this.unobserve || (this.quotaAlarm && this.quotaAlarm.at <= at)) return;
+    if (this.quotaAlarm) clearTimeout(this.quotaAlarm.timer);
+    const timer = setTimeout(() => {
+      this.quotaAlarm = undefined;
+      this.wakeRunner();
+    }, Math.max(1, Math.ceil(at - this.now())));
+    timer.unref?.();
+    this.quotaAlarm = { at, timer };
   }
 
   private armEvents() {
@@ -306,6 +327,10 @@ export class Scheduler {
 
   /** Warten, bevor die Datenbank schließt: laufende Läufe werden noch übergeben. */
   async stop(): Promise<void> {
+    // Eine langsame Modellprüfung darf nach dem Schließen des Stores keine Aufträge mehr übernehmen.
+    this.shutdown.abort();
+    if (this.quotaAlarm) clearTimeout(this.quotaAlarm.timer);
+    this.quotaAlarm = undefined;
     if (this.settled) clearTimeout(this.settled);
     this.deadline = undefined;
     if (this.wake) clearImmediate(this.wake);
@@ -325,11 +350,12 @@ export class Scheduler {
 
   /** Eine Runde: fällige Zeitpläne anlegen, dann (mit Modell) wartende Läufe starten. */
   async cycle(): Promise<number> {
+    if (this.shutdown.signal.aborted) return 0;
     const fired = this.tick();
     const projects = this.cycleProjects();
     if (this.runner && !this.store.isReadOnly) {
       await this.adoptHome();
-      await this.runner.tick(false).catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
+      if (!this.shutdown.signal.aborted) await this.runner.tick(false).catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
     }
     await projects;
     return fired;
@@ -337,7 +363,7 @@ export class Scheduler {
 
   private async adoptHome() {
     if (!this.home || !this.opts.modelReady || this.store.isReadOnly) return;
-    await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady)
+    await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady, this.shutdown.signal)
       .catch((e: unknown) => this.opts.log?.warning("scheduler: request from Home failed", { error: e instanceof Error ? e.name : "unknown" }));
   }
 

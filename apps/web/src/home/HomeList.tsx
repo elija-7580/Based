@@ -6,7 +6,7 @@
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { sameJSON } from "@based/core";
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StatusCircle, useFirstRows } from "@based/ui";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -82,6 +82,7 @@ const HomeRow = memo(function HomeRow({ act, it, time, late, twin, fresh, select
 }, sameRow);
 
 export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop, elsewhere, onSelect, onOpen }: Props) {
+  const listID = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<string>();
   const track = () => {
@@ -141,11 +142,13 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
   return (
     <div ref={ref} className="home-list" data-has-selected={shown.some((g) => g.items.some((it) => isSelected(it.key))) ? "" : undefined} role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
-      {shown.map((g) => {
+      {shown.map((g, index) => {
+        // A date can have separate schedule and task sections, even in two panes at once.
+        const heading = `${listID}-group-${index}`;
         const items = left < g.items.length ? g.items.slice(0, left) : g.items;
         left -= items.length;
-        return items.length || !g.items.length ? <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
-          <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
+        return items.length || !g.items.length ? <div key={g.id + ":" + g.label} role="group" aria-labelledby={heading} className="home-group" data-testid="home-group" data-group={g.id}>
+          <div id={heading} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
             <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}{g.cut ? "+" : ""}</span>
           </div>

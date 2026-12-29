@@ -2,6 +2,8 @@
 // Datenverlust. Lock, Kanal und Worker sind simuliert; der Store ist echt (StoreHost auf node:sqlite in einer Datei,
 // die nach der Übernahme der neue Store-Tab öffnet – wie die OPFS-Datei im Browser).
 import { sectionKey } from "@based/core";
+import { TEXTS, TextSession } from "@based/editor";
+import * as Y from "yjs";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -171,6 +173,43 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     await a.client.command({ op: "rename", id: ra.homePageID!, title: "Renamed in A" });
     await settle();
     expect(pb.store.blocks.get(ra.homePageID!)?.text).toBe("Renamed in A");
+  });
+
+  it("Echtzeit-Text in zwei Fenstern behält nach verspäteter Zustellung alle Zeichen genau einmal", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const a = tab(env, "A"), { homePageID: page } = await a.client.init({});
+    const b = tab(env, "B");
+    await b.client.init({});
+    const left = await a.client.openPage(page!), right = await b.client.openPage(page!);
+    const id = left.store.children("b:" + page)[0]!;
+    left.store.setText(id, "一二三四五");
+    await vi.waitFor(() => expect(right.store.blocks.get(id)?.text).toBe("一二三四五"));
+    expect(started).toBe(1);
+
+    // Gleiche Abstammung, aber noch keine Nachrichten zwischen den beiden Y.Docs.
+    const x = new Y.Doc(), y = new Y.Doc();
+    x.getMap<Y.Text>(TEXTS).set(id, new Y.Text()).insert(0, "一二三四五");
+    Y.applyUpdate(y, Y.encodeStateAsUpdate(x));
+    const sx = new TextSession(left.store, page!, { doc: x, role: "device" });
+    const sy = new TextSession(right.store, page!, { doc: y, role: "device" });
+    try {
+      left.store.setText(id, "一二六三四七五");
+      right.store.setText(id, "九一二三八四五");
+      const fromA = Y.encodeStateAsUpdate(x), fromB = Y.encodeStateAsUpdate(y);
+      Y.applyUpdate(x, fromB);
+      Y.applyUpdate(y, fromA);
+      Y.applyUpdate(x, fromB); // dasselbe Update kommt auch über den Server
+      const expected = "九一二六三八四七五";
+      for (const replica of [left, right]) expect(replica.store.blocks.get(id)?.text).toBe(expected);
+      await Promise.all([a.client.settled(), b.client.settled()]);
+      const c = tab(env, "C");
+      await c.client.init({});
+      expect((await c.client.openPage(page!)).store.blocks.get(id)?.text).toBe(expected);
+      expect(started).toBe(1);
+    } finally {
+      sx.close(); sy.close();
+      x.destroy(); y.destroy();
+    }
   });
 
   it("beim Öffnen geht der Stand nicht über den Kanal; ein späterer Tab bekommt alle Titel samt Änderungen", async () => {

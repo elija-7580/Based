@@ -36,6 +36,7 @@ export class CliChecks {
   }
 
   private readonly versions = new Map<string, { mark: string | undefined; until: number; value: Promise<string | undefined> }>();
+  private revision = 0;
   private login: { mark: string; until: number } | undefined;
   private asking: { mark: string; value: Promise<CodexLogin> } | undefined;
   private stuck: { mark: string; until: number } | undefined;
@@ -47,6 +48,7 @@ export class CliChecks {
 
   /** Nach An- oder Abmelden über Based: nichts Gemerktes und keine laufende Abfrage weiterverwenden. */
   forget(): void {
+    this.revision++;
     this.login = this.asking = this.stuck = undefined;
   }
 
@@ -71,23 +73,42 @@ export class CliChecks {
     return { key: [path, bin, auth, config].join("|"), file: auth !== undefined };
   }
 
+  /** Auch wenn die Version erst nach dem Login vorliegt, muss die Anmeldung noch aktuell sein. */
+  async codexStatus(path: string, overview: boolean): Promise<[string | undefined, CodexLogin]> {
+    const revision = this.revision;
+    const initial = this.loginMark(path);
+    let versionReady = false;
+    const pending = this.version(path).then(value => { versionReady = true; return value; });
+    const login = await this.codex(path, overview, initial);
+    // Nur bei einer langsameren Versionsabfrage das Zeitfenster nach dem Login erneut prüfen.
+    const recheck = login === "chatgpt" && !versionReady;
+    const version = await pending;
+    if (recheck && (await initial).key !== (await this.loginMark(path)).key) return [version, "unknown"];
+    return [version, revision === this.revision ? login : "unknown"];
+  }
+
   /**
    * Anmeldung von Codex. `overview`: hat die CLI eben erst nicht geantwortet, sofort „unklar“ sagen und im Hintergrund
    * weiterfragen; ein Lauf wartet dagegen immer auf die Antwort.
    */
-  async codex(path: string, overview = false): Promise<CodexLogin> {
-    const { key, file } = await this.loginMark(path);
+  async codex(path: string, overview = false, initial = this.loginMark(path)): Promise<CodexLogin> {
+    const revision = this.revision;
+    const { key, file } = await initial;
+    if (revision !== this.revision) return "unknown";
     if (this.login?.mark === key && Date.now() < this.login.until) return "chatgpt";
     if (this.asking?.mark !== key) {
-      const asking = { mark: key, value: codexLoginState(path, this.host.env, this.askMs) };
-      this.asking = asking;
       const from = Date.now();
-      void asking.value.then((state) => {
-        if (this.asking !== asking) return;
+      const value = codexLoginState(path, this.host.env, this.askMs).then(async (state): Promise<CodexLogin> => {
+        // Auch die wartenden Aufrufer dürfen keine inzwischen überholte Antwort erhalten.
+        const current = await this.loginMark(path);
+        if (this.asking?.value !== value) return "unknown";
         this.asking = undefined;
+        if (current.key !== key) return "unknown";
         this.login = state === "chatgpt" && file ? { mark: key, until: from + KEEP_MS } : undefined;
         this.stuck = state === "unknown" ? { mark: key, until: Date.now() + STUCK_MS } : undefined;
+        return state;
       });
+      this.asking = { mark: key, value };
     }
     if (overview && this.stuck?.mark === key && Date.now() < this.stuck.until) return "unknown";
     return this.asking!.value;

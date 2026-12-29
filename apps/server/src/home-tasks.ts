@@ -89,10 +89,12 @@ export class HomeWatch {
  * now hands an unattended request to the main agent as an ordinary run. The user's mode, rules and budget decide as
  * they do in the app: a request that needs a go-ahead becomes a proposal.
  */
-export async function adoptHomeTasks(agents: AgentStore, owner: string, nowMs: number, modelReady: () => Promise<boolean>): Promise<number> {
+export async function adoptHomeTasks(agents: AgentStore, owner: string, nowMs: number, modelReady: () => Promise<boolean>, signal?: AbortSignal): Promise<number> {
   const open = () => agents.store.isReadOnly ? [] : agents.tasks().filter((t) => unattended(t, agents.store.now())).reverse();
   // Asking the providers can start a command line tool, so only ask when a request is actually waiting.
-  if (!open().length || !await modelReady()) return 0;
+  if (signal?.aborted || !open().length) return 0;
+  // Shutdown can finish while the provider is still starting. Do not touch the old store on its return.
+  if (!await modelReady() || signal?.aborted) return 0;
   const waiting = open();
   const { rules, mode } = agents.main().permissions;
   if (parseLayer(rules).errors.length) return 0;

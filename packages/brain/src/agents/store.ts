@@ -9,6 +9,7 @@ import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversat
 import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
+import { validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { basedTool } from "../tools/toolNames.js";
 import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingContext } from "../memory/decisions.js";
@@ -134,6 +135,8 @@ export interface AssignOptions {
   role?: string;
   planID?: string;
   planNodeID?: string;
+  workflow?: ProjectWorkflowRef;
+  workflowSkills?: string[];
   /** Auftrag des Hauptagenten, aus dem der Lauf entstand (plan_graph → Karte zeigt ihn als übergeben). */
   taskID?: string;
   /** Der Lauf entstand im Gespräch mit dem Hauptagenten; sein Ergebnis kommt dorthin zurück (conversation.ts). */
@@ -149,10 +152,12 @@ function graphFields(o: AssignOptions): Partial<RunData> {
     ...(o.role?.trim() ? { role: o.role.trim().toLowerCase() } : {}),
     ...(o.planID ? { planID: o.planID } : {}), ...(o.planNodeID ? { planNodeID: o.planNodeID } : {}),
     ...(o.taskID ? { taskID: o.taskID } : {}),
+    ...(o.workflow ? { workflow: o.workflow } : {}),
   };
 }
 
 export interface PlanInput {
+  workflow?: ProjectWorkflowRef;
   name: string;
   goal?: string;
   projectID?: string;
@@ -833,7 +838,8 @@ export class AgentStore {
     };
     if ("agentID" in to) {
       const a = profile(to.agentID);
-      const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
+      const skills = opts.workflow ? a.data?.skills?.filter(id => opts.workflowSkills?.includes(id)) : a.data?.skills;
+      const system = this.withSkills(agentSystem(a.name, a.data), skills);
       return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID, ...(opts.squadPart && { squadPart: true as const }) } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
@@ -1202,6 +1208,7 @@ export class AgentStore {
     if (input.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, input.projectID)) throw new Error("This project no longer exists.");
     const data: AgentPlanData = {
       v: 1, status: "draft", nodes, createdAt: this.store.now(),
+      ...(input.workflow ? { workflow: input.workflow } : {}),
       ...(input.goal?.trim() ? { goal: input.goal.trim() } : {}), ...(input.projectID ? { projectID: input.projectID } : {}),
       ...(input.budgetEUR !== undefined && input.budgetEUR > 0 ? { budgetEUR: input.budgetEUR } : {}),
       ...(input.taskID ? { taskID: input.taskID } : {}), ...(input.runID ? { runID: input.runID } : {}),
@@ -1221,6 +1228,7 @@ export class AgentStore {
   updatePlan(id: string, patch: Partial<PlanInput>): Rec<AgentPlanData> {
     const p = this.plan(id);
     if (!p) throw new Error("This plan no longer exists.");
+    if (p.data.workflow && (patch.nodes || patch.goal !== undefined)) throw new Error("Create a new workflow draft to change the goal or steps.");
     const nodes = patch.nodes ? cleanNodes(patch.nodes) : undefined;
     if (nodes && p.data.status !== "draft") throw new Error("The plan already started; its steps can no longer change.");
     if (nodes) {
@@ -1250,6 +1258,7 @@ export class AgentStore {
     if (!p) throw new Error("This plan no longer exists.");
     if (p.data.status === "cancelled") throw new Error("This plan was cancelled.");
     if (p.data.status === "started") return p;
+    const workflowSkills = validateWorkflowStart(this, p.data);
     const errors = validatePlan(p.data.nodes);
     if (errors.length) throw new Error(errors.join(" "));
     const waves = computeWaves(p.data.nodes);
@@ -1261,6 +1270,7 @@ export class AgentStore {
       const agentID = n.agentID && agentIDs.has(n.agentID) ? n.agentID : MAIN_AGENT_ID;
       this.assign({ agentID }, n.instructions?.trim() || n.title, {
         id: runID, title: n.title, planID: id, planNodeID: n.id, wave: waves.get(n.id) ?? 1,
+        ...(p.data.workflow ? { workflow: p.data.workflow, workflowSkills: workflowSkills?.get(n.id) ?? [] } : {}),
         dependsOn: (n.dependsOn ?? []).map(runOf), ...(n.role ? { role: n.role } : {}),
         ...(p.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, p.data.projectID) ? { projectID: p.data.projectID } : {}),
         ...(p.data.foreign ? { foreign: true } : {}),

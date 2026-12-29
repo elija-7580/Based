@@ -139,3 +139,23 @@ it("E14-030: lÃ¤dt eine Abfrage nicht, steht der Rest da und oben, was fehlt; â€
   expect(view.text()).toContain("your tasks and to-dos");
   expect(document.querySelector("[data-testid=home-empty]")).toBeNull();
 });
+
+it("Daily Home restores a pending question in Needs you, keeps it actionable and omits undated tasks", async () => {
+  const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
+  const original = currentLayout();
+  updateLayout({ daily: true });
+  const task = { id: "waiting", data: { input: "Check in", state: "question", createdAt: Date.now() - 300000,
+    updatedAt: Date.now() - 60000, question: { text: "**Which project?**", options: ["Alpha", "Beta"] } } };
+  try {
+    await show({ ...snap, tasks: [task] } as unknown as AgentSnapshot);
+    expect(view.host.querySelector("[data-testid=home-request-section]")).toBeNull();
+    expect(rowOf("Angebot")).toBeUndefined();
+    expect(rowOf("Which project?")?.textContent).not.toContain("**");
+    expect(view.host.querySelector("[data-testid=daily-summary]")?.textContent).toContain("1 decision");
+    view.press("Answer: Which project?");
+    expect(preview().item.taskID).toBe("waiting");
+    flushSync(() => updateLayout({ daily: false }));
+    await settle();
+    expect(rowOf("Angebot")).toBeDefined();
+  } finally { flushSync(() => updateLayout(original)); }
+});

@@ -16,6 +16,17 @@ describe("BSD-257 Codex-Login", () => {
     expect(parseCodexLoginStatus("error: unknown subcommand", null)).toBe("unknown");
   });
 
+  it.each([null, 1, 2])("ein abgebrochener oder fehlerhafter Login-Check meldet kein aktives Abo (%s)", code => {
+    expect(parseCodexLoginStatus("Logged in using ChatGPT", code)).toBe("unknown");
+  });
+
+  it("verwechselt eine API-Anmeldung mit einem ChatGPT-Hinweis nicht mit einem Abo", () => {
+    expect(parseCodexLoginStatus("Warning: ChatGPT unavailable\nLogged in using an API key", 0)).toBe("apiKey");
+    expect(parseCodexLoginStatus("Logged in with ChatGPT\nLogged in using an API key", 0)).toBe("unknown");
+    expect(parseCodexLoginStatus("Logged in using", 0)).toBe("unknown");
+    expect(parseCodexLoginStatus("Warning: another login method found\nLogged in with ChatGPT\r\n", 0)).toBe("chatgpt");
+  });
+
   it("Denkstufe als Codex-Override, nur für Codex, ersetzt einen alten", () => {
     const codex = DEFAULT_AGENTS.find((a) => a.id === "codex")!;
     expect(withCodexEffort(codex, "low").args).toEqual([...codex.args, "-c", 'model_reasoning_effort="low"']);
@@ -41,6 +52,7 @@ describe("BSD-257 Codex-Login", () => {
     const codex = DEFAULT_AGENTS.find((a) => a.id === "codex")!;
     expect(agentStatus(codex, tools, { ...ctx, codexLogin: "none" })).toMatchObject({ state: "needsLogin", fix: "codex login" });
     expect(agentStatus(codex, tools, { ...ctx, codexLogin: "chatgpt" })).toMatchObject({ state: "ready", summary: expect.stringContaining("ChatGPT") });
+    expect(agentStatus(codex, tools, { ...ctx, codexLogin: "unknown" })).toMatchObject({ state: "unknown", fix: undefined });
     expect(agentStatus(codex, tools, ctx).state).toBe("ready");
   });
 

@@ -62,3 +62,73 @@ it("redelivers to the original project once after a disconnect and keeps same-na
     for (const p of [east, west]) expect(snap.runs.find(r => r.data.projectID === p.id)?.data.agentID).toBe(p.data.lead.agentID);
   } finally { host.dispose(); }
 });
+
+it("reuses the original delivery after an empty lookup races a late write, without merging different contexts", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "delayed", persistence: new MemoryPersistence() }));
+  let delayed: Extract<AgentAction, { op: "say" }> | undefined;
+  const client = { agents: async <T>(a: AgentAction) => {
+    if (a.op === "say" && !delayed) {
+      delayed = a;
+      throw new Error("transport interrupted");
+    }
+    return await host.handle(a) as T;
+  } };
+  try {
+    await expect(sendMainTurn(client, "Status?")).rejects.toThrow("transport interrupted");
+    await sendMainTurn(client, "Status?", "Another page");
+    await host.handle(delayed!);
+    await Promise.all([sendMainTurn(client, "Status?"), sendMainTurn(client, "Status?")]);
+    const snap = await client.agents<AgentSnapshot>({ op: "snapshot" });
+    expect(snap.tasks).toHaveLength(0);
+    expect(snap.runs).toHaveLength(2);
+    expect(snap.runs.find(r => !r.data.system)?.id).toBe(delayed!.id);
+    expect(snap.runs.filter(r => r.data.system === "Another page")).toHaveLength(1);
+    await sendMainTurn(client, "Status?");
+    expect((await client.agents<AgentSnapshot>({ op: "snapshot" })).runs).toHaveLength(3);
+  } finally { host.dispose(); }
+});
+
+it("does not mistake another project's run for a lost acknowledgement with the same ID", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "collision", persistence: new MemoryPersistence() }));
+  const create = async () => await host.handle({ op: "createProject", name: "Atlas", createLead: true }) as
+    { id: string; data: { lead: { agentID: string } } };
+  try {
+    const east = await create(), west = await create();
+    let conflict = true;
+    const client = { agents: async <T>(a: AgentAction) => {
+      if (a.op === "messageProject" && conflict) {
+        conflict = false;
+        await host.handle({ ...a, id: west.id, expected: west.data.lead });
+      }
+      return await host.handle(a) as T;
+    } };
+    const send = () => sendProjectTurn(client, east.id, "Review", east.data.lead);
+    await expect(send()).rejects.toThrow(/another message/);
+    await send();
+    const snap = await client.agents<AgentSnapshot>({ op: "snapshot" });
+    expect(snap.runs.map(r => r.data.projectID).sort()).toEqual([east.id, west.id].sort());
+  } finally { host.dispose(); }
+});
+
+it("rejects a successful reply that actually refers to a different main conversation message", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "old", persistence: new MemoryPersistence() }));
+  const client = { agents: async <T>(a: AgentAction) => {
+    if (a.op === "say") await host.handle({ ...a, context: "Original page" });
+    return await host.handle(a) as T;
+  } };
+  try {
+    await expect(sendMainTurn(client, "Status?", "Current page")).rejects.toThrow(/another message/);
+  } finally { host.dispose(); }
+});
+
+it("retains the selected project recipient until the worker receives the assignment", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "navigation", persistence: new MemoryPersistence() }));
+  const client = { agents: async <T>(a: AgentAction) => await host.handle(a) as T };
+  try {
+    const project = await client.agents<{ id: string; data: { lead: { agentID: string } } }>({ op: "createProject", name: "Atlas", createLead: true });
+    const selection = { ...project.data.lead };
+    const next = sendProjectTurn(client, project.id, "Review", selection);
+    selection.agentID = "another-lead";
+    expect((await next).data.agentID).toBe(project.data.lead.agentID);
+  } finally { host.dispose(); }
+});

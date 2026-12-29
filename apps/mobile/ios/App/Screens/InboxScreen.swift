@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+#if os(iOS)
 import SwiftUI
 
 /// The inbox: hold a row to finish or open it, a request opens as a sheet. Sideways lies the next place.
 struct InboxScreen: View {
     let store: ScreenStore
+    @State private var review: InboxReviewPosition?
 
     var body: some View {
         List {
@@ -17,18 +19,81 @@ struct InboxScreen: View {
                     }
                     .buttonStyle(.borderless).tint(.primary).plainRow()
                 }
-                if let empty = inbox.empty { Section { EmptyScreen(model: empty, symbol: "tray", figure: ("crew", "sun")) } }
-                ForEach(inbox.sections) { section in
-                    let rows = store.rows(section.rows)
-                    if !rows.isEmpty {
-                        Section { ForEach(rows) { ListRow(store: store, part: .inbox, row: $0, lines: 2) } } header: { SectionTitle(title: section.title) }
+                if inbox.view == "needsYou" {
+                    let cards = inbox.sections.filter { $0.id != "filing" }.flatMap { store.rows($0.rows) }
+                    if let review {
+                        decision(inbox, cards, review)
+                    } else if let first = cards.first {
+                        Section {
+                            Button("Review one by one") { self.review = InboxReviewPosition(cards.map(\.id), first.id) }
+                        }
                     }
+                }
+                if inbox.view != "needsYou" || review == nil {
+                    rows(inbox)
                 }
             }
         }
         .screenList()
         .environment(\.firm, !store.swipesRows("inbox"))
         .refreshable { await store.refresh(.inbox) }
+        .onChange(of: store.inbox?.view) { _, value in
+            if let value, value != "needsYou" { review = nil }
+        }
+        .onChange(of: store.inbox?.filter) { _, value in
+            if value != nil { review = nil }
+        }
+    }
+
+    @ViewBuilder private func rows(_ inbox: InboxModel) -> some View {
+        if let empty = inbox.empty { Section { EmptyScreen(model: empty, symbol: "tray", figure: ("crew", "sun")) } }
+        ForEach(inbox.sections) { section in
+            let rows = store.rows(section.rows)
+            if !rows.isEmpty {
+                Section { ForEach(rows) { ListRow(store: store, part: .inbox, row: $0, lines: 2) } } header: { SectionTitle(title: section.title) }
+            }
+        }
+    }
+
+    /// The existing sheet owns the decision and its guard. Moving between cards sends no action.
+    @ViewBuilder private func decision(_ inbox: InboxModel, _ cards: [RowModel], _ cursor: InboxReviewPosition) -> some View {
+        let ids = cards.map(\.id)
+        Section {
+            Button("Back to list") { review = nil }
+            if let index = cursor.index(in: ids) {
+                let row = cards[index]
+                VStack(alignment: .leading, spacing: 8) {
+                    if let project = inbox.filters?.first(where: { $0.id == inbox.filter }) {
+                        Text(project.label).font(.subheadline).foregroundStyle(Palette.quiet)
+                    }
+                    Text(row.title).font(.headline)
+                    if let detail = row.detail { Text(detail) }
+                    Text("\(index + 1) of \(cards.count)").font(.footnote).foregroundStyle(Palette.quiet)
+                }
+                .accessibilityElement(children: .combine)
+                Button("Review details") {
+                    guard store.inbox?.view == "needsYou", store.inbox?.filter == inbox.filter,
+                          store.inbox?.sections.contains(where: { store.rows($0.rows).contains(row) }) == true else { return }
+                    store.tap(.inbox, row)
+                }
+                .id(row.id)
+                if cards.count > 1 {
+                    HStack {
+                        Button("Previous") { review = InboxReviewPosition(ids, ids[(index + ids.count - 1) % ids.count]) }
+                        Spacer()
+                        Button("Skip") { review = InboxReviewPosition(ids, ids[(index + 1) % ids.count]) }
+                    }
+                    .buttonStyle(.borderless)
+                }
+            } else {
+                Text("No more decisions in this list.")
+            }
+        }
+        .onChange(of: ids) { _, current in
+            if let index = cursor.index(in: current), current[index] != cursor.id {
+                review = InboxReviewPosition(current, current[index])
+            }
+        }
     }
 
     @ViewBuilder private func filter(_ inbox: InboxModel) -> some View {
@@ -46,5 +111,27 @@ struct InboxScreen: View {
             .accessibilityLabel("Filter")
             .accessibilityValue(filters.first { $0.id == chosen }?.label ?? "")
         }
+    }
+}
+
+#endif
+
+/// Keep the question under the finger when a higher-priority one arrives. After a reply prefer
+/// the original successor, even if several other devices finished their questions in between.
+struct InboxReviewPosition {
+    let id: String
+    private let successors: [String]
+
+    init(_ ids: [String], _ id: String) {
+        self.id = id
+        let split = ids.firstIndex(of: id).map { $0 + 1 } ?? 0
+        successors = Array(ids.dropFirst(split)) + Array(ids.prefix(split))
+    }
+
+    func index(in ids: [String]) -> Int? {
+        if let index = ids.firstIndex(of: id) { return index }
+        let remaining = Set(ids)
+        if let next = successors.first(where: { remaining.contains($0) }) { return ids.firstIndex(of: next) }
+        return ids.indices.first
     }
 }

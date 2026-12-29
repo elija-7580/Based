@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+html:not([data-phone]) .home[data-daily] {
+  .home-idle { gap: var(--space-5); }
+  .home-daily-summary { margin: var(--space-1) 0 0; color: var(--muted); }
+  .home-continue { display: flex; flex-direction: column; min-width: 0; gap: var(--space-1); }
+  .home-continue .backlink { margin: 0; min-height: var(--control-md); }
+  .home-continue .connected-label { margin-inline-start: auto; }
+  .home-needs li > .based-approval { max-width: none; }
+  .home-needs .based-approval-title { overflow-wrap: anywhere; }
+  .home-request .stage-title { font-size: var(--type-heading-size); line-height: var(--type-heading-leading); }
+}
+.home .daily-needs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }

@@ -39,6 +39,21 @@ describe("RichText ⇄ Y.Text", () => {
     }
   });
 
+  it("Einfügen und gleichzeitiges Formatieren desselben Worts vervielfacht es nicht", () => {
+    const a = new Y.Doc(), b = new Y.Doc();
+    const ta = a.getText("x"), tb = b.getText("x");
+    writeRuns(ta, "pa😀bc");
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    const bold = { t: "a😀", m: { b: true } };
+    a.transact(() => writeRuns(ta, [{ t: "Xp" }, bold, { t: "bc" }] as never));
+    b.transact(() => writeRuns(tb, [{ t: "Yp" }, bold, { t: "bc" }] as never));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(ta.toString()).toMatch(/^(XY|YX)pa😀bc$/u);
+    expect(richTextOf(ta)).toEqual([{ t: ta.toString().slice(0, 3) }, bold, { t: "bc" }]);
+    expect(richTextOf(ta)).toEqual(richTextOf(tb));
+  });
+
   it("Umformatieren behält gleichzeitiges Tippen eines anderen im Bereich", () => {
     const a = new Y.Doc(), b = new Y.Doc();
     const ta = a.getMap<Y.Text>(TEXTS).set("x", new Y.Text());
@@ -237,6 +252,25 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     const want = c.text(c.server, "a");
     expect(want).toBe("A: Hello world (B)");
     for (const n of [c.a, c.b]) expect(c.rich(n, "a")).toEqual(c.rich(c.server, "a"));
+  });
+
+  // #781: Während einer Unterbrechung bekommen die beiden Repliken je zwei Änderungen auf einmal
+  // (z. B. aus dem Worker). Die gemeinsamen Zeichen dazwischen gehören weiterhin zum ursprünglichen Y.Text.
+  it.each([
+    ["Title", "TiXtlYe", "ZTitWle", "ZTiXtWlYe"],
+    ["一二三四五", "一二六三四七五", "九一二三八四五", "九一二六三八四七五"],
+    ["a😀bbcd", "a😀XbbcYd", "Za😀bbWcd", "Za😀XbbWcYd"],
+    ["abcdefg", "abXdeYg", "AbcdEfg", "AbXdEYg"],
+  ])("überlappende Sammeländerungen erhalten gemeinsame Zeichen beim Wiederverbinden (%s)", (before, left, right, expected) => {
+    const c = cluster([blk("P", "page", "w", "a0"), blk("h", "text", "b:P", "a0", { text: before })]);
+    c.pause();
+    c.a.store.transact("Edit", (tx) => tx.update("h", (b) => { b.text = left; }));
+    c.b.store.transact("Edit", (tx) => tx.update("h", (b) => { b.text = right; }));
+    c.resume();
+    for (const n of [c.server, c.a, c.b]) {
+      expect(c.text(n, "h")).toBe(expected);
+      expect(n.doc.getMap<Y.Text>(TEXTS).get("h")!.toString()).toBe(expected);
+    }
   });
 
   it("Änderung von außen (Swift, kein Teilnehmer) geht ins Y.Doc und zu den Geräten", () => {

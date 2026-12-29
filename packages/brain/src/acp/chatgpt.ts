@@ -25,12 +25,14 @@ export type CodexLogin = "chatgpt" | "apiKey" | "none" | "unknown";
 export function parseCodexLoginStatus(output: string, exitCode: number | null): CodexLogin {
   const t = output.toLowerCase();
   if (t.includes("not logged in")) return "none";
-  if (t.includes("logged in")) {
-    if (t.includes("chatgpt")) return "chatgpt";
-    if (t.includes("api key")) return "apiKey";
-    return exitCode === 0 ? "chatgpt" : "unknown";
-  }
   if (exitCode !== null && exitCode !== 0 && t.trim() === "") return "none";
+  if (exitCode !== 0) return "unknown";
+  // Warnungen vor der eigentlichen Statuszeile können einen anderen Anmeldeweg erwähnen.
+  const lines = t.split("\n").map(line => line.trim()).filter(line => /^logged in\b/.test(line));
+  if (lines.length !== 1) return "unknown";
+  const status = lines[0]!;
+  if (status.includes("api key")) return "apiKey";
+  if (status === "logged in" || /^logged in (?:using|with) chatgpt\b/.test(status)) return "chatgpt";
   return "unknown";
 }
 

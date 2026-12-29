@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useState } from "react";
+import {
+  MAIN_AGENT_ID, planProgress, previewProjectWorkflow, projectWorkflowRef, type AgentPlanData, type AgentSnapshot,
+  type ProjectWorkflow, type ProjectWorkflowAction, type Rec,
+} from "@based/brain";
+import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
+import type { Route } from "../shell/router.js";
+import type { StoreClient } from "../worker/client.js";
+import "./projectWorkflows.css";
+
+interface Props {
+  client: StoreClient;
+  snap: AgentSnapshot;
+  plan?: Rec<AgentPlanData>;
+  onNavigate: (route: Route) => void;
+}
+
+function Steps({ value }: { value: ProjectWorkflow }) {
+  const title = (id: string) => value.steps.find(step => step.id === id)?.title ?? id;
+  return <section aria-label="Workflow preview">
+    {value.steps.map(step => <div key={step.id} className="workflow-step">
+      <strong>{step.title}</strong> · {step.role}{step.wave ? " · Wave " + step.wave : ""}
+      {step.dependsOn.length > 0 && <p>After {step.dependsOn.map(title).join(", ")}</p>}
+      <p>Required skills · {step.skills.join(", ") || "None"}</p>
+      {step.acceptance.map(item => <p key={item}>Check · {item}</p>)}
+    </div>)}
+  </section>;
+}
+
+export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
+  const [dialog, show] = useState<"save" | "draft" | "disable">();
+  const [selected, select] = useState("");
+  const [projectID, setProject] = useState("");
+  const [name, setName] = useState("");
+  const [goal, setGoal] = useState("");
+  const [reviewed, review] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const projects = snap.projects.filter(p => p.data.status === "active");
+  const source = projects.find(p => p.id === plan?.data.projectID);
+  const canSave = source && plan && !plan.data.foreign && planProgress(plan.data, snap.runs).status === "done";
+  const choices = projects.flatMap(p => (p.data.workflows ?? []).filter(w => !w.disabled).map(value => {
+    const ref = projectWorkflowRef(p.id, value);
+    return { id: JSON.stringify(ref), label: p.name + " · " + value.name + " v" + value.version, ref, value };
+  }));
+  const current = choices.find(c => c.id === selected);
+  const target = projects.find(p => p.id === projectID);
+  const lead = target?.data.lead;
+  const agentID = lead?.agentID ?? MAIN_AGENT_ID;
+  const agent = snap.agents?.find(a => a.id === agentID);
+  const saving = dialog === "save";
+  const disabling = dialog === "disable";
+  const used = plan?.data.workflow;
+  if (!canSave && !choices.length && !used && !dialog) return null;
+
+  let value = current?.value;
+  let problem = "";
+  if (saving) {
+    value = undefined;
+    if (canSave) {
+      try { value = previewProjectWorkflow(source, plan.data, snap.agents ?? [], name, projects); }
+      catch (e) { problem = e instanceof Error ? e.message : String(e); }
+    } else problem = "This plan is no longer available to save.";
+  } else if (dialog && !current) problem = "This version is no longer available.";
+  else if (dialog === "draft") {
+    if (!target || lead?.squadID || (lead && !agent)) problem = "Select an active project with an individual lead or the main agent.";
+    else {
+      const missing = new Set(current?.value.steps.flatMap(step => step.skills.filter(id => !agent?.data.skills?.includes(id))));
+      if (missing.size) problem = "This lead is missing required skills: " + [...missing].join(", ");
+    }
+  }
+  const ref = saving && source && value ? projectWorkflowRef(source.id, value) : current?.ref;
+  const reviewID = JSON.stringify(ref);
+  const disabled = !!problem || !ref || (saving ? !name.trim() || reviewed !== reviewID : !disabling && !goal.trim());
+  const close = () => { show(undefined); setError(""); setName(""); setGoal(""); review(""); };
+  const submit = async () => {
+    if (!ref || disabled || busy || !dialog) return;
+    const action: ProjectWorkflowAction = saving ? { kind: "save", reviewed: ref, planID: plan!.id }
+      : disabling ? { kind: "disable", ref } : { kind: "draft", projectID, agentID, goal, ref };
+    setBusy(true);
+    try {
+      const result = await client.agents<Rec<AgentPlanData> | undefined>({ op: "projectWorkflow", action });
+      close();
+      if (result && action.kind === "draft") onNavigate({ name: "team", plan: result.id });
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+
+  return <section className="project-workflows" aria-label="Project workflows">
+    {used && <span className="t-meta">Workflow · {used.name} v{used.version}</span>}
+    {canSave && <BasedButton label="Save workflow" variant="ghost" onClick={() => show("save")} />}
+    {!!choices.length && <BasedButton label="Use workflow" variant="ghost" onClick={() => {
+      select(choices[0]!.id); setProject(source?.id ?? choices[0]!.ref.sourceID); show("draft");
+    }} />}
+    {dialog && <BasedDialog open form title={saving ? "Save workflow" : disabling ? "Disable this version?" : "Use workflow"}
+      onClose={() => { if (!busy) close(); }} actions={<>
+        {!saving && !disabling && current && <BasedButton label="Disable version" variant="ghost" disabled={busy} onClick={() => { show("disable"); setError(""); }} />}
+        <BasedButton label="Cancel" disabled={busy} onClick={close} />
+        <BasedButton label={saving ? "Save version" : disabling ? "Disable" : "Create draft"} variant={disabling ? "danger" : "primary"} onClick={submit} disabled={disabled} busy={busy} />
+      </>}>
+      <section className="workflow-review">
+        {saving ? <>
+          <BasedField label="Workflow name" value={name} onChange={v => { setName(v); review(""); setError(""); }} autoFocus required />
+          {value && <p>{source?.name} · Version {value.version} · Requires a new goal each time</p>}
+          <p>Review all text before saving it in this project. Original instructions, people, context pages, results and approvals are excluded.</p>
+        </> : disabling ? <>
+          <strong>{current?.label}</strong>
+          <p>This blocks new drafts and starts, including existing drafts. Running plans and their history stay intact.</p>
+        </> : <>
+          <BasedPicker label="Workflow version" options={choices} value={selected} onChange={id => { select(id); setError(""); }} />
+          <BasedPicker label="Destination project" options={projects.map(p => ({ id: p.id, label: p.name }))} value={projectID} onChange={id => { setProject(id); setError(""); }} />
+          <BasedField label="New goal" value={goal} onChange={v => { setGoal(v); setError(""); }} required />
+          <p>All steps go to {agent?.name ?? (lead ? "the project lead" : "Main agent")}. Review the draft before starting it.</p>
+        </>}
+        {!disabling && value && <Steps value={value} />}
+        {saving && value && <BasedCheck label="I reviewed these steps and criteria for sensitive content." checked={reviewed === reviewID}
+          onChange={checked => review(checked ? reviewID : "")} />}
+        {(problem || error) && <p role="alert">{problem || error}</p>}
+      </section>
+    </BasedDialog>}
+  </section>;
+}

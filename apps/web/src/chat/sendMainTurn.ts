@@ -1,44 +1,54 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { MAIN_AGENT_ID, MAIN_CONVERSATION, type Rec, type RunData } from "@based/brain";
 import { pastedSecret } from "@based/brain/secrets";
+import { derivedID } from "@based/core";
 import { brainSettings } from "../brain/settings.js";
 import type { StoreClient } from "../worker/client.js";
 
 type Client = Pick<StoreClient, "agents">;
-type Delivery = { id: string; sending?: Promise<unknown> };
-// In memory only. The key includes the exact context and recipient, including squad and model override.
+type Run = Rec<RunData>;
+type Delivery = { id: string; sending?: Promise<Run> };
+// Keep unresolved IDs within this workspace client without retaining failed drafts or context text.
 const attempts = new WeakMap<Client, Map<string, Delivery>>();
-function deliver(client: Client, key: string, send: (id: string) => Promise<unknown>) {
+function deliver(client: Client, target: readonly unknown[], send: (id: string) => Promise<Run>, matches: (data: RunData) => boolean) {
+  const key = derivedID("chat-delivery", JSON.stringify(target));
   let pending = attempts.get(client);
   if (!pending) attempts.set(client, pending = new Map());
   const entry: Delivery = pending.get(key) ?? { id: crypto.randomUUID() };
   if (entry.sending) return entry.sending;
   pending.set(key, entry);
   entry.sending = Promise.resolve().then(() => send(entry.id)).catch(async (error: unknown) => {
-    // Only the reply may have been lost. Never enqueue a second run to probe for the first.
-    let saved;
-    try { saved = await client.agents<{ id: string } | undefined>({ op: "run", id: entry.id }); }
-    catch { delete entry.sending; throw error; }
-    if (saved?.id === entry.id) return saved;
-    pending.delete(key);
-    throw error;
+    // A missing receipt can precede a late write. Keep the ID for an explicit retry in either case.
+    const saved = await client.agents<Run | undefined>({ op: "run", id: entry.id }).catch(() => undefined);
+    if (!saved) throw error;
+    return saved;
   }).then(result => {
     pending.delete(key);
+    // The main worker may return an existing run, even on an apparently successful send.
+    if (result?.id !== entry.id || !result.data || !matches(result.data)) throw new Error("This ID already belongs to another message.");
     return result;
-  });
+  }).finally(() => { delete entry.sending; });
   return entry.sending;
 }
 
 export async function sendProjectTurn(client: Client, id: string, text: string, expected: { agentID: string; squadID?: string }, useOpenCode = false) {
   if (pastedSecret(text)) throw new Error("Remove the key first, or use the main chat to store it safely.");
-  const { agentID, squadID } = expected;
-  return deliver(client, JSON.stringify(["project", id, agentID, squadID, useOpenCode, text]), runID =>
-    client.agents({ op: "messageProject", id, runID, text, expected, useOpenCode }));
+  const recipient = { ...expected };
+  const { agentID, squadID } = recipient;
+  return deliver(client, ["project", id, agentID, squadID, useOpenCode, text.trim()],
+    runID => client.agents<Run>({ op: "messageProject", id, runID, text, expected: recipient, useOpenCode }),
+    data => data.kind === "subagent" && data.projectID === id && !data.parentID && !data.pictureCount
+      && data.agentID === agentID && data.squadID === squadID && data.instructions === text.trim()
+      && (!useOpenCode || (data.modelRef ?? data.model)?.startsWith("opencode/") === true));
 }
 
 /** One persistent conversation across Home, the panel and full chat. Call after checking pasted credentials. */
-export function sendMainTurn(client: Pick<StoreClient, "agents">, text: string, context?: string) {
+export function sendMainTurn(client: Client, text: string, context?: string) {
   const keep = brainSettings().getState().memories.decide !== false;
-  return deliver(client, JSON.stringify(["main", context, keep, text]), id =>
-    client.agents({ op: "say", text, id, ...(context ? { context } : {}), ...(keep ? { keepDecisions: true } : {}) }));
+  const system = context?.trim().slice(0, 4000) || undefined;
+  return deliver(client, ["main", context, keep, text.trim()],
+    id => client.agents<Run>({ op: "say", text, id, ...(context ? { context } : {}), ...(keep ? { keepDecisions: true } : {}) }),
+    data => data.kind === "chat" && data.conversation === MAIN_CONVERSATION && data.agentID === MAIN_AGENT_ID
+      && !data.pictureCount && data.instructions === text.trim() && data.system === system && !!data.keepDecisions === keep);
 }

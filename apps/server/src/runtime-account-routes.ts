@@ -10,6 +10,7 @@ import { claudeLoginHandler } from "./claude-login.js";
 import { RuntimeAccounts, type RuntimeAccount } from "./runtime-accounts.js";
 import { claudeWindows, resetMs, type UsageWindow, type PlanUsage } from "./plan-usage.js";
 import { approvedValues, type CodingHost } from "./plan-backend.js";
+import type { RoutineUsage } from "./routine-quota.js";
 import { CliChecks } from "./cli-checks.js";
 import { error, json, type Router, type Route } from "./router.js";
 
@@ -75,6 +76,23 @@ export async function inspectAccount(host: CodingHost, a: RuntimeAccount): Promi
 
 const profiles = new WeakMap<CodingSessions,RuntimeAccounts>();
 const revisions = new WeakMap<CodingSessions, number>();
+/** Unlike the aggregate usage view, a routine must inspect the exact execution profile. */
+export function routineUsage(coding: CodingSessions, defaultModel: () => Promise<string | undefined>, now = Date.now): RoutineUsage {
+  return async (model, account) => {
+    const ref = model ?? await defaultModel();
+    const provider = ref?.startsWith("chatgpt/") ? "codex" : ref?.startsWith("claude/") ? "claude" : undefined;
+    const accounts = profiles.get(coding);
+    if (!ref || !provider || !accounts) return;
+    const row = accounts.account(account ?? provider);
+    if (row.provider !== provider || row.disconnected || (!account && !row.original)) return;
+    const checkedAt = now();
+    const revision = revisions.get(coding);
+    const report = await inspectAccount(accounts.cli(row), row);
+    if (report.state !== "ready" || accounts.account(row.id) !== row || revisions.get(coding) !== revision) return;
+    return { model: ref, ...(account ? { account } : {}), checkedAt, windows: report.windows };
+  };
+}
+
 /** Compatibility for the two original subscriptions in the Agents summary. */
 export function providerUsage(coding: CodingSessions | undefined) {
   let cache: { until: number; key: string; value: Promise<PlanUsage[]> } | undefined;

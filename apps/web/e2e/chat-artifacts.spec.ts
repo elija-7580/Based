@@ -110,7 +110,7 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]
   }
 }
 
-test("the main agent previews a finished project answer only in its project", async ({ page }) => {
+async function openProjectArtifact(page: Page, response: string) {
   await page.goto("/#chat");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const id = await page.evaluate(async text => {
@@ -122,9 +122,40 @@ test("the main agent previews a finished project answer only in its project", as
     await apply({ type: "planned", plan: { actions: [{ type: "answer", id: "a", text, reason: "", confidence: 1 }] }, decisions: { a: "auto" }, next: "executing" });
     await apply({ type: "executed", applied: ["a"], undo: [], result: "Done", answer: text });
     return project.id;
-  }, answer);
+  }, response);
   await page.goto("/#chat-project/" + id);
   await opener(page.getByTestId("project-thread")).click();
+  return id;
+}
+
+test("a narrow project preview keeps repeated text distinct and only prepares the requested draft", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  const id = await openProjectArtifact(page, answer.replace("<main", "<p>Change me</p><p>Change me</p><main"));
+  const pane = panel(page);
+  await action(page, "Mark changes");
+  await expect(pane.locator("iframe")).toHaveAttribute("sandbox", "");
+  const picker = pane.getByRole("button", { name: /Mark text/ });
+  await picker.press("Enter");
+  await page.getByRole("menuitem", { name: /Change me.*2/ }).press("Enter");
+  await pane.locator("textarea").fill("Only change the second label");
+  await pane.getByRole("button", { name: "Cancel" }).click();
+  await action(page, "Mark changes");
+  await expect(pane.locator("textarea")).toHaveCount(0);
+  await picker.press("Enter");
+  await page.getByRole("menuitem", { name: /Change me.*1/ }).press("Enter");
+  await pane.locator("textarea").fill("Only change the first label");
+  await pane.getByRole("button", { name: "Add to draft" }).click();
+  const draft = page.getByRole("textbox", { name: "Ask the main agent", exact: true });
+  await expect(draft).toHaveValue(/Only change the first label/);
+  const text = await draft.inputValue();
+  expect(text).toContain(JSON.stringify(id));
+  expect(text).toContain('"occurrence":1');
+  expect(text).not.toContain("Only change the second label");
+  await expect(page.getByTestId("project-thread")).not.toContainText("Only change the first label");
+});
+
+test("the main agent previews a finished project answer only in its project", async ({ page }) => {
+  await openProjectArtifact(page, answer);
   await expect(panel(page).locator("iframe").contentFrame().locator("#total")).toHaveText("3 nights · €180");
   await page.goto("/#chat");
   await expect(page.getByTestId("chat-messages")).toBeVisible();

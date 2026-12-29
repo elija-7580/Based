@@ -17,8 +17,8 @@ test("Namen in der Leiste auch im kleinen Fenster und direkte Sprünge", async (
   await page.setViewportSize({ width: 900, height: 820 });
   for (const toggle of [false, true]) {
     if (toggle) await page.keyboard.press("ControlOrMeta+Backslash");
-    // die sieben Bereiche; „More“ (ohne Spalte des Bereichs) zählt nicht dazu. Eingeklappt stehen die Namen unter den Symbolen
-    await expect(labels).toHaveCount(7);
+    // die neun Bereiche; „More“ (ohne Spalte des Bereichs) zählt nicht dazu. Eingeklappt stehen die Namen unter den Symbolen
+    await expect(labels).toHaveCount(9);
     await expect.poll(() => labels.evaluateAll(els => els.every(e => e.scrollWidth <= e.clientWidth &&
       parseFloat(getComputedStyle(e).fontSize) >= 14 && e.getBoundingClientRect().bottom < innerHeight))).toBe(true);
   }

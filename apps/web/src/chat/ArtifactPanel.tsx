@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { unifiedDiff } from "@based/brain";
 import { blockCommands, escapeMarkdown } from "@based/core";
 import { ArtifactPreview, type PreviewMemory } from "./ArtifactPreview.js";
+import { PreviewNotes } from "./PreviewNotes.js";
 import { ArtifactData } from "./ArtifactData.js";
 import { artifactKey, readArtifact, writeArtifact } from "./artifactStorage.js";
 import { PageDiscussion } from "../components/PageDiscussion.js";
@@ -50,6 +51,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const [work, setWork] = useState(store.read);
   // Wer weitergearbeitet hat, kommt bei seiner letzten Fassung wieder an, nicht beim Original.
   const [position, setPosition] = useState(() => work.versions.length);
+  const [marking, mark] = useState(false);
   const [expanded, expand] = useState(false);
   const [phone, setPhone] = useState(false);
   const [generation, restart] = useState(0);
@@ -130,6 +132,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     setStatus("");
     setConnected(false);
     setLive(false);
+    mark(false);
     setMode(next);
   };
   const selectVersion = (i: number) => { setPosition(i); change("source"); };
@@ -210,7 +213,9 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   })).reverse(), ...related.map((a, i) => ({
     label: "Earlier answer " + (i + 1), detail: "View source", run: () => choose(a, "source"),
   })).reverse()];
+  const canMark = !framed && project && scope && revise && !isGuest() && mode === "preview" && item.format === "html" && !connected && !live;
   const actions = [
+    ...(canMark ? [{ label: "Mark changes", run: () => { setStatus(""); mark(true); } }] : []),
     ...(mode === "preview" && item.format === "html" && !isGuest() && featureVisible("connections") && !connected ? [{
       label: "Connect live data", icon: "database", run: () => { setLive(false); setConnected(true); },
     }] : []),
@@ -250,6 +255,17 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       // Breiter als das Telefon ist es hier ohnehin nie.
       ...actions.filter(a => a.icon !== "width").map(({ label, run, ...a }) => ({ label, onSelect: run, ...("hint" in a && a.hint ? { description: a.hint } : {}) })),
     ]} /> : null;
+  if (marking && canMark && revise) return <aside className="artifact-panel" ref={panel} aria-label="Chat artifacts"
+    data-expanded={expanded || undefined} onKeyDown={e => {
+      if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); mark(false); }
+    }}>
+    <header><strong className="t-label">{item.title}</strong></header>
+    <PreviewNotes key={JSON.stringify([scope, position, source])} version={position + 1} project={scope} source={source}
+      cancel={() => mark(false)} prepare={message => {
+        if (!revise(item, "", message)) return false;
+        mark(false); expand(false); return true;
+      }} />
+  </aside>;
   return <aside className="artifact-panel" data-framed={framed || undefined} data-expanded={expanded || undefined} ref={panel} aria-label="Chat artifacts" onKeyDown={e => {
     if (e.key !== "Escape" || e.defaultPrevented || sharing || menu || (e.target as HTMLElement).closest('[role="dialog"]')) return;
     e.preventDefault(); e.stopPropagation();
@@ -289,7 +305,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         onChange={draft => { setDiscarded(undefined); update({ versions: work.versions, ...(work.bases ? { bases: work.bases } : {}), draft, base: work.draft === undefined ? position : work.base ?? position }); }} />
     </section> : mode === "changes" ? <Changes before={before ?? ""} after={source} /> :
       <pre tabIndex={0}><code>{source}</code></pre>}
-    {mode === "preview" && !connected && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
+    {!marking && mode === "preview" && !connected && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
       checked={live} description="Share total, completed and awaiting review with this preview. Changes restart it." onChange={setLive} />}
     {work.draft !== undefined && mode !== "edit" && !framed && <BasedButton variant="ghost" label="Resume unsaved edit" onClick={() => change("edit")} />}
     {discarded && work.draft === undefined && !framed && <BasedButton variant="ghost" label="Undo discard" onClick={undoDiscard} />}
@@ -303,7 +319,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     {pageID && featureVisible("sharing") ? <div className="artifact-talk" ref={setTalkPlace} /> : null}
     {framed ? pageID && featureVisible("sharing") ? <PageDiscussion key={pageID} client={client} pageID={pageID} place={talkPlace} /> : null : <footer>
       {versions.length > 1 && <span className="t-desc">v{position + 1} / {versions.length}</span>}
-      {revise && <BasedButton variant="ghost" label="Ask for changes" onClick={() => ask()} />}
+      {revise && !marking && <BasedButton variant="ghost" label="Ask for changes" onClick={() => ask()} />}
       {mode === "edit" ? <>
         <BasedButton variant="ghost" label="Discard edit" onClick={discard} />
         <BasedButton label="Save version" disabled={!source.trim() || source === current} onClick={() => commit(source)} />

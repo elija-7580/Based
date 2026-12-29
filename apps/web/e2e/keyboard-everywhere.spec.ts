@@ -78,17 +78,18 @@ test("Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter �
   await areas.getByRole("button", { name: "Tasks" }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(areas.getByRole("button", { name: "Calendar" })).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  await expect(areas.getByRole("button", { name: /^Inbox/ })).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(areas.getByRole("button", { name: "Home" })).toBeFocused();
+  for (const name of ["Tasks", "Projects", "Chat", /^Inbox/, "Home"]) {
+    await page.keyboard.press("ArrowUp");
+    await expect(areas.getByRole("button", { name, exact: true })).toBeFocused();
+  }
   const tools = page.getByRole("group", { name: "Workspace tools" });
   await tools.getByRole("button", { name: /^Trash/ }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(tools.getByRole("button", { name: "Settings" })).toBeFocused();
-  // Unter den Bereichen folgt der Seitenbaum: ↓ aus dem letzten Bereich hinein, ← von ganz außen zurück zu den Bereichen
+  // Nach Library kommt noch Agents. Erst darunter wechselt der Fokus in den Seitenbaum.
   await areas.getByRole("button", { name: "Library" }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(areas.getByRole("button", { name: "Agents", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   expect(await page.evaluate(() => !!document.activeElement?.closest("[role=tree]"))).toBe(true);
   await page.keyboard.press("ArrowLeft");

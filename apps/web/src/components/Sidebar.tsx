@@ -7,7 +7,7 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
 import { forYouCount } from "../inbox/forYouRows.js";
 import { unreadLabel } from "@based/brain/inbox";
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { requestSettingsSection } from "../shell/quickCommands.js";
 import { useLayoutOptions } from "../shell/layoutOptions.js";
 import "./workspace.css";
@@ -537,7 +537,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   };
   const columnRoom = useAreaColumnRoom();
   const subFilled = useAreaSubFilled();
-  // Sieben Bereiche (Elija 24.12.2026): was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
+  // Was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
   // Spalte kein Platz ist (Icon-Leiste, schmales Fenster) und für Gäste führt weiter „More“ dorthin.
   const familyMode = !rail && !guest && columnRoom;
   // Coding führt „Erweitert“ in der Leiste; über ⌘K oder G K kommt man auch ohne hin, dann steht die Zeile, solange man dort ist.
@@ -554,14 +554,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     ? { ...entries.calls, active: entries.calls.active || route.name === "meetings" } : undefined;
   // Mit Spalte steht unter „More“ nur, wessen Bereich selbst nicht in der Leiste steht (ausgeblendet, auf diesem Kanal nicht da).
   const orphan = (id: NavID) => !familyMode || !direct(areaParent(id));
-  // Chat and Projects have their own views. Keep the current destination visible
-  // without moving the other rows or changing the user's saved pins.
-  const independent = (["projects", "chat"] as const).filter(listed);
-  const current = independent.find((id) => entries[id].active);
-  const paired = familyMode && current && layout.top.includes(areaParent(current)) ? current : undefined;
-  const railTop = rail && current ? [...layout.top, current] : layout.top;
+  const railTop = layout.top;
   const secondary: NavEntry[] = [
-    ...independent.filter((id) => id !== paired && (rail ? id !== current : orphan(id) || id === current)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
     ...(["customers", "drive", "apps", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
@@ -569,17 +563,15 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   ];
   // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
   const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
-  // Chat owns its history. The projects index already fills the content pane.
-  const separate = openChild?.id === "chat" || openChild?.id === "projects";
-  const openTop = separate ? openChild.id : openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
-    // In den Einstellungen ausgeblendet: Die Spalte nennt trotzdem den Bereich.
-    ?? (entries.coding.active ? "coding" : undefined);
+  // Keep the correct heading even when a hidden destination is opened via a deep link.
+  const openTop = entries.chat.active ? "chat" : entries.projects.active ? "projects"
+    : openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
+      ?? (entries.coding.active ? "coding" : undefined);
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
   const ownPlaces = familyOf?.parent === "team" || familyOf?.parent === "tasks";
   const calendarPlaces = familyOf?.parent === "calendar" && navCommandVisible("calls") && navAvailable("calendar", { advanced, ai });
-  const plainRow = (n: NavEntry) => <BasedNavRow key={n.id} label={n.name} current={n.active} onClick={n.go} testID={"family-" + n.id} />;
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
@@ -774,9 +766,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       </div>
   ) : (
       <div className="workspace-nav" role="group" aria-label="Areas" data-testid="rail" ref={railRef}>
-        {areaRows.map((n) => paired && areaParent(paired) === n.id ? (
-          <span className="rail-pair" key={n.name}>{railButton(n, "top")}{railButton(entries[paired], "top")}</span>
-        ) : <Fragment key={n.name}>{railButton(n, "top")}</Fragment>)}
+        {areaRows.map((n) => railButton(n, "top"))}
         {inMore.length ? (
           <span className={"rail-more" + (openMore ? " rail-more-open" : "")}>
             {openMore ? railButton(openMore, "top") : null}
@@ -826,13 +816,12 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </AreaFamily>
       ) : null}
       {openTop ? <AreaName name={entries[openTop].name} /> : null}
-      {familyMode && openChild?.id === "chat" && !direct("chat") ? <AreaFamily label="Chat">{plainRow(openChild)}</AreaFamily> : null}
-      {familyMode && openChild?.id === "projects" && route.name === "project" ? <AreaFamily label="Projects">
-        <BasedNavRow label="All projects" icon={<Icon name="folder" size={16} />} onClick={openChild.go} testID="family-projects" />
+      {familyMode && route.name === "project" ? <AreaFamily label="Projects">
+        <BasedNavRow label="All projects" icon={<Icon name="folder" size={16} />} onClick={entries.projects.go} testID="family-projects" />
         <LiveState client={client}>{({ agents }) => <>{agents?.projects.filter(p => p.data.status === "active" || p.id === route.id).map(p =>
           <BasedNavRow key={p.id} label={p.name} current={p.id === route.id} onClick={() => onNavigate({ name: "project", id: p.id })} />)}</>}</LiveState>
       </AreaFamily> : null}
-      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} lead={familyRows.filter((n) => n.id === "chat").map(plainRow)} />}</LiveState>
+      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} />}</LiveState>
         : familyOf?.parent === "tasks" ? <LiveState key="tasks" client={client}>{({ agents }) => <TasksPlaces snap={agents} route={route} onNavigate={onNavigate} ai={ai} />}</LiveState>
         : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
       {familyOf && familyOf.parent !== "team" && !calendarPlaces && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
@@ -1317,7 +1306,7 @@ function NavMenu({ menu, shown, searchTop, advanced, ai, prefs, onClose, onPin, 
   const place = shown.top.includes(menu.id) ? "top" : shown.footer.includes(menu.id) ? "footer" : menu.id === "search" ? searchTop : "none";
   // Ohne Seitenbaum bleibt die Library stehen: Weglegen und Ausblenden hätten keine Wirkung und werden nicht angeboten.
   const fixed = (id: NavID) => id === "library" && shown.libraryFixed;
-  const pinned = prefs.pinned.includes(menu.id);
+  const pinned = def.home !== "top" && prefs.pinned.includes(menu.id);
   const keyNav = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -1341,6 +1330,9 @@ function NavMenu({ menu, shown, searchTop, advanced, ai, prefs, onClose, onPin, 
       {place === "top" && pinned && !fixed(menu.id) ? <button type="button" role="menuitem" className="menu-item" onClick={run(onUnpin)}><Icon name="back" size={16} />{def.home === "footer" ? "Move back to the bottom" : "Unpin from top"}</button> : null}
       {place === "top" && def.home === "top" && !fixed(menu.id) ? <button type="button" role="menuitem" className="menu-item" onClick={run(onLower)}><Icon name="back" size={16} />Move to the bottom</button> : null}
       {menu.id !== "settings" && !fixed(menu.id) && <button type="button" role="menuitem" className="menu-item" onClick={run(onHide)}><Icon name="close" size={16} />Hide from sidebar</button>}
+      {prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length ? (
+        <button type="button" role="menuitem" className="menu-item" onClick={run(onReset)}><Icon name="restore" size={16} />Reset sidebar</button>
+      ) : null}
       <div className="menu-sep" role="separator" />
       <span className="menu-label t-meta">Show in sidebar</span>
       {NAV.filter((n) => n.id !== "settings" && !fixed(n.id) && navAvailable(n.id, { advanced, ai })).map((n) => {
@@ -1351,12 +1343,6 @@ function NavMenu({ menu, shown, searchTop, advanced, ai, prefs, onClose, onPin, 
           </button>
         );
       })}
-      {prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length ? (
-        <>
-          <div className="menu-sep" role="separator" />
-          <button type="button" role="menuitem" className="menu-item" onClick={run(onReset)}><Icon name="restore" size={16} />Reset sidebar</button>
-        </>
-      ) : null}
     </div>
   );
 }

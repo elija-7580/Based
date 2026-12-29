@@ -113,11 +113,13 @@ try {
     } });
     input("calendar.event", "workspace:" + event + ":" + startMs);
     const messageId = "<input-" + number + "@example.org>";
+    const sender = "anna@example.org";
     for (let retry = 0; retry < 2; retry++) await inbox.deliver({
-      messageId, from: { address: "anna@example.org" }, subject: "Mail " + number, text: "Review", date: Date.now(),
+      messageId, from: { address: sender }, subject: "Mail " + number, text: "Review", date: Date.now(),
     });
     await app.mail.syncAccount(account.id);
-    input("mail.received", createHash("sha256").update(JSON.stringify([account.id, messageId])).digest("hex"));
+    // Delivery identity includes the sender. A redelivery must still trigger exactly one run.
+    input("mail.received", createHash("sha256").update(JSON.stringify([account.id, messageId, sender])).digest("hex"));
 
     // An untrusted issue alone must not launch a model. Simulate the authorized assignment separately.
     const body = JSON.stringify({ action: "opened", repository: { full_name: repo }, issue: {

@@ -27,6 +27,27 @@ export function workList(source: HomeList, view: WorkView, day?: number): HomeLi
   return { groups, items, waiting: items.filter(i => i.group === "needs" || i.group === "overdue").length };
 }
 
+/** Desktop agenda. Keep row identity and the navigation order aligned with the visible sections. */
+export function agendaList(source: HomeList, day: number, now = Date.now()): HomeList {
+  const at = dayStart(day);
+  const today = at === dayStart(now);
+  const id = today ? "today" : at === dayStart(now, 1) ? "tomorrow" : "week";
+  const scheduled = source.items.filter(item => onAgendaDay(item, at));
+  const events = scheduled.filter(item => item.kind === "event")
+    .sort((a, b) => Number(!!b.allDay) - Number(!!a.allDay) || a.atMs - b.atMs);
+  const tasks = scheduled.filter(item => item.kind === "due");
+  const groups: HomeList["groups"] = [];
+  if (events.length) groups.push({ id, label: "Schedule", items: events });
+  if (tasks.length) {
+    const cut = source.groups.find(g => g.id === id)?.cut;
+    groups.push({ id, label: today ? "Due today" : "Due this day", items: tasks, ...(cut?.includes(at) ? { cut: [at] } : {}) });
+  }
+  const late = today && source.groups.find(g => g.id === "overdue");
+  const overdue = late ? late.items.filter(item => item.kind === "due" && item.due && item.due.dueMs < at) : [];
+  if (late && overdue.length) groups.push({ ...late, items: overdue });
+  return { groups, items: groups.flatMap(g => g.items), waiting: overdue.length };
+}
+
 /** Keep elapsed, overlapping, multi-day and all-day events in the calendar, independent of work-list completion. */
 export function daySchedule(events: readonly CalendarEvent[], day: number) {
   const end = dayStart(day, 1);

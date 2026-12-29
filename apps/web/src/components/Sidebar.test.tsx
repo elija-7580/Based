@@ -60,7 +60,7 @@ it.each(["wide", "folded", "pinned", "lowered", "hidden", "no AI"])("highlights 
     expect(!!host.querySelector(".rail")).toBe(mode === "folded");
     const buttons = [...host.querySelectorAll<HTMLButtonElement>("button[data-nav-id]")];
     expect(buttons.filter(b => b.getAttribute("aria-current") === "page").map(b => b.dataset.navId)).toEqual(expected ? [expected] : []);
-    for (const child of children) expect(buttons.filter(b => b.dataset.navId === child)).toHaveLength(mode === "pinned" || expected === child ? 1 : 0);
+    for (const child of children) expect(buttons.filter(b => b.dataset.navId === child)).toHaveLength(mode === "hidden" || mode === "no AI" ? 0 : 1);
     expect(localStorage.getItem(key)).toBe(prefs);
   };
   try {

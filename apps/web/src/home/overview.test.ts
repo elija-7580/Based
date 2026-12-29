@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
 import type { HomeItem, HomeList } from "@based/brain/home";
-import { daySchedule, workCounts, workList } from "./overview.js";
+import { agendaList, daySchedule, workCounts, workList } from "./overview.js";
 import { readLayout } from "../shell/layoutOptions.js";
 
 const day = +new Date(2026, 2, 29);
@@ -44,4 +44,33 @@ it("keeps the plus of a group that is only partly loaded, also when one day is p
   expect(workList(work, "all").groups[0]!.cut).toEqual([next]);
   expect(workList(work, "all", next).groups[0]!.cut).toEqual([next]);
   expect(workList(work, "all", day).groups[0]!.cut).toBeUndefined();
+});
+
+
+it("separates today's appointments and due tasks, carrying late tasks only on today's agenda", () => {
+  const task = (key: string, group: HomeItem["group"], atMs: number): HomeItem => ({
+    kind: "due", key, title: key, group, atMs, canDone: true,
+    due: { rowID: key, title: key, databaseID: "db", databaseTitle: "Tasks", dueMs: atMs, allDay: true },
+  });
+  const meeting: HomeItem = { key: "meeting", kind: "event", group: "today", title: "Meeting", atMs: day + 1, canDone: true };
+  const overnight: HomeItem = { ...meeting, key: "overnight", atMs: day - 10, endMs: next + 1 };
+  const items: HomeItem[] = [
+    { ...meeting, group: "needs", kind: "question", key: "answer" },
+    { ...meeting, group: "review", kind: "notification", key: "mail" },
+    { ...meeting, group: "finished", kind: "finished", key: "result" },
+    task("late", "overdue", day - 10), task("today", "today", day), meeting, overnight,
+    task("no date", "open", day), task("tomorrow", "tomorrow", next),
+  ];
+  const source: HomeList = { items, waiting: 2, groups: [...new Set(items.map(item => item.group))].map(id =>
+    ({ id, label: id, items: items.filter(item => item.group === id), ...(id === "today" ? { cut: [day] } : {}) })) };
+  const before = structuredClone(source);
+  const agenda = agendaList(source, day + 10, day);
+  expect(agenda.groups.map(g => g.label)).toEqual(["Schedule", "Due today", "overdue"]);
+  expect(agenda.items.map(i => i.key)).toEqual(["overnight", "meeting", "today", "late"]);
+  expect(agenda.items[1]).toBe(meeting);
+  expect(agenda.waiting).toBe(1);
+  expect(agenda.groups.map(g => g.cut)).toEqual([undefined, [day], undefined]);
+  expect(agendaList(source, next, day).items.map(i => i.key)).toEqual(["overnight", "tomorrow"]);
+  expect(agendaList(source, +new Date(2026, 2, 31), day)).toEqual({ items: [], groups: [], waiting: 0 });
+  expect(source).toEqual(before);
 });

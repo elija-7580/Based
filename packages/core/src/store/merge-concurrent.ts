@@ -169,6 +169,12 @@ function align(base: readonly Run[][], next: readonly Run[][]): Int32Array {
   return out;
 }
 
+/** Zu jeder Texteinheit aus `base` der Index in `next` (sonst -1).
+ * Der Editor trennt selbst in Codepoints und Atome. Markierungen werden erst nach dem Abgleich verglichen. */
+export function alignTextUnits(base: readonly Run[], next: readonly Run[]): Int32Array {
+  return align(base.map((u) => [u]), next.map((u) => [u]));
+}
+
 const WORD = /[\p{L}\p{N}]/u;
 
 /** Steht `part` in `all`, als Anfang oder als ganze Wörter? Ein „a“ in „banana“ zählt nicht. */

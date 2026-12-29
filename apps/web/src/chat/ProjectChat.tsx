@@ -21,6 +21,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { AiSettingsSection } from "./AiSettingsSection.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
+import { ActivityToggle, ProjectActivity, useProjectActivity } from "./ProjectActivity.js";
 import { projectThread } from "./projectThread.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { AnswerMarkdown } from "./ChatMessages.js";
@@ -80,6 +81,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
   // iPhone-App: Wo nichts zu schreiben ist, zeichnet iOS den Chat; ein laufendes Projekt steht weiter hier.
   const app = useIsPhone() && nativeScreens(), native = app && state.ready && !!snap && !!status;
+  const activity = useProjectActivity(state, projectID, !!project && !app && !isGuest());
   return <ArtifactWorkspace project history={history} inputID={writable && !disabled ? inputID : undefined}
     markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={projectID} sources={settings ? [] : sources}>
   {native ? <NativeProjectChat snap={snap} projectID={projectID} entries={entries} status={status} history={history} choose={choose} /> :
@@ -102,6 +104,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       <span className="chat-title t-section">{showLead
         ? <BasedButton label={leadName} ariaLabel={"Open project lead " + leadName} variant="ghost" onClick={showLead} />
         : leadName}</span>
+      {!settings && <ActivityToggle activity={activity} />}
       <ArtifactMenu />
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
@@ -163,6 +166,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
         </div>
       </div>
       <ArtifactDock />
+      {!settings && snap && <ProjectActivity activity={activity} snap={snap} history={history} />}
     </div>
   </section>}
   </ArtifactWorkspace>;

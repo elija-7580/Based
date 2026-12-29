@@ -5,6 +5,7 @@
 // Zeile der Datenbank „Runs“ ist eine gewöhnliche Seite: Titel, Eigenschaften, das Ergebnis als Inhalt. Darunter
 // steht, was nur ein Lauf hat: worauf er wartet, die Freigabe, Stop und Retry, die Nachfrage an den Agenten und die
 // Schritte. Im Peek und auf der ganzen Seite (Steckplatz `RowActivity`, wie tasks/TaskActivity.tsx).
+import { AcceptanceChecks } from "./AcceptanceChecks.js";
 import { isRunFinished } from "@based/brain";
 import { agentDetail } from "@based/brain/home";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -92,6 +93,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       </span>
       {r.status !== "done" && finished && r.result ? <AgentText text={r.result} className="t-desc" testID="run-row-reason" /> : null}
       {(r.status === "failed" || r.status === "cancelled") && info?.blocked ? <p className="t-desc run-row-reason" role="status">Retry blocked · {info.blocked}</p> : null}
+      {writable && r.planID && <AcceptanceChecks client={client} planID={r.planID} runID={runID} />}
       <RunWait run={r} now={now} />
       {approvals.map((a) => (
         <section key={a.callID} className="panel-box needs" aria-label="Needs you">

@@ -21,11 +21,14 @@ export class RunOwners {
     let earlier: string[] = [];
     try {
       db.exec("CREATE TABLE IF NOT EXISTS server_run_owners (id TEXT PRIMARY KEY, started INTEGER NOT NULL)");
-      // Der jüngste Eintrag zählt immer: lief der Vorgänger tagelang, ist sein Start alt, seine Lease aber vielleicht frisch.
+      // Auch den letzten Start vor dem Zeitfenster behalten: der Prozess kann bis zum ersten Start im Fenster
+      // gelaufen sein. Nach zwei schnellen Neustarts ist seine Lease noch frisch, sein Start aber womöglich Tage her.
+      const at = now(), cutoff = at - KEEP_MS;
       const rows = db.all("SELECT id, started FROM server_run_owners ORDER BY rowid DESC");
-      earlier = rows.filter((row, i) => i === 0 || Number(row.started) >= now() - KEEP_MS).map((row) => String(row.id));
-      db.run("DELETE FROM server_run_owners WHERE started < ? AND id <> ?", [now() - KEEP_MS, earlier[0] ?? ""]);
-      db.run("INSERT INTO server_run_owners VALUES (?, ?)", [this.owner, now()]);
+      const previous = rows.find(row => Number(row.started) < cutoff);
+      earlier = rows.filter(row => row === previous || Number(row.started) >= cutoff).map(row => String(row.id));
+      if (previous) db.run("DELETE FROM server_run_owners WHERE started < ? AND id <> ?", [cutoff, String(previous.id)]);
+      db.run("INSERT INTO server_run_owners VALUES (?, ?)", [this.owner, at]);
     } catch {
       // Platte voll oder schreibgeschützt: der Server startet trotzdem zum Lesen. Nach einem Absturz laufen die Leases
       // dieses Starts dann einfach ab (5 min), statt sofort übernommen zu werden.

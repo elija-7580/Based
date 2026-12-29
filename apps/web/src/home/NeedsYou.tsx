@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { approvalText, type HomeItem } from "@based/brain/home";
 import { BasedApproval, BasedApprovalText, BasedButton } from "@based/ui/astryx";
+import { markdownPlain } from "@based/core";
 import { objectAttr } from "../shell/objects.js";
 import { askedPage } from "./ApprovalDetails.js";
 import { MAIL_REVIEW } from "./today.js";
@@ -28,6 +29,7 @@ export interface NeedsYouProps {
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
   onAnswer: (item: HomeItem, allow: boolean) => Promise<unknown>;
+  onViewAll?: () => void;
   /** Eine Freigabe zeigt ihre Angaben gleich in der Zeile, mit Deny und Allow am Ende; „Review“ holt eine andere an ihre Stelle. */
   first?: ((item: HomeItem) => ReactNode) | undefined;
 }
@@ -57,7 +59,7 @@ export function bundleRequests(items: readonly HomeItem[], bundles: (item: HomeI
   });
 }
 
-export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, first }: NeedsYouProps) {
+export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, first, onViewAll }: NeedsYouProps) {
   const [all, setAll] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const openRow = useRef<HTMLLIElement>(null);
@@ -68,7 +70,10 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
   const readable = (r: { item: HomeItem; count: number }) => !opened && r.count === 1 && r.item.needs?.kind === "approval" ? first?.(r.item) : undefined;
   const lead = shown.find((r) => r.item.key === chosen && !!readable(r)) ?? shown.find((r) => !!readable(r));
   return <section className="home-needs" aria-labelledby="home-group-needs" data-testid="home-group" data-group="needs">
-    <h2 id="home-group-needs" className="t-heading">Needs you</h2>
+    {onViewAll ? <header className="daily-needs-head">
+      <h2 id="home-group-needs" className="t-heading">Needs you</h2>
+      <BasedButton label="View all" ariaLabel="View all decisions in Inbox" variant="ghost" onClick={onViewAll} />
+    </header> : <h2 id="home-group-needs" className="t-heading">Needs you</h2>}
     <ul>{shown.map((entry) => {
       const { item, count } = entry;
       if (opened && item.key === openKey) return <li key={item.key} ref={openRow} className="home-needs-open" data-testid="home-row" data-open="" data-kind={item.kind} data-key={item.key}>{opened}</li>;
@@ -85,9 +90,11 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
         <BasedApproval text={<BasedApprovalText title={`${who ?? "An AI app"} has ${count} similar requests`} detail={detail && `For example: ${detail}`} wrap onOpen={() => onOpen(item)} />} onAnswer={() => undefined}
           action={<BasedButton label="Review in Inbox" ariaLabel={`Review ${count} requests in Inbox`} onClick={() => onOpen(item)} />} />
       </li>;
+      // Keep the full original and the approval payload intact when opening details.
+      const title = item.needs?.kind === "task" ? markdownPlain(item.title).trim() || item.title : item.title;
       const text = asks
         ? <BasedApprovalText title={detail} detail={item.title && item.title !== detail ? `For “${item.title}”` : undefined} wrap onOpen={show} />
-        : <BasedApprovalText title={item.title} detail={detail} onOpen={show} />;
+        : <BasedApprovalText title={title} detail={detail} onOpen={show} />;
       return <li key={item.key} data-testid={mail ? "home-review-replies" : "home-row"} data-kind={item.kind} data-key={item.key}
         data-object={item.runID ? objectAttr("run", item.runID) : undefined}
         // Die ganze Zeile öffnet die Einzelheiten, nicht nur der Titel; Deny und Allow antworten nur.
@@ -97,7 +104,7 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
         {item.needs?.kind === "approval" && writable && !request && !opened && !MAIL_TOOLS.has(item.needs.tool)
           ? <BasedApproval always={false} text={text} onAnswer={(choice) => onAnswer(item, choice !== "deny")} />
           : <BasedApproval text={text} onAnswer={() => undefined}
-              action={readable(entry) ? <BasedButton label="Review" ariaLabel={`Review: ${item.title}`} onClick={() => setChosen(item.key)} /> : <BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${item.title}`} onClick={request || mail ? () => onOpen(item) : show} />} />}
+              action={readable(entry) ? <BasedButton label="Review" ariaLabel={`Review: ${item.title}`} onClick={() => setChosen(item.key)} /> : <BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${title}`} onClick={request || mail ? () => onOpen(item) : show} />} />}
       </li>;
     })}</ul>
     {rest > 0 ? <span className="home-needs-more"><BasedButton label={`${rest} more`} ariaLabel={`Show ${rest} more that need you`} variant="ghost" onClick={() => setAll(true)} /></span> : null}

@@ -7,6 +7,8 @@
 // Enter auf eine Kachel öffnet den Lauf. Aktionen des Plans mit Tastenkappe: Start (⌘↵), Cancel (⇧⌫), Retry (⇧R),
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanForms.tsx).
+import { ProjectWorkflows } from "./ProjectWorkflows.js";
+import { AcceptanceChecks } from "./AcceptanceChecks.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -212,7 +214,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
   }); };
 
   // Tasten des Plans, solange der Reiter offen ist und niemand tippt: ⌘↵ Start, ⇧⌫ Cancel, ⇧R Retry, B Budget, ⌘⌫ Delete
-  const canEdit = !readOnly && plan?.data.status === "draft";
+  const canEdit = !readOnly && plan?.data.status === "draft" && !plan.data.workflow;
   const keyState = { start, ask: () => setCancelling(row?.id), retryAll, askBudget, askDelete: () => setDeleting(row?.id), askSteps: () => { if (row) setStepping(row.id, true); }, canStart, canCancel, canDelete, canEdit, hasPlan: !!plan && !readOnly, retry: retry.length };
   const ref = useRef(keyState);
   ref.current = keyState;
@@ -255,6 +257,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
   if (!rows.length) {
     return (
       <>
+      {!readOnly && <ProjectWorkflows client={client} snap={snap} onNavigate={onNavigate} />}
       <BasedEmpty figure={<EmptyDesk area="projects" />} title="No plans yet" testID="team-plans-empty"
         description="A plan splits a goal into steps for several agents, in waves. The main agent makes one when you ask for bigger work, or any agent with the create_plan tool."
         {...(readOnly ? {} : { action: { label: "New plan", onClick: onNewPlan } })} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat", id: "main" }) }} />
@@ -313,6 +316,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan,
               Project {project.name}{contextPages.length ? ` · Context: ${contextPages.join(", ")}` : " · No context pages"}
             </p>
           ) : null}
+          {!readOnly && !filling && <ProjectWorkflows key={"workflow-" + plan.id} plan={plan} snap={snap} client={client} onNavigate={onNavigate} />}
+          {!readOnly && !filling && <AcceptanceChecks key={plan.id} client={client} planID={plan.id} />}
           {[...budgets].map(([id, open]) => {
             const p = planOf(id);
             return p ? <div key={id} hidden={id !== plan.id}><BudgetForm client={client} planID={id} spentEUR={planBudgetView(p, snap.runs).spentEUR} initialEUR={open.initial}
