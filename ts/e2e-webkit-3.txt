@@ -1,4 +1,35 @@
-failure 403cddf87c23688da49039be6578108a2e583cc2
+success 6b87de71774893ca733c64b6c3d18d5f13b1f680
+  ✓  197 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.4s)
+  ✓  198 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (3.0s)
+  ✓  199 [webkit] › e2e/settings-search.spec.ts:17:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (2.2s)
+  ✓  200 [webkit] › e2e/settings-search.spec.ts:42:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (928ms)
+  ✓  201 [webkit] › e2e/settings-search.spec.ts:50:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (2.1s)
+  ✓  202 [webkit] › e2e/settings-search.spec.ts:105:1 › Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist (1.8s)
+  ✓  203 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (1.2s)
+  ✓  204 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (1.5s)
+  ✓  195 [webkit] › e2e/second-tab.spec.ts:103:52 › Der zweite Tab wurde ohne Verbindung neu geladen: der Satz steht vorwärts und vollständig da, auch danach (23.9s)
+  ✓  205 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (2.2s)
+  ✓  207 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.5s)
+  ✓  208 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (4.6s)
+  ✓  206 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (13.8s)
+  ✓  209 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (4.2s)
+  ✓  211 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.4s)
+  ✓  212 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.8s)
+  ✓  213 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.1s)
+  ✓  210 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (13.7s)
+  ✓  214 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.1s)
+  ✓  216 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.0s)
+  ✓  217 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (6.5s)
+  ✓  215 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.2s)
+  ✓  218 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (4.5s)
+  ✓  219 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (4.2s)
+  ✓  220 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (1.6s)
+  ✓  221 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.0s)
+
+
+  1) [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
+
+    Error: expect(locator).toBeFocused() failed
 
     Locator:  getByTestId('board').and(getByRole('application'))
     Expected: focused
@@ -8,7 +39,7 @@ failure 403cddf87c23688da49039be6578108a2e583cc2
     Call log:
       - Expect "toBeFocused" getByTestId('board').and(getByRole('application')) with timeout 5000ms
       - waiting for getByTestId('board').and(getByRole('application'))
-        14 × locator resolved to <div tabindex="0" class="wb-root" data-objects="0" data-selected="0" role="application" aria-label="Board" data-tool="select" data-testid="board" aria-roledescription="whiteboard">…</div>
+        13 × locator resolved to <div tabindex="0" class="wb-root" data-objects="0" data-selected="0" role="application" aria-label="Board" data-tool="select" data-testid="board" aria-roledescription="whiteboard">…</div>
            - unexpected value "inactive"
 
 
@@ -24,38 +55,7 @@ failure 403cddf87c23688da49039be6578108a2e583cc2
 
     Error Context: test-results/area-keys-Whiteboard-tool--598bc-t-sheet-and-the-tool-badges-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toBeFocused() failed
-
-    Locator:  getByTestId('board').and(getByRole('application'))
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeFocused" getByTestId('board').and(getByRole('application')) with timeout 5000ms
-      - waiting for getByTestId('board').and(getByRole('application'))
-        14 × locator resolved to <div tabindex="0" class="wb-root" data-objects="0" data-selected="0" role="application" aria-label="Board" data-tool="select" data-testid="board" aria-roledescription="whiteboard">…</div>
-           - unexpected value "inactive"
-
-
-       9 |     await page.keyboard.press(back ? "Shift+Tab" : "Tab");
-      10 |   }
-    > 11 |   await expect(target).toBeFocused();
-         |                        ^
-      12 | }
-      13 | async function library(page: Page) {
-      14 |   await page.goto("/#library");
-        at tabTo (/home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:11:24)
-        at /home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:151:3
-
-    Error Context: test-results/area-keys-Whiteboard-tool--598bc-t-sheet-and-the-tool-badges-webkit-retry1/error-context.md
-
-  1 failed
+  1 flaky
     [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
   2 skipped
-  217 passed (10.8m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/crawl\.spec\.ts$ /e2e/phone-lookup\.spec\.ts$ /e2e/database-entry\.spec\.ts$ /e2e/customers\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/inbox\.spec\.ts$ /e2e/marktplatz-abnahme\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/area-keys\.spec\.ts$ /e2e/phone-sheets\.spec\.ts$ /e2e/idea-window\.spec\.ts$ /e2e/review-library\.spec\.ts$ /e2e/squad-builder\.spec\.ts$ /e2e/editor-menus\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/page-comments\.spec\.ts$ /e2e/apps\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/mail-mac-accounts\.spec\.ts$ /e2e/second-tab\.spec\.ts$ /e2e/chat-context\.spec\.ts$ /e2e/long-lists\.spec\.ts$ /e2e/phone-feel\.spec\.ts$ /e2e/settings-search\.spec\.ts$ /e2e/settings-region\.spec\.ts$ /e2e/ui-finish-team\.spec\.ts$ /e2e/github-issues\.spec\.ts$ /e2e/phone-mirror\.spec\.ts$ /e2e/ui-finish-tools\.spec\.ts$ /e2e/connected-link\.spec\.ts$ /e2e/ipad-native\.spec\.ts$ /e2e/persist-reload\.spec\.ts$ /e2e/mcp-rights\.spec\.ts$ /e2e/chat-search\.spec\.ts$ /e2e/server-runs\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/ui-finish-navigation\.spec\.ts$
+  217 passed (9.6m)
