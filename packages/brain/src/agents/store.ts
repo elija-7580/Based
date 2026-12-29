@@ -1369,7 +1369,9 @@ export class AgentStore {
   }
 
   private followUpModel(source: RunData): Pick<AssignOptions, "selection"> {
-    const model = source.modelRef ?? (source.kind !== "main" && source.model?.includes("/") ? source.model : undefined);
+    // Older resumed runs could store a display label in modelRef. Only replay a provider/model selection.
+    const ref = source.modelRef ?? (source.kind !== "main" && !source.chatID ? source.model : undefined);
+    const model = ref?.includes("/") ? ref : undefined;
     if (!model) {
       const current = source.agentID === MAIN_AGENT_ID ? this.main() : getRecord<AgentData>(this.store, AGENT_TYPE, source.agentID)?.data;
       if (source.account || current?.account) throw new Error("Review the original account and model before following up.");

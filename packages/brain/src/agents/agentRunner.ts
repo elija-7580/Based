@@ -716,7 +716,8 @@ export class AgentRunner {
         throw new Error("Check the selected model and privacy settings before sending pictures.");
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
-      const modelRef = selected = engine.modelRef ?? selected;
+      // After a restart, model may only be the previous engine's display label.
+      const modelRef = selected = engine.modelRef ?? (run.data.chatID && run.data.projectID ? run.data.modelRef : selected);
       const ready = await update({ writeTracking: !run.data.chatID || !!run.data.writeTracking, chatID: chat.id, model: engine.label, ...(modelRef ? { modelRef } : {}), ...(resume ? { resume: null } : {}) });
       if (!ready || ready.data.status !== "running" || ready.data.resume) return;
       const prompt = memoriesResume
