@@ -5,7 +5,8 @@ import { TODAY_NAME } from "../shell/names";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
-import { unreadCount, unreadLabel } from "@based/brain/inbox";
+import { forYouCount } from "../inbox/forYouRows.js";
+import { unreadLabel } from "@based/brain/inbox";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { requestSettingsSection } from "../shell/quickCommands.js";
 import { useLayoutOptions } from "../shell/layoutOptions.js";
@@ -509,7 +510,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   useEffect(() => sidebarNavPrefs.subscribe(() => setNavPrefs(cleanNavPrefs(sidebarNavPrefs.get()))), []);
   type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
   // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
-  const unread = useUnread(client);
+  const personalCount = usePersonalCount(client);
   const mailCount = useSyncExternalStore(mailUnread.subscribe, mailUnread.get);
   const entries: Record<NavID, NavEntry> = {
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
@@ -531,8 +532,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
-    foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
-    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
+    foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "notifications" }) },
+    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(personalCount ? { badge: unreadLabel(personalCount), badgeLabel: `${personalCount} for you` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const columnRoom = useAreaColumnRoom();
   const subFilled = useAreaSubFilled();
@@ -1014,11 +1015,11 @@ const sameFields = (a: object, b: object) => a === b || (Object.keys(a).length =
 const sameRow = (a: RowProps, b: RowProps) => (Object.keys(b) as (keyof RowProps)[]).every((k) => (k === "row" || k === "style" ? sameFields(a[k], b[k]) : Object.is(a[k], b[k])));
 
 /** Ungelesenes im Eingang als Zahl: gezählt wird nur, wenn sich die Meldungen geändert haben. */
-function useUnread(client: StoreClient): number {
+function usePersonalCount(client: StoreClient): number {
   const seen = useRef<{ list: unknown; count: number }>({ list: undefined, count: 0 });
   return useShell(client, (s) => {
     const list = s.agents?.notifications;
-    if (list !== seen.current.list) seen.current = { list, count: unreadCount(list ?? []) };
+    if (list !== seen.current.list) seen.current = { list, count: forYouCount(list ?? []) };
     return seen.current.count;
   });
 }

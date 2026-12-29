@@ -64,6 +64,7 @@ it("E1-014, E1-015: scheitert „Done“, bleibt die Zeile gewählt und die näc
 it("E1-018, E1-019: ⇧⌘Z nach „Clear today“ nimmt nur dieselben Nachrichten; „today“ gilt ab dem Klick", async () => {
   const asked: (Q & { scope?: { sinceMs: number } })[] = [], s = state([note(0)]);
   await screen(client(async (q) => { asked.push(q); return q.op === "inboxClear" ? ["n0"] : q.ids ?? []; }, s), s);
+  await press(list(), "1"); // All uses the calendar-day scope, including routine notifications.
   const tomorrow = new Date(Date.now() + 86_400_000), midnight = new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate()).getTime();
   const clock = vi.spyOn(Date, "now").mockReturnValue(midnight + 5000);
   vi.useFakeTimers({ toFake: ["Date"], now: midnight + 5000 });
@@ -134,4 +135,15 @@ it("E1-005: eine Datei, die während des Speicherns kommt, wird die nächste Ide
   await act(async () => done("page"));
   expect(saved.save).toHaveBeenCalledTimes(1);
   expect(onClose).toHaveBeenCalledWith("page", next);
+});
+
+it("For you clears only visible results, preserving hidden routines and outstanding questions", async () => {
+  const question = note(1), routine = note(2);
+  question.data.kind = "taskQuestion";
+  routine.data.kind = "routineFinished";
+  const asked: Q[] = [], s = state([note(0), question, routine]);
+  await screen(client(async q => { asked.push(q); return q.ids ?? []; }, s), s);
+  expect(list().querySelectorAll("[role=option]")).toHaveLength(2);
+  await act(async () => head.more.find(m => m.label === "Clear all shown")!.onSelect!());
+  expect(asked.filter(q => q.op === "inboxDone" || q.op === "inboxClear")).toEqual([{ op: "inboxDone", ids: ["n0"] }]);
 });
