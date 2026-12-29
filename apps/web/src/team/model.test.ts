@@ -22,7 +22,7 @@ describe("Team: Listen", () => {
 
   it("Agenten: Hauptagent zuerst, Rolle oder Hinweis, offene Läufe ohne Chats", () => {
     expect(agentRows(s).map((r) => [r.name, r.detail, r.open, r.main])).toEqual([
-      ["Main agent", "Plans what you type on Home and does it", 1, true],
+      ["Main agent", "Your conversation and project handoffs", 1, true],
       ["Researcher", "finds sources", 1, false],
       ["Writer", "No role yet", 0, false],
     ]);
@@ -143,4 +143,23 @@ it("keeps squad activity separate and resolves blocked work and real handoff par
   expect(squadMap(data, "q")!.members[0]!.state).toBe("Waiting for approval");
   request.data.status = "failed";
   expect(squadMap(data, "q")!.members[0]!.current?.id).toBe("draft");
+});
+
+it("puts current project leads after Main, keeping same-name projects and live assignments separate", () => {
+  const project = (id: string, agentID: string, squadID?: string) => ({
+    id, name: "Atlas", createdAt: 0, updatedAt: 0, data: { v: 1 as const, createdAt: 0, status: "active" as const,
+      goal: "Plan " + id, lead: { agentID, ...(squadID ? { squadID } : {}) } },
+  });
+  const paused = project("old", "a");
+  const rows = agentRows(snap({
+    agents: [agent("a", "Kai"), agent("b", "Kai")],
+    squads: [{ id: "q", name: "Launch", createdAt: 0, updatedAt: 0, data: { v: 1, leaderID: "b", memberIDs: ["a"], createdAt: 0 } }],
+    projects: [project("east", "b"), project("west", "b", "q"), project("changed", "a", "q"),
+      { ...paused, data: { ...paused.data, status: "paused" } }],
+    runs: [run("r", { agentID: "b", status: "running", projectID: "west" })],
+  }));
+  expect(rows.map(a => a.id)).toEqual([MAIN_AGENT_ID, "b", "a"]);
+  expect(rows[1]?.leads).toMatchObject([{ id: "east", goal: "Plan east" }, { id: "west", squad: { id: "q" } }]);
+  expect(rows[1]?.now?.runID).toBe("r");
+  expect(rows[2]?.leads).toBeUndefined();
 });

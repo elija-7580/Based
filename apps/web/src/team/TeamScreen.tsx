@@ -204,7 +204,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : null}
 
         {tab === "agents" ? (
-          snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
+          snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} selected={itemID} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
             keys={agentKeys} chosen={chosen} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : !snap && (tab === "routines" || tab === "plans" || tab === "squads") ? (

@@ -265,3 +265,24 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   await expect(milestones).toHaveCount(1);
   await expect(page.getByTestId("project-progress")).toContainText("0 of 3 tasks done");
 });
+
+for (const width of [900, 1280]) test(`Project chat → lead → project keeps its draft at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 900 ? 600 : 820 });
+  await openHome(page);
+  const project = await agents<{ id: string; data: { lead: { agentID: string } } }>(page, {
+    op: "createProject", name: "Atlas", goal: "Prepare a demo", createLead: true,
+  });
+  await page.goto("/#chat-project/" + project.id);
+  const draft = page.getByRole("textbox", { name: "Message Atlas", exact: true });
+  await draft.fill("Keep my question");
+  await page.getByRole("button", { name: "Open project lead Atlas" }).click();
+  await expect(page).toHaveURL(new RegExp("#team-agents/" + project.data.lead.agentID + "$"));
+  const bar = page.getByTestId("team-agent-bar");
+  await expect(bar.getByRole("heading")).toHaveText("Atlas");
+  await expect(page.getByTestId("team-agents")).toContainText("Leads Atlas");
+  await bar.getByRole("button", { name: "Project", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Atlas/ }).click();
+  await expect(draft).toHaveValue("Keep my question");
+  await page.goBack();
+  await expect(bar.getByRole("heading")).toHaveText("Atlas");
+});

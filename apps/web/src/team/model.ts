@@ -18,6 +18,7 @@ export interface AgentRow {
   name: string;
   /** Zweite Zeile: Rolle, sonst ein Hinweis. */
   detail: string;
+  leads?: { id: string; name: string; goal: string; squad?: { id: string; name: string } }[];
   model?: string;
   last?: { runID: string; summary: string };
   main: boolean;
@@ -121,7 +122,7 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
     const summary = [statusLabel(r.status), r.model || "Model unknown", resultLine(r.result) || r.title || run.name].join(" · ");
     return { ...status, last: { runID: run.id, summary } };
   };
-  const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Plans what you type on Home and does it", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
+  const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Your conversation and project handoffs", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
   const { tasks: pending, runs: mainRuns } = mainActivity(snap);
   main.open += pending.length + mainRuns.length;
   if (main.presence !== "working" && main.open) {
@@ -134,9 +135,23 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
     if (run) main.now = { runID: run.id, title: run.data.title || run.name, startedAt: toMs(run.data.startedAt) };
     else if (working) delete main.now;
   }
-  return [main, ...(snap.agents ?? []).map((a: Rec<AgentData>) => ({
+  const leads = new Map<string, NonNullable<AgentRow["leads"]>>();
+  const squads = new Map(snap.squads?.map(s => [s.id, s]));
+  for (const { id, name, data } of snap.projects ?? []) {
+    const lead = data.lead;
+    if (data.status !== "active" || !lead) continue;
+    const squad = lead.squadID ? squads.get(lead.squadID) : undefined;
+    // A former squad leader cannot accept a project on behalf of the new leader.
+    if (lead.squadID !== undefined && squad?.data.leaderID !== lead.agentID) continue;
+    const projects = leads.get(lead.agentID) ?? [];
+    projects.push({ id, name, goal: data.goal ?? "", ...(squad ? { squad: { id: squad.id, name: squad.name } } : {}) });
+    leads.set(lead.agentID, projects);
+  }
+  const people = (snap.agents ?? []).map((a: Rec<AgentData>): AgentRow => ({
+    ...(leads.has(a.id) ? { leads: leads.get(a.id)! } : {}),
     id: a.id, name: a.name, detail: a.data.role ?? "No role yet", main: false, open: openRuns(snap.runs, (r) => r.data.agentID === a.id), ...live(a.id), ...(a.data.model ? { model: a.data.model } : {}),
-  }))];
+  }));
+  return [main, ...people.filter(a => a.leads), ...people.filter(a => !a.leads)];
 }
 
 /** Wie viele Agenten gerade arbeiten (für den Kopf). */
