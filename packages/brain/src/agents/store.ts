@@ -875,6 +875,7 @@ export class AgentStore {
       data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
+    if (run.projectID) run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
     return run;
   }
@@ -895,6 +896,12 @@ export class AgentStore {
         run.taskID = task.id;
         if (parent?.data.projectID) run.projectID = parent.data.projectID;
         updateRecord<TaskData>(tx, TASK_TYPE, task.id, (d) => { d.delegatedRunIDs = [...new Set([...(d.delegatedRunIDs ?? []), id])]; });
+      }
+      // A running lead cannot switch a child to a different checkout while delegating.
+      if (run.projectID && parent?.data.status === "running" && parent.data.projectID === run.projectID) {
+        const original = parent.data.projectFolderAtDispatch;
+        if (original !== undefined) run.projectFolderAtDispatch = original;
+        else run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
       }
       putRecord(this.store, tx, RUN_TYPE, id, data.title, run);
     }, { undoable: false });

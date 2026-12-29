@@ -54,6 +54,8 @@ export interface RunData {
   parentID?: string;
   taskID?: string;
   projectID?: string;
+  /** null = no folder at dispatch, absent = legacy run. Never grants access to the folder. */
+  projectFolderAtDispatch?: string | null;
   chatID?: string;
   scheduleID?: string;
   /** Auftrag an einen Unteragenten / geplanten Lauf. */
