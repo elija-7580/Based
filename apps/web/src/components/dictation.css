@@ -42,12 +42,12 @@ html[data-phone] .dictation-status button { min-height: var(--phone-hit); }
   background: var(--danger);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dictation-wave:not([data-live]) i:first-child { animation: pulse 1.2s ease-in-out infinite; }
+  .dictation-wave:not([data-live]) i:first-child { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
   .dictation-wave[data-live] i {
     display: block;
     height: 100%;
     width: var(--space-half);
-    transition: transform 120ms ease-out;
+    transition: transform var(--duration-fast) var(--ease-out);
   }
 }
 .dictation-status:has(.dictation-meter) > .t-desc { flex-basis: 6rem; }
