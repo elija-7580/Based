@@ -6,7 +6,7 @@
 // Worten sagt, worum es geht: „Ask about this project“, „Main agent is working“, „Main agent needs you“. Kein rundes Zeichen
 // mit Gesicht (Elijá: „nicht so kopiert von Notion“). Er öffnet das Gespräch neben dem, was offen ist (viewContext.ts).
 import { useSyncExternalStore } from "react";
-import { isConversationTurn, isRunFinished } from "@based/brain";
+import { isConversationTurn, isRunFinished, TALK_KEY, type AgentSnapshot } from "@based/brain";
 import { StatusCircle } from "@based/ui";
 import { BasedButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -14,15 +14,19 @@ import type { StoreClient } from "../worker/client.js";
 import { askAbout } from "./askAbout.js";
 import { subscribeViewContext, viewContextState } from "./viewContext.js";
 
+/** Ungelesenes, das der Hauptagent von selbst ins Gespräch geschrieben hat. */
+export const unreadTalk = (agents: AgentSnapshot | undefined): string[] =>
+  (agents?.notifications ?? []).filter((n) => n.data.key === TALK_KEY && n.data.state === "unseen").map((n) => n.id);
+
 export function AgentButton({ client, onOpen }: { client: StoreClient; onOpen: () => void }) {
   const { agents } = useSyncExternalStore(client.subscribe, client.getState);
   const { context } = useSyncExternalStore(subscribeViewContext, viewContextState);
   const turns = agents?.runs.filter((r) => isConversationTurn(r.data) && !isRunFinished(r.data.status)) ?? [];
-  const state = turns.some((r) => r.data.status === "needsYou") ? "needs" : turns.length ? "running" : undefined;
+  const state = turns.some((r) => r.data.status === "needsYou") ? "needs" : turns.length ? "running" : unreadTalk(agents).length ? "new" : undefined;
   return (
     <div className="agent-tab" data-state={state}>
-      <BasedButton label={state === "needs" ? "Main agent needs you" : state ? "Main agent is working" : askAbout(context?.key).ask} variant="ghost" testID="agent-button"
-        icon={state ? <StatusCircle state={state} size={16} /> : <Icon name="up" size={16} />} onClick={onOpen} />
+      <BasedButton label={state === "needs" ? "Main agent needs you" : state === "new" ? "Main agent wrote to you" : state ? "Main agent is working" : askAbout(context?.key).ask} variant="ghost" testID="agent-button"
+        icon={state === "new" ? <span className="agent-tab-new" /> : state ? <StatusCircle state={state} size={16} /> : <Icon name="up" size={16} />} onClick={onOpen} />
     </div>
   );
 }

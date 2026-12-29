@@ -15,6 +15,7 @@ import {
   runRowSourceOption, runRowStatusOption, sortKeys, WORKSPACE_RUNS_BLOCK_ID, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
   isTrashed, plainText, type Block, type PropertyValue, type RunRowSource, type StoreChange, type WorkspaceStore,
 } from "@based/core";
+import { isCheckIn } from "./checkIn.js";
 import { putMarkdownBlocks } from "../tools/base.js";
 import { ChatStore } from "../transcript.js";
 import { approvalText } from "./approvalText.js";
@@ -37,8 +38,8 @@ export const runRowResultID = (runID: string, attempt: number) => derivedID("run
 const resultBlockID = (runID: string, attempt: number) => (path: string) =>
   path === "0" ? runRowResultID(runID, attempt) : derivedID("run-row-result", runID, String(attempt), path);
 
-/** Läufe, die eine Zeile bekommen: Arbeit von Agenten, keine Chats, keine Rückfragen-Records, kein Schleifenschutz. */
-export const hasRunRow = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true;
+/** Läufe, die eine Zeile bekommen: Arbeit von Agenten, keine Chats, kein Nachsehen von selbst, keine Rückfragen-Records, kein Schleifenschutz. */
+export const hasRunRow = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true && !isCheckIn(r.data);
 
 /** Der Lauf hinter einer Zeile der Datenbank „Runs“ (oder undefined). Eine kopierte Zeile trägt `runID` mit, steuert den Lauf aber nicht. */
 export function runOfRow(row: Block | undefined): string | undefined {

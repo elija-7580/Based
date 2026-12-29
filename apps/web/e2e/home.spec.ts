@@ -628,6 +628,8 @@ test("Home keeps the draft in the selected project across Meetings", async ({ pa
   const project = page.getByTestId("home-context");
   await project.getByRole("button").click();
   await page.getByRole("menuitem", { name: "Studio website" }).click();
+  await expect(page.getByTestId("request-context")).toContainText("Studio website · Default model");
+  await expect(page.getByTestId("home-planner")).toHaveCount(0);
   await field(page).fill("Check the photos before publishing");
   await page.getByTestId("home-agenda").getByRole("button", { name: "Meetings" }).click();
   await expect(page.getByRole("heading", { name: "Meetings", level: 1 })).toBeVisible();

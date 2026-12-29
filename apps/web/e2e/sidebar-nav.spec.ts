@@ -66,11 +66,13 @@ test("Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Grap
   await nav(page).getByRole("button", { name: "Agents", exact: true }).click();
   await page.getByTestId("family-chat").click();
   await expect(page).toHaveURL(/#chat/);
-  await expect(nav(page).getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("button", { name: "Agents", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
   await nav(page).getByRole("button", { name: "Tasks", exact: true }).click();
   await page.getByTestId("family-projects").click();
   await expect(page).toHaveURL(/#team-projects/);
-  await expect(nav(page).getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("button", { name: "Tasks", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("button", { name: "Projects", exact: true })).toHaveAttribute("aria-current", "page");
   await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("library")).toBeVisible();
   await openMoreArea(page, "graph");

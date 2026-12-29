@@ -35,9 +35,9 @@ async function fixture(voice = true, during?: () => void) {
   const ideas = registerCaptureIdeas(router, { store, db, now, assets: new AssetStore(dir), background: true,
     engine: () => engine, ledger: new EffectLedger(db, now), transcribe: undefined, onError: () => { throw new Error("idea processing failed"); } });
   cleanup.push(ideas.stop);
-  const post = async (value: object) => {
+  const post = async (value: object, status = 200) => {
     const route = router.routes.find(r => r.method === "POST" && r.path === "/agents/v1/capture-ideas")!;
-    expect((await route.handler({ body: Buffer.from(JSON.stringify(value)) } as RouteContext))?.status).toBe(200);
+    expect((await route.handler({ body: Buffer.from(JSON.stringify(value)) } as RouteContext))?.status).toBe(status);
   };
   await post({ enabled: true, parentID, model: engine.modelRef, ...(voice ? { voiceParentID } : {}) });
   const item = { source: "watch" as const, at: now() + 10, duration: 900, id: "memo",
@@ -50,7 +50,7 @@ async function fixture(voice = true, during?: () => void) {
     { id: "one", s: 0, e: 800, t: "Projekt Atlas. " + "Une idée pour le budget. ".repeat(290) },
     { id: "two", s: 801, e: 900, t: end, ...(partial ? { p: true } : {}) },
   ]);
-  return { store, page, meeting, voiceParentID, engine, receipt, transcript, retry: () => post({ retry: id }) };
+  return { store, page, meeting, voiceParentID, engine, receipt, transcript, retry: (transcriptVersion = receipt()?.transcriptVersion, status = 200) => post({ retry: id, transcriptVersion }, status) };
 }
 
 it("files one multilingual Watch note through its final sentence, with a link back to the original", async () => {
@@ -85,9 +85,47 @@ it("requires a retry for a long transcript without a dedicated voice destination
   transcript("Call Lea on Friday.");
   await vi.waitFor(() => expect(receipt()?.reason).toContain("full transcript"));
   expect(engine.requests).toHaveLength(0);
+  expect(receipt()?.transcriptVersion).toBeTruthy();
+  await retry("old", 409);
+  expect(engine.requests).toHaveLength(0);
   await retry();
   await vi.waitFor(() => expect(receipt()?.status).toBe("filed"));
   expect(engine.requests).toHaveLength(1);
+});
+
+it("asks for fresh confirmation after editing the last sentence of a long Watch recording", async () => {
+  const f = await fixture(false);
+  f.transcript("Call Lea on Friday.");
+  await vi.waitFor(() => expect(f.receipt()?.transcriptVersion).toBeTruthy());
+  const first = f.receipt()!.transcriptVersion!;
+  f.transcript("Call Lea on Monday.");
+  await f.retry(first, 409);
+  await vi.waitFor(() => expect(f.receipt()?.transcriptVersion).not.toBe(first));
+  expect(f.engine.requests).toHaveLength(0);
+  await f.retry();
+  await vi.waitFor(() => expect(f.receipt()?.status).toBe("filed"));
+  expect(f.engine.requests).toHaveLength(1);
+  expect(f.engine.requests[0]?.prompt).toContain("Call Lea on Monday.");
+  expect(f.receipt()?.transcriptVersion).toBeUndefined();
+});
+
+it("also refreshes the confirmation after a failed request without sending the edited text", async () => {
+  let change = true;
+  const f = await fixture(false, () => { if (change) f.transcript("Correction: Friday."); });
+  f.transcript("Call Lea on Thursday.");
+  await vi.waitFor(() => expect(f.receipt()?.transcriptVersion).toBeTruthy());
+  await f.retry();
+  await vi.waitFor(() => expect(f.receipt()?.status).toBe("failed"));
+  const failed = f.receipt()!.transcriptVersion!;
+  expect(failed).toBeTruthy();
+  change = false;
+  f.transcript("Correction: Saturday.");
+  await f.retry(failed, 409);
+  expect(f.receipt()?.transcriptVersion).not.toBe(failed);
+  expect(f.engine.requests).toHaveLength(1);
+  await f.retry();
+  await vi.waitFor(() => expect(f.receipt()?.status).toBe("filed"));
+  expect(f.engine.requests[1]?.prompt).toContain("Correction: Saturday.");
 });
 
 it("rejects a stale result when the end changed after the first 6000 characters", async () => {

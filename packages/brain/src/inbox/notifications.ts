@@ -13,6 +13,8 @@ import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
 import { fromMs, toMs } from "../agents/basics.js";
 import type { Rec, RunData } from "../agents/records.js";
+import { CHECK_IN_ROLE } from "../agents/checkIn.js";
+import { conversationParts, inConversation } from "../agents/conversation.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
 import { waitsForUser } from "../agents/taskState.js";
@@ -33,7 +35,7 @@ export type NotificationKind = "capture" | "runFinished" | "runFailed" | "needsY
 export type NotificationState = "unseen" | "seen" | "done";
 
 export interface NotificationTarget {
-  /** Offene Aufzählung: run, task, row, page, event, routine. */
+  /** Offene Aufzählung: run, task, row, page, event, routine, conversation (das Gespräch mit dem Hauptagenten). */
   type: string;
   id: string;
   /** Bei `row`: die Datenbank der Zeile. */
@@ -46,7 +48,7 @@ export interface NotificationData {
   runID?: string;
   captureID?: string;
   /** The idea page is a different receipt from a file copy or a transcript. */
-  captureIdea?: { stage?: "synced" | "transcribed"; status: "waiting" | "running" | "failed" | "filed"; reason?: string; runID?: string; pageID?: string };
+  captureIdea?: { transcriptVersion?: string; stage?: "synced" | "transcribed"; status: "waiting" | "running" | "failed" | "filed"; reason?: string; runID?: string; pageID?: string };
   captureSuggestion?: { filename?: string; folder?: string };
   /** Display receipt only. The server never accepts this synced field as authority to copy a file. */
   captureFiling?: { status: "pending" | "copied" | "failed"; filename: string; folder: string; reason?: string };
@@ -108,6 +110,10 @@ const draft = (parts: string[], d: Omit<NotificationData, "v" | "state">): Notif
 /** Arten, die von selbst erledigt sind, sobald ihr Anlass nicht mehr besteht. */
 export const STANDING_KINDS: ReadonlySet<string> = new Set(["needsYou", "taskQuestion", "due"]);
 
+/** Was der Hauptagent von selbst ins Gespräch schreibt, steht in einer Zeile und führt dorthin. */
+export const TALK_TARGET: NotificationTarget = { type: "conversation", id: "main" };
+export const TALK_KEY = "conversation:main";
+
 export interface RunSource {
   runs: readonly Rec<RunData>[];
   agentName: (id: string) => string;
@@ -125,9 +131,13 @@ export const externalTarget = (r: { id: string; data: RunData }): NotificationTa
 
 export function runNotifications(src: RunSource, nowMs: number): NotificationDraft[] {
   const out: NotificationDraft[] = [];
+  const decisions = new Set<string>();
+  for (const parts of conversationParts(src.runs).values()) {
+    for (const part of parts) if (part.data.status === "needsYou" && part.data.approval) decisions.add(part.id);
+  }
   for (const r of src.runs) {
     const d = r.data;
-    if (d.kind === "chat" || d.parentID || typeof d.purpose === "string") continue;
+    if (d.kind === "chat" || (d.parentID && !decisions.has(r.id)) || typeof d.purpose === "string") continue;
     // Eine Idee meldet sich über ihre Quittung im Eingang: Stand, Grund fürs Warten, „Filed“ mit Weg zur Notiz. Der
     // Lauf dahinter bleibt unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert. Sonst stehen je
     // Sprachnotiz zwei Einträge da, und „needs your approval“, solange bloß die Spracherkennung läuft.
@@ -156,6 +166,14 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
     if (toMs(at) < nowMs - RUN_NOTIFY_WINDOW_MS) continue;
     const failed = d.status === "failed" || skipped;
     if (d.kind === "schedule") {
+      // Der Hauptagent sieht von selbst nach (checkIn.ts): nur, wenn er etwas zu sagen hat, oder wenn es scheitert.
+      const looked = d.role === CHECK_IN_ROLE;
+      if (looked && (d.quiet || skipped)) continue;
+      const talk = inConversation(d) && d.status === "done";
+      if (talk) {
+        out.push(draft([looked ? "ping" : "routineFinished", r.id], { runID: r.id, kind: looked ? "ping" : "routineFinished", at, key: TALK_KEY, title: looked ? "Main agent" : subject ?? "Routine", body: clip(resultLine(d.result)), actor, target: TALK_TARGET }));
+        continue;
+      }
       const routine = (d.scheduleID ? src.routineName?.(d.scheduleID) : undefined) ?? subject ?? "Routine";
       out.push(draft([failed ? "routineFailed" : "routineFinished", r.id, ...(d.retryCount ? [String(d.retryCount)] : [])], { runID: r.id, kind: failed ? "routineFailed" : "routineFinished", at, key: d.scheduleID ? `routine:${d.scheduleID}` : `run:${r.id}`, title: failed ? `${routine} failed` : `${routine} finished`, subject: routine === subject ? undefined : subject, body: clip(resultLine(d.result)), actor, target: { type: "run", id: r.id } }));
       continue;

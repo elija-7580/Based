@@ -393,6 +393,10 @@ export class MailStore {
     if (delta !== 0) this.db.run("UPDATE mail_folders SET unread = max(0, unread + ?) WHERE account_id = ? AND path = ?", [delta, accountId, path]);
   }
   /** Ungelesene im Posteingang je Konto. */
+  /** Wann die neueste Mail in einen Posteingang kam (0: keine). */
+  newestInbox(): number {
+    return num(this.db.all("SELECT MAX(m.date) AS at FROM mail_messages m JOIN mail_folders f ON f.account_id = m.account_id AND f.path = m.folder WHERE f.role = 'inbox'")[0]?.at ?? 0);
+  }
   inboxUnread(): Map<string, number> {
     const out = new Map<string, number>();
     for (const r of this.db.all("SELECT account_id, path, unread FROM mail_folders WHERE role = 'inbox'")) {

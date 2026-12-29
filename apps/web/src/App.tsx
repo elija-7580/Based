@@ -155,7 +155,7 @@ function isTextTarget(t: EventTarget | null): boolean {
 
 const NO_COMMANDS: readonly PaletteCommand[] = [];
 
-const isAiRoute = (route: Route) => route.name === "chat" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
+const isAiRoute = (route: Route) => route.name === "chat" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || (route.name === "foryou" && !!route.at);
 
 // Mount inside Suspense so keyboard focus follows the rendered view, even on a cold chunk load.
 function RouteFocus({ route }: { route: Route }) {
@@ -742,8 +742,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = live("customer", (state) => <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} tabID={route.tab} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} navigate={navigate} setup={route.setup} />;
-  } else if (route.name === "notifications") {
-    screen = live("notifications", (state) => <NotificationsScreen request={route.request} showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />);
+  } else if (route.name === "notifications" || (route.name === "foryou" && !route.at)) {
+    screen = live("notifications", (state) => <NotificationsScreen request={route.name === "notifications" ? route.request : undefined} showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "foryou") {
     screen = live("forYou", (state) => <ForYouScreen client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "drive") {
@@ -783,7 +783,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       at: "at" in route ? route.at : undefined,
       go: (at, opts) => {
         if (!main || (route.name !== "tasks" && route.name !== "mail" && route.name !== "foryou" && route.name !== "notifications")) return;
-        const to: Route = { name: route.name, ...(at ? { at } : {}) };
+        const to: Route = { name: route.name === "foryou" && !route.at ? "notifications" : route.name, ...(at ? { at } : {}) };
         if (opts?.settle || phone) history.navigate(to, { replace: true });
         else navigate(to);
       },

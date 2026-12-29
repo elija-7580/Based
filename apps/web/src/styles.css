@@ -401,6 +401,7 @@ html:not([data-phone]) {
   .composer-input { flex: none; padding: 0 var(--space-2); max-height: min(8lh, round(down, 28dvh, 1lh)); }
   .composer-bar { gap: var(--space-1); }
   /* Mit Projekt, Modell und Denkstufe bricht die Zeile um, bevor ein Name gekürzt wird. */
+  .request-context { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .composer-bar:has(> .home-planner) { flex-wrap: wrap; }
   .composer-bar > .home-planner { display: contents; }
   .composer-bar > .home-planner > * { max-width: 14rem; }

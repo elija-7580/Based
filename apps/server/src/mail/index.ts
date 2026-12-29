@@ -30,6 +30,8 @@ export interface MailAppOptions extends Pick<MailServiceOptions, "googleFetch" |
   file?: string | SqlDatabase | undefined;
   /** Schlüsseldatei für die Passwörter (Standard `<db>.mail.key`; ohne Datei gilt der Schlüssel nur für diesen Prozess). */
   keyFile?: string | undefined;
+  /** Wann nach einer eigenen Mail an den Hauptagenten in „Sent“ nachgesehen wird (Tests: sofort). */
+  sentChecksMs?: readonly number[] | undefined;
   /** Holt die Bilder einer Mail (Tests: ohne Netz). Standard: geschützt über `guardedGet`. */
   imageGet?: Parameters<typeof mailImageLoader>[0] | undefined;
 }

@@ -112,6 +112,20 @@ describe("Auftrag zuerst speichern", () => {
     expect(agents.runs().find((x) => x.data.taskID === t.id)?.data).toMatchObject({ kind: "main", status: "done" });
   });
 
+  it("stopping between approval and execution drops the saved permission before retry", () => {
+    const { agents } = setup();
+    const agent = agents.createAgent({ name: "Triage" });
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: agent.id, title: "Review", instructions: "Check the issue",
+      resume: { callID: "comment", name: "github_comment", arguments: { issue: "studio/site#1", body: "Reviewed." }, server: "server-decision", ok: true } });
+    expect(agents.run(run.id)?.data.resume?.ok).toBe(true);
+    const stopped = agents.stopRun(run.id);
+    expect(stopped?.data.status).toBe("cancelled");
+    expect(stopped?.data.resume).toBeUndefined();
+    const retried = agents.restartRun(run.id, 0);
+    expect(retried.data.status).toBe("queued");
+    expect(retried.data.resume).toBeUndefined();
+  });
+
   it("„Stop“ während der Planung: nichts wird angelegt, der Lauf ist abgebrochen und bleibt es, die Eingabe steht im Eingang", async () => {
     const { agents, backend, store } = setup();
     const r = runner(backend, new RulesPlannerEngine({ delayMs: 60 }));
@@ -322,5 +336,38 @@ describe("Überlast beim Planen", () => {
     const { id } = await r.submit("Idee");
     await r.idle();
     expect(s.agents.task(id).data.state).toBe("filed");
+  });
+});
+
+describe("Project clarification", () => {
+  function prepare() {
+    const { agents, backend } = setup();
+    const first = agents.createProject("Atlas");
+    const second = agents.createProject("Atlas");
+    const task = agents.createTask("File the draft");
+    agents.apply(task.id, { type: "understand" });
+    const ask = { type: "ask" as const, id: "which", question: "Where?", options: ["A project", "Inbox"], reason: "Missing destination", confidence: 1 };
+    const { data } = agents.apply(task.id, { type: "planned", plan: { actions: [ask] }, decisions: { which: "ask" }, next: "question",
+      question: { text: ask.question, actionID: ask.id, options: ask.options } });
+    return { agents, backend, id: task.id, at: data.updatedAt, first, second };
+  }
+  it("binds the selected ID, records one answer and refuses late or repeated submissions", async () => {
+    const { agents, backend, id, at, first, second } = prepare();
+    const run = runner(backend, undefined);
+    await expect(run.answer(id, "Atlas", { questionAt: at - 1, projectID: first.id })).rejects.toThrow(/changed/);
+    await run.answer(id, "Atlas", { questionAt: at, projectID: second.id });
+    await run.answer(id, "Atlas", { questionAt: at, projectID: first.id });
+    const data = agents.task(id).data;
+    expect(data.projectID).toBe(second.id);
+    expect(data.answers).toEqual(["Atlas"]);
+    expect(data.log.map(row => row.text)).toContain("Where?");
+  });
+  it("leaves the question open when a project went away or the note command is typed", async () => {
+    const { agents, backend, id, at } = prepare();
+    const run = runner(backend, undefined);
+    await expect(run.answer(id, "Atlas", { questionAt: at, projectID: "missing" })).rejects.toThrow(/no longer available/);
+    await expect(run.answer(id, "File as note", { questionAt: at })).rejects.toThrow(/separately/);
+    expect(agents.task(id).data.state).toBe("question");
+    expect(agents.projects()).toHaveLength(2);
   });
 });

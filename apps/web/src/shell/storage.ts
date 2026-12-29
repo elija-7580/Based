@@ -149,6 +149,14 @@ export interface RecentEntry {
   id: string;
   /** ms seit 1970. */
   at: number;
+  /** Last acknowledged edit on this device. Opening a page leaves it untouched. */
+  editedAt?: number;
+}
+
+/** Only Home promotes edited pages. For older entries keep the original visit order. */
+export function resumePages(entries: readonly RecentEntry[]): RecentEntry[] {
+  const stamp = (e: RecentEntry) => typeof e.editedAt === "number" && Number.isFinite(e.editedAt) && e.editedAt > 0 ? e.editedAt : 0;
+  return [...entries].sort((a, b) => stamp(b) - stamp(a));
 }
 
 const RECENT_MAX = 20;
@@ -156,9 +164,22 @@ const recentListeners = new Set<(r: RecentEntry[]) => void>();
 
 /** Zuletzt geöffnete Seiten, neueste zuerst. */
 export const recentPages = {
-  get: (): RecentEntry[] => read<RecentEntry[]>("based.recent", []).filter((e) => typeof e?.id === "string"),
+  get: (): RecentEntry[] => {
+    const list = read<RecentEntry[]>("based.recent", []);
+    return Array.isArray(list) ? list.filter((e) => typeof e?.id === "string") : [];
+  },
+  edited(id: string, now = Date.now()) {
+    const entries = recentPages.get();
+    const item = entries.find(e => e.id === id);
+    if (!item) return;
+    item.editedAt = now;
+    write("based.recent", entries);
+    for (const fn of recentListeners) fn(entries);
+  },
   touch(id: string, now = Date.now()): RecentEntry[] {
-    const next = [{ id, at: now }, ...recentPages.get().filter((e) => e.id !== id)].slice(0, RECENT_MAX);
+    const entries = recentPages.get();
+    const editedAt = entries.find(e => e.id === id)?.editedAt;
+    const next = [{ id, at: now, ...(editedAt ? { editedAt } : {}) }, ...entries.filter((e) => e.id !== id)].slice(0, RECENT_MAX);
     write("based.recent", next);
     for (const fn of recentListeners) fn(next);
     return next;

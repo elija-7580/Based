@@ -25,7 +25,7 @@ import type { StoreClient } from "../worker/client.js";
 import { compareEdit, useClash } from "./edits.js";
 import { listRoutineDatabases, loadRoutineProperties, type RoutineDatabase } from "./databases.js";
 import {
-  ANY, becomesInput, NEW_RESULT_PAGE, NO_RESULT_PAGE, OTHER_START, routineCreate, routineForm, routineEdit, routineHistory, routineParts, routineProblem, START_OPTIONS,
+  ANY, becomesInput, NEW_RESULT_PAGE, RESULT_TALK, NO_RESULT_PAGE, OTHER_START, routineCreate, routineForm, routineEdit, routineHistory, routineParts, routineProblem, START_OPTIONS,
   type RoutineForm, type RoutinePart, type RoutinePreset, type RoutineProperty, type StartKind,
 } from "./routines.js";
 
@@ -163,10 +163,11 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
 
   // Zielseite: keine, eine neue (entsteht beim Speichern und heißt wie die Routine) oder eine vorhandene Seite.
   const CHOOSE = "choose";
-  const chosen = form.resultPage !== NO_RESULT_PAGE && form.resultPage !== NEW_RESULT_PAGE ? form.resultPage : undefined;
+  const chosen = form.resultPage !== NO_RESULT_PAGE && form.resultPage !== NEW_RESULT_PAGE && form.resultPage !== RESULT_TALK ? form.resultPage : undefined;
   const chosenGone = chosen !== undefined && outline !== undefined && outline.nodes[chosen]?.kind !== "page";
   const resultOptions = [
     { id: NO_RESULT_PAGE, label: "Run only", description: "The result stays in the run." },
+    { id: RESULT_TALK, label: "Main agent chat", description: "It writes to you there, and you can answer." },
     { id: NEW_RESULT_PAGE, label: "New page", description: `Creates “${form.name.trim() || "Routine"}” when you save.` },
     ...(chosen ? [{ id: chosen, label: chosenGone ? "Removed page" : titles.get(chosen) || "Untitled" }] : []),
     { id: CHOOSE, label: "Choose a page…" },
@@ -322,7 +323,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
             {showsResult ? (
               <>
                 <div className="routine-pickers">
-                  <BasedPicker label="Result page" options={resultOptions} value={choosingPage ? CHOOSE : form.resultPage} defaultValue={NO_RESULT_PAGE} testID="routine-result-page"
+                  <BasedPicker label="Result" options={resultOptions} value={choosingPage ? CHOOSE : form.resultPage} defaultValue={NO_RESULT_PAGE} testID="routine-result-page"
                     onChange={(v) => { setError(undefined); if (v === CHOOSE) setChoosingPage(true); else { setChoosingPage(false); set({ resultPage: v }); } }} />
                 </div>
                 {choosingPage ? (
@@ -342,6 +343,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNav
                 ) : (
                   <p className="t-desc routine-text" data-testid="routine-result-hint">
                     {form.resultPage === NO_RESULT_PAGE ? "To write anywhere, the agent asks you each time, or needs a write target."
+                      : form.resultPage === RESULT_TALK ? "The result appears in your conversation with the main agent. To write anywhere, the agent asks you."
                       : chosenGone ? "This page no longer exists. Choose another one, or the agent asks you each time."
                       : "Each run adds its result to this page without asking. Everything else still needs your OK."}
                   </p>

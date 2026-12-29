@@ -6,6 +6,7 @@
 // durch – dazu die Berechtigungsregeln, der Autor des Clients, Prompts (Skills) und Ressourcen.
 import { createHash } from "node:crypto";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -166,11 +167,12 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
 
 const unnamedClient = (): Author => ({ kind: "agent", name: "MCP client" });
 
-/** BSD-522: Autor für Schreibzugriffe über MCP – der Name, den der Client beim Verbinden nennt. */
-export function mcpActor(server: McpServer): Author {
-  const name = server.server.getClientVersion()?.name?.trim();
+/** BSD-522: Autor für Schreibzugriffe über MCP – der Name, den der Client nennt. */
+export function clientActor(given: string | undefined): Author {
+  const name = given?.trim();
   return name ? { kind: "agent", name: shortName(name) } : unnamedClient();
 }
+export const mcpActor = (server: McpServer): Author => clientActor(server.server.getClientVersion()?.name);
 
 /** `?tools=all` (HTTP) bzw. BASED_MCP_TOOLS=all (stdio); alles andere: die kurze Liste. */
 export const mcpToolList = (v: string | null | undefined): "compact" | "all" => (v?.trim().toLowerCase() === "all" ? "all" : "compact");
@@ -203,7 +205,7 @@ export interface McpServerOptions {
   /** Läuft dieser Aufruf in einem geschwärzten Lauf des Servers (run-redaction.ts)? Er kennt nur Platzhalter. */
   redactor?: Redactor | undefined;
   /** Weitere Verbote (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). `asks`: der Aufruf fragt ohnehin im Eingang. */
-  refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
+  refuse?: ((name: string, asks: boolean, args: unknown, writes?: boolean) => string | undefined) | undefined;
   /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
   askRoutine?: (() => boolean) | undefined;
   /**
@@ -237,6 +239,9 @@ function shortList(values: readonly string[]): string {
  * wird für sich gekürzt und sagt das; er schiebt kein anderes Feld aus der Vorschau.
  */
 export function requestPreview(input: JSONValue): string {
+  // Browser der Agenten: was auf der Seite steht, liest sich als Text besser als in Anführungszeichen und \\n.
+  const page = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  if (typeof page.site === "string" && typeof page.button === "string" && typeof page.sends === "string") return `To: ${page.site}\nButton: ${page.button}\n\n${page.sends}`;
   if (!input || typeof input !== "object" || Array.isArray(input)) return JSON.stringify(input, null, 2).slice(0, 4000);
   const to: Record<string, JSONValue> = {}, rest: Record<string, JSONValue> = {};
   for (const [k, v] of Object.entries(input)) (RECIPIENT_FIELD.test(k) ? to : rest)[k] = v;
@@ -260,6 +265,10 @@ export function externalRequestTitle(name: string, args: unknown): string {
     const to = shortList(["to", "recipient", "recipients", "channel"].flatMap((k) => names(a[k])));
     return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}${to ? ` to ${to}` : ""}`;
   }
+  if (name === "browser_send") return `Press “${str(a.button)}” on ${str(a.site).replace(/^https:\/\//, "")}`;
+  if (name === "browser_handoff") return `Take over the browser${str(a.site) ? ` on ${str(a.site).replace(/^https:\/\//, "")}` : ""}${str(a.reason) ? `: ${str(a.reason)}` : ""}`;
+  if (name === "browser_go") return `Open ${str(a.url)} in the browser`;
+  if (name === "browser_type") return `Type “${str(a.text)}” in the browser`;
   if (name === "cloud_drive_create_text") return `Create “${str(a.name)}” in kDrive`;
   if (name === "cloud_drive_edit_text") return `Change “${str(a.id).split("/").at(-1)}” in kDrive`;
   if (name === "secret_ssh") return `Run a command on ${str(a.to)}`;
@@ -361,20 +370,21 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     if (extra && isExtra(name)) {
       // Ein Zugang, den der Mensch ohne Rückfrage freigegeben hat, läuft gleich; eine Regel des Servers fragt trotzdem.
       const asks = mustAsk(name) !== undefined || (extra.isWrite(name) && (company !== undefined || extra.preapproved?.(name, args) !== true));
-      const refused = opts.refuse?.(name, asks, args) ?? mcpRuleRefusal(pages.store, name, args, asks);
+      const refused = opts.refuse?.(name, asks, args, write) ?? mcpRuleRefusal(pages.store, name, args, asks);
       if (refused) return fail(refused);
       if (asks) {
         // Gefragt wird nach dem fertigen Aufruf (Empfänger, Konto, beantwortete Mail), und genau der läuft nach „Allow“.
         let input: JSONValue;
         try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
-        const late = opts.refuse?.(name, true, input) ?? mcpRuleRefusal(pages.store, name, input, true);
+        const late = opts.refuse?.(name, true, input, write) ?? mcpRuleRefusal(pages.store, name, input, true);
         if (late) return fail(late);
         return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? client(), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: requestPreview(input), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);
         opts.onResult?.(name, r.text);
-        return r.isError ? fail(r.text) : text(r.text);
+        if (r.isError) return fail(r.text);
+        return r.jpeg ? { content: [{ type: "text", text: r.text }, { type: "image", data: r.jpeg, mimeType: "image/jpeg" }] } : text(r.text);
       } catch (e) {
         return fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -382,7 +392,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     // Jedes schreibende Werkzeug prüft vorher die Regeln (BSD-221 Teil 3e) – neue Werkzeuge automatisch.
     if (def) {
       const refused = mcpRuleRefusal(pages.store, name, args)
-        ?? opts.refuse?.(name, protectedWrite(name, asObject(args)) || ["update_project", "create_schedule", "update_schedule"].includes(name), args);
+        ?? opts.refuse?.(name, protectedWrite(name, asObject(args)) || ["update_project", "create_schedule", "update_schedule"].includes(name), args, write);
       if (refused) return fail(refused);
       if (["task_assign", "assign_task", "delegate_task", "start_background_task", "retry_run"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
       if (!args || typeof args !== "object" || Array.isArray(args)) return fail("Expected an object.");
@@ -576,4 +586,21 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
   );
 
   return server;
+}
+
+/** Eine einzelne Anfrage an den Server oben, ohne HTTP (für mcp-modern.ts). Wirft seinen JSON-RPC-Fehler. */
+export async function askMcpServer(server: McpServer, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  try {
+    return await new Promise((resolve, reject) => {
+      near.onmessage = (m) => {
+        if ("error" in m) reject(Object.assign(new Error(m.error.message), { code: m.error.code, data: m.error.data }));
+        else if ("result" in m) resolve(m.result);
+      };
+      near.onclose = () => reject(new Error("The connection closed."));
+      near.start().then(() => server.connect(far)).then(() => near.send({ jsonrpc: "2.0", id: 1, method, params })).catch(reject);
+    });
+  } finally {
+    await server.close();
+  }
 }

@@ -3,6 +3,7 @@
 // und schreiben), darunter Eigenschaften (Stand, Fortschritt, Budget, Prüfung) zum Ändern an der Stelle, „Now“ (was
 // läuft oder wartet), der Text der Projektseite zum Schreiben, Aufgaben, Meilensteine, Verbundenes und der Verlauf.
 // Das Eingabefeld an den Hauptagenten steht unten fest wie auf Home. Leere Abschnitte erklären sich nicht, sie fehlen.
+import { sendProjectTurn } from "../chat/sendMainTurn.js";
 import { dateText } from "@based/core";
 import { guarded } from "../shell/ViewBoundary.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -18,7 +19,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TaskAssignment } from "../team/TaskAssignment.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer } from "../components/RequestComposer.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
@@ -27,7 +28,7 @@ import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { BasedButton, BasedEditableText, BasedInlineName, BasedLinkRow, BasedMenu, BasedPropertyRow, BasedShowMore } from "@based/ui/astryx";
 import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
-import { showTasksOfProject } from "../tasks/projectIntent.js";
+import { projectTaskRoute } from "../tasks/projectIntent.js";
 import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
@@ -131,8 +132,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const option = tasks?.linked[0];
   const toTasks = (view?: "timeline") => {
     if (!option) return;
-    showTasksOfProject({ optionID: option.optionID, ...(view ? { view } : {}) });
-    onNavigate({ name: "tasks" });
+    onNavigate(projectTaskRoute(option.optionID, view));
   };
   // Nur bei Mehrdeutigkeit (mehrere Projekte dieses Namens in Tasks oder hier): der Mensch wählt, was dazugehört.
   const candidates = tasks?.candidates ?? [];
@@ -326,9 +326,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             ? <TaskAssignment client={client} snap={snap} projectID={p.id} requested={assigning} ready={ui.ready} readOnly={!writable} onNavigate={onNavigate}
                 onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />
             : canAssign
-            ? <Composer client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
+            ? <RequestComposer snap={snap} projectID={p.id} client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => {
-                  if (lead) await client.agents({ op: "messageProject", id: p.id, text, expected: lead });
+                  if (lead) await sendProjectTurn(client, p.id, text, lead);
                   else await rt.submit(text, { projectID: p.id });
                 }} />
             : writable ? <p className="project-page-closed t-desc">

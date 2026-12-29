@@ -1,6 +1,7 @@
 // BSD-197 (Mockup v10, TaskCardsV10): die Auftragskarte direkt über dem Composer. Zeigt live den Zustand aus dem
 // Record (Received → Understanding → Rückfrage · Vorschlag → läuft → erledigt / beantwortet / Fallback). Skill-Chips
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
+import { QuestionChoices, type AnswerContext } from "../components/QuestionChoices.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import type { ReactNode } from "react";
 import { StatusCircle } from "@based/ui";
@@ -16,7 +17,8 @@ import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
 export interface TaskCardHandlers {
   /** Die Antwort gesetzt statt als Text; am Telefon steht sie groß im Blatt (phone/PhoneAsk.tsx). */
   answerView?: ReactNode;
-  onAnswer: (option: string) => void;
+  projects?: import("@based/brain").AgentSnapshot["projects"];
+  onAnswer: (option: string, context?: AnswerContext) => unknown;
   onConfirm: () => void;
   onFile: () => void;
   onUndo: () => void;
@@ -109,11 +111,11 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
               icon={<Icon name="forward" size={16} />} />
           ))}</span>}
         </BasedShowMore> : null}
+        <QuestionChoices key={JSON.stringify([card.id, card.question])} question={card.question} projects={h.projects} onAnswer={h.onAnswer} />
         <span className="task-actions">
-          {/* Die erste Antwort ist die naheliegende; vier gleich starke Knöpfe ließen einen raten (Elijá 26.12.2026). */}
-          {card.question.options.filter((o) => o !== "File as note").map((o, i) => <Button key={o} variant={i ? "secondary" : "primary"} label={o} onClick={() => h.onAnswer(o)} />)}
           {card.runID && !card.reviewSteps?.length ? <BasedButton label="Review work" onClick={() => h.onOpenRun(card.runID!)} /> : null}
           <Button variant="ghost" label="File as note" onClick={h.onFile} />
+          <span className="t-desc">Ends the request and saves your message in Inbox.</span>
         </span>
       </>
     ) : null}

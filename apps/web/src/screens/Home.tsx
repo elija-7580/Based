@@ -37,13 +37,14 @@ import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
 import { BrainClient } from "../brain/client.js";
 import { continueAnswer, saveAnswer, type AnsweredCard } from "../home/answers.js";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer } from "../components/RequestComposer.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { homeCommands } from "../components/useComposeCommands.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
 import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
+import { requestContext } from "../chat/requestContext.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
@@ -70,7 +71,7 @@ import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
 import { pastedSecret } from "@based/brain/secrets";
-import { sendMainTurn } from "../chat/sendMainTurn.js";
+import { sendMainTurn, sendProjectTurn } from "../chat/sendMainTurn.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -91,7 +92,7 @@ import { reuse } from "../worker/reuse.js";
 import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { nativeScreens } from "../mobile/nativeScreens.js";
-import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
+import { homeVisit, recentPages, resumePages, startPage, WELCOME_TITLE } from "../shell/storage.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
@@ -177,7 +178,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
     const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
-      recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
+      recent: resumePages(recentList).filter(r => show(r.id) && state.titles.get(r.id)?.trim()).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
     };
   }, [phone, recentList, state.outline, state.titles]);
@@ -194,7 +195,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     changeProject(id);
   };
   const [savingModel, setSavingModel] = useState(false);
-  const available = !projectID || snap?.projects.some((p) => p.id === projectID && p.data.status === "active");
+  const destination = snap && requestContext(snap, projectID);
+  const available = !projectID || !!destination;
   const dismissed = useDismissed();
   const hidden = useDoneItems();
 
@@ -329,7 +331,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const lead = projectID && snap?.projects.find(p => p.id === projectID)?.data.lead;
     if (!follow && lead) {
       if (!available || savingModel || isGuest()) return false;
-      await client.agents({ op: "messageProject", id: projectID, text, expected: lead });
+      await sendProjectTurn(client, projectID, text, lead);
       if (homeRef.current?.isConnected && !followTarget.current) onNavigate({ name: "chat", projectID });
       return true;
     }
@@ -402,7 +404,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     // Wartet ein Agent dieses Auftrags auf ein Ja, führt die Karte selbst dorthin, statt nur in seine Aufzeichnung.
     const waiting = snap && list.items.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
-      onAnswer: (o) => act(() => rt.runner.answer(taskID, o)), onConfirm: () => act(() => rt.runner.confirm(taskID)),
+      projects: snap?.projects,
+      onAnswer: (o, context) => context ? rt.runner.answer(taskID, o, context) : act(() => rt.runner.answer(taskID, o)),
+      onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onReview: waiting ? () => setSelectedKey(waiting.key) : undefined,
       retryBlocked: prior?.blocked,
@@ -502,27 +506,22 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
   const eventBusy = useRef(false);
+  const meetingNotes = (it: HomeItem) => {
+    const event = it.event;
+    if (!event || eventBusy.current || state.status.state === "readonly") return;
+    eventBusy.current = true;
+    act(async () => {
+      try {
+        const notes = await client.calls<{ id: string } | undefined>({ op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title });
+        if (notes) onNavigate({ name: "call", id: notes.id });
+        else setError("These meeting notes are in Trash. Restore them to open them again.");
+      } finally { eventBusy.current = false; }
+    });
+  };
   const open = (it: HomeItem) => {
     if (it.key === MAIL_REVIEW) { replies.review(); return; }
     if (it.kind === "more") { setTodosOpen((v) => !v); return; }
-    if (it.event) {
-      if (state.status.state === "readonly") {
-        flushSync(() => setSelectedKey(it.key));
-        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
-        return;
-      }
-      if (eventBusy.current) return;
-      const event = it.event;
-      eventBusy.current = true;
-      act(async () => {
-        try {
-          const notes = await client.calls<{ id: string } | undefined>({ op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title });
-          if (notes) onNavigate({ name: "call", id: notes.id });
-          else setError("These meeting notes are in Trash. Restore them to open them again.");
-        } finally { eventBusy.current = false; }
-      });
-      return;
-    }
+    if (it.event) { onNavigate({ name: "calendar", event: it.event.id }); return; }
     if (it.kind === "approval" && isRequest(it.runID)) onNavigate({ name: "notifications", request: it.runID });
     else if (it.pageID) onOpenPage(it.pageID);
     else if (it.runID) onNavigate({ name: "agent", id: it.runID });
@@ -1047,7 +1046,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Kein Modell eingerichtet: steht die Karte der Anfrage schon da und sagt es, entfällt der Hinweis am Feld.
   const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
     .some(card => card?.phase === "received" && card.waiting === "no model set up");
-  const planner = (
+  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : (
     <PlannerControls ready={ui.ready} details={showDetails} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={!phone || waitingShown} />
   );
@@ -1055,9 +1054,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <div className="home-dock" ref={dockRef} onFocus={markDock}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
               {cardSlot}
-              <Composer client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
+              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
-                {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
+                {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
               {phone && planner}
             </div>
   );
@@ -1141,7 +1140,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
   const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
-  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onOpenEvent={(id) => onNavigate({ name: "calendar", event: id })} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}

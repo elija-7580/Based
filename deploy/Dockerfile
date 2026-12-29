@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_CURL=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
  && cmake --build /build --target whisper-cli --parallel 2
 
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim AS server
 # Codex uses the system trust store for provider sign-in and API requests.
 COPY --from=voice /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=voice /build/bin/whisper-cli /usr/local/bin/whisper-cli
@@ -39,7 +39,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/server ./apps/server
 RUN pnpm install --frozen-lockfile --filter @based/server... \
- && mkdir -p /data && chown node:node /data
+ && mkdir -p /data /browser-socket && chown node:node /data /browser-socket
 # Server bündeln und den übersetzten Code mitliefern: /tmp ist im Container leer (tmpfs), sonst übersetzt jeder Start alles
 # neu. Der Probelauf dabei lässt den Bau scheitern, wenn das Bündel nicht startet. Das Ergebnis gehört danach root.
 RUN cd apps/server && node scripts/bundle.mjs && install -d -o node -g node dist/cache \
@@ -71,3 +71,17 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.BASED_PORT||8787)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 WORKDIR /app/apps/server
 ENTRYPOINT ["/bin/sh", "/app/deploy/entrypoint.sh"]
+
+# Browser der Agenten in einem eigenen Container (docs/agent-browser.md): derselbe Code, dazu Chromium aus Debian. Gebaut
+# wird das nur mit dem Profil `browser` (deploy/docker-compose.yml); das Image des Servers bleibt ohne.
+FROM server AS browser
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /browser-data && chown node:node /browser-data
+USER node
+ENV HOME=/tmp BASED_BROWSER_EXECUTABLE=/usr/bin/chromium BASED_BROWSER_DATA=/browser-data BASED_BROWSER_SOCKET=/browser-socket/browser.sock
+HEALTHCHECK NONE
+ENTRYPOINT ["node", "--import", "tsx", "src/agent-browser/start.ts"]
+
+# Ohne Angabe entsteht der Server.
+FROM server

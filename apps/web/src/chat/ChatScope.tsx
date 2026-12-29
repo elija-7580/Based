@@ -3,6 +3,7 @@
 
 import type { AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
+import { requestContext } from "./requestContext.js";
 import type { History } from "../shell/router.js";
 import light from "../../../../docs/design/logo/based-still.svg?url";
 import dark from "../../../../docs/design/logo/based-still-on-dark.svg?url";
@@ -20,7 +21,7 @@ export function ChatScope({ snap, history, projectID = "" }: {
   return <BasedPicker label="Context" testID="chat-scope" value={projectID} defaultValue=""
     options={[
       { id: "", label: "General chat", description: "Ask questions and work with pages" },
-      ...projects.map((p) => ({ id: p.id, label: p.name, description: p.data.status === "active" ? "Main agent · Project requests" : "Project history" })),
+      ...projects.map((p) => ({ id: p.id, label: p.name, description: p.data.status === "active" ? ((snap && requestContext(snap, p.id)?.name) || "Unavailable agent") + " · Project requests" : "Project history" })),
       ...(missing ? [{ id: projectID, label: snap ? "Unavailable" : "Loading…" }] : []),
     ]}
     onChange={(id) => history.navigate(id ? { name: "chat", projectID: id } : { name: "chat" })} />;

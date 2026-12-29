@@ -15,8 +15,12 @@ import { SHARE_LABEL, ShareCheck, useShare } from "../connections/ShareCheck.js"
 import { cloudAccount, connectKDrive, disconnectKDrive, googleFolderName, kDriveStatus, listCloudFiles, readCloudFile, setKDriveAgents, setKDriveChat, shareKDrive, uploadCloudFile, type KDriveStatus } from "./cloud.js";
 import { driveSources, pathSegments, type CloudEntry, type CloudList, type DriveSource } from "./cloudTypes.js";
 import { ComputerAccessPanel } from "./ComputerAccessPanel.js";
-import { computerRoots, listComputer, readComputer, saveComputer, type ComputerServer } from "./computer.js";
-import { serverAccess } from "../mail/store.js";
+import { folderServer, folderHost, computerRoots, listComputer, readComputer, saveComputer, type ComputerServer } from "./computer.js";
+import { syncConfig } from "../shell/storage.js";
+import { isGuest } from "../shell/guest.js";
+import { isTauri } from "../desktop.js";
+import { localServer } from "../desktop/localServer.js";
+import { CloudFoldersGroup } from "../desktop/CloudFoldersGroup.js";
 import { fromSwift } from "../shell/format.js";
 import { DriveSidebar, StoragePicker } from "./DriveSidebar.js";
 import { GoogleAccessPanel } from "./GoogleAccessPanel.js";
@@ -37,9 +41,34 @@ const kDriveUse = ({ allowChat, server, agents }: KDriveStatus): string => {
 const problem = (err: unknown) => err instanceof Error ? err.message : "The storage service is unavailable.";
 
 export function CloudBrowser(props: Props) {
-  const { source, state, route, onNavigate, onLibrary, google } = props;
+  if (props.source !== "computer") return <StorageBrowser {...props} />;
+  return <ComputerBrowser {...props} />;
+}
+
+function ComputerBrowser(props: Props) {
+  const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const mac = localServer();
+  const local = useSyncExternalStore(mac.subscribe, mac.getState);
+  const explicit = props.route.thisMac === true;
+  const desktop = isTauri() && !isGuest() && props.state.ready && props.state.status.state !== "readonly";
+  if (explicit && !desktop) return <BasedEmpty title="This Mac is unavailable" description="Open this folder in the Mac app as the workspace owner."
+    action={{ label: "Computer folders", onClick: () => props.onNavigate({ name: "drive", source: "computer" }) }} />;
+  const remote = !explicit && !!sync?.url;
+  const host = remote ? folderHost(sync.url) : desktop ? "This Mac" : local.url ? folderHost(local.url) : "No device connected";
+  return <StorageBrowser {...props} key={explicit ? "mac" : remote ? "sync" : "active"} device={{ desktop, remote, host, sync: !!sync?.url, count: local.cloudFolders.length }}
+    binding={remote ? sync : local.cloudFolders} status={remote ? undefined : local.status} />;
+}
+
+type Device = { desktop: boolean; remote: boolean; host: string; sync: boolean; count: number };
+
+function StorageBrowser(props: Props & { device?: Device; binding?: unknown; status?: string | undefined }) {
+  const { source, state, route, onNavigate, onLibrary, google, device } = props;
+  const [manage, setManage] = useState(false);
+  const local = device?.desktop && !device.remote;
+  const goDevice = (thisMac: boolean) => onNavigate({ name: "drive", source: "computer", ...(thisMac ? { thisMac } : {}) });
   const [trail, setTrail] = useState<CloudEntry[]>([]);
   const folder = route.cloudFolder;
+  useEffect(() => { setTrail([]); setLost(undefined); }, [props.binding, props.status]);
   const known = trail.findIndex((entry) => entry.id === folder);
   // Direkt geöffnet (Lesezeichen, Neuladen, Einstellungen): der Weg wird nachgeschlagen, bis dahin gibt es kein Ziel (E9-026).
   const [lost, setLost] = useState<string>();
@@ -48,10 +77,10 @@ export function CloudBrowser(props: Props) {
   useEffect(() => {
     if (!folder || known >= 0) return;
     let alive = true;
-    void trailOf(props.client, source, folder).then((found) => { if (alive) setTrail(found); }, () => { if (alive) setLost(folder); });
+    void trailOf(props.client, source, folder, route.thisMac).then((found) => { if (alive) setTrail(found); }, () => { if (alive) setLost(folder); });
     return () => { alive = false; };
-  }, [props.client, source, folder, known]);
-  const go = (id?: string) => onNavigate({ name: "drive", source, ...(id ? { cloudFolder: id } : {}) });
+  }, [props.client, source, folder, known, route.thisMac, props.binding, props.status]);
+  const go = (id?: string) => onNavigate({ name: "drive", source, ...(route.thisMac ? { thisMac: true } : {}), ...(id ? { cloudFolder: id } : {}) });
   return <div className="content drive" data-testid="drive-screen">
     <DriveSidebar snap={state.drive} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} />
     <div className="column drive-column">
@@ -64,6 +93,16 @@ export function CloudBrowser(props: Props) {
             <BasedButton label={f.name} variant="ghost" onClick={() => go(f.id)} />}
         </span>)}
       </nav>}
+      {device && <>
+        <div className="drive-bar">
+          <span className="t-desc">{device.remote ? "Sync server · " : "Computer folders · "}{device.host}</span>
+          {device.desktop && device.remote && <BasedButton label="Browse this Mac" onClick={() => goDevice(true)} />}
+          {local && route.thisMac && device.sync && <BasedButton label="Browse sync server" onClick={() => goDevice(false)} />}
+          {local && <BasedButton label={manage ? "Close folder settings" : "Choose folders"} onClick={() => setManage(!manage)} />}
+        </div>
+        {device.desktop && device.remote && <p className="t-desc">Folders shared on this Mac appear under “Browse this Mac”.</p>}
+        {local && manage && <CloudFoldersGroup client={props.client} />}
+      </>}
       <CloudFolder key={folder ?? ""} {...props} into={current.at(-1)?.name ?? driveSources[source]} unnamed={unnamed}
         at={[driveSources[source], ...current.map((f) => f.name)].join(" / ")}
         open={(item) => { setTrail([...current, item]); go(item.id); }} />
@@ -72,15 +111,15 @@ export function CloudBrowser(props: Props) {
 }
 
 /** Der Weg zu einem Ordner, von oben nach unten. Bei Google steht nur der Ordner selbst fest (er kann an mehreren Stellen liegen). */
-async function trailOf(client: StoreClient, source: DriveSource, folder: string): Promise<CloudEntry[]> {
+async function trailOf(client: StoreClient, source: DriveSource, folder: string, thisMac?: boolean): Promise<CloudEntry[]> {
   if (source === "google") return [{ id: folder, name: await googleFolderName(client, folder), folder: true }];
   const parts = pathSegments(folder);
-  const root = source === "computer" ? (await computerRoots()).find((r) => r.id === parts[0]) : undefined;
+  const root = source === "computer" ? (await computerRoots(await folderServer(thisMac))).find((r) => r.id === parts[0]) : undefined;
   if (source === "computer" && !root) throw new Error("The file or folder is no longer available.");
   return parts.map((name, i) => ({ id: parts.slice(0, i + 1).join("/"), name: i === 0 && root ? root.name : name, folder: true }));
 }
 
-function CloudFolder({ client, state, source, route, onNavigate, google, open, into, at, unnamed }: Props & { open: (item: CloudEntry) => void; into: string; /** Der Weg für die Rückfrage. */ at: string; unnamed: boolean }) {
+function CloudFolder({ client, state, source, route, onNavigate, google, open, into, at, unnamed, device, binding, status }: Props & { device?: Device; binding?: unknown; status?: string | undefined; open: (item: CloudEntry) => void; into: string; /** Der Weg für die Rückfrage. */ at: string; unnamed: boolean }) {
   const folder = route.cloudFolder;
   const [directory, setDirectory] = useState<CloudList>();
   const [version, refresh] = useState(0);
@@ -112,6 +151,12 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
     setError(undefined);
     setLoading(true);
     setDirectory(undefined);
+    if (source === "computer") {
+      setPicked(undefined);
+      setConfirm(undefined);
+      setCopy("");
+    }
+    const abort = new AbortController();
     const load = async () => {
       if (source === "google" && !google) return;
       // Kopfzeile, Liste und Ziel gehören zu demselben Konto: gebunden wird schon an den ersten Stand (E9-003).
@@ -122,17 +167,18 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         if (!status) return;
         first = status.key;
       }
-      const server = source === "computer" ? await serverAccess() : undefined;
+      const server = source === "computer" ? await folderServer(route.thisMac) : undefined;
+      if (source === "computer" && !server) throw new Error("No device connected. Start the Mac server or connect in Sync & server.");
       const before = source === "computer" ? undefined : first ?? await cloudAccount(client, source);
-      const page = source === "computer" ? await listComputer(folder, server) : await listCloudFiles(client, source, folder);
+      const page = source === "computer" ? await listComputer(folder, server, abort.signal) : await listCloudFiles(client, source, folder);
       const account = source === "computer" ? undefined : await cloudAccount(client, source);
       // Umgemeldet, während die Liste kam: dann ist offen, wessen Ordner das ist.
       if (before && before !== account) throw new Error("The connected account changed. Refresh to see its files.");
       if (alive) { setOrigin({ ...(account ? { account } : {}), ...(server ? { server } : {}) }); setDirectory(page); }
     };
     void load().catch((e: unknown) => { if (alive) setError(problem(e)); }).finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
-  }, [client, source, folder, version, google?.connected]);
+    return () => { alive = false; abort.abort(); };
+  }, [client, source, folder, version, google?.connected, route.thisMac, binding, status]);
 
   const act = async (f: () => Promise<void>) => {
     if (busy) return;
@@ -207,14 +253,14 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
           else void act(async () => { await disconnectKDrive(false); retry(); });
         }} />
       </>}
-      {computer && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
-      {computer && <BasedButton label="Folder settings" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync-advanced" })} />}
+      {computer && !(route.thisMac && device?.sync) && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
+      {computer && <BasedButton label="Sync & server" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync-advanced" })} />}
       {!!directory?.entries.length && <div className="drive-search">
         <BasedField label="Filter loaded files" type="search" labelHidden value={query} onChange={setQuery} placeholder="Filter loaded files" />
       </div>}
     </div>
     {source === "kdrive" && account && <p className="t-desc">kDrive {account.driveID} · {kDriveUse(account)}</p>}
-    {computer && folder && directory && writable && files.length > 0 && <div className="drive-bar">
+    {computer && !(route.thisMac && device?.sync) && folder && directory && writable && files.length > 0 && <div className="drive-bar">
       <BasedPicker label="From My Drive" value={copy} options={[{ id: "", label: "Choose file" }, ...files.map((f) => ({ id: f.id, label: f.name, description: whereabouts(f) }))]} onChange={setCopy} />
       <BasedButton label="Save a copy here" disabled={!picked || busy || unnamed} onClick={() => {
         if (picked) setConfirm({ name: picked.name, from: whereabouts(picked), run: async () => {
@@ -226,7 +272,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
     {error && <p role="alert" className="t-desc">{error}</p>}
     {note && <p role="status" className="t-desc">{note}</p>}
     {directory && !entries.length && <p className="t-desc">{query ? "No matches in the loaded files." :
-      computer && !folder ? "Choose a folder in the Mac app’s local server settings. Based only shows approved folders." : "This folder is empty."}</p>}
+      computer && !folder ? device?.desktop && !device.remote ? (device.count ? "Shared folders are unavailable. Check Finder downloads and file permissions, then refresh." : "No folders shared yet. Choose folders on this Mac.") : "No folders shared on this server. Choose folders on the Mac running it." : "This folder is empty."}</p>}
     {selected && <section className="cloud-file" aria-label="Selected file">
       <strong>{selected.name}</strong>
       <div className="drive-bar">

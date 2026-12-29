@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Auswahl nach Anbieter: Modelllisten verbundener Anbieter, Wählen trägt ein, Anbieter ohne Zugang mit dem fehlenden Schritt.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { AiConfig } from "./aiConfig.js";
 import { modelChoices } from "./modelChoices.js";
@@ -55,13 +55,14 @@ describe("Auswahl nach Anbieter", () => {
     const { config, fetch } = await setup();
     await config.loadCatalogs(false, fetch);
     expect(config.catalogModels().map((m) => m.ref)).toEqual(["openai/gpt-other"]);
-    let reply!: () => void;
+    let reply: (() => void) | undefined;
     const slow = (async (url: string, init?: RequestInit) => { await new Promise<void>((r) => { reply = r; }); return fetch(url, init); }) as typeof globalThis.fetch;
     const loading = config.loadCatalogs(true, slow);
-    await new Promise((r) => setTimeout(r, 5));
+    // Vor der Anfrage liest er den Schlüssel; wie lange das dauert, hängt vom Rechner ab.
+    await vi.waitFor(() => expect(reply).toBeDefined());
     await config.saveProvider("openai", { baseURL: "https://api.openai.com/v1", models: ["gpt-mine"] }, "synthetic-new-key");
     expect(config.catalogModels()).toEqual([]);
-    reply();
+    reply!();
     await loading;
     expect(config.catalogModels()).toEqual([]);
   });

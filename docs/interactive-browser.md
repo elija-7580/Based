@@ -2,6 +2,8 @@
 
 A Based agent can open an approved public site in a temporary Chromium browser, read text, fill supported fields, choose options and follow links. Existing web search and Deep Research remain independent. The browser never attaches to a signed-in browser, reads a desktop profile or takes a machine-wide screenshot.
 
+For a browser that works with every agent and keeps sign-ins, see [Agent browser](agent-browser.md).
+
 ## Set up one trusted device
 
 Use the Node server checkout with its locked dependencies, a sandbox-capable Chromium installation and an agent using an API model. The CLI subscription adapters do not take tools from the server process. The desktop sidecar includes `playwright-core`. Install Chromium separately and configure the path before starting the app.

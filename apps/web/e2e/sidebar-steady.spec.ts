@@ -23,6 +23,12 @@ async function places(page: Page) {
   return page.locator("nav.sidebar").evaluate((nav) => {
     const out: Record<string, number> = {};
     for (const el of nav.querySelectorAll<HTMLElement>(".workspace-nav .rail-btn, .tree-header, .tree-row, .sidebar-create, .sidebar-foot")) {
+      // The current child shares the launcher's line. Both must fit on it.
+      if (el.matches(".rail-pair > :last-child")) {
+        if (el.getBoundingClientRect().top !== el.previousElementSibling!.getBoundingClientRect().top ||
+            el.getBoundingClientRect().right > nav.getBoundingClientRect().right) throw Error("Misaligned active area");
+        continue;
+      }
       const slot = el.closest(".rail-more");
       const name = slot ? "More" : (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\d+$/, "").trim();
       out[name] = Math.round(el.getBoundingClientRect().top);
