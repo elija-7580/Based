@@ -148,7 +148,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
           {writable && <p className="t-meta thread-hint">{lead ? leadName + " · " + (useOpenCode ? "OpenCode · " + (project?.data.codeFolder || "Set a code folder") : "Project requests") : ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
-          <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
+          <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])} overrideModel={useOpenCode ? "opencode/auto" : undefined}
             label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
             snap={snap} projectID={projectID} placeholder={lead ? "Message " + leadName + "…" : "Give the main agent a task"}
             onSubmit={async (text) => {
