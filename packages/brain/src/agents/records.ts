@@ -42,6 +42,8 @@ export interface Usage3 {
 export const isServerOwner = (owner: string) => owner === "server" || owner.startsWith("server:");
 
 export interface RunData {
+  /** Input bytes stay with the executing process. Never retry this turn as text alone. */
+  pictureCount?: number;
   /** Stable execution target. Independent of the transient lease owner. */
   deviceID?: string;
   v: 1;
