@@ -15,6 +15,15 @@ describe("Context ring", () => {
     expect(contextReading([sample], "local/v1")?.label).toBe("Estimated context · 60% used");
     expect(contextReading([sample], "local/v2")).toBeUndefined();
   });
+  it("never carries an agent reading to another selected model", () => {
+    const reported = { ...usage, context: { used: 30, size: 100, source: "acp" } } as const;
+    expect(contextReading([reported], "local/v1")?.part).toBe(0.3);
+    expect(contextReading([reported], "local/v2")).toBeUndefined();
+    const named = { ...reported, model: "Example agent" };
+    expect(contextReading([named], "local/v1", "local/v1")?.part).toBe(0.3);
+    expect(contextReading([named], "local/v2", "local/v1")).toBeUndefined();
+    expect(contextReading([named], "local/v2")).toBeUndefined();
+  });
   it("does not resurrect a reading after a reset, missing measurement or bad data", () => {
     const ends: StoredChatEvent[] = [usage, { type: "started" }, { type: "userMessage", text: "hello" },
       { type: "failed", message: "offline" }, { type: "compacted", summary: "smaller", turns: 3 }];

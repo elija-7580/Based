@@ -1,9 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+
+// Scroll belongs to a conversation in one live workspace. Don't persist anything
+// to the profile. A ratio survives the reflow between the panel and full page.
+const positions = new WeakMap<object, Map<string, number>>();
+function remember(owner: object, key: string, el: HTMLElement) {
+  const entries = positions.get(owner) ?? new Map<string, number>();
+  if (!positions.has(owner)) positions.set(owner, entries);
+  const height = el.scrollHeight - el.clientHeight;
+  if (height > 0) entries.set(key, el.scrollTop / height);
+}
+function restore(owner: object, key: string, el: HTMLElement) {
+  const ratio = positions.get(owner)?.get(key);
+  if (ratio === undefined) return false;
+  el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
+  return true;
+}
+
+/** Project requests are newest-first, so there is no follow-to-bottom. */
+export function useProjectScroll(owner: object, projectID: string, thread: RefObject<HTMLDivElement | null>, visible: boolean) {
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (!visible || !el) return;
+    const key = "project:" + projectID;
+    restore(owner, key, el);
+    const save = () => remember(owner, key, el);
+    el.addEventListener("scroll", save);
+    return () => el.removeEventListener("scroll", save);
+  }, [owner, projectID, thread, visible]);
+}
 
 /** Follow a stream only while the reader stays at the end. Search hits take precedence. */
-export function useChatScroll(chat: string | undefined, visible: boolean, searching: boolean, items: readonly { kind: string }[], asking = false) {
+export function useChatScroll(chat: string | undefined, visible: boolean, searching: boolean, items: readonly { kind: string }[], asking = false, owner?: object) {
+  const key = chat ? "chat:" + chat : undefined;
   const messages = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
@@ -11,6 +41,7 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
   const latest = () => {
     const el = messages.current;
     if (!el) return;
+    if (owner && key) positions.get(owner)?.delete(key);
     el.scrollTop = el.scrollHeight;
     top.current = el.scrollTop;
     follow.current = true;
@@ -25,11 +56,19 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
       const end = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
       // The event for our own scroll can arrive after the log grew. Only scrolling up means the reader left the end.
       if (follow.current && !end && !up) return latest();
+      if (owner && key) {
+        if (end) positions.get(owner)?.delete(key);
+        else remember(owner, key, el);
+      }
       follow.current = end;
       setAway(!follow.current);
     };
-    if (!searching) latest();
-    else { follow.current = false; setAway(false); }
+    if (searching) { follow.current = false; setAway(false); }
+    else if (owner && key && restore(owner, key, el)) {
+      follow.current = false;
+      top.current = el.scrollTop;
+      setAway(true);
+    } else latest();
     const observer = new ResizeObserver(() => {
       if (follow.current) latest();
       else if (el.scrollHeight <= el.clientHeight) scroll();
@@ -41,7 +80,7 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
       observer.disconnect();
       el.removeEventListener("scroll", scroll);
     };
-  }, [chat, visible]);
+  }, [key, visible, owner]);
   // Your own message is always in view, wherever you were reading. Opening another chat is not sending.
   const sent = useRef({ chat, count: Infinity });
   useLayoutEffect(() => {

@@ -14,7 +14,7 @@ import { ContextRing } from "./ContextRing.js";
 import { GithubReview } from "./GithubReview.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaActions } from "../shell/AreaActions.js";
-import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { ActivePane, AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { copyText } from "../shell/copyText.js";
@@ -24,7 +24,7 @@ import type { History, Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "./useChatSearch.js";
-import { useRef } from "react";
+import { lazy, useContext, useRef } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
@@ -41,7 +41,7 @@ import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, use
 import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
-import { picturesFor } from "../components/PictureDraft.js";
+import { chatPictureRecipient, picturesFor } from "../components/PictureDraft.js";
 import { Composer } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -65,7 +65,10 @@ import { SecretForm, useSecrets } from "../secrets/SecretForm.js";
 import { secretsClient } from "../secrets/client.js";
 import { ChatScope } from "./ChatScope.js";
 import { MainConversation } from "./MainConversation.js";
-import { mainInPanel, onOpenChatPanel, setMainInPanel } from "./panel.js";
+import { onOpenChatPanel, openChatPanel, type PanelTarget } from "./panel.js";
+import { useCarriedContext } from "./chatTransfer.js";
+import { useChatInput } from "./chatInput.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { chatDays } from "./chatDays.js";
 import { useNow } from "../home/hooks.js";
 import { groupChats, isTalk } from "./projectThread.js";
@@ -77,6 +80,7 @@ import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspa
 import { answerSources } from "./artifacts.js";
 import "./chat.css";
 
+const ProjectChat = lazy(() => import("./ProjectChat.js").then(m => ({ default: m.ProjectChat })));
 const NO_SOURCES: readonly string[] = [];
 /** Quellen und Zusätze gehören dem offenen Chat, nicht dem Gespräch mit dem Hauptagenten. */
 const PLAIN_ANSWER: AnswerHooks = { useText: (text) => text };
@@ -137,10 +141,16 @@ export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[
   return chats.filter((c) => (c.title || "New chat").toLowerCase().includes(q) || (c.summary ?? "").toLowerCase().includes(q));
 }
 
+// Preserve a search across the area column, panel and the project thread, in this workspace only.
+const chatSearch = new WeakMap<StoreClient, string>();
 export function ChatHistoryList({ client, chats, list, active = {}, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; list?: ChatListState | undefined; /** Chats, in denen gerade gearbeitet wird. */ active?: Readonly<Record<string, "running" | "needs">>; current: string | undefined; onOpen: (id: string, message?: string) => void; /** Ohne: nur lesen. */ onDelete?: ((id: string) => void) | undefined; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => chatSearch.get(client) ?? "");
   // Die Suche ist ein Zeichen in der ersten Überschrift; das Feld kommt erst, wenn man sucht (Elijá 26.12.2026).
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(() => chatSearch.has(client));
+  useLayoutEffect(() => {
+    if (searching) chatSearch.set(client, query);
+    else chatSearch.delete(client);
+  }, [client, query, searching]);
   const opener = useRef<HTMLSpanElement>(null);
   const [menuFor, setMenuFor] = useState<string>();
   // Bleibt die Liste offen stehen, rücken die Chats um Mitternacht von selbst unter „Yesterday“
@@ -231,6 +241,8 @@ export interface ChatViewProps {
   chats: readonly ChatInfo[];
   list?: ChatListState | undefined;
   mode: "panel" | "page";
+  pageRoute?: Route;
+  panelTarget?: PanelTarget;
   /** Das Panel ist von selbst da (Bereichswechsel, Start): das Eingabefeld holt sich den Fokus erst, wenn man hier etwas anfasst. */
   quiet?: boolean;
   onClose?: () => void;
@@ -241,7 +253,7 @@ export interface ChatViewProps {
 /** iPhone-App: was im Bereich Chat dastand, als man ihn zuletzt verließ, und zu welchem Eintrag im Verlauf es gehört. */
 let left: { route: Route; pane: ChatPane; fromList: boolean } | undefined;
 
-export function ChatView({ client, history, controller, chats, list, mode, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
+export function ChatView({ client, history, controller, chats, list, mode, pageRoute, panelTarget, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
@@ -259,29 +271,33 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
   useEffect(() => () => { if (native) left = stands.current; }, [native]);
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
-  // Das Gespräch mit dem Hauptagenten steht statt eines Chats da: auf der Seite über die Adresse, im Panel gemerkt.
-  const [talkHere, setTalkHere] = useState(() => mode === "panel" && mainInPanel());
-  const route = history?.route;
+  const phone = useIsPhone();
+  const route = mode === "page" ? pageRoute ?? history?.route : undefined;
   const destination = route?.name === "chat" ? route : undefined;
+  const projectID = destination?.projectID ?? panelTarget?.projectID;
   const { ready, agents, status } = useSyncExternalStore(client.subscribe, client.getState);
-  const talk = !cli && (mode === "page" ? isTalk(destination?.id, agents?.turnChats) : talkHere);
-  useEffect(() => { if (mode === "panel") setMainInPanel(talkHere); }, [mode, talkHere]);
-  useEffect(() => mode === "panel" ? onOpenChatPanel((v) => { if (v) setTalkHere(mainInPanel()); }) : undefined, [mode]);
+  const talk = !projectID && !cli && (mode === "page" ? isTalk(destination?.id, agents?.turnChats) : !!panelTarget?.main);
+  const active = useContext(ActivePane);
+  const carried = useCarriedContext(active && !projectID && !cli ? destination : undefined);
+  const context = mode === "panel" || carried ? <ViewContextBar /> : undefined;
+  useEffect(() => mode === "panel" ? onOpenChatPanel((v, next) => {
+    if (v && next) { setPane("chat"); setCli(undefined); }
+  }) : undefined, [mode]);
   const t = useTranscript(s.events);
   const sources = useSame(useMemo(() => answerSources(t.items), [t]), sameList);
   const planner = useScheduleForm(), scheduled = planner.form, [scheduledIn, setScheduledIn] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
-  const reading = pane === "chat" && !cli && !talk && !s.loading;
-  const { messages, away, latest, settle } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
+  const reading = pane === "chat" && !projectID && !cli && !talk && !s.loading;
+  const { messages, away, latest, settle } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0, client);
   const titles = useSyncExternalStore(client.subscribe, () => client.getState().titles);
   const titleOf = useCallback((id: string) => titles.get(id), [titles]);
   const show = useCallback((id: string, message?: string) => {
     setPane("chat");
     setCli(undefined);
-    setTalkHere(false);
+    if (mode === "panel") openChatPanel();
     setJump({ id, ...(message ? { message } : {}) });
     void controller.open(id);
-  }, [controller]);
+  }, [controller, mode]);
   const lastItem = t.items.at(-1);
   const unfinished = !s.running && !s.loading && lastItem?.kind === "assistant" && !lastItem.turn.done;
   const loadError = useSnapshot(client, "agents", ready && (mode === "page" || scheduled !== undefined || unfinished) && !agents);
@@ -295,12 +311,13 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [mode]);
+  }, [mode, projectID]);
   const last = useRef(destination);
   useEffect(() => {
     const from = last.current;
     last.current = destination;
     if (!ready || !destination) return;
+    if (destination.projectID) { setPane("chat"); setCli(undefined); return; }
     if (!destination.id) {
       // Zurück auf einen Schritt, in dem noch kein Chat offen war.
       if (from?.id && !destination.projectID && controller.getState().chatID) controller.freshChat();
@@ -314,23 +331,23 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
   // Jeder Chat ist ein Schritt im Verlauf (25.12.2026). Vorher schreibt der offene sich in seinen Eintrag, damit Zurück ihn wiederfindet.
   // In der iPhone-App führt „Zurück“ im Gespräch zur Liste: dort bleibt der Bereich ein einziger Schritt.
   const step = useCallback((to: Route) => {
-    if (!history || history.route.name !== "chat") return;
+    if (mode === "panel" || !history || history.route.name !== "chat") return;
     if (native) { history.navigate(to, { replace: true }); return; }
     const id = controller.getState().chatID;
-    if (id && !history.route.projectID && !isTalk(history.route.id, client.getState().agents?.turnChats)) history.navigate({ name: "chat", id }, { replace: true });
+    if (id && history.route.id !== id && !history.route.projectID && !isTalk(history.route.id, client.getState().agents?.turnChats)) history.navigate({ name: "chat", id }, { replace: true });
     history.navigate(to);
-  }, [history, controller, native, client]);
+  }, [history, controller, native, client, mode]);
   const openTalk = useCallback(() => {
     setPane("chat");
     setCli(undefined);
-    if (mode === "panel") setTalkHere(true); else step({ name: "chat", id: MAIN_CONVERSATION });
+    if (mode === "panel") openChatPanel(true); else step({ name: "chat", id: MAIN_CONVERSATION });
   }, [mode, step]);
   const openHit = useCallback((id: string, message?: string) => {
     if (isTalk(id, client.getState().agents?.turnChats)) { openTalk(); return; }
     // Auch wer in der Liste den Chat antippt, der ohnehin noch offen war, steht danach in ihm.
-    if (native || talk || id !== controller.getState().chatID) step({ name: "chat", id });
+    if (native || talk || projectID || id !== controller.getState().chatID) step({ name: "chat", id });
     show(id, message);
-  }, [controller, native, step, show, talk, openTalk, client]);
+  }, [controller, native, step, show, talk, projectID, openTalk, client]);
   // Neuer, abgezweigter oder gelöschter Chat: die Adresse zeigt weiter das, was offen ist.
   // Nur wenn der Chat wechselt; wechselt die Adresse, öffnet der Effekt oben.
   const opened = useRef(s.chatID);
@@ -339,9 +356,9 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     // Ein offenes „Schedule task“ gehört zu dem Chat, aus dem es kam: Dort steht es mit dem Geschriebenen wieder da.
     if (!opened.current) setScheduledIn((chat) => chat ?? s.chatID);
     opened.current = s.chatID;
-    const at = history?.route, id = controller.getState().chatID;
+    const at = mode === "page" ? history?.route : undefined, id = controller.getState().chatID;
     if (at?.name === "chat" && !at.projectID && at.id !== id && !isTalk(at.id, client.getState().agents?.turnChats)) history!.navigate({ name: "chat", ...(id ? { id } : {}) }, { replace: true });
-  }, [s.chatID, history, controller, client]);
+  }, [s.chatID, mode, history, controller, client]);
   useEffect(() => {
     if (!jump?.message || jump.id !== s.chatID || s.loading) return;
     // Die Marke von /compact steht im Verlauf, ist aber keine Nachricht.
@@ -611,7 +628,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     wasSettings.current = showSettings;
   }, [showSettings, cli]);
   const sideShown = useAreaSidebarShown();
-  const historyToggle = mode === "panel" || (!sideShown && compact);
+  const historyToggle = mode === "panel" || (!sideShown && (compact || !!projectID));
   const showHistory = (historyToggle || native) && pane === "history";
   useBackStep(mode === "page" && (showSettings || showHistory && !native), () => setPane("chat"));
   useEffect(() => {
@@ -625,14 +642,21 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
   // Ein Lauf eines Agenten schreibt sein Transkript selbst; dort ist eine Antwort ohne Ende nicht abgebrochen.
   const ownedByRun = (agents?.runs ?? []).some(r => r.data.chatID === s.chatID && r.data.kind !== "chat");
   const elsewhere = chats.find(c => c.id !== s.chatID && s.active[c.id] === "needs");
-  const scope = mode === "page" && history && !showSettings && !showHistory && !cli && !talk
-    ? <ChatScope snap={agents} history={history} /> : null;
-  const nothingNew = !cli && !talk && pane === "chat" && t.items.length === 0 && !s.chatID;
+  const chooseProject = (id: string) => {
+    setPane("chat");
+    setCli(undefined);
+    if (mode === "panel") openChatPanel(false, id || undefined);
+    else step(id ? { name: "chat", projectID: id } : { name: "chat" });
+  };
+  const scope = history && !showSettings && !showHistory && !cli && !talk
+    ? <ChatScope snap={agents} history={history} onChoose={chooseProject} /> : null;
+  const nothingNew = !projectID && !cli && !talk && pane === "chat" && t.items.length === 0 && !s.chatID;
   /** Sendet eine Nachricht oder führt den Befehl aus. `false`: Der Text bleibt im Feld stehen. */
   const sPictureScope = controller.pictureScope;
   const pictures = writable && s.editing === undefined ? picturesFor(sPictureScope) : undefined;
   const [picturePage, setPicturePage] = useState<object>();
   const reviewing = native && reading && pictures && picturePage === sPictureScope;
+  useChatInput(client, draftKey, inputID, reading && (!native || !!reviewing));
   const reviewPictures = (text: string) => {
     if (controller.pictureScope !== sPictureScope || deviceDraft(draftKey).read() !== text) {
       toast.show("The draft changed. Check your message and try again.");
@@ -649,6 +673,10 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     setPane("chat");
     if (pictures && pictures.snapshot().busy && pictures.snapshot().caption === undefined) return false;
     const images = pictures?.snapshot().images;
+    if (images?.length && !pictures?.matches(chatPictureRecipient(config.activeModel()))) {
+      toast.show("Recipient or model changed. Review the pictures before sending.");
+      return false;
+    }
     if (images?.length && (controller.pictureScope !== sPictureScope || written.trimStart().startsWith("/"))) {
       toast.show("Send pictures as a regular message in this chat.");
       return false;
@@ -705,7 +733,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
       throw e;
     }));
   };
-  const startNew = () => { setTalkHere(false); step({ name: "chat" }); controller.freshChat(); setCli(undefined); setPane("chat"); };
+  const startNew = () => { if (mode === "panel") openChatPanel(); step({ name: "chat" }); controller.freshChat(); setCli(undefined); setPane("chat"); };
   // Create → „New AI chat“ fängt immer einen neuen an, statt im letzten weiterzuschreiben (Astra, 27.12.2026, M209).
   useCreateIntent("chat", () => { if (!nothingNew) startNew(); }, ready && mode === "page");
   const secrets = useSecrets(), canHandOver = secrets.available && secrets.manage && writable;
@@ -762,7 +790,35 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
   const talkInput = `${inputID}-main`;
   const goTo = (r: Route) => { if (history) history.navigate(r); else window.location.hash = routeToHash(r); };
   const talkView = <AnswerHooksContext.Provider value={PLAIN_ANSWER}><MainConversation client={client} chats={chats} compact={compact} inputID={talkInput} autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
-    context={mode === "panel" ? <ViewContextBar /> : undefined} onNavigate={goTo} onSetup={chatSettings} /></AnswerHooksContext.Provider>;
+    context={context} onNavigate={goTo} onSetup={chatSettings} /></AnswerHooksContext.Provider>;
+  const projects = agents?.projects.filter(p => p.data.status === "active" || p.id === projectID);
+  const choices = <>
+    {talkRow}
+    <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli || talk || projectID ? undefined : s.chatID}
+      onOpen={openHit} onDelete={writable ? deleteChat : undefined} actions={rowActions} {...(onImport ? { onImport } : {})}
+      extra={<>
+        {!!projects?.length && <AreaSection label="Projects">{projects.map(p =>
+          <BasedNavRow key={p.id} label={p.name} current={p.id === projectID} icon={<Icon name="folder" />} onClick={() => chooseProject(p.id)} />
+        )}</AreaSection>}
+        {!projectID && cliList(() => setPane("chat"))}
+      </>} />
+  </>;
+  const navigation = mode === "page" && !showSettings && !historyToggle
+    ? sideShown
+      ? <AreaSidebar label="Chats"><div className="chat-side chat-side-area" data-testid="chat-side">{choices}</div></AreaSidebar>
+      : <aside className="chat-side" aria-label="Chats" data-testid="chat-side">{choices}</aside>
+    : null;
+  const switcher = historyToggle && !showSettings && !inTalk ? <BasedIconButton variant="ghost"
+    label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />}
+    onClick={() => setPane(showHistory ? "chat" : "history")} /> : null;
+  const size = onToggleMode && !showSettings && !phone ? <BasedIconButton variant="ghost" testID="chat-size"
+    label={mode === "panel" ? "Open full size" : "Open as side panel"} tooltip={`${mode === "panel" ? "Open full size" : "Open as side panel"} (${keyLabel("j", true)})`}
+    icon={<Icon name={mode === "panel" ? "expand" : "sidebar"} size={18} />} onClick={onToggleMode} /> : null;
+  const close = onClose ? <BasedIconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null;
+  if (projectID && history) return <ProjectChat key={projectID} client={client} history={history} projectID={projectID}
+    mode={mode} onChoose={chooseProject} navigation={navigation}
+    headerActions={<>{switcher}{size}{close}</>}
+    hiddenHistory={showHistory && !native ? <div className="chat-scroll">{choices}</div> : null} />;
   // Das Gespräch mit dem Hauptagenten zeichnet in der iPhone-App das Web, wie den Chat eines laufenden Projekts; iOS hat den Kopf.
   if (native && talk && !showHistory) return (
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={MAIN_CONVERSATION} sources={NO_SOURCES} inputID={talkInput}>
@@ -814,19 +870,14 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
         <span className="chat-head-actions">
           <ArtifactMenu />
           {pane === "chat" && !talk && <GithubReview text={draft} request={githubOpen} />}
-          {historyToggle && !showSettings && !inTalk ? (
-            <IconButton variant="ghost" label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
-          ) : null}
+          {switcher}
           {/* Dieselbe Ordnung wie in jedem Bereich (docs/design/elements.md): anlegen, dann „More“. */}
           {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen – Knopf aus statt ohne Wirkung. */}
           {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} />
             : inTalk ? null : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} disabled={nothingNew} onClick={startNew} />
             : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} disabled={nothingNew} onClick={startNew} />}
           {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={moreItems} />}
-          {onToggleMode && !showSettings && (mode === "panel" || !compact) ? <BasedIconButton variant="ghost" testID="chat-size"
-            label={mode === "panel" ? "Open full size" : "Open as side panel"} tooltip={`${mode === "panel" ? "Open full size" : "Open as side panel"} (${keyLabel("j", true)})`}
-            icon={<Icon name={mode === "panel" ? "expand" : "sidebar"} size={18} />} onClick={onToggleMode} /> : null}
-          {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
+          {size}{close}
         </span>
       </header>}
       {scheduling && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
@@ -835,31 +886,12 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
         close={planner.close} manage={manageSchedule} /></div>}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <div className="chat-body">
-        {mode === "page" && !showSettings && !historyToggle ? (
-          // Elija 15.12.2026: Die Chats stehen in der Leiste des Bereichs (statt Seitenbaum links und einer zweiten
-          // Chat-Liste im Inhalt). Nur ohne sichtbare Leiste (⌘\, schmales Fenster) bleibt die Liste im Inhalt.
-          sideShown ? (
-            <AreaSidebar label="Chats">
-              <div className="chat-side chat-side-area" data-testid="chat-side">
-                {talkRow}
-                <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli || talk ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
-              </div>
-            </AreaSidebar>
-          ) : (
-            <aside className="chat-side" aria-label="Chats" data-testid="chat-side">
-              {talkRow}
-              <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli || talk ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
-            </aside>
-          )
-        ) : null}
+        {navigation}
         <div className="chat-main">
           {showSettings ? (
             <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(setupKind ? { initialKind: setupKind } : serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
           ) : showHistory ? (
-            <div className="chat-scroll">
-              {talkRow}
-              <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli || talk ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
-            </div>
+            <div className="chat-scroll">{choices}</div>
           ) : cli ? (
             <CliChatView session={cli.session} connection={cli.connection} />
           ) : talk ? talkView : (
@@ -913,7 +945,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
               {s.compacting ? <BasedInlineStatus message="Summarizing earlier messages…" action={<BasedButton variant="ghost" label="Stop" onClick={() => controller.stopCompacting()} />} /> : null}
             </>
           )}
-          {!cli && !(talk && !showSettings && !showHistory) && (
+          {!cli && !talk && (
             <>
               {s.editing !== undefined ? <EditingBar onCancel={cancelEdit} /> : null}
               <GithubReview text={draft} />
@@ -938,7 +970,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); cancelEdit(); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
-                {!showSettings && <div className="chat-contexts">{mode === "panel" ? <ViewContextBar /> : null}{scope}
+                {!showSettings && <div className="chat-contexts">{context}{scope}
                   {extras}
                   {!s.loading && <ContextRing events={s.events} selected={config.activeModel()?.ref} />}
                 </div>}
@@ -950,7 +982,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
                 <Composer client={client} key={draftKey} draftKey={draftKey}
-                  pictures={pictures} onDraftChange={onDraft}
+                  pictures={pictures} pictureRecipient={chatPictureRecipient(config.activeModel())} onDraftChange={onDraft}
                   showDetails={false}
                   tools={writable ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
                   inputID={inputID}

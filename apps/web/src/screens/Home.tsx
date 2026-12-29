@@ -27,7 +27,7 @@ import {
   BRIEF_DAYS, HOME_DUE_LIMIT, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, homeDuePage, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { agentName, githubIssueRowID, inboxRows, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
+import { agentName, githubIssueRowID, inboxRows, isConversationTurn, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { openApprovals } from "../home/openApprovals.js";
 import { sameHome } from "../home/sameHome.js";
@@ -46,13 +46,15 @@ import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { requestContext } from "../chat/requestContext.js";
+import { useHomeInput } from "../chat/chatInput.js";
+import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
-import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
+import { BasedInlineForm, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { derivedID, outlineNode, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
@@ -78,7 +80,7 @@ import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
 import { pastedSecret } from "@based/brain/secrets";
-import { sendMainTurn, sendProjectTurn } from "../chat/sendMainTurn.js";
+import { sendMainTurn } from "../chat/sendMainTurn.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -210,6 +212,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     changeProject(id);
   };
   const [savingModel, setSavingModel] = useState(false);
+  const delivery = useProjectDelivery(client, projectID, snap);
   const destination = snap && requestContext(snap, projectID);
   const available = !projectID || !!destination;
   const dismissed = useDismissed();
@@ -353,11 +356,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return false;
     setError(undefined);
     const follow = followTarget.current;
-    const lead = projectID && snap?.projects.find(p => p.id === projectID)?.data.lead;
-    if (!follow && lead) {
+    if (!follow && projectID) {
       if (!available || savingModel || isGuest()) return false;
-      await sendProjectTurn(client, projectID, text, lead);
-      if (homeRef.current?.isConnected && !followTarget.current) onNavigate({ name: "chat", projectID });
+      await delivery.send(text);
+      if (homeRef.current?.isConnected && !followTarget.current && currentProject.current === projectID) onNavigate({ name: "chat", projectID });
       return true;
     }
     if (follow) {
@@ -374,10 +376,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       if (pastedSecret(text)) throw new Error("Remove the key first, or use the main chat to store it safely.");
       const home = homeRef.current;
       await sendMainTurn(client, text);
-      if (home?.isConnected && home === homeRef.current && !followTarget.current) onNavigate({ name: "chat", id: "main" });
+      if (home?.isConnected && home === homeRef.current && !followTarget.current && !currentProject.current) onNavigate({ name: "chat", id: "main" });
       return true;
     }
-    const submitted = await rt.submit(text, projectID ? { projectID } : {});
+    const submitted = await rt.submit(text, {});
     if (!phone) setLocalRequest(submitted.id);
     if (!phone) setSelectedKey(undefined);
     return true;
@@ -515,7 +517,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const itemRun = selectedRun ?? ((selected?.kind === "running" || selected?.kind === "queued") && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined);
   const runTaskRow = typeof itemRun?.data.taskRowID === "string" && itemRun.data.taskRowID !== selected?.pageID ? itemRun.data.taskRowID : undefined;
   followTarget.current = following?.id;
-  const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, !!aiSetting.get() && rt.canConverse());
+  const currentProject = useRef(projectID);
+  currentProject.current = projectID;
+  const canChat = aiSetting.get() && rt.canConverse();
+  const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, canChat);
+  const sharedInput = useHomeInput(client, draftKey, !phone);
+  const projectDelivery = projectID && !following ? delivery.composer : undefined;
+  const activeProjects = sharedInput ? snap?.projects.filter(p => p.data.status === "active") ?? [] : [];
+  const turns = !sharedInput && !projectID && !following && canChat
+    ? snap?.runs.filter(r => isConversationTurn(r.data) && !isRunFinished(r.data.status)) : undefined;
+  const answering = turns?.find(r => r.data.status !== "queued") ?? turns?.[0];
   const startFollowUp = followable ? () => {
     flushSync(() => setFollowRun(followable.id));
     homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
@@ -767,8 +778,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     pick(to, "range");
     return true;
   };
-  const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
-  keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
+  const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign, sharedInput });
+  keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign, sharedInput };
   const homeRef = useRef<HTMLDivElement>(null);
   // Die Rollbalken der Spalten erscheinen, solange gerollt wird (overview.css).
   const rolling = useRef(new Map<HTMLElement, number>());
@@ -931,7 +942,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         e.preventDefault();
         flushSync(() => setSelectedKey(undefined));
         if (k.phone) { openPhoneAsk(); return; }
-        const field = homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
+        const field = keys.current.sharedInput ?? homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
         field?.focus();
         field?.closest(".composer")?.scrollIntoView({ block: "nearest" });
       } else if (e.key === "Escape" && (k.selectedKey !== undefined || k.step)) {
@@ -1085,7 +1096,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Elija 24.12.2026: Die Anfrage ist kein Reiter der Projekte. Sie steht als eigener Abschnitt über ihnen.
   const projects = prefs.projects && snap ?
     <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={stage} omit={requested?.id} focus={available ? projectID : ""}
-      onFocus={(id) => { setProject(id); homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} /> : null;
+      onFocus={(id) => { flushSync(() => setProject(id)); (keys.current.sharedInput ?? homeRef.current?.querySelector<HTMLElement>("#home-ask"))?.focus(); }} onNavigate={onNavigate} onStep={openStep} /> : null;
   // Rechts steht nur, was die Fläche links nicht schon zeigt; ist so ein Eintrag gewählt, zeigt die Liste seine Gruppe.
   const elsewhere = phone ? undefined : new Set(["needs",
     ...(projects && !requested && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
@@ -1106,12 +1117,25 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const dock = (
     <div className="home-dock" ref={dockRef} onFocus={markDock}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
-              {cardSlot}
-              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
-                placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
-                {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
-              {phone && planner}
-            </div>
+      {cardSlot}
+      {sharedInput ? <div className="home-notes-row">
+        <BasedButton label={projectID ? "Continue in project chat" : "Continue in main chat"} variant="ghost"
+          icon={<Icon name="chat" size={16} />} disabled={!state.ready || !available || state.status.state === "readonly"}
+          onClick={() => sharedInput.focus()} />
+        {activeProjects.length > 0 && <BasedPicker label="Project" defaultValue="" emptyLabel="No project" value={projectID} testID="home-context"
+          options={[{ id: "", label: "None" }, ...activeProjects.map(p => ({ id: p.id, label: p.name }))]} onChange={setProject} />}
+      </div> : <RequestComposer {...projectDelivery} snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit}
+        disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
+        {...(answering ? { busy: true, onStop: () => stopRun(answering.id) } : {})}
+        placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
+        modelPicker={phone ? null : planner}
+        notice={<>
+          {projectDelivery?.notice}
+          {!phone && !projectID && !following && canChat && <span className="t-meta request-context">{answering ? "Main chat · Queue after this reply" : "Continue in main chat"}</span>}
+          {!phone && !waitingShown && !following && !destination?.agent && <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} />}
+        </>} />}
+      {phone && planner}
+    </div>
   );
   // Rechts am Rechner: Termine und die Arbeitsliste
   const openOnPhone = (item: HomeItem) => {

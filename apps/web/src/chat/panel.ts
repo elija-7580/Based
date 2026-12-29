@@ -3,7 +3,9 @@
 // BSD-595: Zustand des Chat-Panels ohne den Chat selbst (bis 19.11.2026 in chat/runtime.ts). Kopfzeile, Befehle und
 // Seitenansicht lesen ihn, ohne den Chat-Code (Anbieter, Werkzeuge, Agent Brain) in den Start-Chunk zu ziehen.
 
-const panelListeners = new Set<(open: boolean) => void>();
+export interface PanelTarget { main: boolean; projectID?: string | undefined }
+type PanelListener = (open: boolean, target?: PanelTarget) => void;
+const panelListeners = new Set<PanelListener>();
 const MAIN_KEY = "based.chatMain";
 /** Zeigt das Panel das Gespräch mit dem Hauptagenten statt eines Chats? Gemerkt je Gerät, so geht es dort wieder auf. */
 export function mainInPanel(): boolean {
@@ -14,11 +16,11 @@ export function setMainInPanel(main: boolean) {
 }
 
 /** Das Chat-Panel öffnen (ChatDock hört zu): mit einem Chat oder dem Gespräch mit dem Hauptagenten. */
-export function openChatPanel(main = false) {
+export function openChatPanel(main = false, projectID?: string) {
   setMainInPanel(main);
-  for (const fn of panelListeners) fn(true);
+  for (const fn of panelListeners) fn(true, { main, projectID });
 }
-export function onOpenChatPanel(fn: (open: boolean) => void): () => void {
+export function onOpenChatPanel(fn: PanelListener): () => void {
   panelListeners.add(fn);
   return () => void panelListeners.delete(fn);
 }

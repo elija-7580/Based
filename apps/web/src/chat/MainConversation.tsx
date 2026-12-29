@@ -14,6 +14,8 @@ import { BrainClient } from "../brain/client.js";
 import { memoryTitle, parseChatCommand } from "./commands.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
+import { aiConfig } from "./aiConfig.js";
+import { useChatInput } from "./chatInput.js";
 import { ContextRing } from "./ContextRing.js";
 import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
 import { useNow } from "../home/hooks.js";
@@ -52,6 +54,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   /** „Looking at …“ im Panel: steht im Feld und geht mit der Nachricht mit. */
   context?: ReactNode; onNavigate: (r: Route) => void; onSetup: () => void;
 }) {
+  useChatInput(client, mainDraftKey, inputID);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const snap = state.agents;
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
@@ -81,7 +84,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const mine = useMemo(() => entries.filter((e) => e.at >= since).map((e) => ({ kind: e.kind === "turn" ? "user" : e.kind, id: e.id })), [entries, since]);
   const ready = !!snap;
   const asking = ui.approvals.some((a) => shown.some((e) => e.id === a.runID || (e.kind === "background" && e.team?.parts.some(part => part.id === a.runID))));
-  const { messages, away, latest, settle } = useChatScroll("main", ready, false, mine, asking);
+  const { messages, away, latest, settle } = useChatScroll("main", ready, false, mine, asking, client);
   const steady = useRef(settle);
   steady.current = settle;
   const grow = useCallback(() => steady.current(), []);
@@ -174,11 +177,20 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       ...activity.slice(-4).reverse().map(({ run, status }) => ({ label: run.data.title || run.name, description: WORD[status] ?? status,
         onSelect: () => onNavigate({ name: "agent" as const, id: run.id }) })),
     ]} /> : null;
-  const latestTurn = turns.at(-1)?.id;
+  const latestRun = turns.at(-1);
+  const latestTurn = latestRun?.id;
+  // Reuse the transcript already loaded by Turn. Never show a previous turn's usage during a new reply.
+  const [reading, setReading] = useState<{ id: string; events: readonly StoredChatEvent[] }>();
+  const report = useCallback((id: string, events: readonly StoredChatEvent[]) => setReading({ id, events }), []);
+  const config = aiConfig();
+  const selected = useSyncExternalStore(config.subscribe, () => config.taskModel(snap?.main.model, snap?.main.account)?.ref ?? snap?.main.model);
   const goOn = useCallback((names: readonly string[]) => { void client.agents({ op: "say", text: `${names.map((n) => `“${n}”`).join(" and ")} ${names.length === 1 ? "is" : "are"} saved. Go on.`, id: crypto.randomUUID() }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [client]);
   // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
   const phone = useIsPhone();
-  const model = writable && snap ? <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} /> : null;
+  const model = writable && snap ? <>
+    <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} />
+    {reading && reading.id === latestRun?.id && <ContextRing events={reading.events} selected={selected} recorded={latestRun?.data.modelRef} />}
+  </> : null;
   const status = !state.ready ? "Connecting…" : !snap ? "Loading…" : undefined;
 
   return <>
@@ -193,7 +205,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
-              latest={e.id === latestTurn} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
+              onReading={e.id === latestTurn ? report : undefined} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
           ? <Background key={e.id} follow={writable && !draft.trim() && !answering ? () => {
             const input = document.getElementById(inputID);
@@ -225,7 +237,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       <RequestComposer projectID="" pictureContext={context ? () => viewContextPrompt() : undefined} snap={snap} client={client} inputID={inputID} draftKey={mainDraftKey} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
-        notice={context} onDraftChange={setDraft} submitRequest={again}
+        notice={<>{context}{answering && <span className="t-meta request-context">Main chat · Queue after this reply</span>}</>} onDraftChange={setDraft} submitRequest={again}
         tools={assistant} modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>
@@ -266,8 +278,9 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
   return [events, setLoaded];
 }
 
-const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
-  latest: boolean; info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
+const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
+  onReading: ((id: string, events: readonly StoredChatEvent[]) => void) | undefined;
+  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
 }) {
   const { run, client } = p, d = run.data;
   const [events, setEvents] = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
@@ -275,6 +288,7 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
   const all = useTranscript(events).items;
   const items = useMemo(() => all.filter((i) => i.kind !== "user" || !i.agentPrompt), [all]);
   useLayoutEffect(onGrow, [items, events, d.status, onGrow]);
+  useLayoutEffect(() => { onReading?.(run.id, events); }, [run.id, events, onReading]);
   const queued = d.status === "queued";
   const actions = useMemo<MessageActions>(() => onHandedOver ? { ...ACTIONS, handedOver: onHandedOver } : ACTIONS, [onHandedOver]);
   const retry = reviewRun(p.snap, run.id);
@@ -291,7 +305,6 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
-    {latest && <ContextRing events={events} />}
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
     <Approvals {...p} />
   </div></AnswerHooksContext.Provider>;
