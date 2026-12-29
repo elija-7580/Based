@@ -22,11 +22,20 @@ export function rememberLanguage(language: string) {
   try { localStorage.setItem(key, language); } catch { /* private browsing */ }
 }
 
-export async function readyServer(signal: AbortSignal) {
+export function alternativeServer(local: TranscriptionServer) {
+  if (!local.local || isGuest()) return;
+  const sync = syncConfig.get();
+  if (!sync?.url || sync.url.replace(/\/+$/, "") === local.url.replace(/\/+$/, "")) return;
+  return { local: false, url: sync.url, token: sync.token };
+}
+
+export async function readyServer(signal: AbortSignal, only?: TranscriptionServer) {
   if (isGuest()) return;
   const { whisperReady } = await import("../meeting/whisper.js");
   for (const server of await transcriptionServers()) {
-    if (signal.aborted) return;
+    if (only && (only.local !== server.local || only.url !== server.url || only.token !== server.token)) continue;
+    if (signal.aborted || isGuest()) return;
+    if (!server.local && (syncConfig.get()?.url !== server.url || syncConfig.get()?.token !== server.token)) continue;
     if (await whisperReady(server, (url, init) => fetch(url, { ...init, redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) }))) return server;
   }
