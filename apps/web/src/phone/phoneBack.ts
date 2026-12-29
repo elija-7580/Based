@@ -6,6 +6,7 @@
 // ungesicherte Eingaben dieselbe Rückfrage, und keine Oberfläche muss sich eigens anmelden. Nicht in den Apps: Dort
 // zeichnet das System Menüs und Blätter und kennt sein eigenes Zurück.
 import { openOverlay } from "@based/ui/native";
+import { noteBackStep } from "./noteBack.js";
 import { barsPort } from "../mobile/nativeBars.js";
 import { backSteps } from "../shell/backSteps.js";
 import type { History } from "../shell/router.js";
@@ -34,7 +35,7 @@ export function installPhoneBack(history: History): () => void {
   if (barsPort()) return () => undefined;
   const uninstall = backSteps.cover(() => {
     const over = top();
-    return over ? { close: () => closeTop(over) } : undefined;
+    return over ? noteBackStep(over) ?? { close: () => closeTop(over) } : undefined;
   });
   // Ohne Eintrag davor verließe Zurück die App, bevor Based etwas schließen kann.
   const tap = () => history.keepOneBehind();

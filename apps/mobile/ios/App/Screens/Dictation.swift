@@ -4,11 +4,72 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// Speaking instead of typing: what is said appears in the field while one speaks. iOS does the listening, on the phone itself
-/// where it can. Nothing is stored, and nothing is sent before "Send".
+/// iOS recognition or, after a separate choice, a draft transcribed by the user's Based server.
 @MainActor @Observable
 final class Dictation {
     private(set) var on = false
+    private(set) var serverBusy = false
+    private(set) var processing = false
+    private(set) var target: String?
+    @ObservationIgnored private var sendVoice: ((String, ((Any?) -> Void)?) -> Void)?
+    @ObservationIgnored private var pendingLanguage: String?
+    @ObservationIgnored private var pendingCaret: Int?
+
+    func prepare(store: ScreenStore, part: String, seat: String?, text: String, caret: Int?, language: String?, put: @escaping (String) -> Void) {
+        stop()
+        fault = nil
+        locked = false
+        guard !RecordingStatus.on else { fault = "A recording is running. Stop it to dictate."; return }
+        #if DEBUG
+        if Self.rehearsed != nil { toggle(text, at: caret, language: language, put: put); return }
+        #endif
+        let mine = turn
+        let ticket = UUID().uuidString
+        serverBusy = true
+        pendingLanguage = language
+        pendingCaret = caret
+        words = DictatedText(text, at: caret)
+        wrote = text
+        self.put = put
+        sendVoice = { [weak store] action, done in
+            guard let store else { done?(nil); return }
+            store.call(part, "dictate", [action, ticket], seat: seat, done)
+        }
+        sendVoice?("prepare") { [weak self] reply in
+            guard let self, mine == self.turn else { return }
+            self.target = reply as? String ?? ""
+        }
+    }
+
+    func usePhone() {
+        guard let wrote, let put else { stop(); return }
+        toggle(wrote, at: pendingCaret, language: pendingLanguage, put: put)
+    }
+
+    func useServer() {
+        guard let target, !target.isEmpty, !RecordingStatus.on else { stop(); return }
+        self.target = nil
+        let mine = turn
+        on = true
+        NotificationCenter.default.post(name: RecordingStatus.live, object: self)
+        sendVoice?("start") { [weak self] reply in
+            guard let self, self.turn == mine else { return }
+            guard let result = reply as? [String: String], let text = result["text"], !text.isEmpty else {
+                self.fail((reply as? [String: String])?["error"] ?? "No draft received. Try dictating again.")
+                return
+            }
+            self.words.hear(text)
+            self.write()
+            self.stop()
+        }
+    }
+
+    func finishServer() {
+        guard on, !processing else { return }
+        processing = true
+        on = false
+        sendVoice?("finish", nil)
+    }
     /// Why it does not listen. `locked`: only the settings of iOS help.
     private(set) var fault: String?
     private(set) var locked = false
@@ -81,6 +142,11 @@ final class Dictation {
 
     private func end(giveBack: Bool) {
         turn += 1
+        sendVoice?("cancel", nil)
+        sendVoice = nil
+        target = nil
+        serverBusy = false
+        processing = false
         on = false
         wrote = nil
         put = nil
@@ -263,22 +329,48 @@ private final class SpeechLine: @unchecked Sendable {
 /// The microphone at a field one writes in.
 struct DictateButton: View {
     let dictation: Dictation
+    let store: ScreenStore
+    let part: String
+    let seat: String?
     let enabled: Bool
     @Binding var text: String
     /// Whether the hand is in this field. Otherwise the words go to its end.
     let writing: Bool
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Button {
             Haptics.shared.play(dictation.on ? .soft : .medium)
-            dictation.toggle(text, at: writing ? Caret.place(in: text) : nil, language: writing ? Caret.language : nil) { text = $0 }
+            if dictation.serverBusy {
+                if dictation.on { dictation.finishServer() } else { dictation.stop() }
+            } else if dictation.on {
+                dictation.toggle(text, at: nil, language: nil) { text = $0 }
+            } else {
+                dictation.prepare(store: store, part: part, seat: seat, text: text, caret: writing ? Caret.place(in: text) : nil,
+                                  language: writing ? Caret.language : nil) { text = $0 }
+            }
         } label: {
             Image(sign: "mic").font(.body.weight(.medium)).foregroundStyle(dictation.on ? Palette.ground : Color.primary)
                 .frame(width: 36, height: 36).background(dictation.on ? Palette.danger : Color.clear, in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle()).disabled(!enabled).opacity(enabled ? 1 : 0.4)
-        .accessibilityLabel(dictation.on ? "Stop dictating" : "Dictate").accessibilityIdentifier("dictate")
+        .accessibilityLabel(dictation.on ? "Stop dictating" : dictation.serverBusy ? "Cancel dictation" : "Dictate").accessibilityIdentifier("dictate")
+        .onChange(of: phase) { _, next in if next == .background { dictation.stop() } }
+        .onChange(of: enabled) { _, allowed in if !allowed { dictation.stop() } }
+        .confirmationDialog("Dictation", isPresented: Binding(get: { dictation.target != nil }, set: { open in
+            if !open { Task { @MainActor in if dictation.target != nil { dictation.stop() } } }
+        }), titleVisibility: .visible) {
+            if let target = dictation.target, !target.isEmpty {
+                Button("Use Based server") { dictation.useServer() }
+            }
+            Button("Use iPhone dictation") { dictation.usePhone() }
+            Button("Cancel", role: .cancel) { dictation.stop() }
+        } message: {
+            if let target = dictation.target, !target.isEmpty {
+                Text("Based sends audio to \(target) to detect the language. Review the draft before sending.")
+            } else { Text("No Based voice model available. iPhone dictation may use Apple services.") }
+        }
     }
 }
 
@@ -287,6 +379,10 @@ struct DictateFault: View {
     let dictation: Dictation
 
     var body: some View {
+        if dictation.serverBusy && dictation.target == nil {
+            Text(dictation.processing ? "Transcribing…" : dictation.on ? "Listening…" : "Checking voice models…")
+                .font(.footnote).foregroundStyle(Palette.quiet).padding(.horizontal, 6)
+        }
         if let fault = dictation.fault {
             VStack(alignment: .leading, spacing: 0) {
                 Text(fault).font(.footnote).foregroundStyle(Palette.danger).fixedSize(horizontal: false, vertical: true)

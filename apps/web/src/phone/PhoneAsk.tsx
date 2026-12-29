@@ -4,6 +4,7 @@
 // „Ask Based“ am Telefon (Elijá, 24.12.2026: „kurze anfragen“): ein Blatt über dem, was man gerade ansieht. Feld mit
 // Tastatur, drei Vorschläge, und nach dem Senden steht die Antwort an derselben Stelle. Der Auftrag gehört dem
 // Hauptagenten: Schließt man das Blatt oder legt das Telefon weg, läuft er weiter, die Antwort steht dann auf Home.
+import { useNativeDictation } from "../mobile/nativeDictation.js";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { citationTarget, type SkillRecord } from "@based/brain";
 import { taskCard, type TaskCardView } from "@based/brain/home";
@@ -194,6 +195,7 @@ export function NativeAsk(props: PhoneAskProps) {
   // Von einer Antwort aus einer Trennlinie bliebe nichts zu zeichnen. Das sagt das Blatt, statt nur Knöpfe zu zeigen.
   const blocks = answered ? answerBlocks(card.answer!) : [], said: NativeBlock[] = answered && !blocks.length ? [{ kind: "text", text: "This answer is empty." }] : blocks;
   const missing = !ui.ready && config.getState().loaded && !model.checking && !model.ready;
+  const dictate = useNativeDictation(key, writable && !sending);
   useNativePart("ask", {
     key, title: card ? card.input : "Ask Based", placeholder: card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…", writable, sending, working: !!card && PHASE[card.phase] === "running",
     ideas: card ? [] : (about ? PAGE_IDEAS : IDEAS).map((s) => rows.row({ id: "idea:" + s.text, title: s.text, lead: symbolLead(s.icon) }, () => submit(s.text))),
@@ -210,7 +212,7 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
     ...(error ? { error } : {}),
   }, {
-    ...rows.on, image: picture,
+    ...rows.on, dictate, image: picture,
     // Weggezogen wurde das Blatt dieser Frage. Steht hier schon die nächste, bleibt sie.
     close: (of?: string) => { if (!of || of.split(":")[0] === (card?.id ?? "")) onClose(); }, about: () => setWithPage(!about), menu: picks.pick, chip: picks.drop, model: () => leave({ name: "settings", page: "agents" }),
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },

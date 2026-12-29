@@ -4,6 +4,7 @@
 // Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
+import { useNativeDictation } from "./nativeDictation.js";
 import { deletesForever } from "@based/brain/home";
 import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
@@ -402,6 +403,7 @@ export interface NativeConversationProps {
 export function NativeConversation(p: NativeConversationProps) {
   const { s, controller, config, brain, client } = p, shelf = useShelf(), artifact = useShelfOpen();
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
+  const dictate = useNativeDictation(p.draftKey, p.writable && !s.loading);
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
   /** Gilt sofort, nicht erst nach dem nächsten Zeichnen: „Allow“ und „Deny“ dicht hintereinander sind eine Entscheidung. */
@@ -518,7 +520,7 @@ export function NativeConversation(p: NativeConversationProps) {
       chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
-    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string, rev?: number) => { if (field.stale(rev)) return; const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
+    ...rows.on, ...turns, dictate, image: picture, type: field.type, send: (value: string, rev?: number) => { if (field.stale(rev)) return; const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
     button: (id: string, button: string) => notes.find((n) => n.id === id)?.press[button]?.(),
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
