@@ -20,12 +20,6 @@
   <a href="https://basednotes.app">Website</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/app-board-dark.png">
-  <img alt="Based Notes Beta on the Mac: the Tasks database as a board" src="docs/readme/app-board-light.png">
-</picture>
-<p align="center"><sub>Mac beta · Tasks grouped by status in a board view</sub></p>
-
 ## From a note to a project
 
 Every database row opens as a page. For a client project, put the brief and meeting notes inside that page,
