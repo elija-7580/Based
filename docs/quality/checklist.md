@@ -43,10 +43,10 @@ interfaces feel better“) stehen im Entwicklungslog unter „Recherche und Plan
 
 ## 3 · Jedes Element in jedem Zustand
 
-- [ ] Ruhe, Überfahren, gedrückt, Fokus per Tastatur (neutraler Rahmen `focus-ring`, nie Marker – BSD-367),
+- [ ] Ruhe, Überfahren, gedrückt, Fokus per Tastatur (Rahmen `focus-ring`, nie Marker – BSD-367),
       ausgewählt (`selection-bg`/`selected`), deaktiviert.
 - [ ] Gleiche Elemente verhalten sich überall gleich (ein Menü ist überall dasselbe Menü).
-- [ ] Jedes Element entspricht `docs/design/elements.md`: Höhe `md` (außer in dichten Daten), Anklickbares
+- [ ] Jedes Element entspricht `docs/design/elements.md`: Höhe `md` (`sm` nur in `packages/database-ui`), Anklickbares
       mindestens 14 px, höchstens ein Fokusrahmen auf dem Bildschirm, Einblendung eine der vier Arten.
 - [ ] Zustände fremder Bibliotheken (BlockNote, Ariakit, Astryx) sind auf Based-Flächen umgestellt. Kein
       fremdes Blau, keine fremden Schatten, keine fremde Schrift.
@@ -61,8 +61,8 @@ interfaces feel better“) stehen im Entwicklungslog unter „Recherche und Plan
 - [ ] Ein Icon-Satz (24-px-Raster, 2 px Strich, runde Enden). Ein Ziel hat überall dasselbe Icon
       (Seitenleiste, Tab, Quick Find, Breadcrumb).
 - [ ] Linke Kanten auf einem Screen liegen auf einer Linie (Titel, Text, Tabelle, Knöpfe).
-- [ ] Zahlen, Zeiten und IDs in Mono mit Tabellenziffern. Zahl und Einheit ohne Lücke im Umbruch.
-- [ ] Bewegung: 120 oder 180 ms, ease-out, nur Deckkraft und Position, nie `transition: all`, unterbrechbar,
+- [ ] Zahlen und Zeiten in der UI-Schrift mit Tabellenziffern. Mono nur für IDs und Code. Zahl und Einheit ohne Lücke im Umbruch.
+- [ ] Bewegung nach [Abschnitt 5](../design/elements.md#5--einblendungen), nur Deckkraft und Position, nie `transition: all`, unterbrechbar,
       aus bei „Bewegung reduzieren“.
 
 ## 5 · Kein toter Klick

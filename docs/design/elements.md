@@ -8,7 +8,8 @@ Wer eine sichtbare Stelle baut oder ändert, nimmt ein Element aus Abschnitt 4. 
 **erst hier** ein neues beschrieben (mit Baustein in `packages/ui/src/astryx` und Eintrag im Design-Kit
 `#prefs-kit`), dann gebaut. Einzelfälle in einer View gibt es nicht.
 
-Entwurf mit Vorher/Nachher: Canvas „Based – Design“, Reihe v11.
+Für die Web-Bausteine gelten Abschnitte 1–5 und die Ergänzungen in Abschnitt 7. Für native Apps die
+Plattformabschnitte zu SwiftUI und Compose beachten. Frühere Entwürfe und Messwerte sind historisch.
 
 ## Gestaltung seit 22. 12. 2026 (v13)
 
@@ -777,7 +778,7 @@ Drei Höhen, eine davon ist der Standard.
 | Token | Höhe | Wofür |
 |---|---|---|
 | `--control-md` | 32 px | **Standard für alles:** Buttons, Umschalter, Felder, Menüzeilen, Zeilen der Seitenleiste |
-| `--control-sm` | 28 px | Nur in dichten Daten: Tabellenzelle, Werkzeugleiste einer Inline-Datenbank, Chips in einer Zeile |
+| `--control-sm` | 28 px | Nur in `packages/database-ui` für dichte Daten wie Tabellenzellen und Inline-Werkzeugleisten |
 | `--control-lg` | 40 px | Einstiege: Feld von Quick Find, Composer, Hauptaktion auf Touch (Ziel dort 44 px) |
 
 - Wer `size` nicht angibt, bekommt `md`. `size="sm"` steht nur in `packages/database-ui`. Der Wächter zählt jedes
@@ -802,7 +803,7 @@ Desktop nichts (`tab-label` 10,5 px gibt es nur unter den Icons der mobilen Tab-
 
 ## 3 · Flächen, Zustände, Fokus
 
-Ein Element in Ruhe ist weiß mit feiner Kante oder nichts (v12, siehe oben).
+In Ruhe hat ein Element eine feine Kante oder bleibt ohne eigene Fläche.
 
 | Zustand | Darstellung |
 |---|---|
@@ -835,8 +836,8 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 |---|---|---|
 | **Button** | `BasedButton` | Radius `radius-control`, `md`, `label`. `primary` = Blau (`button`), einmal pro Ansicht. `secondary` = `bg` mit feiner Kante. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, bekommt der Knopf `keys` (seit 11. 12. 2026). Die Kappe erscheint seit 24. 12. 2026 erst beim längeren Halten von ⌘, halb über der unteren rechten Ecke, ohne etwas zu verschieben |
 | **Schalter** | `BasedSwitch` (28. 12. 2026) | An oder aus, gilt sofort. Am rechten Ende einer Einstellungszeile, `label` ist der Name für Screenreader. Ältere Stellen nehmen `Switch` noch direkt |
-| **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü (Ausnahme seit 28. 12. 2026: die Reiter einer Person oder Firma in People, 7 bzw. 8 kurze Wörter in einer Zeile; die Ziffern folgen ihnen). Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
-| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite Was man nur abschreibt (Zugangsdaten), ist `readOnly`: markierbar, nicht änderbar. |
+| **Umschalter** | `BasedSwitcher` | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü (Ausnahme seit 28. 12. 2026: die Reiter einer Person oder Firma in People, 7 bzw. 8 kurze Wörter in einer Zeile; die Ziffern folgen ihnen). Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
+| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite. Was man nur abschreibt (Zugangsdaten), ist `readOnly`: markierbar, nicht änderbar. |
 | **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: `bg` mit feiner Kante, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads) und für eine Angabe, die erst mit dem Formular gilt („Use on all my devices“, `connections/ShareCheck.tsx`: immer die letzte Zeile vor den Knöpfen). „An/aus“ einer Einstellung bleibt der Schalter |
@@ -877,11 +878,11 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Runtime-Zeile** | `RuntimesView` (`apps/web/src/team/RuntimesView.tsx`, Agents → Runtimes) | Listenzeile wie ein Agent: Kachel mit Symbol und Präsenzpunkt (bereit = `agent`), Name fett, darunter Ort · Zustand · Modelle in `desc`, darunter Agenten und Läufe der letzten sieben Tage in `meta`. „Set up“ (ghost) nur, solange sie nicht bereit ist |
 | **Workflow-Dialog** | `WorkflowDialog` (`apps/web/src/tasks/WorkflowDialog.tsx`, Tasks → „Workflow“, Taste W) | `BasedDialog` mit einem Abschnitt je Status (Legende in `meta`, Trennlinie `line`): `BasedPicker` „Handled by“; ist jemand gewählt, darunter `BasedField` „Instructions“ und `BasedPicker` „Then move to“. Knopf im Kopf rechts neben dem Umschalter, ghost mit Kappe W |
 | **Lauf-Zeitachse** | `RunLanesView` (`apps/web/src/home/RunLanes.tsx`, Lauf-Seite) | Fläche `surface-soft`, zwei Bahnen „Model“ und „Tools“ (Spur `surface-raised`, Höhe `space-4`) auf echter Uhr, Beschriftung in `meta`; Modell `muted`, Werkzeug `ink`, gescheitert `danger`, laufend Marker. Darunter die Schritte: Uhrzeit, Punkt, Name fett mit Kurzinhalt, Dauer rechts; ab fünf Schritten ein Filterfeld. Ein Werkzeug-Balken springt zu seinem Schritt |
-| **Listenzeile** | `BasedListRow` (`packages/ui/src/astryx/listrow.tsx`, seit 14. 12. 2026) | **Eine** Zeilenform (`lines={2}`: zweite Angabe unter dem Titel, Zeichen 24; nur im Eingang) für die Listen der App: Home, Inbox (Notifications), Agents (Agenten, Squads, Recent tasks). Zeile `md` (32), Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `accent-soft`. Links Punkt 8 (`accent` = ungelesen; Titel dann 600) und Icon 16 in `muted` (`ink`: wartet auf den Nutzer, `danger`: gescheitert), Titel `ui` gekürzt mit Tooltip, dahinter auf derselben Zeile die zweite Angabe in `description` (hat sie keine 5rem Platz, fällt sie ganz weg statt „W…“, Klasse `.based-fit`, seit 24. 12. 2026), rechts Zusatz (Verlauf, Präsenz, „+2“) und die Zeit in `meta` mit festen Ziffern (überfällig `danger`). Aktionen: Icon-Knöpfe oder `ghost` rechts; sie blenden beim Überfahren, mit Fokus und in der gewählten Zeile an der Stelle der Zeit ein (120 ms, nehmen keinen Platz), auf Touch immer; Listen mit wenigen, wichtigen Aktionen (Agenten, Squads) zeigen sie immer. Keine Karten, keine Kachel 40, keine zweite Textzeile in Listen; der ganze Text steht in der Vorschau |
+| **Listenzeile** | `BasedListRow` (`packages/ui/src/astryx/listrow.tsx`, seit 14. 12. 2026) | **Eine** Zeilenform (`lines={2}`: zweite Angabe unter dem Titel, Zeichen 24; nur im Eingang) für die Listen der App: Home, Inbox (Notifications), Agents (Agenten, Squads, Recent tasks). Zeile `md` (32), Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `selected`. Links Punkt 8 (`accent` = ungelesen; Titel dann 600) und Icon 16 in `muted` (`ink`: wartet auf den Nutzer, `danger`: gescheitert), Titel `ui` gekürzt mit Tooltip, dahinter auf derselben Zeile die zweite Angabe in `description` (hat sie keine 5rem Platz, fällt sie ganz weg statt „W…“, Klasse `.based-fit`, seit 24. 12. 2026), rechts Zusatz (Verlauf, Präsenz, „+2“) und die Zeit in `meta` mit festen Ziffern (überfällig fett in `ink`). Aktionen: Icon-Knöpfe oder `ghost` rechts; sie blenden beim Überfahren, mit Fokus und in der gewählten Zeile an der Stelle der Zeit ein (120 ms, nehmen keinen Platz), auf Touch immer; Listen mit wenigen, wichtigen Aktionen (Agenten, Squads) zeigen sie immer. Keine Karten, keine Kachel 40, keine zweite Textzeile in Listen; der ganze Text steht in der Vorschau |
 | **Video, das hier nicht spielt** | `EmbedFrame` (`packages/editor/src/ui/EmbedFrame.tsx`, seit 26. 12. 2026) | Eine YouTube-Einbettung, die einen Fehler meldet oder in der iPhone-App steht, zeigt nie die Fehlertafel des Anbieters: Vorschaubild in Größe und Kante des Players, in der Mitte „Watch on YouTube“ (`ui`, Höhe `md`, Fläche `bg`, überfahren `surface-raised`) mit gefülltem Abspielzeichen; ohne Netz dieselbe Fläche in `surface-soft`. Das Ganze ist der Link zum Video. Die Zeile darunter bleibt. Andere Anbieter werden in der iPhone-App zur Link-Karte |
 | **Text eines Agenten** | `AgentText`, `AgentQuestion` (`apps/web/src/components/AgentText.tsx`, seit 25. 12. 2026) | Alles, was ein Agent geschrieben hat, steht formatiert da, nie als rohes Markdown: Ergebnis, Grund eines Scheiterns, Antwort, Kommentar. Größe und Farbe der Stelle, Aufbau wie eine Antwort im Chat, keine eigene Fläche. In einer Zeile (Liste, Karte, Verlauf) steht stattdessen ein lesbarer Satz (`resultLine`), das Ergebnis eines gelungenen Laufs ist seine Seite (`RunResultPage`). Dasselbe Ergebnis steht auf einem Bildschirm nur einmal; der Verlauf nennt Zeit und Dauer |
 | **Vorschau eines Artefakts** | `.artifact-stage` (`apps/web/src/chat/ArtifactPreview.tsx`, seit 26. 12. 2026) | Die Seite bekommt die ganze Fläche; „Remember app state“ steht im Menü, nicht darunter. Steht sie nach 300 ms noch nicht: „Loading preview…“ in `description`, mittig. Ist nichts zu sehen, steht statt der Seite `BasedEmpty` ohne Zeichen: was los ist, warum, und „Ask to fix“ (stehen geblieben: „Try again“). Fehlt nur ein Teil, steht der Satz als eine Zeile darunter |
-| **Listenzeile Home** | `.home-row` in `.home-list` (Startseite, seit 11. 12. 2026; seit 14. 12. eine **Listenzeile**) | Zeile `md`, Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `selected`. Links Icon 16 in `muted` (wartet etwas auf den Nutzer: `ink`), Titel `ui` in `ink` (gekürzt, Tooltip), Herkunft `description`, rechts die Zeit in `meta` mit festen Ziffern (überfällig: `danger`). Fertiges trägt statt der Herkunft sein Ergebnis als einen lesbaren Satz ohne Markdown-Zeichen (`resultLine`, seit 25. 12. 2026); in der schmalen Agenda steht er unter dem Titel. Gruppenüberschrift `meta` mit Anzahl, bleibt beim Rollen oben stehen. Die Liste ist **ein** Tab-Stopp (`listbox`); den Fokusrahmen trägt die gewählte Zeile innen, die Liste nur ohne Auswahl. Klick wählt, Doppelklick oder Enter öffnet, „e“ erledigt. Seit 24. 12. 2026 stehen offene Kästchen aus Seiten bei den Aufgaben ohne Datum („No date“), keine eigene Gruppe mehr: höchstens acht aus den letzten 14 Tagen offen, der Rest ist die letzte Zeile der Gruppe („27 more to-dos in pages“, Pfeil nach unten; aufgeklappt „Show fewer to-dos“, Pfeil nach oben). Diese Zeile ist eine Zeile der Liste (J/K erreicht sie), Klick oder Enter klappt um, sie hat keine Vorschau und zählt nicht in der Anzahl |
+| **Listenzeile Home** | `.home-row` in `.home-list` (Startseite, seit 11. 12. 2026; seit 14. 12. eine **Listenzeile**) | Zeile `md`, Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `selected`. Links Icon 16 in `muted` (wartet etwas auf den Nutzer: `ink`), Titel `ui` in `ink` (gekürzt, Tooltip), Herkunft `description`, rechts die Zeit in `meta` mit festen Ziffern (überfällig fett in `ink`). Fertiges trägt statt der Herkunft sein Ergebnis als einen lesbaren Satz ohne Markdown-Zeichen (`resultLine`, seit 25. 12. 2026); in der schmalen Agenda steht er unter dem Titel. Gruppenüberschrift `meta` mit Anzahl, bleibt beim Rollen oben stehen. Die Liste ist **ein** Tab-Stopp (`listbox`); den Fokusrahmen trägt die gewählte Zeile innen, die Liste nur ohne Auswahl. Klick wählt, Doppelklick oder Enter öffnet, „e“ erledigt. Seit 24. 12. 2026 stehen offene Kästchen aus Seiten bei den Aufgaben ohne Datum („No date“), keine eigene Gruppe mehr: höchstens acht aus den letzten 14 Tagen offen, der Rest ist die letzte Zeile der Gruppe („27 more to-dos in pages“, Pfeil nach unten; aufgeklappt „Show fewer to-dos“, Pfeil nach oben). Diese Zeile ist eine Zeile der Liste (J/K erreicht sie), Klick oder Enter klappt um, sie hat keine Vorschau und zählt nicht in der Anzahl |
 | **Vorschau-Spalte** | `.home-side` (Startseite) | Fläche `surface-soft`, Radius `radius-xl`, Innenabstand `space-4`, rollt selbst. Kopf: Art in `meta`, rechts die Aktionen als Buttons `md` (Erledigen mit Tastenkappe „E“, „Open“, Schließen als Icon-Button mit Tooltip „Close preview (Esc)“); Titel `section`; darunter Aktionen des Eintrags und der Seiteninhalt auf `bg`, Radius `radius-lg`. Die Seite lässt sich dort bearbeiten und ihre Kästchen abhaken, wenn der Workspace schreibbar ist (seit 24. 12. 2026); ihre Gliederung hängt an der Seite, nie am Fenster. Mehrere Zeilen gewählt (X, ⇧Klick): statt der Vorschau steht an derselben Stelle „Selection“ in `meta`, „n selected“ in `section`, „Mark done“ (E) und „Clear“ (Esc); gewählte Zeilen tragen die Fläche `accent-soft`, keinen Rahmen. Ohne Auswahl: Composer unten, darüber Satz, Woche, Notizen |
 | **Terminzeile** | `.home-agenda-row` (Startseite → Calendar) | Uhrzeit in `data`, Titel in `ink` (gekürzt), Ort und Kalender in `meta`; Vergangenes in `muted`. Fläche `surface-soft`, Radius `radius-xl`. Nicht anklickbar |
 | **Verbindungszeile** | `.conn-row` (Connections, seit 11. 12. 2026) | Listenzeile auf `surface-raised` (`.group`/`.row`): Kachel 40 mit Icon 20, Name in `label` (gekürzt, ganz im Tooltip), darunter Ziel und Stand in `description`. Rechts der Zustand: Punkt 8 + Wort in `description` – `synced` „Connected“, `muted` „Paused“, `danger` „Not connected“; die Farbe steht nie ohne das Wort. Braucht die Verbindung einen Blick, steht daneben ein sekundärer Button („Reconnect“). Alles Weitere im Menü „Manage“ (Ghost), Entfernen abgesetzt und mit Rückfrage. Im schmalen Fenster rutschen Zustand und Bedienung gemeinsam unter den Namen, rechtsbündig. Hinzufügen: dieselbe Zeile mit „Connect“ (sekundär), das Formular öffnet als Dialog |
@@ -1001,33 +1002,12 @@ Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.
 ist (Tooltip, Menü), bleibt WebKit in einer Endlosschleife stehen. `shell/stylesLoading.ts` nimmt den Einblendungen so
 lange die Ausweichplätze; eigenes CSS darf `position-try-fallbacks` dort nicht wieder setzen (`e2e/hangs.spec.ts`).
 
-## 7 · Umstellung
+## 7 · Ergänzungen zu den Elementen
 
-**Stand 17. 11. 2026 (erste Runde, Fotos `screens/archive/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein
-`size="sm"` mehr außerhalb der Datenbank, Wächter-Bestand 0), `lg` = 40 px, Felder als Flächen mit Fokusrahmen, die
-eine Tastenkappe (`BasedKeys`, Seitenleiste, Tabs, ⌘-Anzeige, Übersicht), ein Rahmen in der Tabelle, der Kopf von
-Library und Meetings und die Sprachliste im Code-Block. **18. 11. (BSD-525):** `BasedSwitcher`, `BasedPicker`,
-`BasedSheet` und `BasedToast` liegen in `packages/ui/src/astryx` und im Design-Kit (Fotos `screens/web-elements-v11-kit-*.png`,
-`-sheet-*.png`); die Views nutzen `BasedSwitcher` statt `SegmentedControl` (außer den Einstellungen mit Farbfeldern).
-Ebenfalls 18. 11.: Menü-Familien sehen gleich aus (BSD-527, `e2e/one-menu.spec.ts`), Anklickbares ≥ 14 px
-(BSD-528, `e2e/elements-size.spec.ts`), nur noch die drei Keyframes `fade-in`, `rise-in`, `pulse` (BSD-529, Wächter in
-`apps/web/src/tokens-only.test.ts`; `rise-in` nimmt den Abstand aus `--rise`), Köpfe von Trash, Graph und Einstellungen
-(BSD-530). Offen: `BasedTabs` (Meeting) auf den Umschalter, das eine Menü als ein Baustein im Code, anklickbare
-Texte unter 14 px (Rest von Punkt 4), die Animationen (Punkt 5), die Köpfe von Trash, Graph und Einstellungen.
-
-Der Bestand wird in dieser Reihenfolge umgestellt (je ein Backlog-Eintrag „Design · Element-System …“):
-
-1. **Grundlage:** `BasedSwitcher`, `BasedPicker`, `BasedSheet`, `BasedToast` und die neue Tastenkappe in
-   `packages/ui`; Standardgröße der Bausteine auf `md`; Feld ohne Rahmen; Design-Kit zeigt jedes Element in
-   jedem Zustand (hell, dunkel, Compact).
-2. **Fokus:** ein Rahmen zur Zeit – Tabelle, Zelleneditor, Board, Liste, Blöcke; `control-border` als
-   Fokusfarbe entfernen.
-3. **Ein Menü:** `.bx2-menu-*`, `.dbui-menu-*`, `.menu-*` und `.nf-*` auf das eine Menü; darunter die
-   Sprachliste im Code-Block (zeigt heute „Plain text“ doppelt).
-4. **Größe und Schrift:** alle `size="sm"` außerhalb der Datenbank entfernen; anklickbare Texte auf 14 px;
-   Mono bei Datum und Zeit entfernen (Library).
-5. **Einblendungen:** 13 `@keyframes` auf drei; Zeiten und Abstände nach Abschnitt 5; ⌘-Anzeige neu.
-6. **Köpfe der App-Screens:** Library, Trash, Meetings, Graph, Einstellungen nach dem Muster in Abschnitt 4.
+Die folgenden Regeln ergänzen Abschnitt 4 für einzelne Arbeitsabläufe. Bei Konflikten mit älteren Einträgen
+gelten die Gestaltung am Anfang dieser Datei und die dort beschriebenen Plattformausnahmen. Der aktuelle
+Bestand der Web-Bausteine ist im Design-Kit (`#prefs-kit`) sichtbar. Bestehende Ausnahmen prüft
+`ci/design-guard.mjs` gegen `ci/design-allowlist.json`.
 
 ### Calendar planner
 

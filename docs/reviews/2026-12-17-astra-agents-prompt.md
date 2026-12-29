@@ -1,3 +1,5 @@
+> **Archived assignment.** This records a past review. Its deadlines, file ownership and merge instructions have expired. Follow [AGENTS.md](../../AGENTS.md) for current work.
+
 # Task 1 of 2 (Astra 6.3 Pro): Make Based usable for the owner's agents by tomorrow. Server, engine, MCP, one model answer
 
 You are working on **Based** (`github.com/elija-7580/Based`) in a local checkout on the owner's Mac. Read this whole

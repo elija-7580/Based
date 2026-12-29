@@ -1,8 +1,8 @@
-# Auftrag: Agent-Parität in ganz Based
+# Agent-Parität · Planung vom 18. November 2026
 
-Dieses Dokument ist der Arbeitsauftrag für einen Agenten (Planung: Fable, Umsetzung: Opus oder Fable). Es steht für
-sich: wer es liest, braucht kein Gespräch davor. Der Backlog-Eintrag dazu heißt „Agent-Parität · Alles, was der
-Mensch in Based kann, kann auch der Agent (MCP)“.
+Der damalige Auftrag ist in der [Matrix](agent-parity-matrix.md) dokumentiert. Die folgenden Schritte
+beschreiben das damalige Vorgehen. Für aktuelle Änderungen gelten [AGENTS.md](../AGENTS.md) und die
+[MCP-Dokumentation](mcp.md).
 
 ## Ziel
 
@@ -43,7 +43,7 @@ Vorbild ist das Whiteboard (Stand 18.11.): `read_board`, `draw_board`, `list_fil
 
 ### Schritt 1 – Bestandsaufnahme (Fable, keine Code-Änderung)
 
-Erstelle `docs/agent-parity-matrix.md`: eine Tabelle aller Aktionen, die ein Mensch in Based Next ausführen kann,
+Die [Matrix](agent-parity-matrix.md) enthält eine Tabelle aller Aktionen, die ein Mensch in Based Next ausführen kann,
 mit Spalten **Bereich · Aktion · wo in der Oberfläche · Werkzeug heute · Lücke · Vorschlag · Aufwand (S/M/L)**.
 
 Quellen, damit nichts fehlt:
@@ -97,8 +97,6 @@ Produktentscheidung offen ist. Vorschlag für die Reihenfolge, falls Elija nicht
 - `docs/mcp.md` und die Matrix aktualisieren (Lücke → erledigt, mit Commit).
 - Wenn die Oberfläche dieselbe Logik braucht: Logik nach core ziehen und die Oberfläche darauf umstellen (Beispiel:
   `boardFileParts` wird von Fläche und Agent benutzt).
-- Prüfen nach `AGENTS.md`: `ci/typecheck/run-ts.sh --fast`; berührte E2E-Specs; nicht auf die GitHub-CI warten oder
-  sie abfragen (höchstens einmal `ci-logs` lesen); Merge nach main erst mit grünem `ts-fast`.
 - Backlog-Eintrag: Ergebnis mit „Geprüft: …“ und einem Mac-Test-Satz, den Elija in Claude Desktop ausprobieren kann
   (z. B. „Sag Claude: verschieb den dritten Absatz in eine zweite Spalte neben das Bild“).
 

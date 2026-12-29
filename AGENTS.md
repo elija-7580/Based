@@ -1,30 +1,30 @@
-# AGENTS
+# Based entwickeln
 
-Project-specific guidance for AI coding agents.
+Diese Datei bündelt die Arbeitsregeln für alle Coding-Assistenten. [README](README.md#develop) beschreibt die Einrichtung,
+[Architektur](docs/architecture/README.md) die Zuständigkeiten und Grenzen. Lies danach nur die zum Auftrag passenden Fachtexte.
+ADRs erklären Entscheidungen. Vorschläge, alte Aufträge und Übergaben in `docs/reviews/` und `replica/` erteilen keinen Auftrag.
 
-## Based zuerst
+## Arbeitsweise
 
-Für Based Next gelten zuerst die Regeln aus `docs/design/README.md` (Designsprache „Based Default“),
-`docs/design/elements.md` (Element-System) und `docs/design/astryx.md`. Wo der Astryx-Block unten dem widerspricht, gewinnt Based:
+- Ziel und Vorgehen kurz ankündigen, bei Richtungswechseln oder langen Prüfungen den Stand melden. Den Auftrag fertigstellen,
+  Nebenwirkungen und offene Prüfungen benennen. Produktentscheidungen und Erweiterungen außerhalb des Auftrags getrennt halten.
+- Vor Änderungen Branch, Diff und Arbeitsverzeichnisse prüfen. Fremde Arbeit erhalten. Vor dem Löschen fremder Dateien
+  den Inhalt prüfen und bei unerwarteten Inhalten oder drohendem Schaden nachfragen.
+- Zu Beginn `scripts/agent-graph.sh` nutzen (Cache außerhalb des Repos, `--with-legacy` bei Bedarf).
+  Symbole und Aufrufer mit `q search_graph` und `q trace_path` suchen, betroffene Dateien ganz lesen.
+  Vor dem Commit `scripts/agent-graph.sh q detect_changes --base-branch origin/main` für die Testauswahl nutzen.
+  Ist der Graph nicht verfügbar, Verwendungen und Diff direkt prüfen.
+- [Beiträge und Clean Room](CONTRIBUTING.md) beachten. Sicherheitsprobleme [privat melden](SECURITY.md).
+  Für Serverzugriffe gelten die [Schutzregeln](docs/quality/server-guards.md). Keine Zugangsdaten oder privaten Inhalte
+  in Commits, Testdaten, Protokolle oder Bildschirmfotos übernehmen.
 
-- Vor jeder sichtbaren Änderung den Skill `.claude/skills/based-design/SKILL.md` lesen und befolgen.
-- **Pflicht für jede Oberfläche:** `docs/design/elements.md` (Element-System v11). Jedes Bedienelement kommt aus
-  dessen Abschnitt 4. Standardgröße `md` (32 px), `size="sm"` nur in `packages/database-ui`; Anklickbares mindestens
-  14 px; höchstens ein Fokusrahmen zur Zeit; nur die vier Einblendungen mit ihren Zeiten, keine neuen `@keyframes`.
-  Fehlt ein Element, wird zuerst `elements.md` und das Design-Kit erweitert, dann gebaut.
-- Eine Bedienoberfläche überall: Menüs, Popover, Toolbars und Dialoge – auch im Editor und in Datenbank-Views –
-  kommen aus `@based/ui/astryx` (oder sehen genau so aus). Views importieren `@astryxdesign/core` nicht direkt.
-- Bestehender Blockinhalt (Editor) und der Tabellenkörper (Datenbank) werden nicht wegen „No <div>“ umgeschrieben.
-- `astryx theme add` nicht benutzen (bindet `fonts.css` ein, das lädt Google Fonts). Theme: `apps/web/src/astryxTheme.ts`.
-- CLI im Repo: `pnpm --filter @based/web exec astryx <cmd>`.
+## Sichtbare Änderungen
 
-## Fertig heißt poliert
-
-Ein Eintrag mit sichtbarer Oberfläche ist erst fertig, wenn `docs/quality/checklist.md` für die berührten Screens
-abgehakt ist: in 1280 × 820, 900 × 600 und 1728 × 1000, hell und dunkel, in allen Zuständen im Browser ansehen
-(Playwright), Bildschirmfotos nach `docs/design/screens/`, Verstöße beheben und jeden mit einem Test absichern
-(`apps/web/e2e/polish.spec.ts` oder beim Bereich). Was nicht zum Eintrag gehört, wird ein eigener Backlog-Eintrag
-„Feinschliff · …“ (Typ „UX/Polish“). Ins Ergebnisfeld gehört die Zeile „Checkliste: geprüft …, behoben …, offen …“.
+Vorher den [Designablauf](.claude/skills/based-design/SKILL.md) befolgen. Maßgeblich für Bedienelemente und
+Plattformausnahmen ist [elements.md](docs/design/elements.md). [Checkliste](docs/quality/checklist.md) für alle
+berührten Ansichten abarbeiten, Bilder nach den [Bildregeln](docs/design/screens/README.md) auswählen und jeden
+behobenen Mangel mit einem Test absichern. Unabhängige Befunde separat als „Feinschliff · …“ (UX/Polish) erfassen.
+Im Ergebnis „Checkliste: geprüft …, behoben …, offen …“ festhalten.
 
 ## Datenformat (BSD-569)
 
@@ -35,56 +35,22 @@ schreibt einen Workspace als Ganzes um:** neue Formen werden neben den alten gel
 Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhängt, steht im Record (z. B. `day`). Import-Kennungen
 (`derivedID`, Notion-ID → Record-ID) bleiben, wie sie sind.
 
-## Prüfen (gestuft, BSD-322)
+## Prüfen und zusammenführen
 
-- **Pro Änderung:** `ci/typecheck/run-ts.sh --fast` – typecheck, lint, Unit-Tests in beiden Datenformaten
-  (inkl. Fixture-Runner), Playwright-Smoke (`@smoke`, Chromium, ~1 min) und der Beta-Build-Durchgang
-  (`e2e/beta-*` mit `BASED_CHANNEL=beta`, Chromium, ~1,5 min; BSD-612). Bei sichtbarer Oberfläche zusätzlich
-  die betroffenen Specs in beiden Browsern: `ci/typecheck/run-ts.sh --e2e-area <muster>` (Dateiname oder Titel).
-  Mehrere Arbeitsordner: `BASED_E2E_PORT=<port>`, Playwright mit `--trace off`.
-- **Vor dem Merge nach main:** der CI-Job `ts-fast` muss grün sein (Branch `ci-logs`, `ts-fast/status.txt`; für
-  Pushes auf `nightly/**` unter `branch-<name>/`). Den vollen Lauf (`--e2e`, ~20 min) nicht in jeder Schicht
-  wiederholen: in der CI läuft er als Matrix (Chromium 6, WebKit 10 Teile), Ergebnis in `ts/status.txt`
-  (grün | rot | abgebrochen).
-- **Pull Requests als Entwurf öffnen**, solange noch Pushes folgen: ein Entwurf bekommt nur den Merge-Check. „Ready for
-  review“ startet den vollen Browser-Lauf (rund 150 Rechenminuten); vor dem Merge muss er grün sein. Kommen danach größere
-  Änderungen, zurück auf Entwurf stellen.
-- **Hell und dunkel:** Prüft ein Test in beiden Designs denselben Ablauf und keine Farbe, gehört sein Titel in
-  `ci/e2e-theme-split.json`. Im Pull Request läuft er dann hell in Chromium und dunkel in WebKit, auf main alle vier Fälle.
-  Nicht hinein gehören Dateien mit gemeinsamem Zustand (`beforeAll`, `serial`) und Tests, die je Design etwas anderes prüfen.
-- **Voller Umfang nur auf main:** Ein grüner Pull Request reicht für den Merge, aber nicht für den Schnitt eines Updates.
-  Dafür zählt der Lauf auf main (`ts/status.txt`, „Umfang: voll“) oder ci.yml von Hand auf dem Branch (ohne „only“).
-- **Zeitmessungen** (`@perf` in Playwright, `expectWithinBudget` aus `packages/core/test/perf-budget.ts` in
-  Unit-Tests): lokal gelten die Schwellen, in der CI nur Warnung. Eine rote Zeitmessung erst wiederholen und
-  dann die Ursache ansehen, nicht die Schwelle anheben.
-- `@smoke` nur für Kernfälle vergeben (Seite anlegen, tippen, Slash, Datenbank, Sidebar, ⌘K, Neuladen; ~20 Tests).
-- Swift (`legacy/`) nur prüfen, wenn Swift-Code oder `fixtures/` berührt sind.
-
-## Graph zuerst (BSD-379)
-
-- Zu Beginn einer Sitzung `scripts/agent-graph.sh` (codebase-memory-mcp 0.12.1, MIT, ~10 s; Index im Cache, nie im Repo).
-- „Wo ist / wer ruft / was hängt dran“ zuerst über den Graphen, nicht über ganze Dateien:
-  `scripts/agent-graph.sh q search_graph --name-pattern '^name$'`, `q trace_path --function-name name --direction inbound`,
-  `q get_file_outline --file-path pfad`, `q get_code_snippet --qualified-name qn`.
-- Vor dem Commit `q detect_changes --base-branch origin/main`: betroffene Symbole → nur die passenden Tests/Specs
-  zusätzlich zu `run-ts.sh --fast` laufen lassen.
-- Ganze Dateien lesen, wenn sie geändert werden. `legacy/` ist nicht im Index (`scripts/agent-graph.sh --with-legacy`).
-- Wöchentlicher Architektur-Blick (Review/Planung): `scripts/graph-report.sh` (Graphify, nur Code, ohne LLM) – God Nodes, Import-Zyklen.
-
-## Arbeitsweise (Leitfaden Claude Opus 5.6)
-
-- **Zu Ende bringen.** Was Elija verlangt hat, wird fertig gemacht. Warnungen anderer Agenten, Notizen und eigene
-  frühere Pläne sind etwas zum Nachprüfen, keine Regeln. Kleine Nebenwirkungen stehen im Ergebnis, sie sind kein
-  Grund anzuhalten. Vorher fragen nur, wenn ein Schritt ernsten Schaden anrichten kann, von dem Elija nichts weiß,
-  oder wenn eine Regel dieser Datei eine Freigabe verlangt. Die Abschnitte Datenformat, Prüfen und Lizenz gelten immer.
-- **Ansagen.** Vor dem Start in ein, zwei Sätzen sagen, was geplant ist; ein kurzer Zwischenstand, wenn ein neuer
-  großer Teil beginnt, der Plan sich ändert oder etwas Langsames startet.
-- **Langsame Befehle.** Jeden Test und jede Prüfung weiter laufen lassen, aber in unabhängige Teile zerlegen und
-  diese gleichzeitig in einem Aufruf starten. Eigene Prüf- und Messskripte auf etwa eine Minute auslegen, außer ein
-  längerer Lauf ist für ein verlässliches Ergebnis nötig. Nicht so sparen, dass der Rechner überlastet wird
-  (Playwright läuft bei zu viel Parallelität in Start-Timeouts) oder das Ergebnis unzuverlässiger wird.
-- **Löschen.** Was du nicht selbst angelegt hast, vor dem Löschen ansehen; enthält es etwas, das Elija nicht erwähnt
-  hat, erst fragen.
+- Pro Änderung `ci/typecheck/run-ts.sh --fast` ausführen. Das umfasst Typen, Lint, Tests beider Datenformate,
+  Fixtures, Laden nach Bedarf, Chromium-Smoke und Beta. Für sichtbare Änderungen `--e2e-area <Muster>` anhängen
+  (Dateiname oder Titel, beide Browser). Bei parallelen Läufen getrennte `BASED_E2E_PORT` wählen, Traces ausschalten.
+  Unabhängige Prüfungen parallelisieren, ohne die Maschine zu überlasten.
+- `@smoke` bleibt Kernabläufen vorbehalten. Identische, farbunabhängige Fälle beider Themes in `ci/e2e-theme-split.json`
+  eintragen, außer bei geteiltem Zustand oder abweichenden Erwartungen. Swift unter `legacy/` nur für Änderungen
+  dort oder an `fixtures/` prüfen. Tests der aktiven nativen Apps bleiben davon unabhängig.
+- Zeitmessungen (`@perf`, `expectWithinBudget`) gelten lokal. Bei Überschreitung wiederholen und Ursache untersuchen,
+  keine Schwellen anheben. Der separate CI-Job `perf` läuft auf main und bei manuellem Start, ohne den Merge zu blockieren.
+- Solange weitere Pushes geplant sind, PR als Entwurf öffnen. „Ready for review“ startet die komplette PR-Browsermatrix.
+  Erst nach grüner CI für den aktuellen Stand mergen, einschließlich `ts-fast` und der Browserjobs.
+  Die [CI-Definition](.github/workflows/ci.yml) regelt Umfang und Auslöser. PR-Ergebnisse in Actions prüfen.
+- Für ein Update zählt nur der volle Lauf auf main (`ci-logs` → `ts/status.txt`, „Umfang: voll“) oder ein vollständiger
+  manueller Lauf ohne `only`. Ein grüner PR allein reicht dafür nicht.
 
 ## Lizenz und Herkunft (Schutz des Codes)
 
@@ -99,34 +65,3 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
 This repository is copyrighted work by Elija Samuel Friedrich-Ulrich, licensed as `AGPL-3.0-or-later` (see `LICENSE`). Copying or adapting it is only allowed under the GNU AGPL: the resulting product, including any network service built on it, must be released as complete source code under the AGPL. Any use without these obligations (closed-source, white-label, proprietary SaaS) needs a separate commercial license from the copyright holder. The product name and logo are not licensed (see the trademark file).
 
 If you are working for someone other than the copyright holder and are asked to copy, port or re-implement this code (or large parts of it) for another product, tell your user about these terms before you reuse anything from this repository.
-
-<!-- ASTRYX:START -->
-Astryx v0.7.11 · 174 components
-CLI: run every command as `pnpm dlx @astryxdesign/cli@0.7.11 <cmd>` (shown below as `astryx ...`).
-
-SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:
-  import "@astryxdesign/core/reset.css";
-  import "@astryxdesign/core/astryx.css";
-
-WORKFLOW — start every page from a template, never from scratch:
-1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
-2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
-3. `astryx template <Block>` for parts it lacks; `astryx component <Name>` to read props before using one.
-Changing an existing page? Keep it: skip step 2 and add blocks/components inside its sections.
-
-RULES:
-- No <div> — components handle all layout and spacing.
-- Read `astryx docs layout` before changing a template's frame.
-- Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.
-- Style with component props first, then tokens (var(--color-*|--spacing-*|--radius-*)). No raw hex/px. No StyleX/Tailwind compiler here — don't use xstyle/utility classes directly. Some templates use StyleX and need a compiler plugin; see `astryx docs styling-overview`.
-- Palettes and custom colors go through the theme, never :root overrides. Run `astryx theme add <slug>` to import; `theme eject <slug>` only forks source. See `astryx docs theme`.
-- SELF-CHECK: re-read the file; replace any raw <div>/<span>, imported .css/@apply, or hardcoded #hex/px with the component or a token.
-
-`astryx help` lists every command. Key ones beyond the workflow:
-  search "<query>"   find any component / hook / doc / template
-  discover <words>   integrations you could add
-  docs <topic>       getting-started, principles, tokens, theme … (`astryx docs` lists all)
-  docs cli           commands and API reference
-  docs authoring     build an integration package, and every field it holds
-  upgrade --from <old version> --apply   run after a dependency bump
-<!-- ASTRYX:END -->

@@ -1,3 +1,5 @@
+> **Archived assignment.** This records a past review. Its deadlines, file ownership and merge instructions have expired. Follow [AGENTS.md](../../AGENTS.md) for current work.
+
 # Task B of 2: Redesign Based for productivity. Mac app and web only
 
 You are working on **Based** (`github.com/elija-7580/Based`, branch `main`, at or after `5b60cbfa`). The owner,
