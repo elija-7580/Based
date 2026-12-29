@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { AIError, type ChatMessage, type ToolSpec } from "@based/brain";
+import { AIError, validChatImages, type ChatMessage, type ToolSpec } from "@based/brain";
 import type { ServerAgents } from "./agent-engine.js";
-import { error, type Router } from "./router.js";
+import { error, type Route, type Router } from "./router.js";
 
 // Die App behält die Werkzeugschleife samt Regeln, Freigaben und Redaction. Nur der Modellaufruf läuft hier.
 export function registerModelStream(router: Router, models: ServerAgents) {
-  router.add("POST", "/agents/v1/model", async ({ body, signal, res }) => {
+  const stream = (pictures: boolean): Route["handler"] => async ({ body, signal, res }) => {
     let data: { ref: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number; cache?: { prefix?: unknown } };
     try { data = JSON.parse(body.toString("utf8")); }
     catch { return error("Invalid model request.", 400); }
     if (!data || typeof data.ref !== "string" || !Array.isArray(data.messages) || !Array.isArray(data.tools)
       || !Number.isSafeInteger(data.maxTokens) || data.maxTokens < 1 || data.maxTokens > 131072) return error("Invalid model request.", 400);
+    if (data.messages.some(m => !m || typeof m !== "object")) return error("Invalid model request.", 400);
+    const turns = data.messages.filter(m => m.images !== undefined);
+    // The current user turn can be followed by tool messages in a multi-step request.
+    if (pictures ? turns.length !== 1 || turns[0] !== data.messages.findLast(m => m.role === "user")
+        || !validChatImages(turns[0]?.images) : turns.length !== 0) return error("Invalid picture request.", 400);
     const route = await models.chatProvider(data.ref);
     if (!route) return error("Model changed. Refresh the connection and retry.", 409);
+    if (pictures && !route.provider.imageInput) return error("This provider cannot receive pictures.", 400);
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
     const send = (frame: unknown) => { if (!signal.aborted) res.write(JSON.stringify(frame) + "\n"); };
     try {
@@ -29,5 +35,7 @@ export function registerModelStream(router: Router, models: ServerAgents) {
       res.end();
     }
     return undefined;
-  });
+  };
+  router.add("POST", "/agents/v1/model", stream(false));
+  router.add("POST", "/agents/v1/model-images", stream(true), { bodyLimit: 9 * 1024 * 1024 });
 }
