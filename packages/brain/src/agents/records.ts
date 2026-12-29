@@ -192,6 +192,8 @@ export interface ProjectData {
   milestones?: { id: string; name: string; day: string; doneAt?: number }[];
   /** 28.12.2026: Ordner des Codes auf dem Rechner, auf dem die Coding-Agenten laufen (absoluter Pfad). Vorschlag für „Start coding“. */
   codeFolder?: string;
+  /** No lead means the existing main-agent planner. IDs survive display name changes. */
+  lead?: { agentID: string; squadID?: string };
   [key: string]: unknown;
 }
 
