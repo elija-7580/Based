@@ -183,17 +183,20 @@ export const product = [
     next: [["/tasks/", "Tasks", "Where the decisions go."], ["/crm/", "People and CRM", "The call shows up at the person."], ["/mobile/", "iPhone and Watch", "Record a thought on the way."]],
   },
   {
-    path: "/crm/", name: "People and CRM", crumbs: P, date: D, app: true,
-    title: "Personal CRM that knows your mail, calls and tasks",
-    description: "Contacts, companies, pipelines and follow-ups in the same app as your mail and calendar. Syncs with iCloud, Google and Infomaniak address books.",
-    body: open("You know the face. You forgot what you promised.", "A CRM only helps if somebody types everything into it, and nobody does. In Based a contact shows the last mail, the last call, open tasks and your private note by itself, because mail, calendar and tasks are in the same app.") +
+    path: "/crm/", name: "People and CRM", crumbs: P, date: "2026-12-29", app: true,
+    title: "CRM for personal relationships and growing businesses",
+    description: "Contacts, companies, deals, pipeline forecasts and follow-ups connected to your mail, calendar and tasks. A CRM for personal work and small businesses.",
+    body: open("Your CRM should keep up with your work.", "In Based, contacts, companies, deals, mail, meetings and tasks live together. A contact shows the work you already do instead of making you type it twice. Use it for your personal relationships, freelance clients or a growing business.") +
       stage(shot("person", "Page of a contact with relationships, private note and pipelines", { eager: true })) +
       desk("You don't have to feed it.", "Most of a contact is written by what you do anyway. What is left for you fits on one sheet.", facing(
         { h: "Fills itself", list: [["Last mail, last call, next date", "From your mail and your calendar."], ["Open tasks", "Everything you promised and haven't done."], ["The timeline", "Mails, calls, events and tasks in one order."], ["Phone number", "From iCloud, Google or Infomaniak, in both directions, so it is on your phone too."]] },
         { h: "Left for you", you: true, list: [["Who knows whom", "Who works where, and who introduced you."], ["A rhythm", "How often you want to hear from each other. Who is due stands in a list."], ["Your stages", "Leads, applications, partners. You name the pipeline."], ["One honest sentence", "The private note, see below."]] })) +
       sec("One contact, three readers.", "Your private note isn't part of the record. Agents learn that there is one and never what it says, until you tick the box.", readers()) +
-      notYet([["Sales reports", "There are pipelines and views, but no forecast and no quota.", "Give the people a field for the amount and put a chart on it."], ["Mail campaigns", "Based writes to people one at a time.", "Export the list as CSV and use a newsletter tool."]]),
-    faq: [["Can I import contacts?", "Yes, by connecting an address book or from a CSV file."], ["Is it for sales teams?", "It fits a freelancer or a small company. For a large sales team a dedicated CRM does more."], ["Can I add my own fields?", "Yes. People are a database like any other."]],
+      desk("From first contact to the next step.", "Make the CRM fit the work you do.", facing(
+        { h: "Personal and freelance", list: [["People", "Remember who you met and when to get back in touch."], ["Clients", "Connect contacts, companies, work and follow-ups."]] },
+        { h: "Sales and small businesses", list: [["Pipelines", "Track deals by stage, amount, probability and next step."], ["Forecast", "See open, won and lost deals, weighted forecasts and overdue next steps."]] })) +
+      notYet([["Company-wide CRM", "Team-specific mail and agent connections, finer access controls, advanced reporting and quotas still need work.", "Use the CRM on your own first. Follow the company roadmap before moving a whole team."], ["Mail campaigns", "Based writes to people one at a time.", "Export the list as CSV and use a newsletter tool."]]),
+    faq: [["Can I import contacts?", "Yes, by connecting an address book or from a CSV file."], ["Is it for sales teams?", "It is designed to grow from personal relationships and freelancers into small-company sales. Pipelines and weighted forecasts exist today. A full company rollout needs the team and access-control work on the roadmap first."], ["Can I add my own fields?", "Yes. People are a database like any other."]],
     next: [["/mail/", "Mail", "Where most contact happens."], ["/meetings/", "Meetings", "Calls end up at the person."], ["/databases/", "Databases", "Add fields, change the views."]],
   },
   {
