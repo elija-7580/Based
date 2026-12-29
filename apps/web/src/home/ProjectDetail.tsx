@@ -27,7 +27,7 @@ import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { BasedButton, BasedEditableText, BasedInlineName, BasedLinkRow, BasedMenu, BasedPropertyRow, BasedShowMore } from "@based/ui/astryx";
 import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
-import { showTasksOfProject } from "../tasks/projectIntent.js";
+import { projectTaskRoute } from "../tasks/projectIntent.js";
 import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
@@ -131,8 +131,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const option = tasks?.linked[0];
   const toTasks = (view?: "timeline") => {
     if (!option) return;
-    showTasksOfProject({ optionID: option.optionID, ...(view ? { view } : {}) });
-    onNavigate({ name: "tasks" });
+    onNavigate(projectTaskRoute(option.optionID, view));
   };
   // Nur bei Mehrdeutigkeit (mehrere Projekte dieses Namens in Tasks oder hier): der Mensch wählt, was dazugehört.
   const candidates = tasks?.candidates ?? [];
