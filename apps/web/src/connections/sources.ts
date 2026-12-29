@@ -67,6 +67,8 @@ export interface ConnectionItem {
   fixInEdit?: boolean;
   /** Ein Teil des Kontos fehlt noch und lässt sich in „Edit“ verbinden: Beschriftung des Knopfs („Connect calendar“). */
   finishInEdit?: string;
+  /** Optional dedicated form for the missing service, independent of Edit. */
+  Finish?: ComponentType<{ onDone(message?: string): void }>;
 }
 
 export interface ConnectionOffer {
