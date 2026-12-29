@@ -1,61 +1,61 @@
-success 127116e1ae4a0b0de013c7a7d6a56d0434d286ea
-  ✓  219 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (12.4s)
-  ✓  220 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (15.1s)
-  ✓  221 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (8.1s)
-  ✓  223 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (6.9s)
-  ✓  222 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (14.6s)
-  ✓  224 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (7.5s)
-  ✓  226 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (7.0s)
-  ✓  225 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (14.2s)
-  ✓  227 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (8.2s)
-  ✓  229 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (6.9s)
-  ✓  228 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (14.7s)
-  ✓  230 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (11.3s)
-  ✓  232 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (7.3s)
-  ✓  231 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (14.8s)
-  ✓  233 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (7.4s)
-  ✓  234 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (16.0s)
-  -  236 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
-  ✓  235 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (11.3s)
-  ✓  237 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (5.5s)
+success 859dd6c2fbab32bf3c149a0b9179b11b9cc8e520
+  ✓  230 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (10.4s)
+  ✓  232 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (7.2s)
+  ✓  231 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (14.2s)
+  ✓  233 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (7.3s)
+  ✓  235 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (11.0s)
+  ✓  234 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (15.1s)
+  -  237 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
+  ✓  236 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (5.9s)
   ✓  238 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.0s)
-  ✓  239 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.2s)
+  ✓  239 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.0s)
   ✓  240 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (8.0s)
-  ✓  241 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (5.1s)
+  ✓  241 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (5.3s)
 
 
-  1) [webkit] › e2e/main-conversation.spec.ts:42:1 › Home continues the main conversation without creating a planner task 
+  1) [webkit] › e2e/chat-project.spec.ts:101:1 › databases and boards delegate inline to a squad or main agent, once per submit 
 
-    Error: expect(locator).toHaveText(expected) failed
+    Test timeout of 30000ms exceeded.
 
-    Locator: getByTestId('main-conversation').getByTestId('user-message')
-    Timeout: 5000ms
-    - Expected  - 3
-    + Received  + 1
-
-    - Array [
-    -   "How is the review going?",
-    - ]
-    + Array []
-
+    Error: locator.click: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toHaveText" getByTestId('main-conversation').getByTestId('user-message') with timeout 5000ms
-      - waiting for getByTestId('main-conversation').getByTestId('user-message')
-        14 × locator resolved to 0 elements
+      - waiting for getByRole('menuitem', { name: /Launch crew/ })
+        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x9f619 …>…</div>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing click action
+        - <div class="meta-line t-desc">…</div> from <article data-font="default" class="page page-database">…</article> subtree intercepts pointer events
+      - retrying click action
+        - waiting for element to be visible, enabled and stable
+        - element is not visible
+      - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is not visible
+        - retrying click action
+          - waiting 100ms
+        49 × waiting for element to be visible, enabled and stable
+           - element is not visible
+         - retrying click action
+           - waiting 500ms
+        - waiting for element to be visible, enabled and stable
 
 
-      46 |   await ask.fill("How is the review going?");
-      47 |   await ask.press("Enter");
-    > 48 |   await expect(talk(page).getByTestId("user-message")).toHaveText(["How is the review going?"]);
-         |                                                        ^
-      49 |   await expect(talk(page)).toContainText("The review is ready.");
-      50 |   await script(page, [{ text: "Only the final read." }]);
-      51 |   await say(page, "What is left?");
-        at /home/runner/work/Based/Based/apps/web/e2e/main-conversation.spec.ts:48:56
+      117 |     if (id === ids[0]) {
+      118 |       await assignment.getByTestId("source-recipient").getByRole("button").click();
+    > 119 |       await page.getByRole("menuitem", { name: /Launch crew/ }).click();
+          |                                                                 ^
+      120 |     }
+      121 |     const instructions = assignment.getByRole("textbox", { name: "Instructions" });
+      122 |     await instructions.fill("Summarize next steps");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-project.spec.ts:119:65
 
-    Error Context: test-results/main-conversation-Home-con-63f9a-out-creating-a-planner-task-webkit/error-context.md
+    Error Context: test-results/chat-project-databases-and-f77e3--main-agent-once-per-submit-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/main-conversation.spec.ts:42:1 › Home continues the main conversation without creating a planner task 
+    [webkit] › e2e/chat-project.spec.ts:101:1 › databases and boards delegate inline to a squad or main agent, once per submit 
   14 skipped
-  225 passed (14.1m)
+  225 passed (13.9m)

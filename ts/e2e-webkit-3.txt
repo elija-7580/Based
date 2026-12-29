@@ -1,17 +1,17 @@
-success 127116e1ae4a0b0de013c7a7d6a56d0434d286ea
-(node:22076) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 859dd6c2fbab32bf3c149a0b9179b11b9cc8e520
+(node:22109) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
   ✓  202 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (4.4s)
-  ✓  201 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (4.2s)
-  ✓  204 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (3.2s)
-  ✓  203 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.0s)
-  ✓  205 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.2s)
-  ✓  206 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (5.9s)
-  ✓  207 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (5.6s)
-  ✓  208 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.0s)
-  ✓  209 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.6s)
-  ✓  210 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.0s)
-  ✓  211 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (2.9s)
+  ✓  201 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (4.1s)
+  ✓  203 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (4.7s)
+  ✓  204 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (4.3s)
+  ✓  205 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (5.4s)
+  ✓  206 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.6s)
+  ✓  207 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.0s)
+  ✓  209 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.8s)
+  ✓  208 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.8s)
+  ✓  210 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.4s)
+  ✓  211 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.0s)
   -  213 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
   -  214 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
   -  215 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
@@ -48,14 +48,14 @@ success 127116e1ae4a0b0de013c7a7d6a56d0434d286ea
   -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
   -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
   -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  ✓  212 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.9s)
   -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  212 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (2.3s)
 
   44 skipped
-  211 passed (9.5m)
+  211 passed (9.6m)
