@@ -82,7 +82,7 @@ export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting:
 export type ConversationStep = StepGroup & { technical?: true };
 export function conversationSteps(block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): ConversationStep[] {
   const rows: ConversationStep[] = [];
-  const separate = (p: ChatPart) => p.status === "failed" || waits(p);
+  // Pure command groups already display their failure count. Only pending approvals must stand alone.
   const technical = (p: ChatPart) => p.kind === "tool" && p.status === "done" && !p.undo && !p.provisional
     && !waits(p) && (isCommand(p) || /^guardian review$/i.test(p.toolName.trim()));
   let start = 0;
@@ -95,10 +95,10 @@ export function conversationSteps(block: readonly ChatPart[], all: boolean, wait
       i++;
     }
     if (!commands || commands === i - first) continue;
-    rows.push(...shownSteps(block.slice(start, first), all, separate));
+    rows.push(...shownSteps(block.slice(start, first), all, waits));
     rows.push({ id: block[first]!.id, label: "Checks and commands", technical: true, parts: block.slice(first, i) });
     start = i;
   }
-  rows.push(...shownSteps(block.slice(start), all, separate));
+  rows.push(...shownSteps(block.slice(start), all, waits));
   return rows;
 }
