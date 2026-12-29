@@ -249,6 +249,12 @@ nach Prüfung von Konto und Faden an. Zwei Verbindungen zeigen auf Aufgabe und L
 Kennungen von Konto und Faden bleibt in der serverlokalen Tabelle `server_mail_sources`. Beim Nachschlagen
 prüft der Server beide Verbindungen und den vorhandenen Faden. Der Verweis enthält keinen Nachrichtentext.
 
+Seit 29.12.2026 sendet der Maildialog bei `POST /mail/v1/task` optional `?taskSet=` mit. Der Prüfwert
+steht für die undurchsichtige Quellenkennung und die sortierten Kennungen der bereits verknüpften Aufgaben,
+auch der erledigten. Bei abweichendem Stand meldet der Server 409, ohne eine Aufgabe anzulegen.
+Ältere Server ignorieren den Parameter. Bei älteren Apps fehlt er und damit die Prüfung über Geräte hinweg.
+Keine neuen Records, Felder oder Tabellen.
+
 Bei `agentRun` der Art `request` aus HTTP-MCP kann das vorhandene optionale `approval.server` beziehungsweise
 `resume.server` die Kennung des Laufs im Serverjournal tragen. Freigabe reiht die Entscheidung zur einmaligen
 Ausführung am Server ein. Alte Datensätze bleiben unverändert.

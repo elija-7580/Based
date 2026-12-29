@@ -79,7 +79,7 @@ export interface ConnectedProps {
    * Eigener Weg zum Verbinden (Mail: der Server prüft die Unterhaltung und legt die Verbindung an). `task` legt eine
    * verbundene Aufgabe an und gibt ihre Kennung zurück; `taskTitle` ist der Vorschlag für ihren Titel.
    */
-  via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string): Promise<string>; taskTitle?: string | undefined } | undefined;
+  via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string, taskSet: string): Promise<string>; taskTitle?: string | undefined } | undefined;
   /** Ist nichts verbunden, steht hier gar nichts (Mail: „Link to…“ und „New task“ stehen schon in der Leiste oben). */
   quiet?: boolean;
   /** Lässt Einträge weg, die der Bereich schon an anderer Stelle zeigt (Projektseite: Läufe, eigene Aufgaben). */
@@ -194,8 +194,12 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
         refresh();
       }} />
   ) : null;
-  if (drawn) return <>{picker}{addingTask ? <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} /> : null}</>;
+  const taskForm = addingTask && !readOnly ? <LinkedTask inline={!drawn} key={id} id={id} client={client} close={() => setAddingTask(false)}
+    mail={via ? { ...via, linked: loadedItems.filter(c => c.type === "task" && c.linked),
+      linkExisting: () => { setAddingTask(false); setPicking(true); } } : undefined} /> : null;
+  if (drawn) return <>{picker}{taskForm}</>;
   if (items.length === 0 && (postsOnly || (!empty && readOnly))) return null;
+  const visible = via && taskForm ? items.filter(c => c.type !== "task" || !c.linked) : items;
   return (
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected" data-empty={quiet && !items.length && !addingTask ? "" : undefined}>
       {quiet && !items.length ? null : <div className="connected-head">
@@ -204,8 +208,8 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
         {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
       </div>}
       {failed && <LoadProblem what="new connections" retry={retry} />}
-      {addingTask && <LinkedTask inline key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
-      {items.length === 0 ? (quiet || empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(items).map((g) => (
+      {taskForm}
+      {items.length === 0 ? (quiet || empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(visible).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
           <h3 className="t-meta backlinks-head">{g.label}</h3>
           <ul className="backlinks-list">

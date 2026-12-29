@@ -1028,6 +1028,28 @@ describe("kept drafts and accounts", () => {
   });
 });
 
+it("keeps the task precondition and operation ID on retry and surfaces a conflict", async () => {
+  const calls: URL[] = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    const url = new URL(input);
+    if (url.pathname !== "/mail/v1/task") return Response.json({ accounts: [] });
+    calls.push(url);
+    if (calls.length === 1) throw new Error("Offline");
+    return Response.json({ error: "The linked tasks changed." }, { status: 409 });
+  });
+  const store = new MailStore();
+  try {
+    await syncConfig.save({ url: "https://one.example", token: "one" });
+    const create = () => store.taskFromThread("a", "t", "Review", "seen");
+    await expect(create()).rejects.toThrow("Offline");
+    await expect(create()).rejects.toThrow("The linked tasks changed.");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.searchParams.get("taskSet")).toBe("seen");
+    expect(calls[0]!.searchParams.get("op")).toBeTruthy();
+    expect(calls[1]!.href).toBe(calls[0]!.href);
+  } finally { store.dispose(); vi.unstubAllGlobals(); await syncConfig.save(undefined); }
+});
+
 describe("switching the server while a message is on its way", () => {
   afterEach(async () => { vi.unstubAllGlobals(); await syncConfig.save(undefined); });
 

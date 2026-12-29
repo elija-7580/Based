@@ -24,7 +24,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import {
-  BRIEF_DAYS, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  BRIEF_DAYS, HOME_DUE_LIMIT, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, homeDuePage, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { agentName, githubIssueRowID, inboxRows, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
@@ -59,6 +59,8 @@ import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
 import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from "../shell/layoutOptions.js";
 import { WorkProgress } from "../home/WorkSummary.js";
+import { DailyLayoutPanel, UndatedTasks, useDailyLayout } from "../home/DailyLayout.js";
+import { SourceStatus } from "../home/SourceStatus.js";
 import { ActiveProjects } from "../home/ActiveProjects.js";
 import { continuingPages, dailySummary } from "../home/dailyHome.js";
 import "../home/dailyHome.css";
@@ -120,8 +122,6 @@ export interface HomeProps {
 const RECENT_SHOWN = 4;
 /** Am Rechner steht „Recent“ als Liste in der rechten Spalte. */
 const RECENT_DESKTOP = 5;
-/** So viele fällige Zeilen zeigt Home höchstens je Tag, dazu so viele überfällige. Gibt es mehr, steht ein „+“ an der Zahl. */
-const DUE_LIMIT = 50;
 /** So viele Kästchen aus Seiten holt Home, wenn die älteren aufgeklappt sind. */
 const TODOS_OPEN_LIMIT = 200;
 
@@ -152,8 +152,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return () => media.removeEventListener("change", notify);
   }, [media]), () => media.matches);
   const replies = useHomeMail(client, state.ready, phone);
-  const prefs = useLayoutOptions();
-  const daily = !phone && prefs.daily;
+  const layout = useLayoutOptions();
+  const daily = !phone && layout.daily;
+  const dailyLayout = useDailyLayout(daily && state.ready, layout);
+  const prefs = daily ? { ...layout, ...dailyLayout.prefs } : layout;
   const [allWork, setAllWork] = useState(false);
   useEffect(() => { if (!daily || !prefs.calendar) setAllWork(false); }, [daily, prefs.calendar]);
   const schedule = daily && prefs.calendar && !allWork;
@@ -161,7 +163,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [customizing, customize] = useState(false);
   const [event, editEvent] = useState<CalendarEvent>();
   const [eventsOnly, showEvents] = useState(false);
-  const view = eventsOnly && prefs.calendar ? "events" : prefs.view;
+  // Daily's All work remains complete even with a filtered classic view or hidden calendar.
+  const view = daily ? "all" : eventsOnly && prefs.calendar ? "events" : prefs.view;
   const [capture, setCapture] = useState(false);
   const [pickingHome, setPickingHome] = useState(false);
   const [briefOpen, setBriefOpen] = useState(0);
@@ -254,15 +257,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
     // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
     void Promise.all([
-      client.dueItems(w.fromMs, w.toMs, DUE_LIMIT + 1, days).catch(() => undefined),
+      client.dueItems(w.fromMs, w.toMs, HOME_DUE_LIMIT + 1, days).catch(() => undefined),
       client.openTasks().catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
     ]).then(async ([due, o, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
       if (x) setProjectWork((was) => reuse(was, x));
       if (due) {
-        const parts = [w.fromMs, ...days].map((at, i) => ({ at, items: due.filter((d) => d.dueMs >= at && d.dueMs < (days[i] ?? Infinity)) }));
-        setBriefDue((was) => reuse(was, { items: parts.flatMap((p) => p.items.slice(0, DUE_LIMIT)), cutDays: parts.filter((p) => p.items.length > DUE_LIMIT).map((p) => p.at) }));
+        const result = homeDuePage(due, w.todayMs);
+        setBriefDue((was) => reuse(was, result));
       }
       if (o) setOpenTasks((was) => reuse(was, o));
       if (t) setOpenTodos((was) => reuse(was, t));
@@ -316,11 +319,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
-  const day = showAgenda && prefs.calendar && (daily || view !== "agents") && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
+  const day = showAgenda && prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
   const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
     [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
   const list = useMemo(() => schedule ? agendaList(today, day ?? dayStart(now), now)
-    : workList(today, daily && allWork ? "all" : view, day), [today, view, day, schedule, now, daily, allWork]);
+    : workList(today, view, day), [today, view, day, schedule, now]);
   // Explicit actions in the centre can open a decision or a run outside today's agenda.
   // Keyboard selection and batch operations must still only traverse visible calendar rows.
   const detailItems = schedule ? today.items : list.items;
@@ -932,7 +935,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);
-  const dailyLine = daily && snap && !loadError ? dailySummary(today, now) : "";
+  const dailyLine = daily && prefs.briefing && snap && !loadError ? dailySummary(today, now) : "";
   // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.
   const agentOnly = model && needs !== model.needsYou.length;
   const segments = model && (!agentOnly || model.done.length || model.running.length || model.queued?.length || model.planned.length)
@@ -945,8 +948,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
-  const agenda = prefs.calendar && <HomeAgenda notice={notice} lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={daily ? today : allItems} day={day} desktop={daily} allWork={allWork}
-          onAllWork={() => { setAllWork(true); setFocusDay(undefined); setSelectedKey(undefined); }}
+  const showAllWork = () => { setAllWork(true); setFocusDay(undefined); setSelectedKey(undefined); };
+  const agenda = prefs.calendar && <HomeAgenda notice={daily && commandVisible("connections") && commandVisible("calendar") && !isGuest() ? undefined : notice} lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={daily ? today : allItems} day={day} desktop={daily} allWork={allWork}
+          onAllWork={showAllWork}
           onDay={(value) => { if (!daily && prefs.view === "agents") showEvents(true); setAllWork(false); setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
@@ -985,6 +989,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             : <span className={daily || (prefs.briefing && segments.length) ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
           {sentence}
           {dailyLine && <p className="home-daily-summary t-desc" data-testid="daily-summary">{dailyLine}</p>}
+          {daily && <SourceStatus cal={cal} accounts={accounts} showCalendar={prefs.calendar} onNavigate={onNavigate} now={now} />}
           {!daily && limited && <BasedLinkRow label="Older results" meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
@@ -1177,6 +1182,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
             onPageEdited={() => setDueRev((n) => n + 1)} />;
+  const dailySections = daily && {
+    projects: !allWork && projects && snap && <ActiveProjects key="projects" snap={snap} list={today} work={projectWork} onNavigate={onNavigate} />,
+    undated: schedule && <UndatedTasks key="undated" list={today} onSelect={setSelectedKey} onAll={showAllWork} />,
+    recent: continuing.length > 0 && <section key="recent" className="home-continue" data-testid="home-continue">
+      <h2 className="t-heading">Continue working</h2>
+      {continuing.map(r => <BasedLinkRow key={r.id} label={r.title} meta={ago(r.editedAt, now)}
+        icon={<Icon name="page" size={16} />} onClick={() => onOpenPage(r.id)} />)}
+    </section>,
+    progress: <WorkProgress key="progress" list={schedule ? today : list} onSelect={setSelectedKey} />,
+  };
   const stageArea = (
     <aside className="home-side" aria-label={batch ? "Selection" : (selected && !inline) || step ? "Preview" : "Projects"}>
       <LateDetail id={batch ? "batch" : selected ? "item:" + selected.key : step ? "step" : undefined} late={lateStage.current}>
@@ -1206,12 +1221,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
               {requestCard}
             </section> : null}
-            {daily && !allWork && projects && snap && <ActiveProjects snap={snap} list={today} work={projectWork} onNavigate={onNavigate} />}
-            {daily && prefs.recent && continuing.length > 0 && <section className="home-continue" data-testid="home-continue">
-              <h2 className="t-heading">Continue working</h2>
-              {continuing.map(r => <BasedLinkRow key={r.id} label={r.title} meta={ago(r.editedAt, now)}
-                icon={<Icon name="page" size={16} />} onClick={() => onOpenPage(r.id)} />)}
-            </section>}
+            {dailySections && dailyLayout.prefs.order.map(id => dailyLayout.prefs[id] && dailySections[id])}
             {projects && (!daily || allWork) && <header className="home-section-head">
               <h2 className="t-heading">Projects</h2>
               <BasedSwitcher label="Home view" value={stage} onChange={(id) => {
@@ -1220,7 +1230,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }]} />
             </header>}
             {(!daily || allWork) && projects}
-            {prefs.progress && <WorkProgress list={schedule ? today : list} onSelect={setSelectedKey} />}
+            {!daily && prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
             {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} cutDays={briefDue.cutDays} chart />}
 
           </section>
@@ -1238,7 +1248,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details" data-native-dialog="">
     {customizing ? <BasedInlineForm title="Customize this page" onClose={() => customize(false)} testID="overview-customize"
       actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
-      <LayoutOptionsPanel />
+      {daily ? <DailyLayoutPanel layout={dailyLayout} /> : <LayoutOptionsPanel />}
     </BasedInlineForm> : event ? <EventDialog key={event.id} client={client} event={event} calendars={cal.writable}
       readOnly={state.status.state === "readonly" || !event.ref || !!event.locked || !cal.writable.some(c => c.id === event.calendarID && !c.readOnly)}
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}

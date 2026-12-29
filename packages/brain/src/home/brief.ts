@@ -49,6 +49,22 @@ export function briefWindow(nowMs: number): { fromMs: number; todayMs: number; t
   return { fromMs: dayStart(nowMs, -BRIEF_OVERDUE_DAYS), todayMs: dayStart(nowMs), toMs: dayStart(nowMs, BRIEF_DAYS) - 1 };
 }
 
+/** Home and the main conversation use the same per-day limit. Request one extra to mark incomplete days. */
+export const HOME_DUE_LIMIT = 50;
+
+export function homeDuePage(due: readonly DueItem[], nowMs: number): { items: DueItem[]; cutDays: number[] } {
+  const { fromMs, todayMs, toMs } = briefWindow(nowMs);
+  const starts = [fromMs, ...Array.from({ length: BRIEF_DAYS }, (_, i) => dayStart(todayMs, i))];
+  const items: DueItem[] = [], cutDays: number[] = [];
+  for (const [i, start] of starts.entries()) {
+    const end = starts[i + 1] ?? toMs + 1;
+    const part = due.filter(d => d.dueMs >= start && d.dueMs < end);
+    if (part.length > HOME_DUE_LIMIT) cutDays.push(start);
+    items.push(...part.slice(0, HOME_DUE_LIMIT));
+  }
+  return { items, cutDays };
+}
+
 export function morningBrief(items: readonly DueItem[], nowMs: number): MorningBrief {
   const today = dayStart(nowMs);
   const days: BriefDay[] = Array.from({ length: BRIEF_DAYS }, (_, i) => {

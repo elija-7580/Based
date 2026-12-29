@@ -101,12 +101,14 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
   return out;
 }
 
+export const HOME_OPEN_LIMIT = 8;
+
 /**
  * Polish 12.12.2026: Offene Aufgaben ohne Datum aus dem Tracker des Bereichs Tasks – sonst fehlte auf Home alles, was
  * man in Tasks ohne Fälligkeit anlegt. Nur dieser eine Tracker (andere Datenbanken ohne Datum würden Home fluten),
  * neueste zuerst, höchstens `limit`.
  */
-export function openTasks(store: WorkspaceStore, limit = 8): DueItem[] {
+export function openTasks(store: WorkspaceStore, limit = HOME_OPEN_LIMIT): DueItem[] {
   const db = store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
   if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID) || hiddenOnHome(store, db)) return [];
   const rule = dueRule(db);
