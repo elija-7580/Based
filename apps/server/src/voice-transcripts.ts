@@ -37,6 +37,8 @@ export interface VoiceTranscriptOptions {
 }
 
 const MAX_TRIES = 3;
+const EMPTY = "No speech detected. Check the saved recording before retrying.";
+const FAILED = "Transcription failed after three attempts. Check the recording and server model, then retry.";
 
 export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
   const { store, db, log } = opts;
@@ -66,11 +68,31 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     return track.asset.id;
   }
 
+  function failure(meeting: string, asset: string) {
+    const result = tried.get(asset);
+    if (!result || candidate(meeting) !== asset || opts.unproven?.(meeting, asset)) return;
+    if (result.state === "empty") return EMPTY;
+    if (result.state === "failed" && result.tries >= MAX_TRIES) return FAILED;
+  }
+
+  function report(meeting: string, asset: string) {
+    const reason = failure(meeting, asset);
+    if (!reason || meetingInfo(store, meeting)?.error) return;
+    updateMeeting(store, meeting, m => { m.error = reason; }, { name: "Voice transcription failed", undoable: false });
+  }
+
+  // A completed phone transcript can arrive after the last server attempt.
+  function clearIssue(meeting: string) {
+    const message = meetingInfo(store, meeting)?.error;
+    if (!store.isReadOnly && (message === EMPTY || message === FAILED) && meetingTranscript(store, meeting, false).length)
+      updateMeeting(store, meeting, m => { delete m.error; }, { name: "Voice transcript received", undoable: false });
+  }
+
   async function process(meeting: string) {
     const asset = candidate(meeting);
     if (!asset || store.isReadOnly) return;
     const before = tried.get(asset);
-    if (before && (before.state === "done" || before.state === "empty" || before.tries >= MAX_TRIES)) return;
+    if (before && (before.state === "done" || before.state === "empty" || before.tries >= MAX_TRIES)) return report(meeting, asset);
     const file = opts.unproven?.(meeting, asset) ? undefined : opts.assets.locate(asset);
     if (!file) {
       // Die Datei kommt nach dem Record: `onAsset` meldet sich.
@@ -94,11 +116,12 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
       const tries = note(asset, "failed");
       log.warning("voice note not transcribed", { tries });
       if (tries < MAX_TRIES) later(meeting, opts.retryMs ?? 60_000);
+      else report(meeting, asset);
       return;
     }
     // Inzwischen kann die App ihr Transkript geschrieben oder jemand die Notiz gelöscht haben.
     if (stopped || store.isReadOnly || candidate(meeting) !== asset) return;
-    if (!lines.length) { note(asset, "empty"); return; }
+    if (!lines.length) { note(asset, "empty"); return report(meeting, asset); }
     store.atomic("Voice note transcript", () => {
       replaceTranscript(store, meeting, lines.map(({ start, end, text }) => ({ id: randomUUID(), s: start, e: end, t: text })), "whisper.cpp");
       updateMeeting(store, meeting, (m) => { delete m.transcribePending; delete m.error; }, { name: "Transcribed", undoable: false });
@@ -139,7 +162,7 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     for (const id of store.children("b:" + page)) {
       if (store.blocks.get(id)?.type !== "meeting") continue;
       if (candidate(id)) later(id, delay);
-      else if (!store.isReadOnly && meetingInfo(store, id)?.voiceNote) renameVoiceNote(store, id);
+      else if (!store.isReadOnly && meetingInfo(store, id)?.voiceNote) { clearIssue(id); renameVoiceNote(store, id); }
     }
   }
 
@@ -171,13 +194,23 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
       // Der Text vom Gerät kommt nach dem vom Server an: dieselbe Fassung bleibt nur einmal stehen.
       if (block?.type === "transcript" && block.parent.startsWith("b:")) {
         const meeting = block.parent.slice(2);
-        if (meetingInfo(store, meeting)?.voiceNote) queueMicrotask(() => { if (!stopped) dropRepeatedTranscript(store, meeting); });
+        if (meetingInfo(store, meeting)?.voiceNote) queueMicrotask(() => { if (!stopped) { clearIssue(meeting); dropRepeatedTranscript(store, meeting); } });
       }
     }
   });
   recover();
 
   return {
+    failure,
+    retry(meeting: string, asset: string) {
+      const reason = failure(meeting, asset);
+      if (!reason || stopped || !opts.background || !opts.transcribe || store.isReadOnly) return false;
+      db.run("DELETE FROM server_voice_transcripts WHERE asset=?", [asset]);
+      tried.delete(asset);
+      if (meetingInfo(store, meeting)?.error === reason) updateMeeting(store, meeting, m => { delete m.error; }, { name: "Retry voice transcription", undoable: false });
+      enqueue(meeting);
+      return true;
+    },
     /** Eine Datei ist vollständig am Server angekommen. */
     onAsset(hash: string) {
       const meetings = waitingForAsset.get(hash);

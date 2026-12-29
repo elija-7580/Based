@@ -719,9 +719,14 @@ export function createApp(opts: AppOptions): App {
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
   const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store);
+  // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
+  const voiceTranscripts = registerVoiceTranscripts({
+    assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
+    ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
+  });
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
-    assets, transcribe,
+    assets, transcribe, voice: voiceTranscripts,
     defaultPlan: async () => {
       const providers = await providerStatus();
       const model = resolveServerModel(providers);
@@ -736,11 +741,6 @@ export function createApp(opts: AppOptions): App {
     },
     db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
-  // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
-  const voiceTranscripts = registerVoiceTranscripts({
-    assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
-    ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
-  });
   const captureTriage = registerCaptureTriage(router, {
     ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
