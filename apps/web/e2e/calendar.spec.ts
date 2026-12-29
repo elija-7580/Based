@@ -199,7 +199,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator("[data-testid=home-row][data-kind=event]")).toHaveCount(0);
   });
 
-  test(`Home opens calendar notes with Enter (${theme})`, async ({ page }) => {
+  test(`Home opens the calendar with Enter and opens notes explicitly (${theme})`, async ({ page }) => {
     await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await openSettings(page);
     await page.getByRole("button", { name: "Connect Google calendar link" }).click();
@@ -212,6 +212,11 @@ for (const theme of ["light", "dark"] as const) {
     await review.click();
     await page.getByTestId("home-list").focus();
     await page.keyboard.press("Enter");
+    await expect(page.getByTestId("calendar-screen")).toBeVisible();
+    await expect(page.getByTestId("call-title")).toHaveCount(0);
+    await page.goto("/#home");
+    await review.click();
+    await page.getByTestId("home-preview").getByRole("button", { name: "Meeting notes" }).click();
     await expect(page.getByTestId("call-title")).toContainText("Offsite");
     await expect(page.getByTestId("call-not-recorded")).toBeVisible();
     await page.goBack();
