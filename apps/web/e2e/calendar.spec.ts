@@ -111,7 +111,7 @@ for (const theme of ["light", "dark"] as const) {
     // (Den Tagesbalken gibt es seit dem 22.12.2026 nur noch am Telefon.)
     const today = page.locator(".agenda-strip button").first();
     await today.click();
-    await expect(page.getByTestId("home-agenda").getByRole("button", { name: "All days" })).toBeVisible();
+    await expect(page.getByTestId("home-agenda").getByRole("button", { name: "All days", exact: true })).toBeVisible();
     // The selected day can spend two lines on a long title, with location and calendar below.
     await expect.poll(() => review.evaluate(el => {
       const title = el.querySelector(".based-row-title")!.getBoundingClientRect();

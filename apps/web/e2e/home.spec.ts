@@ -369,7 +369,7 @@ test("selected agenda dates stay legible with a direct path to Calendar", async 
   for (const width of [1280, 900]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(agenda.getByRole("button", { name: "Calendar", exact: true })).toBeVisible();
-    await expect(agenda.getByRole("button", { name: "All days" })).toBeVisible();
+    await expect(agenda.getByRole("button", { name: "All days", exact: true })).toBeVisible();
     await expect(agenda.locator(".agenda-strip li[data-active]")).toHaveCount(1);
     await expect.poll(() => agenda.locator(".agenda-strip li .t-meta").evaluateAll(nodes => {
       const boxes = nodes.map(node => node.getBoundingClientRect());
