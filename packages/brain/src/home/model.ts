@@ -240,7 +240,7 @@ export interface RingCard {
 
 export type NeedsYou =
   | { kind: "approval"; id: string; runID: string; callID: string; title: string; tool: string; args?: unknown; projectID?: string; taskID?: string }
-  | { kind: "task"; id: string; taskID: string; card: TaskCardView }
+  | { kind: "task"; id: string; taskID: string; card: TaskCardView; projectName?: string }
   | { kind: "stale"; id: string; runID: string; title: string; taskID?: string };
 
 export interface Approval {
@@ -365,7 +365,9 @@ export function homeModel(i: HomeInput): HomeModel {
   const askingTasks = new Set<string>();
   for (const t of s.tasks) {
     if (t.id !== i.composerID && waitsForUser(t.data)) {
-      needsYou.push({ kind: "task", id: "task:" + t.id, taskID: t.id, card: taskCard(t, s.runs, name) });
+      const card = taskCard(t, s.runs, name);
+      const projectName = card.projectID && name(card.projectID);
+      needsYou.push({ kind: "task", id: "task:" + t.id, taskID: t.id, card, ...(projectName ? { projectName } : {}) });
       askingTasks.add(t.id);
     }
   }
