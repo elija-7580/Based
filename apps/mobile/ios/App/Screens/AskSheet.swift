@@ -62,6 +62,7 @@ struct AskSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { composer(model) }
         .onAppear { take(model.draft); if !asked { writing = true } }
+        .onChange(of: model.key) { _, _ in dictation.stop() }
         .onChange(of: model.draft) { _, next in take(next) }
         .onDisappear { dictation.stop() }
         .onChange(of: text) { old, new in
@@ -178,7 +179,7 @@ struct AskSheet: View {
                         .accessibilityLabel("About this page").accessibilityValue(about.on ? "On" : "Off")
                     }
                     Spacer(minLength: 0)
-                    DictateButton(dictation: dictation, enabled: model.writable && !model.sending, text: $text, writing: writing)
+                    DictateButton(dictation: dictation, store: store, part: "ask", seat: nil, enabled: model.writable && !model.sending, text: $text, writing: writing)
                     Button { dictation.stop(); store.act(.ask, "send", text, rev) } label: {
                         ZStack {
                             Circle().fill(Palette.action.opacity(empty || model.sending ? 0.4 : 1))
@@ -186,7 +187,7 @@ struct AskSheet: View {
                         }
                         .frame(width: 36, height: 36).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .disabled(empty || model.sending || !model.writable)
+                    .disabled(dictation.serverBusy || empty || model.sending || !model.writable)
                     .padding(.trailing, -8)
                     .accessibilityLabel("Send")
                 }

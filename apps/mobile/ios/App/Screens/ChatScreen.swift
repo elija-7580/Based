@@ -614,7 +614,7 @@ private struct ChatComposer: View {
                         .buttonStyle(PressStyle()).padding(.leading, 4).accessibilityLabel("Model").accessibilityValue(model).accessibilityIdentifier("chat-model")
                     }
                     Spacer(minLength: 0)
-                    DictateButton(dictation: dictation, enabled: field.write, text: $text, writing: focus)
+                    DictateButton(dictation: dictation, store: store, part: "chat", seat: field.draft.id, enabled: field.write, text: $text, writing: focus)
                     go
                 }
                 .dynamicTypeSize(FieldHint.row)
@@ -664,7 +664,7 @@ private struct ChatComposer: View {
 
     /// Sends what is written. While Based answers and nothing is written, it stops the answer.
     @ViewBuilder private var go: some View {
-        let stops = field.running == true && empty, off = !stops && (empty || !field.send || !field.write)
+        let stops = field.running == true && empty, off = dictation.serverBusy || !stops && (empty || !field.send || !field.write)
         Button {
             if stops { Haptics.shared.play(.medium); store.act(.chat, seat: field.draft.id, "stop"); return }
             Haptics.shared.play(.soft)
