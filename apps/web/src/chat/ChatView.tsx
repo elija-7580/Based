@@ -41,6 +41,7 @@ import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, use
 import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
+import { picturesFor } from "../components/PictureDraft.js";
 import { Composer } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -628,8 +629,16 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     ? <ChatScope snap={agents} history={history} /> : null;
   const nothingNew = !cli && !talk && pane === "chat" && t.items.length === 0 && !s.chatID;
   /** Sendet eine Nachricht oder führt den Befehl aus. `false`: Der Text bleibt im Feld stehen. */
+  const sPictureScope = controller.pictureScope;
+  const pictures = writable && s.editing === undefined ? picturesFor(sPictureScope) : undefined;
   const submit = (written: string): false | void | Promise<void> => {
     setPane("chat");
+    if (pictures && pictures.snapshot().busy && pictures.snapshot().caption === undefined) return false;
+    const images = pictures?.snapshot().images;
+    if (images?.length && (controller.pictureScope !== sPictureScope || written.trimStart().startsWith("/"))) {
+      toast.show("Send pictures as a regular message in this chat.");
+      return false;
+    }
     const cmd = parseChatCommand(written);
     const text = cmd?.name === "research" && cmd.arg ? RESEARCH_PREFIX + cmd.arg : written;
     if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
@@ -661,6 +670,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
         throw e;
       });
     }
+    if (images?.length) return controller.sendPictures(text, images, brain?.captureSend(text));
     void controller.send(text, brain?.captureSend(text));
   };
   /** Das Feld der iPhone-App leert sich sofort: Scheitert das Bearbeiten, kommt der Text zurück. Steht dort schon anderes, holt ihn „Edit message“. */
@@ -917,7 +927,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
                 <Composer client={client} key={draftKey} draftKey={draftKey}
-                  onDraftChange={onDraft}
+                  pictures={pictures} onDraftChange={onDraft}
                   showDetails={false}
                   tools={writable ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
                   inputID={inputID}

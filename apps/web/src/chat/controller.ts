@@ -5,7 +5,7 @@
 import {
   chatTitleFrom, combineToolHosts, compactEvents, foldTranscript, hasStrayPlaceholder, historyFromEvents, parseChatEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
   type PlannedStep, type RuleEffect,
-  type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type Redactor, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
+  type ChatImage, type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type Redactor, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import { canonicalEqual, type JSONValue } from "@based/core";
 import { runResearch, type ResearchOptions, type WebApi } from "@based/brain/research";
@@ -52,6 +52,8 @@ const REWRITE_PROMPTS: Record<Exclude<RewriteKind, "again">, string> = {
 
 /** Ein Turn in der Warteschlange: was im Verlauf steht und was das Modell bekommt. */
 export interface TurnRequest {
+  /** Keep bytes out of persisted waiting prompts, transcript events and search. */
+  pictures?: { read: () => readonly ChatImage[]; sent: () => void; failed: () => void; model?: string | undefined };
   /** Steht als Nutzer-Nachricht im Verlauf. */
   text: string;
   /** Statt `text` ans Modell (Umschreiben: die Anweisung). */
@@ -167,6 +169,7 @@ export interface ChatViewState {
 
 /** Was zu einem Chat gehört, solange darin gearbeitet wird. Verlässt man ihn, arbeitet er damit weiter. */
 interface Slot {
+  pictureScope?: object;
   chatID: string | undefined;
   queue: PromptQueue<TurnRequest>;
   events: StoredChatEvent[];
@@ -353,6 +356,16 @@ export class ChatController {
   private listeners = new Set<() => void>();
   /** Der offene Chat. */
   private slot: Slot;
+  private readonly pictureScopes = new Map<string, object>();
+
+  /** A new chat gets its permanent ID asynchronously. Its picture draft follows only that slot. */
+  get pictureScope(): object {
+    const slot = this.slot;
+    if (!slot.chatID) return slot.pictureScope ??= {};
+    let scope = this.pictureScopes.get(slot.chatID);
+    if (!scope) this.pictureScopes.set(slot.chatID, scope = {});
+    return scope;
+  }
   /** Verlassene Chats, in denen noch gearbeitet wird. */
   private readonly background = new Set<Slot>();
   private override: EngineFactory | undefined;
@@ -416,7 +429,7 @@ export class ChatController {
 
   /** Bearbeitete Nachrichten stehen noch in ihrem Feld, eine Arbeit am Chat hat keinen Text. */
   private keepWaiting(slot: Slot) {
-    if (slot.chatID) this.o.keepWaiting?.(slot.chatID, slot.queue.waiting.filter((w) => !w.payload.work && !w.payload.replaces).map((w) => w.text));
+    if (slot.chatID) this.o.keepWaiting?.(slot.chatID, slot.queue.waiting.filter((w) => !w.payload.work && !w.payload.replaces && !w.payload.pictures).map((w) => w.text));
   }
 
   /** Ein verlassener Chat, in dem nichts mehr läuft, muss nicht im Speicher bleiben. */
@@ -467,6 +480,7 @@ export class ChatController {
 
   /** Zustand eines Chats ändern; sichtbar wird es nur, wenn er offen ist. */
   private patch(slot: Slot, p: Partial<Omit<Slot, "queue">>) {
+    if (p.chatID && !slot.chatID && slot.pictureScope) this.pictureScopes.set(p.chatID, slot.pictureScope);
     Object.assign(slot, p);
     if (slot === this.slot) this.set(p);
     if ("approvals" in p || "chatID" in p) this.noteActive();
@@ -599,6 +613,7 @@ export class ChatController {
       return deleted;
     });
     for (const s of slots()) {
+      for (const w of s.queue.waiting) w.payload.pictures?.failed();
       s.queue.clear();
       stop(s);
       this.background.delete(s);
@@ -607,12 +622,24 @@ export class ChatController {
     this.noteActive();
     this.plans.delete(id);
     this.stored.delete(id);
+    this.pictureScopes.delete(id);
     return { step: r?.step, open };
   }
 
   // MARK: Senden
 
   /** Nachricht aus dem Eingabefeld senden – sofort, oder eingereiht, wenn gerade eine Antwort läuft. Wird eine frühere bearbeitet, ersetzt sie diese. */
+  sendPictures(text: string, images: readonly ChatImage[], choice?: SendChoice): Promise<void> {
+    if (this.deleting || this.state.editing !== undefined || researchQuestion(text) !== undefined)
+      return Promise.reject(new Error("Start a regular message to send pictures."));
+    const prompt = text.trim() || "Describe the attached images.";
+    const model = this.o.config?.modelFor({ text: prompt }).choice?.ref;
+    return new Promise<void>((sent, reject) => {
+      const failed = () => reject(new Error("Pictures kept. Check the conversation and model before sending again."));
+      this.queue.submit(prompt, { ...this.request(prompt, choice), pictures: { read: () => images, model, sent, failed } });
+    });
+  }
+
   send(text: string, choice?: SendChoice): string | undefined {
     if (this.state.editing === undefined || this.state.running || !text.trim()) return this.ask(text, choice);
     const slot = this.slot;
@@ -803,7 +830,8 @@ export class ChatController {
     if (this.state.running) return;
     const start = this.userIndex(ordinal);
     if (start < 0) return;
-    const { text, about } = this.state.events[start] as ChatEventOf<"userMessage">;
+    const { text, about, pictureCount } = this.state.events[start] as ChatEventOf<"userMessage">;
+    if (kind === "again" && pictureCount) throw new Error("Resend from the picture draft or paste the images again.");
     const old = foldTranscript(this.state.events.slice(start, this.turnEnd(ordinal))).items.find((i) => i.kind === "assistant");
     const variants: AnswerVariant[] = [];
     if (old?.kind === "assistant") {
@@ -931,6 +959,7 @@ export class ChatController {
   }
 
   removeQueued(id: string) {
+    this.queue.waiting.find(w => w.id === id)?.payload.pictures?.failed();
     this.queue.remove(id);
   }
 
@@ -957,6 +986,7 @@ export class ChatController {
     }
     const text = this.userText(ordinal);
     if (text === undefined || this.state.chatID !== id || asked() !== ordinal || !canonicalEqual(question, lastAsked(this.state.events))) return;
+    if (question?.type === "userMessage" && question.pictureCount) throw new Error("Resend from the picture draft or paste the images again.");
     const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolUse" || e.type === "toolResult");
     const about = (this.state.events[this.userIndex(ordinal)] as ChatEventOf<"userMessage">).about;
     if (acted) this.queue.submit(text, { text, ...(about ? { about: { key: about.key, label: about.label } } : {}) });
@@ -1396,6 +1426,7 @@ export class ChatController {
     const begin = () => (req.work ? req.work(abort.signal) : this.runTurn(slot, req, abort.signal));
     const removal = this.removing(slot);
     const done = (removal ? removal.catch(() => undefined).then(() => (slot.gone ? undefined : begin())) : begin()).catch((e: unknown) => this.patch(slot, { error: message(e) })).finally(() => { slot.add = undefined; });
+    if (req.pictures) void done.then(req.pictures.failed, req.pictures.failed);
     slot.turn = done;
     return {
       done,
@@ -1448,7 +1479,7 @@ export class ChatController {
   private async runTurn(slot: Slot, req: TurnRequest, signal: AbortSignal): Promise<void> {
     const text = req.text;
     const live = () => slot === this.slot;
-    const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now(), ...(req.about ? { about: { key: req.about.key, label: req.about.label } } : {}) }];
+    const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now(), ...(req.pictures ? { pictureCount: req.pictures.read().length } : {}), ...(req.about ? { about: { key: req.about.key, label: req.about.label } } : {}) }];
     if (req.variants?.length || req.label) turn.push({ type: "answerVariants", variants: req.variants ?? [], ...(req.label ? { label: req.label } : {}) });
     const chosen = req.redacted || req.choice?.redactOnce ? redactionChosen() : undefined;
     if (chosen) turn.push(chosen);
@@ -1554,6 +1585,7 @@ export class ChatController {
     const now = this.override ? undefined : this.o.config?.modelFor({ text });
     let routed = now, prep: TurnPrep | undefined;
     try {
+      if (req.pictures && req.pictures.model !== now?.choice?.ref) throw new Error("The selected model changed. Review the pictures before sending.");
       const kept = this.staysLocal(req, now?.choice);
       if (kept !== now?.choice) routed = { choice: kept };
       prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reachOf(routed?.choice), ...(routed?.choice && viaSession(routed.choice.kind) ? { planAgent: true } : {}), ...(redacted ? { redacted } : {}), choice: req.choice, signal, ...(req.about ? { about: req.about } : {}) });
@@ -1587,7 +1619,7 @@ export class ChatController {
     if (engine) {
       const history = [...historyFromEvents(prior), ...(req.extraHistory ?? [])];
       const prompt = req.modelPrompt ?? artifactPrompt(text);
-      const request = prep?.system ? { prompt, history, system: prep.system } : { prompt, history };
+      const request = { prompt, history, ...(prep?.system ? { system: prep.system } : {}), ...(req.pictures ? { images: req.pictures.read() } : {}) };
       // Hängt ein Hook Ereignisse an, kommen sie nach dem Turn-Ende – damit nichts in die Antwort fällt.
       let ended = false;
       try {
@@ -1605,6 +1637,7 @@ export class ChatController {
     }
     if (masking) turn.splice(turn.indexOf(masking), 1);
     await end();
+    if (req.pictures && !signal.aborted && turn.some(e => e.type === "result" && !(e as ChatEventOf<"result">).isError)) req.pictures.sent();
     if (engine) this.o.onTurnEnd?.({ chatID: id, prompt: text, events: turn });
     // Ein abgebrochener oder gescheiterter Turn hat nur einen Teil des Plans.
     if (plan.steps.length > 0 && turn.some((e) => e.type === "result" && !(e as ChatEventOf<"result">).isError)) {

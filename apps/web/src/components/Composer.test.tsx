@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { BasedPicker } from "@based/ui/astryx";
+import { PictureDraft } from "./PictureDraft.js";
 import { Composer } from "./Composer.js";
 import type { SpeechInput } from "./dictation.js";
 
@@ -95,5 +96,56 @@ it("keeps each conversation's draft to itself when the key changes in place", ()
     show("a");
     expect(field().value).toBe("Only for A");
     expect(sent).not.toHaveBeenCalled();
+  } finally { root.unmount(); host.remove(); sessionStorage.clear(); }
+});
+
+it("previews pasted files, leaves plain text alone and keeps the remaining picture after failure", async () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  const pictures = new PictureDraft(), send = vi.fn().mockRejectedValueOnce(new Error("Server offline")).mockResolvedValueOnce(undefined);
+  const render = (key: string, draft: PictureDraft) => flushSync(() => root.render(
+    <Composer draftKey={key} pictures={draft} showDetails={false} busy onSubmit={send} />));
+  const paste = (...files: File[]) => {
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: { files } });
+    flushSync(() => host.querySelector("textarea")!.dispatchEvent(e));
+    return e.defaultPrevented;
+  };
+  const file = (data: string, type: string) => new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], "local", { type });
+  const queue = () => flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Queue message"]')!.click());
+  try {
+    render("a", pictures);
+    expect(paste()).toBe(false);
+    expect(paste(file("iVBORw0KGgoAAAANSUhEUg==", "image/png"), file("/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==", "image/jpeg"))).toBe(true);
+    await vi.waitFor(() => expect(host.querySelectorAll("img")).toHaveLength(2));
+    render("b", new PictureDraft());
+    expect(host.querySelectorAll("img")).toHaveLength(0);
+    render("a", pictures);
+    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove image 1"]')!.click());
+    expect(host.querySelector("img")?.src).toContain("image/jpeg");
+    expect(send).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+    queue();
+    await vi.waitFor(() => expect(host.textContent).toContain("Server offline"));
+    expect(send).toHaveBeenCalledWith("");
+    expect(host.querySelectorAll("img")).toHaveLength(1);
+    queue();
+    await vi.waitFor(() => expect(host.querySelectorAll("img")).toHaveLength(0));
+    expect(paste(file("R0lGODlhAQABAAAA", "image/gif"))).toBe(true);
+    expect(host.textContent).toContain("PNG or JPEG");
+  } finally { root.unmount(); host.remove(); sessionStorage.clear(); }
+});
+
+it("retains the reason for a failed picture send when the first chat ID remounts the composer", async () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  const pictures = new PictureDraft();
+  try {
+    const png = new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUg=="), c => c.charCodeAt(0))], "a.png", { type: "image/png" });
+    await pictures.paste({ clipboardData: { files: [png] }, preventDefault() {} } as unknown as Parameters<PictureDraft["paste"]>[0]);
+    pictures.begin("What colour?");
+    flushSync(() => root.render(<Composer draftKey="assigned" pictures={pictures} onSubmit={() => false} showDetails={false} />));
+    flushSync(() => pictures.finish(false, "Pictures kept"));
+    await vi.waitFor(() => expect(host.querySelector("textarea")?.value).toBe("What colour?"));
+    expect(host.textContent).toContain("Pictures kept");
+    expect(host.querySelectorAll("img")).toHaveLength(1);
   } finally { root.unmount(); host.remove(); sessionStorage.clear(); }
 });
