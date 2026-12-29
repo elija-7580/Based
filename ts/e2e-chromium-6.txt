@@ -1,61 +1,61 @@
-success fa3076d804f53552f9b37c22d1a7f7af4ac94bd4
-  ✓  355 [chromium] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (12.0s)
-(node:17064) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  361 [chromium] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.5s)
-  ✓  363 [chromium] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.4s)
-  ✓  364 [chromium] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (8.6s)
-  ✓  362 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (14.6s)
-(node:17247) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  366 [chromium] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (4.4s)
-  ✓  365 [chromium] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (6.3s)
-  ✓  368 [chromium] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.0s)
-  ✓  370 [chromium] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (4.0s)
-  ✓  369 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (7.8s)
-  ✓  367 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (14.0s)
-  ✓  371 [chromium] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (9.0s)
-  ✓  372 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (8.3s)
-  ✓  374 [chromium] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (7.9s)
-  ✓  375 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (7.4s)
-  ✓  373 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (14.9s)
-  ✓  376 [chromium] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (3.3s)
-  ✓  377 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (6.1s)
-  ✓  379 [chromium] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.5s)
-  ✓  380 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.5s)
-  ✓  378 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (13.9s)
-  ✓  382 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (4.8s)
-  ✓  381 [chromium] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (13.9s)
-  ✓  384 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.6s)
-  ✓  385 [chromium] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (4.7s)
-  ✓  387 [chromium] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (5.0s)
-  ✓  383 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (17.0s)
-  ✓  386 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (9.7s)
-  ✓  388 [chromium] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (4.4s)
-  ✓  390 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (6.0s)
-  ✓  391 [chromium] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (7.4s)
-  ✓  389 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (12.8s)
-  ✓  393 [chromium] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.4s)
-  ✓  392 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (7.9s)
-  ✓  395 [chromium] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.7s)
-  ✓  396 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (6.5s)
-  ✓  394 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (12.3s)
-  ✓  397 [chromium] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (5.0s)
-  ✓  398 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (7.7s)
-  ✓  400 [chromium] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.6s)
-  ✓  402 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.6s)
-  ✓  403 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.6s)
-  ✓  404 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.6s)
-  ✓  401 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (7.0s)
-  ✓  399 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (12.2s)
-  ✓  405 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.0s)
-  ✓  408 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.5s)
-  ✓  406 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.3s)
-  ✓  409 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (5.8s)
-  ✓  407 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (11.2s)
-  ✓  410 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.7s)
-  ✓  411 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.0s)
-  ✓  412 [chromium] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop (8.5s)
+success 3eae1bb493bb6c85ecb0ea5d34fae2fa8d26f1e1
+  ✓  385 [chromium] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.8s)
+  ✓  386 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.5s)
+  ✓  388 [chromium] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.1s)
+  ✓  390 [chromium] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (1.6s)
+  ✓  389 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.9s)
+  ✓  387 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (11.1s)
+  ✓  391 [chromium] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.0s)
+  ✓  392 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (5.2s)
+  ✓  394 [chromium] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (3.6s)
+  ✓  396 [chromium] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (2.7s)
+  ✓  395 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (5.5s)
+  ✓  393 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (10.9s)
+  ✓  397 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.8s)
+  ✓  400 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.8s)
+  ✓  401 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (913ms)
+  ✓  398 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.8s)
+  ✓  402 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (2.2s)
+  ✓  404 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.1s)
+  ✓  403 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (4.4s)
+  ✓  399 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (11.1s)
+  ✓  405 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (4.4s)
+  ✓  407 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.0s)
+  ✓  408 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.7s)
+  ✓  406 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.1s)
+  ✓  409 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.2s)
+  ✓  411 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (2.5s)
+  ✓  410 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.5s)
+  ✓  412 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.0s)
+  ✓  413 [chromium] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop (6.9s)
 
+
+  1) [chromium] › e2e/chat-context.spec.ts:87:1 › bei einer offenen Mail bekommt das Modell deren Kennung zum Lesen, nicht den Betreff 
+
+    Error: expect(locator).toHaveAccessibleName(expected) failed
+
+    Locator: getByTestId('chat-panel').getByTestId('chat-context-chip')
+    Expected: "Mail “Quarterly numbers are in”"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveAccessibleName" getByTestId('chat-panel').getByTestId('chat-context-chip') with timeout 5000ms
+      - waiting for getByTestId('chat-panel').getByTestId('chat-context-chip')
+
+
+      91 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      92 |   await page.keyboard.press(`${mod}+j`);
+    > 93 |   await expect(chip(page)).toHaveAccessibleName("Mail “Quarterly numbers are in”");
+         |                            ^
+      94 |   await page.waitForFunction(() => "__basedChat" in globalThis);
+      95 |   const s = await system(page);
+      96 |   expect(s).toContain('mail_read and id "t-numbers"');
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-context.spec.ts:93:28
+
+    Error Context: test-results/chat-context-bei-einer-off-cb603-zum-Lesen-nicht-den-Betreff-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/chat-context.spec.ts:87:1 › bei einer offenen Mail bekommt das Modell deren Kennung zum Lesen, nicht den Betreff 
   1 skipped
-  411 passed (11.8m)
+  410 passed (9.9m)

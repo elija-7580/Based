@@ -1,19 +1,18 @@
-success fa3076d804f53552f9b37c22d1a7f7af4ac94bd4
-(node:22140) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  202 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (4.6s)
-  ✓  201 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (4.3s)
-  ✓  203 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (4.7s)
-  ✓  204 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (4.3s)
-  ✓  205 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (5.8s)
-  ✓  206 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.0s)
-  ✓  207 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (5.8s)
-  ✓  208 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.1s)
-  ✓  209 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.8s)
-  ✓  210 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.8s)
-  ✓  211 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.7s)
-  ✓  212 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.0s)
-  -  213 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+success 3eae1bb493bb6c85ecb0ea5d34fae2fa8d26f1e1
+  ✓  199 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (5.0s)
+  ✓  201 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (3.5s)
+  ✓  200 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (4.5s)
+  ✓  202 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.2s)
+  ✓  203 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (4.5s)
+  ✓  204 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.5s)
+  ✓  205 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.9s)
+  ✓  206 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (6.5s)
+  ✓  207 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.9s)
+  ✓  209 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.2s)
+  ✓  208 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.2s)
+  ✓  210 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (2.9s)
+  -  212 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  213 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
   -  214 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
   -  215 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
   -  216 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
@@ -22,24 +21,24 @@ success fa3076d804f53552f9b37c22d1a7f7af4ac94bd4
   -  219 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
   -  220 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
   -  221 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  223 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  224 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  225 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  222 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  226 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  228 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  229 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  227 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  230 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  232 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  231 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  233 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  222 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  223 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  224 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  225 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  226 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  227 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  228 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  229 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  230 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  231 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  ✓  211 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.1s)
+  -  232 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
   -  234 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
   -  235 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
   -  236 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
   -  237 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  239 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
   -  238 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  239 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
   -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
   -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
   -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
@@ -56,6 +55,7 @@ success fa3076d804f53552f9b37c22d1a7f7af4ac94bd4
   -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  233 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.4s)
 
   44 skipped
-  211 passed (9.6m)
+  211 passed (10.8m)
