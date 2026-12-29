@@ -822,7 +822,7 @@ export class AgentRunner {
       const answer = (page?.text ?? final).trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
-        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : 280);
+        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : run.data.squadPart ? 2000 : 280);
       // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined

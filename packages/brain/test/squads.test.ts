@@ -200,6 +200,30 @@ describe("Werkzeuge list_team, assign_task, delegate_task", () => {
     expect((await asLead.call("assign_task", { agent: "Writer", task: "Not this way" })).isError).toBe(true);
   });
 
+  it("binds each part to the current squad, project and lead, and reuses a repeated handoff", async () => {
+    const { store, agents } = await setup();
+    const writer = agents.createAgent({ name: "Writer" }), other = agents.createAgent({ name: "Review" });
+    const squad = agents.createSquad({ name: "Launch", leaderID: MAIN_AGENT_ID, memberIDs: [writer.id] });
+    const project = agents.createProject("Site");
+    const lead = agents.assign({ squadID: squad.id }, "Prepare", { projectID: project.id });
+    agents.updateRun(lead.id, { status: "running" });
+    const host = new WorkspaceTools(store, { groups: ["team"] }).host(lead.id);
+    const hand = (agent: string, task = "First") => host.call("delegate_task", { agent, task });
+    const first = await hand(writer.id);
+    expect(first.isError).toBeFalsy();
+    expect((await hand(writer.name)).text).toBe(first.text);
+    expect(agents.runs().filter(r => r.data.parentID === lead.id)).toHaveLength(1);
+    expect((await hand(other.id)).isError).toBe(true);
+    agents.updateSquad(squad.id, { memberIDs: [other.id] });
+    expect((await hand(writer.id, "Second")).isError).toBe(true);
+    agents.updateProject(project.id, { status: "paused" });
+    expect((await hand(other.id)).isError).toBe(true);
+    agents.updateProject(project.id, { status: "active" });
+    agents.updateSquad(squad.id, { leaderID: writer.id, memberIDs: [other.id] });
+    expect((await hand(other.id)).isError).toBe(true);
+    expect(agents.runs().filter(r => r.data.parentID === lead.id)).toHaveLength(1);
+  });
+
   it("assign_task: Agent oder Squad, nie beides", async () => {
     const { store, agents } = await setup();
     const w = agents.createAgent({ name: "Writer" });

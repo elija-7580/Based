@@ -89,6 +89,8 @@ export interface RunData {
   system?: string;
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
+  /** Created by delegate_task. A follow-up can share the parent and squad without belonging to that answer. */
+  squadPart?: true;
   /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
   taskRowID?: string;
   fromPersonField?: boolean;
