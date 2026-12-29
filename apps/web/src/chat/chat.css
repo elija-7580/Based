@@ -63,7 +63,10 @@
 .chat-step { display: flex; flex-direction: column; min-width: 0; }
 .chat-step-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); min-width: 0; user-select: none; }
 .chat-step-row > .status-circle { flex: none; }
-.chat-step-label { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); font-size: var(--type-ui-size); }
+.chat-step-label { flex: none; color: var(--ink-2); font-size: var(--type-ui-size); }
+/* A standalone query may wrap. With a target, only the target shrinks so
+   action names and undo controls stay aligned across adjacent rows. */
+.chat-step-row:not(:has(.chat-step-target)) .chat-step-label { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .chat-step-target { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--type-ui-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-step-count { flex: none; color: var(--muted); }
 .chat-step-missed { flex: none; color: var(--muted); }
