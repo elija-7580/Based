@@ -1,6 +1,6 @@
 # Based auf dem iPhone und iPad
 
-Stand 16. Dezember 2026. Das Release-Projekt in `apps/mobile/ios` kombiniert die Web-Oberfläche aus `apps/web/dist` mit WebKit, der Share Extension, der nativen [Watch-App](watch.md) und ihrer Komplikation. iOS 17 und watchOS 10 sind die Mindestversionen. Die Watch ist optional. Alle vier Komponenten werden im selben Gerätearchiv signiert.
+Die SwiftUI-Ansichten liegen in `apps/mobile/ios/App/Screens`. Über die Brücke in `apps/web/src/mobile` greifen sie auf den Arbeitsbereich zu, den WebKit aus `apps/web/dist` lädt. Das [iOS-Projekt](../apps/mobile/ios/README.md) umfasst auch die Share Extension, die Live Activity für Aufnahmen, die native [Watch-App](watch.md) und ihre Komplikation. iOS 17 und watchOS 10 sind die Mindestversionen. Die Watch ist optional. Alle fünf Komponenten werden im selben Gerätearchiv signiert.
 
 ## Wechsel vom alten TestFlight-Build
 
@@ -51,19 +51,20 @@ Welche Elemente von iOS kommen, steht in `docs/design/elements.md`, „In der iP
 | --- | --- |
 | iPhone und iPad | `com.friedrich-ulrich.based.next` |
 | Share Extension | `com.friedrich-ulrich.based.next.share` |
+| Live Activity | `com.friedrich-ulrich.based.next.activity` |
 | Apple Watch | `com.friedrich-ulrich.based.next.watchkitapp` |
 | Komplikation | `com.friedrich-ulrich.based.next.watchkitapp.widget` |
 
-Nur die beiden iOS-Ziele benötigen die gemeinsame App Group `group.com.friedrich-ulrich.based.next`. Bei der ersten Einrichtung muss das Team für alle vier Kennungen und diese Gruppe berechtigt sein. Änderungen der App-Gruppenzuordnung erfordern aktualisierte Profile.
+Nur `Based` und `BasedShare` benötigen die gemeinsame App Group `group.com.friedrich-ulrich.based.next`. Bei der ersten Einrichtung muss das Team für alle fünf Kennungen und diese Gruppe berechtigt sein. Änderungen der App-Gruppenzuordnung erfordern aktualisierte Profile.
 
 - `pnpm --filter @based/mobile ios:export` erstellt ein signiertes Archiv und eine lokal geprüfte IPA. Xcode darf dabei Profile, Zertifikate und Kennungen anlegen oder aktualisieren.
 - `pnpm --filter @based/mobile ios:testflight` baut erneut und lädt nach erfolgreicher Prüfung für interne Tests hoch. Die bestehende Gruppe **Intern** war beim ersten Upload auf automatische Verteilung eingestellt. Die Automatisierung ändert keine Testgruppen, lädt keine Tester ein und reicht nichts zum App Review ein.
 - Das Skript nutzt den Xcode-Account und die Team-ID aus `APPLE_DEVELOPMENT_TEAM` oder einer eindeutigen lokalen Developer-ID-Identität. Alternativ akzeptiert es `APPLE_API_ISSUER`, `APPLE_API_KEY` und `APPLE_API_KEY_PATH` für einen App-Store-Connect-Schlüssel. Schlüssel und Logs gehören weder ins Repository noch in öffentliche Artefakte.
 - In GitHub Actions baut [mobile.yml](../.github/workflows/mobile.yml) bei Pull Requests an der mobilen App ohne Signaturschlüssel. Der manuelle Start mit `testflight=true` nutzt die vorhandenen Secrets `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_P8` und die Team-ID in `APPLE_SIGNING_IDENTITY`. Nur geprüfte Branches ausführen.
 - Mit `inspect_build` und einer vorhandenen iOS-Buildnummer liest der Workflow die Verarbeitung, den internen Teststatus und die Einstellungen der Gruppe **Intern** über den App-Store-Connect-Schlüssel. Diese Abfrage hat Vorrang vor `testflight` und lädt nichts hoch. Die Gruppeneinstellungen allein bestätigen keine Installation.
-- Xcode kann beim Archivieren für die Watch ein allgemeines Entwicklungsprofil desselben Teams wählen. Beim Export für TestFlight müssen alle vier Profile exakt zur jeweiligen App-Kennung passen. Für den Kopiervorgang verwendet Xcode die macOS-Version von rsync.
+- Xcode kann beim Archivieren für die Watch ein allgemeines Entwicklungsprofil desselben Teams wählen. Beim Export für TestFlight müssen alle fünf Profile exakt zur jeweiligen App-Kennung passen. Für den Kopiervorgang verwendet Xcode die macOS-Version von rsync.
 
-Die Cloud-Signatur kann wegen abweichender Unicode-Normalisierung des Zertifikatsnamens bei Apple scheitern, selbst wenn die lokale Signaturprüfung besteht. Der manuelle TestFlight-Lauf in GitHub Actions verwendet deshalb `ci/ios-appstore-signing.py` mit einem temporären Apple-Distribution-Zertifikat und vier App-Store-Profilen. Er signiert auf dem Build-Mac, prüft die exportierte IPA und entfernt anschließend die für diesen Lauf erstellten Profile und das Zertifikat. Die vier App-Kennungen und die App Group müssen im Team bereits eingerichtet sein.
+Die Cloud-Signatur kann wegen abweichender Unicode-Normalisierung des Zertifikatsnamens bei Apple scheitern, selbst wenn die lokale Signaturprüfung besteht. Der manuelle TestFlight-Lauf in GitHub Actions verwendet deshalb `ci/ios-appstore-signing.py` mit einem temporären Apple-Distribution-Zertifikat und fünf App-Store-Profilen. Er signiert auf dem Build-Mac, prüft die exportierte IPA und entfernt anschließend die für diesen Lauf erstellten Profile und das Zertifikat. Die App Group und die bisherigen Kennungen müssen im Team bereits eingerichtet sein. Das Skript kann die zusätzliche Kennung `.activity` registrieren.
 
 ## Nach dem Upload
 
