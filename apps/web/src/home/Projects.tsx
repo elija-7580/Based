@@ -13,6 +13,7 @@ import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedLinkRow, BasedPick
 import { ProgressCircle } from "@based/ui";
 import { Icon } from "../icons.js";
 import { EmptyDesk } from "../screens/Desk.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { projectHomeHidden, projectHomePins, savedProjectViews, type SavedProjectView } from "../shell/storage.js";
 import { useListPreference } from "../shell/batchSelection.js";
@@ -52,9 +53,12 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const error = useSnapshot(client, "agents", state.ready && !snap);
   // Filter und Suche bleiben stehen, wenn man ein Projekt öffnet und zurückkommt.
   const phone = useIsPhone();
+  const native = nativeScreens();
   const [filter, setFilter] = useListPreference("projects.filter", "all");
   const [search, setSearch] = useListPreference("projects.search");
-  const [layout, setLayout] = useListPreference("projects.layout", "table");
+  const [preferredLayout, setLayout] = useListPreference("projects.layout", "table");
+  // SwiftUI presents one card per project. Saved filters and ordering still apply.
+  const layout = native ? "table" : preferredLayout;
   const [sort, setSort] = useListPreference("projects.sort", "priority");
   const [secondary, setSecondary] = useListPreference("projects.secondary", "updated");
   const [peopleColumn, setPeople] = useListPreference("projects.people", "show");
@@ -142,17 +146,21 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
         <div className="portfolio-tools">
           <BasedSwitcher label="Project status" items={views} value={filter} onChange={setFilter} />
           <div className="portfolio-filter"><BasedPicker label="Status" options={views} value={filter} onChange={setFilter} /></div>
-          <BasedPicker label="Layout" options={layouts} value={layout} onChange={setLayout} />
-          <BasedPicker label="Sort by" options={sorts} value={sort} onChange={setSort} />
-          <BasedMenu label="Views" align="end" items={[
-            ...saved.map(view => ({ label: view.name, onSelect: () => apply(view) })),
-            { label: "Save view…", onSelect: () => setSaving(true) },
-            { label: peopleColumn === "show" ? "Hide people" : "Show people", onSelect: () => setPeople(peopleColumn === "show" ? "hide" : "show") },
-            ...sorts.filter(s => s.id !== sort).map(s => ({ label: "Then by " + s.label, ...(secondary === s.id ? { description: "Selected" } : {}), onSelect: () => setSecondary(s.id) })),
-          ]} />
+          {native ? (saved.length > 0 && <BasedMenu label="Views" align="end" items={saved.map(view => ({
+            label: view.name, onSelect: () => apply(view),
+          }))} />) : <>
+            <BasedPicker label="Layout" options={layouts} value={layout} onChange={setLayout} />
+            <BasedPicker label="Sort by" options={sorts} value={sort} onChange={setSort} />
+            <BasedMenu label="Views" align="end" items={[
+              ...saved.map(view => ({ label: view.name, onSelect: () => apply(view) })),
+              { label: "Save view…", onSelect: () => setSaving(true) },
+              { label: peopleColumn === "show" ? "Hide people" : "Show people", onSelect: () => setPeople(peopleColumn === "show" ? "hide" : "show") },
+              ...sorts.filter(s => s.id !== sort).map(s => ({ label: "Then by " + s.label, ...(secondary === s.id ? { description: "Selected" } : {}), onSelect: () => setSecondary(s.id) })),
+            ]} />
+          </>}
           <span className="portfolio-search"><BasedField type="search" label="Find projects" labelHidden placeholder="Search goals and steps" value={search} onChange={setSearch} /></span>
         </div>
-        {saving && <div className="thread-actions">
+        {saving && !native && <div className="thread-actions">
           <BasedField label="View name" value={viewName} onChange={setViewName} />
           <BasedButton label={saved.some(v => v.name === viewName.trim()) ? "Update view" : "Save view"} disabled={!viewName.trim()} onClick={save} />
           {saved.some(v => v.name === viewName.trim()) && <BasedButton label="Delete view" variant="ghost" onClick={() => {
@@ -205,7 +213,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                 <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
                   { label: "Open", onSelect: () => onNavigate({ name: "project", id: p.id }) },
                   { label: "Open chat", onSelect: () => chat(p) },
-                  ...(p.data.status === "active" ? [
+                  ...(!native && p.data.status === "active" ? [
                     { label: pins.includes(p.id) ? "Unpin from Home" : "Pin to Home", onSelect: () => {
                       projectHomeHidden.set(hidden.filter(id => id !== p.id));
                       projectHomePins.set(pins.includes(p.id) ? pins.filter(id => id !== p.id) : [p.id, ...pins].slice(0, 3));
