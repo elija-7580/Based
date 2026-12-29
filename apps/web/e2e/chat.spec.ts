@@ -465,3 +465,29 @@ test("model setup paths return to the unsent assignment", async ({ page }) => {
   await expect(text).toHaveValue("Plan tomorrow");
   await expect(page.getByTestId("team-assigned")).toHaveCount(0);
 });
+
+test("picture draft stays with the conversation across panel, full size and unsupported transport", async ({ page }) => {
+  await useScript(page, [{ text: "A text-only model should never see this." }]);
+  await page.keyboard.press(`${mod}+j`);
+  await input(page).fill("What colour?");
+  await input(page).evaluate(el => {
+    const transfer = new DataTransfer();
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), c => c.charCodeAt(0));
+    transfer.items.add(new File([png], "neutral.png", { type: "image/png" }));
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: transfer });
+    el.dispatchEvent(e);
+  });
+  await expect(panel(page).getByAltText("Image 1")).toBeVisible();
+  await panel(page).getByRole("button", { name: "Open full size" }).click();
+  const full = page.getByTestId("chat-page");
+  const field = full.getByLabel("Ask Based", { exact: true });
+  await expect(full.getByAltText("Image 1")).toBeVisible();
+  await expect(field).toHaveValue("What colour?");
+  await field.press("Enter");
+  await expect(full.getByText(/Pictures kept/)).toBeVisible();
+  await expect(field).toHaveValue("What colour?");
+  await expect(full.getByText("A text-only model should never see this.")).toHaveCount(0);
+  await full.getByRole("button", { name: "Remove image 1" }).click();
+  await expect(full.getByAltText("Image 1")).toHaveCount(0);
+});

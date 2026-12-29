@@ -12,7 +12,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { Home } from "./Home.js";
 
 const seen = vi.hoisted(() => ({ preview: undefined as unknown, submit: undefined as unknown, assign: vi.fn() }));
-vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], active: [] }; return { tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => undefined, agents: {} }) }; });
+vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], active: [] }; return { tasksRuntime: () => ({ canConverse: () => true, getState: () => ui, subscribe: () => () => undefined, agents: {} }) }; });
 vi.mock("../home/HomePreview.js", async (load) => ({ ...(await load<object>()), HomePreview: (p: unknown) => { seen.preview = p; return null; } }));
 vi.mock("../components/Composer.js", () => ({ Composer: (p: { onSubmit: unknown; placeholder: string }) => { seen.submit = p.onSubmit; return <textarea id="home-ask" placeholder={p.placeholder} />; } }));
 vi.mock("../home/PlannerControls.js", () => ({ PlannerControls: () => null }));

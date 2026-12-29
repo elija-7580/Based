@@ -1,5 +1,6 @@
 // BSD-223 Teil 4: Client für die /coding-Routen des based-servers (Web, Desktop, iPhone). Reines fetch, kein DOM.
 // Long-Poll für Ereignisse und Inbox; das Token geht nur in den Authorization-Header.
+import type { ChatImage } from "../messages.js";
 import type { StoredChatEvent } from "../events.js";
 import type { ChatConnections, CodingSessionState, CodingSessionView, CodingWork } from "./sessions.js";
 import type { InboxItem } from "./inbox.js";
@@ -54,6 +55,13 @@ export class CodingClient {
     return (await this.request<{ agents: CodingAgentInfo[] }>("GET", "/coding/agents")).agents;
   }
 
+  async chatFolder(agent: string): Promise<string | undefined> {
+    const data = await this.request<{ agents: CodingAgentInfo[]; cwd?: string }>("GET", "/coding/agents");
+    if (!data.agents.some(a => a.id === agent)) return undefined;
+    // Older servers only expose the common first coding root in subscription status.
+    return data.cwd ?? (await this.chatgpt()).cwd;
+  }
+
   /** Bleibende Kennung des Servers (`CodingWorkspace.place`), sobald die Liste einmal da war; ältere Server nennen keine. */
   place: string | undefined;
 
@@ -91,6 +99,11 @@ export class CodingClient {
   /** `files` (BSD-313): @Dateien relativ zum Arbeitsordner der Sitzung, gehen als `resource_link` an den Agenten. */
   async prompt(id: string, prompt: string, files: readonly string[] = []): Promise<void> {
     await this.request("POST", `/coding/sessions/${encodeURIComponent(id)}/prompt`, files.length > 0 ? { prompt, files } : { prompt });
+  }
+
+  /** Separate route so older servers cannot silently discard the attachments. */
+  async promptImages(id: string, prompt: string, images: readonly ChatImage[]): Promise<void> {
+    await this.request("POST", `/coding/sessions/${encodeURIComponent(id)}/prompt-images`, { prompt, images });
   }
 
   /** BSD-313: Modus des Agenten (ACP, z. B. per ⇧Tab). */

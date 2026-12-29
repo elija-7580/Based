@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { syncConfig } from "../shell/storage.js";
+
+type Anchor = { text: string; start: number; end: number };
+type Recorder = { stop(): void; abort(): void };
+type Result = (anchor: Anchor, words: string, error?: string) => void;
+export type DictationReceiver = { current: Result | undefined; recipient: string | undefined };
+type Events = { preview(text: string): void; finish(words: string, error?: string): void };
+type Progress = { phase: "active" | "stopping"; message: string };
+type Run = { recorder?: Recorder; unsubscribe(): void };
+
+const drafts = new WeakMap<object, Map<string, DraftDictation>>();
+
+/** Only simultaneous views of the same workspace, conversation and recipient can take over. */
+export function draftDictation(client?: object, scope?: string, recipient?: string) {
+  if (!client || !scope || !recipient) return new DraftDictation();
+  let workspace = drafts.get(client);
+  if (!workspace) drafts.set(client, workspace = new Map());
+  // The text is mirrored by client and scope. Check every recipient before it can receive speech.
+  let draft = workspace.get(scope);
+  if (!draft) workspace.set(scope, draft = new DraftDictation());
+  return draft;
+}
+
+class DraftDictation {
+  private readonly receivers = new Set<DictationReceiver>();
+  private readonly listeners = new Set<() => void>();
+  private progress: Progress | undefined;
+  private running: Run | undefined;
+
+  snapshot = () => this.progress;
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => { this.listeners.delete(fn); };
+  };
+  private publish(progress?: Progress) {
+    this.progress = progress;
+    for (const listener of this.listeners) listener();
+  }
+  attach(field: DictationReceiver, disabled: boolean) {
+    if (disabled) {
+      if (this.receivers.has(field)) this.cancel();
+      return;
+    }
+    if (this.running && [...this.receivers].some(r => r.recipient !== field.recipient)) this.cancel();
+    this.receivers.add(field);
+  }
+  detach(field: DictationReceiver, stillConnected: boolean) {
+    this.receivers.delete(field);
+    if (this.receivers.size) return;
+    // Strict Mode replays effects on the same connected input. A real unmount stops immediately.
+    if (stillConnected) queueMicrotask(() => { if (!this.receivers.size) this.cancel(); });
+    else this.cancel();
+  }
+  cancel() {
+    const run = this.running;
+    if (!run) return;
+    this.running = undefined;
+    run.unsubscribe();
+    run.recorder?.abort();
+    this.publish();
+  }
+  stop() {
+    if (this.progress?.phase !== "active") return;
+    this.publish({ phase: "stopping", message: "" });
+    this.running?.recorder?.stop();
+  }
+  start(owner: DictationReceiver, anchor: Anchor, capture: (events: Events) => Recorder) {
+    if (this.running || !this.receivers.has(owner)) return;
+    if ([...this.receivers].some(r => r.recipient !== owner.recipient)) {
+      owner.current?.(anchor, "", "Recipient changed. Check the conversation before dictating.");
+      return;
+    }
+    const login = syncConfig.get();
+    const run: Run = { unsubscribe: syncConfig.subscribe(() => {
+      if (this.running === run && syncConfig.get() !== login) this.cancel();
+    }) };
+    this.running = run;
+    this.publish({ phase: "active", message: "Starting microphone…" });
+    const finish = (words: string, error?: string) => {
+      if (this.running !== run) return;
+      if (!this.receivers.size || syncConfig.get() !== login) return this.cancel();
+      this.running = undefined;
+      run.unsubscribe();
+      this.publish();
+      // One insertion is enough. Composer already mirrors edits to all other views.
+      const receiver = this.receivers.has(owner) && owner.current ? owner : [...this.receivers].find(r => r.current);
+      receiver?.current?.(anchor, words, error);
+    };
+    try {
+      run.recorder = capture({ finish, preview: text => {
+        if (this.running === run && this.progress?.phase === "active") this.publish({ phase: "active", message: text || "Listening…" });
+      } });
+    } catch { finish("", "This device could not start dictation."); }
+  }
+}

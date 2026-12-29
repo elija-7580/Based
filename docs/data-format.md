@@ -513,3 +513,7 @@ Based-Server und zeigen Programme als „Not available here“.
 `<db>.connections.json` bleibt bei `v: 1`: Einträge in `connections` haben zusätzlich `own` (Art, Zahl der Aktionen, Art
 der Anmeldung, Freigabe für das eigene Netz, nur Lesen, Rechner) und am Mac `bridgeKey` (versiegelt); `auth` kennt neu
 `own`, `program` und `bridge`. Ein älterer Server kann diese Einträge nicht bedienen, löscht sie aber nicht.
+
+## Bildnachrichten in Agentenläufen
+
+`agentRun.props.run.pictureCount` und `userMessage.pictureCount` sind optionale Zahlen. Die Bilder liegen bis zum Start des zugehörigen Laufs nur im Arbeitsspeicher des ausführenden Servers. Nach einem Neustart ohne Bilder schlägt die Anfrage fehl. Ein neuer Versuch erfordert erneutes Senden mit den Bildern. Alte Einträge bleiben unverändert. Die Bildroute setzt einen aktualisierten Server voraus.

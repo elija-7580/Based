@@ -20,6 +20,7 @@ export interface SchedulerOptions {
   deviceID?: string | undefined;
   pinnedOnly?: boolean | undefined;
   replays?: AgentRunnerOptions["replays"];
+  takePictures?: AgentRunnerOptions["takePictures"];
   /** Abstand der Prüfungen (Standard 30 s). */
   intervalMs?: number;
   runTimeoutMs?: number;
@@ -120,7 +121,7 @@ export class Scheduler {
     }) : undefined;
     this.runner = opts.engine
       ? new AgentRunner({
-        replays: opts.replays ?? configuredReplays(opts.log),
+        replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run)
           && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)),

@@ -14,7 +14,7 @@ import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type 
 import { RunWrittenPages, useRunWritten } from "../home/RunWritten.js";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
-import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
+import { BasedMenu, BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelState } from "../components/ModelState.js";
 import { WrittenPages } from "../home/WrittenPages.js";
@@ -47,6 +47,7 @@ interface Props {
   readOnly: boolean;
   /** Agent aus einem Link (#team-agents/<id>): wird gewählt und markiert. */
   target: string | undefined;
+  selected: string | undefined;
   /** Wunsch, eine Aufgabe zu vergeben (N, A, ⌘K): öffnet das Formular in der Vorschau. */
   request: { to: Assignee | "auto" } | undefined;
   onAssign: (to: Assignee | "auto") => void;
@@ -73,7 +74,7 @@ const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function AgentsView(p: Props) {
   const phone = useIsPhone();
   const { client, snap, now, agents, ui, readOnly, target, request, onAssign, onAssignDone, onNavigate } = p;
-  const [agentID, setAgentID] = useState<string | undefined>(target);
+  const agentID = p.selected;
   const [closed, setClosed] = useState<readonly WorkGroupID[]>([]);
   const [picked, setPicked] = useState<string>();
   /** Schmal: die Vorschau liegt über den Aufgaben, erst nach einer Wahl. */
@@ -84,7 +85,7 @@ export function AgentsView(p: Props) {
   const list = useRef<HTMLDivElement>(null);
   const aside = useRef<HTMLElement>(null);
 
-  useEffect(() => { if (target) setAgentID(target); }, [target]);
+  useEffect(() => { setFront(false); }, [agentID]);
   useEffect(() => { if (request) { setComposing(true); setFront(true); } }, [request]);
 
   // Ein entfernter Agent ist nicht mehr wählbar: dann wieder alle
@@ -98,7 +99,10 @@ export function AgentsView(p: Props) {
   const closeForm = () => { if (composing) { setComposing(false); onAssignDone(); } };
   // Mitten im Schreiben woanders nachgesehen: zurück steht das Formular mit dem Text wieder offen.
   useEffect(() => { assignmentOpen.write(composing ? "1" : ""); }, [composing]);
-  const choose = (id: string | undefined) => { setAgentID(id); setPicked(undefined); setFront(false); };
+  const choose = (id: string | undefined) => {
+    setPicked(undefined); setFront(false);
+    if (id !== agentID) onNavigate(id ? { name: "team", tab: "agents", item: id } : { name: "team" });
+  };
   const pick = (x: WorkItem, show: boolean) => { setPicked(x.id); closeForm(); if (show) setFront(true); };
   const back = () => {
     closeForm();
@@ -163,6 +167,7 @@ export function AgentsView(p: Props) {
     return false;
   };
 
+  const leadLabel = (a: AgentRow) => a.leads?.length ? "Leads " + a.leads[0]!.name + (a.leads.length > 1 ? " +" + (a.leads.length - 1) : "") : a.detail;
   const working = workingCount(agents);
   // Wartende Läufe, nicht Agenten: neben „1 needs you“ standen vier (25.12.2026).
   const waiting = useMemo(() => agentWork(snap, now).find((g) => g.id === "needsYou")?.total ?? 0, [snap, now]);
@@ -177,8 +182,8 @@ export function AgentsView(p: Props) {
               <BasedChoiceRow key={a.id} title={a.name} selected={a.id === agent?.id} onSelect={() => choose(a.id)} tone={TONE[a.presence]} count={a.open}
                 {...(target === a.id ? { tabIndex: -1 } : {})}
                 data={{ presence: a.presence, item: a.id, object: `agent:${a.id}`, target: target === a.id ? "" : undefined }}
-                detail={<span data-testid="team-agent-now" title={a.now?.title ?? a.detail}>
-                  {a.presence === "idle" ? a.detail : `${PRESENCE_LABEL[a.presence]}${a.presence === "working" && a.now ? ` · ${elapsed(now - a.now.startedAt)}` : ""}${a.now ? ` · ${a.now.title}` : ""}`}
+                detail={<span data-testid="team-agent-now" title={a.leads?.map(p => p.name).join(" · ") || a.now?.title || a.detail}>
+                  {a.presence === "idle" ? leadLabel(a) : `${PRESENCE_LABEL[a.presence]}${a.presence === "working" && a.now ? ` · ${elapsed(now - a.now.startedAt)}` : ""}${a.now ? ` · ${a.now.title}` : ""}`}
                 </span>} />
             ))}
           </ul>
@@ -194,6 +199,11 @@ export function AgentsView(p: Props) {
             {agent ? <>
               <Spark a={agent} />
               <span className="agents-bar-actions">
+                {agent.leads?.length ? <BasedMenu label={agent.leads.length === 1 ? "Project" : "Projects"} variant="ghost" items={[
+                  ...agent.leads.map(project => ({ label: project.name, description: project.goal || "Project chat", onSelect: () => onNavigate({ name: "chat", projectID: project.id }) })),
+                  ...Array.from(new Map(agent.leads.flatMap(p => p.squad ? [[p.squad.id, p.squad] as const] : [])).values())
+                    .map(squad => ({ label: squad.name, description: "Squad", onSelect: () => onNavigate({ name: "team", tab: "squads", item: squad.id }) })),
+                ]} /> : null}
                 {agent.now ? <BasedButton key="watch" label="Watch" variant="ghost" keys="W" ariaLabel={`Open what ${agent.name} is working on`} onClick={() => onNavigate({ name: "agent", id: agent.now!.runID, log: true })} /> : null}
                 {agent.last ? <BasedButton key="last" label="Last run" variant="ghost" {...(agent.now ? {} : { keys: "W" })} ariaLabel={`Last run of ${agent.name}`} onClick={() => onNavigate({ name: "agent", id: agent.last!.runID })} /> : null}
                 <BasedIconButton label={`What ${agent.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => p.onMemory(agent.id)} />
@@ -239,7 +249,7 @@ export function AgentsView(p: Props) {
             <TaskAssignment client={client} snap={snap} requested={composing ? request : undefined} ready={ui.ready} readOnly={readOnly} onNavigate={onNavigate} onCancel={back}
               onAssigned={(runID, owner) => {
                 // Der neue Lauf ist gewählt; gehört er einem anderen Agenten, zeigt die Mitte wieder alle
-                setAgentID((cur) => (cur === owner ? cur : undefined));
+                if (agentID && agentID !== owner) onNavigate({ name: "team" });
                 setClosed((c) => c.filter((x) => x === "finished"));
                 setPicked(runID);
                 closeForm();

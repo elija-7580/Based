@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ensureRuntimeDir } from "./runtime-accounts.js";
 import { CodingError, secretInArguments, type AgentDefinition, type CodingSessions } from "@based/brain";
 import { which } from "@based/brain/acp-node";
+import { VersionSchedule } from "./version-schedule.js";
 import { programVersions } from "./program-versions.js";
 import { registry } from "./agent-registry.js";
 import { createLogger } from "./log.js";
@@ -58,10 +59,16 @@ export class AgentPrograms {
       return [];
     }
   }
+  private async installedProgram(entry: Program) {
+    if (entry.id === "antigravity-acp" && await which("agy", this.host.env)) return { ...entry, command: "agy" };
+    return entry;
+  }
   async list(){
     const enabled=this.coding.agents();
-    const available=await Promise.all(registry.map(async r=>({...r,installed:!!await which(r.command,this.host.env),
-      enabled:enabled.some(e=>e.command===r.command)})));
+    const available=await Promise.all(registry.map(async entry => {
+      const r = await this.installedProgram(entry);
+      return {...r, installed:!!await which(r.command,this.host.env), enabled:enabled.some(e=>e.command===r.command)};
+    }));
     return {available,added:this.rows};
   }
   async change(action:string,raw:unknown){
@@ -72,7 +79,8 @@ export class AgentPrograms {
       if(!this.rows.some(r=>r.id===id))throw new CodingError("Choose a saved program.",404);
       next=this.rows.filter(p=>p.id!==id);
     }else{
-      const item=checked(action==="enable"?registry.find(r=>r.id===id):action==="add"?raw:null);
+      const entry = action === "enable" && registry.find(r => r.id === id);
+      const item=checked(entry ? await this.installedProgram(entry) : action==="add"?raw:null);
       if(!await which(item.command,this.host.env))throw new CodingError("Install the program on the server first.",409);
       if(this.coding.agents().some(p=>p.command===item.command))throw new CodingError("Already enabled.",409);
       next=[...this.rows,{...item,id:"program-"+randomUUID()}];
@@ -87,11 +95,42 @@ export class AgentPrograms {
 }
 export function registerPrograms(router:Router,coding:CodingSessions,host:CodingHost,root:string){
   const programs=new AgentPrograms(coding,host,root);
-  let checking: ReturnType<typeof programVersions> | undefined;
+  const marker = join(root, "program-check.json");
+  function readNext() {
+    if (!existsSync(marker)) return null;
+    ensureRuntimeDir(coding, root);
+    const file = lstatSync(marker);
+    if (!file.isFile() || file.size > 128 || file.uid !== process.getuid?.() || (file.mode & 0o077)) throw Error();
+    const value = JSON.parse(readFileSync(marker, "utf8"));
+    if (value === null || (Number.isSafeInteger(value) && value > 0)) return value as number | null;
+    throw Error();
+  }
+  let saved: number | null = null;
+  let invalid = false;
+  try { saved = readNext(); } catch { invalid = true; }
+  const schedule = new VersionSchedule(saved, next => {
+    ensureRuntimeDir(coding, root);
+    if (invalid || readNext() !== saved) throw Error();
+    const tmp = join(root, randomUUID());
+    writeFileSync(tmp, JSON.stringify(next), { flag: "wx", mode: 0o600 });
+    renameSync(tmp, marker);
+    saved = next;
+  }, () => programVersions(host.env));
+
   router.add("POST", "/coding/program-versions", async ({ caller }) => {
     if (caller?.kind !== "owner") return error("Owner access required", 403);
-    checking ??= programVersions(host.env).finally(() => { checking = undefined; });
-    return json(await checking);
+    return json(await schedule.check());
+  }, { bodyLimit: 128 });
+  for (const method of ["GET", "POST"] as const) router.add(method, "/coding/program-check", async ({ caller, body }) => {
+    if (caller?.kind !== "owner") return error("Owner access required", 403);
+    if (invalid) return error("Check the private program settings on this computer.", 409);
+    if (method === "POST") {
+      let data;
+      try { data = JSON.parse(body.toString()); } catch { return error("Choose a check setting.", 400); }
+      if (typeof data?.enabled !== "boolean") return error("Choose a check setting.", 400);
+      try { schedule.configure(data.enabled); } catch { return error("Check the private program settings on this computer.", 409); }
+    }
+    return json(schedule.state());
   }, { bodyLimit: 128 });
   for(const method of ["GET","POST"] as const)router.add(method,"/coding/programs",async({body,caller})=>{
     if(caller?.kind!=="owner")return error("Owner access required",403);
@@ -101,4 +140,5 @@ export function registerPrograms(router:Router,coding:CodingSessions,host:Coding
       return json(await programs.change(action,program));
     }catch(e){return e instanceof CodingError?error(e.message,e.status):error("Check the program settings.",400);}
   },{bodyLimit:2048});
+  return () => schedule.dispose();
 }

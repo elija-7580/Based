@@ -7,7 +7,7 @@
 import { EventChannel, type ChatEngine, type ChatRequest, type PermissionMode, type ToolPolicy } from "../engine.js";
 import type { ChatEvent, StoredChatEvent } from "../events.js";
 import { isTerminal } from "../events.js";
-import { AbortError } from "../messages.js";
+import { AbortError, type ChatImage } from "../messages.js";
 import { SERVER_RESTARTED, waitForServer, isUnreachable } from "../reconnect.js";
 import type { ComputeLevel } from "../routing.js";
 import type { AgentDefinition } from "./agents.js";
@@ -94,6 +94,7 @@ export interface CodexChatBackend {
   create(input: { account?: string; agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
   session(id: string): Promise<CodingSessionView>;
   prompt(id: string, prompt: string): Promise<void>;
+  promptImages?(id: string, prompt: string, images: readonly ChatImage[]): Promise<void>;
   /** `eventsOnly`: die Sitzung selbst wird nicht gebraucht. */
   events(id: string, since: number, waitMs?: number, signal?: AbortSignal, eventsOnly?: boolean): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState }>;
   inbox(since?: number, waitMs?: number, signal?: AbortSignal): Promise<{ version: number; items: InboxItem[] }>;
@@ -177,6 +178,8 @@ function optionFor(item: InboxItem, allow: boolean): string | undefined {
 export class CodexChatEngine implements ChatEngine {
   constructor(private readonly o: CodexChatEngineOptions) {}
 
+  get imageInput() { return !!this.o.backend.promptImages; }
+
   private get choice(): string { return [this.o.model, this.o.thinking ?? (this.o.model ? undefined : this.o.level)].filter(Boolean).join(", "); }
 
   get label(): string { return this.o.plan ? this.o.plan.label + (this.o.model ? ` · ${this.choice}` : "") : `ChatGPT (Codex, ${this.choice})`; }
@@ -185,7 +188,15 @@ export class CodexChatEngine implements ChatEngine {
 
   run(request: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent> {
     const ch = new EventChannel<ChatEvent>();
-    void this.turn(request, signal, (e) => ch.push(e)).then(() => ch.close(), (e) => ch.close(e));
+    // runTurn stops reading at the terminal event. Finish closing single-use sessions first.
+    let terminal: ChatEvent | undefined;
+    void this.turn(request, signal, (e) => {
+      if (this.cacheKey() === undefined && isTerminal(e)) terminal = e;
+      else ch.push(e);
+    }).then(() => {
+      if (terminal) ch.push(terminal);
+      ch.close();
+    }, (e) => ch.close(e));
     return ch;
   }
 
@@ -261,7 +272,16 @@ export class CodexChatEngine implements ChatEngine {
     parts.push(request.prompt);
     // Eine neue Sitzung kann schon einen Hinweis tragen (Modell nicht angenommen): von vorn lesen.
     let since = fresh ? 0 : view.eventCount;
-    await b.prompt(view.id, parts.join("\n\n"));
+    try {
+      if (signal.aborted) throw new AbortError();
+      if (request.images?.length) {
+        if (!b.promptImages) throw new Error("Update the server to send pictures.");
+        await b.promptImages(view.id, parts.join("\n\n"), request.images);
+      } else await b.prompt(view.id, parts.join("\n\n"));
+    } catch (error) {
+      if (this.cacheKey() === undefined) await b.close(view.id).catch(() => undefined);
+      throw error;
+    }
 
     const stop = new AbortController();
     const onAbort = () => { stop.abort(); void b.cancel(view.id).catch(() => undefined); };

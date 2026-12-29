@@ -3,12 +3,57 @@
 
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { post, startApp, TOKEN } from "./helpers.js";
+
+const voiceCheck = (port: number, token: string = TOKEN) => promisify(execFile)(process.execPath, [
+  fileURLToPath(new URL("../scripts/check-personal.mjs", import.meta.url)), "--voice-only",
+], { env: { BASED_PORT: String(port), BASED_TOKEN: token } });
+
+it("checks WAV and Watch recording support separately without running a transcription", async () => {
+  // Only existence is checked by GET. No audio, executable or model is needed.
+  const dir = await mkdtemp(join(tmpdir(), "based-voice-check-"));
+  const model = join(dir, "test-model");
+  let decoder: string | undefined;
+  const app = await startApp({ caldav: false, whisper: { bin: process.execPath, model, findFfmpeg: () => decoder } });
+  try {
+    await expect(voiceCheck(app.port)).rejects.toMatchObject({ code: 2, stdout: expect.stringContaining('"modelInstalled": false') });
+    await writeFile(model, "fixture");
+    await expect(voiceCheck(app.port)).rejects.toMatchObject({ code: 2,
+      stdout: expect.stringMatching(/"wavReady": true[\s\S]*"recordingReady": false/) });
+    decoder = process.execPath;
+    const { stdout } = await voiceCheck(app.port);
+    expect(JSON.parse(stdout)).toEqual({ configured: true, engineInstalled: true, modelInstalled: true, decoder: true,
+      wavReady: true, recordingReady: true });
+    await expect(voiceCheck(app.port, "invalid")).rejects.toMatchObject({ code: 1, stdout: "" });
+  } finally {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it("only reads the local transcription status and keeps incomplete responses private", async () => {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    requests.push(request.method + " " + request.url);
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ ready: true, decoder: true, debug: "private-detail" }));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("Expected a local TCP port");
+    await expect(voiceCheck(address.port)).rejects.toMatchObject({
+      code: 1, stdout: "", stderr: expect.not.stringContaining("private-detail"),
+    });
+    expect(requests).toEqual(["GET /local/transcribe"]);
+  } finally { server.close(); }
+});
 
 it("reports local readiness without printing tokens or identifiers, and excludes MCP clients", async () => {
   const app = await startApp();
@@ -20,7 +65,9 @@ it("reports local readiness without printing tokens or identifiers, and excludes
     const linked = await post(app.url + "/devices", { name: "Personal test phone" });
     expect(linked.status).toBe(201);
     await post(app.url + "/devices/mcp", { name: "MCP client", commands: [] });
+    await expect(voiceCheck(app.port)).rejects.toMatchObject({ code: 2, stdout: expect.stringContaining('"configured": false') });
     const { stdout } = await check(TOKEN);
+    expect(JSON.parse(stdout)).not.toHaveProperty("recordingReady");
     expect(JSON.parse(stdout)).toMatchObject({ googleTools: true, pairing: true, devices: { registered: 1 },
       mail: { connected: 0 }, vectors: { ready: false }, agents: { executes: false } });
     expect(stdout).not.toContain(TOKEN);

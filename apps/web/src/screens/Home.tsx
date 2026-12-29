@@ -34,10 +34,11 @@ import { sameHome } from "../home/sameHome.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useBackStep } from "../shell/backSteps.js";
+import { caldavStore } from "../calendar/caldavStore.js";
 import { calendarStore } from "../calendar/store.js";
 import { BrainClient } from "../brain/client.js";
 import { continueAnswer, saveAnswer, type AnsweredCard } from "../home/answers.js";
-import { RequestComposer } from "../components/RequestComposer.js";
+import { homeDraftKey, RequestComposer } from "../components/RequestComposer.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { homeCommands } from "../components/useComposeCommands.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
@@ -58,7 +59,7 @@ import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
 import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from "../shell/layoutOptions.js";
 import { WorkProgress } from "../home/WorkSummary.js";
-import { workList } from "../home/overview.js";
+import { calendarNotice, workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
@@ -92,12 +93,11 @@ import { reuse } from "../worker/reuse.js";
 import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { nativeScreens } from "../mobile/nativeScreens.js";
-import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
+import { homeVisit, recentPages, resumePages, startPage, WELCOME_TITLE } from "../shell/storage.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
 const sections = new WeakMap<Route, string>();
-const NO_CALENDARS: ReturnType<ReturnType<typeof calendarStore>["getState"]>["writable"] = [];
 export interface HomeProps {
   entry?: Route;
   client: StoreClient;
@@ -178,7 +178,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
     const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
-      recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
+      recent: resumePages(recentList).filter(r => show(r.id) && state.titles.get(r.id)?.trim()).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
     };
   }, [phone, recentList, state.outline, state.titles]);
@@ -190,6 +190,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const snap = state.agents;
   const [error, setError] = useState<string>();
   const [projectID, changeProject] = useState(() => composerDraft("home-project").read());
+  // Finish any draft from the earlier single Home field in place. Never overwrite another conversation.
+  const [legacyDraft] = useState(() => !!composerDraft("home").read());
   const setProject = (id: string) => {
     composerDraft("home-project").write(id);
     changeProject(id);
@@ -263,12 +265,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
   const calendar = calendarStore();
-  // Nur was Home zeigt: „lädt gerade“ und der Stand der Abos zeichnen Home nicht neu.
-  const cal = {
-    loaded: useSyncExternalStore(calendar.subscribe, () => calendar.getState().loaded),
-    events: useSyncExternalStore(calendar.subscribe, () => calendar.getState().events),
-    writable: useSyncExternalStore(calendar.subscribe, () => event ? calendar.getState().writable : NO_CALENDARS), // nur der Dialog fragt danach
-  };
+  const dav = caldavStore();
+  const cal = useSyncExternalStore(calendar.subscribe, calendar.getState);
+  const accounts = useSyncExternalStore(dav.subscribe, dav.getState);
+  const notice = prefs.calendar ? calendarNotice(cal, accounts) : undefined;
   useEffect(() => { void calendar.refresh(); }, [calendar, minute]);
 
   const excluded = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
@@ -489,6 +489,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const itemRun = selectedRun ?? ((selected?.kind === "running" || selected?.kind === "queued") && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined);
   const runTaskRow = typeof itemRun?.data.taskRowID === "string" && itemRun.data.taskRowID !== selected?.pageID ? itemRun.data.taskRowID : undefined;
   followTarget.current = following?.id;
+  const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, !!aiSetting.get() && rt.canConverse());
   const startFollowUp = followable ? () => {
     flushSync(() => setFollowRun(followable.id));
     homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
@@ -917,12 +918,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const segments = model && (!agentOnly || model.done.length || model.running.length || model.queued?.length || model.planned.length)
     ? greetingSentence(agentOnly ? { ...model, needsYou: [] } : model, now, titleOf) : [];
   const empty = list.items.length === 0;
+  const emptyDay = notice || view !== "all" ? "No matching items" : "Nothing scheduled";
+  const dayInfo = notice ? "Open Calendar to check your sources." : "Nothing else in this view for this day.";
   const limited = (since !== undefined && now - since >= HOME_FINISHED_MS)
     || allItems.items.filter(it => it.kind === "finished").length >= HOME_FINISHED_MAX;
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
-  const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
+  const agenda = prefs.calendar && <HomeAgenda notice={notice} lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
@@ -1054,7 +1057,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <div className="home-dock" ref={dockRef} onFocus={markDock}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
               {cardSlot}
-              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
+              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
                 {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
               {phone && planner}
@@ -1106,16 +1109,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       {loadError}
       {empty && loadError ? null : empty && !phone ? (
         <section className="home-empty" data-testid="home-empty">
-          <BasedEmpty title={day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : view === "tasks" ? "No open tasks" : view === "events" ? "No upcoming events" : view === "agents" ? "No agent activity" : "No open decisions"}
-            description={day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
+          <BasedEmpty title={day !== undefined ? emptyDay : composerView ? "Current request" : view === "tasks" ? "No open tasks" : view === "events" ? "No upcoming events" : view === "agents" ? "No agent activity" : "No open decisions"}
+            description={day !== undefined ? dayInfo : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
             secondary={day === undefined && !composerView ? { label: "Connect apps", onClick: () => onNavigate({ name: "connections", setup: "guided" }) } : undefined}
             action={day !== undefined ? { label: "Show all", onClick: () => setFocusDay(undefined) }
               : { label: "Open inbox", onClick: () => onNavigate({ name: "notifications" }) }} />
         </section>
       ) : empty ? (
         <section className="home-empty" data-testid="home-empty" aria-label={day === undefined ? "Nothing here yet" : "Schedule"}>
-          <strong className="t-section">{day !== undefined ? "Nothing scheduled" : composerView ? "Current request" : replies.count ? "Nothing else pending" : "No open decisions"}</strong>
-          <p className="t-desc">{day !== undefined ? "No events or tasks due on this day." : composerView ? composerView.input : "Your next appointment, tasks and agent requests will appear here."}</p>
+          <strong className="t-section">{day !== undefined ? emptyDay : composerView ? "Current request" : replies.count ? "Nothing else pending" : "No open decisions"}</strong>
+          <p className="t-desc">{day !== undefined ? dayInfo : composerView ? composerView.input : "Your next appointment, tasks and agent requests will appear here."}</p>
           {day !== undefined ? <BasedButton label="Show all" onClick={() => setFocusDay(undefined)} /> : <div className="agenda-links">
             <BasedButton label="Open inbox" variant="ghost" icon={<Icon name="inbox" size={16} />} onClick={() => onNavigate({ name: "notifications" })} />
             {!composerView ? <BasedButton label="Connect apps" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => onNavigate({ name: "connections", setup: "guided" })} /> : null}

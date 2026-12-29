@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { dictationLanguage, readyServer, recordDictation, rememberLanguage } from "./serverDictation.js";
+import { alternativeServer, dictationLanguage, readyServer, recordDictation, rememberLanguage } from "./serverDictation.js";
 
 const server = { url: "https://based.example", token: "fixture", local: false };
 const local = { ...server, url: "http://127.0.0.1:5000", local: true };
@@ -125,4 +125,23 @@ it("persists only the language and rejects invalid stored choices", () => {
   expect([...data.values()]).toEqual(["de-AT"]);
   rememberLanguage("unsupported");
   expect(dictationLanguage()).toBe("auto");
+});
+
+it("checks only the chosen server and rejects a stale choice without falling back", async () => {
+  const events = setup();
+  const signal = new AbortController().signal;
+  expect(alternativeServer(local)).toEqual(server);
+  events.post.mockResolvedValueOnce(Response.json({ ready: false }));
+  expect(await readyServer(signal, server)).toBeUndefined();
+  expect(events.post).toHaveBeenCalledOnce();
+  expect(events.post.mock.calls[0]![0]).toBe(server.url + "/local/transcribe");
+  expect(await readyServer(signal, { ...local, token: "old" })).toBeUndefined();
+  connection.get.mockReturnValue({ ...server, token: "changed" });
+  expect(await readyServer(signal, server)).toBeUndefined();
+  expect(events.post).toHaveBeenCalledOnce();
+  connection.get.mockReturnValue({ ...local, url: local.url + "/" });
+  expect(alternativeServer(local)).toBeUndefined();
+  connection.guest = true;
+  expect(alternativeServer(local)).toBeUndefined();
+  expect(events.mic).not.toHaveBeenCalled();
 });

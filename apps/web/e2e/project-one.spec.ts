@@ -101,6 +101,19 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
   const stored = await agents<{ id: string; data: { trackerOptions?: unknown } }[]>(page, { op: "projects" });
   expect(stored.find((p) => p.id === project.id)!.data.trackerOptions).toBeUndefined();
 
+  // No intermediate unfiltered Tasks entry. Both history directions retain the selected option.
+  await tasks.getByRole("button", { name: "Open in Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/#tasks~project\/.+/);
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  const filtered = page.url();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`#project-${project.id}`));
+  await page.goForward();
+  await expect(page).toHaveURL(filtered);
+  await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 1 open");
+  await page.goBack();
+  await expect(tasks).toContainText("Write the press release");
+
   // Home: im Baum unter dem Projekt, mit Fortschritt; der Schritt öffnet die Aufgabe in der Vorschau
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
   await expect(page.getByTestId("home")).toBeVisible();
@@ -251,4 +264,25 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(milestones).toHaveCount(1);
   await expect(page.getByTestId("project-progress")).toContainText("0 of 3 tasks done");
+});
+
+for (const width of [900, 1280]) test(`Project chat → lead → project keeps its draft at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 900 ? 600 : 820 });
+  await openHome(page);
+  const project = await agents<{ id: string; data: { lead: { agentID: string } } }>(page, {
+    op: "createProject", name: "Atlas", goal: "Prepare a demo", createLead: true,
+  });
+  await page.goto("/#chat-project/" + project.id);
+  const draft = page.getByRole("textbox", { name: "Message Atlas", exact: true });
+  await draft.fill("Keep my question");
+  await page.getByRole("button", { name: "Open project lead Atlas" }).click();
+  await expect(page).toHaveURL(new RegExp("#team-agents/" + project.data.lead.agentID + "$"));
+  const bar = page.getByTestId("team-agent-bar");
+  await expect(bar.getByRole("heading")).toHaveText("Atlas");
+  await expect(page.getByTestId("team-agents")).toContainText("Leads Atlas");
+  await bar.getByRole("button", { name: "Project", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Atlas/ }).click();
+  await expect(draft).toHaveValue("Keep my question");
+  await page.goBack();
+  await expect(bar.getByRole("heading")).toHaveText("Atlas");
 });

@@ -220,7 +220,21 @@ The check reads the local owner endpoints. It prints counts and flags only. A nu
 did not complete. Exit code 1 means the server or owner configuration was unavailable. Code 2 means partial results.
 Exit code 0 means the checks ran, even if no account or model is configured.
 
-With a server configured, `scripts/update.sh status` forwards these results. An older image
+For an optional voice check, use a server image that supports `--voice-only`. Older checkers ignore
+arguments and run the general checks. In the Compose directory, run the following command.
+
+```sh
+docker compose exec -T based node /app/apps/server/scripts/check-personal.mjs --voice-only
+```
+
+This mode reads only `GET /local/transcribe` on the container's loopback interface. It sends no audio
+and downloads no models. `wavReady` requires the Whisper program and the selected model.
+`recordingReady` also requires the decoder for iPhone and Watch recordings. Exit code 0 means
+the server reports both capabilities. Code 2 means a component is missing or transcription is disabled
+(`configured: false`). Code 1 means the status could not be read or validated. This checks configuration.
+Use a test recording to verify recognition and transfer from a paired device.
+
+With a server configured, `scripts/update.sh status` forwards the general results only. An older image
 without the checker returns 2. A stopped or unhealthy container or a failed health check
 returns 1. The status output shows the health result without printing the response body.
 Without `BASED_UPDATE_HOST` the command checks only the Mac.

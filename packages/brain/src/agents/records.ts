@@ -42,6 +42,8 @@ export interface Usage3 {
 export const isServerOwner = (owner: string) => owner === "server" || owner.startsWith("server:");
 
 export interface RunData {
+  /** Input bytes stay with the executing process. Never retry this turn as text alone. */
+  pictureCount?: number;
   /** Stable execution target. Independent of the transient lease owner. */
   deviceID?: string;
   v: 1;
@@ -91,6 +93,8 @@ export interface RunData {
   system?: string;
   /** Squad, in dessen Auftrag der Lauf arbeitet (Lauf der Leitung und die weitergegebenen Läufe). */
   squadID?: string;
+  /** Created by delegate_task. A follow-up can share the parent and squad without belonging to that answer. */
+  squadPart?: true;
   /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
   taskRowID?: string;
   fromPersonField?: boolean;

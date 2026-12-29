@@ -70,8 +70,19 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   await patch({ status: "running", enabled: true, url: serverURL, token: TOKEN });
   // der Server hat die Seite (sonst wäre sie nicht im Backup)
   await expect.poll(async () => JSON.stringify(await (await fetch(`${serverURL}/sync/v2/pull?after=0&limit=500`, { headers: { Authorization: `Bearer ${TOKEN}`, "X-Based-Protocol": "3" } })).json()), { timeout: 20_000 }).toContain("Precious notes");
-  await page.getByRole("button", { name: "Back up now" }).click();
-  await expect(page.getByTestId("backup-message")).toHaveText("Backed up.");
+  const save = async () => {
+    const response = page.waitForResponse(r => r.url() === serverURL + "/backups" && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Back up now" }).click();
+    const created = await response;
+    expect(created.status()).toBe(201);
+    const { snapshot } = await created.json() as { snapshot: { name: string; at: number } };
+    await expect(page.getByTestId("backup-message")).toHaveText("Backed up.");
+    const label = await page.evaluate(at => new Date(at).toLocaleString(), snapshot.at);
+    const row = page.getByTestId("backup-list").getByRole("listitem").filter({ hasText: label });
+    await expect(row).toHaveCount(1);
+    return { name: snapshot.name, row };
+  };
+  const saved = await save();
   await expect(page.getByTestId("backup-not-synced")).toHaveCount(0);
   expect(readdirSync(join(backupDir, "snapshots")).length).toBeGreaterThanOrEqual(1);
 
@@ -79,15 +90,19 @@ test("BSD-274: Back up now, Seite löschen und Papierkorb leeren, aus dem Backup
   await cmd({ op: "emptyTrash" });
   await expect.poll(() => hasPage("Precious notes")).toBe(false);
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
-  // warten, bis der Server die Löschung hat (Vorschau des neuesten Stands zeigt die Seite als „kommt zurück“)
+  // Der Server kann nach zehn Sekunden automatisch sichern. Die Vorschau gehört zum explizit gesicherten Stand.
   const auth = { headers: { Authorization: `Bearer ${TOKEN}` } };
   await expect.poll(async () => {
-    const list = (await (await fetch(`${serverURL}/backups`, auth)).json()) as { snapshots: { name: string }[] };
-    return ((await (await fetch(`${serverURL}/backups/${list.snapshots[0]!.name}/preview`, auth)).json()) as { pages: { added: number } }).pages.added;
+    return ((await (await fetch(`${serverURL}/backups/${saved.name}/preview`, auth)).json()) as { pages: { added: number } }).pages.added;
   }, { timeout: 20_000 }).toBe(1);
+  // Ein neuerer Stand ohne die Seite darf weder die Vorschau noch die gewählte Zeile verdrängen.
+  const afterDelete = await save();
+  expect(afterDelete.name).not.toBe(saved.name);
+  const later = await fetch(`${serverURL}/backups/${afterDelete.name}/preview`, auth);
+  expect((await later.json() as { pages: { added: number } }).pages.added).toBe(0);
   await page.waitForTimeout(1100); // eigener Name für den Stand vor dem Wiederherstellen (Sekunden)
 
-  await page.getByTestId("backup-list").getByRole("button", { name: "Restore…" }).first().click();
+  await saved.row.getByRole("button", { name: "Restore…" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("1 page comes back, 0 pages change, 0 pages go away");
   await page.waitForTimeout(400); // Einblenden abwarten (Bildschirmfoto)

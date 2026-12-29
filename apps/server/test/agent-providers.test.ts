@@ -134,6 +134,22 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(result.message.content).toBe("Grüße");
     expect(requests).toHaveLength(1);
     expect(JSON.parse(requests[0]!)).toMatchObject({ model: "mock" });
+
+    const images = [{ mimeType: "image/png" as const, data: "iVBORw0KGgoAAAANSUhEUg==" }];
+    const picture = { role: "user" as const, content: "Which one?", images };
+    const input = { ...request, ref: "openai/mock", messages: [picture] };
+    expect((await post(endpoint, input)).status).toBe(400);
+    expect((await post(endpoint + "-images", input, {})).status).toBe(401);
+    for (const messages of [[], [picture, picture], [{ ...picture, images: [] }], [picture, { role: "user", content: "Later" }]]) {
+      expect((await post(endpoint + "-images", { ...input, messages })).status).toBe(400);
+    }
+    expect(requests).toHaveLength(1);
+    const answer = await client.stream([picture], { model: "mock", tools: [], maxTokens: 10 });
+    expect(answer.message.content).toBe("Grüße");
+    expect(JSON.parse(requests[1]!)).toMatchObject({ messages: [{ role: "user", content: [
+      { type: "text", text: "Which one?" }, { type: "image_url", image_url: { url: "data:image/png;base64," + images[0]!.data } },
+    ] }] });
+    expect(JSON.stringify(answer)).not.toContain(images[0]!.data);
   });
 
   it("der Hinweis für den Prompt-Cache kommt aus der App beim Anbieter an; Unsinn darin stört nicht", async () => {

@@ -12,7 +12,7 @@ import type { ChatEngine, ChatRequest, ToolPolicy } from "../engine.js";
 import { ModelEngine, runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
-import type { ToolCall } from "../messages.js";
+import type { ChatImage, ToolCall } from "../messages.js";
 import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemory } from "../memory/reading.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
@@ -125,6 +125,8 @@ export interface AgentRunnerOptions {
   backend: AgentRunBackend;
   /** Optional local recorder. Never part of workspace records or transcripts. */
   replays?: AgentReplays | undefined;
+  /** Single-use attachments. Only the executor that received the original request can supply them. */
+  takePictures?: ((run: Rec<RunData>) => readonly ChatImage[] | undefined) | undefined;
   engine: (req: AgentEngineRequest) => Promise<ChatEngine | undefined> | ChatEngine | undefined;
   owner?: string;
   /** Höchstens so viele Läufe gleichzeitig (Standard 2). */
@@ -504,12 +506,18 @@ export class AgentRunner {
       const routineTarget = run.data.scheduleID ? (await b.schedules()).find((s) => s.id === run.data.scheduleID)?.data.targetPageID : undefined;
       // BSD-168: nach einem Neustart erteilte Freigabe – genau dieser Aufruf (Name + Argumente) ist einmal erlaubt.
       const resume = run.data.resume;
+      const pictures = run.data.pictureCount && !resume ? this.o.takePictures?.(run) : undefined;
+      if (run.data.pictureCount && !resume && pictures?.length !== run.data.pictureCount)
+        throw new Error("The pictures are no longer available. Paste them in a new message.");
       // Lokale Freigaben gelten nie für ein Werkzeug auf dem Server.
       let preApproved: RunApproval | undefined = resume?.ok && (this.o.approvals !== "defer" || resume.server) ? resume : undefined;
       // Merksätze eines Laufs (22.12.2026): statt je Satz zu fragen, sammelt der Lauf sie und legt sie am Ende in einer
       // Freigabe vor. Im Fortsetzungs-Turn nach dieser Freigabe wird nichts mehr gesammelt (keine Schleife).
       const held: JSONValue[] = [];
       const memoriesResume = !!resume && isMemories(resume);
+      // A live engine can retry with a new call id. Never ask again for the same declined action
+      // in this execution. A different target or another run still needs its own decision.
+      const declined: RunApproval[] = [];
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && canonicalEqual(a.arguments, c.arguments);
       let chatID: string | undefined = resume || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
       const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
@@ -541,6 +549,7 @@ export class AgentRunner {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
+          if (declined.some(a => sameCall(a, call))) return "deny";
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
           // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
@@ -593,6 +602,7 @@ export class AgentRunner {
           return preApproved.arguments as ToolCall["arguments"];
         },
         approve: async (call) => {
+          if (declined.some(a => sameCall(a, call))) return false;
           // Schon entschieden: Der Lauf beruft sich auf ein eigenes Wort des Nutzers (`use_decision`).
           const decided = preApproved && sameCall(preApproved, call) ? undefined : await decidedBefore(call);
           if (!decided) return ask(call);
@@ -656,6 +666,7 @@ export class AgentRunner {
                 abort.abort();
                 return resolve(false);
               }
+              if (!ok) declined.push(approval);
               // API-Modelle reservieren selbst vor jeder Anfrage. Andere Engines brauchen den Rest erneut.
               await meter.resume?.();
               resolve(ok && !abort.signal.aborted);
@@ -698,6 +709,8 @@ export class AgentRunner {
         await update({ status: "failed", result: "No model is set up. Settings → Models: sign in to a plan or add a key.", lease: null });
         return;
       }
+      if (pictures && (engine.modelRef !== selected || !engine.imageInput))
+        throw new Error("Check the selected model and privacy settings before sending pictures.");
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;
       const chat = { id: chatID };
       const modelRef = selected = engine.modelRef ?? selected;
@@ -708,7 +721,7 @@ export class AgentRunner {
         : resume
         ? `The user approved ${resume.name} once. Run the pending call with exactly this input: ${JSON.stringify(resume.arguments)}. Then finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
-      events.push({ type: "userMessage", text: prompt, at: this.now(), ...(turnOfTalk && !resume ? {} : { agentPrompt: true }) });
+      events.push({ type: "userMessage", text: prompt, at: this.now(), ...(pictures ? { pictureCount: pictures.length } : {}), ...(turnOfTalk && !resume ? {} : { agentPrompt: true }) });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
         const updated = await update({ addUsage, ...(settled ? { reserveUSD: null } : {}) });
@@ -732,12 +745,12 @@ export class AgentRunner {
           void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
         }, Math.max(0, savedAt + 1000 - Date.now()));
       };
-      const request = { prompt, system: instructions, ...(history ? { history } : {}) };
-      const capture = this.o.replays?.capture(runID, meter.engine, request);
+      const request = { prompt, system: instructions, ...(history ? { history } : {}), ...(pictures ? { images: pictures } : {}) };
+      const capture = pictures ? undefined : this.o.replays?.capture(runID, meter.engine, request);
       const active = capture?.engine ?? meter.engine;
       let finishing = false;
       const turn: ChatEngine = {
-        label: engine.label,
+        label: engine.label, imageInput: engine.imageInput === true,
         // Der zweite Durchgang gehört nicht zur Aufzeichnung des ersten.
         run: (request, signal) => (finishing ? meter.engine : active).run(request, pause ? AbortSignal.any([signal, pause.signal]) : signal),
       };
@@ -790,7 +803,7 @@ export class AgentRunner {
         final = "";
       }
       if (expired || staleApproval) return;
-      if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
+      if (!pictures && !meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
         const current = await this.run(runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
           if (resume) this.resumed.delete(`${runID} ${runStep(run.data)}`);
@@ -822,7 +835,7 @@ export class AgentRunner {
       const answer = (page?.text ?? final).trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
-        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : 280);
+        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : run.data.squadPart ? 2000 : 280);
       // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined

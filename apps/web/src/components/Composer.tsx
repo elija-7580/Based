@@ -1,6 +1,7 @@
 // Eingabefeld an Based auf Home, Projektseite und im Chat (docs/design/elements.md, „Eingabefeld an Based“).
 // BSD-159: mehrzeilig, Enter sendet, Shift+Enter bricht um, Stop-Knopf während einer Antwort. Auswahlen (Modell, Rechte)
 // kommen als fertige Bausteine von außen; das Feld zeichnet keine eigenen Menüs (28.12.2026).
+import { PicturePicker, PictureStrip, usePictures, type PictureDraft } from "./PictureDraft.js";
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
@@ -14,6 +15,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Icon } from "../icons.js";
 
 export interface ComposerProps {
+  pictures?: PictureDraft | undefined;
+  pictureRecipient?: string | undefined;
   client?: StoreClient;
   showDetails: boolean;
   modelPicker?: ReactNode;
@@ -61,17 +64,20 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, pictures, pictureRecipient, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
+  const attached = usePictures(pictures);
   /** Zählt jede Änderung am Feld; `sentAt` ist der Stand beim Senden (ein neu geöffnetes Feld kennt keinen und beginnt bei null). */
   const typed = useRef(0), sentAt = useRef(0);
-  const [text, setTextState] = useState(draft.read);
+  const [text, setTextState] = useState(() => draft.read() || (!attached.busy && attached.caption) || "");
   useEffect(() => { if (draftKey) onDraftChange?.(text); }, [draftKey]);
-  const setText = (t: string) => {
+  const setText = (t: string, restore = false) => {
+    if (!restore) pictures?.edited();
     draft.write(t);
     if (t !== source.current || t !== text) typed.current++;
     setTextState(t);
     onDraftChange?.(t);
+    if (draftKey) delivery.changed(source, t);
   };
   // Das Feld zeigt eine Erwähnung als „@Titel“; Entwurf und Nachricht behalten den Link.
   const source = useRef(text);
@@ -98,35 +104,60 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
 
   const delivery = useMemo(() => draftDelivery(client ?? {}, draftKey || inputID), [client, draftKey, inputID]);
   const [sending, setSending] = useState(delivery.busy);
+  const reportDraft = useRef(onDraftChange);
+  reportDraft.current = onDraftChange;
   useEffect(() => {
     setSending(delivery.busy());
-    return delivery.subscribe(accepted => {
+    return delivery.subscribe((accepted, edit) => {
+      if (edit) {
+        if (edit.from === source || !draftKey || edit.text === source.current) return;
+        source.current = edit.text;
+        typed.current++;
+        setTextState(edit.text);
+        reportDraft.current?.(edit.text);
+        return;
+      }
       setSending(delivery.busy());
+      if (delivery.busy()) sentAt.current = typed.current;
       // „Weiter“ senden, ändern und wieder „Weiter“ schreiben ist die nächste Nachricht: Sie bleibt (Astra, E15-005).
-      if (accepted !== undefined && sentAt.current === typed.current) setTextState(now => now === accepted ? "" : now);
+      if (accepted !== undefined && sentAt.current === typed.current && source.current === accepted) {
+        source.current = "";
+        setTextState("");
+        reportDraft.current?.("");
+      }
     });
-  }, [delivery]);
-  const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
+  }, [delivery, draftKey]);
+  const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey, client, pictureRecipient);
+  // The first send assigns a new chat ID and remounts this field during delivery.
+  useEffect(() => {
+    if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption, true);
+  }, [attached.busy, attached.caption]);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
-    if (!onSubmit || disabled || sendDisabled || sending || dictation.active || !text.trim()) return;
+    // Paste can start in another view before this field renders the update.
+    const current = pictures?.snapshot() ?? attached;
+    if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || dictation.pending() || (!text.trim() && !current.images.length)) return;
     setFailed(undefined);
     const sent = text, at = draft.revision();
     sentAt.current = typed.current;
+    const batch = current.images.length ? pictures : undefined;
     const done = (ok: boolean | void) => {
+      batch?.finish(ok !== false);
       if (ok === false) { delivery.finish(); return; }
+      // A field opened during delivery has no local edit history. The shared revision also covers retyped identical words.
+      if (draft.revision() !== at) { delivery.finish(); return; }
       draft.acknowledge(sent, at);
-      // Nur leeren, wenn inzwischen nichts Neues getippt wurde
-      setTextState((now) => { if (now === sent && sentAt.current === typed.current) { onDraftChange?.(""); return ""; } return now; });
       delivery.finish(sent);
       if (mayRefocus(field.current)) field.current?.focus();
     };
     if (!delivery.begin()) return;
     const fail = (e: unknown) => {
+      if (batch) { batch.finish(false, e instanceof Error ? e.message : "Check image support and try again."); delivery.finish(); return; }
       delivery.finish();
       setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`);
     };
     let result;
+    batch?.begin(sent);
     try { result = onSubmit(sent); } catch (e) { fail(e); return; }
     if (!(result instanceof Promise)) { done(result); return; }
     result.then(done, fail);
@@ -215,6 +246,7 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
         {notice}
+        {pictures ? <PictureStrip draft={pictures} /> : null}
         {live ? (
           <textarea
             id={inputID}
@@ -226,6 +258,7 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
             disabled={disabled}
             autoFocus={autoFocus}
             data-autofocus={autoFocus || undefined}
+            onPaste={pictures ? e => { void pictures.paste(e, pictureRecipient); } : undefined}
             onChange={(e) => {
               dictation.cancel();
               setShown(e.target.value, e.target.selectionEnd);
@@ -255,6 +288,8 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
+          {pictures && live && <PicturePicker draft={pictures} recipient={pictureRecipient}
+            disabled={disabled || dictation.active || sending || attached.busy} />}
           {tools}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach ? (
@@ -272,7 +307,7 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
               <Icon name="stop" size={14} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || dictation.active || !text.trim())}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
             <Icon name="send" size={16} />
           </button>
           </span>

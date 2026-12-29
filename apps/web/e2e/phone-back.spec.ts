@@ -44,11 +44,27 @@ test("Search, Ask, Menü und Quick note: Zurück schließt sie, die Seite bleibt
   await home();
 
   const note = page.getByTestId("phone-note");
+  // CI diagnostics for WebKit. Only positions and DOM state, never draft text.
+  const steps = await page.evaluateHandle(() => {
+    const log: object[] = [];
+    window.addEventListener("popstate", () => {
+      const dialog = document.querySelector('[data-testid="phone-note"]');
+      log.push({ position: history.state?.b, note: !!dialog, open: dialog?.hasAttribute("open"),
+        dialogs: document.querySelectorAll("dialog[open]").length, focus: document.activeElement?.tagName,
+        empty: dialog?.querySelector("textarea")?.value === "" });
+    }, true);
+    return log;
+  });
   for (let attempt = 0; attempt < 3; attempt++) {
     await createNew(page, "Quick note");
     await expect(note).toBeVisible();
     await page.goBack();
-    await expect(note).toBeHidden();
+    try {
+      await expect(note).toBeHidden();
+    } catch (error) {
+      console.log("Quick note Back attempt", attempt + 1, JSON.stringify(await steps.jsonValue()));
+      throw error;
+    }
     await home();
   }
 

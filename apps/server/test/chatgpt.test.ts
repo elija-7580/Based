@@ -57,6 +57,30 @@ async function turn(engine: CodexChatEngine, prompt: string, history: { role: "u
 const textOf = (events: ChatEvent[]) => events.filter((e): e is Extract<ChatEvent, { type: "text" }> => e.type === "text").map((e) => e.text).join("");
 
 describe("BSD-257 ChatGPT über Codex", () => {
+  it("sends images only to capable sessions and keeps them out of events", async () => {
+    const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgQIAK4vQpgAAAABJRU5ErkJggg==";
+    for (const enabled of ["0", "1"]) {
+      const { client } = await setup("chatgpt", [{ ...codex, env: { FAKE_IMAGES: enabled } }]);
+      const sessions = new Map<string, string>();
+      const engine = new CodexChatEngine({ backend: client, level: "auto", sessions, key: "image", waitMs: 1000 });
+      const events: ChatEvent[] = [];
+      for await (const e of runTurn(engine, {
+        prompt: "image-types", images: [{ mimeType: "image/png", data }, { mimeType: "image/jpeg", data: "/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==" }],
+      }, new AbortController().signal)) events.push(e);
+      const id = [...sessions.values()][0]!;
+      await expect(client.promptImages(id, "bad", [{ mimeType: "image/jpeg", data }])).rejects.toMatchObject({ status: 400 });
+      const log = await client.events(id, 0, 0);
+      if (enabled === "0") {
+        expect(events.at(-1)?.type).toBe("failed");
+        expect(log.events).toEqual([]);
+      } else {
+        expect(textOf(events)).toBe("image/png,image/jpeg");
+        expect(log.events.filter(e => e.type === "userMessage")).toHaveLength(1);
+      }
+      expect(JSON.stringify([events, log])).not.toContain(data);
+    }
+  });
+
   it("Status: angemeldet, nicht angemeldet, API-Key, fehlt, Agent aus", async () => {
     const ok = await get(`${(await setup("chatgpt")).url}/coding/chatgpt`);
     expect(ok.body).toMatchObject({ ready: true, installed: true, login: "chatgpt", version: "codex-cli 0.58.0", agent: "codex" });

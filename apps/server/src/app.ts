@@ -80,6 +80,7 @@ import { canEdit, ShareService } from "./share.js";
 import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
+import { PictureTurns } from "./picture-turns.js";
 import { routineJournal } from "./routine-journal.js";
 import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
@@ -294,7 +295,8 @@ export function createApp(opts: AppOptions): App {
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
-  const scheduler = new Scheduler(sync.store, { owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const pictures = new PictureTurns(sync.store);
+  const scheduler = new Scheduler(sync.store, { takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.mail === false ? {} : { outside: () => mail.newest() }),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(triage ?? (engine ? { engine } : {})) });
@@ -719,9 +721,14 @@ export function createApp(opts: AppOptions): App {
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
   const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store);
+  // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
+  const voiceTranscripts = registerVoiceTranscripts({
+    assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
+    ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
+  });
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
-    assets, transcribe,
+    assets, transcribe, voice: voiceTranscripts,
     defaultPlan: async () => {
       const providers = await providerStatus();
       const model = resolveServerModel(providers);
@@ -736,11 +743,6 @@ export function createApp(opts: AppOptions): App {
     },
     db, store: sync.store, ledger, now: opts.nowMillis ?? Date.now, engine, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
-  // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
-  const voiceTranscripts = registerVoiceTranscripts({
-    assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
-    ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
-  });
   const captureTriage = registerCaptureTriage(router, {
     ...(opts.cloudRoots ? { filing: { assets, source: opts.cloudRoots } } : {}),
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
@@ -768,6 +770,10 @@ export function createApp(opts: AppOptions): App {
     const answer = claims.claim(parseJSON(body));
     return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
   }));
+  pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
+    const choice = resolveServerModel(await providerStatus());
+    return choice.ready ? choice.ref : undefined;
+  });
   if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
@@ -1148,6 +1154,7 @@ export function createApp(opts: AppOptions): App {
       if (gc) clearInterval(gc);
       if (firstGC) clearTimeout(firstGC);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
+      pictures.clear();
       await scheduler.stop();
       await agentBrowser.close().catch(() => undefined);
       // BSD-274: beim Beenden noch einmal sichern (nur bei Änderungen)

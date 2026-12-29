@@ -50,3 +50,21 @@ Code: `packages/brain/src/agents/conversation.ts`, `checkIn.ts`, `apps/web/src/c
 `apps/web/e2e/agent-button.spec.ts`, `packages/brain/test/check-in.test.ts`, `apps/web/e2e/check-in.spec.ts`.
 
 Webseiten bedient er mit dem Browser am Server, wenn der eingeschaltet ist: [Agent browser](agent-browser.md).
+
+## Teilaufträge im Hauptgespräch
+
+Ein Hintergrundauftrag an ein Squad bleibt der gemeinsame Bezugspunkt. Die Leitung kann mit
+`delegate_task` mehrere Mitglieder auf unabhängige Aufgaben ansetzen. Nur direkte, ausdrücklich
+als Teilauftrag markierte Läufe desselben Squads, Projekts und Geräts werden beim Auftrag gezeigt.
+Eine Rückfrage im Verlauf hat ebenfalls eine Eltern-ID und gehört deshalb nicht automatisch dazu.
+Die Anzeige wird aus den gespeicherten Läufen aufgebaut. So braucht es weder eine zweite Warteschlange
+noch eine neue Bibliothek oder eine weitere Modellanfrage für das Zusammenführen.
+
+Die Freigabe bleibt am einzelnen Lauf. Solange sie aussteht, bleibt das Ergebnis anderer Mitglieder
+sichtbar. Die nächste Nachricht erhält begrenzte Auszüge als Daten. Die Kennzeichnung fremder Inhalte
+bleibt erhalten. Eine identische Übergabe an dasselbe Mitglied unter demselben Auftrag verwendet
+den bereits bekannten Lauf. Das garantiert keine einmalige Ausführung auf zwei getrennten Geräten.
+
+Abhängigkeiten erfordern weiterhin einen Plan. Die gebündelte Anzeige ist eine Ebene tief.
+Sie erteilt keine neuen Zugriffsrechte und startet keine automatische Rückfrage in einem anderen Team.
+Verhalten bei Freigabe, erneutem Zustellen und längerem Verlauf siehe `packages/brain/test/conversation.test.ts`.

@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedDialog, BasedPicker } from "@based/ui/astryx";
 import type { PermissionMode } from "@based/brain";
+import { Programs } from "../coding/Programs.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import { Group, LinkRows, Row } from "../screens/settings/parts.js";
@@ -51,6 +52,7 @@ export function NativeModels({ config, initialKind }: { config: AiConfig; initia
           <BasedPicker label="Permission" brief value={state.settings.permission} onChange={(v) => config.setPermission(v as PermissionMode)}
             options={PERMISSIONS.map((x) => ({ id: x.mode, label: x.name, description: x.desc }))} />
         </Row>
+        <Programs config={config} />
       </Group>
       {ready.length ? <><h3 className="settings-subhead">Accounts</h3><LinkRows label="Accounts" links={ready} /></> : null}
       <h3 className="settings-subhead">{ready.length ? "Add an account" : "Connect a model"}</h3>

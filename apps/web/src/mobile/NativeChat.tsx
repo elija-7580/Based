@@ -8,7 +8,7 @@ import { useNativeDictation } from "./nativeDictation.js";
 import { deletesForever } from "@based/brain/home";
 import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
@@ -387,6 +387,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
 }
 
 export interface NativeConversationProps {
+  onPictures?: (text: string) => void;
   client: StoreClient; controller: ChatController; config: AiConfig; s: ChatViewState; items: readonly TranscriptItem[]; title: string; draftKey: string; inputID: string;
   brain: BrainChat | undefined; brainEvents: ReadonlyMap<number, StoredChatEvent[]>; actions: MessageActions; resumable: boolean; writable: boolean; model: ReturnType<typeof useModel>; settled: boolean;
   /** Vorschläge für „/“, und was eine Wahl daraus tut. */ commands: readonly ChatCommand[]; onCommand: (c: ChatCommand) => void;
@@ -416,7 +417,9 @@ export function NativeConversation(p: NativeConversationProps) {
   const tried = useRef<string>(undefined);
   const send = (text: string) => { tried.current = text; if (p.submit(text) !== false) field.put(""); };
   const again = useEffectEvent(() => send(field.latest.current));
-  useEffect(() => { if (p.again) again(); }, [p.again]);
+  // Eine bereits beantwortete Rückfrage darf beim Zurückkehren ins Textfeld nicht noch einmal senden.
+  const lastRequest = useRef(p.again);
+  useEffect(() => { if (p.again !== lastRequest.current) { lastRequest.current = p.again; again(); } }, [p.again]);
   const jumped = useEffectEvent(p.onJumped);
   useEffect(() => { if (p.jump) { setFocus((f) => ({ at: turnKey(chat, p.jump!), rev: (f?.rev ?? 0) + 1 })); jumped(); } }, [p.jump]);
   useEffect(() => { void config.loadPlanModels(); }, [config]);
@@ -496,7 +499,10 @@ export function NativeConversation(p: NativeConversationProps) {
     look();
     return () => seen.disconnect();
   }, []);
+  // Der Menütipp trägt anders als „Send“ keine Gesprächskennung. Der Eintrag gehört nur diesem Feld.
+  const pictureID = useId();
   const menu: (NativeChoice & { run?: (id: string) => void })[] = [
+    ...(p.onPictures ? [{ id: "pictures:" + pictureID, label: "Add or review pictures…", symbol: "photo", run: () => p.onPictures?.(field.latest.current) }] : []),
     { id: "permission", label: "Permission", symbol: "hand.raised", choices: p.permissions.map((x) => ({ id: x.name, label: x.name, on: x.name === p.permission })), run: p.onPermission },
     ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
     // Alle eingeschalteten Skills, nicht nur die zum Text passenden: Sonst fehlte der Eintrag vor dem ersten Wort (Elijá, 28.12.2026).

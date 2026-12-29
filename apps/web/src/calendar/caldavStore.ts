@@ -21,6 +21,7 @@ import { rememberCalendars } from "./known.js";
 
 type Server = { url: string; token: string };
 interface State {
+  syncing?: boolean;
   failed?: boolean; /** Warum die Liste der Konten fehlt: sie ist dann unbekannt, nicht leer. */ unread?: string | undefined; server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean;
   /** Konten, deren Kalender der Server gerade nicht lesen kann, mit dem Grund (die anderen Konten zeigen ihre Termine). */
   problems: readonly CalDavProblem[];
@@ -100,9 +101,10 @@ class CalDavStore {
     this.asking.clear();
     this.tries = 0;
     this.loading = (async () => {
+      this.set({ syncing: true });
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
-      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, unread: undefined, problems: NONE }); return; }
+      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, syncing: false, failed: false, unread: undefined, problems: NONE }); return; }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
         calendarStore().setWritable([], []);
         // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
@@ -116,7 +118,7 @@ class CalDavStore {
       } catch (e) {
         // Ein älterer Server oder ein Zugang ohne Konten antwortet mit 4xx: dann gibt es hier keine.
         const { status = 0 } = e as { status?: number };
-        if (generation === this.generation) this.set({ loaded: true, failed: true, unread: status >= 400 && status < 500 ? undefined : e instanceof Error ? e.message : String(e) });
+        if (generation === this.generation) this.set({ loaded: true, syncing: false, failed: true, unread: status >= 400 && status < 500 ? undefined : e instanceof Error ? e.message : String(e) });
         return;
       }
       await this.loadEvents();
@@ -127,9 +129,10 @@ class CalDavStore {
   /** Termine der nächsten Tage in die Kalender-Ansicht und auf Home legen (über calendarStore). */
   async loadEvents(): Promise<void> {
     const round = ++this.round;
-    if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
+    if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length || this.state.syncing) this.set({ problems: NONE, syncing: false }); return; }
     const generation = this.generation;
     const { fromMs, toMs } = agendaWindow(Date.now());
+    this.set({ syncing: true });
     const old = () => generation !== this.generation || round !== this.round;
     try {
       const r = await this.events<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
@@ -145,6 +148,8 @@ class CalDavStore {
       const problems = problemsOf(e);
       if (problems.length) calendarStore().setWritable([], []);
       this.set({ failed: true, problems });
+    } finally {
+      if (!old()) this.set({ syncing: false });
     }
   }
 

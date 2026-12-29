@@ -162,8 +162,7 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
   html:not([data-phone]) .home .home-needs li > .based-approval .based-approval-text + * { grid-column: 2; justify-self: start; }
   html:not([data-phone]) .home .home-needs li > .based-approval :is(.based-approval-title, .based-approval-detail) { white-space: normal; }
 }
-/* Schmale Agenda: bei Aufgaben und Terminen bekommt der Titel den Platz; woher sie kommen, liest der Vorleser weiter und zeigt die
-   Vorschau. Bei allem anderen („Failed · …“) bleibt vom zweiten Text immer das erste Wort lesbar. */
+/* Die Übersicht bleibt kompakt, im gewählten Tag ist Platz für Titel und Quelle. */
 html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 @container agenda (max-width: 26rem) {
   html:not([data-phone]) .home .home-list .based-fit { flex-wrap: nowrap; }
@@ -261,4 +260,37 @@ html:not([data-phone]) .home-needs-first .based-review-body { -webkit-line-clamp
 @container needs (max-width: 26rem) {
   html:not([data-phone]) .home .home-needs-first > .based-approval[data-details] { grid-template-columns: auto minmax(0, 1fr); }
   html:not([data-phone]) .home .home-needs-first .based-approval-actions { grid-column: 2; grid-row: 3; }
+}
+
+.home .home-agenda { container: dates / inline-size; }
+.home .agenda-date { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1); margin-block: var(--space-1); color: var(--muted); }
+.home .agenda-date > :first-child { color: var(--ink); }
+@container dates (max-width: 23rem) {
+  .home .agenda-strip li .t-meta { font-size: 0; }
+  .home .agenda-strip li .t-meta::after { content: attr(data-short); font-size: var(--type-meta-size); }
+}
+@container agenda (max-width: 26rem) {
+  html:not([data-phone]) .home .home-main:has(.agenda-strip[data-chosen]) .home-list :is([data-kind="due"], [data-kind="event"]) .based-fit {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: var(--space-1);
+    line-height: var(--space-4);
+  }
+  html:not([data-phone]) .home .home-main:has(.agenda-strip[data-chosen]) .home-list .home-row:is([data-kind="due"], [data-kind="event"]) .based-row-title {
+    flex: 0 0 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  html:not([data-phone]) .home .home-main:has(.agenda-strip[data-chosen]) .home-list .home-row:is([data-kind="due"], [data-kind="event"]) .based-row-desc {
+    position: static;
+    flex: 0 0 100%;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    clip-path: none;
+  }
 }

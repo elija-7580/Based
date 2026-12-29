@@ -96,12 +96,14 @@ it("E4-019: gesperrt lässt sich weder die Denkstufe noch eine offene Kostenfrag
   const choice = { ref: "openai/a", kind: "openai", model: "a" };
   rows.list = [{ id: "openai/a", label: "A", detail: "API", group: "API", choice, api: true }, { id: "openai/b", label: "B", detail: "API", group: "API", choice: { ...choice, ref: "openai/b" }, api: true }];
   const setModel = vi.fn();
-  const config = new Proxy({ subscribe: () => () => undefined, getState: () => state, activeModel: () => choice, thinking: () => ({ value: "", efforts: [{ id: "high", name: "High" }] }), withThinking: (r: string, e: string) => r + e, setModel, planModel: () => undefined }, {
+  const programHosts = vi.fn(() => []);
+  const config = new Proxy({ programHosts, subscribe: () => () => undefined, getState: () => state, activeModel: () => choice, thinking: () => ({ value: "", efforts: [{ id: "high", name: "High" }] }), withThinking: (r: string, e: string) => r + e, setModel, planModel: () => undefined }, {
     get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => undefined) }) as unknown as AiConfig;
   const state = { settings: {} };
   const view = (disabled: boolean) => <ModelPicker config={config} testID="m" disabled={disabled} />;
   await show(view(false));
   await act(async () => host.querySelector<HTMLButtonElement>("[data-testid=m] button, button[data-testid=m]")!.click());
+  expect(programHosts).toHaveBeenCalled();
   await click("B");
   expect(named("Use this option")).toHaveLength(1);
   await show(view(true));

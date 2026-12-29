@@ -136,6 +136,36 @@ test("Mod+D duplicates the selected event and Q opens Quick Entry", async ({ pag
   await expect(chips).toHaveCount(1);
 });
 
+test("Returning to Today does not select a previously hidden quick entry", async ({ page }) => {
+  // Wednesday. The Saturday entry cannot be selected while weekends are hidden.
+  await page.clock.setFixedTime(new Date(2026, 2, 4, 12));
+  await page.addInitScript(() => localStorage.setItem("based.calendar.view", JSON.stringify("week")));
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  await screen.locator(".cal-body").focus();
+  await page.keyboard.press("h");
+  await expect(screen.locator(".cal-hours")).toHaveCount(5);
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  await field.fill("Workshop in 3 days 14:00 [30m]");
+  await field.press("Enter");
+  await expect(field).toHaveValue("");
+  await field.press("Escape");
+  await page.keyboard.press("]");
+  const today = screen.getByRole("button", { name: /^Today/ });
+  await expect(today).toBeEnabled();
+  await page.keyboard.press("t");
+  await expect(today).toBeDisabled();
+  await page.keyboard.press("h");
+  const workshop = screen.locator(".cal-event", { hasText: "Workshop" });
+  await expect(workshop).toHaveCount(1);
+  await expect(workshop).not.toHaveAttribute("data-selected", "true");
+  await expect(screen.getByRole("region", { name: "Selected event" })).toHaveCount(0);
+  await screen.locator(".cal-body").focus();
+  await page.keyboard.press("j");
+  await expect(workshop).toHaveAttribute("data-selected", "true");
+});
+
 test("Keys sit on the buttons: Today shows T, the selected event shows Enter and Backspace, Backspace deletes with undo", async ({ page, browserName }) => {
   await page.setViewportSize(SIZES[0]!);
   const screen = await openCalendar(page);

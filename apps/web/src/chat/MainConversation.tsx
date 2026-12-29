@@ -4,7 +4,7 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
 import { BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -13,7 +13,7 @@ import { TurnBrainExtras } from "../brain/BrainChatUI.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
 import { ContextRing } from "./ContextRing.js";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { RunApproval } from "../home/RunApproval.js";
@@ -78,7 +78,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const [since] = useState(() => Date.now());
   const mine = useMemo(() => entries.filter((e) => e.at >= since).map((e) => ({ kind: e.kind === "turn" ? "user" : e.kind, id: e.id })), [entries, since]);
   const ready = !!snap;
-  const asking = ui.approvals.some((a) => shown.some((e) => e.id === a.runID));
+  const asking = ui.approvals.some((a) => shown.some((e) => e.id === a.runID || (e.kind === "background" && e.team?.parts.some(part => part.id === a.runID))));
   const { messages, away, latest, settle } = useChatScroll("main", ready, false, mine, asking);
   const steady = useRef(settle);
   steady.current = settle;
@@ -161,7 +161,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
               latest={e.id === latestTurn} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
-          ? <Background key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
+          ? <Background key={e.id} team={e.team} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
@@ -182,7 +182,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         <BasedButton variant="ghost" label="Send anyway" onClick={() => { allowed.current = held.text; setAgain((n) => n + 1); }} />
         {secrets.available && secrets.manage && writable ? <BasedButton label="Store safely…" onClick={() => setStoring(true)} /> : null}</span>} /></div> : null}
       {storing && pasted ? <div className="chat-handing"><SecretForm value={pasted.found.value} onClose={() => setStoring(false)} onSaved={stored} /></div> : null}
-      <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["main-conversation"])} label="Message the main agent" showDetails={false}
+      <RequestComposer projectID="" pictureContext={context ? () => viewContextPrompt() : undefined} snap={snap} client={client} inputID={inputID} draftKey={mainDraftKey} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
         notice={context} onDraftChange={setDraft} submitRequest={again}
@@ -257,12 +257,19 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
   </div></AnswerHooksContext.Provider>;
 });
 
-const Background = memo(function Background(p: RunProps) {
+const Background = memo(function Background(p: RunProps & { team?: ConversationTeam | undefined }) {
   const { run, client, onNavigate } = p, d = run.data, finished = isRunFinished(d.status);
-  return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={d.status}>
-    <BasedLinkRow label={d.role === CHECK_IN_ROLE ? "Checked in on its own" : d.title || run.name} icon={<StatusCircle state={circleOf(d.status)} size={16} />} meta={d.kind === "schedule" && d.status === "done" ? formatFire(toMs(d.endedAt ?? d.startedAt), p.now) : WORD[d.status] ?? d.status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
+  const status = p.team?.status ?? d.status;
+  return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={status}>
+    <BasedLinkRow label={d.role === CHECK_IN_ROLE ? "Checked in on its own" : d.title || run.name} icon={<StatusCircle state={circleOf(status)} size={16} />} meta={d.kind === "schedule" && d.status === "done" ? formatFire(toMs(d.endedAt ?? d.startedAt), p.now) : WORD[status] ?? status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
     {finished ? null : <RunWait run={d} now={p.now} />}
     <Approvals {...p} />
+    {p.team?.parts.map(part => <div className="talk-part" key={part.id} data-object={"run:" + part.id}>
+      <BasedLinkRow label={part.data.title || part.name} meta={agentName(part.data.agentID, p.snap.agents ?? []) + " · " + (WORD[part.data.status] ?? part.data.status)}
+        icon={<StatusCircle state={circleOf(part.data.status)} size={16} />} onClick={() => onNavigate({ name: "agent", id: part.id })} />
+      <Approvals {...p} run={part} />
+      {isRunFinished(part.data.status) && part.data.result && <p className="t-desc">{part.data.result}</p>}
+    </div>)}
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}
     {finished ? <div className="thread-actions"><WrittenPages client={client} run={run} skip={d.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /></div> : null}
   </section>;

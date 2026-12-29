@@ -535,3 +535,36 @@ it("a lease of this server's own crashed predecessor is taken over at once, a fo
   expect(agents.run(crashed.id)!.data).toMatchObject({ status: "done", result: "Finished after the restart." });
   expect(started).toBe(1);
 });
+
+it("a refusal applies to identical retries in one live run, never to a different target or a fresh run", async () => {
+  const { store, agents } = setup();
+  const tools = new WorkspaceTools(store);
+  const asked: string[] = [];
+  const runner = new AgentRunner({
+    backend: backend(agents, store), owner: "tab",
+    engine: ({ policy }) => new ScriptedEngine({ tools, policy, script: [
+      { tool: "create_page", input: { title: "Draft", markdown: "Notes" } },
+      { tool: "create_page", input: { markdown: "Notes", title: "Draft" } },
+      { tool: "create_page", input: { title: "Review", markdown: "Notes" } },
+      { text: "Done" },
+    ] }),
+  });
+  const runOnce = async () => {
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Notes", instructions: "Write notes" });
+    const work = runner.start(run.id);
+    for (let i = 0; i < 200 && agents.run(run.id)?.data.status !== "done"; i++) {
+      const waiting = runner.pendingApprovals[0];
+      if (!waiting) { await new Promise(r => setTimeout(r, 2)); continue; }
+      const title = (waiting.call.arguments as { title: string }).title;
+      asked.push(title);
+      await runner.approve(run.id, waiting.call.id, title === "Review");
+    }
+    await work;
+  };
+  await runOnce();
+  await runOnce();
+  expect(asked).toEqual(["Draft", "Review", "Draft", "Review"]);
+  const titles = [...store.blocks.values()].filter(b => b.type === "page").map(b => plainText(b.text));
+  expect(titles).not.toContain("Draft");
+  expect(titles.filter(t => t === "Review")).toHaveLength(2);
+});

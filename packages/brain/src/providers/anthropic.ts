@@ -75,6 +75,7 @@ function markCache(body: Obj, system: string, out: Obj[], prefix: string) {
 }
 
 export class AnthropicProvider implements AIProvider {
+  readonly imageInput = true;
   readonly id = "anthropic";
   readonly displayName = "Claude (Anthropic)";
   readonly models: readonly string[];
@@ -122,7 +123,13 @@ export class AnthropicProvider implements AIProvider {
     const out: Obj[] = [];
     for (const m of messages) {
       switch (m.role) {
-        case "user": out.push({ role: "user", content: m.jpeg ? [{ type: "text", text: m.content }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data: m.jpeg } }] : m.content }); break;
+        case "user": {
+          const images = m.images?.length ? m.images : m.jpeg ? [{ mimeType: "image/jpeg", data: m.jpeg }] : [];
+          const content: JSONValue[] = m.content ? [{ type: "text", text: m.content }] : [];
+          for (const image of images) content.push({ type: "image", source: { type: "base64", media_type: image.mimeType, data: image.data } });
+          out.push({ role: "user", content: images.length ? content : m.content });
+          break;
+        }
         case "assistant": {
           if (m.rawContent !== undefined) { out.push({ role: "assistant", content: m.rawContent }); break; }
           const parts: JSONValue[] = [];

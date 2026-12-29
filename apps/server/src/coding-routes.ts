@@ -1,7 +1,7 @@
 // BSD-223 Teil 2: Coding-Agent-Sitzungen über den Server (nur Owner). Die Logik liegt in `@based/brain`
 // (`CodingSessions`); hier nur HTTP. Ereignisse und Freigabe-Inbox per Long-Poll (wie /sync/pull), damit jedes Gerät
 // mitlesen und Freigaben beantworten kann. Aus, solange der Server ohne `--coding-root` startet.
-import { agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
+import { validChatImages, agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
 import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
 import type { WorkspaceStore } from "@based/core";
 import { stat } from "node:fs/promises";
@@ -70,7 +70,7 @@ function waitParam(url: URL, max: number): number {
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore) {
   const profiles=host && registerAccounts(router,coding,host);
   registerSessionGit(router,coding);
-  if(profiles && host)registerPrograms(router,coding,host,profiles.root);
+  const stopChecks = profiles && host && registerPrograms(router, coding, host, profiles.root);
   const place = workPlace(profiles?.root);
   const untrack = store && trackCodingWork(coding, store, place, log);
   const hosts = profiles && new AgentHosts(coding, profiles, [new Herdr(coding, profiles), new T3Code(coding, profiles), new Orca(coding, profiles)], log);
@@ -78,7 +78,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   const untrackHosts = store && hosts?.track(store);
   const resets = profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));
   router.add("GET", "/coding/agents", () =>
-    json({ agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
+    json({ cwd: coding.roots[0], agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
 
   router.add("GET", "/coding/sessions", () => json({ sessions: coding.list(), ...(coding.workspace && { place: coding.workspace.place }) }));
 
@@ -114,6 +114,14 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     // Ein Chat braucht nur die Ereignisse. Die Sitzung trägt alle Befehle der CLI (viele KB) und ginge sonst mit jedem Wort mit.
     return json(url.searchParams.get("session") === "0" ? news : { ...news, session });
   }));
+
+  router.add("POST", "/coding/sessions/:id/prompt-images", ({ params, body }) => guarded(() => {
+    const { prompt, images } = parse(body);
+    if (typeof prompt !== "string" || !prompt.trim() || !validChatImages(images)) return error("Invalid image request", 400);
+    if (resets) resets.prompt(params.id!, prompt, [], images);
+    else coding.prompt(params.id!, prompt, [], images);
+    return json({ ok: true }, 202);
+  }), { bodyLimit: 9 * 1024 * 1024 });
 
   router.add("POST", "/coding/sessions/:id/prompt", ({ params, body }) => guarded(() => {
     const b = parse(body);
@@ -244,5 +252,5 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     log.info("coding agent test", { agent: agent.id, ok: r.ok });
     return json(r);
   });
-  return () => { untrackHosts?.(); hosts?.dispose(); untrack?.(); resets?.dispose(); };
+  return () => { stopChecks?.(); untrackHosts?.(); hosts?.dispose(); untrack?.(); resets?.dispose(); };
 }

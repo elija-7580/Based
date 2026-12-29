@@ -136,7 +136,7 @@ describe("/coding an einer Aufgabe", () => {
 describe("/coding", () => {
   it("Sitzung anlegen, Prompt, Ereignisse per Long-Poll", async () => {
     const { url, root } = await setup();
-    expect((await get(`${url}/coding/agents`)).body).toEqual({ agents: [{ id: "fake", name: "Fake Agent", icon: "🤖", note: "" }] });
+    expect((await get(`${url}/coding/agents`)).body).toEqual({ cwd: root, agents: [{ id: "fake", name: "Fake Agent", icon: "🤖", note: "" }] });
     const c = await post(`${url}/coding/sessions`, { agent: "fake", cwd: root });
     expect(c.status).toBe(201);
     expect(c.body).toMatchObject({ agentId: "fake", state: "idle", acpSessionId: "s1", mode: "askEdits" });
@@ -289,6 +289,8 @@ describe("/coding", () => {
     const { url, root } = await setup();
     const c = new CodingClient({ url: url + "/", token: TOKEN });
     expect((await c.agents()).map((a) => a.id)).toEqual(["fake"]);
+    expect(await c.chatFolder("fake")).toBe(root);
+    expect(await c.chatFolder("off")).toBeUndefined();
     const s = await c.create({ agent: "fake", cwd: root });
     expect(s.state).toBe("idle");
     const inbox0 = await c.inbox();

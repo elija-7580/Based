@@ -49,3 +49,15 @@ export function workCounts(work: HomeList) {
     bucket("Finished", "finished", "finished"),
   ];
 }
+
+/** A day without visible events isn't necessarily free. Never expose account errors or addresses here. */
+export function calendarNotice(links: { loaded: boolean; loading: boolean; unreadable?: boolean; calendars: readonly { paused?: boolean; error?: string }[] },
+  accounts: { loaded: boolean; syncing?: boolean; failed?: boolean; problems: readonly { pending?: boolean | undefined }[]; accounts: readonly unknown[] }) {
+  const active = links.calendars.filter(c => !c.paused);
+  if (links.unreadable || active.some(c => c.error) || accounts.failed || accounts.problems.some(p => !p.pending))
+    return "Calendar sync incomplete";
+  if (!links.loaded || links.loading || !accounts.loaded || accounts.syncing || accounts.problems.length)
+    return "Loading calendars…";
+  if (!active.length && !accounts.accounts.length) return links.calendars.length ? "Calendars paused" : "No calendar connected";
+  return undefined;
+}

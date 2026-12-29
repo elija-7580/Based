@@ -68,16 +68,17 @@ async function stack(script: ((ids: { row: string; request: string }) => Respons
     return (script[bodies.length - 1] ?? (() => say("Done.")))(ids);
   }) as unknown as NonNullable<ConstructorParameters<typeof ServerAgents>[1]["fetch"]>;
   const db = join(mkdtempSync(join(tmpdir(), "github-chain-")), "workspace.sqlite");
-  const app = await startApp({
+  const openApp = () => startApp({
     db, scheduleEvery: false, mail: false, github: { projects: {}, api: github.url, reconcileMs: 3_600_000 }, shareURL: "https://based.example.test",
     agentEngine: (store, ctx) => new ServerAgents(store, { env: { BASED_ANTHROPIC_API_KEY: "sk-test" }, fetch: model, github: ctx.github }).engine(),
   });
+  const app = await openApp();
   let open = true;
   const close = async () => { if (open) { open = false; await app.close(); } };
   closers.push(close);
   const agents = new AgentStore(app.sync.store);
   const project = agents.createProject("Site");
-  return { github, app, agents, project, bodies, ids, db, close };
+  return { github, app, agents, project, bodies, ids, db, close, openApp };
 }
 
 /** Über Connections verbinden: Token, Repository dem Projekt zuordnen, Webhook im nachgestellten GitHub eintragen. */
@@ -271,6 +272,59 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
     expect((await post(app.url + "/github/v1/sync", { repo: REPO })).body).toEqual({ imported: 1, truncated: false });
     expect(cells(store, rowID)).toMatchObject({ title: "#1 Gallery does not load on Safari", status: "Completed" });
     expect(activity().map((a) => a.who)).toContain("second-user on GitHub");
+  });
+
+  it("restores an open decision from SQLite, rejects stale approval after Stop, then comments once on explicit retry", async () => {
+    const comment = (id: string) => () => callTool(id, "github_comment", { issue: REPO + "#1", body: "Reviewed." });
+    const s = await stack([comment("before"), comment("after"), comment("confirmed"), () => say("Commented.")]);
+    const { github, agents } = s;
+    await connect(s, github);
+    await github.openIssue(REPO, "Check the gallery");
+    const issue = agents.tasks().find(t => t.data.githubIssue?.number === 1)!;
+    const agent = agents.createAgent({ name: "Triage" });
+    const { run } = agents.assignIssue(issue.id, { agentID: agent.id }, "Review");
+    await s.app.scheduler.cycle();
+    await until(() => agents.run(run.id)?.data.approval?.callID === "before", "initial approval");
+    const pending = agents.run(run.id)!.data.approval;
+    await s.close();
+
+    const app = await s.openApp();
+    closers.push(() => app.close());
+    const hook = (await get(app.url + "/github/v1/connection/webhook")).body as { path: string; secret: string };
+    github.setHook({ url: app.url + hook.path, secret: hook.secret });
+    const restored = new AgentStore(app.sync.store);
+    const device = () => new AgentRunner({ backend: storeRunBackend(restored, new ChatStore(app.sync.store)), engine: () => undefined });
+    const stale = device();
+    await stale.tick();
+    await app.scheduler.cycle();
+    expect(restored.run(run.id)?.data).toMatchObject({ status: "needsYou", approval: pending });
+    expect(stale.pendingApprovals.map(p => p.call.id)).toEqual(["before"]);
+    expect(s.bodies).toHaveLength(1);
+    const writes = () => github.requests.filter(r => r.method !== "GET").map(r => r.method + " " + r.path);
+    expect(writes()).toEqual([]);
+
+    restored.stopRun(run.id);
+    await app.scheduler.cycle();
+    expect(restored.run(run.id)?.data.status).toBe("cancelled");
+    expect(restored.run(run.id)?.data.approval).toBeUndefined();
+    expect(writes()).toEqual([]);
+    restored.restartRun(run.id, 0);
+    expect(() => restored.restartRun(run.id, 0)).toThrow();
+    await app.scheduler.cycle();
+    await until(() => restored.run(run.id)?.data.approval?.callID === "after", "retry needs fresh approval");
+    expect(await stale.approve(run.id, "before", true)).toBe(false);
+    expect(writes()).toEqual([]);
+
+    const first = device(), second = device();
+    await Promise.all([first.tick(), second.tick()]);
+    const decisions = await Promise.all([first.approve(run.id, "after", true), second.approve(run.id, "after", true)]);
+    expect(decisions.filter(Boolean)).toHaveLength(1);
+    await app.scheduler.cycle();
+    await until(() => restored.run(run.id)?.data.status === "done", "resumed GitHub run");
+    await github.settled();
+    await app.scheduler.cycle();
+    expect(writes()).toEqual(["POST /repos/studio/site/issues/1/comments"]);
+    expect(github.snapshot()[REPO]!.issues[0]).toMatchObject({ state: "open", comments: [{ body: "Reviewed." }] });
   });
 
   it("declined approvals send nothing; the owner can comment and label; a read-only repository refuses writes", async () => {

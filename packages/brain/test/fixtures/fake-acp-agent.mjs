@@ -48,6 +48,10 @@ async function prompt(p) {
   const blocks = p.prompt;
   // Nur der letzte Absatz zählt als Befehl (Based kann Anweisungen/Transkript davorsetzen, BSD-257).
   const t = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n").split("\n\n").at(-1) ?? "";
+  if (t === "image-types") {
+    text(sid, blocks.filter(b => b.type === "image" && b.data).map(b => b.mimeType).join(","));
+    return { stopReason: "end_turn" };
+  }
   if (t.startsWith("fake-limit:")) throw new Error("Weekly usage limit reached. Resets "+t.slice(11));
   if (t.includes("Return only JSON") && t.includes("Lunch on Tuesday?") && t.includes("unsent reply body")) {
     text(sid, JSON.stringify({ summary: "Anna asks about lunch.", task: "Check Tuesday", draft: "Tuesday works." }));
@@ -185,7 +189,7 @@ async function prompt(p) {
 
 async function handle(m) {
   switch (m.method) {
-    case "initialize": return { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [], agentInfo: { name: "fake" } };
+    case "initialize": return { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: process.env.FAKE_IMAGES === "1" } }, authMethods: [], agentInfo: { name: "fake" } };
     case "session/new": {
       const id = `s${sessions.size + 1}`;
       sessions.set(id, { cwd: m.params.cwd, mcp: m.params.mcpServers });

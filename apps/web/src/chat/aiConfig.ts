@@ -10,6 +10,7 @@ import {
   AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type Redactor, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
+import { ProgramSessions, programChoices, type ProgramHost } from "./cliPrograms.js";
 import { serverProvider } from "../ai/serverProvider.js";
 import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import { privacyMask } from "../brain/mask.js";
@@ -19,7 +20,7 @@ import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
-export type ProviderKind = "anthropic" | "openai" | "google" | "mistral" | "deepseek" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
+export type ProviderKind = "acp" | "anthropic" | "openai" | "google" | "mistral" | "deepseek" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
 
 export interface ProviderInfo {
   kind: ProviderKind;
@@ -53,7 +54,8 @@ const syncServer = (): { url: string; token: string } | undefined => { const c =
 
 const accessOf = (server: { url: string; token: string } | undefined) => JSON.stringify([server?.url ?? "", server?.token ?? ""]);
 
-export const providerInfo = (kind: ProviderKind): ProviderInfo => PROVIDERS.find((p) => p.kind === kind)!;
+const programInfo: ProviderInfo = { kind: "acp", name: "Agent programs", hint: "Installed CLI agents", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" };
+export const providerInfo = (kind: ProviderKind): ProviderInfo => kind === "acp" ? programInfo : PROVIDERS.find((p) => p.kind === kind)!;
 
 export interface ProviderSettings {
   baseURL: string;
@@ -82,6 +84,7 @@ export interface AiSettings {
 }
 
 export interface ModelChoice {
+  program?: { name: string; location: string; source: ProgramHost["source"] };
   account?: string;
   source?: "plan" | "server";
   ref: string;
@@ -141,7 +144,7 @@ const secretName = (kind: ProviderKind) => "ai:" + kind;
 
 export const emptySettings = (): AiSettings => ({
   v: 1,
-  providers: Object.fromEntries(KINDS.map((k) => [k, { baseURL: providerInfo(k).defaultBaseURL, models: [] }])) as unknown as Record<ProviderKind, ProviderSettings>,
+  providers: Object.fromEntries([...KINDS, "acp" as const].map((k) => [k, { baseURL: providerInfo(k).defaultBaseURL, models: [] }])) as unknown as Record<ProviderKind, ProviderSettings>,
   permission: "askEdits",
 });
 
@@ -210,6 +213,7 @@ function mergeChanges(stored: AiSettings, before: AiSettings, next: AiSettings):
 }
 
 export interface AiConfigOptions {
+  programHosts?: () => ProgramHost[];
   /** A workspace server selects the default at run time. The Mac sidecar is a direct device provider. */
   automaticServer?: () => boolean;
   runtime?: () => ServerRuntime;
@@ -274,12 +278,18 @@ export class AiConfig {
   private get explicitPlan() {
     return this.state.settings.pinnedPlan ? this.state.settings.model : undefined;
   }
+  readonly programHosts: () => ProgramHost[];
+  private readonly programSessions = new ProgramSessions();
   private readonly runtime: AiConfigOptions["runtime"];
   private readonly shared: AiConfigOptions["shared"];
   private readonly privacy: AiConfigOptions["mask"];
 
   constructor(opts: AiConfigOptions = {}) {
     this.runtime = opts.runtime;
+    this.programHosts = opts.programHosts ?? (() => {
+      const server = this.server(), runtime = this.runtime?.();
+      return server && runtime ? [{ ...server, runtime, source: this.automaticServer?.() === false ? "local" : "server" }] : [];
+    });
     this.shared = opts.shared;
     this.privacy = opts.mask;
     this.automaticServer = opts.automaticServer;
@@ -303,7 +313,7 @@ export class AiConfig {
     } catch {
       this.catalogs = {};
     }
-    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, google: false, mistral: false, deepseek: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
+    this.state = { settings: sanitize(raw), hasKey: { acp: false, anthropic: false, openai: false, google: false, mistral: false, deepseek: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
     // Ein anderes Fenster hat die Einstellungen geändert: übernehmen. Sonst schriebe die nächste Änderung hier den alten
     // Stand darüber (C03-9).
     globalThis.addEventListener?.("storage", (e: Event) => {
@@ -438,7 +448,7 @@ export class AiConfig {
     const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
     const chosen = current.model ? splitModelRef(current.model) : undefined;
     // Fest gewählt und mit diesem Schlüssel wieder zu benutzen: Die Wahl bleibt.
-    if (this.explicitPlan || current.pinnedServer || (chosen?.kind === kind && models.includes(chosen.model))) return keep(settings);
+    if (this.explicitPlan || current.pinnedServer || current.model?.startsWith("acp/") || (chosen?.kind === kind && models.includes(chosen.model))) return keep(settings);
     const selected = this.localChoice();
     if (!selected || selected.kind === kind && !models.includes(selected.model)) {
       settings.model = kind + "/" + models[0];
@@ -502,6 +512,7 @@ export class AiConfig {
     this.lastSubscription.set(key,ref);
   }
   resetSessions(chatID: string) {
+    this.programSessions.reset(chatID);
     // The chosen turn was saved outside any ongoing CLI session. Rebuild from history next time.
     for (const key of this.codexSessions.keys()) {
       if (!key.startsWith(chatID + "\n") && !key.startsWith("claude\n" + chatID + "\n")) continue;
@@ -607,6 +618,7 @@ export class AiConfig {
   setCompute(level: ComputeLevel | undefined) {
     const next = this.chatSettings();
     if (level) { delete next.account; delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
+    if (level && next.model?.startsWith("acp/")) delete next.model;
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -640,12 +652,16 @@ export class AiConfig {
     this.setPermission(this.state.settings.planReturn ?? "askEdits");
   }
 
+  chatPrograms() {
+    return programChoices(this.programHosts(), this.state.settings.disabledPlans);
+  }
+
   /** Alle eingetragenen Modelle. */
   models(): ModelChoice[] {
     const selected = this.offDefault() ? undefined : this.serverChoice(this.runtime?.().serverModel());
     const own = this.deviceModels();
     const viaServer = this.sharedModels().filter((m) => !own.some((o) => o.ref === m.ref && o.usable));
-    const local = [...own.filter((o) => !viaServer.some((m) => m.ref === o.ref)), ...viaServer];
+    const local = [...own.filter((o) => !viaServer.some((m) => m.ref === o.ref)), ...viaServer, ...this.chatPrograms()];
     // A ready server subscription may never have been enabled in this device's settings.
     for (const kind of ["chatgpt", "claude"] as const) {
       if (this.state.settings.disabledPlans?.includes(kind)) continue;
@@ -913,6 +929,8 @@ export class AiConfig {
   }
 
   private activeChoice(): ModelChoice | undefined {
+    const ref = this.state.settings.model;
+    if (ref?.startsWith("acp/")) return this.chatPrograms().find(m => m.ref === ref);
     const server = this.serverModel();
     if (this.runtime && (this.explicitPlan || this.state.settings.pinnedServer)) return this.serverChoice();
     if (this.state.settings.model && this.runtime) {
@@ -971,6 +989,7 @@ export class AiConfig {
 
   serverChanged() {
     this.approvedDefault = undefined;
+    this.programSessions.clear();
     this.codexSessions.clear();
     this.accountLists.clear();
     this.planAccess = accessOf(this.server());
@@ -1005,6 +1024,10 @@ export class AiConfig {
   }
 
   private async bareEngine(choice: ModelChoice, o: EngineOptions): Promise<ChatEngine> {
+    if (choice.kind === "acp") {
+      this.rememberPlan(o.key, choice.ref);
+      return this.programSessions.engine(this.programHosts(), choice.ref, o, this.state.settings.disabledPlans);
+    }
     if (choice.kind === "chatgpt") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
@@ -1037,6 +1060,7 @@ export class AiConfig {
   }
 
   private async bareProvider(choice: ModelChoice, fetch?: typeof globalThis.fetch, onReconnect?: (waiting: boolean) => void): Promise<AIProvider> {
+    if (choice.kind === "acp") throw new Error("Agent programs require a chat session.");
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
     if (choice.source === "server") {
@@ -1079,14 +1103,20 @@ function appConfig(): AiConfig {
     return remote ? sync : sidecar;
   };
   const accounts = sharedAccounts();
-  const config = new AiConfig({ shared: () => accounts, server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync, mask: privacyMask });
+  const config = new AiConfig({ programHosts: () => {
+    const server = syncServer();
+    const hosts: ProgramHost[] = [];
+    if (server) hosts.push({ ...server, runtime: sync, source: "server" });
+    if (local) hosts.push({ ...local, runtime: sidecar, source: "local" });
+    return hosts;
+  }, shared: () => accounts, server: () => runtime() === sync ? syncServer() : local, runtime, automaticServer: () => runtime() === sync, mask: privacyMask });
   let previous = runtime();
   for (const rt of [sync, sidecar]) rt.subscribe(() => {
     const selected = runtime();
     if (previous !== selected) {
       previous = selected;
       config.serverChanged();
-    } else if (selected === rt) config.modelChanged();
+    } else config.modelChanged();
   });
   // Auf einem anderen Gerät abgelegt oder entfernt: die Modelle des Servers stimmen nicht mehr.
   let known = accounts.getState().models;

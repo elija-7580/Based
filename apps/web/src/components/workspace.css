@@ -40,6 +40,10 @@
 .sidebar-view .workspace-nav .rail-btn .nav-icon-badge { position: static; min-width: 0; padding: 0; transform: none; background: none; color: var(--accent); font-size: var(--type-description-size); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .sidebar-view .workspace-nav .rail-btn.nav-drop-before { box-shadow: inset 0 var(--space-half) 0 var(--focus-ring); }
 .sidebar-view .workspace-nav .rail-btn.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--focus-ring); }
+.sidebar-view .rail-pair { display: flex; flex: none; align-items: center; gap: var(--space-half); }
+.sidebar-view .workspace-nav .rail-pair > .rail-btn { flex: 1 1 0; min-width: 0; gap: var(--space-2); padding-inline: var(--space-2); }
+.sidebar-view .workspace-nav .rail-pair > .rail-btn:last-child { flex: 0 0 auto; width: auto; }
+.sidebar-view .workspace-nav .rail-pair > .rail-btn:last-child .rail-label { flex: none; }
 .area-sub-slot { flex: none; }
 .area-sidebar.area-sub { gap: 0; }
 /* Ein Bereich aus „More“ steht, solange er offen ist, auf dessen Platz; „More“ bleibt als Symbol daneben. */

@@ -5,7 +5,7 @@ import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type Compan
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
-import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
+import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
@@ -111,6 +111,7 @@ export interface TeamInput {
 export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
 
 export interface AssignOptions {
+  pictureCount?: number;
   /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
   foreign?: boolean;
   /** An explicit choice for just this assignment. Never change the agent or its routines. */
@@ -119,6 +120,7 @@ export interface AssignOptions {
   projectID?: string;
   parentID?: string;
   squadID?: string;
+  squadPart?: true;
   /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */
   taskRowID?: string;
   orderSource?: RunData["orderSource"];
@@ -809,7 +811,7 @@ export class AgentStore {
     if (!text) throw new Error("Say what should be done.");
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
-    const graph = { ...graphFields(opts), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
+    const graph = { ...graphFields(opts), ...(opts.pictureCount ? { pictureCount: opts.pictureCount } : {}), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
     const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.conversation ? { conversation: opts.conversation } : {}), ...graph };
     const modelFor = (data?: AgentData) => {
       const choice = opts.selection ?? data;
@@ -832,7 +834,7 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID, ...(opts.squadPart && { squadPart: true as const }) } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
@@ -913,7 +915,7 @@ export class AgentStore {
    * oder App) mit dem bisherigen Gespräch ausführt. `context`: was der Nutzer gerade offen hat, für das Modell.
    * `keepDecisions`: danach merken, was der Nutzer entschieden hat. `id` vergibt der Aufrufer, wenn ein Wiederholen nichts verdoppeln darf.
    */
-  say(text: string, opts: { id?: string; context?: string; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
+  say(text: string, opts: { pictures?: { count: number; model: string }; id?: string; context?: string; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
     const said = text.trim();
     if (!said) throw new Error("Write a message first.");
     const known = opts.id && this.run(opts.id);
@@ -921,7 +923,7 @@ export class AgentStore {
     const context = opts.context?.trim();
     // Auf einem anderen Gerät oder nach einem Neustart gilt die Auswahl beim Senden.
     const { model, account } = this.main();
-    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION,
+    return this.createRun({ kind: "chat", ...(opts.pictures ? { pictureCount: opts.pictures.count, model: opts.pictures.model } : {}), status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION,
       ...(model ? { model, ...(account && { account }) } : {}), ...(opts.keepDecisions ? { keepDecisions: true } : {}), ...(context ? { system: context.slice(0, 4000) } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
   }
 
@@ -1043,6 +1045,11 @@ export class AgentStore {
       else if (patch.approval) d.approval = patch.approval;
       if (patch.resume === null) delete d.resume;
       else if (patch.resume) d.resume = patch.resume;
+      // A stopped attempt cannot keep either a pending question or permission to resume it.
+      if (patch.status === "cancelled") {
+        delete d.approval;
+        delete d.resume;
+      }
       if (patch.grantedCall) d.grantedCall = patch.grantedCall;
       else if (patch.status) delete d.grantedCall;
       if (patch.addUsage) {
@@ -1917,7 +1924,14 @@ export class AgentStore {
     // Nachrichten an den Hauptagenten zählen für sich: ein langes Gespräch verdrängt keine Läufe aus der Übersicht.
     let turns = 0, others = 0;
     const turnChats = runs.flatMap((r) => (isConversationTurn(r.data) && r.data.chatID ? [r.data.chatID] : []));
-    const visible = runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id));
+    const show = new Set(runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id)).map(r => r.id));
+    // Never display a completed lead without its still-running parts at the snapshot boundary.
+    for (const [lead, parts] of conversationParts(runs)) {
+      if (!show.has(lead) && !parts.some(p => show.has(p.id) || !isRunFinished(p.data.status))) continue;
+      show.add(lead);
+      for (const part of parts) show.add(part.id);
+    }
+    const visible = runs.filter(r => show.has(r.id));
     const schedules = this.schedules(), checkIn = schedules.find((s) => s.id === CHECK_IN_ID);
     return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: checkIn ? schedules.filter((s) => s !== checkIn) : schedules, ...(checkIn ? { checkIn } : {}), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
   }

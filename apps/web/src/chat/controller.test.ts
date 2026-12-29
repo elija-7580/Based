@@ -843,3 +843,41 @@ describe("Was daneben dazukam, bleibt", () => {
     expect(c.getState().error).toBeUndefined();
   });
 });
+
+const pictures = [{ mimeType: "image/png" as const, data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgQIAK4vQpgAAAABJRU5ErkJggg==" }];
+it("delivers queued pictures to the original conversation only, with no bytes in history", async () => {
+  const { c, host, idle } = setup([]);
+  const scope = c.pictureScope;
+  const engine = Object.assign(new ScriptedEngine({ script: [{ text: "ok" }], delayMs: 5 }), { imageInput: true });
+  c.setEngineFactory(() => engine);
+  c.send("first");
+  const sent = c.sendPictures("detail?", pictures);
+  expect(JSON.stringify(c.getState().waiting)).not.toContain(pictures[0]!.data);
+  await until(() => !!c.getState().chatID);
+  const id = c.getState().chatID!;
+  expect(c.pictureScope).toBe(scope);
+  c.newChat();
+  expect(c.pictureScope).not.toBe(scope);
+  await sent;
+  await c.open(id);
+  await idle();
+  expect(c.pictureScope).toBe(scope);
+  expect(engine.requests.map(request => request.images)).toEqual([undefined, pictures]);
+  expect(JSON.stringify(host.chats.load(id))).not.toContain(pictures[0]!.data);
+  await expect(c.retry()).rejects.toThrow("paste the images");
+});
+
+it("returns removed, stopped and unsupported pictures to the draft", async () => {
+  const { c, idle } = setup([[{ text: "text only" }]]);
+  c.send("first");
+  const waiting = c.sendPictures("", pictures);
+  c.removeQueued(c.getState().waiting[0]!.id);
+  await expect(waiting).rejects.toThrow("Pictures kept");
+  await idle();
+  await expect(c.sendPictures("", pictures)).rejects.toThrow("Pictures kept");
+  await idle();
+  expect(c.getState().events.at(-1)).toMatchObject({ type: "failed" });
+  const interrupted = c.sendPictures("describe", pictures);
+  c.stop();
+  await expect(interrupted).rejects.toThrow("Pictures kept");
+});

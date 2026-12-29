@@ -12,6 +12,7 @@ import {
   writeScope, mayAppend, fromMs, getRecord, MAIN_AGENT_ID, NOTIFICATION_TYPE, putRecord, RUN_TYPE, toMs, updateRecord,
   type AgentRunnerOptions, type ChatEngine, type NotificationData, type RunData,
 } from "@based/brain";
+import type { registerVoiceTranscripts } from "./voice-transcripts.js";
 import type { SqlDatabase } from "@based/sync";
 import type { EffectLedger } from "./effect-ledger.js";
 import { error, json, type Router } from "./router.js";
@@ -35,6 +36,7 @@ type Rule = { parentID: string; voiceParentID?: string; voiceSince?: number; mod
 type Receipt = NonNullable<NotificationData["captureIdea"]>;
 type Options = {
   assets: AssetStore;
+  voice?: Pick<ReturnType<typeof registerVoiceTranscripts>, "failure" | "retry" | "onFailure">;
   transcribe: ReturnType<typeof registerTranscribeRoutes> | undefined;
   defaultPlan?: () => Promise<{ ref?: string; fix?: string }>;
   db: SqlDatabase; store: WorkspaceStore; ledger: EffectLedger; now: () => number;
@@ -261,6 +263,14 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       waiting.delete(page);
       return;
     }
+    if (!text && audio && opts.voice) {
+      const meeting = recording(page, audio.id);
+      const problem = meeting && opts.voice.failure(meeting, audio.id);
+      if (problem) {
+        if (manual) forgetRetry(id);
+        return record("failed", problem);
+      }
+    }
     if (!text) return record("waiting", data.captureFile ? "Waiting for the recording transcript." : "Waiting for the original note.");
     if (audio && text.length > VOICE_LIMIT) return record("failed", "This transcript exceeds 80,000 characters. The full recording and transcript are saved. Split the note before filing.");
     // An already queued confirmation (including one saved across a restart) applies to one version only.
@@ -383,6 +393,11 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       if (data) updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => { d.captureIdea = { status: "failed", runID, reason, ...(d.captureIdea?.stage ? { stage: d.captureIdea.stage } : {}) }; });
     }, { undoable: false });
   }
+  const detachVoice = opts.voice?.onFailure((meeting, asset) => {
+    const page = store.containingPage(meeting);
+    const id = page && waiting.get(page);
+    if (id && getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)?.data.captureFile?.id === asset) enqueue(id);
+  });
   const detach = store.observe(change => {
     if (!rule || !opts.background) return;
     for (const key of change.keys) {
@@ -460,6 +475,13 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
         } else enqueue(id);
         return error("Review the current recording before sending.", 409);
       }
+      // Only an explicit retry can give a stopped recording another bounded attempt.
+      const asset = item.data.captureFile;
+      if (asset?.mime?.startsWith("audio/") && opts.voice && !retry.has(input.retry)) {
+        const meeting = recording(item.page, asset.id);
+        if (meeting && opts.voice.failure(meeting, asset.id) && !opts.voice.retry(meeting, asset.id))
+          return error("Set up server transcription and try again.", 409);
+      }
       if (!retry.has(input.retry)) {
         const attempt = randomUUID() + (version ? ":" + version : "");
         db.run("INSERT OR REPLACE INTO server_capture_retry VALUES (?,?)", [input.retry, attempt]);
@@ -512,6 +534,6 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     onAsset(hash: string) {
       for (const [id, expected] of pendingAudio) if (hash === expected) enqueue(id);
     },
-    stop() { stopped = true; active?.abort(); detach(); clearTimeout(midnight); clearTimeout(modelCheck); },
+    stop() { stopped = true; active?.abort(); detachVoice?.(); detach(); clearTimeout(midnight); clearTimeout(modelCheck); },
   };
 }
