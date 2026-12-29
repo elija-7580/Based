@@ -24,21 +24,42 @@ const top = () => openOverlay(document, ROLES, `dialog[open]${OWN}`) ?? opening(
  * Wer Escape beantwortet, hält es an (preventDefault). Ein Blatt, das gerade aufgeht, hört noch nicht auf Tasten. Blieb
  * Escape ohne Antwort und liegt es noch da, kommt es deshalb noch einmal; sonst wäre Zurück verloren.
  */
-function closeTop(over: Element, tries = 5) {
+function closeTop(over: Element, later: (fn: () => void) => void, tries = 5) {
   const focus = document.activeElement;
   const unanswered = (focus && focus !== document.body ? focus : over)
     .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-  if (unanswered && tries > 1) setTimeout(() => { if (top() === over) closeTop(over, tries - 1); }, 60);
+  if (unanswered && tries > 1) later(() => { if (over.isConnected && top() === over) closeTop(over, later, tries - 1); });
 }
 
 export function installPhoneBack(history: History): () => void {
   if (barsPort()) return () => undefined;
+  // History traversal and the appearance of a sheet can span multiple frames.
+  // A previous installation must never send Escape into a new view.
+  let active = true;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (fn: () => void) => {
+    if (!active) return;
+    const timer = setTimeout(() => { timers.delete(timer); if (active) fn(); }, 60);
+    timers.add(timer);
+  };
   const uninstall = backSteps.cover(() => {
     const over = top();
-    return over ? noteBackStep(over) ?? { close: () => closeTop(over) } : undefined;
+    if (!over) return;
+    const note = noteBackStep(over, later);
+    return { close: () => {
+      if (!active || !over.isConnected) return;
+      if (note) note.close();
+      else if (top() === over) closeTop(over, later);
+    } };
   });
   // Ohne Eintrag davor verließe Zurück die App, bevor Based etwas schließen kann.
   const tap = () => history.keepOneBehind();
   document.addEventListener("click", tap, true);
-  return () => { uninstall(); document.removeEventListener("click", tap, true); };
+  return () => {
+    active = false;
+    for (const timer of timers) clearTimeout(timer);
+    timers.clear();
+    uninstall();
+    document.removeEventListener("click", tap, true);
+  };
 }
