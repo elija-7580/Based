@@ -18,6 +18,9 @@ services:
     cap_drop: ["ALL"]
     environment:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
+      # Nur der direkt vorgeschaltete Dienst setzt die Client-Adresse.
+      BASED_TRUSTED_PROXY_SERVICE: ${BASED_TRUSTED_PROXY_SERVICE-caddy}
+      BASED_TRUSTED_PROXIES: ${BASED_TRUSTED_PROXIES-127.0.0.1,::1}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
       # Öffentliches Tor nur fürs Teilen (Etappe 6): Port 8788 lässt nur Teilen-Links und veröffentlichte Seiten durch.
       # Öffentlich wird es erst mit `tailscale funnel` davor; BASED_SHARE_URL ist dann dessen Adresse.

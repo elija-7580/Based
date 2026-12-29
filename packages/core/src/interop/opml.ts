@@ -3,6 +3,7 @@
 // `_complete="true"` (Workflowy) → erledigtes To-do, `_note` → eingerückter Absatz, `url`/`htmlUrl`/`xmlUrl` → Link.
 // Export: eine Seite als Gliederung – Textblöcke werden <outline text>, Kinder verschachtelt, To-dos mit
 // `_complete`, Links als `url`, Unterseiten als eigene Zweige (Titel).
+import { parseXML, type XNode } from "./xml-reader.js";
 import type { Block, BlockProps, WireRecord } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
@@ -18,36 +19,26 @@ export interface OutlineNode {
   children: OutlineNode[];
 }
 
-const attrs = (tag: string): Map<string, string> => {
-  const out = new Map<string, string>();
-  for (const m of tag.matchAll(/([A-Za-z_:][-\w:.]*)\s*=\s*("([^"]*)"|'([^']*)')/g)) out.set(m[1]!, decodeEntities(m[3] ?? m[4] ?? ""));
-  return out;
-};
-
-/** OPML lesen: Titel und Gliederung. Wirft bei Dateien ohne <opml>/<body>. */
+/** OPML und Word benutzen denselben begrenzten XML-Leser ohne externe Ressourcen. */
 export function parseOPML(xml: string): { title: string | undefined; outlines: OutlineNode[] } {
-  if (!/<opml\b/i.test(xml)) throw new Error("Not an OPML file (no <opml> element)");
-  const titleRaw = /<head\b[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<\/head>/i.exec(xml)?.[1];
-  const bodyStart = xml.search(/<body\b[^>]*>/i);
-  const root: OutlineNode = { text: "", note: undefined, url: undefined, complete: false, children: [] };
-  if (bodyStart < 0) return { title: titleRaw ? trimSpaces(decodeEntities(titleRaw)) : undefined, outlines: [] };
-  const stack: OutlineNode[] = [root];
-  const re = /<(\/?)outline\b([^>]*?)(\/?)>/gi;
-  re.lastIndex = bodyStart;
-  for (let m = re.exec(xml); m; m = re.exec(xml)) {
-    if (m[1] === "/") { if (stack.length > 1) stack.pop(); continue; }
-    const a = attrs(m[2]!);
-    const node: OutlineNode = {
-      text: a.get("text") ?? a.get("title") ?? "",
-      note: a.get("_note") || undefined,
-      url: a.get("url") || a.get("htmlUrl") || a.get("xmlUrl") || undefined,
-      complete: (a.get("_complete") ?? "").toLowerCase() === "true",
-      children: [],
+  const named = (name: string) => (n: XNode) => n.name.toLowerCase() === name;
+  const root = parseXML(xml).children.find(named("opml"));
+  if (!root) throw new Error("Not an OPML file (no <opml> element)");
+  const title = root.children.find(named("head"))?.children.find(named("title"));
+  const outline = (node: XNode): OutlineNode => {
+    const a = node.attrs;
+    return {
+      text: a.text ?? a.title ?? "",
+      note: a._note || undefined,
+      url: a.url || a.htmlUrl || a.xmlUrl || undefined,
+      complete: (a._complete ?? "").toLowerCase() === "true",
+      children: node.children.filter(named("outline")).map(outline),
     };
-    stack[stack.length - 1]!.children.push(node);
-    if (m[3] !== "/") stack.push(node);
-  }
-  return { title: titleRaw ? trimSpaces(decodeEntities(titleRaw)) || undefined : undefined, outlines: root.children };
+  };
+  return {
+    title: title ? trimSpaces(title.children.map((n) => n.text).join("")) || undefined : undefined,
+    outlines: root.children.find(named("body"))?.children.filter(named("outline")).map(outline) ?? [],
+  };
 }
 
 /** Text einer Gliederung: Outliner speichern oft etwas HTML (<b>, <i>, <a>) im Attribut – als Klartext lesen. */

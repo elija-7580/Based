@@ -24,6 +24,8 @@ describe("CardDAV phone directory", () => {
 
     // Einrichtung über die App (Besitzer)
     const setup = await get(`${app.url}/contacts/v1/phone`);
+    expect(setup.headers.get("cache-control")).toContain("no-store");
+    expect((await dav(`${app.url}/carddav/principal/`, "PROPFIND", basic(pass), "<!DOCTYPE propfind><propfind/>")).status).toBe(400);
     expect(setup.body).toMatchObject({ username: "based", password: pass, people: 1 });
     const profile = await fetch(String(setup.body!.profile));
     expect(profile.headers.get("content-type")).toBe("application/x-apple-aspen-config");
@@ -47,6 +49,7 @@ describe("CardDAV phone directory", () => {
       `<card:addressbook-multiget xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><card:address-data/></d:prop><d:href>/carddav/books/people/${anna}.vcf</d:href></card:addressbook-multiget>`)).text();
     expect(multi).toContain("TEL;TYPE=CELL:+43 660 1234567");
     const card = await fetch(`${app.url}/carddav/books/people/${anna}.vcf`, { headers: basic(pass) });
+    expect(card.headers.get("cache-control")).toContain("no-store");
     expect(await card.text()).toContain("FN:Anna Berger");
     expect((await fetch(`${app.url}/carddav/books/people/${anna}.vcf`, { method: "PUT", headers: basic(pass), body: "x" })).status).toBe(403);
 
