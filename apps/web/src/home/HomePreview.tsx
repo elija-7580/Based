@@ -93,7 +93,7 @@ export interface PreviewHandlers {
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
   /** Den Termin im Kalender zeigen; Enter und Doppelklick öffnen dagegen seine Notizen. */
-  onOpenEvent: (id: string) => void;
+  onMeetingNotes: (item: HomeItem) => void;
   onRetry?: (() => void) | undefined;
   retrying?: boolean;
   blocked?: string | undefined;
@@ -181,9 +181,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {item.kind === "notification" && !openable ? <p className="t-desc">No linked item is available for this update.</p> : null}
       {/* „Hide“ nimmt den Termin nur aus dieser Liste; ansehen und ändern geht im Kalender (Astra, 26. 12. 2026, Befund 33). */}
       {item.event ? <section className="home-preview-actions">
-        <BasedButton label="Open event" icon={<Icon name="calendar" size={16} />} onClick={() => h.onOpenEvent(item.event!.id)} />
+        <BasedButton label="Open event" icon={<Icon name="calendar" size={16} />} onClick={() => h.onOpen(item)} />
         {h.writable ? <>
-          <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onOpen(item)} />
+          <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onMeetingNotes(item)} />
           <p className="t-desc">Notes open this event’s page or start a new one. Recording stays off.</p>
         </> : null}
       </section> : null}
