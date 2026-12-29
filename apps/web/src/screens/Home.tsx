@@ -502,27 +502,22 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
   const eventBusy = useRef(false);
+  const meetingNotes = (it: HomeItem) => {
+    const event = it.event;
+    if (!event || eventBusy.current || state.status.state === "readonly") return;
+    eventBusy.current = true;
+    act(async () => {
+      try {
+        const notes = await client.calls<{ id: string } | undefined>({ op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title });
+        if (notes) onNavigate({ name: "call", id: notes.id });
+        else setError("These meeting notes are in Trash. Restore them to open them again.");
+      } finally { eventBusy.current = false; }
+    });
+  };
   const open = (it: HomeItem) => {
     if (it.key === MAIL_REVIEW) { replies.review(); return; }
     if (it.kind === "more") { setTodosOpen((v) => !v); return; }
-    if (it.event) {
-      if (state.status.state === "readonly") {
-        flushSync(() => setSelectedKey(it.key));
-        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
-        return;
-      }
-      if (eventBusy.current) return;
-      const event = it.event;
-      eventBusy.current = true;
-      act(async () => {
-        try {
-          const notes = await client.calls<{ id: string } | undefined>({ op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title });
-          if (notes) onNavigate({ name: "call", id: notes.id });
-          else setError("These meeting notes are in Trash. Restore them to open them again.");
-        } finally { eventBusy.current = false; }
-      });
-      return;
-    }
+    if (it.event) { onNavigate({ name: "calendar", event: it.event.id }); return; }
     if (it.kind === "approval" && isRequest(it.runID)) onNavigate({ name: "notifications", request: it.runID });
     else if (it.pageID) onOpenPage(it.pageID);
     else if (it.runID) onNavigate({ name: "agent", id: it.runID });
@@ -1141,7 +1136,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
   const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
-  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onOpenEvent={(id) => onNavigate({ name: "calendar", event: id })} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
