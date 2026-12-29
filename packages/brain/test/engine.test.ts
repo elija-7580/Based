@@ -23,6 +23,16 @@ function host(calls: string[] = [], result: (name: string) => ToolResult | Promi
 const never = new AbortController().signal;
 
 describe("ModelEngine", () => {
+  it("reports the current call against its configured context budget, never the unknown model fallback", async () => {
+    const run = async (options: { contextWindow?: number }) => {
+      const provider = new ScriptedProvider([{ text: "OK", usage: { inputTokens: 100, outputTokens: 12 } }]);
+      const engine = new ModelEngine({ provider, model: "unknown", tools: host(), ...options });
+      return (await collect(runTurn(engine, { prompt: "Hello" }, never))).find((e) => e.type === "usage");
+    };
+    expect(await run({ contextWindow: 8192 })).toMatchObject({ context: { used: 112, size: 8192, source: "budget" } });
+    expect(await run({})).not.toHaveProperty("context");
+  });
+
   it("kurze Werkzeugliste: das Modell sieht nur `listed`; run_tool gilt als das gemeinte Werkzeug (Anzeige, Rechte, Aufruf)", async () => {
     const calls: string[] = [];
     const base = host(calls);

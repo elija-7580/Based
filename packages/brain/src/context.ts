@@ -47,6 +47,10 @@ export class ContextBudget {
 
   /** Bekannte Modellfamilien, sonst vorsichtige 32k (Swift `window(for:)`). */
   static windowFor(model: string): number {
+    return ContextBudget.knownWindow(model) ?? 32_000;
+  }
+
+  static knownWindow(model: string): number | undefined {
     const m = model.toLowerCase();
     const name = m.split("/").pop() ?? m;
     if (name.includes("on-device") || m.startsWith("apple/")) return 4096;
@@ -56,7 +60,7 @@ export class ContextBudget {
     if (name.startsWith("o1") || name.startsWith("o3") || name.startsWith("o4")) return 200_000;
     if (name.startsWith("gpt-4o") || name.startsWith("gpt-4-turbo")) return 128_000;
     if (name.startsWith("gemini")) return 1_000_000;
-    return 32_000;
+    return undefined;
   }
 
   get limit(): number {

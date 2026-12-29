@@ -12,6 +12,7 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { TurnBrainExtras } from "../brain/BrainChatUI.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
+import { ContextRing } from "./ContextRing.js";
 import { Composer } from "../components/Composer.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -158,7 +159,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
-              waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
+              latest={e.id === latestTurn} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
           ? <Background key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
@@ -225,8 +226,8 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
   return [events, setLoaded];
 }
 
-const Turn = memo(function Turn({ info, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
-  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
+const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
+  latest: boolean; info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
 }) {
   const { run, client } = p, d = run.data;
   const [events, setEvents] = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
@@ -250,6 +251,7 @@ const Turn = memo(function Turn({ info, waits, writable, onHandedOver, onGrow, .
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
+    {latest && <ContextRing events={events} />}
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
     <Approvals {...p} />
   </div></AnswerHooksContext.Provider>;

@@ -32,7 +32,7 @@ export interface VoiceTranscriptOptions {
   background: boolean;
   /** So lange hat eine offene App Vorrang (Standard 20 s). */
   graceMs?: number;
-  /** Nächster Versuch, wenn Whisper oder das Modell fehlt (Standard 60 s). */
+  /** Wartezeit bei fehlendem Modell oder fehlgeschlagener Transkription (Standard 60 s). */
   retryMs?: number;
 }
 
@@ -47,6 +47,7 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     const tries = (tried.get(asset)?.tries ?? 0) + 1;
     tried.set(asset, { tries, state });
     db.run("INSERT OR REPLACE INTO server_voice_transcripts VALUES (?,?,?)", [asset, tries, state]);
+    return tries;
   };
   const queue = new Set<string>();
   const waitingForAsset = new Map<string, Set<string>>();
@@ -78,17 +79,21 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
       waitingForAsset.set(asset, set);
       return;
     }
-    const transcribe = await opts.transcribe?.();
-    if (!transcribe) {
-      // Whisper oder das Modell fehlt noch (wird in den Einstellungen geladen): später wieder nachsehen.
-      if (opts.transcribe) later(meeting, opts.retryMs ?? 60_000);
-      return;
-    }
     let lines;
-    try { lines = await transcribe({ path: file.path }); }
-    catch (e) {
-      note(asset, "failed");
-      log.warning("voice note not transcribed", { message: e instanceof Error ? e.message : String(e) });
+    try {
+      const transcribe = await opts.transcribe?.();
+      if (stopped || store.isReadOnly || candidate(meeting) !== asset) return;
+      if (!transcribe) {
+        // Das Modell wird noch eingerichtet. Warten verbraucht keinen Versuch.
+        later(meeting, opts.retryMs ?? 60_000);
+        return;
+      }
+      lines = await transcribe({ path: file.path });
+    } catch {
+      if (stopped || store.isReadOnly || candidate(meeting) !== asset) return;
+      const tries = note(asset, "failed");
+      log.warning("voice note not transcribed", { tries });
+      if (tries < MAX_TRIES) later(meeting, opts.retryMs ?? 60_000);
       return;
     }
     // Inzwischen kann die App ihr Transkript geschrieben oder jemand die Notiz gelöscht haben.
