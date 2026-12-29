@@ -47,7 +47,9 @@ export async function spawnAgent(agent: AgentDefinition, o: SpawnAgentOptions): 
   const bad = secretInArguments(agent.args);
   if (bad) throw new Error(`Refusing to start ${agent.name}: a secret-looking argument (${bad}) belongs in an approved environment variable, not on the command line.`);
   const env = childEnvironment(agent.isolated ? {} : o.baseEnv ?? process.env, { agentId: agent.id, approved: o.approvedEnv ?? [], extra: agent.env });
-  const child = spawn(agent.command, agent.args, { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"], shell: process.platform === "win32" });
+  // The Mac app installs its CLI inside the bundle, even without a shell link.
+  const command = process.platform === "darwin" && agent.command === "opencode" ? await which(agent.command, env) ?? agent.command : agent.command;
+  const child = spawn(command, agent.args, { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"], shell: process.platform === "win32" });
   const peer = new JsonRpcPeer((line) => {
     if (!child.stdin || child.stdin.destroyed || child.exitCode !== null) throw new Error("Process exited");
     child.stdin.write(line);
@@ -90,6 +92,10 @@ export async function which(command: string, env: Readonly<Record<string, string
       const p = join(dir, command + ext);
       if (await isExecutable(p)) return p;
     }
+  }
+  if (command === "opencode" && process.platform === "darwin") {
+    const bundled = "/Applications/OpenCode.app/Contents/Resources/opencode-cli";
+    if (await isExecutable(bundled)) return bundled;
   }
   return undefined;
 }
