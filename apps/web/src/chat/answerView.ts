@@ -5,7 +5,7 @@
 // iPhone-App (mobile/NativeChat.tsx).
 import type { ChatPart, ChatTurnBuilder, TranscriptItem } from "@based/brain";
 import type { CircleState } from "@based/ui";
-import { groupSteps, isReadStep, requestOf, secretAskOf, stepLabel, type StepGroup } from "./steps.js";
+import { groupSteps, isCommand, isReadStep, requestOf, secretAskOf, stepLabel, type StepGroup } from "./steps.js";
 
 export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
 
@@ -76,4 +76,29 @@ export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting:
     phase, pending, label: active ? phase : steps.length ? count : thinking ? "Thought" : "Details", count: steps.length ? count : undefined,
     canExpand: !!meta || thinking || steps.some((step) => isReadStep(step) && step.status === "done"),
   };
+}
+
+/** Collapse only finished command traces. Preserve every entry in order for the disclosure. */
+export type ConversationStep = StepGroup & { technical?: true };
+export function conversationSteps(block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): ConversationStep[] {
+  const rows: ConversationStep[] = [];
+  const separate = (p: ChatPart) => p.status === "failed" || waits(p);
+  const technical = (p: ChatPart) => p.kind === "tool" && p.status === "done" && !p.undo && !p.provisional
+    && !waits(p) && (isCommand(p) || /^guardian review$/i.test(p.toolName.trim()));
+  let start = 0;
+  for (let i = 0; i < block.length;) {
+    if (!technical(block[i]!)) { i++; continue; }
+    const first = i;
+    let commands = 0;
+    while (i < block.length && technical(block[i]!)) {
+      if (isCommand(block[i]!)) commands++;
+      i++;
+    }
+    if (!commands || commands === i - first) continue;
+    rows.push(...shownSteps(block.slice(start, first), all, separate));
+    rows.push({ id: block[first]!.id, label: "Checks and commands", technical: true, parts: block.slice(first, i) });
+    start = i;
+  }
+  rows.push(...shownSteps(block.slice(start), all, separate));
+  return rows;
 }
