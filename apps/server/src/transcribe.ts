@@ -169,16 +169,30 @@ export async function runWhisper(cfg: Pick<WhisperConfig, "bin" | "threads" | "t
   try {
     const input = join(dir, "in.wav"), out = join(dir, "out");
     await writeFile(input, wav);
-    const args = ["-m", cfg.model, "-f", input, "-oj", "-of", out, "-np", "-l", opts.language ?? "auto"];
+    const args = ["-m", cfg.model, "-f", input, "-oj", "-np", "-l", opts.language ?? "auto"];
     if (cfg.threads) args.push("-t", String(cfg.threads));
     if (opts.prompt) args.push("--prompt", opts.prompt);
-    await new Promise<void>((resolve, reject) => {
-      execFile(cfg.bin, args, { timeout: cfg.timeoutMs ?? 600_000, maxBuffer: 4 << 20, windowsHide: true, ...(opts.signal ? { signal: opts.signal } : {}) }, (e, _stdout, stderr) => {
-        if (e) reject(new Error(`whisper failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
-        else resolve();
+    const deadline = performance.now() + (cfg.timeoutMs ?? 600_000);
+    const run = (output: string, cpu: boolean) => new Promise<boolean>((resolve, reject) => {
+      const remaining = Math.ceil(deadline - performance.now());
+      if (remaining <= 0) return reject(new Error("whisper timed out"));
+      const command = [...args, "-of", output, ...(cpu ? ["-ng"] : [])];
+      execFile(cfg.bin, command, { timeout: remaining, maxBuffer: 4 << 20, windowsHide: true, ...(opts.signal ? { signal: opts.signal } : {}) }, (e, _stdout, stderr) => {
+        if (!e) return resolve(true);
+        // whisper.cpp can abort in backend initialization when the GPU cannot allocate a buffer.
+        // Only this failure gets one CPU pass. Never retry cancellation, timeout or invalid input.
+        if (!cpu && !e.killed && !opts.signal?.aborted && (e.signal === "SIGABRT" || e.code === 134)
+          && /ggml-backend\.cpp:\d+: GGML_ASSERT\(buffer\) failed/.test(stderr)) return resolve(false);
+        reject(new Error(`whisper failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
       });
     });
-    return JSON.parse(await readFile(out + ".json", "utf8"));
+    let output = out;
+    if (!await run(out, false)) {
+      opts.signal?.throwIfAborted();
+      output = join(dir, "cpu");
+      await run(output, true);
+    }
+    return JSON.parse(await readFile(output + ".json", "utf8"));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
