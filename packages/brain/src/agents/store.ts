@@ -912,7 +912,10 @@ export class AgentStore {
     const known = opts.id && this.run(opts.id);
     if (known) return known;
     const context = opts.context?.trim();
-    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION, ...(opts.keepDecisions ? { keepDecisions: true } : {}), ...(context ? { system: context.slice(0, 4000) } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
+    // Auf einem anderen Gerät oder nach einem Neustart gilt die Auswahl beim Senden.
+    const { model, account } = this.main();
+    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION,
+      ...(model ? { model, ...(account && { account }) } : {}), ...(opts.keepDecisions ? { keepDecisions: true } : {}), ...(context ? { system: context.slice(0, 4000) } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
   }
 
   /** Das Gespräch mit dem Hauptagenten in zeitlicher Folge. */

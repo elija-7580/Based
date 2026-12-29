@@ -25,9 +25,11 @@ function setup(script: Script, opts: { concurrency?: number } = {}) {
     contextPack: (id) => a(() => agents.contextPack(id)), conversation: () => a(() => agents.conversation()),
     memories: () => a(() => brain.memories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
   };
+  const selections = new Map<string, [string | undefined, string | undefined]>();
   const runner = new AgentRunner({
     backend, now: () => ms, autoRetry: true, ...opts,
-    engine: ({ runID, policy }): ChatEngine => {
+    engine: ({ runID, policy, model, account }): ChatEngine => {
+      if (runID) selections.set(runID, [model, account]);
       const e = new ScriptedEngine({ script: (r) => { requests.push(r); return script(r.prompt, r); }, tools: tools.host(runID), policy });
       return e;
     },
@@ -42,10 +44,27 @@ function setup(script: Script, opts: { concurrency?: number } = {}) {
     }
     throw new Error("still running");
   };
-  return { store, brain, agents, chats, tools, runner, requests, idle, pass: (d: number) => { ms += d; } };
+  return { store, brain, agents, chats, tools, runner, requests, selections, idle, pass: (d: number) => { ms += d; } };
 }
 
 describe("Gespräch mit dem Hauptagenten", () => {
+  it("uses the model, reasoning and account chosen at send time, even after a redelivery", async () => {
+    const t = setup(() => [{ text: "OK" }]);
+    const account = "11111111-1111-4111-8111-111111111111";
+    t.agents.saveMain(d => { d.model = "chatgpt/example@high"; d.account = account; });
+    const first = t.agents.say("One");
+    t.agents.saveMain(d => { d.model = "local/next"; delete d.account; });
+    expect(t.agents.say("One", { id: first.id }).id).toBe(first.id);
+    const second = t.agents.say("Two");
+    t.agents.saveMain(d => { delete d.model; });
+    const auto = t.agents.say("Three");
+    await t.idle();
+    expect(t.selections.get(first.id)).toEqual(["chatgpt/example@high", account]);
+    expect(t.selections.get(second.id)).toEqual(["local/next", undefined]);
+    expect(t.selections.get(auto.id)).toEqual([undefined, undefined]);
+    expect(t.requests).toHaveLength(3);
+  });
+
   it("jede Nachricht ist ein Lauf; die nächste kennt, was davor gesagt wurde", async () => {
     const t = setup((p) => [{ text: p === "My dog is called Pixel." ? "Nice name." : "Pixel." }]);
     const one = t.agents.say("  My dog is called Pixel. ");
