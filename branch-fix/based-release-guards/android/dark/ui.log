@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798497874706.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798500847681.json
 
-BUILD SUCCESSFUL in 20s
+BUILD SUCCESSFUL in 24s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -93,28 +93,6 @@ Night mode: yes
 == firstStart (dark)
 == start (dark)
 == walk (dark)
-FAILED: walk (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in walk(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: back
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
-
-
-Time: 207.778
-There was 1 failure:
-1) walk(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: back
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == views (dark)
 == lanes (dark)
 == drawnViews (dark)
