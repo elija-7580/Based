@@ -1,61 +1,61 @@
-success 5c0b756d1557e67f5f4100ff406b2195fa5ec14d
-  ✓  243 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (3.0s)
-  ✓  244 [webkit] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (5.3s)
-  ✓  245 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (3.8s)
-  ✓  246 [webkit] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (3.2s)
-  ✓  247 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (4.2s)
-  ✓  248 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (3.2s)
-  ✓  249 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (6.9s)
-  ✓  251 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.5s)
-  ✓  250 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (8.6s)
-  ✓  252 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.1s)
-  ✓  253 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.9s)
-  ✓  254 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.6s)
-  ✓  255 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.7s)
-  ✓  256 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.3s)
-  ✓  257 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.8s)
-  ✓  258 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.9s)
-  ✓  259 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.7s)
-  ✓  260 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.8s)
-  ✓  261 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.4s)
-  ✓  262 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.6s)
-  ✓  264 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.5s)
-  ✓  263 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.4s)
-  ✓  265 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.6s)
-  ✓  267 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.5s)
-  ✓  266 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (7.4s)
-  ✓  268 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.8s)
-  ✓  269 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.7s)
-  ✓  270 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.4s)
+success fa3076d804f53552f9b37c22d1a7f7af4ac94bd4
+  ✓  212 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · light (9.9s)
+  ✓  214 [webkit] › e2e/phone-native-still.spec.ts:352:3 › Gast › sieht die geteilte Seite in iOS, kann sie nur lesen und bekommt gesagt, wenn sie fehlt (3.3s)
+  ✓  216 [webkit] › e2e/phone-native-table.spec.ts:76:1 › „/“ setzt eine Tabelle ein, geschrieben wird gleich in der ersten Zelle, und der Browser zeigt dasselbe (5.8s)
+  ✓  215 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · dark (9.9s)
+  ✓  217 [webkit] › e2e/phone-native-table.spec.ts:141:1 › Eine Tabelle kommt mit Farben, Formaten und Breiten; in einer großen geht nur die geänderte Zeile hinüber (2.9s)
+  ✓  218 [webkit] › e2e/phone-capture.spec.ts:240:1 › Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück (5.8s)
+  ✓  219 [webkit] › e2e/phone-native-table.spec.ts:168:1 › Spalten stehen untereinander, Getipptes bleibt in seiner Spalte, am Computer stehen sie nebeneinander (5.8s)
+  ✓  220 [webkit] › e2e/phone-native-views.spec.ts:60:1 › Diagramm: Werte, Farben und Reihenfolge wie im Browser, ein Wert zeigt seine Zeilen und bleibt auf dem Rückweg offen (3.2s)
+  ✓  221 [webkit] › e2e/phone-native-table.spec.ts:204:1 › „/2 columns“ legt Spalten an, und geschrieben wird in der ersten (2.4s)
+  ✓  222 [webkit] › e2e/phone-native-views.spec.ts:87:1 › Diagramm: die Suche filtert, ohne Treffer steht es da (2.4s)
+  ✓  223 [webkit] › e2e/phone-native-table.spec.ts:215:1 › Steht in einer Spalte etwas, das iOS nicht zeichnet, bleibt die ganze Seite im Web (2.3s)
+  ✓  224 [webkit] › e2e/phone-native-views.spec.ts:97:1 › Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet sie, ohne Ort steht daneben (3.1s)
+  ✓  225 [webkit] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (3.6s)
+  ✓  226 [webkit] › e2e/phone-native-views.spec.ts:130:1 › Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort (3.2s)
+  ✓  227 [webkit] › e2e/shortcuts.spec.ts:41:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (4.1s)
+  ✓  228 [webkit] › e2e/phone-native-views.spec.ts:162:1 › Formular: Endet die App vor „Submit“, stehen die Antworten beim nächsten Mal wieder da, danach nicht mehr (F162) (7.0s)
+  ✓  229 [webkit] › e2e/shortcuts.spec.ts:70:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (4.9s)
+  ✓  230 [webkit] › e2e/phone-native-views.spec.ts:182:1 › Einrichten bleibt im Web: „Edit form“ öffnet es, „Zurück“ führt zum Schirm der App (3.3s)
+  ✓  231 [webkit] › e2e/shortcuts.spec.ts:93:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (4.3s)
+  ✓  232 [webkit] › e2e/phone-native-views.spec.ts:195:1 › Dashboard: Karten mit Diagramm, Zahl und Zeilen, jede öffnet ihre ganze Ansicht und zurück (3.9s)
+  ✓  233 [webkit] › e2e/shortcuts.spec.ts:127:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (4.4s)
+  ✓  234 [webkit] › e2e/phone-native-views.spec.ts:226:1 › 5000 Zeilen: Zur Hülle geht nur, was zu sehen ist (3.5s)
+  ✓  235 [webkit] › e2e/shortcuts.spec.ts:150:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (5.3s)
+  ✓  236 [webkit] › e2e/phone-native-views.spec.ts:241:1 › Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn (4.4s)
+  ✓  238 [webkit] › e2e/steady-answers.spec.ts:23:1 › Papierkorb: Enter zweimal oder gehalten löscht nicht, Cancel hat den Fokus (4.1s)
+  ✓  237 [webkit] › e2e/shortcuts.spec.ts:198:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (5.1s)
+  ✓  239 [webkit] › e2e/steady-answers.spec.ts:37:1 › Seite im Papierkorb: Enter zweimal im Hinweis löscht nicht (4.1s)
+  ✓  240 [webkit] › e2e/shortcuts.spec.ts:228:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (4.4s)
+  ✓  241 [webkit] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (6.5s)
+  ✓  242 [webkit] › e2e/shortcuts.spec.ts:248:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (5.9s)
+  ✓  244 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (3.8s)
+  ✓  243 [webkit] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (4.6s)
+  ✓  246 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (5.5s)
+  ✓  245 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (6.8s)
+  ✓  248 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (4.6s)
+  ✓  247 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (10.2s)
+  ✓  250 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (4.1s)
+  ✓  249 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (9.2s)
+  ✓  251 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (5.4s)
+  ✓  252 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (6.3s)
+  ✓  254 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (3.1s)
+  ✓  253 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (5.1s)
+  ✓  255 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (5.1s)
+  ✓  256 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (5.8s)
+  ✓  257 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.5s)
+  ✓  259 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (5.2s)
+  ✓  258 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (6.8s)
+  ✓  261 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (6.0s)
+  ✓  260 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (6.5s)
+  ✓  263 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (5.1s)
+  ✓  264 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (4.1s)
+  ✓  262 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (9.6s)
+  ✓  266 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (4.2s)
+  ✓  265 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (6.7s)
+  ✓  268 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (4.7s)
+  ✓  267 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (7.3s)
+  ✓  269 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.8s)
 
-
-  1) [webkit] › e2e/anywhere.spec.ts:43:3 › write anywhere: ask, see the result, insert (dark) ─────
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 3
-    + Received  + 1
-
-    - Array [
-    -   "Friday at 10 works for me. See you then!",
-    - ]
-    + Array []
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      62 |     // Enter fügt ein.
-      63 |     await page.keyboard.press("Enter");
-    > 64 |     await expect.poll(async () => (await calls(page)).inserted).toEqual(["Friday at 10 works for me. See you then!"]);
-         |                                                                 ^
-      65 |   });
-      66 | }
-      67 |
-        at /home/runner/work/Based/Based/apps/web/e2e/anywhere.spec.ts:64:65
-
-    Error Context: test-results/anywhere-write-anywhere-ask-see-the-result-insert-dark--webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/anywhere.spec.ts:43:3 › write anywhere: ask, see the result, insert (dark) ──────
   1 skipped
-  267 passed (11.1m)
+  268 passed (14.2m)
