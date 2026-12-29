@@ -190,7 +190,7 @@ export class AcpEngine implements ChatEngine {
         break;
       }
       case "usage":
-        emit({ type: "usage", inputTokens: u.inputTokens, outputTokens: u.outputTokens, ...(u.costUSD !== undefined ? { costUSD: u.costUSD } : { estimated: true }), model: this.o.agent.name });
+        emit({ type: "usage", ...(u.context ? { context: u.context } : {}), inputTokens: u.inputTokens, outputTokens: u.outputTokens, ...(u.costUSD !== undefined ? { costUSD: u.costUSD } : { estimated: true }), model: this.o.agent.name });
         break;
       case "notice":
         if (u.text) emit({ type: "notice", text: u.text });

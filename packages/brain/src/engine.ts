@@ -373,7 +373,10 @@ export class ModelEngine implements ChatEngine {
     });
     if (signal.aborted) throw new AbortError();
     const cost = estimateCost(this.label, r.usage);
-    emit({ type: "usage", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, costUSD: cost, estimated: true, model: this.label });
+    const size = this.o.contextWindow ?? ContextBudget.knownWindow(model);
+    emit({ type: "usage", inputTokens: r.usage.inputTokens, outputTokens: r.usage.outputTokens, costUSD: cost, estimated: true, model: this.label,
+      ...(size !== undefined && size > 0 && r.usage.inputTokens > 0 ? { context: { used: r.usage.inputTokens + r.usage.outputTokens, size, source: "budget" as const } } : {}),
+    });
     return r;
   }
 

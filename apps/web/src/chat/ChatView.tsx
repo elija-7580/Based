@@ -10,6 +10,7 @@ import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
 import { routeToHash } from "../shell/router.js";
 import { ModelState } from "../components/ModelState.js";
+import { ContextRing } from "./ContextRing.js";
 import { GithubReview } from "./GithubReview.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -905,7 +906,9 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
                 {!showSettings && <div className="chat-contexts">{mode === "panel" ? <ViewContextBar /> : null}{scope}
-                  {extras}</div>}
+                  {extras}
+                  {!s.loading && <ContextRing events={s.events} selected={config.activeModel()?.ref} />}
+                </div>}
                 {showSettings ? null : needsSetup ? <div className="chat-setup" data-testid="chat-setup">
                   <p className="t-desc">Draft now. Connect a model to send.</p>
                   <QuickModelSetup onChoose={kind => { setSetupKind(kind); setPane("settings"); }} />

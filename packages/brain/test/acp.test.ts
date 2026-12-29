@@ -114,6 +114,10 @@ describe("Pfade, Updates, Diffs", () => {
       .toMatchObject({ type: "toolCall", id: "t", input: { kind: "execute", path: "npm test" } });
     expect(parseSessionUpdate({ update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "init", description: "Init" }] } }))
       .toEqual({ type: "commands", commands: [{ name: "init", description: "Init" }] });
+    expect(parseSessionUpdate({ update: { sessionUpdate: "usage_update", used: 80, size: 100 } })).toMatchObject({
+      type: "usage", inputTokens: 0, outputTokens: 0, context: { used: 80, size: 100, source: "acp" },
+    });
+    expect(parseSessionUpdate({ update: { sessionUpdate: "usage_update", inputTokens: 20, used: 80, size: 0 } })).not.toHaveProperty("context");
     expect(parseSessionUpdate({ update: { sessionUpdate: "future_thing" } })).toEqual({ type: "other", kind: "future_thing" });
     expect(parseSessionUpdate({})).toBeUndefined();
   });

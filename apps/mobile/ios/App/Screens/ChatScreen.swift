@@ -11,7 +11,9 @@ struct ChatModel: Decodable, Equatable {
     /// The text belongs to one chat. When that or `rev` changes, the field takes it over.
     /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
     struct Draft: Decodable, Equatable { let id: String; let text: String; let rev: Int; let over: [String]? }
+    struct ContextReading: Decodable, Equatable { let part: Double; let label: String; let detail: String }
     struct Field: Decodable, Equatable {
+        let context: ContextReading?
         let placeholder: String; let draft: Draft; let suggest: [RowModel]; let chips: [ChoiceModel]; let menu: [ChoiceModel]
         let model: String?; let logo: String?; let running: Bool?; let send: Bool; let write: Bool
     }
@@ -583,6 +585,7 @@ private struct ChatComposer: View {
     @Binding var writing: Bool
     let sent: () -> Void
     @State private var text = ""
+    @State private var showContext = false
     @State private var from: ChatModel.Draft?
     /// Text put in by the workspace. It knows that one already.
     @State private var given: String?
@@ -596,8 +599,20 @@ private struct ChatComposer: View {
             DictateFault(dictation: dictation)
             VStack(alignment: .leading, spacing: 2) {
                 if !field.chips.isEmpty { FieldChips(chips: field.chips) { store.act(.chat, "chip", $0) } }
-                TextField(FieldHint.shown(field.placeholder, listening: dictation.on, at: type), text: $text, axis: .vertical).lineLimit(1...7).focused($focus)
-                    .padding(.vertical, 8).disabled(!field.write).accessibilityLabel(field.placeholder).accessibilityIdentifier("chat-field")
+                HStack(alignment: .bottom, spacing: 4) {
+                    TextField(FieldHint.shown(field.placeholder, listening: dictation.on, at: type), text: $text, axis: .vertical).lineLimit(1...7).focused($focus)
+                        .padding(.vertical, 8).disabled(!field.write).accessibilityLabel(field.placeholder).accessibilityIdentifier("chat-field")
+                    if let reading = field.context {
+                        Button { showContext = true } label: {
+                            PartRing(part: reading.part).frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle()).accessibilityLabel(reading.label).accessibilityValue(reading.detail)
+                        .accessibilityIdentifier("chat-context-usage")
+                        .alert(reading.label, isPresented: $showContext) {
+                            Button("Done", role: .cancel) {}
+                        } message: { Text(reading.detail) }
+                    }
+                }
                 HStack(spacing: 4) {
                     if !field.menu.isEmpty {
                         FieldMenu(items: field.menu, name: "chat-menu") { item, choice in
