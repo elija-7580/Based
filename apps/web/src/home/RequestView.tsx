@@ -30,7 +30,9 @@ export function RequestView({ card, asked, work, projectName, testID, ...h }: {
 } & TaskCardHandlers) {
   const p = card.phase, look = CARD[p] ?? { title: card.head, icon: "agent" as const };
   const closable = p === "done" || p === "answered" || p === "fallback" || p === "undone";
-  const project = card.projectID ? projectName(card.projectID) : undefined;
+  // A finished or handed-off card already links to the project in its actions.
+  const hasProjectAction = p === "done" || p === "undone" || p === "handedOff";
+  const project = !hasProjectAction && card.projectID ? projectName(card.projectID) : undefined;
   return <article className="stage-item request-view" data-testid={testID} data-phase={p} data-task-id={card.id} aria-label="Task card" aria-live="polite">
     <header><h2 className="stage-title">{card.input}</h2>
       <p className="t-desc stage-sub"><span data-testid="home-task-head">{card.head}</span>{project ?
