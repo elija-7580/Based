@@ -6,6 +6,7 @@ import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { composerDraft } from "../shell/composerDraft.js";
 import { Composer, type ComposerProps } from "./Composer.js";
+import { agentPictureDraft, pictureTarget, sendAgentPictures } from "../chat/agentPictures.js";
 
 export const mainDraftKey = JSON.stringify(["main-conversation"]);
 
@@ -16,14 +17,14 @@ export function homeDraftKey(projectID: string, followID: string | undefined, le
   return converse ? mainDraftKey : "home";
 }
 
-type Props = ComposerProps & { draftKey: string; snap: AgentSnapshot | undefined; projectID: string; followID?: string | undefined };
+type Props = ComposerProps & { pictureContext?: (() => string | undefined) | undefined; overrideModel?: string | undefined; draftKey: string; snap: AgentSnapshot | undefined; projectID: string; followID?: string | undefined };
 
 /** Switching the recipient may keep the words, never the decision to send them. */
 export function RequestComposer(props: Props) {
   return <BoundRequest key={props.draftKey} {...props} />;
 }
 
-function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, notice, ...props }: Props) {
+function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, notice, pictureContext, overrideModel, ...props }: Props) {
   const project = projectID ? snap?.projects.find(p => p.id === projectID) : undefined;
   const lead = project?.data.lead;
   const recipient = followID ? JSON.stringify(["follow", followID])
@@ -51,7 +52,15 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
     }
     onDraftChange?.(text);
   };
-  return <Composer {...props} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
+  // Home and the panel share the same draft. Neither may send only its caption.
+  const pictures = props.client && props.onSubmit && !followID && (draftKey === mainDraftKey || draftKey === JSON.stringify(["project-chat", projectID]))
+    ? agentPictureDraft(props.client, draftKey) : undefined;
+  const target = pictures && snap ? pictureTarget(snap, projectID, overrideModel) : undefined;
+  const submit = (text: string) => {
+    if (!pictures?.snapshot().images.length) return props.onSubmit?.(text);
+    return sendAgentPictures(pictures, text, target, pictureContext?.());
+  };
+  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
     notice={!changed ? notice : <>{notice}<div className="thread-actions" role="status">
       <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>
       <BasedButton label={"Use " + label} disabled={!!props.disabled || (!followID && !!projectID && !name)}

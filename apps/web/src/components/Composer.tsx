@@ -16,6 +16,7 @@ import { Icon } from "../icons.js";
 
 export interface ComposerProps {
   pictures?: PictureDraft | undefined;
+  pictureRecipient?: string | undefined;
   client?: StoreClient;
   showDetails: boolean;
   modelPicker?: ReactNode;
@@ -63,7 +64,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, pictures, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, pictures, pictureRecipient, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
   /** Zählt jede Änderung am Feld; `sentAt` ist der Stand beim Senden (ein neu geöffnetes Feld kennt keinen und beginnt bei null). */
@@ -133,11 +134,13 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
   }, [attached.busy, attached.caption]);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
-    if (!onSubmit || disabled || sendDisabled || sending || attached.busy || dictation.active || (!text.trim() && !attached.images.length)) return;
+    // Paste can start in another view before this field renders the update.
+    const current = pictures?.snapshot() ?? attached;
+    if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || (!text.trim() && !current.images.length)) return;
     setFailed(undefined);
     const sent = text, at = draft.revision();
     sentAt.current = typed.current;
-    const batch = attached.images.length ? pictures : undefined;
+    const batch = current.images.length ? pictures : undefined;
     const done = (ok: boolean | void) => {
       batch?.finish(ok !== false);
       if (ok === false) { delivery.finish(); return; }
@@ -255,7 +258,7 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
             disabled={disabled}
             autoFocus={autoFocus}
             data-autofocus={autoFocus || undefined}
-            onPaste={pictures ? e => { void pictures.paste(e); } : undefined}
+            onPaste={pictures ? e => { void pictures.paste(e, pictureRecipient); } : undefined}
             onChange={(e) => {
               dictation.cancel();
               setShown(e.target.value, e.target.selectionEnd);
@@ -302,7 +305,7 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
               <Icon name="stop" size={14} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || attached.busy || dictation.active || (!text.trim() && !attached.images.length))}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
             <Icon name="send" size={16} />
           </button>
           </span>

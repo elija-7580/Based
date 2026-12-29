@@ -183,3 +183,32 @@ for (const theme of ["light", "dark"]) {
     await expect(talk(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
   });
 }
+
+test("Main agent keeps a queued picture with its draft on unsupported models and in the panel", async ({ page, browserName }) => {
+  await open(page);
+  await script(page, [{ text: "Checking the calendar." }, { hold: true }]);
+  await say(page, "What is next?");
+  await expect(talk(page).getByText("Checking the calendar.")).toBeVisible();
+  await field(page).fill("Which colour?");
+  await field(page).evaluate(el => {
+    const transfer = new DataTransfer();
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), c => c.charCodeAt(0));
+    transfer.items.add(new File([png], "sample.png", { type: "image/png" }));
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: transfer });
+    el.dispatchEvent(event);
+  });
+  const form = page.locator("form").filter({ has: field(page) });
+  await expect(form.getByAltText("Image 1")).toBeVisible();
+  await field(page).press("Enter");
+  await expect(form.getByText(/Pictures kept/)).toBeVisible();
+  await expect(field(page)).toHaveValue("Which colour?");
+  await expect(talk(page).getByTestId("user-message")).toHaveText(["What is next?"]);
+  await shots(page, "queued-picture", "light", browserName);
+  await page.getByTestId("chat-size").click();
+  const panel = page.getByTestId("chat-panel");
+  await expect(panel.getByAltText("Image 1")).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Message the main agent" })).toHaveValue("Which colour?");
+  await panel.getByRole("button", { name: "Remove image 1" }).click();
+  await expect(panel.getByAltText("Image 1")).toHaveCount(0);
+});

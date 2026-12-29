@@ -3,11 +3,11 @@
 
 import { useSyncExternalStore, type ClipboardEvent } from "react";
 import { MAX_CHAT_IMAGES, MAX_CHAT_IMAGE_BYTES, validChatImages, type ChatImage } from "@based/brain";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 
 const limit = "Paste up to four PNG or JPEG images, 6 MB total.";
-type PictureState = { images: readonly ChatImage[]; busy: boolean; error?: string; caption?: string };
+type PictureState = { images: readonly ChatImage[]; busy: boolean; rejected?: boolean; error?: string; caption?: string };
 const empty: PictureState = { images: [], busy: false };
 
 function read(file: File): Promise<ChatImage> {
@@ -32,28 +32,38 @@ export class PictureDraft {
     this.current = value;
     for (const listener of this.listeners) listener();
   }
-  async paste(event: ClipboardEvent<HTMLTextAreaElement>) {
+  private recipient: string | undefined;
+  matches(recipient: string | undefined) { return this.recipient === recipient; }
+  async paste(event: ClipboardEvent<HTMLTextAreaElement>, recipient?: string) {
     const files = Array.from(event.clipboardData.files).filter(f => f.type.startsWith("image/"));
     if (!files.length) return;
     event.preventDefault();
     if (this.current.busy) return;
     const { images } = this.current;
+    if (!images.length) this.recipient = recipient;
+    if (!this.matches(recipient)) {
+      this.update({ ...this.current, rejected: true, error: "Recipient changed. Remove the previous pictures before adding new ones." });
+      return;
+    }
     if (files.length + images.length > MAX_CHAT_IMAGES || files.reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES ||
         files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
-      this.update({ ...this.current, error: limit });
+      this.update({ ...this.current, rejected: true, error: limit });
       return;
     }
     this.update({ ...this.current, busy: true });
     try {
       const next = [...images, ...await Promise.all(files.map(read))];
       if (validChatImages(next)) this.update({ images: next, busy: false });
-      else this.update({ images, busy: false, error: limit });
+      else this.update({ images, busy: false, rejected: true, error: limit });
     } catch {
-      this.update({ images, busy: false, error: "Couldn’t read the picture. Copy it again." });
+      this.update({ images, busy: false, rejected: true, error: "Couldn’t read the picture. Copy it again." });
     }
   }
+  dismissRejected() {
+    if (!this.current.busy && this.current.rejected) this.update({ images: this.current.images, busy: false });
+  }
   edited() {
-    if (!this.current.busy && this.current.caption !== undefined) this.update({ images: this.current.images, busy: false });
+    if (!this.current.busy && !this.current.rejected && this.current.caption !== undefined) this.update({ images: this.current.images, busy: false });
   }
   remove(index: number) {
     if (!this.current.busy) this.update({ images: this.current.images.filter((_, i) => i !== index), busy: false });
@@ -70,7 +80,7 @@ export function usePictures(draft = idle) {
 }
 
 export function PictureStrip({ draft }: { draft: PictureDraft }) {
-  const { images, busy, error } = usePictures(draft);
+  const { images, busy, error, rejected } = usePictures(draft);
   return <>
     {images.length > 0 && <div role="group" aria-label="Attached images" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       {images.map((image, i) => <span key={i} style={{ display: "inline-flex", alignItems: "center" }}>
@@ -79,7 +89,10 @@ export function PictureStrip({ draft }: { draft: PictureDraft }) {
       </span>)}
       <span className="t-desc">Sent with this message only</span>
     </div>}
-    {error && <p role="alert" className="t-desc composer-error">{error}</p>}
+    {error && <div role="alert" className="t-desc composer-error">{error}
+      {rejected && <BasedButton variant="ghost" label={images.length ? "Keep current pictures" : "Continue without pictures"}
+        disabled={busy} onClick={() => draft.dismissRejected()} />}
+    </div>}
   </>;
 }
 
