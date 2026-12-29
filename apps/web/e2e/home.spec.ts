@@ -359,6 +359,25 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
   await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "sync engines" })).toBeVisible({ timeout: 10_000 });
 });
 
+
+test("selected agenda dates stay legible with a direct path to Calendar", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ calendar: true })));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  const agenda = page.getByTestId("home-agenda");
+  await agenda.locator(".agenda-strip button").nth(1).click();
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(agenda.getByRole("button", { name: "Calendar", exact: true })).toBeVisible();
+    await expect(agenda.getByRole("button", { name: "All days", exact: true })).toBeVisible();
+    await expect(agenda.locator(".agenda-strip li[data-active]")).toHaveCount(1);
+    await expect.poll(() => agenda.locator(".agenda-strip li .t-meta").evaluateAll(nodes => {
+      const boxes = nodes.map(node => node.getBoundingClientRect());
+      return boxes.length === 7 && boxes.every((box, i) => box.width > 0 && (!i || box.left >= boxes[i - 1]!.right));
+    })).toBe(true);
+  }
+});
+
 // „Good morning“ (Elija 11.12.2026) in der einen Liste: Datum unter der Begrüßung, rechts die Woche als Grafik, Suche
 // neben „New page“ und der Composer. Liste und rechte Spalte in drei Fenstergrößen, hell und dunkel.
 // Fotos: test-results/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.

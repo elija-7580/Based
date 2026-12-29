@@ -182,3 +182,50 @@ test("E15-026: Ein verspäteter Sprung ans Ende holt den Fokus nicht aus der Suc
     await vi.waitFor(() => expect(document.activeElement).toBe(rows[2]));
   } finally { off(); rects.mockRestore(); document.body.replaceChildren(); }
 });
+
+test("a full-page whiteboard takes the active panel's fallback focus without leaving the tab order", async () => {
+  const main = document.createElement("main");
+  const surface = '<div class="wb-root" role="application" tabindex="0"></div>';
+  main.innerHTML = `<div class="panel" data-pane="left"><div class="page-board">${surface}</div></div>
+    <div class="panel" data-pane="right" data-active><div class="page-board"><div class="wb-root" aria-busy="true"></div></div></div>`;
+  document.body.append(main);
+  const panel = main.querySelector<HTMLElement>("[data-active]")!;
+  const page = panel.querySelector<HTMLElement>(".page-board")!;
+  const off = installArrowNav(window);
+  try {
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(panel);
+    page.innerHTML = surface;
+    const board = page.firstElementChild as HTMLElement;
+    await vi.waitFor(() => expect(document.activeElement).toBe(board));
+    expect(board.tabIndex).toBe(0);
+    panel.focus();
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(board);
+    expect(board.tabIndex).toBe(0);
+  } finally { off(); main.remove(); }
+});
+
+test("a late whiteboard respects explicit focus, modals and embedded boards", async () => {
+  const main = document.createElement("main");
+  const surface = '<div class="wb-root" role="application" tabindex="0"></div>';
+  main.innerHTML = `<div class="panel" tabindex="-1"><input type="search"><article>${surface}</article><div class="page-board"></div></div>`;
+  document.body.append(main);
+  const panel = main.querySelector<HTMLElement>(".panel")!;
+  const page = panel.querySelector<HTMLElement>(".page-board")!;
+  const field = panel.querySelector("input")!;
+  const off = installArrowNav(window);
+  try {
+    focusRenderedRoute(document);
+    expect(document.activeElement).toBe(panel);
+    field.focus();
+    page.innerHTML = surface;
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(field);
+    panel.focus();
+    panel.insertAdjacentHTML("beforeend", "<dialog open></dialog>");
+    page.innerHTML = surface;
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(panel);
+  } finally { off(); main.remove(); }
+});

@@ -40,3 +40,20 @@ test("discovery is passive and a newly enabled fake ACP program can ask, stream 
     expect((await programs.change("add",{name:"Custom",command:"autohand",args:["--acp"]})).added[0]?.name).toBe("Custom");
   }finally{coding.closeAll();for(const dir of [home,cwd])rmSync(dir,{recursive:true});}
 });
+
+test("Antigravity discovers agy passively and preserves the older executable",async()=>{
+  const home=realpathSync(mkdtempSync(join(tmpdir(),"agy-test-")));
+  const coding=new CodingSessions({roots:[join(home,"project")],agents:()=>[],connect:async()=>{throw Error("unexpected launch");}});
+  try {
+    const programs=new AgentPrograms(coding,{home,env:{PATH:home},approvedEnv:{}},join(home,"private"));
+    const find=async()=> (await programs.list()).available.find(p=>p.id==="antigravity-acp");
+    expect(await find()).toMatchObject({installed:false});
+    for (const command of ["antigravity","agy"]) {
+      writeFileSync(join(home,command),"#!/bin/sh\nexit 1\n",{mode:0o700});
+      expect(await find()).toMatchObject({command,installed:true});
+    }
+    const result=await programs.change("enable",{id:"antigravity-acp"});
+    expect(result.added[0]).toMatchObject({command:"agy",args:["acp","--process-per-session"]});
+    expect(await find()).toMatchObject({enabled:true});
+  } finally {coding.closeAll();rmSync(home,{recursive:true,force:true});}
+});

@@ -55,6 +55,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const scope = JSON.stringify([projectID, lead?.agentID, lead?.squadID]);
   const useOpenCode = !!lead && override === scope;
   const recipient = lead && snap?.agents?.find(a => a.id === lead.agentID);
+  const showLead = recipient && !isGuest() ? () => history.navigate({ name: "team", tab: "agents", item: recipient.id }) : undefined;
   const leadName = lead ? recipient?.name ?? "Unavailable project agent" : "Main agent";
   const writable = state.ready && state.status.state !== "readonly" && !isGuest() && project?.data.status === "active";
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
@@ -94,11 +95,13 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
     {app ? <header className="chat-head" data-app="">
       {/* iOS zeichnet den Kopf: Hier steht nur, was er zu sagen und zu drücken hat. */}
       {settings && <span data-native-back=""><BasedButton label="Back to project" onClick={() => setSettings(false)} /></span>}
-      <AreaActions {...(project && !settings ? { more: [{ label: "Open project", onSelect: () => history.navigate({ name: "project", id: projectID }) }] } : {})}>{settings ? null : <ArtifactMenu />}</AreaActions>
+      <AreaActions {...(project && !settings ? { more: [...(showLead ? [{ label: "Project lead", onSelect: showLead }] : []), { label: "Open project", onSelect: () => history.navigate({ name: "project", id: projectID }) }] } : {})}>{settings ? null : <ArtifactMenu />}</AreaActions>
     </header> : <header className="chat-head">
       {document.documentElement.hasAttribute("data-phone") ? null : <span className="chat-history-buttons"><HistoryButtons history={history} /></span>}
       <ChatMark />
-      <span className="chat-title t-section">{leadName}</span>
+      <span className="chat-title t-section">{showLead
+        ? <BasedButton label={leadName} ariaLabel={"Open project lead " + leadName} variant="ghost" onClick={showLead} />
+        : leadName}</span>
       <ArtifactMenu />
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}

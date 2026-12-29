@@ -159,6 +159,8 @@ function openContextMenu(el: HTMLElement) {
   el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
 }
 
+const boardSurface = ".page-board > .wb-root[role=application][tabindex='0']";
+
 /** Focus the destination once its content is ready. Preserve explicit focus, including search and dialogs. */
 export function focusRenderedRoute(doc: Document) {
   const panel = doc.querySelector<HTMLElement>("main .panel[data-active], main .panel:not([data-pane])");
@@ -166,9 +168,9 @@ export function focusRenderedRoute(doc: Document) {
   if (doc.querySelector('dialog[open],[aria-modal="true"]:not(dialog):not([hidden]):not([aria-hidden="true"])')) return;
   // A nested Suspense boundary (chat, tasks) can resolve without remounting RouteFocus.
   // The pane survives its placeholders, even if the new composer cannot take focus.
-  const destination = panel.querySelector(".screen-loading") ? null : panel.querySelector<HTMLElement>("[data-route-focus]");
-  if (destination) {
-    destination.tabIndex = -1;
+  const destination = panel.querySelector(".screen-loading") ? null : panel.querySelector<HTMLElement>(`[data-route-focus], ${boardSurface}`);
+  if (destination && !destination.closest('[hidden], [inert], [aria-hidden="true"]')) {
+    if (!destination.matches(boardSurface)) destination.tabIndex = -1;
     destination.focus({ preventScroll: true });
   }
   if (doc.activeElement === doc.body) {
@@ -307,7 +309,16 @@ export function installArrowNav(win: Window = window): () => void {
   };
   const onHashChange = () => recover(true);
   win.addEventListener("hashchange", onHashChange);
-  const recovery = new MutationObserver(() => recover());
+  const recovery = new MutationObserver(records => {
+    // The full-page board replaces an inert placeholder after RouteFocus has
+    // already focused the panel. Hand off only that fallback focus.
+    const active = doc.activeElement;
+    if (active?.classList.contains("panel") && records.some(r =>
+      r.target instanceof Element && r.target.classList.contains("page-board") &&
+      active.contains(r.target) && [...r.addedNodes].some(node => node instanceof Element && node.matches(boardSurface))
+    )) focusRenderedRoute(doc);
+    recover();
+  });
   recovery.observe(doc.body, { childList: true, subtree: true });
   const capture = (e: KeyboardEvent) => {
     // Eine Liste mit gewählter Zeile ohne Fokus (Fläche statt Rahmen, z. B. Connections: `data-row` + aria-current)

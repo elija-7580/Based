@@ -47,3 +47,14 @@ describe("Modell über den Server, der neu startet", () => {
     expect((await run([() => new Response("", { status: 401 })])).calls).toBe(1);
   });
 });
+
+it("does not retry an image prompt as plain text on an older server", async () => {
+  const request = vi.fn(async (_endpoint: string, _init?: RequestInit) => new Response("", { status: 404 }));
+  const provider = serverProvider(server, "openai/m", request as unknown as typeof fetch);
+  const images = [{ mimeType: "image/png" as const, data: "iVBORw0KGgoAAAANSUhEUg==" }];
+  expect(provider.imageInput).toBe(true);
+  await expect(provider.stream([{ role: "user", content: "Which one?", images }], {
+    model: "m", tools: [], maxTokens: 5,
+  })).rejects.toThrow("404");
+  expect(request.mock.calls).toEqual([["https://s/agents/v1/model-images", expect.anything()]]);
+});

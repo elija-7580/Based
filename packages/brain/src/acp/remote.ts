@@ -55,6 +55,13 @@ export class CodingClient {
     return (await this.request<{ agents: CodingAgentInfo[] }>("GET", "/coding/agents")).agents;
   }
 
+  async chatFolder(agent: string): Promise<string | undefined> {
+    const data = await this.request<{ agents: CodingAgentInfo[]; cwd?: string }>("GET", "/coding/agents");
+    if (!data.agents.some(a => a.id === agent)) return undefined;
+    // Older servers only expose the common first coding root in subscription status.
+    return data.cwd ?? (await this.chatgpt()).cwd;
+  }
+
   /** Bleibende Kennung des Servers (`CodingWorkspace.place`), sobald die Liste einmal da war; ältere Server nennen keine. */
   place: string | undefined;
 

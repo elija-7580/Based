@@ -51,6 +51,7 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     db.run("INSERT OR REPLACE INTO server_voice_transcripts VALUES (?,?,?)", [asset, tries, state]);
     return tries;
   };
+  const listeners = new Set<(meeting: string, asset: string) => void>();
   const queue = new Set<string>();
   const waitingForAsset = new Map<string, Set<string>>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -77,8 +78,11 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
 
   function report(meeting: string, asset: string) {
     const reason = failure(meeting, asset);
-    if (!reason || meetingInfo(store, meeting)?.error) return;
-    updateMeeting(store, meeting, m => { m.error = reason; }, { name: "Voice transcription failed", undoable: false });
+    if (!reason) return;
+    if (!meetingInfo(store, meeting)?.error)
+      updateMeeting(store, meeting, m => { m.error = reason; }, { name: "Voice transcription failed", undoable: false });
+    // A phone error already on the meeting means there may be no store change to wake the Inbox.
+    for (const listener of listeners) listener(meeting, asset);
   }
 
   // A completed phone transcript can arrive after the last server attempt.
@@ -202,6 +206,10 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
 
   return {
     failure,
+    onFailure(listener: (meeting: string, asset: string) => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     retry(meeting: string, asset: string) {
       const reason = failure(meeting, asset);
       if (!reason || stopped || !opts.background || !opts.transcribe || store.isReadOnly) return false;
@@ -221,6 +229,7 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     stop() {
       stopped = true;
       detach();
+      listeners.clear();
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
     },

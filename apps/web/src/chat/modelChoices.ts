@@ -8,6 +8,10 @@ const thinking: Record<string, string> = { low: "Low", auto: "Standard", high: "
 
 export function modelText(config: AiConfig, choice: ModelChoice) {
   const { kind, model, ref } = choice;
+  if (choice.program) {
+    const { name, location } = choice.program;
+    return { name, detail: location, title: name + " · " + location, api: false };
+  }
   const subscription = providerInfo(kind).viaServer;
   // Ein Abo mit gelesener Liste zeigt das Modell der CLI beim Namen; die Denkstufe steht daneben in ihrer eigenen Wahl.
   const plan = subscription ? config.planModels(kind) : undefined;
@@ -31,7 +35,7 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
 export function shortTitle(config: AiConfig, row: ModelRow, thinking = false): string {
   if (!row.choice) return row.label;
   const { name, api, title } = modelText(config, row.choice);
-  if (api) return title;
+  if (api || row.choice.program) return title;
   // Liste des Abos gelesen: ein beim Namen gewähltes Modell steht mit diesem da, sonst reicht der Anbieter
   if (providerInfo(row.choice.kind).viaServer && config.planModels(row.choice.kind)) return name.slice(name.indexOf(" · ") + 3) === "Default" ? name.split(" · ")[0]! : name.slice(name.indexOf(" · ") + 3);
   return thinking || row.choice.kind !== "chatgpt" ? name : name.split(" · ")[0]!;
@@ -59,17 +63,17 @@ export interface ModelRow {
 export function providerGroup(kind: ProviderKind): string {
   return kind === "chatgpt" ? "ChatGPT subscription" : kind === "claude" ? "Claude subscription" : providerInfo(kind).name;
 }
-const KIND_ORDER: ProviderKind[] = ["chatgpt", "claude", "anthropic", "openai", "google", "mistral", "deepseek", "openrouter", "ollama", "compatible"];
+const KIND_ORDER: ProviderKind[] = ["chatgpt", "claude", "acp", "anthropic", "openai", "google", "mistral", "deepseek", "openrouter", "ollama", "compatible"];
 
 export function modelChoices(config: AiConfig, fixed?: { id: string; label: string; detail: string }, connect = false) {
   const { settings } = config.getState();
   const favorites = settings.favorites ?? [];
-  const models = [...new Map(config.models().filter(m => m.usable).map(m => [config.rowRef(m.ref), m])).values()];
+  const models = [...new Map(config.models().filter(m => m.usable && (!fixed || !m.program)).map(m => [config.rowRef(m.ref), m])).values()];
   const row = (choice: ModelChoice, catalog: boolean): ModelRow => {
     const { name, detail, api } = modelText(config, choice);
     const id = config.rowRef(choice.ref);
     const favorite = favorites.includes(id);
-    const subscription = providerInfo(choice.kind).viaServer === true;
+    const subscription = !choice.program && providerInfo(choice.kind).viaServer === true;
     return { id, choice, label: name, detail, group: favorite ? "Favorites" : providerGroup(choice.kind), favorite, api, subscription, ...(catalog ? { catalog } : {}),
       keywords: [choice.ref, choice.source === "server" || subscription ? config.executionLocation() : providerInfo(choice.kind).name,
         choice.kind === "chatgpt" ? "Thinking" : "", detail].filter(Boolean).join(" · ") };

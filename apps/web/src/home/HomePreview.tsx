@@ -146,7 +146,12 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   const stop = (item.kind === "running" || item.kind === "queued") && item.runID
     ? <BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /> : null;
   const project = item.projectID ? h.projectName(item.projectID) : undefined;
-  const title = <h2 tabIndex={-1} className={h.inline ? "t-label home-preview-title" : "t-section home-preview-title"}>{item.title}</h2>;
+  // The task already shows its question or change below the heading. The inline
+  // card omits the original request, so leave that context above the choices.
+  const heading = n?.kind === "task" && h.inline
+    ? (n.card.input.trim() === n.card.question?.text.trim() ? n.card.head : n.card.input.trim()) || item.title
+    : item.title;
+  const title = <h2 tabIndex={-1} className={h.inline ? "t-label home-preview-title" : "t-section home-preview-title"}>{heading}</h2>;
   const approval = (ask: Extract<NeedsYou, { kind: "approval" }>) => <div className="home-preview-approval" data-testid="home-approval">
     {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
       : <ApprovalRequest key={ask.callID} tool={ask.tool} input={h.approvalInput ?? ask.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", ask.tool, ask.args, askedPage(h.approvalInput ?? ask.args))}

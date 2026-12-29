@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getRecord, NOTIFICATION_TYPE, saveQuickCapture, ScriptedEngine, type NotificationData } from "@based/brain";
-import { createPage, derivedID, meetingInfo, meetingTranscript, replaceTranscript } from "@based/core";
+import { createPage, derivedID, meetingInfo, meetingTranscript, replaceTranscript, updateMeeting } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, expect, it, vi } from "vitest";
@@ -25,7 +25,7 @@ afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
 
-async function watchNote(failures: number, empty = false) {
+async function watchNote(failures: number, empty = false, phoneError?: string) {
   const dir = mkdtempSync(join(tmpdir(), "based-watch-retry-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const db = openNodeDatabase(":memory:");
@@ -37,6 +37,7 @@ async function watchNote(failures: number, empty = false) {
   const page = saveQuickCapture(store, { source: "watch", id: "memo", at: Date.now(), duration: 6,
     asset: { id: hash, name: "Watch recording.m4a", mime: "audio/mp4", size: bytes.length } });
   const meeting = store.children("b:" + page)[0]!;
+  if (phoneError) updateMeeting(store, meeting, m => { m.error = phoneError; }, { name: "Phone error", undoable: false });
   const transcribe = vi.fn(async () => {
     if (failures-- > 0) throw new Error("temporary failure");
     if (empty) { empty = false; return []; }
@@ -73,8 +74,10 @@ it("stops after three failed attempts", async () => {
   expect(note.text()).toEqual([]);
 });
 
-it.each(["failed", "empty", "persistent failure", "late phone transcript"])("handles %s during an explicit Inbox retry of the original Watch recording", async (failure) => {
-  const { store, meeting, db, assets, service, transcribe, text } = await watchNote(failure === "empty" ? 0 : failure === "failed" ? 3 : Infinity, failure === "empty");
+it.each(["failed", "empty", "persistent failure", "late phone transcript", "phone error", "phone error then late transcript"])("handles %s during an explicit Inbox retry of the original Watch recording", async (failure) => {
+  const phoneError = failure.startsWith("phone error") ? "Transcription failed: phone unavailable" : undefined;
+  const { store, meeting, db, assets, service, transcribe, text } = await watchNote(
+    failure === "empty" ? 0 : failure === "failed" ? 3 : Infinity, failure === "empty", phoneError);
   const router = new Router({ log: silentLogger, token: "test-only" });
   const engine = Object.assign(new ScriptedEngine({ script: [{ event: { type: "result", text: "Call Sam on Friday.", isError: false } }] }), { modelRef: "chatgpt/auto" });
   const now = () => Date.now() - 1000;
@@ -95,21 +98,23 @@ it.each(["failed", "empty", "persistent failure", "late phone transcript"])("han
   expect(transcribe).toHaveBeenCalledTimes(limit);
   expect(receipt()?.status).toBe("failed");
   expect(receipt()?.reason).toContain(failure === "empty" ? "No speech" : "three attempts");
-  expect(meetingInfo(store, meeting)?.error).toBe(receipt()?.reason);
+  expect(meetingInfo(store, meeting)?.error).toBe(phoneError ?? receipt()?.reason);
   expect(engine.requests).toHaveLength(0);
-  if (failure === "late phone transcript") {
+  const late = failure === "late phone transcript" || failure === "phone error then late transcript";
+  if (late) {
     replaceTranscript(store, meeting, [{ id: "phone", s: 0, e: 6, t: "Call Sam on Friday." }]);
   }
   expect(await post({ retry: id })).toBe(200);
   await vi.advanceTimersByTimeAsync(2000);
-  if (failure === "persistent failure") {
+  if (phoneError) expect(meetingInfo(store, meeting)?.error).toBe(phoneError);
+  if (failure === "persistent failure" || failure === "phone error") {
     expect(transcribe).toHaveBeenCalledTimes(6);
     expect(receipt()?.status).toBe("failed");
     expect(engine.requests).toHaveLength(0);
     return;
   }
-  expect(transcribe).toHaveBeenCalledTimes(limit + (failure === "late phone transcript" ? 0 : 1));
-  expect(meetingInfo(store, meeting)?.error).toBeUndefined();
+  expect(transcribe).toHaveBeenCalledTimes(limit + (late ? 0 : 1));
+  expect(meetingInfo(store, meeting)?.error).toBe(phoneError);
   expect(text()).toContain("Call Sam on Friday.");
   expect(receipt()?.status).toBe("filed");
   expect(await post({ retry: id })).toBe(409);

@@ -147,3 +147,14 @@ it("For you clears only visible results, preserving hidden routines and outstand
   await act(async () => head.more.find(m => m.label === "Clear all shown")!.onSelect!());
   expect(asked.filter(q => q.op === "inboxDone" || q.op === "inboxClear")).toEqual([{ op: "inboxDone", ids: ["n0"] }]);
 });
+
+it("All protects questions even when a later status update heads the group", async () => {
+  const question = note(1), latest = note(0);
+  question.data.kind = "taskQuestion";
+  question.data.key = latest.data.key;
+  const asked: Q[] = [], s = state([latest, question, note(2)]);
+  await screen(client(async q => { asked.push(q); return []; }, s), s);
+  await press(list(), "1");
+  await act(async () => head.more.find(m => m.label?.startsWith("Clear all"))!.onSelect!());
+  expect(asked.find(q => q.op === "inboxClear")).toMatchObject({ scope: { keep: ["n0", "n1"] } });
+});

@@ -430,6 +430,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const [cameFrom,setCameFrom]=useState<{day:number;view:View}>();
   const go=(d:number,v:View)=>{
     setDraft(undefined);setCameFrom(undefined);
+    // Eine ausstehende Auswahl darf nach dem Blättern nicht nachträglich die aktuelle ersetzen.
+    setFresh(undefined);
     setDay(d);setSel(undefined);setPagesShown(1);
     if(v!==view){setView(v);calendarViewPref.set(v);}
   };

@@ -137,7 +137,13 @@ function needsItem(n: NeedsYou, nowMs: number): HomeItem {
     return it;
   }
   if (n.kind === "stale") return { ...base, kind: "stale", title: n.title, context: "Stopped waiting for you", runID: n.runID, ...(n.taskID ? { taskID: n.taskID } : {}) };
-  return { ...base, kind: "question", title: n.card.input, context: n.card.head, taskID: n.taskID, ...(n.card.projectID ? { projectID: n.card.projectID } : {}) };
+  // The reply belongs to the open decision. Keep the request as context.
+  const { card, projectName } = n;
+  const steps = card.phase === "proposal" ? card.plan.filter(step => !step.applied && !step.blocked) : [];
+  const change = steps.length > 1 ? `${steps[0]!.label} + ${steps.length - 1} more` : steps[0]?.label;
+  const title = card.question?.text.trim() || change || card.head;
+  const context = [projectName, card.input.trim()].filter((s, i, all) => s && s !== title && all.indexOf(s) === i).join(" · ");
+  return { ...base, kind: "question", title, ...(context ? { context } : {}), taskID: n.taskID, ...(card.projectID ? { projectID: card.projectID } : {}) };
 }
 
 const newest = (a: Pick<ArcCard, "atMs" | "id">, b: Pick<ArcCard, "atMs" | "id">) =>

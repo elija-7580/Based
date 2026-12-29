@@ -9,7 +9,7 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
   const slash = ref.indexOf("/");
   const id = ref.slice(0, slash);
   return {
-    id, displayName: id, models: [ref.slice(slash + 1)],
+    id, imageInput: true, displayName: id, models: [ref.slice(slash + 1)],
     async stream(messages, { tools, maxTokens, signal, onEvent, cache }) {
       // Ein Modellaufruf ändert nichts und lässt sich wiederholen. Schon gezeigter Text bleibt stehen, bis die neue
       // Fassung ganz da ist (sie ersetzt ihn). Hat der Aufruf schon ein Werkzeug begonnen, stünde es doppelt da.
@@ -25,7 +25,9 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
         catch (e) { throw tool && !signal?.aborted ? new Error("Model response interrupted. Try again.") : e; }
       };
       const once = async (emit: (e: ProviderEvent) => void): Promise<AIResponse> => {
-        const response = await request(server.url.replace(/\/+$/, "") + "/agents/v1/model", {
+        // A server that predates image support must reject the whole turn, never accept just its text.
+        const path = messages.some(m => m.images !== undefined) ? "/agents/v1/model-images" : "/agents/v1/model";
+        const response = await request(server.url.replace(/\/+$/, "") + path, {
           method: "POST", headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
           body: JSON.stringify({ ref, messages, tools, maxTokens, ...(cache ? { cache } : {}) }), ...(signal ? { signal } : {}),
         });
