@@ -304,7 +304,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
         setSaved(selection && edit !== "new" ? "Saved access for " + edit.name : "");
         setEdit(undefined);
       }} />}
-      <CopyAddress label="MCP address" serverURL={url.replace(/\/+$/, "")} hint="For apps that connect over HTTP. Replace old tokens marked “Owner access”." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
+      <CopyAddress label="MCP address" serverURL={url.replace(/\/+$/, "")} hint="Claude and ChatGPT on the web: add this address under Connectors or Plugins, then sign in with your Based account. The server needs a public https address. Replace old tokens marked “Owner access”." address={mcpEndpoint(target.url)} testID="ai-apps-server-mcp" />
       {error && <span role="alert">{error}</span>}
       {error && <BasedButton label="Retry" onClick={() => {
         setError(undefined);

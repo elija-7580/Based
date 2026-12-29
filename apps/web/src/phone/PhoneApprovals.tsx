@@ -11,6 +11,7 @@ import { approvalText, deletesForever, type HomeItem } from "@based/brain/home";
 import { BasedApproval, BasedApprovalText, BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
+import { ShowBrowser } from "../chat/AgentBrowserPanel.js";
 import { ApprovalDetails, askedPage, useApprovalDetails } from "../home/ApprovalDetails.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
@@ -207,6 +208,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
     details={input === undefined && !review ? undefined : <>
       {review ? <p>{review.effect}</p> : null}
       <ApprovalDetails input={shownInput} />
+      <ShowBrowser tool={review?.tool ?? needs?.tool ?? ""} input={shownInput} name={who} />
       {review?.preview && !envelope ? <p>{review.preview}</p> : null}
     </>}
     onAnswer={writable ? (allow) => void answer(allow) : undefined} open={{ label: openLabel, onClick: onOpen }} />;
