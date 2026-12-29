@@ -16,5 +16,9 @@ export function projectOnlyRows(tasks: AgentSnapshot["tasks"], personal: readonl
 
 export function useProjectOnlyRows(snap?: AgentSnapshot) {
   const personal = useSyncExternalStore(personalIssueIDs.subscribe, personalIssueIDs.get);
-  return useMemo(() => projectOnlyRows(snap?.tasks ?? [], personal), [snap?.tasks, personal]);
+  return useMemo(() => {
+    if (!snap?.issueRows) return projectOnlyRows(snap?.tasks ?? [], personal);
+    const included = new Set(personal);
+    return new Set(snap.issueRows.flatMap(row => row.assigned || included.has(row.taskID) ? [] : [row.rowID]));
+  }, [snap?.tasks, snap?.issueRows, personal]);
 }

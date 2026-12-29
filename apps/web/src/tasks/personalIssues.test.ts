@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { openTasks } from "@based/brain/home";
 import { expect, test } from "vitest";
 import { createTaskTracker, MemoryPersistence, QueryEngine, WorkspaceStore } from "@based/core";
 import { AgentStore, githubIssueRowID, mirrorIssueTask, type AgentSnapshot } from "@based/brain";
@@ -17,6 +18,7 @@ test("100 project issues, two assigned, one adopted, no duplicated tracker rows"
   for (const task of tasks) mirrorIssueTask(store, { ...task.data.githubIssue!, projectID: "website" });
   const excludeRows = projectOnlyRows(tasks, ["issue2", "issue1"]);
   expect(excludeRows.size).toBe(97);
+  expect(openTasks(store, undefined, excludeRows)).toHaveLength(3);
   expect(taskCount(store, tracker.databaseID, excludeRows)).toBe("3 open");
   const view = [...store.views.values()].find(v => v.databaseID === tracker.databaseID)!;
   expect(new QueryEngine(store, { excludeRows }).run(view).rows).toHaveLength(3);

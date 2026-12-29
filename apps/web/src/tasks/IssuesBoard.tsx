@@ -175,7 +175,8 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
             {canAssign(detail) ? <BasedMenu label="Assign" variant={detail.runID ? "secondary" : "primary"} items={assignItems(detail)} /> : null}
             {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <BasedButton label="Plan a response" onClick={() => { const id = detail.taskID, mine = ++attempt.current; setError(undefined); planIssue(client, detailTask).catch((e: unknown) => mine === attempt.current && setError({ id, text: e instanceof Error ? e.message : String(e) })); }} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}
-            {detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account</span> :
+            {snap.issueRows && !snap.issueRows.some(row => row.taskID === detail.taskID) ? <span className="t-meta">This issue has no linked task.</span> :
+              detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account</span> :
               <BasedButton label={personal.includes(detail.taskID) ? "Remove from my tasks" : "Add to my tasks"} onClick={() => {
                 const ids = personalIssueIDs.get();
                 personalIssueIDs.set(ids.includes(detail.taskID) ? ids.filter(id => id !== detail.taskID) : [...ids, detail.taskID]);

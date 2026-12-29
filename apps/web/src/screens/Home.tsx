@@ -261,8 +261,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
     // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
     void Promise.all([
-      client.dueItems(w.fromMs, w.toMs, HOME_DUE_LIMIT + 1, days).catch(() => undefined),
-      client.openTasks().catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
+      client.dueItems(w.fromMs, w.toMs, HOME_DUE_LIMIT + 1, days, backlog).catch(() => undefined),
+      client.openTasks(backlog).catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
     ]).then(async ([due, o, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
@@ -276,7 +276,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       setWorkMissing(due && o ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
     });
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen, backlog]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)

@@ -293,7 +293,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
   let projects = new Map<string, string>();
   let secret: string | undefined, token: string | undefined, unreadable = false;
   let noTasks = new Set<string>(), allowClose = new Set<string>();
-  const info = new Map<string, { project: string; error: string; closeError: string; detailError: string; lastPullAt: number; truncated: boolean; etag: string; since: number; next: number; newest: number; commentsSince: number }>();
+  const info = new Map<string, { cursor: string; error: string; closeError: string; detailError: string; lastPullAt: number; truncated: boolean; etag: string; since: number; next: number; newest: number; commentsSince: number }>();
   const asTask = (repo: string) => !noTasks.has(repo);
   db.exec(`CREATE TABLE IF NOT EXISTS server_github_sync (
     repo TEXT, project TEXT, since_ms INTEGER, newest_ms INTEGER, next_page INTEGER, PRIMARY KEY(repo, project)
@@ -308,10 +308,14 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
     noTasks = new Set(list.filter((r) => !r.tasks).map((r) => r.repo.toLowerCase()));
     allowClose = new Set(token ? list.filter((r) => r.write).map((r) => r.repo.toLowerCase()) : []);
     for (const [repo, project] of projects) {
-      // Einem anderen Projekt zugeordnet: dort fehlt alles, was schon gelesen war. Der Stand beginnt neu.
-      if (info.get(repo)?.project === project) continue;
-      const state = { project, error: "", closeError: "", detailError: "", lastPullAt: 0, truncated: false, etag: "", since: 0, next: 1, newest: 0, commentsSince: 0 };
-      const row = db.all("SELECT * FROM server_github_sync WHERE repo=? AND project=?", [repo, project])[0];
+      // The persisted assignment is relative to the connected login. Once on
+      // upgrade and on account changes, revisit even unchanged issues. Keep
+      // only one cursor per repository so A → B → A also starts fresh.
+      const cursor = stored?.login ? derivedID("github-assignment-sync-v1", api, project, stored.login.toLowerCase()) : project;
+      if (info.get(repo)?.cursor === cursor) continue;
+      db.run("DELETE FROM server_github_sync WHERE repo=? AND project<>?", [repo, cursor]);
+      const state = { cursor, error: "", closeError: "", detailError: "", lastPullAt: 0, truncated: false, etag: "", since: 0, next: 1, newest: 0, commentsSince: 0 };
+      const row = db.all("SELECT * FROM server_github_sync WHERE repo=? AND project=?", [repo, cursor])[0];
       if (row) Object.assign(state, { since: Number(row.since_ms), newest: Number(row.newest_ms), next: Number(row.next_page), truncated: Number(row.next_page) > 1 });
       info.set(repo, state);
     }
@@ -325,7 +329,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
   const webHost = URL.canParse(api) ? new URL(api).host.replace(/^api\./, "") : "github.com";
   const origin = (repo: string) => api + "/repos/" + repo + "/issues";
   const headers = () => ({ Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "User-Agent": "Based" });
-  const pulling = new Map<string, Promise<{ imported: number; truncated: boolean }>>();
+  const pulling = new WeakMap<object, Promise<{ imported: number; truncated: boolean }>>();
   const closing = new Map<string, string>();
   const queued = new Map<string, string>();
   function checkpoint(repo: string, project: string, since: number, newest: number, next: number) {
@@ -352,6 +356,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
 
   async function pull(repo: string, projectID: string) {
     const current = info.get(repo)!;
+    const active = () => info.get(repo) === current && mapped(repo, projectID);
     const signal = signalFor();
     let imported = 0, newest = current.newest, etag = "";
     const since = current.since ? "&since=" + encodeURIComponent(new Date(current.since - 1000).toISOString()) : "";
@@ -361,7 +366,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
         const res = await request(url, { redirect: "error", signal, headers: {
           ...headers(), ...(page === 1 && current.etag ? { "If-None-Match": current.etag } : {}),
         } });
-        if (!mapped(repo, projectID)) throw new Error();
+        if (!active()) throw new Error();
         if (res.status === 304 && page === 1 && current.etag) {
           current.lastPullAt = now();
           current.error = "";
@@ -369,7 +374,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
         }
         if (!res.ok) throw new Error();
         const entries: unknown = await res.json();
-        if (!Array.isArray(entries) || signal.aborted || !mapped(repo, projectID)) throw new Error();
+        if (!Array.isArray(entries) || signal.aborted || !active()) throw new Error();
         if (page === 1) etag = res.headers.get("etag") ?? "";
         for (const item of entries.slice(0, 100)) {
           if (object(item) && typeof item.updated_at === "string") newest = Math.max(newest, Date.parse(item.updated_at) || 0);
@@ -379,7 +384,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
         }
         if (entries.length < 100) {
           current.etag = newest === current.since && page === 1 ? etag : "";
-          checkpoint(repo, projectID, newest, newest, 1);
+          checkpoint(repo, current.cursor, newest, newest, 1);
           current.newest = current.since = newest;
           current.next = 1;
           current.lastPullAt = now();
@@ -388,7 +393,7 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
           return { imported, truncated: false };
         }
       }
-      checkpoint(repo, projectID, current.since, newest, current.next + 5);
+      checkpoint(repo, current.cursor, current.since, newest, current.next + 5);
       current.newest = newest;
       current.next += 5;
       current.truncated = true;
@@ -553,11 +558,11 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
   }
 
   function reconcile(repo: string, projectID: string) {
-    const key = repo + "\n" + projectID;
+    const key = info.get(repo)!;
     const existing = pulling.get(key);
     if (existing) return existing;
     const pending = pull(repo, projectID).then(async (result) => {
-      if (!result.truncated && token && !stop.signal.aborted) await syncDetails(repo, projectID).catch(() => undefined);
+      if (!result.truncated && key === info.get(repo) && token && !stop.signal.aborted) await syncDetails(repo, projectID).catch(() => undefined);
       return result;
     }).finally(() => pulling.delete(key));
     pulling.set(key, pending);

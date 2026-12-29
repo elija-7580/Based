@@ -589,8 +589,8 @@ export class StoreClient {
   }
 
   /** BSD-278: fällige Aufgaben aus den Datenbanken für den rechten Bogen der Startseite. */
-  dueItems(fromMs: number, toMs: number, limit?: number, cuts?: readonly number[]): Promise<DueItem[]> {
-    return this.request({ type: "dueItems", fromMs, toMs, ...(limit ? { limit } : {}), ...(cuts ? { cuts } : {}) });
+  dueItems(fromMs: number, toMs: number, limit?: number, cuts?: readonly number[], exclude?: ReadonlySet<string>): Promise<DueItem[]> {
+    return this.request({ type: "dueItems", fromMs, toMs, ...(limit ? { limit } : {}), ...(cuts ? { cuts } : {}), ...(exclude?.size ? { exclude: [...exclude] } : {}) });
   }
 
   /** Kalender: Datenbanken mit Datum, deren Seiten dort stehen können, und ihre Seiten im Fenster. */
@@ -602,8 +602,8 @@ export class StoreClient {
   }
 
   /** Startseite: offene Aufgaben ohne Datum aus dem Tracker des Bereichs Tasks (Gruppe „No date“). */
-  openTasks(): Promise<DueItem[]> {
-    return this.request({ type: "openTasks" });
+  openTasks(exclude?: ReadonlySet<string>): Promise<DueItem[]> {
+    return this.request({ type: "openTasks", ...(exclude?.size ? { exclude: [...exclude] } : {}) });
   }
 
   /** Startseite: fällige Zeile abhaken; `false`, wenn ihre Datenbank keinen Erledigt-Wert kennt. Rückgängig mit „undo“. */
