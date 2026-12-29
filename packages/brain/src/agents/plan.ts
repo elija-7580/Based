@@ -66,7 +66,7 @@ export const planAction = z.discriminatedUnion("type", [
   /** Projekt in den Papierkorb (26.12.2026): läuft nie ohne den Knopf an der Karte. Heißt wie das Werkzeug, damit Regeln für beide gelten. */
   z.object({ type: z.literal("trash_project"), ...base, projectID: z.string().min(1) }),
   /** Rückfrage an der Karte mit 2–3 Knöpfen. */
-  z.object({ type: z.literal("ask"), ...base, question: text(300), options: z.array(text(60)).min(2).max(3) }),
+  z.object({ type: z.literal("ask"), ...base, question: text(300), options: z.array(text(60)).min(2).max(3), multiple: z.boolean().optional() }),
 ]);
 
 export const plan = z.object({
@@ -96,7 +96,7 @@ export const ACTION_CATALOG = `- answer {text}: answer a pure question directly 
 - schedule {title, when, prompt?}: a reminder or recurring run. when: "YYYY-MM-DD HH:MM", "daily HH:MM", "weekdays HH:MM", "weekly mon HH:MM", "every 2h".
 - update_project {projectID, name?, status? (active|paused|done), goal?}: rename a project, change its goal, or pause, finish or reopen it.
 - trash_project {projectID}: delete a project (it moves to the Trash). Based shows the user one confirmation with a delete button and explains what happens, so never ask first.
-- ask {question, options (2-3 short labels)}: ask back when unsure (which project? which date?).`;
+- ask {question, options (2-3 short labels), multiple? (true only when several answers may be combined)}: ask back when unsure (which project? which date?).`;
 
 /** Die Antwort war Text ohne Plan. */
 export const NO_PLAN = "no JSON object found";

@@ -168,7 +168,7 @@ export type TaskEvent =
   /** Fallback ausgeführt: als Notiz abgelegt. */
   | { type: "filed"; noteID: string; reason: string }
   /** Antwort auf die Rückfrage → neu planen. */
-  | { type: "answer"; option: string }
+  | { type: "answer"; option: string; questionAt?: number; projectID?: string }
   /** Vorschlag bestätigt → ausführen. */
   | { type: "confirm" }
   /** Vorschlag/Rückfrage abgelehnt → als Notiz ablegen (nichts geht verloren). */
@@ -264,6 +264,12 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       log(t, at, "Filed as a note: " + event.reason);
       break;
     case "answer":
+      if (event.questionAt !== undefined && task.updatedAt !== event.questionAt) throw new Error("This question changed. Review it again.");
+      if (event.projectID !== undefined) {
+        if (!event.projectID || event.questionAt === undefined || t.projectID || t.githubIssue || t.delegatedRunIDs?.length
+          || !t.plan?.actions.some(a => a.type === "ask" && a.id === t.question?.actionID)) throw new TransitionError(task.state, event.type);
+        t.projectID = event.projectID;
+      }
       // Eine Ergebnisprüfung darf niemals den ursprünglichen Plan erneut ausführen.
       if (t.delegatedRunIDs?.length) {
         if (event.option !== ACCEPT_RESULT || !t.question?.options.includes(ACCEPT_RESULT)) throw new TransitionError(task.state, event.type);
@@ -272,6 +278,7 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
         log(t, at, "Result accepted");
         break;
       }
+      if (t.question && event.questionAt !== undefined) log(t, at, t.question.text);
       t.answers = [...(t.answers ?? []), event.option];
       t.state = "understanding";
       t.attempts = 0;
