@@ -38,7 +38,7 @@ import { caldavStore } from "../calendar/caldavStore.js";
 import { calendarStore } from "../calendar/store.js";
 import { BrainClient } from "../brain/client.js";
 import { continueAnswer, saveAnswer, type AnsweredCard } from "../home/answers.js";
-import { RequestComposer } from "../components/RequestComposer.js";
+import { homeDraftKey, RequestComposer } from "../components/RequestComposer.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { homeCommands } from "../components/useComposeCommands.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
@@ -190,6 +190,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const snap = state.agents;
   const [error, setError] = useState<string>();
   const [projectID, changeProject] = useState(() => composerDraft("home-project").read());
+  // Finish any draft from the earlier single Home field in place. Never overwrite another conversation.
+  const [legacyDraft] = useState(() => !!composerDraft("home").read());
   const setProject = (id: string) => {
     composerDraft("home-project").write(id);
     changeProject(id);
@@ -487,6 +489,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const itemRun = selectedRun ?? ((selected?.kind === "running" || selected?.kind === "queued") && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined);
   const runTaskRow = typeof itemRun?.data.taskRowID === "string" && itemRun.data.taskRowID !== selected?.pageID ? itemRun.data.taskRowID : undefined;
   followTarget.current = following?.id;
+  const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, !!aiSetting.get() && rt.canConverse());
   const startFollowUp = followable ? () => {
     flushSync(() => setFollowRun(followable.id));
     homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
@@ -1054,7 +1057,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <div className="home-dock" ref={dockRef} onFocus={markDock}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
               {cardSlot}
-              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
+              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
                 {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
               {phone && planner}
