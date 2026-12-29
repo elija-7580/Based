@@ -32,7 +32,7 @@ import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
 import { registerServerAgentConnections } from "./serverAgents.js";
-import { serverLabel, grouped, listKey, marketCategories, marketplace, mergeAccounts, moveRow, offerFacts, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
+import { calendarConnection, partCategory, serverLabel, grouped, listKey, marketCategories, marketplace, mergeAccounts, moveRow, offerFacts, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 import { SetupDialog, type SetupState } from "./SetupDialog.js";
@@ -101,9 +101,24 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   // Eine Zeile mit offenen Feldern und ein offenes Angebot bleiben stehen, was auch gesucht oder gefiltert wird: sonst wäre das
   // Getippte weg und die Liste gesperrt (Astra Runde 2, E8-010).
   const editing = open?.kind === "edit" ? open.id : undefined;
-  const visible = grouped(all, view).flatMap((g) => g.items).filter((i) => !mcp || i.id.startsWith("tool:") || i.id === editing);
+  const calendarOnly = !mcp && category === partCategory("calendar");
+  const visible = grouped(all, view).flatMap((g) => g.items).filter(i =>
+    i.id === editing || (calendarOnly ? calendarConnection(i) : !mcp || i.id.startsWith("tool:")));
   // „All connections“: Googles Werkzeuge als ein Eintrag; „MCP servers“: die einzelnen Server.
   const catalog = mcp ? withoutBundles(offers.filter((o) => o.id.startsWith("tool:") && o !== custom)) : withoutBundled(offers);
+  const googleActions = !mcp && category === "all" ? grouped(catalog, view).flatMap(group => group.items).flatMap(offer => {
+    if (offer.provider !== "google" || offer.id.startsWith("calendar:")) return [];
+    return [{ label: offer.name, description: offer.worksIn ?? offer.purpose, onSelect: () => setOpen({ kind: "add" as const, offer }) }];
+  }) : [];
+  const calendarActions = !mcp && (calendarOnly || category === "all") ? [
+    ["caldav:google", "Google Calendar", "Sign in to read and edit events"],
+    ["account:icloud", "iCloud", "Use an Apple app password"],
+    ["caldav:other", "Manual setup", "CalDAV server, username and password"],
+    ["calendar:ics", "Calendar link", "Subscribe to a read-only calendar"],
+  ].flatMap(([id, label, description]) => {
+    const offer = catalog.find(o => o.id === id);
+    return offer ? [{ label: label!, description: description!, onSelect: () => setOpen({ kind: "add" as const, offer }) }] : [];
+  }) : [];
   const found = new Set(searchConnections(visible, query));
   const groups = grouped(visible.filter((i) => found.has(i) || i.id === editing), view);
   // MCP-Server stehen im Workspace, nicht am Server der Konten: dort fehlt dann nichts.
@@ -188,8 +203,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const listRef = useRef<HTMLDivElement>(null);
   const rows = [...groups.flatMap((g) => g.items.map((i) => ({ key: i.id, item: i }))), ...available.flatMap((g) => g.items.map((o) => ({ key: "add:" + o.id, offer: o })))];
   const formOpen = open?.kind === "add" || open?.kind === "edit";
-  const live = useRef({ rows, current, busy: open !== undefined, formOpen });
-  live.current = { rows, current, busy: open !== undefined, formOpen };
+  const live = useRef({ rows, current, busy: open !== undefined, formOpen, calendarOnly });
+  live.current = { rows, current, busy: open !== undefined, formOpen, calendarOnly };
   const select = (key: string | undefined) => {
     setCurrent(key);
     if (key) queueMicrotask(() => listRef.current?.querySelector(`[data-row="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -236,6 +251,9 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       if (cmd === "open") {
         go();
         if ("offer" in row) return act.current.setOpen({ kind: "add", offer: row.offer });
+        if (live.current.calendarOnly && row.item.Finish && !row.item.fixInEdit) {
+          return act.current.setOpen({ kind: "edit", id: row.item.id, name: row.item.name, Edit: row.item.Finish });
+        }
         // An MCP row opens details even if disconnected. Reconnect has a separate action.
         if (row.item.id.startsWith("tool:") && row.item.Edit) {
           return act.current.setOpen({ kind: "edit", id: row.item.id, name: row.item.name, Edit: row.item.Edit });
@@ -358,6 +376,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       <div className="conn-bar">
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
           items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
+        {googleActions.length && !open ? <BasedMenu label="Connect Google" items={googleActions} align="end" /> : null}
+        {calendarActions.length && !open ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
         {search}{showOffers ? categoryPicker : null}
         {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}
@@ -405,7 +425,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                   onClick={(e) => {
                     const el = e.target as Element;
                     if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu, .conn-inline")) return;
-                    if (item.Edit) setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit });
+                    if (calendarOnly && item.Finish && !item.fixInEdit) setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Finish });
+                    else if (item.Edit) setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit });
                     else e.currentTarget.querySelector<HTMLButtonElement>(".conn-menu button")?.click();
                   }}>
                   <span className="tile"><ConnectionIcon offer={item.offerID ?? (item.group === "models" ? item.id : undefined)} fallback={item.icon} /></span>

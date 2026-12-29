@@ -11,7 +11,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { requestSettingsSection } from "../shell/quickCommands.js";
 import { useLayoutOptions } from "../shell/layoutOptions.js";
 import "./workspace.css";
-import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
+import { hiddenSidebarApps, showSidebarApp } from "../shell/storage.js";
+import { BasedMenu, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
@@ -103,7 +104,11 @@ const jumpOf = (id: NavID) => id === "calls" ? "e" : NAV.find((d) => d.id === id
 
 export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
   // Titel lesen die Zeilen selbst (`PageRow`), Läufe nur die Teile, die sie zeigen: der Sync ändert beides ständig.
-  const outline = useShell(client, (s) => s.outline);
+  const sourceOutline = useShell(client, (s) => s.outline);
+  const hiddenApps = useSyncExternalStore(hiddenSidebarApps.subscribe, hiddenSidebarApps.get);
+  const outline = useMemo(() => sourceOutline?.apps && hiddenApps.length
+    ? { ...sourceOutline, apps: sourceOutline.apps.filter(app => !hiddenApps.includes(app.id)) }
+    : sourceOutline, [sourceOutline, hiddenApps]);
   const status = useStatus(client);
   const [expanded, setExpanded] = useState<Set<string>>(expandedPages.get);
   const [collapsed, setCollapsed] = useState<Set<string>>(collapsedSections.get);
@@ -1030,13 +1035,32 @@ export async function exportFromMenu(client: Pick<StoreClient, "exportPage">, id
 
 /** Eine eigene App: öffnet ihre erste Seite. Umbenennen, ordnen und löschen stehen in der App selbst und unter „Apps“. */
 function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kind: "app" }>; style: CSSProperties; active: boolean; onOpen: () => void }) {
+  const showMenu = (el: HTMLElement) => {
+    const trigger = el.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]");
+    trigger?.focus();
+    if (trigger?.getAttribute("aria-expanded") !== "true") trigger?.click();
+  };
   return (
     <div role="treeitem" aria-level={1} aria-selected={active} aria-label={row.name} tabIndex={active ? 0 : -1} data-row="" data-testid="sidebar-app"
       className={"tree-row" + (active ? " active" : "")} style={{ ...style, paddingLeft: indent(0) }}
-      onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onOpen(); }}>
+      onContextMenu={e => { e.preventDefault(); e.stopPropagation(); showMenu(e.currentTarget); }}
+      onClick={e => { if (e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button")) onOpen(); }}
+      onKeyDown={e => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") onOpen();
+        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          e.preventDefault();
+          e.stopPropagation();
+          showMenu(e.currentTarget);
+        }
+      }}>
       <span className="twisty" aria-hidden="true" />
       <span className="tree-icon" aria-hidden="true"><Icon name={appIcon(row.icon)} size={16} /></span>
       <span className="tree-title">{row.name}</span>
+      <BasedMenu label={"Actions for " + row.name} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
+        { label: "Open", onSelect: onOpen },
+        { label: "Remove from sidebar", description: "Keep in Apps", onSelect: () => showSidebarApp(row.id, false) },
+      ]} />
     </div>
   );
 }
