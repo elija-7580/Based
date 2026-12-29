@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useSyncExternalStore, type ClipboardEvent } from "react";
+import { useRef, useSyncExternalStore, type ClipboardEvent } from "react";
 import { MAX_CHAT_IMAGES, MAX_CHAT_IMAGE_BYTES, validChatImages, type ChatImage } from "@based/brain";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 
-const limit = "Paste up to four PNG or JPEG images, 6 MB total.";
+const limit = "Add up to four PNG or JPEG images, 6 MB total.";
 type PictureState = { images: readonly ChatImage[]; busy: boolean; rejected?: boolean; error?: string; caption?: string };
 const empty: PictureState = { images: [], busy: false };
 
@@ -19,8 +19,8 @@ function read(file: File): Promise<ChatImage> {
   });
 }
 
-const unreadable = "Couldn’t read the picture. Copy it again.";
-type PictureReads = { batches: File[][]; error?: string; done?: Promise<void> };
+const unreadable = "Couldn’t read the picture. Try another PNG or JPEG.";
+type PictureReads = { batches: (readonly File[])[]; error?: string; done?: Promise<void> };
 
 // Clipboard items are readable only during the paste event. A browser can expose
 // the same image in both lists, so use items only if files supplied no images.
@@ -58,10 +58,14 @@ export class PictureDraft {
     const files = clipboardImages(event.clipboardData);
     if (files?.length === 0) return;
     event.preventDefault();
+    return this.addFiles(files, recipient);
+  }
+  async addFiles(files: readonly File[] | null, recipient?: string) {
+    if (files?.length === 0) return;
     // A send owns a fixed batch. During a read, accept further pastes in order.
     if (this.current.busy && !this.reading) {
       // The next caption is editable already. Keep it from being sent without this picture.
-      this.update({ ...this.current, rejected: true, error: "Picture not added. Paste it again after the current message finishes." });
+      this.update({ ...this.current, rejected: true, error: "Picture not added. Add it again after the current message finishes." });
       return;
     }
     const { images } = this.current;
@@ -128,6 +132,25 @@ export class PictureDraft {
 const idle = new PictureDraft();
 export function usePictures(draft = idle) {
   return useSyncExternalStore(draft.subscribe, draft.snapshot);
+}
+
+/** Hold the intended destination while the system picker is open. */
+export function PicturePicker({ draft, recipient, disabled }: { draft: PictureDraft; recipient: string | undefined; disabled: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const target = useRef<{ draft: PictureDraft; recipient: string | undefined } | null>(null);
+  return <>
+    <BasedIconButton label="Add pictures" icon={<Icon name="image" size={18} />} disabled={disabled}
+      onClick={() => { target.current = { draft, recipient }; input.current?.click(); }} />
+    <input ref={input} hidden multiple type="file" accept="image/png,image/jpeg" disabled={disabled}
+      onChange={event => {
+        const chosen = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        const original = target.current;
+        target.current = null;
+        if (disabled || original?.draft !== draft || original.recipient !== recipient) return;
+        void draft.addFiles(chosen, recipient);
+      }} />
+  </>;
 }
 
 export function PictureStrip({ draft }: { draft: PictureDraft }) {

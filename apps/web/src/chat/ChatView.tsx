@@ -631,6 +631,20 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
   /** Sendet eine Nachricht oder führt den Befehl aus. `false`: Der Text bleibt im Feld stehen. */
   const sPictureScope = controller.pictureScope;
   const pictures = writable && s.editing === undefined ? picturesFor(sPictureScope) : undefined;
+  const [picturePage, setPicturePage] = useState<object>();
+  const reviewing = native && reading && pictures && picturePage === sPictureScope;
+  const reviewPictures = (text: string) => {
+    if (controller.pictureScope !== sPictureScope || deviceDraft(draftKey).read() !== text) {
+      toast.show("The draft changed. Check your message and try again.");
+      return;
+    }
+    setPicturePage(sPictureScope);
+  };
+  const closePictures = () => {
+    // Das Textfeld würde beim Wechsel die noch nicht bestätigte Bildunterschrift erneut laden.
+    if (pictures?.snapshot().busy) return toast.show("Pictures are still being processed. Try again in a moment.");
+    setPicturePage(undefined);
+  };
   const submit = (written: string): false | void | Promise<void> => {
     setPane("chat");
     if (pictures && pictures.snapshot().busy && pictures.snapshot().caption === undefined) return false;
@@ -675,6 +689,12 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
   };
   /** Das Feld der iPhone-App leert sich sofort: Scheitert das Bearbeiten, kommt der Text zurück. Steht dort schon anderes, holt ihn „Edit message“. */
   const submitNative = (text: string): false | void => {
+    // Nach einem Layoutwechsel kann am selben Entwurf noch ein Bild hängen. Das reine Textfeld zeigt es nicht.
+    const pending = pictures?.snapshot();
+    if (pending && (pending.busy || pending.rejected || pending.images.length)) {
+      toast.show("Choose “Add or review pictures” from the + menu before sending.");
+      return false;
+    }
     const editing = s.editing, asked = editing === undefined ? undefined : controller.editedMessage ?? askedAt(editing);
     const job = submit(text);
     if (!(job instanceof Promise)) return job;
@@ -753,7 +773,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     </section>
     </ArtifactWorkspace>
   );
-  if (native) return (
+  if (native && !reviewing) return (
     <BrainChatContext.Provider value={brain}>
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || cli || s.loading ? [] : sources} inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} className="chat-view chat-page" aria-label="Chat with Based" data-testid="chat-page">
@@ -761,6 +781,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
         onNew={() => { setFromList(true); startNew(); }} onImport={onImport && (() => report(onImport().then((n) => toast.show(n === 0 ? "No old chats found." : `Imported ${n} chat${n === 1 ? "" : "s"}.`))))} onCli={(session, connection) => { setCli({ session, connection }); setPane("chat"); }} />
         : cli ? <NativeCliChat session={cli.session} connection={cli.connection} onBack={() => { setCli(undefined); setPane("history"); }} />
         : <NativeConversation key={draftKey} client={client} controller={controller} config={config} s={s} items={t.items} title={title} draftKey={draftKey} inputID={inputID} brain={brain} brainEvents={brainEvents} actions={messageActions} resumable={resumable} writable={writable} model={modelState} settled={ai.loaded}
+          onPictures={reading && pictures ? reviewPictures : undefined}
           commands={slash.items} onCommand={pickCommand} permissions={PERMISSIONS} permission={permissionName} onPermission={pickPermission} projects={agents?.projects.filter((x) => x.data.status === "active") ?? []} elsewhere={elsewhere} useLocal={useLocal} loadError={!!loadError} models={models.length}
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
@@ -784,7 +805,9 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={talk ? MAIN_CONVERSATION : s.chatID ?? ""} sources={showHistory || showSettings || cli || talk || s.loading ? NO_SOURCES : sources}
       inputID={talk ? talkInput : s.editing === undefined ? inputID : undefined}>
     <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
-      <header className="chat-head">
+      {reviewing ? <header className="chat-head" data-app="" data-native-title={title}>
+        <span data-native-back=""><BasedButton label="Back to chat" onClick={closePictures} /></span>
+      </header> : <header className="chat-head">
         {mode === "page" && history && !document.documentElement.hasAttribute("data-phone") ? <span className="chat-history-buttons"><HistoryButtons history={history} /></span> : null}
         {renaming?.at === "title" && !talk && !showSettings && !showHistory ? <BasedInlineName label="Chat name" value={renaming.title || title} testID="chat-rename" onSave={saveName} onClose={endRename} />
           : <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>}
@@ -805,7 +828,7 @@ export function ChatView({ client, history, controller, chats, list, mode, quiet
             icon={<Icon name={mode === "panel" ? "expand" : "sidebar"} size={18} />} onClick={onToggleMode} /> : null}
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
-      </header>
+      </header>}
       {scheduling && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
         action={<BasedButton variant="ghost" label="Cancel" onClick={planner.close} />} />}
       {scheduled !== undefined && agents && <div className={scheduling && writable ? "chat-fill" : undefined} hidden={!scheduling || !writable}><ChatSchedule key={scheduled.n} held={planner.held} client={client} snap={agents} initial={scheduled.text}

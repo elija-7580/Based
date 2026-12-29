@@ -212,3 +212,26 @@ test("Main agent keeps a queued picture with its draft on unsupported models and
   await panel.getByRole("button", { name: "Remove image 1" }).click();
   await expect(panel.getByAltText("Image 1")).toHaveCount(0);
 });
+
+test("Main agent can choose two photos, remove one and keep the other in the panel", async ({ page, browserName }) => {
+  const theme = browserName === "webkit" ? "dark" : "light";
+  await open(page, theme);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const form = page.locator("form").filter({ has: field(page) });
+  const pick = page.waitForEvent("filechooser");
+  await form.getByRole("button", { name: "Add pictures" }).click();
+  const chooser = await pick;
+  expect(chooser.isMultiple()).toBe(true);
+  const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  await chooser.setFiles(["one.png", "two.png"].map(name => ({ name, mimeType: "image/png", buffer })));
+  await expect(form.getByAltText("Image 2")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await form.getByRole("button", { name: "Remove image 1" }).click();
+  await expect(form.getByAltText("Image 2")).toHaveCount(0);
+  await expect(form.getByAltText("Image 1")).toBeVisible();
+  await expect(talk(page).getByTestId("user-message")).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await shots(page, "chosen-picture", theme, browserName);
+  await page.getByTestId("chat-size").click();
+  await expect(page.getByTestId("chat-panel").getByAltText("Image 1")).toBeVisible();
+});
