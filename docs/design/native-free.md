@@ -1,6 +1,9 @@
-# Nichts vom System
+# Bedienelemente im Web-Inhalt
 
-Jeder Klick in Based öffnet Based-Oberfläche – auch der Rechtsklick, an jeder Stelle. Umsetzung: `packages/ui/src/native`
+Diese Regeln betreffen die Browser- und WebView-Oberfläche. Für native Leisten, SwiftUI, Compose und die
+Datum- und Zeitwahl auf Touch-Geräten gelten die Plattformregeln in [elements.md](elements.md).
+
+Umsetzung: `packages/ui/src/native`
 (`@based/ui/native`, Styles `@based/ui/native.css`), einmal am Start eingeschaltet (`installNativeFree` in
 `apps/web/src/main.tsx`). Die Rechnung steht in `logic.ts` (Unit-Tests `packages/ui/test/native.test.ts`), das Verhalten
 prüft `apps/web/e2e/native-free.spec.ts` in Chromium und WebKit.
@@ -15,7 +18,7 @@ prüft `apps/web/e2e/native-free.spec.ts` in Chromium und WebKit.
 | „Einsetzen“-Blase von WKWebView | – | Die Hülle liest die Zwischenablage über `tauri-plugin-clipboard-manager`. |
 | Drehfelder, Such-„x“, Kalender-Symbol, AutoFill-Knöpfe an Feldern | aus | `native.css`. |
 
-Regeln für neue Oberflächen:
+Für neue Desktop-Webansichten gelten folgende Regeln.
 
 - Kein `alert/confirm/prompt`, kein `dialog.*` aus Tauri, keine `type="date|time|color"`-Felder.
 - Schwebendes über `openLayer`/`showMenu` (liegt im Top Layer, nimmt dem Feld den Fokus nicht, schließt bei Klick

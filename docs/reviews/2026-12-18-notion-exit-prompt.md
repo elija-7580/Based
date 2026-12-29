@@ -1,3 +1,5 @@
+> **Archived assignment.** This records a past review. Its deadlines, file ownership and merge instructions have expired. Follow [AGENTS.md](../../AGENTS.md) for current work.
+
 # Task A of 2: Finish the automation so Based replaces Notion. Server and Mac app only
 
 You are working on **Based** (`github.com/elija-7580/Based`, branch `main`, at or after `5b60cbfa`). The owner, Elijá,

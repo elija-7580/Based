@@ -12,7 +12,7 @@ das Aussehen bleibt „Based Default“ (ADR 0012).
   Astryx-Styles liegen in CSS-Layern (`reset` → `astryx-base` → `astryx-theme`); Based-Klassen ohne Layer gewinnen
   also immer. Die wenigen Element-Grundregeln von Based (`button`, `a`, `h1…`, Fokusring) stehen deshalb im Layer
   `reset`, damit sie Astryx-Komponenten nicht Schrift und Textfarbe wegnehmen.
-- `AGENTS.md` und `.claude/CLAUDE.md`: Kurzanleitung der CLI für Agenten (`astryx init`).
+- Die CLI läuft aus dem Workspace mit `pnpm --filter @based/web exec astryx <cmd>`. Die Based-Regeln stehen in [AGENTS.md](../../AGENTS.md).
 
 ## Theme „Based Default“
 
@@ -24,22 +24,10 @@ das Aussehen bleibt „Based Default“ (ADR 0012).
 | `apps/web/src/icuMessage.ts` | setzt die englischen Astryx-Meldungen zusammen, im Bündel statt `intl-messageformat` (Alias in `vite.config.ts`); der Test vergleicht mit dem Original |
 | `apps/web/src/astryxIcons.tsx` | Icons für Astryx-Komponenten im Based-Strich (ersetzt Lucide aus dem neutralen Theme) |
 
-Abbildung in Kürze:
-
-| Astryx | Based |
-|---|---|
-| `--color-background-body` / `-surface` / `-card` / `-popover` | `canvas` / `bg` / `surface-raised` / `surface-card` |
-| `--color-text-primary` / `-secondary` / `-disabled` | `ink` / `muted` / `control-border` |
-| `--color-accent` + `--color-on-accent` (primärer Button, Fokus) | `button` + `button-ink` (Tinte) |
-| `--color-neutral`, `--color-accent-muted`, Track, Skeleton | `selected` |
-| `--color-border` / `-emphasized` | `line` / `control-border` |
-| Fehler | `danger` (Text, Rand, Füllung), Tönung `status-blocked` |
-| Info / Warnung / Erfolg, Farbfamilien (Badge) | Tönungen `status-ready` / `-blocked` / `-neutral` / `-review` mit Tinte; `synced` nur für Icon und Rand |
-| `--radius-inner` / `-element` / `-container` / `-page` | 6 / 10 / 18 / 36; Buttons, Badges, Segmente = Pille |
-| `--spacing-1…4`, `-6`, `-8`, `-10` | `space-1…7` (gleiches 4-px-Raster) |
-| `--shadow-low` / `-med` / `-high` | `shadow-control` / `-float` / `-menu` |
-| Schrift | `--font-ui` / `--font-head` / `--font-mono` (Systemschrift), Größen aus den Typo-Rollen |
-| Bewegung | 120 / 180 ms, `ease-out` |
+Die vollständige Zuordnung steht in [`astryxThemeSpec`](../../packages/design-tokens/src/astryx.ts).
+Dort erhalten Fläche und Karte `bg`, Popover `surface-card` und der primäre Knopf `button` und `button-ink`.
+Für die Radien gelten die Rollen `sm`, `md`, `xl` und `sheet`. [Tests](../../packages/design-tokens/test/astryx.test.ts)
+prüfen die Abbildung in beiden Themes.
 
 Der **Marker ist nicht abgebildet** – er ist nie Akzent-, Button- oder Statusfarbe (ein Test prüft das).
 
@@ -78,11 +66,11 @@ und dass nichts künstlich verdickt wird.
 ## Based-Wrapper (`@based/ui/astryx`)
 
 Dünne Wrapper, damit Views keine Astryx-Props kennen müssen. Ansehen: Einstellungen → Diagnostics → „Open design
-kit“ (`#prefs-kit`), Screenshots `screens/archive/web-astryx-kit-*.png`.
+kit“ (`#prefs-kit`), aktuelle [Bildregeln](screens/README.md).
 
 | Baustein | Wofür |
 |---|---|
-| `BasedButton` | `variant`: `primary` (Tinte, eine pro Ansicht) · `secondary` · `ghost` · `danger`; `busy`, `disabled`, `type="submit"` |
+| `BasedButton` | `variant`: `primary` (blaue Entscheidung, höchstens einmal pro Ansicht) · `secondary` · `ghost` · `danger`; `busy`, `disabled`, `type="submit"` |
 | `BasedDialog` | Titel, Untertitel, Inhalt, `actions` rechts unten; `busy` sperrt das Schließen, `form` den Klick daneben |
 | `BasedConfirm` | Rückfrage vor Unumkehrbarem (AlertDialog), schließt nach `onConfirm` |
 | `BasedMenu` | Menü an einem Button: `items` mit `label`, `description`, `danger`, `{}` = Trennlinie |
@@ -142,15 +130,10 @@ für Zeilen: `screens/settings/parts.tsx` (`Group`, `Row`, `Value`). Adresse ein
   Astryx-Importe, feste px und (seit 28. 12. 2026) von Hand gebaute Menüs, Popover und Fenster je Datei gegen `ci/design-allowlist.json`. Neue Verstöße machen den Lauf rot; die Liste
   darf nur schrumpfen (`--shrink` nach einer Umstellung).
 
-## Offen
+## Bestehende Ausnahmen
 
-- Umstellung auf die Based-Bausteine läuft über Backlog-Einträge „Design · Umstellung …“ (Stand 12. 11.: 10 von 63
-  Oberflächen nutzen die Wrapper, 41 importieren Astryx direkt, 153 rohe `<button>`, Editor-Menüs im
-  Ariakit-Standard). Reihenfolge: Editor-Menüs → Seitenmenü/Quick Find → Sidebar → Dialoge → Rest.
-- Schleier hinter Suche und Dialogen: Token `scrim` (auch `--color-overlay`), dunkelt in beiden Themen ab.
-- Tokens für Diagramm- und Syntaxfarben, falls Astryx-Charts/CodeBlock genutzt werden.
-- Glas (`data-material="glass"`) für Astryx-Popover und -Dialoge auf Apple-Plattformen.
-- Bundle-Größe beobachten (Komponenten einzeln importieren: `@astryxdesign/core/Button`).
+`ci/design-allowlist.json` erfasst die noch erlaubten Abweichungen je Datei. Die Zahlen lassen sich mit
+`node ci/design-guard.mjs` prüfen. Für Scrims verwendet das Theme bereits `--color-overlay` aus `scrim`.
 
 ## Nachschlagen
 

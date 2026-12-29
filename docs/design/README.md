@@ -1,11 +1,9 @@
 # Designsprache „Based Default“
 
-Stand 22. 12. 2026 (v13), entschieden mit Elija (ADR 0012, Nachträge v8/v9/v13). Quelle der Werte: `packages/design-tokens/tokens.json`;
-das teilbare Brand-Book liegt als Design-System-Artefakt „Based“ in Claude, die Entwürfe auf dem Canvas
-„Based – Design“.
-
-**Bedienelemente:** Größe, Schrift, Zustände und Einblendungen jedes Elements stehen verbindlich in
-[`elements.md`](elements.md) (Element-System v13, 22. 12. 2026).
+Für Bedienelemente, Zustände und Plattformausnahmen gilt die aktuelle Fassung von
+[`elements.md`](elements.md), insbesondere der einleitende Gestaltungsabschnitt. Die verbindlichen Werte stehen in
+[`tokens.json`](../../packages/design-tokens/tokens.json). [Astryx](astryx.md) beschreibt die Web-Integration.
+[ADR 0012](../adr/0012-design-language.md), Brand-Book und Entwürfe dokumentieren die Entwicklung.
 
 ## Grundsätze
 
@@ -32,19 +30,12 @@ erfolgreiche Apps (Obsidian, Bear) sind im Standard ruhig und lassen sich tief a
 
 | Bereich | Werte |
 |---|---|
-| Flächen | `bg` = `canvas` #FFFFFF / #1C1C1E (jede Fläche) · `sidebar` #F5F5F7 / #262628 (die einzige getönte Spalte) · `surface-raised` #F2F2F5 / #2E2E31 (Überfahren, Marken) · `surface-card` #FFFFFF / #2A2A2D (obenauf) · `selected` #E8E8ED / #3A3A3E · `line` #EBEBEF / #303033 |
-| Text | `ink` #1D1D1F / #F5F5F7 · `ink-2` (Seitentext) · `muted` #6E6E73 / #A3A3AA (≥4,5:1 auf allen Flächen) |
-| Aktion | `button` = Blau (#0A66F0 / #1470F5), eine primäre Aktion pro Ansicht; `accent` #0A66F0 / #5CA3FF für Text, Punkt und Icon; `accent-soft` für die Auswahl mit Vorschau |
-| Fokus, Auswahl | `focus-ring` blau (Tastatur-Fokus, fokussierte Tabelle, Zelleneditor, markiertes Medium, Einfügestelle beim Ziehen) · `selection-bg` (markierter Text) – nie Marker (BSD-367) · `accent-soft` (gewählte Zeile) · `selected` (Ort in der Navigation) |
-| Signal | `marker` #F1DE8A (Fläche, Tag) · `marker-strong` #E0C24A (Strich am Absatz) · `marker-calm`, nur für Text von Agenten in Seiten |
-| Status | Kreis: `ring` (offen), `ink` (in Arbeit), `button` (wartet auf dich), `tick` (fertig), `danger` (gescheitert); immer mit Wort |
-| Schrift | Default: Systemschrift, Titel 32/650, Text 16/1.68, Beschreibung 13/450 +0,005 em, Meta 12/500 +0,01 em, Tab-Label 10,5/600 +0,02 em · Font Based: Schibsted Grotesk überall · Seiten-Schrift Serif: Literata · Stil Bold: Titel 40/800, Text 17/1.7 · Mono 11,5 für Daten |
-| Bedienelemente | `control-md` 32 (Standard) · `control-sm` 28 (nur dichte Daten) · `control-lg` 40 · `keycap` 20 · Beschriftung `label` 14/500 |
-| Abstände | 4-px-Raster `space-1…8` · Seitenbreite 720 px · Randspalte 120 px · eine Leiste, Standard 256 px, verstellbar; eingeklappt 48 px |
-| Radien | 4 (Tags) · 6 (Code, Blockauswahl) · 9 (Zeilen, Knöpfe, Felder) · 12 (Menüs, Karten) · 14 (Schwebendes) · 36 (Sheets) · Pille (Zähler, Gesichter) · Icon 23 % |
-| Icons | 2 px Strich, 24-px-Raster, runde Enden; Navigation zusätzlich gefüllt im aktiven Zustand; Touch-Ziel ≥ 44 px |
-| Material | `data-material="glass"` auf Apple-Plattformen (Blur 22 px, Sättigung 180 %); sonst solid |
-| Bewegung | 120/180 ms, ease-out, nur Deckkraft und Position |
+| Flächen | `bg` und `canvas` für den Grund, `sidebar` für die Leiste, `line` als Trennung, `surface-raised` beim Überfahren |
+| Text | `ink`, `ink-2` und `muted`. Zahlen und Zeiten in der UI-Schrift mit Tabellenziffern |
+| Aktion | `button` für die primäre Entscheidung, `accent` für Neues oder Wartendes, `danger` für Fehler und Löschen |
+| Fokus und Auswahl | `focus-ring` für Tastaturfokus, `selection-bg` für markierten Text, `selected` für gewählte Zeilen und Orte |
+| Status | `StatusCircle` mit Bezeichnung, `ProgressCircle` für Projekte |
+| Größen, Radien, Abstände und Bewegung | Rollen aus den Tokens verwenden. Auswahl und Ausnahmen stehen in [elements.md](elements.md) |
 
 Umschalter als Attribute am Wurzelelement: `data-theme`, `data-typeface="based"`, `data-style="bold"`, `data-density="compact"`,
 `data-marker`, `data-calm` — siehe `packages/design-tokens/tokens.css`.
@@ -56,12 +47,11 @@ Umschalter als Attribute am Wurzelelement: `data-theme`, `data-typeface="based"`
 | Absatz/Block, den ein Agent schrieb | Tag **Based** mit Herkunft („aus deiner Aufnahme“). Kein Strich am linken Rand (Elijá, 22. 12. 2026) |
 | Textstelle im eigenen Text | `marker`-Fläche hinter der Stelle |
 | Datenbankzeile/Board-Karte, seit dem letzten Blick geändert | ruhiger Punkt in `muted` mit dem Namen „Changed by Based“ (seit 22. 12. 2026, kein Gelb) |
-| Graph-Knoten | `marker`-Füllung, `marker-strong`-Kontur |
 
 Nie auf Buttons, Überschriften, Hintergründen, Fehlern oder für etwas, das ein Mensch getan hat. Der Marker
 trägt Bedeutung nie allein: Tag, Tooltip und Screenreader-Label sagen es in Worten.
 
-## Flächen und Elemente (v8)
+## Flächen und Elemente
 
 - Desktop: eine Leiste auf `sidebar`, daneben die Seite auf `bg` bis an den Rand, eine Linie dazwischen. Aktiver Eintrag
   = `selected`, Name 600, Icon gefüllt; Zähler als Zahl in `accent`, wenn etwas neu ist.
@@ -69,20 +59,17 @@ trägt Bedeutung nie allein: Tag, Tooltip und Screenreader-Label sagen es in Wor
   Nav-Eintrag (`bg` + `shadow-panel`), Radius 10, Schließen-× erst beim Überfahren. Ziehen zeigt die Einfügestelle als
   Linie in `focus-ring`. ⌘-Klick/Mittelklick öffnet im Hintergrund, ⌘T/⌘W wo der Browser sie durchlässt.
 - Listen sind Zeilen mit Haarlinie (`.group.lines`), 32 px hoch, ohne graue Fläche.
-- Composer: graue Fassung, weißes Feld, darin Pillen **Agent · Compute · Permission** (Icon-Kreis + Label +
-  Pfeil). Menüs: Popover mit Icon-Kacheln, Beschreibung, Häkchen; Compute = Auto/Fast/Deep/„Specific model…“,
-  Permission = Ask every time / Ask before edits (Standard) / Work freely.
-- Mobile: runde 44-px-Kopf-Buttons, Menü-Icon = zwei Striche ungleicher Länge, schwebende Tab-Leiste (Pille) mit
-  gefülltem aktivem Icon und rundem Capture-Button, Capture als Sheet (Voice/Text/Photo).
+- Für Eingabefelder, Menüs und den Composer gelten die Einträge in [elements.md](elements.md).
+  Die Abschnitte zu Telefon, SwiftUI und Compose unterscheiden Web-Inhalt und native Bedienung.
 
-## Kleine Schrift (v9)
+## Kleine Schrift
 
 Unter 20 px wird die Laufweite nur weiter, nie enger; kleine Größen bekommen etwas mehr Gewicht (450–600) und
 Zeilenhöhe. Sekundärtext immer `muted`, nie heller. Nie eine Überschrift verkleinern. Auf Apple-Systemen
 `font-optical-sizing: auto` lassen und nie „SF Pro Display“ erzwingen — die Systemschrift wählt unter 20 pt
 selbst den Text-Schnitt. Ein Test prüft, dass kein Stil unter 20 px negativ gesperrt ist.
 
-## Material je Plattform (v9)
+## Material je Plattform
 
 | Plattform | Material |
 |---|---|
@@ -92,36 +79,24 @@ selbst den Text-Schnitt. Ein Test prüft, dass kein Stil unter 20 px negativ ges
 | Linux · Web | solide `surface-raised` + `shadow-float` |
 | Barrierefreiheit | „Transparenz reduzieren“ oder Calm-Modus → überall solide |
 
-Text, Listen und Seiten liegen nie auf Glas. Auf iOS kommt echtes Glas nur über native Leisten um die
-Web-Ansicht — offene Architekturfrage.
+Text, Listen und Seiten liegen nie auf Glas. Für native iOS-Leisten und SwiftUI gelten die iPhone-Abschnitte in [elements.md](elements.md).
 
 ## Muster
 
-- **Home (eine Liste, seit 11. 12. 2026; löst den Zeitbogen aus Mockup v10 ab):** zwei Spalten. Links die Begrüßung
-  mit Datum und Zählung, darunter **eine Liste** mit allem, was Aufmerksamkeit braucht, in Gruppen nach Zeit: „Needs
-  you“, „Running“, „Overdue“, „Today“, „Tomorrow“, „Next 7 days“, „Finished“. Zeilen in Standardhöhe (Icon, Titel,
-  Herkunft in `muted`, Zeit rechts); Arbeit eines Agenten nennt den Agenten in Worten. j/k oder ↑/↓ wandern, „e“ erledigt
-  (fällige Zeile wird in ihrer Datenbank abgehakt, Hinweis mit „Undo“), Enter öffnet, Esc hebt die Auswahl auf. Ganz ohne Maus: „z“ nimmt „e“ zurück, Home/End springen ans Ende,
-  „a“/⇧„a“/„d“ beantworten eine Freigabe, „i“ springt in den Composer, Esc dort zurück in die Liste (Register:
-  `shell/keymap.ts`, Abschnitt „Home“). Rechts
-  auf `surface-soft` die Vorschau des gewählten Eintrags mit seinen Aktionen; ohne Auswahl steht dort „Good morning“:
-  ein Satz aus echten Ereignissen, die Woche als Balken je Tag, „New page“/Suche/Recent und unten der Composer mit der
-  Auftragskarte. Schmal (unter 46 rem) stehen Liste und rechte Spalte untereinander. Agent- und Projekt-Detail
-  als eigene Seiten (`#agent-<id>`, `#project-<id>`).
+- **Home:** Aufbau und Zeilen folgen „Arbeit im Überblick (Home)“ in [elements.md](elements.md).
+  Die Belegung steht im Abschnitt Home von `apps/web/src/shell/keymap.ts`.
+
 - **Seite:** Breadcrumb, Titel, Metazeile, Randspalte für Agent-Notizen, Text max. 720 px.
-- **Datenbank (14. 11. 2026, Notion-Aufbau; Aussehen seit 22. 11. 2026 wie auf basednotes.app):** Ansichten als Pillen
-  mit Icon, die aktive Ansicht trägt eine Unterlinie; inline mit nur einer Ansicht kein einzelner Tab („Table“),
-  leerer Titel unsichtbar. Werkzeugleiste gedimmt (inline und auf der ganzen Seite), beim Überfahren oder mit Fokus voll;
-  gesetzte Filter und „New“ bleiben voll. „New“ ist neutral (`surface-raised`), weil die aktive Ansicht schon in Tinte
-  steht. Tabelle nur mit waagrechten Haarlinien über die ganze Breite, Spaltenkopf in `muted` ohne Typ-Icon (der Typ
+- **Datenbank:** Für die aktive Ansicht und „New“ gelten Punkte 5 und 8 in [elements.md](elements.md).
+  Tabelle nur mit waagrechten Haarlinien über die ganze Breite, Spaltenkopf in `muted` ohne Typ-Icon (der Typ
   steht im Spaltenmenü), Fußzeile ohne Linie – Berechnungen erst beim Überfahren. Spalten ohne festgelegte Breite
   wachsen im gleichen Verhältnis, bis die Tabelle die Seite füllt (höchstens doppelt so breit); wer eine Spalte zieht,
-  legt die Breiten fest. Status ist ein Kreis mit Text (v13). Datum kurz („Feb 12“, mit Jahr nur
+  legt die Breiten fest. Status ist ein Kreis mit Text. Datum kurz („Feb 12“, mit Jahr nur
   außerhalb des laufenden Jahres), solange die Spalte kein eigenes Format hat. Daten in der UI-Schrift, Mono nur für IDs.
   Alle Ansichten stehen auf einer Kante: auf der Datenbank-Seite auf der des Titels (`--dbui-inset: 0`), sonst mit
   `--dbui-inset`. Board: Spalten teilen sich die Breite (höchstens doppelte Grundbreite), eine leere Spalte „No …“
   erscheint nicht, die Knöpfe im Spaltenkopf erst beim Überfahren oder mit Fokus. Timeline und Kalender: Einträge
-  sind grau und tragen den Kreis ihres Status (elements.md, v13 Punkt 8), „No date“ ist zu, solange nichts ohne Datum da ist.
+  sind grau und tragen den Kreis ihres Status (elements.md, Punkt 8), „No date“ ist zu, solange nichts ohne Datum da ist.
   Liste: Zeilen hängen ihren Innenabstand heraus. Galerie: Karten ohne Bild sind eine ruhige Fläche ohne leeres Cover.
 - **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
   „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
@@ -160,7 +135,7 @@ Web-Ansicht — offene Architekturfrage.
 - **Abschnitt („Section“):** Toggle-Überschrift mit Hintergrundfarbe = Fläche (Radius 14) um Überschrift und Inhalt,
   Farbe aus den Block-Tokens, Linien darin leiser; eingebettete Datenbanken liegen ohne eigene Fläche darin. Slash
   „Section“ legt eine graue an, die Farbe kommt über Blockmenü → Color.
-- **Graph:** Projekte gefüllt in Tinte, Seiten als Ringe, Agent-Änderungen im Marker.
+- **Graph:** Projekte gefüllt in Tinte, Seiten als Ringe.
 - **Einstellungen → Darstellung:** Theme, Stil, Marker, Dichte, Calm, Agent-Details.
 - **Icons:** Linien auf 24-px-Raster, 2 px, runde Enden; gefüllt im aktiven Zustand. Kein Emoji, kein „Sparkle“ für KI.
 - **Ton:** kurz, aktiv, Buttons nennen die Aktion („Ask“, „Approve“). Agenten sagen, was sie taten und was
