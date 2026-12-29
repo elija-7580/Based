@@ -21,12 +21,17 @@ export function ActivityRetention({ server, onChanged }: { server: SyncConfig; o
   const latest = useRef(server);
   latest.current = server;
   const [counting, setCounting] = useState(false);
+  // Nur die jüngste Zählung gilt: Eine frühere gäbe „Save“ mit der falschen Zahl frei (Astra, 27.12.2026, E14-006).
+  const asked = useRef(0);
   const load = useCallback(async (count = false) => {
+    const mine = ++asked.current;
     // Eine frühere Zählung gilt nicht mehr: gezeigt wird nur, was jetzt gezählt ist.
-    if (count) { setCounting(true); setNow((n) => { if (!n) return n; const { expired: _, ...rest } = n; return rest; }); }
+    setCounting(count);
+    if (count) setNow((n) => { if (!n) return n; const { expired: _, ...rest } = n; return rest; });
     const next = await readRetention(latest.current, count).catch(() => undefined);
+    if (mine !== asked.current) return;
     if (next) setNow(next);
-    if (count) setCounting(false);
+    setCounting(false);
   }, []);
   useEffect(() => { void load(); }, [load, server.url, server.token]);
   if (!now) return null;
@@ -39,7 +44,9 @@ export function ActivityRetention({ server, onChanged }: { server: SyncConfig; o
     setBusy(true);
     setError("");
     try {
-      setNow(await saveRetention(server, Number(years), password, second.value));
+      const next = await saveRetention(server, Number(years), password, second.value);
+      asked.current++;
+      setNow(next);
       setOpen(false);
       onChanged();
     } catch (e) { setError(second.explain(e, "Could not save the setting.")); } finally { setBusy(false); }

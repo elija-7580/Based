@@ -12,6 +12,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
 import { reviewRun } from "../team/runReview.js";
+import { MAIL_TOOLS } from "../home/useMailEnvelope.js";
 import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FirstDays } from "../home/FirstDaysList.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
@@ -21,9 +22,9 @@ import { targetRoute } from "../inbox/model.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { useSnapshot } from "../shell/useSnapshot.js";
+import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import {
-  HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  BRIEF_DAYS, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { agentName, githubIssueRowID, inboxRows, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
@@ -36,13 +37,14 @@ import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
 import { BrainClient } from "../brain/client.js";
 import { continueAnswer, saveAnswer, type AnsweredCard } from "../home/answers.js";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer } from "../components/RequestComposer.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { homeCommands } from "../components/useComposeCommands.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
 import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
+import { requestContext } from "../chat/requestContext.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
@@ -50,7 +52,7 @@ import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
 import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
-import { derivedID, personRef } from "@based/core";
+import { derivedID, outlineNode, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
@@ -68,6 +70,8 @@ import { assignables } from "../tasks/assignees.js";
 import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
+import { pastedSecret } from "@based/brain/secrets";
+import { sendMainTurn, sendProjectTurn } from "../chat/sendMainTurn.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -76,7 +80,7 @@ import "../home/today.css";
 import "../home/overview.css";
 import { PhoneStart } from "../phone/PhoneStart.js";
 import { openPhoneAsk, PHONE_SECTION } from "../phone/phoneEvents.js";
-import { PhoneApprovals } from "../phone/PhoneApprovals.js";
+import { PhoneApprovals, PhoneRequest } from "../phone/PhoneApprovals.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
@@ -88,7 +92,7 @@ import { reuse } from "../worker/reuse.js";
 import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { nativeScreens } from "../mobile/nativeScreens.js";
-import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
+import { homeVisit, recentPages, resumePages, startPage, WELCOME_TITLE } from "../shell/storage.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
@@ -113,7 +117,7 @@ export interface HomeProps {
 const RECENT_SHOWN = 4;
 /** Am Rechner steht „Recent“ als Liste in der rechten Spalte. */
 const RECENT_DESKTOP = 5;
-/** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
+/** So viele fällige Zeilen zeigt Home höchstens je Tag, dazu so viele überfällige. Gibt es mehr, steht ein „+“ an der Zahl. */
 const DUE_LIMIT = 50;
 /** So viele Kästchen aus Seiten holt Home, wenn die älteren aufgeklappt sind. */
 const TODOS_OPEN_LIMIT = 200;
@@ -134,7 +138,7 @@ function keysBlocked(e: KeyboardEvent): boolean {
  */
 export const Home = memo(guarded("Home", HomeContent), sameHome);
 /** Ein erledigter Eintrag von Home und sein Rückweg in der Datenbank. */
-interface Settled { it: HomeItem; step?: string | undefined; marked?: boolean }
+interface Settled { it: HomeItem; step?: string | undefined; marked?: boolean; /** Es gab einen Schritt zum Zurücknehmen. */ way?: boolean }
 /** Was kurz nacheinander erledigt wurde: eine Meldung, ein ⌘Z. */
 interface Streak { items: Settled[]; work: Promise<unknown>; undo?: () => Promise<void> }
 
@@ -171,10 +175,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const o = state.outline;
     if (!o) return { recent: [], favorites: [] };
     const trashed = new Set(o.trash.map((t) => t.id));
-    const show = (id: string) => !!o.nodes[id] && !trashed.has(id);
-    const page = (id: string) => ({ id, kind: o.nodes[id]!.kind, icon: o.nodes[id]!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
+    const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
+    const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
-      recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
+      recent: resumePages(recentList).filter(r => show(r.id) && state.titles.get(r.id)?.trim()).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
     };
   }, [phone, recentList, state.outline, state.titles]);
@@ -191,11 +195,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     changeProject(id);
   };
   const [savingModel, setSavingModel] = useState(false);
-  const available = !projectID || snap?.projects.some((p) => p.id === projectID && p.data.status === "active");
+  const destination = snap && requestContext(snap, projectID);
+  const available = !projectID || !!destination;
   const dismissed = useDismissed();
   const hidden = useDoneItems();
 
-  const loadError = useSnapshot(client, "agents", state.ready && !snap);
+  const agentsError = useSnapshot(client, "agents", state.ready && !snap);
+  /** Was von Aufgaben und Kästchen gerade nicht geladen werden konnte. */
+  const [workMissing, setWorkMissing] = useState<string>();
 
   const busy = (snap?.runs ?? []).some((r) => r.data.status === "running" || r.data.status === "queued");
   const now = useNow(busy ? 1000 : 5000);
@@ -204,8 +211,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   // Fällige Zeilen: überfällig (90 Tage zurück), heute, sieben Tage voraus. Zwei Abfragen, weil jede höchstens 50
   // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
-  const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; capped: boolean }>({ items: [], capped: false });
+  const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; cutDays: readonly number[] }>({ items: [], cutDays: [] });
   const [dueRev, setDueRev] = useState(0);
+  const loadError = agentsError || workMissing ? <>{agentsError}{workMissing ? <LoadFailure label={workMissing} retry={() => setDueRev((n) => n + 1)} /> : null}</> : null;
   // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
   const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
   // BSD-686: offene Kästchen aus allen Seiten, mit denselben Auslösern neu geholt. Seit 24.12.2026 stehen sie bei den
@@ -231,16 +239,24 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    const w = briefWindow(Date.now());
+    const w = briefWindow(Date.now()), days = Array.from({ length: BRIEF_DAYS }, (_, i) => dayStart(w.todayMs, i));
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
-    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined)]).then(async ([a, b, o, t]) => {
+    // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
+    void Promise.all([
+      client.dueItems(w.fromMs, w.toMs, DUE_LIMIT + 1, days).catch(() => undefined),
+      client.openTasks().catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
+    ]).then(async ([due, o, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
       if (x) setProjectWork((was) => reuse(was, x));
-      setBriefDue((was) => reuse(was, { items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT }));
-      setOpenTasks((was) => reuse(was, o));
-      setOpenTodos((was) => reuse(was, t));
-    }, () => undefined);
+      if (due) {
+        const parts = [w.fromMs, ...days].map((at, i) => ({ at, items: due.filter((d) => d.dueMs >= at && d.dueMs < (days[i] ?? Infinity)) }));
+        setBriefDue((was) => reuse(was, { items: parts.flatMap((p) => p.items.slice(0, DUE_LIMIT)), cutDays: parts.filter((p) => p.items.length > DUE_LIMIT).map((p) => p.at) }));
+      }
+      if (o) setOpenTasks((was) => reuse(was, o));
+      if (t) setOpenTodos((was) => reuse(was, t));
+      setWorkMissing(due && o ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
+    });
     return () => { live = false; };
   }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
@@ -280,7 +296,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return out;
   }, [composer.id, snap]);
   const allItems = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden, pageTitle: (id) => state.titles.get(id) }),
+    () => homeList({ nowMs: now, model, due: briefDue.items, cutDays: briefDue.cutDays, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden, pageTitle: (id) => state.titles.get(id) }),
     [now, model, briefDue, openTasks, openTodos, todosOpen, events, inbox, held, hidden, state.titles],
   );
 
@@ -312,14 +328,30 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return false;
     setError(undefined);
     const follow = followTarget.current;
+    const lead = projectID && snap?.projects.find(p => p.id === projectID)?.data.lead;
+    if (!follow && lead) {
+      if (!available || savingModel || isGuest()) return false;
+      await sendProjectTurn(client, projectID, text, lead);
+      if (homeRef.current?.isConnected && !followTarget.current) onNavigate({ name: "chat", projectID });
+      return true;
+    }
     if (follow) {
       // Folgeauftrag an den Agenten des gewählten Laufs; der neue Lauf steht danach gewählt in der Liste.
       const next = await client.agents<{ id: string }>({ op: "followUp", id: follow, text });
-      setFollowRun(undefined);
-      setWantRun(next.id);
+      // Inzwischen woanders weitergemacht: Der neue Lauf steht in der Liste, die Auswahl bleibt.
+      if (followTarget.current === follow) { setFollowRun(undefined); setWantRun(next.id); }
       return true;
     }
     if (!available || savingModel) return false;
+    // Selected runs and explicit project assignments keep their own destination.
+    // Without a model the existing task flow still offers setup and a retry.
+    if (!projectID && aiSetting.get() && !isGuest() && rt.canConverse()) {
+      if (pastedSecret(text)) throw new Error("Remove the key first, or use the main chat to store it safely.");
+      const home = homeRef.current;
+      await sendMainTurn(client, text);
+      if (home?.isConnected && home === homeRef.current && !followTarget.current) onNavigate({ name: "chat", id: "main" });
+      return true;
+    }
     await rt.submit(text, projectID ? { projectID } : {});
     if (!phone) setSelectedKey(undefined);
     return true;
@@ -350,7 +382,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         return;
       }
       if (how === "always" && !canRemember(n)) return;
-      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how, snap?.main.permissions.rules ?? "");
+      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how);
     });
 
   const stopRun = (runID: string) =>
@@ -372,7 +404,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     // Wartet ein Agent dieses Auftrags auf ein Ja, führt die Karte selbst dorthin, statt nur in seine Aufzeichnung.
     const waiting = snap && list.items.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
-      onAnswer: (o) => act(() => rt.runner.answer(taskID, o)), onConfirm: () => act(() => rt.runner.confirm(taskID)),
+      projects: snap?.projects,
+      onAnswer: (o, context) => context ? rt.runner.answer(taskID, o, context) : act(() => rt.runner.answer(taskID, o)),
+      onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onReview: waiting ? () => setSelectedKey(waiting.key) : undefined,
       retryBlocked: prior?.blocked,
@@ -462,34 +496,32 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [toast, setToast] = useState<{ text: string; undo?: () => void; streak?: boolean }>();
   const closeToast = useCallback(() => setToast(undefined), []);
   // Der Rückweg steht auch in der gemeinsamen Liste (shell/pageUndo.ts): ⌘Z gilt weiter, wenn der Hinweis weg ist.
+  const streak = useRef<Streak | undefined>(undefined);
   const say = useCallback((text: string, undo?: () => Promise<unknown>, redo?: () => Promise<unknown>) => {
     const back = undo && offerUndo(undefined, () => { setToast(undefined); return undo(); }, { label: text, redo });
+    // Ein neuer Hinweis: Was davor noch erledigt wird, meldet sich nicht mehr an seiner Stelle (Astra, 27.12.2026, E14-016).
+    streak.current = undefined;
     setToast({ text, ...(back ? { undo: back } : {}) });
   }, []);
 
   const notificationRoute = (it: HomeItem) => targetRoute(inbox.find(row => row.ids.some(id => it.inboxIDs?.includes(id)))?.head.target);
   const eventBusy = useRef(false);
+  const meetingNotes = (it: HomeItem) => {
+    const event = it.event;
+    if (!event || eventBusy.current || state.status.state === "readonly") return;
+    eventBusy.current = true;
+    act(async () => {
+      try {
+        const notes = await client.calls<{ id: string } | undefined>({ op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title });
+        if (notes) onNavigate({ name: "call", id: notes.id });
+        else setError("These meeting notes are in Trash. Restore them to open them again.");
+      } finally { eventBusy.current = false; }
+    });
+  };
   const open = (it: HomeItem) => {
     if (it.key === MAIL_REVIEW) { replies.review(); return; }
     if (it.kind === "more") { setTodosOpen((v) => !v); return; }
-    if (it.event) {
-      if (state.status.state === "readonly") {
-        flushSync(() => setSelectedKey(it.key));
-        homeRef.current?.querySelector<HTMLElement>(".home-preview h2")?.focus();
-        return;
-      }
-      if (eventBusy.current) return;
-      const event = it.event;
-      eventBusy.current = true;
-      act(async () => {
-        try {
-          const notes = await client.calls<{ id: string } | undefined>({ op: "eventNotes", eventID: event.id, startMs: event.startMs, title: event.title });
-          if (notes) onNavigate({ name: "call", id: notes.id });
-          else setError("These meeting notes are in Trash. Restore them to open them again.");
-        } finally { eventBusy.current = false; }
-      });
-      return;
-    }
+    if (it.event) { onNavigate({ name: "calendar", event: it.event.id }); return; }
     if (it.kind === "approval" && isRequest(it.runID)) onNavigate({ name: "notifications", request: it.runID });
     else if (it.pageID) onOpenPage(it.pageID);
     else if (it.runID) onNavigate({ name: "agent", id: it.runID });
@@ -511,7 +543,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   // Erledigen, einzeln oder mehrere auf einmal. Was kurz nacheinander erledigt wird (Auswahl, „e“ gedrückt halten),
   // gehört zu einer Folge mit einer Meldung und einem Undo für alles (24.12.2026).
-  const streak = useRef<Streak | undefined>(undefined);
   const doneMany = (items: readonly HomeItem[]) => {
     // schon Erledigtes zählt nicht noch einmal (Tastenwiederholung kann schneller sein als das nächste Bild)
     const todo = items.filter((it) => it.canDone && !doneItems.get().has(it.key));
@@ -545,6 +576,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         try {
           const r = await client.command<{ ok: boolean; step?: string }>({ op: "undoable", command: box ? { op: "completeTodo", blockID: box } : { op: "completeDue", rowID: row } });
           d.step = r.step;
+          d.way = !!r.step;
           // Ohne Schritt: es gab nichts zu ändern, oder ein älteres Based-Fenster führt den Store und kennt den Befehl nicht.
           d.marked = r.ok && (!!r.step || await (box ? client.completeTodo(box) : client.completeDue(row)));
         } catch (error) {
@@ -554,7 +586,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           throw error;
         }
       }
-      await inbox;
+      // Eine Benachrichtigung ist nur erledigt, wenn der Eingang es bestätigt; sonst bliebe „Done“ mit einem Undo ohne Wirkung (Astra, E14-017).
+      try { await inbox; } catch (error) {
+        s.items = s.items.filter((x) => x.it.kind !== "notification" || !entries.includes(x));
+        throw error;
+      }
     };
     const back = async () => {
       if (streak.current === s) streak.current = undefined;
@@ -562,6 +598,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       for (const d of [...s.items].reverse()) if (d.step) { await client.command({ op: "undoStep", step: d.step }); d.step = undefined; }
       await forget(s.items);
       setDueRev((n) => n + 1);
+      // Ein älteres Based-Fenster hat abgehakt, ohne einen Rückweg zu nennen: das sagen, statt still nichts zu tun (Astra, E14-015).
+      const stuck = s.items.filter((d) => d.marked && !d.way);
+      if (stuck.length) setError(`${stuck.length === 1 ? `“${stuck[0]!.it.title}” stays` : `${stuck.length} items stay`} done. Another Based window is out of date. Reload it, then change ${stuck.length === 1 ? "it" : "them"} in ${stuck.length === 1 ? "its page" : "their pages"}.`);
     };
     const again = async () => { await settle(s.items, s.work); setDueRev((n) => n + 1); };
     // Ein Schritt für die ganze Folge, sofort angemeldet: ⌘Z direkt danach geht nicht verloren (shell/pageUndo.ts).
@@ -649,6 +688,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return () => { live = false; };
   }, [client, assignRow, assignRev, dueRev, snap?.runs]);
   const assignTo = (rowID: string, value: string, name: string) => act(async () => {
+    const at = selectedKey;
     const ref = personRef(value);
     if (!ref) return;
     const to = ref.kind === "agent" ? { agentID: ref.id } : { squadID: ref.id };
@@ -656,7 +696,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     setAssignRev((n) => n + 1);
     setDueRev((n) => n + 1);
     // Der Lauf steht gewählt in der Liste, während er von „Queued“ über „Running“ nach „Finished“ wandert.
-    setStep(undefined); setFollowRun(undefined); setWantRun(result.run.id);
+    // Nur, solange niemand etwas anderes gewählt hat: Getipptes ginge sonst an den falschen Auftrag (Astra, 27.12.2026, E14-003).
+    if (keys.current.selectedKey === at && !followTarget.current) { setStep(undefined); setWantRun(result.run.id); }
     if (result.status === "duplicate") { say(`Already assigned to ${name}`); return; }
     const steps = assignSteps(client, result, to);
     const reload = () => { setAssignRev((n) => n + 1); setDueRev((n) => n + 1); };
@@ -867,7 +908,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const answerApproval = async (it: HomeItem, allow: boolean) => {
     if (it.needs?.kind !== "approval") return;
     setError(undefined);
-    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny", ""); }
+    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny"); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);
@@ -907,7 +948,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
       ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
     ]} />;
-  const briefExport = prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />;
+  const briefExport = prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.cutDays.length > 0} />;
   const greet = (
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
@@ -1005,7 +1046,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Kein Modell eingerichtet: steht die Karte der Anfrage schon da und sagt es, entfällt der Hinweis am Feld.
   const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
     .some(card => card?.phase === "received" && card.waiting === "no model set up");
-  const planner = (
+  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : (
     <PlannerControls ready={ui.ready} details={showDetails} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={!phone || waitingShown} />
   );
@@ -1013,9 +1054,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <div className="home-dock" ref={dockRef} onFocus={markDock}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
               {cardSlot}
-              <Composer client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
+              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
-                {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
+                {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
               {phone && planner}
             </div>
   );
@@ -1032,13 +1073,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
               { id: "pages", label: "Home" },
-              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99+" : today.items.length) : "Agenda" },
+              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99" : today.items.length) + (today.items.length > 99 || today.groups.some((g) => g.cut) ? "+" : "") : "Agenda" },
             ]}
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
+        {phone && !state.ready ? <div className="screen-loading" role="status" aria-label="Loading" /> : null}
         {phone && state.ready && section === "pages" && !selected && <>
           {briefExport}
-          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} cut={list.groups.some((g) => g.cut && (g.id === "today" || g.id === "overdue"))} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, icon: r.icon, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
@@ -1098,7 +1140,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
   const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
-  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onOpenEvent={(id) => onNavigate({ name: "calendar", event: id })} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
@@ -1111,7 +1153,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
+              first={(it) => {
+                // Nur, was hier auch beantwortet werden kann: der Lauf wartet noch, und seine Angaben sind da.
+                // Eine Mail geht nach außen: sie wird ganz gelesen, mit allen Empfängern, bevor Allow dasteht (Review).
+                const run = snap?.runs.find((r) => r.id === it.runID);
+                if (!snap || !run || (it.needs?.kind === "approval" && MAIL_TOOLS.has(it.needs.tool)) || run.data.status !== "needsYou" || state.status.state === "readonly" || !(run.data.approval ?? ui.approvals.some((a) => a.runID === run.id))) return undefined;
+                return <PhoneRequest desk client={client} snap={snap} runID={run.id} writable approvals={ui.approvals} onOpen={() => setSelectedKey(it.key)} />;
+              }} />
             {phone ? null : <FirstDays client={client} state={state} ai ready={ui.ready} onOpenPage={onOpenPage} onNavigate={onNavigate} onChanged={() => setDueRev((n) => n + 1)}
               onDone={(id) => {
                 const it = allItems.items.find((x) => x.kind === "due" && x.pageID === id && x.canDone && !x.due?.todoID);
@@ -1133,7 +1182,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             </header>}
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
-            {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} capped={briefDue.capped} chart />}
+            {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} cutDays={briefDue.cutDays} chart />}
 
           </section>
       )}

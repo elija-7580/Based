@@ -12,7 +12,7 @@ const { refresh, server, wait } = vi.hoisted(() => ({
   wait: vi.fn(async () => "code-example"),
 }));
 vi.mock("./store.js", () => ({ serverAccess: server, mailStore: () => ({ refresh }) }));
-vi.mock("../desktop.js", () => ({ isTauri: () => false }));
+vi.mock("../desktop.js", async (original) => ({ ...(await original<typeof import("../desktop.js")>()), isTauri: () => false }));
 vi.mock("../connections/oauth.js", () => ({ waitAtServer: wait, googleClientProblem: () => undefined }));
 
 afterEach(() => {

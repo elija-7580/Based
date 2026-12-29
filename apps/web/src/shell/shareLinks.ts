@@ -22,9 +22,10 @@ export interface ShareTab {
   server?: string | undefined;
 }
 
+/** Der Rechnername ist in jeder Schreibweise derselbe (`origin` schreibt ihn klein), ein Pfad nicht (Astra, E16-014). */
 const origin = (url: string | undefined): string | undefined => {
   if (!url) return undefined;
-  try { const u = new URL(url); return (u.origin + u.pathname).replace(/\/+$/, "").toLowerCase(); } catch { return undefined; }
+  try { const u = new URL(url); return (u.origin + u.pathname).replace(/\/+$/, ""); } catch { return undefined; }
 };
 
 /** Stammt der Link von dem Server, mit dem der Tab verbunden ist? */
@@ -55,24 +56,32 @@ export interface ShareLinkActions {
  * `resolveShare` entscheidet, was geschieht. Vor dem Router anmelden. Gibt die Abmeldung zurück.
  */
 export function installShareLinks(win: Pick<Window, "location" | "addEventListener" | "removeEventListener">, actions: ShareLinkActions, resolve: typeof resolveShare = resolveShare): () => void {
-  let pending: string | undefined;
+  // Es gilt nur der zuletzt geöffnete Link, und nur, solange seine Adresse noch da steht (Astra, E16-009).
+  let pending: { hash: string } | undefined;
   const on = (e: Event) => {
     const hash = win.location.hash;
     const cfg = parseShareFragment(hash);
-    if (!cfg) return;
+    if (!cfg) { pending = undefined; return; }
     e.stopImmediatePropagation();
     // `popstate` und `hashchange` melden denselben Wechsel.
-    if (pending === hash) return;
-    pending = hash;
+    if (pending?.hash === hash) return;
+    const mine = pending = { hash };
+    const done = () => {
+      const current = pending === mine && win.location.hash === hash;
+      if (pending === mine) pending = undefined;
+      return current;
+    };
     void resolve(cfg, actions.tab()).then((t) => {
+      if (!done()) return;
       if (t.kind === "page") actions.openPage(t.id);
       else if (t.kind === "guest") actions.enterGuest(cfg);
       else actions.gone();
-    }, () => actions.enterGuest(cfg)).finally(() => { pending = undefined; });
+    }, () => { if (done()) actions.enterGuest(cfg); });
   };
   win.addEventListener("popstate", on, true);
   win.addEventListener("hashchange", on, true);
   return () => {
+    pending = undefined;
     win.removeEventListener("popstate", on, true);
     win.removeEventListener("hashchange", on, true);
   };

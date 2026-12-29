@@ -15,12 +15,14 @@ export interface SetupButton { label: string; onClick: () => void; busy?: boolea
 
 const DESK: Record<SetupStepID, [Tone, FigureName]> = { models: ["sun", "plug"], team: ["peach", "crew"], context: ["lilac", "move"], apps: ["mint", "safe"] };
 
-export function SetupFrame({ step, steps, title, lead, back, leave, next, forward, children }: {
+export function SetupFrame({ step, steps, title, lead, back, leave, next, forward, busy = false, children }: {
   step: SetupStepID; steps: readonly TourStepID[]; title: string; lead: string; back: () => void;
   /** der leise Knopf: überspringen oder ohne diesen Schritt weiter */
   leave: SetupButton | undefined; next: SetupButton; children: ReactNode;
   /** Pfeil nach rechts; fehlt, solange der Knopf etwas speichert oder anlegt */
   forward?: (() => void) | undefined;
+  /** Etwas wird gerade gespeichert: Der Weg zurück wartet, sonst träfe die Antwort ein anderes Formular (Astra, 27.12.2026, E14-001, E14-009). */
+  busy?: boolean;
 }) {
   const root = useRef<HTMLElement>(null);
   const [quiet, setQuiet] = useState(lastInputWasPointer);
@@ -31,9 +33,9 @@ export function SetupFrame({ step, steps, title, lead, back, leave, next, forwar
   // Pfeile blättern nur von den Knöpfen unten aus: In Feldern und Menüs dieser Schritte gehören sie dem Text und der Liste.
   const onKey = (e: KeyboardEvent) => {
     setQuiet(false);
-    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !(e.target as Element).closest?.(".tour-actions")) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !(e.target as Element).closest?.(".setup-actions")) return;
     if (e.key === "ArrowRight" && forward) { e.preventDefault(); forward(); }
-    if (e.key === "ArrowLeft") { e.preventDefault(); back(); }
+    if (e.key === "ArrowLeft" && !busy) { e.preventDefault(); back(); }
   };
   return (
     <section ref={root} className="welcome-tour" aria-labelledby="tour-title" data-testid="tour-step" data-step={step} data-arrow-nav="off" data-quiet-focus={quiet ? "" : undefined} onKeyDown={onKey}>
@@ -44,7 +46,7 @@ export function SetupFrame({ step, steps, title, lead, back, leave, next, forwar
       </Desk>
       {children}
       <footer className="tour-actions setup-actions">
-        <BasedButton label="Back" variant="ghost" onClick={back} />
+        <BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} />
         <span className="grow" />
         {leave ? <BasedButton label={leave.label} variant="ghost" disabled={leave.disabled ?? false} onClick={leave.onClick} /> : null}
         <span className="tour-next"><BasedButton label={next.label} variant="primary" busy={next.busy ?? false} disabled={next.disabled ?? false} onClick={next.onClick} /></span>

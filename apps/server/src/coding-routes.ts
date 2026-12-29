@@ -3,12 +3,17 @@
 // mitlesen und Freigaben beantworten kann. Aus, solange der Server ohne `--coding-root` startet.
 import { agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
 import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
+import type { WorkspaceStore } from "@based/core";
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
 import { registerSessionGit } from "./session-git.js";
-import { registerHerdr } from "./herdr.js";
+import { AgentHosts, registerAgentHosts } from "./agent-hosts.js";
+import { Herdr } from "./herdr.js";
+import { T3Code } from "./t3-code.js";
+import { Orca } from "./orca.js";
 import { registerPrograms } from "./agent-programs.js";
+import { trackCodingWork, workOf, workPlace } from "./coding-work.js";
 import { ResetQueue } from "./runtime-resume.js";
 import { registerAccounts } from "./runtime-account-routes.js";
 import { registerChatGPTLogin } from "./chatgpt-login.js";
@@ -62,16 +67,20 @@ function waitParam(url: URL, max: number): number {
   return Number.isFinite(raw) && raw > 0 ? Math.min(raw, max) : 0;
 }
 
-export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost) {
+export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore) {
   const profiles=host && registerAccounts(router,coding,host);
   registerSessionGit(router,coding);
-  if(profiles)registerHerdr(router,coding,profiles);
   if(profiles && host)registerPrograms(router,coding,host,profiles.root);
+  const place = workPlace(profiles?.root);
+  const untrack = store && trackCodingWork(coding, store, place, log);
+  const hosts = profiles && new AgentHosts(coding, profiles, [new Herdr(coding, profiles), new T3Code(coding, profiles), new Orca(coding, profiles)], log);
+  if (hosts) registerAgentHosts(router, hosts, longPollMs);
+  const untrackHosts = store && hosts?.track(store);
   const resets = profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));
   router.add("GET", "/coding/agents", () =>
     json({ cwd: coding.roots[0], agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
 
-  router.add("GET", "/coding/sessions", () => json({ sessions: coding.list() }));
+  router.add("GET", "/coding/sessions", () => json({ sessions: coding.list(), ...(coding.workspace && { place: coding.workspace.place }) }));
 
   router.add("POST", "/coding/sessions", ({ body }) => guarded(async () => {
     const b = parse(body);
@@ -80,7 +89,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
     const handoffFrom = str(b.handoffFrom);
-    const create = () => coding.create({ agentId, cwd, carryTranscript: b.carryTranscript === true, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom, effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
+    const create = () => coding.create({ agentId, cwd, carryTranscript: b.carryTranscript === true, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom, effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}), ...(purpose ? {} : { work: workOf(b.work) }) });
     const view = await (resets && handoffFrom ? resets.handoff(handoffFrom, create) : create());
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);
@@ -162,7 +171,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     return coding.answer(params.id!, optionId) ? json({ ok: true }) : error("permission request not found (already answered?)", 404);
   }));
 
-  if (!host) return;
+  if (!host) return untrack;
 
   router.add("GET","/coding/resets",({caller})=>caller?.kind==="owner"?json(resets!.list()):error("Owner access required",403));
   router.add("POST","/coding/resets/:id",({caller,params,body})=>guarded(async()=>{
@@ -235,5 +244,5 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     log.info("coding agent test", { agent: agent.id, ok: r.ok });
     return json(r);
   });
-  return () => resets?.dispose();
+  return () => { untrackHosts?.(); hosts?.dispose(); untrack?.(); resets?.dispose(); };
 }

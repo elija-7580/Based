@@ -1,6 +1,7 @@
 import { astryxCss } from "./scripts/astryx-css.js";
 import { astryxTheme } from "./scripts/astryx-theme.js";
 import { slimTokens } from "./scripts/slim-tokens.js";
+import { tapFirst } from "./scripts/tap-first.js";
 import { thirdPartyLicenses } from "./scripts/third-party-licenses.js";
 import { webAppShell } from "./scripts/web-app-shell.js";
 import { separateWorkerEntry } from "./scripts/worker-entry.js";
@@ -38,6 +39,7 @@ export default defineConfig({
     // Beta-Gate (shell/beta.ts): was ein Beta-Build ausblendet; „stable“ ist Based Notes für alle.
     __BASED_CHANNEL__: JSON.stringify(process.env.BASED_CHANNEL === "beta" || process.env.BASED_CHANNEL === "stable" ? process.env.BASED_CHANNEL : "dev"),
   },
+  css: { postcss: { plugins: [tapFirst() as never] } },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   // BSD-153: Store-Worker als ES-Modul (SQLite-WASM lädt sein .wasm relativ zum Modul).

@@ -60,7 +60,9 @@ export function summaryOf(rows: readonly RequestState[]): Outcome[] {
   }
   return [...by].map(([status, all]) => {
     const reason = all.find((r) => r.result)?.result;
-    const text = all.length === 1 ? all[0]!.title : all.every((r) => r.title.startsWith("Move to Trash: ")) ? `Move ${all.length} pages to the Trash` : `${all.length} requests`;
+    // Zwei Anträge mit demselben Titel können dieselbe Seite meinen: dann zählen die Anträge, nicht die Seiten (Astra, E4-026).
+    const text = all.length === 1 ? all[0]!.title : !all.every((r) => r.title.startsWith("Move to Trash: ")) ? `${all.length} requests`
+      : new Set(all.map((r) => r.title)).size === all.length ? `Move ${all.length} pages to the Trash` : `${all.length} requests to move pages to the Trash`;
     return { status, text, ...(reason ? { reason } : {}) };
   });
 }

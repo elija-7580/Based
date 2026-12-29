@@ -33,11 +33,11 @@ export function locateQuote(text: string, quote: string, start: number): number 
 }
 
 /** Auswahl → Stelle. Leerraum am Rand zählt nicht mit; nur Textblöcke haben Stellen. */
-export function anchorAt(store: WorkspaceStore, id: string, from: number, to: number): TextAnchor | undefined {
+export function anchorAt(store: WorkspaceStore, id: string, from: number, to: number, max = QUOTE_MAX): TextAnchor | undefined {
   const b = store.blocks.get(id);
   if (!b || !cmd.isTextBlock(b)) return undefined;
   const picked = plainText(b.text).slice(from, to);
-  const quote = picked.trim().slice(0, QUOTE_MAX);
+  const quote = picked.trim().slice(0, max);
   return quote ? { blockID: id, quote, start: from + picked.length - picked.trimStart().length } : undefined;
 }
 
@@ -82,17 +82,33 @@ export class CommentPlaces {
   }
 }
 
-// Die Farbe gilt für das ganze Dokument, Editoren kann es mehrere geben (geteilte Ansicht): alle Stellen zusammen.
-const painted = new Map<object, Range[]>();
-function paint(owner: object, ranges: Range[]) {
-  if (ranges.length) painted.set(owner, ranges);
-  else if (!painted.delete(owner)) return;
-  const reg = (globalThis.CSS as unknown as { highlights?: { set(n: string, h: unknown): void; delete(n: string): void } } | undefined)?.highlights;
-  const H = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-  if (!reg || !H) return;
-  const all = [...painted.values()].flat();
-  if (all.length) reg.set("based-comment", new H(...all));
-  else reg.delete("based-comment");
+/**
+ * Malt Textstellen über die CSS Custom Highlight API. Die Farbe gilt für das ganze Dokument, Editoren kann es mehrere
+ * geben (geteilte Ansicht): alle Stellen zusammen.
+ */
+export function painter(name: string) {
+  const painted = new Map<object, Range[]>();
+  return (owner: object, ranges: Range[]) => {
+    if (ranges.length) painted.set(owner, ranges);
+    else if (!painted.delete(owner)) return;
+    const reg = (globalThis.CSS as unknown as { highlights?: { set(n: string, h: unknown): void; delete(n: string): void } } | undefined)?.highlights;
+    const H = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+    if (!reg || !H) return;
+    const all = [...painted.values()].flat();
+    if (all.length) reg.set(name, new H(...all));
+    else reg.delete(name);
+  };
+}
+const paint = painter("based-comment");
+
+/** Die Stelle im Textfeld ihres Blocks; `undefined`, wenn er gerade zugeklappt ist. */
+export function rangeOf(root: HTMLElement, p: Pick<Place, "blockID" | "from" | "to">): Range | undefined {
+  const el = root.querySelector<HTMLElement>(`[data-editable-id="${CSS.escape(p.blockID)}"]`);
+  if (!el) return undefined;
+  const r = el.ownerDocument.createRange(), a = pointAt(el, p.from), b = pointAt(el, p.to);
+  r.setStart(a.node, a.offset);
+  r.setEnd(b.node, b.offset);
+  return r;
 }
 
 /** Hält Stellen und Farbe am Text. Ohne Kommentare auf der Seite läuft hier nichts mit. */
@@ -103,14 +119,7 @@ export function useCommentPlaces(places: CommentPlaces, store: WorkspaceStore, r
     const run = () => {
       const found = placeThreads(store, threads, () => fields().map((f) => f.dataset.editableId!));
       places.set(found, threads);
-      paint(places, found.flatMap((p) => {
-        const el = root.querySelector<HTMLElement>(`[data-editable-id="${CSS.escape(p.blockID)}"]`);
-        if (!el) return []; // zugeklappt
-        const r = el.ownerDocument.createRange(), a = pointAt(el, p.from), b = pointAt(el, p.to);
-        r.setStart(a.node, a.offset);
-        r.setEnd(b.node, b.offset);
-        return [r];
-      }));
+      paint(places, found.flatMap((p) => rangeOf(root, p) ?? []));
     };
     run();
     // Tippen, Sync und Auf- oder Zuklappen ändern das DOM; höchstens einmal je Bild nachziehen.

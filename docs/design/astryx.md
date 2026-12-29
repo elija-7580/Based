@@ -139,7 +139,7 @@ für Zeilen: `screens/settings/parts.tsx` (`Group`, `Row`, `Value`). Adresse ein
   und 3-px-Marker-Strich.
 - Agenten lesen vor jeder sichtbaren Änderung den Skill `.claude/skills/based-design/SKILL.md`.
 - **Wächter (BSD-348):** `node ci/design-guard.mjs` (läuft in `run-ts.sh`) zählt rohe `<button>`, direkte
-  Astryx-Importe und feste px je Datei gegen `ci/design-allowlist.json`. Neue Verstöße machen den Lauf rot; die Liste
+  Astryx-Importe, feste px und (seit 28. 12. 2026) von Hand gebaute Menüs, Popover und Fenster je Datei gegen `ci/design-allowlist.json`. Neue Verstöße machen den Lauf rot; die Liste
   darf nur schrumpfen (`--shrink` nach einer Umstellung).
 
 ## Offen

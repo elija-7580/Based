@@ -93,8 +93,10 @@ export async function computerTools(client: StoreClient, scope: ComputerScope): 
           let end = Math.min(text.length, pos + 24000);
           if (end < text.length && /[\uDC00-\uDFFF]/.test(text.charAt(end))) end--;
           if (!await live() || !can(root)) return denied();
-          return ok({ id, text: text.slice(pos, end), nextOffset: end < text.length ? end : undefined,
-            nextPage: pdf && page < pdf.pageCount ? page + 1 : undefined });
+          // Erst die Seite zu Ende, dann die nächste von vorn (E9-024): beides zusammen ergibt den nächsten Aufruf.
+          const more = end < text.length;
+          const nextPage = !pdf ? undefined : more ? page : page < pdf.pageCount ? page + 1 : undefined;
+          return ok({ id, text: text.slice(pos, end), nextOffset: more ? end : nextPage ? 0 : undefined, nextPage });
         }
         if (name !== "computer_list" && name !== "computer_search") return fail("Unknown tool.");
         const search = name === "computer_search";

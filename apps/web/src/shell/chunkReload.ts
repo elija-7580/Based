@@ -9,6 +9,8 @@ const KEY = "based.chunk-reload";
 const PAUSE_MS = 60_000;
 /** Auch wer das Fenster selbst neu lädt oder verlässt, bricht Teile ab, die gerade laden. So lange danach steht es nicht mehr. */
 const SETTLE_MS = 1000;
+/** So oft fragt ein Fenster ohne Store-Worker nach, ob der Server wieder da ist. */
+const ASK_MS = 2000;
 
 export interface ChunkReloadHost {
   addEventListener(type: "vite:preloadError", fn: () => void): void;
@@ -19,7 +21,7 @@ export interface ChunkReloadHost {
   reload(): void;
   now(): number;
   /** Wartet; endet nicht mehr, wenn das Fenster inzwischen geht. */
-  settle(): Promise<void>;
+  settle(ms?: number): Promise<void>;
 }
 
 export function browserChunkHost(): ChunkReloadHost {
@@ -33,7 +35,7 @@ export function browserChunkHost(): ChunkReloadHost {
     storage: () => { try { return globalThis.sessionStorage; } catch { return undefined; } },
     reload: () => location.reload(),
     now: () => Date.now(),
-    settle: () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS)),
+    settle: (ms = SETTLE_MS) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
 }
 
@@ -56,4 +58,25 @@ export function installChunkReload(unsaved: () => boolean, host: ChunkReloadHost
     storage.setItem(KEY, String(host.now()));
     host.reload();
   }
+}
+
+/**
+ * Beim Laden riss die Verbindung ab, und der Workspace ging nicht auf: neu laden, sobald der Server wieder antwortet.
+ * Höchstens einmal je `PAUSE_MS`, falls er nur dieses Teil nicht hat.
+ */
+export function reloadWhenBack(unsaved: () => boolean, host: ChunkReloadHost = browserChunkHost()): void {
+  const ask = async () => {
+    const storage = host.storage(), last = Number(storage?.getItem(KEY) ?? 0);
+    if (!storage || unsaved() || host.now() - last < PAUSE_MS) return;
+    const html = await host.fetchIndex().catch(() => undefined);
+    if (!html || !/\/index-[^"']+\.js/.test(html) || unsaved()) return;
+    storage.setItem(KEY, String(host.now()));
+    host.reload();
+  };
+  void (async () => { for (;;) { await host.settle(ASK_MS); await ask(); } })();
+}
+
+/** „Try again“ auf der Fehlerseite. Ohne Verbindung (und ohne Service Worker) käme statt Based die Fehlerseite des Browsers. */
+export async function tryAgain(host: ChunkReloadHost = browserChunkHost()): Promise<void> {
+  if (!/^https?:$/.test(location.protocol) || navigator.serviceWorker?.controller || await host.fetchIndex().catch(() => undefined)) host.reload();
 }

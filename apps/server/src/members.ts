@@ -24,6 +24,7 @@ import { bearer, error, tooMany, type Caller, type RouteResult, type Router } fr
 import type { SharePrincipal, ShareService } from "./share.js";
 import type { SecondFactorCheck } from "./two-factor.js";
 import { shortName } from "./names.js";
+import { titleOf } from "@based/core";
 
 export type MemberRole = "admin" | "member";
 export const MEMBER_ROLES: readonly MemberRole[] = ["admin", "member"];
@@ -180,8 +181,10 @@ const parse = (body: Buffer): Record<string, unknown> => {
 export interface MembersDeps { work: PasswordWork; members: MemberAccounts; account: OwnerAccount; devices: OwnerDevices; share: ShareService; manage: (caller: Caller<unknown> | undefined) => boolean; now?: () => number; audit?: AuditLog | undefined;
   /** Zweiter Faktor nach dem Passwort (two-factor.ts). */
   second?: SecondFactorCheck | undefined;
+  /** Der zweite Faktor ist Pflicht und fehlt nach der Frist (two-factor-policy.ts): Antwort zum Einrichten. */
+  enroll?: ((m: Member) => RouteResult) | undefined;
   /** Was andere Dateien zu einem Konto wissen (zweiter Faktor, Firmen-Login), für die Liste. */
-  extra?: ((id: string) => Record<string, boolean>) | undefined;
+  extra?: ((id: string) => Record<string, boolean | number>) | undefined;
   /** Das Konto wurde entfernt; `bySelf`: von der Person selbst gelöscht. */
   onRemoved?: ((id: string, bySelf: boolean) => void) | undefined;
   /** Die Person hat mit einem Einmal-Code ein eigenes Passwort gesetzt. */
@@ -258,6 +261,29 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     members.dropCodesBy(m.id);
     return { signedOut: signOutAll(m), links: share.endLinksOf(m.id) };
   };
+
+  /**
+   * Was dieses Konto anderen gegeben hat und ohne eigenen Schritt weiter gälte: Konten, deren Passwort zuletzt ein Code
+   * von ihm gesetzt hat, und Rechte an Seiten. Offene Codes und Links enden immer mit (`cutOff`). Freigaben von vor dem
+   * 28.12.2026 nennen niemanden und fehlen hier.
+   */
+  const givers = (m: Member) => (m.shareUser ? [m.id, m.shareUser] : [m.id]);
+  const introduced = (m: Member) => members.list().filter((x) => x.id !== m.id && x.codeBy === m.login);
+  const given = (m: Member) => ({
+    accounts: introduced(m).map((x) => ({ id: x.id, login: x.login, name: x.name, role: x.role })),
+    access: share.givenBy(givers(m)).map(({ grant, from }) => ({ person: share.userName(grant.userID) ?? "Someone", login: members.byShareUser(grant.userID)?.login, page: titleOf(share.store, grant.pageID), role: grant.role, ...(from ? { from } : {}) })),
+  });
+  /** Beenden, was ausgewählt ist; in derselben Transaktion wie das Entfernen oder der Rollenwechsel. */
+  const endGiven = (m: Member, wish: { accounts: string[]; access: boolean }): number => {
+    let removed = 0;
+    // Zuerst die Rechte: mit einem Konto verschwinden auch seine Freigaben, ohne eigenen Eintrag.
+    if (wish.access) for (const { grant, from } of share.endGivenBy(givers(m))) {
+      audit?.add(from ? "share_access_set" : "share_access_removed", { target: { kind: "page", id: grant.pageID }, detail: { person: share.userName(grant.userID), role: from } });
+    }
+    for (const x of introduced(m)) if (wish.accounts.includes(x.id)) { remove(x, "member_removed"); removed++; }
+    return removed;
+  };
+  const wishOf = (v: Record<string, unknown>) => ({ accounts: Array.isArray(v.endAccounts) ? v.endAccounts.filter((x): x is string => typeof x === "string") : [], access: v.endAccess === true });
 
   /** Konto entfernen, durch andere (`member_removed`) oder die Person selbst. Seiten bleiben, sie gehören dem Arbeitsbereich. */
   const remove = (m: Member, action: "member_removed" | "member_deleted_account"): number => atomically(audit, () => {
@@ -347,10 +373,13 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     const refused = ownerOnly(caller, m.role, v.role);
     if (refused) return refused;
     if (v.role === m.role) return noStore({ ok: true, signedOut: 0 });
+    const wish = wishOf(v);
+    if (memberOf(members, caller)?.id !== undefined && wish.accounts.includes(memberOf(members, caller)!.id)) return error("You can't remove your own account", 409);
     // Die Rolle entscheidet, welche Art Token gilt: alle Anmeldungen enden, die Person meldet sich neu an.
     // Ein Rücksetz-Code aus der Zeit davor gälte sonst auch für die neue Rolle, egal wer ihn ausgestellt hat.
     const role = v.role, signedOut = atomically(audit, () => {
       members.dropCodesFor(m.id);
+      endGiven(m, wish);
       const ended = cutOff(m);
       members.setRole(m.id, role);
       audit?.add("member_role_changed", { target: target(m), detail: { from: m.role, to: role, signedOut: ended.signedOut, linksEnded: ended.links } });
@@ -358,7 +387,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     });
     router.config.log.info("member role changed", { role, signedOut });
     return noStore({ ok: true, signedOut });
-  }, small);
+  }, { bodyLimit: 65_536 });
 
   router.add("POST", "/members/v1/accounts/:id/reset", ({ caller, params }) => {
     if (!manage(caller)) return error("Only the owner or an admin can manage members", 403);
@@ -374,17 +403,27 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     return noStore({ id: entry.id, code, login: m.login, expiresAt: entry.expiresAt }, 201);
   }, small);
 
-  router.add("DELETE", "/members/v1/accounts/:id", ({ caller, params }) => {
+  router.add("GET", "/members/v1/accounts/:id/given", ({ caller, params }) => {
     if (!manage(caller)) return error("Only the owner or an admin can manage members", 403);
     const m = members.get(params.id!);
     if (!m) return error("Not found", 404);
-    if (memberOf(members, caller)?.id === m.id) return error("You can't remove your own account", 409);
-    const refused = ownerOnly(caller, m.role);
-    if (refused) return refused;
-    const signedOut = remove(m, "member_removed");
-    router.config.log.info("member removed", { signedOut });
-    return noStore({ ok: true, signedOut });
+    return ownerOnly(caller, m.role) ?? noStore(given(m));
   });
+
+  const removal = (caller: Caller<unknown> | undefined, id: string, wish: { accounts: string[]; access: boolean }): RouteResult => {
+    if (!manage(caller)) return error("Only the owner or an admin can manage members", 403);
+    const m = members.get(id), me = memberOf(members, caller)?.id;
+    if (!m) return error("Not found", 404);
+    if (me !== undefined && (me === m.id || wish.accounts.includes(me))) return error("You can't remove your own account", 409);
+    const refused = ownerOnly(caller, m.role, ...introduced(m).filter((x) => wish.accounts.includes(x.id)).map((x) => x.role));
+    if (refused) return refused;
+    const { signedOut, removed } = atomically(audit, () => { const ended = endGiven(m, wish); return { removed: ended, signedOut: remove(m, "member_removed") }; });
+    router.config.log.info("member removed", { signedOut, others: removed });
+    return noStore({ ok: true, signedOut });
+  };
+  router.add("DELETE", "/members/v1/accounts/:id", ({ caller, params }) => removal(caller, params.id!, { accounts: [], access: false }));
+  // Wie DELETE, dazu `endAccounts` (Kennungen) und `endAccess`: was von diesem Konto kam, endet im selben Schritt.
+  router.add("POST", "/members/v1/accounts/:id/remove", ({ caller, params, body }) => removal(caller, params.id!, wishOf(parse(body))), { bodyLimit: 65_536 });
 
   // MARK: Beitreten und Passwort zurücksetzen (öffentlich, mit Einmal-Code)
 
@@ -404,7 +443,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
       if (!m) { members.dropCode(c.id); return error("This code is wrong or has expired", 401); }
       // Ganz oder gar nicht: sonst ist der Code verbraucht und das neue Passwort gilt nicht.
       return atomically(audit, () => {
-        const more = second(req, m.id, v.secondFactor, "/members/v1/join");
+        const more = deps.enroll?.(m) ?? second(req, m.id, v.secondFactor, "/members/v1/join");
         if (more) return more;
         members.setPassword(m.id, password);
         deps.onPasswordSet?.(m.id);
@@ -510,7 +549,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
         if (busy) return busy;
       }
       const found = attempt(req, `member-login\n${login}\n${password}`, "/account/v1/login", () => members.verify(login, password), login);
-      if (found.ok) return second(req, found.value.id, code, "/account/v1/login") ?? signIn(found.value, name);
+      if (found.ok) return deps.enroll?.(found.value) ?? second(req, found.value.id, code, "/account/v1/login") ?? signIn(found.value, name);
       audit?.failedSignIn(login);
       return denied(found, "Wrong email or password");
     },

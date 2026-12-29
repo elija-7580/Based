@@ -33,6 +33,7 @@ export function targetRoute(t: NotificationTarget | SuggestionAbout | undefined)
     case "task": return { name: "tasks", request: t.id };
     case "row": case "page": return { name: "page", id: t.id, ...("blockID" in t && t.blockID ? { block: t.blockID } : {}) };
     case "event": return { name: "calendar", event: t.id };
+    case "conversation": return { name: "chat", id: t.id };
     case "routine": return { name: "team", tab: "routines", item: t.id };
     default: return undefined;
   }
@@ -46,6 +47,7 @@ export function targetLabel(t: NotificationTarget | SuggestionAbout | undefined)
     case "row": return "Open page";
     case "page": return "Open page";
     case "event": return "Open calendar";
+    case "conversation": return "Open chat";
     case "routine": return "Open routines";
     default: return "Open";
   }
@@ -86,7 +88,7 @@ export function suggestionIcon(d: SuggestionData): IconName {
 }
 
 /** Ansichten des Eingangs, am Rechner und am Handy dieselben (22. 12. 2026, Vorbild Linear). */
-export type InboxView = "all" | "needsYou" | "ideas" | "suggestions";
+export type InboxView = "forYou" | "all" | "needsYou" | "ideas" | "suggestions";
 
 export type InboxKey =
   | { do: "move"; by: 1 | -1 }
@@ -98,7 +100,7 @@ export type InboxKey =
   | { do: "view"; view: InboxView }
   | { do: "clearSelection" };
 
-/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, z nimmt zurück (⌘Z überall: shell/pageUndo.ts), l/→ und h/← klappen einen Stapel, 1–4 schalten All/Needs you/Ideas/Suggestions. */
+/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, z nimmt zurück (⌘Z überall: shell/pageUndo.ts), l/→ und h/← klappen einen Stapel, 0–4 schalten For you/All/Needs you/Ideas/Suggestions. */
 export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): InboxKey | undefined {
   if (e.altKey) return e.key === "Enter" && !e.metaKey && !e.ctrlKey ? { do: "open", beside: true } : undefined;
   if (e.metaKey || e.ctrlKey) return undefined;
@@ -110,6 +112,7 @@ export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean;
     case "z": return { do: "undo" };
     case "l": case "ArrowRight": return { do: "expand", open: true };
     case "h": case "ArrowLeft": return { do: "expand", open: false };
+    case "0": return { do: "view", view: "forYou" };
     case "1": return { do: "view", view: "all" };
     case "2": return { do: "view", view: "needsYou" };
     case "3": return { do: "view", view: "ideas" };

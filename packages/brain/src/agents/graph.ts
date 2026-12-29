@@ -167,7 +167,7 @@ export function startableRuns(runs: readonly Rec<RunData>[]): Rec<RunData>[] {
 export function dependencyContext(run: RunData, byID: ReadonlyMap<string, Rec<RunData>>): string {
   const deps = Array.isArray(run.dependsOn) ? run.dependsOn : [];
   const lines = deps.map((d) => byID.get(d)).filter((r): r is Rec<RunData> => !!r).map((r) => `- ${r.data.title || r.name}: ${(r.data.result ?? "").trim() || "(no result)"}`);
-  const role = typeof run.role === "string" && run.role ? `Your role in this plan: ${run.role}.${ROLE_HINT[run.role] ? " " + ROLE_HINT[run.role] : ""}` : "";
+  const role = typeof run.role === "string" && run.role && run.role !== "watcher" ? `Your role in this plan: ${run.role}.${ROLE_HINT[run.role] ? " " + ROLE_HINT[run.role] : ""}` : "";
   return [role, lines.length ? "Steps this one builds on are finished. Their results:\n" + lines.join("\n") : ""].filter(Boolean).join("\n");
 }
 
@@ -183,7 +183,7 @@ const ROLE_HINT: Record<string, string> = {
  * Rollen-Rechte: Prüfer, Advisor und Rechercheure ändern nichts. Ihr Lauf geht in den Plan-Modus – Schreibschritte
  * werden nur gesammelt und stehen im Ergebnis, statt ausgeführt zu werden.
  */
-export const READ_ONLY_ROLES: readonly string[] = ["advisor", "reviewer", "researcher"];
+export const READ_ONLY_ROLES: readonly string[] = ["advisor", "reviewer", "researcher", "watcher"];
 export const isReadOnlyRole = (role: unknown) => typeof role === "string" && READ_ONLY_ROLES.includes(role);
 
 // MARK: Graph für die Ansicht

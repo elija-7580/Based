@@ -192,7 +192,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ControlOrMeta+z");
     await expect(people).toHaveCount(7);
 
-    // Personenseite: Kappen an den Knöpfen in einer Zeile, Ziffern wechseln den Reiter
+    // Personenseite: Kappen an den Knöpfen in einer Zeile, Ziffern springen zum Abschnitt
     await page.keyboard.press("k");
     await page.keyboard.press("Enter");
     const screen = page.getByTestId("customer-screen");
@@ -200,16 +200,15 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customer-" + seeded.personID); // hat Mail, Telefon und Firma, also alle Knöpfe
     await expect(page.getByTestId("customer-name")).toHaveText("Jane Doe");
     const actions = screen.getByRole("group", { name: "Actions" });
-    await expect(actions.locator(".based-button-keys[data-keys]")).toHaveText(["A", "T", "M", "L", "P", "."]);
+    await expect(actions.locator(".based-button-keys[data-keys]")).toHaveText(["A", "T", "M", "P", "."]);
     const tops = await actions.locator(":scope > *").evaluateAll((els) => [...new Set(els.filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top)))]);
     expect(tops.length, "eine Zeile bei 1280").toBe(1);
     await fits(page);
     await shots(page, "person", theme, browserName);
-    const tabs = page.getByTestId("customer-tabs");
-    await page.keyboard.press("2");
-    await expect(tabs.getByRole("radio", { name: "Timeline" })).toBeChecked();
+    await page.keyboard.press("9");
+    await expect(screen.locator("[data-part]").last()).toBeInViewport();
     await page.keyboard.press("1");
-    await expect(tabs.getByRole("radio", { name: "Overview" })).toBeChecked();
+    await expect(page.getByTestId("customer-notes")).toBeInViewport();
     await page.keyboard.press("p");
     await expect(page.getByRole("menuitem").first()).toBeFocused();
     await page.keyboard.press("Escape");
@@ -224,30 +223,26 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menuitem")).toHaveCount(0);
 
-    // F2 in den Namen, ⌘Enter speichert aus dem Feld heraus
+    // F2 in den Namen, Enter speichert
     await page.keyboard.press("F2");
-    const field = page.getByTestId("customer-details").getByLabel("Name");
+    const field = page.getByTestId("customer-name-field").getByRole("textbox");
     await expect(field).toBeFocused();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("Zoe Berg");
-    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.keyboard.press("Enter");
     await expect(page.getByTestId("customer-name")).toHaveText("Zoe Berg");
 
     // Weit unten geöffnet, liegt das Menü trotzdem im Bild
-    await page.keyboard.press("Escape");
     await page.keyboard.press(".");
     await expect(page.getByRole("menuitem", { name: /^Delete/ })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menuitem")).toHaveCount(0);
 
-    // Nicht gespeichert: Esc fragt, statt das Getippte zu verlieren
+    // Esc verwirft den neuen Namen, das zweite führt zurück zur Liste
     await page.keyboard.press("F2");
     await page.keyboard.type("Someone else");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
-    const ask = page.getByRole("dialog").filter({ hasText: "Unsaved changes" });
-    await expect(ask).toBeVisible();
-    await ask.getByRole("button", { name: "Discard" }).click();
     await expect(people).toHaveCount(7);
     await expect(list.getByRole("link", { name: "Zoe Berg" })).toHaveCount(1);
 

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useRef, useState } from "react";
+import type { AgentSnapshot } from "@based/brain";
+import { BasedButton } from "@based/ui/astryx";
+import { composerDraft } from "../shell/composerDraft.js";
+import { Composer, type ComposerProps } from "./Composer.js";
+
+type Props = ComposerProps & { draftKey: string; snap: AgentSnapshot | undefined; projectID: string; followID?: string | undefined };
+
+/** Switching the recipient may keep the words, never the decision to send them. */
+export function RequestComposer(props: Props) {
+  return <BoundRequest key={props.draftKey} {...props} />;
+}
+
+function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, notice, ...props }: Props) {
+  const project = projectID ? snap?.projects.find(p => p.id === projectID) : undefined;
+  const lead = project?.data.lead;
+  const recipient = followID ? JSON.stringify(["follow", followID])
+    : JSON.stringify(["request", projectID, lead?.agentID, lead?.squadID]);
+  const name = lead ? snap?.agents?.find(a => a.id === lead.agentID)?.name : "Main agent";
+  const label = followID ? "this follow-up" : [project?.name, name].filter(Boolean).join(" · ");
+  // A restored draft without its tab's binding must be reviewed. Store no text or account data here.
+  const binding = composerDraft(JSON.stringify(["recipient", draftKey]), { tabOnly: true });
+  const [bound, setBound] = useState(() => composerDraft(draftKey).read().trim() ? binding.read() : undefined);
+  const current = useRef(bound);
+  const bind = (key: string | undefined) => {
+    current.current = key;
+    binding.write(key ?? "");
+    setBound(key);
+  };
+  const changed = bound !== undefined && bound !== recipient;
+  const onChange = (text: string) => {
+    if (text.trim()) {
+      if (current.current === undefined) bind(recipient);
+    } else if (current.current !== undefined) {
+      // Composer also reports acknowledgements from a state updater.
+      current.current = undefined;
+      binding.write("");
+      queueMicrotask(() => { if (current.current === undefined) setBound(undefined); });
+    }
+    onDraftChange?.(text);
+  };
+  return <Composer {...props} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
+    notice={!changed ? notice : <>{notice}<div className="thread-actions" role="status">
+      <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>
+      <BasedButton label={"Use " + label} disabled={!!props.disabled || (!followID && !!projectID && !name)}
+        onClick={() => bind(recipient)} />
+    </div></>} />;
+}

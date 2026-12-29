@@ -18,6 +18,9 @@ services:
     cap_drop: ["ALL"]
     environment:
       BASED_TOKEN: ${BASED_TOKEN:?set a long random token}
+      # Nur der direkt vorgeschaltete Dienst setzt die Client-Adresse.
+      BASED_TRUSTED_PROXY_SERVICE: ${BASED_TRUSTED_PROXY_SERVICE-caddy}
+      BASED_TRUSTED_PROXIES: ${BASED_TRUSTED_PROXIES-127.0.0.1,::1}
       BASED_PUBLIC_URL: https://${BASED_DOMAIN}
       # Öffentliches Tor nur fürs Teilen (Etappe 6): Port 8788 lässt nur Teilen-Links und veröffentlichte Seiten durch.
       # Öffentlich wird es erst mit `tailscale funnel` davor; BASED_SHARE_URL ist dann dessen Adresse.
@@ -36,6 +39,8 @@ services:
       BASED_AGENT_MEMORY_VECTORS: ${BASED_AGENT_MEMORY_VECTORS:-0}
       BASED_GMAIL_CLIENT_ID: ${BASED_GMAIL_CLIENT_ID:-}
       BASED_GMAIL_CLIENT_SECRET: ${BASED_GMAIL_CLIENT_SECRET:-}
+      # Outlook-Kontakte: ID der App in Microsoft Entra (öffentlich, kein Geheimnis), siehe docs/contact-sync.md
+      BASED_MICROSOFT_CLIENT_ID: ${BASED_MICROSOFT_CLIENT_ID:-}
       # Weitere Web-Adressen, die den Server aus dem Browser ansprechen dürfen (mit Komma getrennt). Die Based-Apps
       # für Mac und iPhone brauchen keinen Eintrag.
       BASED_ALLOWED_ORIGINS: ${BASED_ALLOWED_ORIGINS:-}
@@ -62,13 +67,39 @@ services:
       # Claude-Abo ohne Anmeldung im Container: Token aus `claude setup-token` (auf dem eigenen Rechner erzeugt)
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       BASED_CODING_ENV: claude=CLAUDE_CODE_OAUTH_TOKEN
+      # Browser der Agenten (Dienst `browser` unten); ohne ihn fehlt der Socket, und der Schalter in Based bleibt aus.
+      BASED_BROWSER_SOCKET: /browser-socket/browser.sock
       TZ: ${TZ:-Europe/Vienna}
     volumes:
       - based-data:/data
+      - browser-socket:/browser-socket
       - based-backup-status:/backup-status:ro
     ports:
       - "127.0.0.1:8787:8787"
       - "127.0.0.1:8788:8788"
+  # Browser der Agenten (docs/agent-browser.md). Startet nur mit COMPOSE_PROFILES=browser in .env. Fremde Seiten laufen
+  # hier getrennt vom Server: ohne dessen Daten, ohne sein Netz, ohne Rechte. Die beiden reden nur über den Socket.
+  browser:
+    profiles: ["browser"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: browser
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 1g
+    pids_limit: 400
+    environment:
+      # Docker verbietet Chromium die eigene Sandbox; hier trennt der Container.
+      BASED_BROWSER_CONTAINED: "1"
+      TZ: ${TZ:-Europe/Vienna}
+    volumes:
+      - browser-data:/browser-data
+      - browser-socket:/browser-socket
+    networks: [browser]
   backup:
     image: alpine:3.20
     restart: unless-stopped
@@ -101,8 +132,13 @@ services:
       - caddy-data:/data
     environment:
       BASED_DOMAIN: ${BASED_DOMAIN:?e.g. based.example.com}
+networks:
+  # Eigenes Netz: vom Browser aus ist der Server nicht erreichbar.
+  browser:
 volumes:
   based-data:
+  browser-data:
+  browser-socket:
   based-backup:
   based-backup-status:
   caddy-data:

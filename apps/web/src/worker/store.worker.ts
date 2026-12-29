@@ -60,6 +60,7 @@ const host = new StoreHost({
   post,
   online: () => self.navigator.onLine,
   importedAssets: new IDBAssetStore(),
+  filesThere: hasFiles,
   // BSD-231: lokale Modelle im OPFS-Ordner `models` (geladen wird nur mit Einwilligung)
   openModels: () => openOpfsModels(),
   async open({ device, opfs, propertyRecords, lazy, syncURL }) {
@@ -70,8 +71,9 @@ const host = new StoreHost({
       try {
         // Übernahme von einem geschlossenen Tab (tabs.ts): dessen Worker gibt die Datei erst kurz nach dem Lock frei.
         const db = await openFile(opfs);
+        const newFile = db.all("SELECT 1 FROM sqlite_master LIMIT 1").length === 0;
         const storageWarnings: string[] = [];
-        const opened = { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords), lazy: lazy === true }), persistent: true, ...(await openHistory(storageWarnings)), ...(await openAssets(storageWarnings)), ...(await openYDocs(storageWarnings)) };
+        const opened = { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords), lazy: lazy === true }), persistent: true, newFile, ...(await openHistory(storageWarnings)), ...(await openAssets(storageWarnings)), ...(await openYDocs(storageWarnings)) };
         return storageWarnings.length ? { ...opened, storageWarnings } : opened;
       } catch (e) {
         // Eine Datei aus einer neueren Version (oder eine, deren Umstellung scheiterte) wird nicht durch einen leeren
@@ -116,7 +118,7 @@ function created<T>(db: SqlDatabase, make: (db: SqlDatabase) => T): T {
 async function openHistory(warnings: string[]) {
   try {
     if (forced("history")) throw new Error("forced by test");
-    return { history: created(await openWasmDatabase({ opfs: "history.sqlite" }), (db) => new SqliteHistoryStorage(db)) };
+    return { history: created(await openWasmDatabase({ opfs: "history.sqlite", answerMs: patience(12_000) }), (db) => new SqliteHistoryStorage(db)) };
   } catch (e) {
     warnings.push(`Version history is kept in memory only (history.sqlite: ${reason(e)}).`);
     return {};
@@ -127,7 +129,7 @@ async function openHistory(warnings: string[]) {
 async function openYDocs(warnings: string[]) {
   try {
     if (forced("ydocs")) throw new Error("forced by test");
-    return { ydocs: new SqliteYDocStorage(await openWasmDatabase({ opfs: "ydocs.sqlite" })) };
+    return { ydocs: new SqliteYDocStorage(await openWasmDatabase({ opfs: "ydocs.sqlite", answerMs: patience(12_000) })) };
   } catch (e) {
     warnings.push(`Live editing state is kept in memory only (ydocs.sqlite: ${reason(e)}).`);
     return {};

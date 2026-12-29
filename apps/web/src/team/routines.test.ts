@@ -3,7 +3,7 @@
 import { cleanTrigger, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RoutineTrigger, type RunData, type ScheduleData } from "@based/brain";
 import { describe, expect, it } from "vitest";
 import {
-  ago, becomesInput, causeText, formTrigger, openPresets, ROUTINE_PRESETS, routineCreate, routineForm, routineHistory, routinePatch, routineProblem, routineRows, watchable,
+  ago, becomesInput, causeText, formTrigger, openPresets, RESULT_TALK, ROUTINE_PRESETS, routineCreate, routineEdit, routineForm, routineHistory, routinePatch, routineProblem, routineRows, watchable,
   type RoutineForm,
 } from "./routines.js";
 
@@ -123,7 +123,7 @@ describe("Routinen: Verlauf", () => {
 
 describe("Routinen: Formular", () => {
   it("Vorlagen: gültig, die Auslöser nimmt der Store an, sie fehlen, sobald es sie gibt", () => {
-    expect(ROUTINE_PRESETS.map((p) => p.id)).toEqual(["drive-review", "find-automations", "morning", "weekly", "meetings", "file-notes", "done-tasks", "before-meetings", "call-follow-up"]);
+    expect(ROUTINE_PRESETS.map((p) => p.id)).toEqual(["drive-review", "find-automations", "morning", "weekly", "meetings", "file-notes", "done-tasks", "before-meetings", "people-history", "call-follow-up"]);
     for (const p of ROUTINE_PRESETS) {
       const f = routineForm(undefined, p);
       expect(routineProblem(f), p.id).toBeUndefined();
@@ -133,7 +133,7 @@ describe("Routinen: Formular", () => {
       // jeder Auftrag sagt, was nicht angefasst wird
       expect(p.prompt, p.id).toMatch(/Do not|do nothing/);
     }
-    expect(openPresets(snap([], [schedule("s1", "Morning briefing"), schedule("s2", "File new notes")])).map((p) => p.id)).toEqual(["drive-review", "find-automations", "weekly", "meetings", "done-tasks", "before-meetings", "call-follow-up"]);
+    expect(openPresets(snap([], [schedule("s1", "Morning briefing"), schedule("s2", "File new notes")])).map((p) => p.id)).toEqual(["drive-review", "find-automations", "weekly", "meetings", "done-tasks", "before-meetings", "people-history", "call-follow-up"]);
   });
 
   it("Eingabe prüfen: ein Satz am ersten betroffenen Feld", () => {
@@ -169,8 +169,23 @@ describe("Routinen: Formular", () => {
     }
   });
 
+  it("Ergebnis: Das Briefing geht ins Gespräch, eine Seite steht weiter zur Wahl", () => {
+    const talk = routineForm(undefined, ROUTINE_PRESETS.find((p) => p.id === "morning")!);
+    expect(talk.resultPage).toBe(RESULT_TALK);
+    expect(routineCreate(talk, false)).toMatchObject({ conversation: "main" });
+    expect("target" in routineCreate(talk, false)).toBe(false);
+    const cur = event("e8", "Briefing", { kind: "event", event: "page.created" }, { conversation: "main" });
+    const same = routineForm(cur);
+    expect(same.resultPage).toBe(RESULT_TALK);
+    expect("conversation" in routinePatch(same, cur, false)).toBe(false);
+    expect(routinePatch({ ...same, resultPage: "p1" }, cur, false)).toMatchObject({ target: { pageID: "p1" }, conversation: null });
+    // Der Editor schickt nur Geändertes: Der Wechsel ins Gespräch und zurück muss dabei mitgehen.
+    expect(routineEdit({ ...same, resultPage: "p1" }, cur, false, ["Result page"])).toEqual({ target: { pageID: "p1" }, conversation: null });
+    expect(routineEdit({ ...same, name: "Other" }, cur, false, ["Name"])).toEqual({ name: "Other" });
+  });
+
   it("Zielseite: Vorlage wählt „New page“ vor, ändern nur bei Wechsel, entfernen mit null", () => {
-    const morning = ROUTINE_PRESETS.find((p) => p.id === "morning")!;
+    const morning = { ...ROUTINE_PRESETS.find((p) => p.id === "morning")!, talk: false, resultPage: true };
     expect(morning.prompt).not.toMatch(/Create one page/);
     const f = routineForm(undefined, morning);
     expect(f.resultPage).toBe("new");

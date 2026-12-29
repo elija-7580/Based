@@ -11,7 +11,7 @@ import { deviceNode } from "../shell/storage.js";
 
 const key = () => (isGuest() ? undefined : deviceNode.get());
 
-export const noteDraft = (lasting: boolean) => deviceDraft("phone-inbox", lasting, (device) => `based:unsent-note:${device}`);
+export const noteDraft = (lasting: boolean) => deviceDraft("phone-inbox", lasting);
 
 const files = indexedDBKV("based-phone-file-v1");
 /** `mark`: dieselbe Marke wie am Entwurf. So bekommt eine andere Notiz die Datei nicht. Ältere Einträge haben keine. */

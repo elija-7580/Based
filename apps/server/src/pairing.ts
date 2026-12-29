@@ -8,6 +8,7 @@ import type { IncomingMessage } from "node:http";
 import { clientAddress } from "./auth-guard.js";
 import { error, tokenEquals, tooMany, type Caller, type Router } from "./router.js";
 import { shortName } from "./names.js";
+import { attemptID, sha256 } from "./share.js";
 
 const json = (value: unknown, status = 200) => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -21,8 +22,11 @@ interface Pending {
   /** Zum Abtippen auf Geräten ohne Kamera. Gilt genau so lange und genau so oft wie das Ticket. */
   short: string;
   deadline: number;
-  /** `choices`: die Zahl des neuen Geräts zwischen zwei falschen. Wer koppelt, tippt die an, die er dort sieht. */
-  claim?: { receipt: string; code: string; approved: boolean; name?: string; choices: string[] };
+  /**
+   * `choices`: die Zahl des neuen Geräts zwischen zwei falschen. Wer koppelt, tippt die an, die er dort sieht.
+   * `attempt`: SHA-256 der Kennung, mit der das neue Gerät denselben Schritt wiederholen darf.
+   */
+  claim?: { receipt: string; code: string; approved: boolean; name?: string; choices: string[]; attempt?: string };
 }
 
 // Ohne 0, O, 1, I und L: am Bildschirm abgelesen, am anderen Gerät getippt. 31^8 Möglichkeiten in zwei Minuten, dazu
@@ -93,7 +97,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
     return p.claim.approved ? json({ state: "approved" }) : json({ state: "claimed", choices: p.claim.choices, ...(p.claim.name ? { name: p.claim.name } : {}) });
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/claim", ({ req, body }) => {
-    const { ticket, code: typed, name } = parse(body);
+    const { ticket, code: typed, name, attempt: mine } = parse(body);
     const given = typeof ticket === "string" ? ticket : typeof typed === "string" ? readShort(typed) : undefined;
     if (given === undefined) return invalid();
     const found = attempt(req, given, "/pairing/claim", () => {
@@ -102,6 +106,9 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
     }, typeof ticket !== "string");
     if (!found.ok) return found.retryAfter === undefined ? invalid() : tooMany(found.retryAfter);
     const p = found.value;
+    const id = attemptID(mine), attemptHash = id === undefined ? undefined : sha256(id);
+    // Dasselbe Gerät noch einmal: Die Antwort ging verloren. Es bekommt denselben Beleg, solange der Code gilt.
+    if (p.claim?.attempt !== undefined && attemptHash !== undefined && tokenEquals(attemptHash, p.claim.attempt)) return json({ receipt: p.claim.receipt, code: p.claim.code });
     // Zweimal benutzt heißt: jemand hat den Code mitgelesen oder abfotografiert. Welches der beiden Geräte das eigene
     // ist, weiß der Server nicht, also endet die Kopplung für beide.
     if (p.claim) {
@@ -113,7 +120,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
     const named = deviceName(name);
     const receipt = secret("bdr_");
     const code = String(randomInt(100000, 1000000));
-    p.claim = { receipt, code, approved: false, choices: choicesFor(code), ...(named ? { name: named } : {}) };
+    p.claim = { receipt, code, approved: false, choices: choicesFor(code), ...(named ? { name: named } : {}), ...(attemptHash === undefined ? {} : { attempt: attemptHash }) };
     return json({ receipt, code });
   }, options);
   router.add("POST", "/pairing/approve", ({ caller, body }) => {

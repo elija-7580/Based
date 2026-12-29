@@ -223,6 +223,20 @@ export function monthsBetween(from: number, to: number): number {
   return months;
 }
 
+/**
+ * Ganze Kalendertage von `from` bis `to` (Vorzeichen wie to − from). Tage mit Zeitumstellung haben 23 oder 25 Stunden,
+ * zählen aber als ein Tag. Mit Uhrzeit ist ein Tag erst voll, wenn die Uhrzeit wieder erreicht ist.
+ */
+export function daysBetween(from: number, to: number, withTime: boolean): number {
+  const a = toJSDate(from), b = toJSDate(to);
+  const day = (d: Date) => Math.round(new Date(0).setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  const days = day(b) - day(a);
+  if (!withTime || days === 0) return days;
+  const clock = (d: Date) => ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds();
+  const rest = clock(b) - clock(a);
+  return days > 0 && rest < 0 ? days - 1 : days < 0 && rest > 0 ? days + 1 : days;
+}
+
 /** ISO-Kalenderwoche. */
 export function isoWeek(swiftSeconds: number): number {
   const d = toJSDate(swiftSeconds);

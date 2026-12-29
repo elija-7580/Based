@@ -6,9 +6,10 @@
 // gespeichert und verbunden wird in den Bereichen selbst. Geheimnisse (Kalender-Adresse, Token, Schlüssel) gehen
 // verschlüsselt an den Based-Server (./shared.ts) oder in die Ablage des Geräts und stehen nie in einer Zeile.
 import { githubSourceFor } from "./githubSource.js";
-import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
+import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, oauthRefFor, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
+import { storeOwnApp } from "@based/brain/mcp";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";
@@ -21,18 +22,22 @@ import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
+import { missingCalendar } from "./linkedAccounts.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { GOOGLE_WORKSPACE } from "./providers.js";
-import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js";
+import { contactsConnectionSource, sharedClient } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, reserveSignInWindow, signIn, signInRedirect } from "./oauth.js";
-import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
+import { appSetupPrompt, GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
 import { SetupPrompt } from "./SetupPromptButton.js";
 import { PLACES } from "../desktop/localServer.js";
 import { isTauri } from "../desktop.js";
-import { caldavConnectionSource } from "../calendar/caldav.js";
+import { CalDavForm, caldavConnectionSource } from "../calendar/caldav.js";
+import { ConnectionForm } from "./ConnectionForm.js";
+export { ConnectionForm };
 import { sharedAccounts } from "./shared.js";
+import { OwnServiceEdit, OwnServiceForm } from "./OwnServiceForm.js";
 import { SHARE_LABEL, ShareCheck, useShare } from "./ShareCheck.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
@@ -44,24 +49,9 @@ function sourceOf(id: string, subscribe: (fn: () => void) => () => void, rest: P
   return { id, subscribe: (fn) => subscribe(() => { version++; fn(); }), getVersion: () => version, ...rest };
 }
 
-/** Formular im Dialog: Felder untereinander, Aktionen rechts unten, die primäre zuletzt. */
-export function ConnectionForm({ children, submit, busy = false, disabled = false, onSubmit, onCancel, cancel = "Cancel", waits = false }: { children: ReactNode; submit: string; busy?: boolean; /** Wartet auf den Menschen (Anmeldung im Browser): Abbrechen geht auch währenddessen. */ waits?: boolean; disabled?: boolean; onSubmit: () => void; onCancel?: (() => void) | undefined; cancel?: string }) {
-  return (
-    // noValidate: die Meldung des Browsers („Please enter a URL“) ist ein fremdes Element und stand nur beim ersten
-    // Versuch da; Fehler zeigt jedes Formular selbst am Feld.
-    <form className="conn-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onSubmit(); }}>
-      <div className="conn-fields">{children}</div>
-      <div className="conn-form-actions">
-        {onCancel ? <BasedButton label={cancel} variant="ghost" onClick={onCancel} disabled={busy && !waits} /> : null}
-        <BasedButton type="submit" label={submit} variant="primary" busy={busy} disabled={disabled} />
-      </div>
-    </form>
-  );
-}
-
 // MARK: Kalender
 
-function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(message?: string): void; onCancel(): void }) {
+function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(message?: string, id?: string): void; onCancel(): void }) {
   const [url, setURL] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,14 +59,14 @@ function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(m
   const share = useShare();
   const add = () => {
     setBusy(true); setError(undefined);
-    calendarStore().add({ name, url, everywhere: share.on }).then((c) => onDone(`Connected ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    calendarStore().add({ name, url, everywhere: share.on }).then((c) => onDone(`Connected ${c.name}.`, `calendar:${c.id}`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!url.trim()} onSubmit={add} onCancel={onCancel}>
       <p className="t-desc">{kind.steps}</p>
       <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar: its events show in Calendar and on Home, and you cannot change them here.{share.offered ? "" : " The link is stored encrypted on this device and is not synced."}</p>
-      <BasedField label="Calendar link" type="url" value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
-      <BasedField label="Name" value={name} onChange={setName} placeholder="Optional, for example Work" />
+      <BasedField label="Calendar link" type="url" disabled={busy} value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
+      <BasedField label="Name" value={name} onChange={setName} disabled={busy} placeholder="Optional, for example Work" />
       <ShareCheck share={share} disabled={busy} then="Your other devices show these events too." />
     </ConnectionForm>
   );
@@ -121,7 +111,7 @@ const calendarSource = (): ConnectionSource => {
 
 // MARK: Werkzeuge (MCP)
 
-function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: CatalogEntry | undefined; onDone(message?: string): void; onCancel(): void }) {
+function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: CatalogEntry | undefined; onDone(message?: string, id?: string): void; onCancel(): void }) {
   const [name, setName] = useState(entry?.name ?? "");
   const [url, setURL] = useState(entry?.url ?? "");
   const [token, setToken] = useState("");
@@ -135,7 +125,7 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
     const input = entry ? { ...connectionFromCatalog(entry), name: name.trim() } : { name: name.trim(), transport: "http" as const, url: url.trim() };
     // Erst melden, wenn feststeht, ob der Server antwortet: die Meldung sagt dann, ob es verbunden ist oder was fehlt.
     rt.add(input, token, share.on).then(async (c) => { await rt.verifyNew([c.id]).catch(() => undefined); return c; })
-      .then((c) => onDone(`Added ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+      .then((c) => onDone(`Added ${c.name}.`, `tool:${c.id}`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect" busy={busy} disabled={!name.trim() || !url.trim() || Boolean(problem) || (entry?.auth === "token" && !token.trim())} onSubmit={add} onCancel={onCancel}>
@@ -143,11 +133,11 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
         {entry ? `${entry.purpose} ` : "Any MCP server with a Streamable HTTP address. "}
         {share.offered ? "Tools are available in chat." : "Tools are available in chat. Choose “Let agents use it” in Connections to share them with agents."}
       </p>
-      <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required {...(entry ? {} : { autoFocus: true })} />
-      {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required {...(problem ? { error: problem } : {})} />}
-      <BasedField label="Token" type="password" value={token} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
+      <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required disabled={busy} {...(entry ? {} : { autoFocus: true })} />
+      {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />}
+      <BasedField label="Token" type="password" value={token} disabled={busy} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
         placeholder={entry?.auth === "token" ? "Paste your access token" : "Optional"} {...(error ? { error } : {})}
-        hint={entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
+        hint={entry?.note ? `${entry.note} It is only sent to ${entry.name}.` : entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
       <ShareCheck share={share} disabled={busy} then="Your agents can use it once you let them." />
     </ConnectionForm>
   );
@@ -174,13 +164,14 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => {
     if (!google) return;
     let live = true;
-    void serverAccess().then((s) => (s ? sharedGoogleClient(s) : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
+    void serverAccess().then((s) => (s ? sharedClient(s, "google") : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
     return () => { live = false; };
   }, [google]);
   // Falsch eingetragen oder bei Google gelöscht: der gespeicherte Client lässt sich hier ersetzen.
   const [otherClient, setOtherClient] = useState(false);
   const needClient = google && (hasClient === false || otherClient);
   const problem = needClient ? googleClientProblem(clientID) : undefined;
+  const app = entry.ownApp;
   const [signedIn, setSignedIn] = useState<Connection[]>();
   // Snapshot once. The runtime publishes provisional records during sign-in.
   const [existing] = useState(() => googleToolStatus(rt.getState()));
@@ -194,7 +185,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => { let on = true; void signInRedirect().then(r => { if (on) setRedirect(r); }); return () => { on = false; }; }, []);
   const choices = googleServices.filter(s => another || !existing.has(s.id));
   const allSelected = choices.length > 0 && choices.every(s => selected.includes(s.id));
-  const provider = google ? "Google" : entry.name;
+  const provider = google ? "Google" : entry.vendor ?? entry.name;
   const running = useRef<AbortController | undefined>(undefined);
   const unshared = useRef<string>(undefined);
   useEffect(() => () => running.current?.abort(), []);
@@ -215,8 +206,10 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         else {
           if (entry.id === "notion" && rt.getState().connections.some(c=>c.data.catalogID==="notion")) throw new Error("Manage the existing Notion connection to sign in again.");
           const c = await rt.add(connectionFromCatalog(entry));
-          try { await login(c); }
-          catch (e) {
+          try {
+            if (app) await storeOwnApp(secretVault(), oauthRefFor(c.id), { client_id: clientID, client_secret: clientSecret });
+            await login(c);
+          } catch (e) {
             await rt.remove(c.id).catch(() => undefined);
             throw e;
           }
@@ -251,7 +244,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   };
   if (viaServer) return <AddMailConnection google onDone={onDone} onCancel={() => setViaServer(false)} />;
   return (
-    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
+    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem))) || (Boolean(app) && !signedIn && (!clientID.trim() || !clientSecret.trim()))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
       {google ? signedIn ? <p className="t-desc" role="status">
         Google sign-in complete. {busy ? "Checking your tools…" : "Test again checks only the tools below. No new sign-in."}
       </p> : <>
@@ -282,8 +275,18 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>}
       </> : <p className="t-desc">
         {entry.purpose} {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}
+        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}{entry.note ? ` ${entry.note}` : ""}
       </p>}
+      {app && !signedIn ? <>
+        <p className="t-desc" data-testid="own-app-hint">
+          {entry.name} only accepts apps you registered there. Create your own {app.kind} once and paste its client ID and secret here.{" "}
+          <a href={entry.docs} target="_blank" rel="noreferrer">How it works</a>
+        </p>
+        <SetupPrompt disabled={busy} text={appSetupPrompt({ provider: entry.name, kind: app.kind, url: app.url, redirect, settings: app.settings })} />
+        {redirect ? <BasedField label="Redirect address" value={redirect} readOnly hint={`Enter this address in your ${entry.name} app.`} /> : null}
+        <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoComplete="off" required disabled={busy} />
+        <BasedField label="Client secret" type="password" value={clientSecret} onChange={(v) => { setClientSecret(v); setError(undefined); }} autoComplete="off" required disabled={busy} hint={`Stored encrypted and only sent to ${entry.name}.`} />
+      </> : null}
       {needClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
@@ -324,9 +327,9 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
         {c.data.transport === "http" ? "Remote MCP server" : "Local MCP process"} · {c.data.enabled ? c.data.exposeToAgents ? "Chat and permitted agents" : "Chat only" : "Paused"}
         {c.data.transport === "http" && c.data.auth === "oauth" && c.data.url ? " · " + hostOf(c.data.url) : ""}
       </p>
-      <BasedField label="Name" value={name} onChange={setName} required {...(error ? { error } : {})} />
-      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required /> : null}
-      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}
+      <BasedField label="Name" value={name} onChange={setName} required disabled={busy} {...(error ? { error } : {})} />
+      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required disabled={busy} /> : null}
+      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" disabled={busy} placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}
     </ConnectionForm>
   );
 }
@@ -334,11 +337,11 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
 const toolSource = (client: StoreClient): ConnectionSource => {
   const rt = mcpRuntime(client);
   const item = (c: Connection): ConnectionItem => {
-    const state = toolState(c.data.enabled, rt.getState().status[c.id], c.data.exposeToAgents);
+    const state = toolState(c.data.enabled, rt.getState().status[c.id], c.data.exposeToAgents, c.data.service !== undefined);
     return {
       ...(c.data.catalogID && c.data.url === catalog(c.data.catalogID)?.url ? { offerID: "tool:" + c.data.catalogID } : {}),
-      id: `tool:${c.id}`, group: "tools", name: c.name, icon: iconFor(catalog(c.data.catalogID)), ...state,
-      ...(c.data.url ?? c.data.command ? { detail: c.data.url ? hostOf(c.data.url) : c.data.command! } : {}),
+      id: `tool:${c.id}`, group: "tools", name: c.name, icon: c.data.service ? OWN_ICON[c.data.service] : iconFor(catalog(c.data.catalogID)), ...state,
+      ...(c.data.url ?? c.data.command ? { detail: [c.data.url ? hostOf(c.data.url) : c.data.command!, c.data.computer ? `on ${c.data.computer}` : ""].filter(Boolean).join(" · ") } : {}),
       actions: [
         ...(c.data.enabled
           ? [
@@ -357,9 +360,9 @@ const toolSource = (client: StoreClient): ConnectionSource => {
           ? { id: "chat-only", label: "Use in chat only", run: () => rt.update(c.id, { exposeToAgents: false }) }
           : { id: "agents", label: "Let agents use it", run: () => rt.update(c.id, { exposeToAgents: true }) },
         ...(rt.getState().status[c.id]?.place === "device" && !rt.getState().status[c.id]?.signIn && rt.canShare(c) ? [{ id: "share", label: SHARE_LABEL, run: () => rt.share(c.id) }] : []),
-        { id: "remove", label: "Remove", danger: true, confirm: c.data.auth === "oauth" ? `Based signs out of ${c.name} on all your devices. Agents can no longer use its tools.` : "Based forgets the server and its token on all your devices. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
+        { id: "remove", label: "Remove", danger: true, confirm: c.data.service ? `Based forgets ${c.name} and its sign-in on all your devices. The service itself does not change.` : c.data.auth === "oauth" ? `Based signs out of ${c.name} on all your devices. Agents can no longer use its tools.` : "Based forgets the server and its token on all your devices. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
       ],
-      Edit: (p) => <ToolEdit rt={rt} c={c} {...p} />,
+      Edit: (p) => (c.data.service ? <OwnServiceEdit rt={rt} c={c} {...p} /> : <ToolEdit rt={rt} c={c} {...p} />),
     };
   };
   const drive = googleServices.find((g) => g.id === "google-drive" && catalogUsable(g, { stdio: false, oauth: true }));
@@ -373,21 +376,25 @@ const toolSource = (client: StoreClient): ConnectionSource => {
       ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false, oauth: true })).map((e): ConnectionOffer => ({
         ...(drive && googleServices.some((g) => g.id === e.id) ? { bundle: GOOGLE_WORKSPACE } : {}),
         id: `tool:${e.id}`, group: "tools", name: e.name, purpose: e.purpose, icon: iconFor(e), category: e.category, access: e.access,
-        how: e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
+        how: e.ownApp ? "Your own app and sign-in" : e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.vendor ?? e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
         keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
         Form: (p) => (e.auth === "oauth" ? <OAuthForm rt={rt} entry={e} {...p} /> : <ToolForm rt={rt} entry={e} {...p} />),
       })),
-      { id: "tool:custom", group: "tools", name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
+      { id: "tool:own", group: "tools", category: OWN_CATEGORY, name: "Your own service", purpose: "An app you host yourself, a device in your home network or a program on your Mac. Based finds out what it can do.", icon: "terminal", access: "write", how: "Address and sign-in",
+        keywords: ["own", "self-hosted", "selfhosted", "local", "localhost", "home", "server", "nas", "api", "rest", "openapi", "swagger", "docker", "home assistant", "n8n", "program", "command", "stdio", "mcp", "webhook"], Form: (p) => <OwnServiceForm rt={rt} {...p} /> },
+      { id: "tool:custom", group: "tools", category: OWN_CATEGORY, name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
     ],
     refresh: () => void rt.refresh().catch(() => undefined),
   });
 };
 
 const catalog = (id: string | undefined) => MCP_CATALOG.find((e) => e.id === id);
-const ICONS: Record<string, IconName> = { "google-drive": "drive", "google-docs": "page", "google-sheets": "database", "google-slides": "board", "google-gmail": "mail", "google-calendar": "calendar", "google-tasks": "tasks", notion: "page", airtable: "database", granola: "mic", fireflies: "mic", github: "terminal", linear: "tasks", sentry: "flag", stripe: "buildings", attio: "buildings", canva: "palette", filesystem: "folder" };
+const OWN_ICON: Record<NonNullable<Connection["data"]["service"]>, IconName> = { api: "link", mcp: "link", program: "terminal" };
+const ICONS: Record<string, IconName> = { "google-drive": "drive", "google-docs": "page", "google-sheets": "database", "google-slides": "board", "google-gmail": "mail", "google-calendar": "calendar", "google-tasks": "tasks", notion: "page", airtable: "database", granola: "mic", fireflies: "mic", github: "terminal", linear: "tasks", sentry: "flag", stripe: "buildings", attio: "buildings", hubspot: "buildings", paypal: "buildings", canva: "palette", miro: "board", webflow: "page", atlassian: "tasks", asana: "tasks", clickup: "tasks", monday: "tasks", todoist: "tasks", gitlab: "branch", dropbox: "drive", box: "drive",  filesystem: "folder" };
 const iconFor = (e: CatalogEntry | undefined): IconName => (e && ICONS[e.id]) || "link";
 /** Reihenfolge der Abschnitte im Marktplatz. */
-export const MARKET_ORDER: readonly string[] = CATALOG_CATEGORIES;
+export const OWN_CATEGORY = "Your own services";
+export const MARKET_ORDER: readonly string[] = [OWN_CATEGORY, ...CATALOG_CATEGORIES];
 
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return "Unknown server"; } };
 
@@ -465,10 +472,22 @@ export function mailOfferFor(host: string | undefined): string | undefined {
   return host ? MAIL_HOSTS.find(([pattern]) => pattern.test(host))?.[1] : undefined;
 }
 function mailProvider(item: ConnectionItem): ConnectionItem {
-  if (item.offerID) return item;
   const account = mailStore().getState().accounts.find((a) => `mail:${a.id}` === item.id);
-  // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
-  return { ...item, offerID: mailOfferFor(account?.imap?.host) ?? "mail" };
+  // iCloud und Fastmail: „Connected“ gilt nur für die Mail, solange der Kalender derselben Anmeldung fehlt. Das steht da.
+  const missing = account && account.auth !== "google" ? missingCalendar(account.imap?.host, [account.email, account.user]) : undefined;
+  return {
+    ...item,
+    // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
+    offerID: item.offerID ?? mailOfferFor(account?.imap?.host) ?? "mail",
+    detail: ["Mail", item.detail].filter(Boolean).join(" · "),
+    ...(missing && account ? {
+      finishInEdit: "Connect calendar",
+      stateText: [item.stateText, "Calendar not connected for this login"].filter(Boolean).join(" · "),
+      Finish: ({ onDone }: { onDone(message?: string): void }) => <CalDavForm preset="other"
+        linked={{ ...missing, login: account.user.includes("@") ? account.user : account.email }}
+        onDone={onDone} onCancel={() => onDone()} />,
+    } : {}),
+  };
 }
 
 let registered = false;

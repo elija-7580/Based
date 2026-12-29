@@ -16,7 +16,7 @@ type Created = (created: readonly Rec<NotificationData>[]) => void;
 
 export class InboxTicker {
   private timer: ReturnType<typeof setInterval> | undefined;
-  private running: Promise<void> | undefined;
+  private running: Promise<boolean> | undefined;
   private listeners = new Set<Created>();
 
   constructor(private readonly client: StoreClient, private readonly now: () => number = () => Date.now()) {}
@@ -57,16 +57,18 @@ export class InboxTicker {
     }
   }
 
-  /** Jetzt abgleichen (ein Lauf zur Zeit; wer währenddessen ruft, wartet auf denselben). */
-  tick(): Promise<void> {
+  /** Jetzt abgleichen (ein Lauf zur Zeit; wer währenddessen ruft, wartet auf denselben). `false`: er ging nicht. */
+  tick(): Promise<boolean> {
     return (this.running ??= (async () => {
       try {
         const events = await this.events();
         const extra: InboxSyncExtra = { routineIdeas: ROUTINE_PRESETS.map((p) => ({ id: p.id, name: p.name, when: p.when, prompt: p.prompt, description: p.description })), ...(events ? { events } : {}) };
         const out = await this.client.agents<{ created: Rec<NotificationData>[] }>({ op: "inboxSync", extra });
         if (out.created.length) for (const fn of this.listeners) fn(out.created);
+        return true;
       } catch {
         // schreibgeschützt, Worker beschäftigt: der nächste Takt holt es nach
+        return false;
       } finally {
         this.running = undefined;
       }

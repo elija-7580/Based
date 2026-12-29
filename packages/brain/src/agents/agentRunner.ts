@@ -7,17 +7,21 @@
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
 import { callRules, companyCheck, companyPolicies } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
+import { CHECK_IN_ROLE, isCheckIn, saysNothing } from "./checkIn.js";
 import type { ChatEngine, ChatRequest, ToolPolicy } from "../engine.js";
-import { runTurn } from "../engine.js";
+import { ModelEngine, runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
+import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemory } from "../memory/reading.js";
+import type { MemoryRecord } from "../memory/suggestions.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
-import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
+import { APPROVED_UNCONFIRMED, autoRetry, interruptedText, retryWaits, RUN_NEW, runAttempt, runStep } from "./recovery.js";
+import { busyConversations, CONVERSATION_RESULT_CHARS, CONVERSATION_SYSTEM, conversationHistory, inConversation, isConversationTurn, MAIN_CONVERSATION, START_BACKGROUND_TASK, type ConversationEntry } from "./conversation.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { alwaysAsks, globMatch, mustAsk, Permissions, touchedPages } from "./permissions.js";
 import { basedTool, toolOf } from "../tools/toolNames.js";
@@ -28,7 +32,7 @@ import type { JSONValue } from "@based/core";
 import { MEMORIES_CALL } from "./approvalText.js";
 import { MEMORY_BATCH_MAX } from "../tools/brain-tools.js";
 import { fromMs, onAgentDevice, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
-import type { NewRun, RunPatch } from "./store.js";
+import { scheduleRunID, type NewRun, type RunPatch } from "./store.js";
 import { FINISH_PROMPT, lacksResult, NO_RESULT, runPages } from "./runOutcome.js";
 
 
@@ -40,6 +44,17 @@ function sawForeign(events: readonly StoredChatEvent[]): boolean {
   return [...names.values()].some(readsForeign)
     || events.some((e) => e.type === "toolResult" && typeof e.output === "string" && returnsForeign(names.get(e.id) ?? "", e.output));
 }
+
+/** Kann der Text dieser Antwort von außerhalb stammen: aus dem Web, aus Mails oder aus eigenen Werkzeugen einer Abo-Sitzung? */
+const fromOutside = (events: readonly StoredChatEvent[]): boolean => sawForeign(events) || events.some((e) => {
+  if (e.type !== "toolUse" || typeof e.name !== "string" || OWN_STEPS.test(e.name)) return false;
+  const { tool } = toolOf(e.name, e.input as JSONValue);
+  return tool === undefined || readsWeb(tool) || readsForeign(tool);
+});
+/** Buchhaltung einer Abo-Sitzung, holt nichts. */
+const OWN_STEPS = /^(?:ToolSearch|TodoWrite|Plan)$/;
+/** So lange darf das Lesen nach einer Antwort dauern. */
+const READING_MS = 90_000;
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
 const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
@@ -71,6 +86,11 @@ export interface AgentRunBackend {
   plans?(): Promise<Rec<AgentPlanData>[]>;
   /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
   contextPack?(runID: string): Promise<string>;
+  /** Das Gespräch mit dem Hauptagenten: der Verlauf, den eine Nachricht mitbekommt. Ohne: jede steht für sich. */
+  conversation?(): Promise<ConversationEntry[]>;
+  /** Das Gedächtnis des Nutzers: Nach einer Antwort im Gespräch wird gemerkt, was er entschieden hat. Ohne: nichts. */
+  memories?(): Promise<readonly MemoryRecord[]>;
+  saveOwn?(m: OwnMemory): Promise<KeptMemory>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
   projectUpdate?(projectID: string, markdown: string, runID: string): Promise<void>;
 }
@@ -117,7 +137,16 @@ export interface AgentRunnerOptions {
    */
   deadOwner?: (owner: string) => boolean;
   recover?: (run: Rec<RunData>) => boolean;
+  /** Kann dieser Runner den Lauf jetzt ausführen? Sonst bleibt er eingereiht. */
   canStart?: (run: Rec<RunData>) => boolean;
+  /**
+   * Fragt die Stelle, die alle Geräte teilen (der Server), vor dem Anlegen eines fälligen Laufs, vor jedem Schritt und vor
+   * der Übernahme eines verlassenen (Regel: recovery.ts, `RUN_NEW`). Die Lease allein reicht nicht: Bis sie abgeglichen
+   * ist, sieht ein zweites Gerät den Lauf noch frei. `false`: ein anderes Gerät hat ihn, oder es kam keine Antwort; der
+   * nächste Takt fragt wieder, bis dahin schreibt dieses Gerät nichts. „uncertain“: Der erlaubte Aufruf war vergeben, und
+   * niemand weiß, ob er geschah.
+   */
+  reserve?: (runID: string, step: string, owner: string) => Promise<boolean | "uncertain">;
   /** Läufe nach Netz-, Überlast-, Kontingent- und Neustartfehlern von selbst wiederholen, solange nichts geschrieben wurde. */
   autoRetry?: boolean;
   now?: () => number;
@@ -147,7 +176,7 @@ export interface AgentRunnerOptions {
 
 /** Holt dieser Schritt einer Abo-Sitzung sicher nichts von außen? Nur Based-Werkzeuge und die Buchhaltung der CLI selbst. */
 function staysInside(name: string, input: unknown): boolean {
-  if (/^(?:ToolSearch|TodoWrite|Plan)$/.test(name)) return true;
+  if (OWN_STEPS.test(name)) return true;
   if (!/^(?:based\s*[:./]|mcp__based__)/i.test(name)) return false;
   const { tool } = toolOf(name, input as JSONValue);
   return tool !== undefined && !readsWeb(tool) && !readsForeign(tool);
@@ -161,14 +190,25 @@ export class AgentRunner {
   private running = new Map<string, AbortController>();
   /** Läufe, deren Übernahme gerade läuft: sie zählen schon als belegter Platz. */
   private claiming = new Set<string>();
+  /** Erlaubte Aufrufe, die dieser Runner schon begonnen hat (`runStep`). */
+  private resumed = new Set<string>();
   /** Beim letzten Takt blieben wartende Läufe liegen (`onFree`). */
   private waiting = false;
   private approvals: { runID: string; call: ToolCall; resolve: (ok: boolean) => void }[] = [];
   /** BSD-168: Freigaben aus Run-Records, deren Lauf in keinem lebenden Prozess mehr wartet (Neuladen, anderer Tab). */
   private stored: (PendingRunApproval & { server?: string })[] = [];
 
+  /** Liest nach Antworten im Gespräch, was zu merken ist: eine nach der anderen, damit die nächste die vorige kennt. */
+  private reading: Promise<void> = Promise.resolve();
+  private readonly ended = new AbortController();
+
   constructor(private readonly o: AgentRunnerOptions) {
     this.owner = o.owner ?? "agents-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** Kennung, unter der dieser Runner Läufe übernimmt. */
+  get id(): string {
+    return this.owner;
   }
 
   /** Neue Kennung, solange noch nichts läuft (ein duplizierter Tab hat die Kennung des ersten geerbt). */
@@ -242,6 +282,7 @@ export class AgentRunner {
    */
   async shutdown(): Promise<void> {
     this.stopped = true;
+    this.ended.abort();
     const runs = this.running.size ? await this.o.backend.runs() : [];
     for (const id of [...this.running.keys()]) {
       const run = runs.find((r) => r.id === id);
@@ -278,7 +319,13 @@ export class AgentRunner {
       const lease = r.data.lease;
       // Lease eines früheren Starts desselben Servers (Absturz): nicht erst ihren Ablauf abwarten.
       const dead = !!lease && lease.owner !== this.owner && this.o.deadOwner?.(lease.owner) === true;
-      if (!lease || lease.owner === this.owner || dead || toMs(lease.until) <= this.now()) {
+      const foreign = !!lease && lease.owner !== this.owner && !dead;
+      if (!foreign || toMs(lease.until) <= this.now()) {
+        if (foreign && this.o.reserve) {
+          // Eine offene Frage braucht niemanden, der sie hält: Die Lease läuft von selbst ab.
+          if (r.data.status === "needsYou" && r.data.approval) continue;
+          if ((await this.o.reserve(r.id, runAttempt(r.data), this.owner)) !== true) continue;
+        }
         const guard = lease && (lease.owner === this.owner || dead) ? { abandonedLease: lease } : { requireExpired: true };
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
         if (r.data.status === "needsYou" && r.data.approval && this.o.approvals !== "deny") {
@@ -312,7 +359,16 @@ export class AgentRunner {
     });
     // Je Routine höchstens ein Lauf zur Zeit; ein wartender belegt keinen Platz, den ein anderer nutzen könnte.
     const busy = busyRoutines(runs, this.now());
-    const ready = queued.filter(({ data }) => {
+    // Im Gespräch antwortet der Hauptagent der Reihe nach, sonst fehlte der nächsten Nachricht die Antwort davor. Wer
+    // gerade schreibt, wartet nicht auf Hintergrundarbeit: seine Nachricht kommt zuerst dran und hat einen eigenen Platz.
+    const talking = busyConversations(runs, this.now());
+    const turns = queued.filter(({ data }) => isConversationTurn(data));
+    const ready = [...turns, ...queued.filter((r) => !turns.includes(r))].filter(({ data }) => {
+      if (isConversationTurn(data)) {
+        if (talking.has(MAIN_CONVERSATION)) return false;
+        talking.add(MAIN_CONVERSATION);
+        return true;
+      }
       if (!data.scheduleID) return true;
       if (busy.has(data.scheduleID)) return false;
       busy.add(data.scheduleID);
@@ -322,7 +378,7 @@ export class AgentRunner {
     // Projekt, Agent noch nicht abgeglichen), hält die dahinter nicht auf.
     let taken = 0;
     for (const r of ready) {
-      if (this.stopped || this.running.size + this.claiming.size >= (this.o.concurrency ?? 2)) break;
+      if (this.stopped || this.running.size + this.claiming.size >= (this.o.concurrency ?? 2) + (isConversationTurn(r.data) ? 1 : 0)) break;
       const work = await this.take(r.id);
       if (!work) continue;
       taken += 1;
@@ -359,6 +415,11 @@ export class AgentRunner {
     for (const s of await this.o.backend.schedules()) {
       if (!s.data.enabled || s.data.nextAt === undefined || !onAgentDevice(s.data, this.o.deviceID, this.o.pinnedOnly)) continue;
       if (this.o.backend.fireDueSchedule) {
+        if (this.o.reserve && toMs(s.data.nextAt) <= now) {
+          const id = scheduleRunID(s.id, s.data.nextAt);
+          // Gibt es den Lauf hier schon, rückt `fireDueSchedule` nur den Termin weiter.
+          if (!(await this.run(id)) && (await this.o.reserve(id, RUN_NEW, this.owner)) !== true) continue;
+        }
         if (await this.o.backend.fireDueSchedule(s.id, now)) fired += 1;
         continue;
       }
@@ -379,7 +440,24 @@ export class AgentRunner {
     if (this.stopped || this.running.has(runID) || this.claiming.has(runID)) return undefined;
     this.claiming.add(runID);
     try {
+      const run = this.o.reserve || this.o.canStart ? await this.run(runID) : undefined;
+      if (run && this.o.canStart?.(run) === false) return undefined;
+      let approved: string | undefined;
+      if (this.o.reserve) {
+        if (run?.data.status !== "queued" && run?.data.status !== "running") return undefined;
+        const step = runStep(run.data);
+        if (run.data.resume) {
+          approved = `${runID} ${step}`;
+          // Arbeitet die Routine noch, lehnt `claimRun` ab. Die Zusage für den erlaubten Aufruf soll dann noch niemand haben.
+          if (run.data.scheduleID && busyRoutines(await this.o.backend.runs(), this.now()).has(run.data.scheduleID)) return undefined;
+        }
+        const granted = approved !== undefined && this.resumed.has(approved) ? "uncertain" : await this.o.reserve(runID, step, this.owner);
+        if (this.stopped) return undefined;
+        if (granted === "uncertain") await this.o.backend.updateRun(runID, { status: "failed", result: APPROVED_UNCONFIRMED, lease: null, resume: null });
+        if (granted !== true) return undefined;
+      }
       if (!(await this.o.backend.claimRun(runID, this.owner))) return undefined;
+      if (approved !== undefined) this.resumed.add(approved);
       const abort = new AbortController();
       this.running.set(runID, abort);
       return () => this.work(runID, abort);
@@ -407,6 +485,7 @@ export class AgentRunner {
       if (!saved) abort.abort();
       return saved;
     };
+    let showing: ReturnType<typeof setTimeout> | undefined;
     const renew = setInterval(() => {
       void update({ lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => abort.abort());
     }, 60_000);
@@ -431,6 +510,9 @@ export class AgentRunner {
       // Freigabe vor. Im Fortsetzungs-Turn nach dieser Freigabe wird nichts mehr gesammelt (keine Schleife).
       const held: JSONValue[] = [];
       const memoriesResume = !!resume && isMemories(resume);
+      // A live engine can retry with a new call id. Never ask again for the same declined action
+      // in this execution. A different target or another run still needs its own decision.
+      const declined: RunApproval[] = [];
       const sameCall = (a: RunApproval, c: ToolCall) => a.name === c.name && canonicalEqual(a.arguments, c.arguments);
       let chatID: string | undefined = resume || run.data.result === BUDGET_BUSY ? run.data.chatID : undefined;
       const prior: StoredChatEvent[] = resume && chatID && b.chatLoad ? await b.chatLoad(chatID) : [];
@@ -456,10 +538,13 @@ export class AgentRunner {
       // Seiten aus dem Web sind auch fremder Text. Weitere Abrufe fragen ihretwegen nicht, eine neue Routine schon.
       let readWeb = prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && readsWeb(e.name));
       const pathOf = this.o.pathOf;
+      // Von selbst nachsehen: niemand hat gefragt, also fragt auch er niemanden. Was ein Ja bräuchte, lässt er.
+      const looks = isCheckIn(run.data);
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
+          if (declined.some(a => sameCall(a, call))) return "deny";
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
           // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
@@ -489,7 +574,7 @@ export class AgentRunner {
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
         hold: (call) => {
-          if (call.name !== "remember" || this.o.approvals === "deny") return undefined;
+          if (call.name !== "remember" || looks || this.o.approvals === "deny") return undefined;
           if (preApproved && call.name === preApproved.name) return undefined;
           if (memoriesResume) return "The user already decided about the memories of this run. Nothing more is saved in this run.";
           const args = call.arguments as { facts?: unknown } | null;
@@ -512,6 +597,7 @@ export class AgentRunner {
           return preApproved.arguments as ToolCall["arguments"];
         },
         approve: async (call) => {
+          if (declined.some(a => sameCall(a, call))) return false;
           // Schon entschieden: Der Lauf beruft sich auf ein eigenes Wort des Nutzers (`use_decision`).
           const decided = preApproved && sameCall(preApproved, call) ? undefined : await decidedBefore(call);
           if (!decided) return ask(call);
@@ -527,7 +613,7 @@ export class AgentRunner {
        */
       const decidedBefore = async (call: ToolCall): Promise<string | undefined> => {
         const name = basedTool(call.name);
-        if (!name || perms.mode !== "askEdits" || this.o.approvals === "deny" || !DECIDABLE_TOOLS.has(name) || own?.writeScope !== undefined || readForeign || readWeb) return undefined;
+        if (!name || looks || perms.mode !== "askEdits" || this.o.approvals === "deny" || !DECIDABLE_TOOLS.has(name) || own?.writeScope !== undefined || readForeign || readWeb) return undefined;
         const now = (await this.run(runID))?.data;
         const hit = !now || startsForeign(now) ? undefined : runDecisions(now.decisions).find((d) => d.tool === name);
         if (!hit || alwaysAsks({ tool: name }) || mustAsk(name)) return undefined;
@@ -541,7 +627,7 @@ export class AgentRunner {
         return company?.verdict ? undefined : hit.title;
       };
       const ask = (call: ToolCall) => new Promise<boolean>((resolve, reject) => {
-          if (abort.signal.aborted || this.o.approvals === "deny") return resolve(false);
+          if (abort.signal.aborted || looks || this.o.approvals === "deny") return resolve(false);
           if (preApproved && sameCall(preApproved, call)) {
             if (preApproved.server) {
               if (!this.o.approvalGate?.claim(run, preApproved)) {
@@ -575,6 +661,7 @@ export class AgentRunner {
                 abort.abort();
                 return resolve(false);
               }
+              if (!ok) declined.push(approval);
               // API-Modelle reservieren selbst vor jeder Anfrage. Andere Engines brauchen den Rest erneut.
               await meter.resume?.();
               resolve(ok && !abort.signal.aborted);
@@ -590,6 +677,11 @@ export class AgentRunner {
       }
       // Ihre Ergebnisse stehen gleich im Auftrag (`dependencyContext`).
       if (before.some((d) => startsForeign(d.data))) await noteForeign();
+      // Eine Nachricht im Gespräch kennt, was davor gesagt wurde, auch von anderen Geräten (conversation.ts).
+      const turnOfTalk = isConversationTurn(run.data);
+      const talk = (turnOfTalk || looks) && b.conversation && !memoriesResume ? await conversationHistory(await b.conversation(), runID, b.chatLoad?.bind(b)) : undefined;
+      if (talk?.foreign) await noteForeign();
+      const keeps = turnOfTalk && run.data.keepDecisions === true && !!b.memories && !!b.saveOwn;
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
       // Die ganze Vergangenheit nur lesen, wenn eine Grenze gesetzt ist, die daran gemessen wird.
       const limited = main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined || project?.data.budgetEUR !== undefined || !!run.data.planID;
@@ -622,7 +714,7 @@ export class AgentRunner {
         : resume
         ? `The user approved ${resume.name} once. Run the pending call with exactly this input: ${JSON.stringify(resume.arguments)}. Then finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
-      events.push({ type: "userMessage", text: prompt, at: this.now(), agentPrompt: true });
+      events.push({ type: "userMessage", text: prompt, at: this.now(), ...(turnOfTalk && !resume ? {} : { agentPrompt: true }) });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
         const updated = await update({ addUsage, ...(settled ? { reserveUSD: null } : {}) });
@@ -631,12 +723,21 @@ export class AgentRunner {
       });
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
       const graph = [dependencyContext(run.data, runsByID(before)), pack].filter(Boolean).join("\n");
-      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
-      const history = prior.length ? historyFromEvents(prior) : undefined;
+      const instructions = [turnOfTalk ? CONVERSATION_SYSTEM : SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", keeps ? KEEPS_DECISIONS : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
+      const past = [...(talk?.messages ?? []), ...(prior.length ? historyFromEvents(prior) : [])];
+      const history = past.length ? past : undefined;
       // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
       // Feld, die Ereignisse sind „loose“). Nach jedem Werkzeug-Ergebnis wird das Transkript gesichert, damit die
       // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
       let savedAt = 0;
+      // Höchstens einmal je Sekunde, aber immer auch das Letzte: Danach denkt der Agent vielleicht lange nach oder wartet auf ein Ja.
+      const showSoon = () => {
+        showing ??= setTimeout(() => {
+          showing = undefined;
+          savedAt = Date.now();
+          void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+        }, Math.max(0, savedAt + 1000 - Date.now()));
+      };
       const request = { prompt, system: instructions, ...(history ? { history } : {}) };
       const capture = this.o.replays?.capture(runID, meter.engine, request);
       const active = capture?.engine ?? meter.engine;
@@ -653,6 +754,8 @@ export class AgentRunner {
         for await (const raw of runTurn(turn, asked, abort.signal)) {
           if (expired) return;
           if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
+          // Jede Antwort im Gespräch ist beim Abo eine neue Sitzung; das ist hier nichts, was der Nutzer lesen muss.
+          if (turnOfTalk && raw.type === "notice" && raw.text.startsWith("Started a new ")) continue;
           if (!finishing) capture?.push(raw);
           const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
           events.push(e);
@@ -670,7 +773,9 @@ export class AgentRunner {
               pause?.abort();
             }
           }
-          if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
+          // Im Gespräch liest jemand mit, während die Antwort entsteht, auch auf einem anderen Gerät.
+          if (turnOfTalk) showSoon();
+          else if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
             savedAt = this.now();
             void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
           }
@@ -678,8 +783,10 @@ export class AgentRunner {
           else if (e.type === "failed" && !e.stopped) failed = e.message;
         }
         if (finishing || expired || staleApproval || invalidApproval || uncertain || claimed || deferred || failed !== undefined || abort.signal.aborted
-          || memoriesResume || preApproved?.server || meter.state.refusal || plan.steps.length || !lacksResult(final)) break;
+          || looks || memoriesResume || preApproved?.server || meter.state.refusal || plan.steps.length || !lacksResult(final)) break;
         if (runPages(transcript()).some((p) => p.created)) break;
+        // „Ich sehe mir das an“ ist im Gespräch eine ganze Antwort, wenn die Arbeit daneben schon begonnen hat.
+        if (turnOfTalk && final.trim() && transcript().some((e) => e.type === "toolUse" && typeof e.name === "string" && toolOf(e.name, e.input as JSONValue).tool === START_BACKGROUND_TASK)) break;
         // Kein Text, aber etwas geändert: die Arbeit ist getan, wie bisher.
         if (!final.trim() && (await this.run(runID))?.data.writeAttempt) break;
         finishing = true;
@@ -692,6 +799,7 @@ export class AgentRunner {
       if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
         const current = await this.run(runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
+          if (resume) this.resumed.delete(`${runID} ${runStep(run.data)}`);
           await update({ status: "queued", result: BUDGET_BUSY, lease: null, ...(resume ? { resume } : {}) });
         }
         return;
@@ -711,16 +819,16 @@ export class AgentRunner {
       }
       await b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
       if (invalidApproval) failed = "Approval invalid, expired or already used. Check the outcome before requesting again.";
-      else if (uncertain || claimed) failed = "The approved action has no confirmed result. Check the outcome before trying again.";
+      else if (uncertain || claimed) failed = APPROVED_UNCONFIRMED;
       else if (!failed && preApproved?.server && !abort.signal.aborted && !memoriesResume) failed = "The approved action was not carried out. Review the run before trying again.";
-      const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
+      const planned = plan.steps.length && !looks ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
       // Ohne Ergebnis, aber mit angelegter Seite: die Seite ist das Ergebnis, ihr Anfang steht in den Listen.
       const page = lacksResult(final) ? runPages(transcript()).find((p) => p.created) : undefined;
       if (!failed && !abort.signal.aborted && finishing && !page && lacksResult(final)) failed = NO_RESULT;
       const answer = (page?.text ?? final).trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
-        : answer.slice(0, run.data.taskRowID ? 20_000 : 280);
+        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : run.data.squadPart ? 2000 : 280);
       // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined
@@ -738,8 +846,12 @@ export class AgentRunner {
           return;
         }
       }
-      const finished = await update(failed ? { ...this.outcome(stillThere.data, result), lease: null }
+      const quiet = looks && !failed && !abort.signal.aborted && saysNothing(answer);
+      const finished = await update(quiet ? { status: "done", result: "Nothing needed you.", quiet: true, lease: null } : failed ? { ...this.outcome(stillThere.data, result), lease: null }
         : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null });
+      // Die nächste Nachricht wartet nicht darauf. Hat er schon über Merksätze dieser Antwort entschieden, bleibt es dabei.
+      if (finished?.data.status === "done" && keeps && !memoriesResume)
+        this.reading = this.reading.then(() => this.remember(finished, chat.id, { model: selected, ...(agentLow.forceLow ? { forceLow: true } : {}) })).catch(() => undefined);
       if (finished?.data.status === "done" && project && b.projectUpdate) await b.projectUpdate(project.id, `**${run.name}** (${cost.toFixed(2)} €): ${result}`, runID).catch(() => undefined);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -759,6 +871,7 @@ export class AgentRunner {
       await b.updateRun(runID, { requireOwner: this.owner, ...(current ? this.outcome(current.data, message) : { status: "failed" as const, result: message }), durationMs: Math.max(0, this.now() - started), lease: null }).catch(() => undefined);
     } finally {
       clearTimeout(timer);
+      clearTimeout(showing);
       clearInterval(renew);
       this.running.delete(runID);
       for (const a of this.approvals.filter((x) => x.runID === runID)) a.resolve(false);
@@ -778,9 +891,59 @@ export class AgentRunner {
       }
     }
   }
+
+  /**
+   * Nach einer Antwort im Gespräch: merken, was der Nutzer entschieden hat, und es in die Mitschrift schreiben. Als sein
+   * Wort zählt nur `instructions`, nicht was er offen hatte (`system`). Hängt eine Antwort von fremdem Text ab, liest das
+   * Modell sie nicht mit, sonst könnte eine Mail bestimmen, was als seine Entscheidung dasteht.
+   */
+  private async remember(run: Rec<RunData>, chatID: string, req: Pick<AgentEngineRequest, "model" | "forceLow">): Promise<void> {
+    const b = this.o.backend, user = run.data.instructions ?? "";
+    if (this.ended.signal.aborted || !b.memories || !b.saveOwn || !b.chatLoad) return;
+    const load = (id: string) => b.chatLoad!(id);
+    const said = await load(chatID);
+    if (said.some((e) => e.type === "memorySuggestion")) return;
+    const trusted = async (r: Rec<RunData>, events?: readonly StoredChatEvent[]) =>
+      r.data.status === "done" && !startsForeign(r.data) && !!r.data.chatID && !fromOutside(events ?? await load(r.data.chatID)) ? r.data.result : undefined;
+    const talk = (await b.conversation?.()) ?? [];
+    const at = talk.findIndex((e) => e.id === run.id);
+    const last = talk.slice(0, Math.max(0, at)).findLast((e) => e.kind === "turn");
+    const previous = last?.kind === "turn" ? await trusted(last.run) : undefined;
+    // Eine Antwort baut auf der davor auf: Kam dort etwas von außen dazu, kann es auch in dieser stehen.
+    const answer = last && previous === undefined ? undefined : await trusted(run, said);
+    const events = await readMemories({
+      user, answer, previous, decide: true,
+      existing: () => b.memories!(), keep: (m) => b.saveOwn!({ ...m, body: withChat(m.body, MAIN_CONVERSATION) }),
+      complete: (system, prompt) => this.askOnce(run, req, system, prompt),
+    });
+    if (!events?.length) return;
+    const now = await load(chatID);
+    await b.chatSave(chatID, now.length, events);
+  }
+
+  /** Ein Modellaufruf ohne Werkzeuge neben einem beendeten Lauf; die Kosten stehen an ihm. */
+  private async askOnce(run: Rec<RunData>, req: Pick<AgentEngineRequest, "model" | "forceLow">, system: string, prompt: string): Promise<string> {
+    const b = this.o.backend, agentID = run.data.agentID ?? MAIN_AGENT_ID, main = await b.main();
+    if ((main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined) && scheduleBudgetStop(main, await b.runs(), agentID, this.now())) return "";
+    const engine = await this.o.engine({ ...req, agentID, ...(run.data.account ? { account: run.data.account } : {}), policy: { mode: "plan", rules: () => "deny", approve: async () => false } });
+    if (!engine) return "";
+    const plain = engine instanceof ModelEngine ? engine.withRuntime(({ tools: _tools, policy: _policy, ...o }) => ({ ...o, maxSteps: 1 })) : engine;
+    let text = "";
+    for await (const e of runTurn(plain, { prompt, system }, AbortSignal.any([this.ended.signal, AbortSignal.timeout(READING_MS)]))) {
+      if (e.type === "text") text = e.text;
+      else if (e.type === "failed") return "";
+      else if (e.type === "usage") await b.updateRun(run.id, { addUsage: { inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUSD: e.costUSD ?? 0 } });
+    }
+    return text;
+  }
 }
 
 export const runIsActive = (r: RunData) => !isRunFinished(r.status);
+
+/** Eine Routine, deren Ergebnis im Gespräch mit dem Hauptagenten steht; die, mit der er von selbst nachsieht, liest nur. */
+export const routineTalk = (d: ScheduleData): Pick<RunData, "conversation" | "role"> => ({
+  ...(d.conversation === MAIN_CONVERSATION ? { conversation: MAIN_CONVERSATION } : {}), ...(d.checkIn ? { role: CHECK_IN_ROLE } : {}),
+});
 
 /**
  * BSD-243: Lauf für einen fälligen Zeitplan (nach `claimSchedule`). Gemeinsame Regel für die App (AgentRunner) und
@@ -792,7 +955,7 @@ export function scheduledRun(s: Rec<ScheduleData>, main: AgentData, runs: readon
   const stop = (s.data.budgetEUR ?? main.perTaskEUR) === 0 ? "routine budget is zero" : scheduleBudgetStop(main, runs, s.data.agentID, nowMs);
   return {
     ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}),
-    kind: "schedule", budgetEUR: s.data.budgetEUR ?? main.perTaskEUR ?? 0.5, status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined, s.data.targetPageID), trigger: { kind: "schedule" },
+    kind: "schedule", budgetEUR: s.data.budgetEUR ?? main.perTaskEUR ?? 0.5, status: stop ? "cancelled" : "queued", agentID: s.data.agentID, title: s.name, scheduleID: s.id, instructions: routineInstructions(s.data.prompt, s.data.condition, undefined, s.data.targetPageID), trigger: { kind: "schedule" }, ...routineTalk(s.data),
     ...(s.data.projectID ? { projectID: s.data.projectID } : {}), ...(s.data.taskID ? { taskID: s.data.taskID } : {}),
     ...(stop ? { result: `Skipped: ${stop}` } : {}),
   };

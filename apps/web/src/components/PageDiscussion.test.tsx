@@ -17,6 +17,7 @@ vi.mock("@based/ui/astryx", async (original) => {
 
 const place = document.createElement("aside");
 beforeEach(() => {
+  sessionStorage.clear();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   HTMLElement.prototype.scrollIntoView = () => undefined;
   document.body.append(place);
@@ -39,6 +40,7 @@ async function open() {
   head();
   await vi.waitFor(() => expect(view.maybeField("New comment")).toBeTruthy());
   return { view, head, edit: (name: string) => flushSync(() => by(`Edit Actions for comment by ${name}`).click()), answer: () => send(),
+    more: (n: number) => { comments = [...comments, comment("c" + n, "Cat", "More")]; },
     lose: (id: string) => { comments = comments.filter((c) => c.id !== id); state.agents = {}; flushSync(() => heard.forEach((f) => f())); } };
 }
 
@@ -79,4 +81,15 @@ it("wird der Kommentar anderswo gelöscht, bleibt der geänderte Text zum Kopier
     view.press("Discard");
     expect(view.maybeField("New comment")).toBeTruthy();
   } finally { view.close(); }
+});
+
+it("„Refresh“ zieht die Zahl am Knopf mit der Liste nach", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval"] });
+  const { view, more } = await open();
+  try {
+    more(1);
+    vi.advanceTimersByTime(15_000);
+    await vi.waitFor(() => expect(document.querySelectorAll("[data-testid=page-comment]")).toHaveLength(3));
+    expect(document.querySelector("button[aria-label='Page comments, 3']")).toBeTruthy();
+  } finally { view.close(); vi.useRealTimers(); }
 });

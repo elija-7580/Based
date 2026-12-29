@@ -14,6 +14,7 @@ import type { ToolSpec } from "../messages.js";
 import { CalDavError, type CalDavClient, eventICS, hasGuests, isRecurring, replaceEvent, uidOf, type CalDavCalendar, type CalDavObject, type EventDraft } from "./caldav.js";
 import { deviceZone, eventsInWindow, fromWall, wallAt, type CalendarEvent } from "./ics.js";
 import { CalDavCache, pooled, type CalDavWindow } from "./caldav-cache.js";
+import { withOperation } from "../operation.js";
 import { calendarLine, untrustedCalendar } from "./untrusted.js";
 
 export interface CalDavAccountInfo {
@@ -68,6 +69,8 @@ const DRAFT_PROPS = {
 /** Fassung (ETag), die der Aufrufer zuletzt gesehen hat: die Kalenderansicht gibt sie mit, damit eine Änderung von
  *  einem anderen Gerät nicht still überschrieben wird. Ohne sie gilt wie bisher die gerade geladene Fassung. */
 const IF_VERSION = { type: "string", description: "Optional: version (etag) of the event as last seen. If the event changed since, nothing is written." } as const;
+/** Offen, ob es geschah: App und Server sagen dasselbe. */
+export const CALENDAR_UNSURE = "The change may already be saved. Check the calendar before you try again.";
 export const CALDAV_CHANGED_ELSEWHERE = "This event was changed in another app since it was opened. Nothing was saved. Open the event again to see the latest version, then repeat your change.";
 /** `W/"abc"`, `"abc"` und `abc` meinen dieselbe Fassung (REPORT und GET schreiben sie verschieden). */
 const sameVersion = (a: string, b: string) => { const n = (x: string) => x.trim().replace(/^W\//, "").replace(/^"|"$/g, ""); return n(a) === n(b); };
@@ -162,7 +165,10 @@ function label(e: CalendarEvent, format: Intl.DateTimeFormat): string {
   return `${fmt(e.startMs, true)}–${fmt(e.endMs, !sameDay)}`;
 }
 
-export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?: string } = {}): ToolHost {
+/** `op`: Kennung der Handlung (operation.ts). Ein neuer Termin trägt sie als UID: noch einmal angelegt ist es derselbe. */
+export interface CalDavToolHost extends ToolHost { call(name: string, input: JSONValue, signal?: AbortSignal, op?: string): Promise<ToolResult> }
+
+export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?: string } = {}): CalDavToolHost {
   const now = opts.now ?? Date.now;
   const zone = opts.zone;
 
@@ -176,6 +182,9 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
     const hit = cals.find((c) => c.url === name) ?? cals.find((c) => c.name.toLowerCase() === name.toLowerCase());
     return hit ?? `No ${writable ? "writable " : ""}calendar "${name}". Calendars: ${cals.map((c) => c.name).join(", ")}.`;
   };
+
+  const gone = (e: unknown) => e instanceof CalDavError && (e.status === 404 || e.status === 410);
+  const exists = async (url: string) => { try { await api.get(url); return true; } catch (e) { if (gone(e)) return false; throw e; } };
 
   /** Hat sich der Termin geändert, seit der Aufrufer ihn gelesen hat? Nur wenn beide Fassungen bekannt sind. */
   const stale = (a: Args, etag: string | undefined) => { const seen = str(a.ifVersion); return !!seen && !!etag && !sameVersion(seen, etag); };
@@ -219,6 +228,32 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
       ...(typeof a.free === "boolean" ? { free: a.free } : {}), ...(location ? { location } : {}), ...(description ? { description } : {}) };
   };
 
+  /**
+   * Schreiben und bei einem Fehler nachsehen: kam nur die Antwort des Kalenderservers nicht an, steht die Änderung schon
+   * dort. `there` liest nach (`undefined`: noch nicht); lässt sich auch das nicht klären, sagt der Fehler genau das.
+   */
+  const settled = async (write: () => Promise<unknown>, there: () => Promise<boolean>) => {
+    try { await write(); } catch (e) {
+      const status = e instanceof CalDavError ? e.status : 0;
+      if ([400, 401, 403, 413].includes(status)) throw e;
+      let found: boolean;
+      try { found = await there(); } catch { throw status >= 400 && status < 500 ? e : new CalDavError(`${e instanceof Error ? e.message : String(e)} ${CALENDAR_UNSURE}`, status); }
+      if (!found) throw e;
+    }
+  };
+  /** Steht im Kalender schon, was dieser Aufruf will? Dann war es ein Aufruf, dessen Antwort verloren ging. */
+  const holds = (obj: CalDavObject, a: Args): boolean => {
+    const base = current(obj), d = base && draftFrom(a, base);
+    return !!base && typeof d === "object" && d.title === base.title && d.startMs === base.startMs && d.endMs === base.endMs && !!d.allDay === base.allDay
+      && (d.location ?? "") === (base.location ?? "") && (d.description ?? "").trim() === (base.notes ?? "").trim()
+      && (d.url === undefined || webURL(d.url) === webURL(base.url)) && (d.free === undefined || d.free === !!base.free);
+  };
+  const webURL = (v: string | undefined) => (v && URL.canParse(v) ? new URL(v).href : v ?? "");
+  const invited = (obj: CalDavObject, guests: readonly string[]): boolean => {
+    const have = (current(obj)?.people ?? []).filter((p) => !p.organizer).map((p) => p.email.toLowerCase()).sort();
+    return JSON.stringify(have) === JSON.stringify([...new Set(guests.map((g) => g.toLowerCase()))].sort());
+  };
+
   const current = (obj: CalDavObject): (CalendarEvent & { notes?: string | undefined }) | undefined => {
     const text = obj.ics.replace(/\r?\n[ \t]/g, "").split(/^BEGIN:VEVENT\s*$/im)[1] ?? "";
     const start = /^DTSTART[^:]*:(\d{4})(\d{2})(\d{2})/m.exec(text);
@@ -230,7 +265,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
       ...(allDay ? { zone: "UTC" } : zone ? { zone } : {}) })[0];
   };
 
-  async function run(name: string, a: Args): Promise<ToolResult> {
+  async function run(name: string, a: Args, op?: string): Promise<ToolResult> {
     if (!(await api.accounts()).length) return ok(CALDAV_NO_ACCOUNT);
     switch (name) {
       case CALDAV_CALENDARS_TOOL: {
@@ -277,9 +312,9 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         if (typeof cal === "string") return fail(cal);
         const d = draftFrom(a);
         if (typeof d === "string") return fail(d);
-        const uid = `${crypto.randomUUID()}@based`;
+        const uid = `${op ?? crypto.randomUUID()}@based`;
         const url = `${cal.url}${encodeURIComponent(uid)}.ics`;
-        await api.put(url, eventICS(uid, d, now()));
+        await settled(() => api.put(url, eventICS(uid, d, now())), () => exists(url));
         return ok(`Created "${d.title}" in ${cal.name}. id: ${url}`);
       }
       case CALDAV_UPDATE_TOOL:
@@ -289,7 +324,9 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         const got = await load(id);
         if (typeof got === "string") return fail(got);
         if (got.cal.readOnly) return fail(`${got.cal.name} is read-only.`);
-        if (stale(a, got.obj.etag)) return fail(CALDAV_CHANGED_ELSEWHERE);
+        const guests = Array.isArray(a.guests) ? a.guests.filter((g): g is string => typeof g === "string").map((g) => g.trim()).filter(Boolean) : [];
+        const same = (obj: CalDavObject) => (name === CALDAV_UPDATE_TOOL ? holds(obj, a) : guests.length > 0 && invited(obj, guests));
+        if (stale(a, got.obj.etag) && !same(got.obj)) return fail(CALDAV_CHANGED_ELSEWHERE);
         if (isRecurring(got.obj.ics)) return fail("This is a repeating event. Changing it here could change every occurrence; ask the user to change it in their calendar app.");
         const base = current(got.obj);
         if (!base) return fail("This event could not be read.");
@@ -298,29 +335,36 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
           if (hasGuests(got.obj.ics)) return fail("This event has guests; a change would notify them. Ask the user to change it, or to approve it through calendar_invite with the guest list.");
           const d = draftFrom(a, base);
           if (typeof d === "string") return fail(d);
+          if (stale(a, got.obj.etag)) return ok(`Updated "${d.title}".`);
           const unchangedTime = base.allDay === d.allDay && base.startMs === d.startMs && base.endMs === d.endMs;
-          await api.put(got.obj.url, replaceEvent(got.obj.ics, uid, d, now(), unchangedTime), got.obj.etag);
+          await settled(() => api.put(got.obj.url, replaceEvent(got.obj.ics, uid, d, now(), unchangedTime), got.obj.etag), async () => holds(await api.get(got.obj.url), a));
           return ok(`Updated "${d.title}".`);
         }
-        const guests = Array.isArray(a.guests) ? a.guests.filter((g): g is string => typeof g === "string").map((g) => g.trim()).filter(Boolean) : [];
         const bad = guests.filter((g) => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(g));
         if (!guests.length || bad.length) return fail(bad.length ? `Not an email address: ${bad.join(", ")}` : "guests is needed.");
         const account = (await api.accounts()).find((x) => x.id === got.cal.account);
         const organizer = account && /@/.test(account.user) ? account.user : undefined;
         const d = draftFrom({}, base) as EventDraft;
-        await api.put(got.obj.url, replaceEvent(got.obj.ics, uid, { ...d, attendees: guests, ...(organizer ? { organizer } : {}) }, now(), true), got.obj.etag);
+        if (!stale(a, got.obj.etag)) await settled(() => api.put(got.obj.url, replaceEvent(got.obj.ics, uid, { ...d, attendees: guests, ...(organizer ? { organizer } : {}) }, now(), true), got.obj.etag),
+          async () => invited(await api.get(got.obj.url), guests));
         return ok(`Invited ${guests.join(", ")} to "${d.title}". The calendar server sends the invitations.`);
       }
       default: {
         const id = str(a.id);
         if (!id) return fail("id is needed.");
-        const got = await load(id);
+        let got: Awaited<ReturnType<typeof load>>;
+        // Schon weg (der erste Versuch kam an, seine Antwort nicht): das ist, was der Aufruf wollte. Hat ihn der Aufrufer nie
+        // gesehen (`ifVersion`), kann es auch eine falsche Kennung sein.
+        try { got = await load(id); } catch (e) {
+          if (!gone(e)) throw e;
+          return ok(str(a.ifVersion) ? "Deleted. The event is no longer in the calendar." : "Nothing was deleted: no event with this id is in the calendar. It was already deleted, or the id is wrong. Check with calendar_find.");
+        }
         if (typeof got === "string") return fail(got);
         if (got.cal.readOnly) return fail(`${got.cal.name} is read-only.`);
         if (stale(a, got.obj.etag)) return fail(CALDAV_CHANGED_ELSEWHERE);
         if (isRecurring(got.obj.ics)) return fail("Deleting this calendar file would remove the entire series. Choose an occurrence or series in your calendar provider.");
         const title = current(got.obj)?.title ?? "the event";
-        await api.delete(got.obj.url, got.obj.etag);
+        await settled(() => api.delete(got.obj.url, got.obj.etag), async () => !(await exists(got.obj.url)));
         return ok(`Deleted "${title}".`);
       }
     }
@@ -361,11 +405,11 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         throw new Error(`Calendar failed: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
       }
     },
-    async call(name: string, input: JSONValue): Promise<ToolResult> {
+    async call(name: string, input: JSONValue, _signal?: AbortSignal, op?: string): Promise<ToolResult> {
       if (!CALDAV_TOOL_SPECS.some((s) => s.name === name)) return fail(`Unknown tool ${name}`);
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Args;
       try {
-        return await run(name, a);
+        return await run(name, a, op);
       } catch (e) {
         return fail(`Calendar failed: ${e instanceof CalDavError || e instanceof Error ? e.message : String(e)}`);
       }
@@ -398,7 +442,7 @@ export function httpCalDavTools(server: { url: string; token: string }, opts: { 
     },
     async call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
       try {
-        const res = await (opts.fetch ?? fetch)(`${base}/calendar/v1/tool`, {
+        const res = await (opts.fetch ?? fetch)(base + (CALDAV_WRITE_TOOLS.includes(name) ? withOperation("/calendar/v1/tool") : "/calendar/v1/tool"), {
           method: "POST",
           headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ name, input }),
@@ -409,7 +453,7 @@ export function httpCalDavTools(server: { url: string; token: string }, opts: { 
         return { text: data.text ?? "", isError: data.isError === true };
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") throw e;
-        return fail("Calendar failed: the Based server could not be reached.");
+        return fail("Calendar failed: the Based server could not be reached." + (CALDAV_WRITE_TOOLS.includes(name) ? " " + CALENDAR_UNSURE : ""));
       }
     },
   };

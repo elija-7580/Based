@@ -16,12 +16,14 @@ export interface PlanUsage {
   windows: UsageWindow[];
   note?: string | undefined;
   plan?: string | undefined;
+  /** Die letzte Abfrage ist gescheitert: das ist der Stand davor. */
+  stale?: boolean | undefined;
 }
 
 /** Ab hier warnt Based (wie Orca). */
 export const USAGE_WARN = 80;
 
-export interface UsageWarning { id: PlanUsage["id"]; name: string; window: UsageWindow }
+export interface UsageWarning { id: PlanUsage["id"]; name: string; window: UsageWindow; stale?: boolean | undefined }
 
 /** Fenster ab 80 %, das vollste zuerst; je Abo nur das vollste. */
 export function usageWarnings(list: readonly PlanUsage[]): UsageWarning[] {
@@ -29,7 +31,7 @@ export function usageWarnings(list: readonly PlanUsage[]): UsageWarning[] {
   for (const p of list) {
     if (p.state !== "ok") continue;
     const top = [...p.windows].sort((a, b) => b.usedPercent - a.usedPercent)[0];
-    if (top && top.usedPercent >= USAGE_WARN) out.push({ id: p.id, name: p.name, window: top });
+    if (top && top.usedPercent >= USAGE_WARN) out.push({ id: p.id, name: p.name, window: top, ...(p.stale ? { stale: true } : {}) });
   }
   return out.sort((a, b) => b.window.usedPercent - a.window.usedPercent);
 }
@@ -47,7 +49,7 @@ export function resetText(resetsAt: number | undefined, nowMs: number): string {
 export function warningText(w: UsageWarning, nowMs: number): string {
   const label = w.window.label === "5 hours" ? "5-hour limit" : w.window.label === "Week" ? "weekly limit" : `${w.window.label.toLowerCase()} limit`;
   const reset = resetText(w.window.resetsAt, nowMs);
-  return `${w.name}: ${Math.round(w.window.usedPercent)} % of the ${label} used${reset ? ` · ${reset}` : ""}`;
+  return `${w.name}: ${Math.round(w.window.usedPercent)} % of the ${label} used${reset ? ` · ${reset}` : ""}${w.stale ? " · last known" : ""}`;
 }
 
 type Server = { url: string; token: string } | undefined;
@@ -57,17 +59,24 @@ export function planUsageStore(o: { server?: () => Server; fetch?: typeof fetch;
   const server = o.server ?? (() => aiConfig().codingClient()?.opts);
   let list: PlanUsage[] = [];
   let asked = 0;
+  /** Von welchem Server `list` stammt: der Stand eines anderen Kontos bleibt nicht stehen. */
+  let from = "";
   let timer: ReturnType<typeof setInterval> | undefined;
   const listeners = new Set<() => void>();
   const set = (next: PlanUsage[]) => { list = next; for (const f of listeners) f(); };
   const refresh = async () => {
     const s = server();
     const mine = ++asked;
+    const who = s ? s.url + "\n" + s.token : "";
+    if (who !== from) { from = who; if (list.length) set([]); }
     if (!s) { if (list.length) set([]); return; }
     const next = await (o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}/agents/v1/usage`, { headers: { Authorization: `Bearer ${s.token}` } })
-      .then(async (r) => (r.ok ? ((await r.json()) as { usage?: PlanUsage[] }).usage ?? [] : []))
-      .catch(() => [] as PlanUsage[]);
-    if (mine === asked) set(Array.isArray(next) ? next : []);
+      .then(async (r) => (r.ok ? ((await r.json()) as { usage?: PlanUsage[] }).usage ?? [] : undefined))
+      .catch(() => undefined);
+    if (mine !== asked) return;
+    // Gescheitert: Warnung und Balken bleiben als letzter Stand stehen, statt still zu verschwinden (Astra Runde 2, E5-031).
+    if (Array.isArray(next)) set(next);
+    else if (list.length) set(list.map((p) => ({ ...p, stale: true })));
   };
   return {
     get: () => list,
@@ -83,6 +92,9 @@ export function planUsageStore(o: { server?: () => Server; fetch?: typeof fetch;
 let shared: ReturnType<typeof planUsageStore> | undefined;
 /** Test-Haken: `globalThis.__basedPlanUsage` ersetzt die Antwort des Servers (Playwright ohne Server). */
 const fake = () => (globalThis as { __basedPlanUsage?: PlanUsage[] }).__basedPlanUsage;
+
+/** Jetzt noch einmal fragen („Check again“ an einem alten Stand). */
+export const refreshPlanUsage = () => { void shared?.refresh(); };
 
 export function usePlanUsage(): readonly PlanUsage[] {
   shared ??= planUsageStore({

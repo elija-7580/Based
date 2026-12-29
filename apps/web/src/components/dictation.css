@@ -7,7 +7,7 @@
   padding: var(--space-2) var(--space-3);
   flex-wrap: wrap;
 }
-.dictation-status > span {
+.dictation-status > .t-desc {
   flex: 1 1 16rem;
   overflow-y: auto;
   overflow-wrap: anywhere;

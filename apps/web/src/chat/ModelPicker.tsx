@@ -67,7 +67,10 @@ export function accountRows(config: AiConfig, rows: ModelRow[], chosen: ModelCho
 
 export function ModelPicker({ config, fixed, short, testID, label = "Model", fallback, setup, disabled }: Props) {
   useSyncExternalStore(config.subscribe, config.getState);
-  const [pending, setPending] = useState<ModelRow>();
+  const [asked, setPending] = useState<ModelRow>();
+  // Gesperrt heißt ganz: auch eine schon offene Kostenfrage und die Denkstufe (Astra, E4-019).
+  const pending = disabled ? undefined : asked;
+  useEffect(() => { if (disabled) setPending(undefined); }, [disabled]);
   const allRows = modelChoices(config, fixed, !!setup);
   const value = fixed ? fixed.value && config.rowRef(fixed.value) : currentChoice(config, allRows);
   // Die ganze Wahl (mit Denkstufe): beim Agenten sein gespeichertes Modell, im Chat das aktive.
@@ -82,7 +85,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   const load = (ref: string, id: string) => config.loadAccountModels(ref, id, runtimeRequest<PlanModels>);
   useEffect(() => { if (!account) void config.loadPlanModels(); }, [config, account]);
   const think = (effort: string) => {
-    if (!chosen) return;
+    if (!chosen || disabled) return;
     const ref = config.withThinking(chosen.ref, effort);
     if (fixed) fixed.onChange(ref, chosen.account);
     else config.setModel(ref, chosen.account);
@@ -148,7 +151,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         else config.setModel(chosen.ref, next);
         if (next) void load(chosen.ref, next);
       }} /> : null}
-    {short !== "name" && <ThinkingPicker config={config} chosen={chosen} testID={testID + "-thinking"} onChange={think} />}
+    {short !== "name" && <ThinkingPicker config={config} chosen={chosen} testID={testID + "-thinking"} onChange={think} disabled={!!disabled} />}
     {pending && (nativeScreens() ? <BasedConfirm open danger={false} title="Allow separate charges?"
       description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
       actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={confirm} />
@@ -160,11 +163,11 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
 }
 
 /** Denkstufe des Modells. Ohne `chosen` die des Modells, mit dem der Chat antwortet; hat es keine, steht hier nichts. */
-export function ThinkingPicker({ config, chosen, testID, onChange, plain = false }: { config: AiConfig; chosen: ModelChoice | undefined; testID: string; onChange: (effort: string) => void; /** Der Name steht schon daneben. */ plain?: boolean }) {
+export function ThinkingPicker({ config, chosen, testID, onChange, plain = false, disabled = false }: { config: AiConfig; chosen: ModelChoice | undefined; testID: string; onChange: (effort: string) => void; /** Der Name steht schon daneben. */ plain?: boolean; disabled?: boolean }) {
   const thinking = config.thinking(chosen);
   if (!thinking) return null;
   const standard = thinking.standard?.name ?? "Default";
-  return <BasedPicker label="Thinking" testID={testID} value={thinking.value} defaultValue=""
+  return <BasedPicker label="Thinking" testID={testID} disabled={disabled} value={thinking.value} defaultValue=""
     emptyLabel={plain ? standard : "Thinking: " + standard} onChange={onChange}
     options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
       ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />;

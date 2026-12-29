@@ -5,15 +5,21 @@
 // (apps/server/src/shared-accounts.ts, `/connections/v1`). Der Server gibt nie ein Geheimnis zurück; die App erfährt
 // nur, was da ist, und lässt ihn die Anfragen stellen. Zuständig ist allein der Sync-Server des Arbeitsbereichs, nicht
 // der lokale Server der Mac-App: nur dort sehen ihn die anderen Geräte.
-import type { Connection } from "@based/brain";
-import { deviceZone } from "@based/brain/calendar";
+import { addressOf, type Connection } from "@based/brain";
+import { deviceZone, withOperation } from "@based/brain/calendar";
 import type { OAuthRecord, StaticClient } from "@based/brain/mcp";
 import { syncConfig } from "../shell/storage.js";
 
 /** Was KI in Google Drive darf, wenn die Anmeldung am Server liegt (apps/server/src/google-drive.ts). */
 export type DriveAccess = "off" | "read" | "edit";
 type Server = { url: string; token: string };
-export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string }; access?: DriveAccess }
+export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string }; access?: DriveAccess; own?: OwnInfo }
+/** Eigener Dienst (apps/server/src/own-services.ts); welche Anmeldung er hat, nie ihr Inhalt. */
+export interface OwnInfo { service: "mcp" | "api" | "program"; actions: number; signIn?: OwnSignIn["type"]; label?: string; network?: boolean; readOnly?: boolean; computer?: string; bridge?: boolean; online?: boolean }
+export type OwnSignIn = { type: "none" } | { type: "token"; token: string } | { type: "header"; name: string; value: string } | { type: "basic"; user: string; password: string };
+export type OwnRequest = { id?: string; url: string; signIn?: OwnSignIn; network: boolean } | { id?: string; program: { command: string; args: string[]; env?: Record<string, string> } };
+/** Was beim Prüfen gefunden wurde. `described: false`: es gibt keine Liste von Aktionen, nur freie Anfragen. */
+export interface OwnFound { ticket: string; service: OwnInfo["service"]; url: string; name: string; actions: { name: string; description: string; write: boolean }[]; total: number; described: boolean }
 export interface SharedModel { kind: string; models: string[]; baseURL?: string }
 export interface SharedCalendar { id: string; name: string; host: string; paused?: boolean }
 /** Infomaniak kDrive am Server. `chat`: Chats lesen; `agents`: Agenten lesen und fragen vor jeder Änderung. */
@@ -33,6 +39,8 @@ export interface SharedState {
   drive: boolean;
   /** kDrive am Server; `null`: er kann es, es liegt keines da; fehlt: ein älterer Server. */
   kdrive?: SharedKDrive | null | undefined;
+  /** Eigene Dienste: darf dieses Gerät welche eintragen, startet der Server Programme, und wie heißt der Rechner? Fehlt bei älteren. */
+  own?: { manage: boolean; programs: boolean; computer: string | null } | undefined;
   /** Es gibt einen Server, er antwortet gerade nicht. */
   unreachable: boolean;
   connections: SharedConnection[];
@@ -42,7 +50,7 @@ export interface SharedState {
 
 /** Der Based-Server hat eine Änderung abgelehnt. */
 export class SharedRequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, /** Was beim Prüfen eines eigenen Diensts fehlt. */ readonly needs?: "network" | "signIn") { super(message); }
 }
 
 /** Anbieter, deren Schlüssel der Server verwenden kann (apps/server/src/shared-routes.ts). */
@@ -55,7 +63,7 @@ export const shareableModel = (kind: string, baseURL: string): boolean =>
   SHARED_KINDS.includes(kind) && !["", "localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(hostname(baseURL));
 /** `drive`: kann der Server Google Drive führen? Ein älterer hätte keine Dateiansicht dafür. */
 export const shareableConnection = (c: Pick<Connection, "data">, drive = false): boolean =>
-  c.data.transport === "http" && (drive || c.data.catalogID !== "google-drive") && /^https:\/\//i.test(c.data.url ?? "");
+  c.data.transport === "http" && !c.data.service && (drive || c.data.catalogID !== "google-drive") && /^https:\/\//i.test(c.data.url ?? "");
 
 /** Meldung, wenn der Dienst hinter einer Verbindung ihre Anmeldung nicht mehr annimmt. */
 export const SHARED_SIGN_IN = "Sign in again.";
@@ -114,7 +122,7 @@ export class SharedAccountsClient {
       const r = await this.send("GET", "/connections/v1", undefined, AbortSignal.timeout(8000));
       if (r.ok) {
         const b = (await r.json()) as Partial<SharedState>;
-        next = { available: true, manage: b.manage === true, drive: b.drive === true, kdrive: b.kdrive, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
+        next = { available: true, manage: b.manage === true, drive: b.drive === true, kdrive: b.kdrive, own: b.own, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
       } else next = r.status >= 500 ? { ...this.state, unreachable: true } : NONE;
     } catch { next = { ...this.state, unreachable: true }; }
     if (mine !== this.asked || key !== this.key()) return;
@@ -147,7 +155,7 @@ export class SharedAccountsClient {
 
   // MARK: Verbindungen
   find(c: Pick<Connection, "id" | "data">): SharedConnection | undefined {
-    return this.state.connections.find((x) => x.id === c.id && x.url === c.data.url);
+    return this.state.connections.find((x) => x.id === c.id && x.url === addressOf(c));
   }
   async notionProposals(id:string,key?:string):Promise<import("@based/brain/mcp").NotionProposal[]> {
     const r=await this.send("POST","/connections/v1/mcp/"+encodeURIComponent(id)+"/proposals",{key});
@@ -170,14 +178,15 @@ export class SharedAccountsClient {
     };
     return async (url, init) => {
       if ((init?.method ?? "GET") !== "POST" || typeof init?.body !== "string") return new Response(null, { status: 405 });
-      if (!sameAddress(url instanceof Request ? url.url : String(url), bound.data.url ?? "")) throw new Error("This connection has changed. Try again.");
+      if (!sameAddress(url instanceof Request ? url.url : String(url), addressOf(bound) ?? "")) throw new Error("This connection has changed. Try again.");
       // Token gerade erneuert: die Liste kommt gleich wieder, vorher ist sie leer.
       if (this.key() !== this.checkedFor || (this.running && !this.state.available)) await this.refresh();
       check();
       const asked = this.key();
       const headers = new Headers(init.headers);
-      const r = await this.send("POST", `/connections/v1/mcp/${encodeURIComponent(id)}/relay`, {
-        message: JSON.parse(init.body) as unknown, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
+      const message = JSON.parse(init.body) as { method?: string }, relay = `/connections/v1/mcp/${encodeURIComponent(id)}/relay`;
+      const r = await this.send("POST", message.method === "tools/call" ? withOperation(relay) : relay, {
+        message, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
       }, init.signal ?? undefined);
       if (!r.ok) {
         const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
@@ -202,7 +211,7 @@ export class SharedAccountsClient {
     if (!s) throw new Error("Connect your Based server first (Settings → Sync & server).");
     let r: Response;
     try {
-      r = await (this.o.fetch ?? fetch)(`${base(s.url)}${at}`, {
+      r = await (this.o.fetch ?? fetch)(base(s.url) + (upload ? withOperation(at) : at), {
         method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type || "application/octet-stream" } : {}) },
         ...(upload ? { body: upload } : {}), signal: AbortSignal.timeout(120_000),
       });
@@ -218,6 +227,19 @@ export class SharedAccountsClient {
   removeKDrive = () => this.change("DELETE", "/connections/v1/kdrive");
   kDriveFile = (kind: "list" | "file", path: string, upload?: Blob): Promise<Response> =>
     this.file(`/connections/v1/kdrive/${kind}?${kind === "list" ? "folder" : "path"}=${encodeURIComponent(path)}`, "kDrive no longer accepts the sign-in. Disconnect it and connect it again.", upload);
+
+  // MARK: Eigene Dienste
+  /** Nachsehen, was unter der Adresse läuft. Speichert nichts; ein Programm darf beim ersten Mal lange laden. */
+  async checkOwn(input: OwnRequest, signal: AbortSignal): Promise<OwnFound> {
+    let r: Response;
+    try { r = await this.send("POST", "/connections/v1/own/check", input, AbortSignal.any([signal, AbortSignal.timeout(120_000)])); }
+    catch (e) { if (signal.aborted) throw e; throw new Error("Your Based server could not be reached. Try again."); }
+    const reply = (await r.json().catch(() => ({}))) as OwnFound & { error?: string; needs?: "network" | "signIn" };
+    if (!r.ok) throw new SharedRequestError(reply.error ?? `Your Based server answered with an error (HTTP ${r.status}).`, r.status, reply.needs);
+    return reply;
+  }
+  putOwn = (id: string, input: { ticket: string; readOnly?: boolean; bridge?: string }) => this.change("PUT", `/connections/v1/own/${encodeURIComponent(id)}`, input);
+  putBridge = (id: string, input: { url: string; key: string; computer: string; service: OwnInfo["service"]; actions: number; readOnly?: boolean }) => this.change("PUT", `/connections/v1/own/${encodeURIComponent(id)}/bridge`, input);
 
   // MARK: API-Schlüssel
   model(kind: string): SharedModel | undefined { return this.state.models.find((m) => m.kind === kind); }

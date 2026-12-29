@@ -16,6 +16,7 @@
     "bench:share": "node --import tsx bench/share.ts"
   },
   "dependencies": {
+    "@1password/sdk": "0.6.0",
     "@based/brain": "workspace:*",
     "@based/core": "workspace:*",
     "@based/design-tokens": "workspace:*",
@@ -24,9 +25,11 @@
     "@hocuspocus/server": "^4.8.0",
     "@homebridge/node-pty-prebuilt-multiarch": "0.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "hash-wasm": "4.13.0",
     "imapflow": "^2.12.2",
     "jose": "6.2.17",
     "jpeg-js": "0.4.4",
+    "js-yaml": "4.3.2",
     "nodemailer": "^10.6.6",
     "onnxruntime-web": "1.20.1",
     "pdfjs-dist": "5.4.394",
@@ -42,6 +45,8 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "^4.8.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.2",
     "@types/pngjs": "6.0.5",
     "@types/sanitize-html": "^2.16.2",

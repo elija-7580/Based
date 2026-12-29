@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test, vi } from "vitest";
-import { installChunkReload, type ChunkReloadHost } from "./chunkReload.js";
+import { installChunkReload, reloadWhenBack, type ChunkReloadHost } from "./chunkReload.js";
 
 const page = (hash: string) => `<script type="module" crossorigin src="/assets/index-${hash}.js"></script>`;
 
@@ -57,4 +57,29 @@ test("verlässt jemand die Seite, während Teile laden, fragt sie nichts mehr ab
   const s = setup({ fetchIndex, settle: () => new Promise(() => undefined) });
   await s.fail();
   expect(fetchIndex).not.toHaveBeenCalled();
+});
+
+test("der Workspace ging ohne Verbindung nicht auf: neu laden, sobald der Server wieder da ist, nicht in einer Schleife", async () => {
+  const kept = new Map<string, string>();
+  let now = 1_000_000, tick = () => {}, html = "", dirty = false;
+  const reload = vi.fn();
+  const step = async (ms = 2000) => { now += ms; tick(); await new Promise((r) => setTimeout(r)); };
+  reloadWhenBack(() => dirty, {
+    addEventListener: () => {}, entry: () => "/assets/index-alt.js", reload, now: () => now,
+    fetchIndex: () => (html ? Promise.resolve(html) : Promise.reject(new Error("offline"))),
+    storage: () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }),
+    settle: () => new Promise((r) => { tick = r; }),
+  });
+  await step();
+  expect(reload).not.toHaveBeenCalled();
+  html = page("alt");
+  dirty = true;
+  await step();
+  expect(reload).not.toHaveBeenCalled();
+  dirty = false;
+  await step();
+  await step();
+  expect(reload).toHaveBeenCalledTimes(1);
+  await step(61_000);
+  expect(reload).toHaveBeenCalledTimes(2);
 });

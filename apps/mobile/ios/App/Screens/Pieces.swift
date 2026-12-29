@@ -12,9 +12,9 @@ func inlineMarkdown(_ text: String) -> AttributedString {
 struct StateMark: View {
     let state: String
     var size: CGFloat = 20
-    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     var body: some View {
-        if state == "running" { ProgressView().controlSize(.small) } else { StateDisc(state: state).frame(width: size * scale, height: size * scale) }
+        if state == "running" { ProgressView().controlSize(.small) } else { StateDisc(state: state).frame(width: size * min(scale, SignGrowth.most), height: size * min(scale, SignGrowth.most)) }
     }
 }
 
@@ -60,29 +60,31 @@ struct StateDisc: View {
 /// How far a project is: the circle closes. The same ring as in the workspace (packages/ui, ProgressCircle).
 struct PartRing: View {
     let part: Double
-    @ScaledMetric(relativeTo: .body) private var size = 21.0
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 21
     var body: some View {
         ZStack {
             Circle().stroke(Palette.raised, lineWidth: 3.5)
             Circle().trim(from: 0, to: min(1, max(0, part))).stroke(Color.primary, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)).rotationEffect(.degrees(-90))
         }
-        .frame(width: size, height: size)
+        .frame(width: min(size, 21 * SignGrowth.most), height: min(size, 21 * SignGrowth.most))
         .animation(.snappy, value: part)
     }
 }
 
 struct LetterMark: View {
     let letter: String
-    @ScaledMetric(relativeTo: .body) private var size = 28.0
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 28
+    private var side: CGFloat { min(max(28, size), 28 * SignGrowth.most) }
     var body: some View {
-        Text(letter).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
-            .frame(width: max(28, size), height: max(28, size)).background(Palette.well, in: Circle())
+        Text(letter).font(.footnote.weight(.semibold)).foregroundStyle(.primary).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(width: side, height: side).background(Palette.well, in: Circle())
     }
 }
 
 struct LeadView: View {
     let lead: RowModel.Lead?
-    @ScaledMetric(relativeTo: .body) private var size = 28.0
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 28
+    private var side: CGFloat { min(max(28, size), 28 * SignGrowth.most) }
     var body: some View {
         Group {
             if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(lead?.tone == nil ? Palette.quiet : Color(uiColor: Palette.inkColor)) }
@@ -92,7 +94,8 @@ struct LeadView: View {
             else if let state = lead?.state { StateMark(state: state) }
         }
         .font(lead?.tone == nil ? .title3 : .body)
-        .frame(width: max(28, size), height: max(28, size))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(width: side, height: side)
         // As on the cards of Home: a page carries its colour wherever it is named.
         .background { if let tone = lead?.tone { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.desk(tone)) } }
         .accessibilityHidden(true)
@@ -211,6 +214,8 @@ struct RowLine: View {
                 .accessibilityLabel(said.map { "\(row.title), \($0)" } ?? row.title)
             if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
         }
+        // In a button a second line would stand in the middle.
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -247,7 +252,7 @@ struct LetterLine: View {
                 if let detail = row.detail { Text(detail).font(.subheadline.weight(row.unread == true ? .medium : .regular)).lineLimit(limit) }
                 if let preview = row.preview { Text(preview).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(.primary).multilineTextAlignment(.leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 2)
@@ -255,7 +260,7 @@ struct LetterLine: View {
     }
 }
 
-/// A row in a list of iOS with what it can do: tap, swipe, hold.
+/// A row in a list of iOS with what it can do: tap, swipe, hold. Whatever a swipe does stands in the menu, too.
 struct ListRow: View {
     let store: ScreenStore
     let part: ScreenStore.Part
@@ -264,6 +269,7 @@ struct ListRow: View {
     var letter = false
     var chosen = false
     @Environment(\.seat) private var seat
+    @Environment(\.firm) private var firm
 
     var body: some View {
         Group {
@@ -287,7 +293,7 @@ struct ListRow: View {
     }
 
     @ViewBuilder private func buttons(on edge: String) -> some View {
-        ForEach((row.actions ?? []).filter { $0.edge == edge }) { action in
+        ForEach((firm ? [] : row.actions ?? []).filter { $0.edge == edge }) { action in
             Button { store.run(action, on: row, in: part, seat: seat) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                 .tint(action.danger == true ? Palette.danger : edge == "leading" || action.quiet == true ? Palette.swipeQuiet : Palette.action)
         }
@@ -565,9 +571,10 @@ struct PressStyle: ButtonStyle {
 
 /// The quiet button next to the blue one. The grey of `.bordered` weighs more than the decision beside it.
 struct SoftStyle: ButtonStyle {
+    var tint = Color.primary
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.4))
+        configuration.label.foregroundStyle(tint.opacity(enabled ? 1 : 0.4))
             .padding(.horizontal, 20).frame(minHeight: 50)
             .background(Palette.raised.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
             .contentShape(Capsule())

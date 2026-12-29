@@ -141,6 +141,39 @@ test("Device pairing belongs to Settings and returns to the same place", async (
   await expect(menu).toBeFocused();
 });
 
+test("The pairing code stays in view when rows above it arrive late", async ({ page }) => {
+  await page.goto("/#prefs-sync");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Token", { exact: true }).fill(TOKEN);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+  await page.evaluate(({ url, token }) => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({
+    status: "running", enabled: true, url, token, tailnet: true, tailnetUrls: [url],
+  }), { url: serverURL, token: TOKEN });
+  await page.goto("/#library");
+  // WebKit kennt keine Scroll-Verankerung: in Chromium ausschalten, damit beide dasselbe prüfen.
+  await page.addStyleTag({ content: "* { overflow-anchor: none !important }" });
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route("**/account/v1", async (route) => { await held; await route.continue(); });
+  await page.getByRole("button", { name: /^Workspace menu/ }).click();
+  await openPairing(page);
+  await page.getByRole("button", { name: "Add device" }).press("Enter");
+  const qr = page.getByTestId("tailnet-pairing").getByRole("img");
+  await expect(qr).toBeInViewport({ ratio: 1 });
+  const account = page.getByRole("button", { name: "Create account…" });
+  await expect(account).toHaveCount(0);
+  release();
+  await expect(account).toHaveCount(1);
+  await expect(qr).toBeInViewport({ ratio: 1 });
+  // Wer selbst scrollt, wird nicht zurückgeholt.
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, -4000);
+  await expect(qr).not.toBeInViewport({ ratio: 1 });
+  await page.getByTestId("tailnet-pairing").getByRole("button", { name: "Cancel" }).click();
+});
+
 for (const width of [390, 430]) {
   test(`Pair from workspace with no typing on the phone · ${width}`, async ({ playwright, browserName, baseURL }) => {
     test.setTimeout(90_000);
@@ -234,7 +267,7 @@ test("Sync opens the local workspace and its matching AI app setup without copyi
   const dialog = page.getByTestId("ai-apps-dialog");
   await dialog.getByRole("button", { name: "Copy setup for Codex" }).click();
   const setup = dialog.getByTestId("ai-apps-setup-codex");
-  await expect(setup).toContainText('command = "/Users/tester/bin/based"');
+  await expect(setup).toContainText("/Users/tester/bin/based connect codex");
   await expect(setup).not.toContainText(TOKEN);
 });
 

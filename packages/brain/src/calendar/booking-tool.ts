@@ -6,6 +6,7 @@
 import type { JSONValue } from "@based/core";
 import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
+import { withOperation } from "../operation.js";
 import { deviceZone } from "./ics.js";
 
 export const BOOKING_LIST_TOOL = "booking_link_list", BOOKING_CREATE_TOOL = "booking_link_create", BOOKING_DELETE_TOOL = "booking_link_delete";
@@ -46,7 +47,7 @@ export function httpBookingTools(server: { url: string; token: string }, opts: {
       const args = input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
       const sent = name === BOOKING_CREATE_TOOL && !args.zone ? { ...args, zone: opts.zone ?? deviceZone() } : args;
       try {
-        const res = await (opts.fetch ?? fetch)(`${base}/calendar/v1/booking-links/tool`, {
+        const res = await (opts.fetch ?? fetch)(base + (bookingToolWrites(name) ? withOperation("/calendar/v1/booking-links/tool") : "/calendar/v1/booking-links/tool"), {
           method: "POST",
           headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ name, input: sent }),

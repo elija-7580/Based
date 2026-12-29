@@ -10,6 +10,9 @@ import { openRouterFlow } from "./openRouterLogin.js";
 import { oauthFetch } from "../connections/oauth.js";
 import { ShareCheck, useShare } from "../connections/ShareCheck.js";
 
+/** Die Ablage dieses Geräts nahm es nicht an: Nach dem Neuladen gilt wieder der alte Stand. */
+const SESSION_ONLY = "Used until you close Based. This device has no room to save it.";
+
 class ShareProblem extends Error {}
 
 export function ProviderEditor({ config, kind, onDone, onCancel, removable = !onDone }: {
@@ -30,13 +33,16 @@ export function ProviderEditor({ config, kind, onDone, onCancel, removable = !on
   const [dropped, setDropped] = useState(false);
   // Was vom Server oder aus der Ablage erst nachkommt, steht dann auch hier, solange niemand etwas geändert hat.
   const savedURL = (remote && shared.baseURL) || provider.baseURL, savedModels = (remote ? shared.models : provider.models).join(", ");
-  const touched = useRef(false);
+  // Je Feld gemerkt: Wer nur die Modelle ändert, bekommt eine neue Adresse aus einem anderen Fenster trotzdem.
+  const touched = useRef({ server: false, models: false });
   const [baseURL, setBaseURL] = useState(savedURL);
   const share = useShare(config.canShareKey(kind, baseURL), shared !== undefined || !hasKey);
   const [advanced, setAdvanced] = useState(false);
   const [models, setModelText] = useState(savedModels);
-  const setModels = (text: string) => { touched.current = true; setModelText(text); };
-  useEffect(() => { if (!touched.current) { setBaseURL(savedURL); setModelText(savedModels); } }, [savedURL, savedModels]);
+  const setModels = (text: string) => { touched.current.models = true; setModelText(text); };
+  // Ein getippter Schlüssel gehört zu der Adresse, die dabei dastand.
+  useEffect(() => { if (!touched.current.server && !keyFor.current) setBaseURL(savedURL); }, [savedURL]);
+  useEffect(() => { if (!touched.current.models) setModelText(savedModels); }, [savedModels]);
   const [busy, setBusy] = useState<"saving" | "reading" | "removing">();
   const [error, setError] = useState<string>();
   const [status, setStatus] = useState<string>();
@@ -59,7 +65,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel, removable = !on
   const setKey = (v: string) => { setKeyText(v); setDropped(false); keyFor.current = v && base ? new URL(base).origin : undefined; };
   /** Ein eingetippter Schlüssel gehört dem Server, für den er eingegeben wurde; ein anderer bekommt ihn nicht. */
   const changeServer = (v: string) => {
-    touched.current = true;
+    touched.current.server = true;
     setBaseURL(v);
     clearList();
     const next = modelServer(v);
@@ -105,13 +111,13 @@ export function ProviderEditor({ config, kind, onDone, onCancel, removable = !on
       // Zuerst der Server: lehnt er ab, bleibt das Formular mit dem eingegebenen Schlüssel stehen.
       if (share.on) await config.shareKey(kind, { models: list, baseURL: base }, key).catch((e: unknown) => { throw new ShareProblem(e instanceof Error ? e.message : String(e)); });
       onServer = share.on;
-      if (!kept || key.trim()) await config.saveProvider(kind, { models: list, baseURL: base }, key);
+      const lasting = kept && !key.trim() || await config.saveProvider(kind, { models: list, baseURL: base }, key);
       if (shared && share.offered && !share.on) await config.unshareKey(kind).catch((e: unknown) => { throw new ShareProblem(e instanceof Error ? e.message : String(e)); });
       setKey("");
-      touched.current = false;
-      setStatus("Saved");
+      touched.current = { server: false, models: false };
+      setStatus(lasting ? "Saved" : SESSION_ONLY);
       setCatalog([]);
-      onDone?.(info.name + " settings saved.");
+      onDone?.(lasting ? info.name + " settings saved." : SESSION_ONLY);
     } catch (e) {
       setError(e instanceof ShareProblem ? e.message : onServer ? "Saved on your Based server, but not on this device. Check this device’s encrypted storage and save again." : "Could not save the model settings. Check your device’s encrypted storage and try again.");
     } finally { setBusy(undefined); }

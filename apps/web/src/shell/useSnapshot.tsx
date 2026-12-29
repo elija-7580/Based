@@ -20,7 +20,7 @@ export function useSnapshot(client: Source | undefined, kind: Kind, needed: bool
 
 export function LoadFailure({ label, retry }: { label: string; retry: () => void }) {
   return (
-    <section className="group" role="alert">
+    <section className="load-failure" role="alert">
       <p className="t-desc">Could not load {label}.</p>
       <BasedButton label="Try again" onClick={retry} />
     </section>

@@ -66,3 +66,15 @@ test("opening the model picker preserves a known offline server while refreshing
   expect(remoteRefresh).toHaveBeenCalledTimes(2);
   expect(localRefresh).toHaveBeenCalledTimes(3);
 });
+
+test("keeping a program explicit survives saving an API provider and changing servers", async () => {
+  const remote = host("server"), mac = host("local");
+  const config = new AiConfig({ storage: undefined, programHosts: () => [remote, mac] });
+  const picked = modelChoices(config).find(row => row.label === "Google Antigravity" && row.detail === "Your server")!;
+  applyRow(config, picked, undefined);
+  await config.saveProvider("ollama", { baseURL: "http://localhost:11434", models: ["test-model"] }, "");
+  expect(config.activeModel()?.ref).toBe(picked.id);
+  remote.url = "https://other.example.test";
+  expect(config.activeModel()).toBeUndefined();
+  await expect(config.engine(picked.choice!)).rejects.toThrow("unavailable");
+});

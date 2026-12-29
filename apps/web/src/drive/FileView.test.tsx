@@ -12,7 +12,11 @@ import { FileView } from "./FileView.js";
 
 const asked = vi.hoisted(() => ({ answer: "cancel" as "ok" | "alt" | "cancel", count: 0 }));
 vi.mock("../shell/prompts.js", async (load) => ({ ...(await load<object>()), askThree: async () => { asked.count++; return asked.answer; } }));
-vi.mock("./files.js", () => ({ loadFile: async () => ({ ok: true, bytes: new TextEncoder().encode("one").buffer }), downloadFile: async () => undefined }));
+const disk = vi.hoisted(() => ({ missing: "", saved: [] as string[] }));
+vi.mock("./files.js", () => ({
+  loadFile: async (_: unknown, f: { asset: { id: string } }) => (f.asset.id === disk.missing ? { ok: false, message: "Not here yet" } : { ok: true, bytes: new TextEncoder().encode("one").buffer }),
+  downloadFile: async (_: unknown, _f: unknown, bytes?: ArrayBuffer) => { disk.saved.push(new TextDecoder().decode(bytes)); },
+}));
 vi.mock("./DriveSidebar.js", () => ({ DriveSidebar: () => null }));
 vi.mock("./FilePreview.js", () => ({ FilePreview: () => null, TEXT_LIMITS: { maxBytes: 1e6 } }));
 vi.mock("../components/Connected.js", () => ({ Connected: () => null }));
@@ -46,6 +50,7 @@ const edit = async (text: string) => {
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  sessionStorage.clear();
   files = [file()];
   actions = [];
   Object.assign(asked, { answer: "cancel", count: 0 });
@@ -69,6 +74,29 @@ it("kam inzwischen ein anderer Inhalt, bleibt er stehen und der Entwurf wird ein
   expect(files.map((f) => [f.name, f.asset.id])).toEqual([["notes.txt", "h:theirs"], ["notes (your edit).txt", "h:mine"]]);
 });
 
+it("E9-013: fehlt die neue Fassung hier noch, bleibt der eigene Text lesbar und bearbeitbar", async () => {
+  await edit("mine");
+  disk.missing = "h:theirs";
+  files = [{ ...file(), asset: { ...file().asset, id: "h:theirs" } }];
+  await show();
+  expect(host.querySelector("textarea")!.value).toBe("mine");
+  expect(host.querySelector('[data-testid="drive-file-newer"]')).not.toBeNull();
+  disk.missing = "";
+});
+
+it("E9-014: mit ungespeichertem Text fragt der Download, welche Fassung gemeint ist", async () => {
+  disk.saved = [];
+  await click("Download");
+  expect(disk.saved).toEqual(["one"]);
+  await edit("mine");
+  for (const label of ["Your text, not saved yet", "The saved file"]) {
+    await click("Download");
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent?.includes(label))!;
+    await act(async () => { item.click(); await new Promise((r) => setTimeout(r, 20)); });
+  }
+  expect(disk.saved).toEqual(["one", "mine", "one"]);
+});
+
 it("ist die Datei weg, bleibt der Entwurf da und lässt sich als neue Datei sichern", async () => {
   await edit("mine");
   files = [];
@@ -87,4 +115,21 @@ it("„Move to Trash“ löst erst den Entwurf auf: „Keep editing“ lässt di
   expect(asked.count).toBe(1);
   expect(actions).toEqual([]);
   expect(host.querySelector("textarea")!.value).toBe("mine");
+});
+
+it("endete die App beim Bearbeiten, geht es weiter; ersetzt wird auch dann nichts Neueres, und danach kommt nichts wieder", async () => {
+  const again = async () => { await act(async () => root.unmount()); root = createRoot(host); await show(); };
+  await edit("mine");
+  files = [{ ...file(), asset: { ...file().asset, id: "h:theirs" } }];
+  await again();
+  expect(host.querySelector("textarea")!.value).toBe("mine");
+  await click("Save");
+  expect(files.map((f) => [f.name, f.asset.id])).toEqual([["notes.txt", "h:theirs"], ["notes (your edit).txt", "h:mine"]]);
+  await again();
+  expect(host.querySelector("textarea")).toBeNull();
+  await edit("never mind");
+  asked.answer = "alt";
+  await click("Cancel");
+  await again();
+  expect(host.querySelector("textarea")).toBeNull();
 });

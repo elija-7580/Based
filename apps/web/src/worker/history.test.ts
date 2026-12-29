@@ -1,5 +1,5 @@
 // BSD-73: wann Seiten eine Version bekommen (PageHistory im Worker).
-import { MemoryHistoryStorage, MemoryPersistence, VersionHistory, WorkspaceStore, type WireRecord } from "@based/core";
+import { deleteForever, MemoryHistoryStorage, MemoryPersistence, VersionHistory, WorkspaceStore, type WireRecord } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { PageHistory } from "./history.js";
 
@@ -10,6 +10,7 @@ function setup() {
   let now = 1_000_000;
   const h = new PageHistory(store, new VersionHistory(new MemoryHistoryStorage()), { now: () => now });
   store.observe((c) => h.onChange(c));
+  store.beforeWrite = (before) => h.beforeWrite(before);
   return { store, h, advance: (ms: number) => (now += ms) };
 }
 
@@ -89,16 +90,58 @@ describe("PageHistory", () => {
   });
 
   it("aufgeschobene Version: endgültig gelöscht heißt auch hier gelöscht; ein Schreibfehler wird nachgeholt", () => {
-    const { h } = setup();
-    h.pageOpenedLater("P");
-    h.forget(["P"]);
+    const { store, h } = setup();
+    h.pageOpenedLater("S");
+    deleteForever(store, ["S"]);
+    h.forget(["S"]);
     while (!h.openedSteps().next().done);
-    expect(h.history.versions("P")).toEqual([]);
+    expect(h.history.versions("S")).toEqual([]);
     h.pageOpenedLater("P");
     (h.history.storage as MemoryHistoryStorage).failNextPut = new Error("quota exceeded");
     h.finishOpened();
     expect(h.lastError).toBe("quota exceeded");
     h.flush();
     expect(h.history.versions("P").length).toBe(1);
+  });
+
+  it("die Version vom Öffnen steht, bevor gespeichert wird, auch was vom Server kommt; andere Seiten warten nicht", () => {
+    const { store, h } = setup();
+    const seen: string[][] = [], write = store.persistence!.write.bind(store.persistence);
+    store.persistence!.write = (...a) => { seen.push(["P", "S"].filter((id) => h.history.versions(id).some((v) => v.reason === "opened"))); write(...a); };
+    const remote = (r: WireRecord): WireRecord => ({ ...r, data: { ...r.data, stamp: { millis: 9e12, counter: seen.length, node: "z" } } }) as WireRecord;
+    h.pageOpenedLater("P");
+    h.pageOpenedLater("S");
+    store.applyRemote([remote(blk("elsewhere", "w", "page"))]);
+    store.applyRemote([remote(blk("new", "b:t"))]);
+    expect(h.history.versions("P").map((v) => v.reason)).toEqual(["opened"]);
+    store.applyRemote([], ["block:s"]);
+    expect(seen).toEqual([[], ["P"], ["P", "S"]]);
+    expect(h.history.blocksOf(h.history.versions("S")[0]!).blocks.map((b) => b.id)).toEqual(["S", "s"]);
+  });
+
+  it("scheitert die Version vom Öffnen, kommt ihr Stand später nach, nicht der geänderte an seiner Stelle", () => {
+    const { store, h, advance } = setup();
+    h.pageOpenedLater("P");
+    (h.history.storage as MemoryHistoryStorage).failNextPut = new Error("quota exceeded");
+    advance(500);
+    store.setText("t", "neu");
+    expect(store.blocks.get("t")!.text).toBe("neu");
+    expect(h.history.versions("P")).toEqual([]);
+    expect(h.pending).toBe(true);
+    h.flush();
+    const versions = h.history.versions("P");
+    expect(versions.map((v) => [v.reason, h.history.blocksOf(v).blocks.find((b) => b.id === "t")?.text])).toEqual([["edit", "neu"], ["opened", "t"]]);
+    expect(versions[1]!.at).toBe(1000);
+  });
+
+  it("abgebrochene Version: nichts von ihr bleibt vor dem Aufräumen geschützt", () => {
+    const { store, h } = setup();
+    h.pageOpenedLater("S");
+    const steps = h.openedSteps();
+    for (let i = 0; i < 2; i++) steps.next();
+    delete store.beforeWrite; // sonst wird sie vor dem Löschen noch fertig
+    deleteForever(store, ["S"]);
+    h.forget(["S"]);
+    expect((h.history as unknown as { recording: Set<unknown> }).recording.size).toBe(0);
   });
 });

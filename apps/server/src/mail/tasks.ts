@@ -59,6 +59,8 @@ export function linkMailObject(mail: MailService, store: WorkspaceStore, account
   return { sourceID, existed };
 }
 
+const TASK_UNSURE = "The task may already exist. Check Tasks before you try again.";
+
 /** Only a paired owner can create or resolve the opaque workspace reference. Never read a message body here. */
 export function registerMailTasks(router: Router, mail: MailService, store: WorkspaceStore) {
   const db = mail.store.db;
@@ -98,7 +100,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
       if (e === rejected) return error(reason, 409);
       throw e;
     }
-  });
+  }, { once: { unsure: TASK_UNSURE } });
 
   const parse = <T>(schema: z.ZodType<T>, body: Buffer): T | undefined => {
     try { const r = schema.safeParse(JSON.parse(body.toString())); return r.success ? r.data : undefined; } catch { return undefined; }
@@ -134,7 +136,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
       if (e === rejected) return error(reason, 409);
       throw e;
     }
-  });
+  }, { once: { unsure: TASK_UNSURE } });
   /** Wohin eine undurchsichtige Kennung zeigt (von Hand Verbundenes); nur, solange die Verbindung im Workspace noch steht. */
   const manual = (sourceID: string) => db.all("SELECT * FROM server_mail_links WHERE id=?", [sourceID]).flatMap(r => {
     const accountID = String(r.account), threadID = String(r.thread), targetID = String(r.target);

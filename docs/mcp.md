@@ -18,8 +18,16 @@ client can do in the workspace what the user does in the app — and learn how B
 - **Transports**: `based-server --stdio --db …` (one JSON message per line; what desktop clients spawn) and
   Streamable HTTP `POST /mcp` on the server (JSON responses, `Authorization: Bearer <token>`).
   Coding sessions started by Based get `POST /mcp/session/<id>` (session-scoped; adds the `approval` tool).
-- **Protocol versions**: 2025-06-18, 2025-03-26, 2024-11-05. `initialize` answers with the client's version when it
-  is one of these, otherwise with the newest (2025-06-18); the client decides whether to continue.
+- **Protocol versions**: over HTTP 2026-07-28 and, next to it, the versions with `initialize` (2025-11-25 and older;
+  the SDK answers with the client's version when it knows it, otherwise with its newest). Over stdio only the older
+  ones; newer clients fall back by themselves. 2026-07-28 has no handshake: every request names its version, client
+  and capabilities in `_meta` and repeats version, method and tool name in headers. `apps/server/src/mcp-modern.ts`
+  checks that they match (errors `-32020`, `-32022`), answers `server/discover`, and hands tools, prompts and
+  resources to the same code as before, so rights and approvals are identical. Every answer is marked `ttlMs: 0`,
+  because rights and pages can change at any time. Not offered: `subscriptions/listen`, `input_required`, tasks.
+  Requests from a browser page are refused unless its origin is one of the server's own (`BASED_ALLOWED_ORIGINS`).
+  `test/mcp-modern.test.ts` drives it with the official 2.x client. Based's own MCP client (connections to other
+  services) still speaks the versions with `initialize`.
 - **Explanation for agents** (like Notion's MCP): the `instructions` in `initialize` (short how-to), the resources
   `based://docs/<topic>` and the tool `based_guide` (TypeScript server: overview, markdown, brain, safety).
 - **Answers are compact**: pages come back as Markdown, lists as one line per item; long lists are paged with
@@ -27,13 +35,15 @@ client can do in the workspace what the user does in the app — and learn how B
 
 **Connect an app (BSD-581):** Settings → Connections → „Based MCP“ (bis 24. 12. 2026 „Connect AI apps“) shows one dialog with two targets, the same MCP
 on both. *This Mac*: the client starts `based mcp` (stdio; the CLI finds the Mac app's local server and its token
-itself, so no token lands in the client's config) – Claude Code `claude mcp add --scope user based -- <path>/based mcp`,
+itself, so no token lands in the client's config) – Claude Code, Codex and OpenCode `<path>/based connect claude|codex|opencode` (docs/agent-programs.md),
 Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "args": ["mcp"]}}}`. *Server* (Based
 Cloud or your own based-server): each client gets its own revokable token (`bdo_…`, same list as paired devices),
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
 Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
+When the app syncs with another server, the dialog opens on *Server*: mail accounts and pages live there, the Mac's own
+server does not have them. `based mcp` without a configured server says so in its MCP instructions.
 
-**Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
+**Sign in from Claude and ChatGPT (claude.ai, Claude Desktop, Claude on the phone, Claude Code; ChatGPT since 28.12.2026):** these apps cannot
 send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification
 asks (`apps/server/src/mcp-oauth.ts`, test `apps/server/test/mcp-oauth.test.ts`). In Claude: Settings → Connectors →
 Add custom connector, URL `https://<your server>/mcp` (without `?tools=…`, the address must match exactly). Claude
@@ -42,9 +52,17 @@ Allow. What happens:
 
 - `POST /mcp` without a valid token answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"`; the documents
   are `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414).
-- The app registers itself at `POST /oauth/register` (RFC 7591, public client). Return addresses are fixed: Claude's
-  `https://claude.ai/api/mcp/auth_callback` (and the same on claude.com) and loopback on any port (Claude Code).
-  Anything else is refused, at registration and again at sign-in. Registering grants nothing.
+- The app identifies itself with an https address that describes it (Client ID Metadata Document,
+  `apps/server/src/mcp-client-document.ts`; ChatGPT: `https://chatgpt.com/oauth/client.json`) or registers at
+  `POST /oauth/register` (RFC 7591, public client). The server loads the description itself: https only, never from a
+  private network, no redirects, 8 seconds, at most 30 new addresses a minute, kept for an hour. An app that was
+  allowed once keeps working when its description can't be loaded.
+- Return addresses are fixed: Claude's `https://claude.ai/api/mcp/auth_callback` (and the same on claude.com),
+  ChatGPT's `https://chatgpt.com/connector_platform_oauth_redirect` and `https://chatgpt.com/connector/oauth/<id>`,
+  and loopback on any port (Claude Code, Codex). Anything else is refused, at registration and again at sign-in.
+  Registering or describing itself grants an app nothing.
+- Every answer to the app carries `iss`, the address of this server exactly as in its metadata (RFC 9207). ChatGPT
+  needs that for its fixed return address, so `BASED_PUBLIC_URL` must be the address the app uses.
 - `GET/POST /oauth/authorize` is the sign-in page: email and password of the Based account on every connection, the
   same lock after wrong passwords as the account login, PKCE S256 required. Without an account the page says where
   to create one; the main token is never accepted there.
@@ -221,13 +239,21 @@ sub-pages and databases.
 | `add_rows` / `update_rows` | Many rows in one step, all or nothing |
 | `create_database` / `update_database` | Create; rename; properties (add, rename, retype, delete); options (add, rename, colour, delete, order); formulas, relations (also two-way), rollups; number formats, ID prefix, descriptions; row templates; lock |
 | `list_views` / `create_view` / `update_view` / `delete_view` | Views with filters, sorts, grouping; visible properties and their order, wrap, card and date settings, footer calculations, chart settings, dashboard widgets |
-| `crm_search` | People, companies and deals in Customers by name, email, domain or job title; one line per hit, at most 25 |
-| `crm_get` | One person or company as a short card: details, relationships, deals, timeline (calls, deals, contact), possible duplicates |
+| `crm_search` | People, companies and deals in Customers by name, email, domain or job title; filter by company, days without contact or archived; one line per hit, at most 25 |
+| `crm_get` | One person or company as a short card: details, relationships, deals, linked tasks, projects and files, timeline (calls, deals, contact), possible duplicates |
 | `crm_summary` | Sales, already added up: open deals by stage with value and weighted forecast, won and lost, deals that need attention, people to get back in touch with |
 | `crm_save` | Add or change a person or company; a known email or domain returns the existing record |
 | `crm_link` | Record how two people are connected (“from reports to to”); one record covers both directions |
 | `crm_deal` | Add or change a deal: stage, outcome, amount, close date, next step and its date |
+| `crm_pipeline` | Create a pipeline for companies or people, with your own stages if you like |
+| `crm_note` | One dated line in the history of a person or company (what happened, the impression), once per source and day |
+| `crm_bulk` | One change for up to 200 records at once: archive, restore, add to a pipeline, log contact; one undo step |
 | `crm_merge` | Join two duplicates; the kept record wins, deals and relationships move over |
+| `apps_list` | The user's own apps (sidebar → Apps) with their pages |
+| `app_get` | One app in full: pages, the list each page follows, every block with its database, view and ids |
+| `app_create` | New app from the presets `sales` or `team`, blank, or from your own pages and blocks |
+| `app_edit` | Change an app in one undo step: rename, icon, pages (add, change, move, remove), blocks (add, change, move, remove) |
+| `app_delete` | Delete an app or bring it back; databases, rows, mail and events stay either way |
 
 ### Agent brain (BSD-541)
 
@@ -282,11 +308,12 @@ Not ported from the Swift server: the resources `brain://about` and
 | `list_team` | Agents (name, role) and squads (lead, members) |
 | `assign_task` | Give a task to an agent or squad. For a GitHub review use `issue_task_id` from `get_project`. Same issue revision and assignee return the same run. `get_run` links to the request. Review does not authorize closing the issue. |
 | `delegate_task` | For a squad's lead during its run: hand one part to a member (`parent_run` links it to the lead's run) |
+| `start_background_task` | Only while the main agent answers the user in the conversation ([main-agent.md](main-agent.md)): start work beside it. Its result appears there. Not offered to other MCP clients. |
 | `create_plan` / `start_plan` / `cancel_plan` | Agent graph: a plan of steps with `depends_on`, `wave`, `role`, `agent` (draft first); start turns every step into a queued run that Based starts once its dependencies are done; cancel stops the open runs |
 | `stop_run` / `retry_run` | Stop a queued, running or waiting run (what it changed stays); start a failed or stopped run again with the same instructions. Requests to the user, chats and runs of the main agent can only be stopped by the user; a run that may already have changed something is not started again. |
 | `update_plan` | Name, goal, budget (€) of a plan; with a budget steps run on the low model from 80 % and stop at 100 % until it is raised. `create_plan` also takes `template` (feature, research, inbox) and a goal |
 | `read_plan` / `list_plans` | A plan wave by wave: each step with run status, role, agent, cost, dependency state (ready, waiting, blocked) and result; all plans with progress |
-| `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it |
+| `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it. `agent_name` is the name shown in Based, `taskID` takes a task: it moves to In progress, the answer carries its text, and the result is filed on it |
 | `update_run` | Only for such external runs: status (running, needsYou, done, failed), result, usage (`add_cost_usd`, tokens) |
 | `drive_list`, `drive_read` | The Drive: list a folder or find by name; read a file as text (text, CSV, code, PDFs page by page) |
 | `drive_write_text`, `drive_add_file` | Write a Markdown/text file into the Drive (new or overwrite); put a stored file (`upload_file` ref) into the Drive |

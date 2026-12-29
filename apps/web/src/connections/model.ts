@@ -60,11 +60,11 @@ export function toolProblem(raw: string): string {
 export const placeText = (place: "everywhere" | "device" | undefined): string | undefined =>
   place === "everywhere" ? "all devices" : place === "device" ? "this device only" : undefined;
 
-export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean): StateOf {
+export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean, own = false): StateOf {
   if (!enabled || s?.status === "disabled") return { state: "paused" };
   switch (s?.status) {
     case "ready": return { state: "connected", stateText: [plural(s.tools, "tool"), forAgents ? "" : "chat only", placeText(s.place)].filter(Boolean).join(" · ") };
-    case "failed": return { state: "reconnect", stateText: s.error ? toolProblem(s.error) : "The server did not answer." };
+    case "failed": return { state: "reconnect", stateText: s.error ? (own ? s.error : toolProblem(s.error)) : "The server did not answer." };
     case "unsupported": return { state: "unavailable", stateText: s.error ?? "Needs the desktop app." };
     default: return { state: "connecting" };
   }
@@ -142,12 +142,12 @@ export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[]
     .filter((g) => g.items.length > 0);
 }
 
-/** Zeile neben dem Titel: „4 connections · 1 needs attention“. */
-export function summary(items: readonly ConnectionItem[]): string {
-  if (!items.length) return "No connections yet";
+/** Zeile neben dem Titel: „4 connections · 1 needs attention“. `unread`: ein Teil der Liste ließ sich nicht laden. */
+export function summary(items: readonly ConnectionItem[], unread = false): string {
+  if (!items.length) return unread ? "Could not be loaded" : "No connections yet";
   const broken = items.filter((i) => i.state === "reconnect").length;
   const paused = items.filter((i) => i.state === "paused").length;
-  return [plural(items.length, "connection"), broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", paused ? `${paused} paused` : ""].filter(Boolean).join(" · ");
+  return [plural(items.length, "connection"), broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", paused ? `${paused} paused` : "", unread ? "some could not be loaded" : ""].filter(Boolean).join(" · ");
 }
 
 /** Was eine Verbindung braucht, zuerst: neu verbinden, dann laufende, angehaltene zuletzt; darin nach Name. */
@@ -189,7 +189,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     out.push({
       ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
       id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
-      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state,
+      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state, serves: parts.map((p) => (p.icon === "calendar" ? "calendar" : "mail")),
       ...(text.length ? { stateText: text.join(" · ") } : {}),
       actions: [
         ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),
@@ -256,7 +256,7 @@ export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "
   if (item.fixInEdit && item.Edit) return { kind: "edit" };
   if (item.state === "reconnect" && fix) return { kind: "action", id: fix.id };
   if (item.Edit) return { kind: "edit" };
-  const resume = item.actions.find((a) => a.id === "resume");
+  const resume = item.actions.find((a) => a.id === "resume" || a.id === "enable");
   return fix ? { kind: "action", id: fix.id } : resume ? { kind: "action", id: resume.id } : undefined;
 }
 

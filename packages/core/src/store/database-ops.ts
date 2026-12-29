@@ -806,6 +806,8 @@ export interface AddRowOptions {
    * nach einem Neustart noch einmal, entsteht keine zweite Zeile). Gibt es den Block schon, wird nichts angelegt.
    */
   id?: string;
+  /** Wer die Zeile geschrieben hat, wenn nicht der Mensch am Gerät (Antwort über einen Formular-Link). */
+  createdBy?: string;
   /** `false`: kein Undo-Schritt (Zeilen, die Based selbst führt, z. B. die Läufe der Agenten). */
   undoable?: boolean;
 }
@@ -827,11 +829,12 @@ export function addRow(store: WorkspaceStore, databaseID: string, opts: AddRowOp
           delete b.props.isTemplate;
           if (Object.keys(b.props).length === 0) delete b.props;
         }
+        if (opts.createdBy !== undefined) b.createdBy = opts.createdBy;
         if (opts.title !== undefined && richPlain(opts.title) !== "") b.text = opts.title;
         for (const [k, v] of Object.entries(opts.values ?? {})) setRowValue(b, k, v);
       });
     } else {
-      const b = newBlock(store, { type: "page", parent, sk });
+      const b = newBlock(store, { type: "page", parent, sk, ...(opts.createdBy !== undefined ? { createdBy: opts.createdBy } : {}) });
       if (opts.id !== undefined) b.id = opts.id;
       if (opts.title !== undefined && richPlain(opts.title) !== "") b.text = opts.title;
       if (opts.values && Object.keys(opts.values).length) b.values = structuredClone(opts.values);

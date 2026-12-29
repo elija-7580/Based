@@ -79,7 +79,6 @@
 .home-dock { position: relative; width: 100%; margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); }
 /* BSD-599: Der Platzhalter bleibt einzeilig – umgebrochen lugte seine zweite Zeile unter der Leiste hervor. */
 .home-dock .composer-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.home-dock .composer .popover { top: auto; bottom: calc(100% + var(--space-2)); }
 .home-cardslot { display: flex; flex-direction: column; }
 .home-cardslot:empty { display: none; }
 
@@ -317,5 +316,4 @@ html[data-phone] .project-page-dock { padding: var(--space-2) var(--space-4) var
 .project-page-body .bx2-tail { min-height: var(--space-4); }
 /* Dasselbe Feld wie auf Home (styles.css „Ein Eingabefeld überall“), hier ohne Projekt- und Modellwahl. */
 .project-page-dock .composer-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.project-page-dock .composer .popover { top: auto; bottom: calc(100% + var(--space-2)); }
 html:not([data-phone]) .project-page-dock .composer-field { box-shadow: inset 0 0 0 1px var(--control-edge), var(--shadow-float); }

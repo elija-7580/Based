@@ -18,3 +18,14 @@ it("fragt die Erlaubnis nicht bei jedem Zeichnen, aber neu nach der Rückkehr in
   window.dispatchEvent(new Event("focus"));
   expect(desktopAlerts.blocked()).toBe(false);
 });
+
+it("E1-036: schaltet ein anderer Tab die Hinweise um, gilt es hier sofort", () => {
+  const said = vi.fn(), off = desktopAlerts.subscribe(said);
+  for (const value of ["1", "0"]) {
+    localStorage.setItem("based.inbox.desktopAlerts", value);
+    window.dispatchEvent(new StorageEvent("storage", { key: "based.inbox.desktopAlerts" }));
+    expect(desktopAlerts.get()).toBe(value === "1");
+  }
+  expect(said).toHaveBeenCalledTimes(2);
+  off();
+});

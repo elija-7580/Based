@@ -9,7 +9,31 @@ let katex: KaTeX | undefined;
 let loading: Promise<void> | undefined;
 /** KaTeX samt CSS nachladen (einmal). */
 export function loadTeX(): Promise<void> {
-  return (loading ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([m]) => { katex = m.default; }));
+  return (loading ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([m]) => { katex = m.default; }).catch((e: unknown) => {
+    // Den Fehler nicht behalten: Der nächste Versuch lädt wirklich neu.
+    loading = undefined;
+    throw e;
+  }));
+}
+const waiting = new Set<() => void>();
+let tries = 0, retry: ReturnType<typeof setTimeout> | undefined;
+/** Ruft `ready`, sobald KaTeX da ist. Kam es nicht, wird es erst nach zwei Sekunden und dann immer seltener wieder versucht (Astra, E13-016). */
+export function whenTeX(ready: () => void): () => void {
+  waiting.add(ready);
+  clearTimeout(retry);
+  retry = undefined;
+  fetchTeX();
+  return () => { waiting.delete(ready); };
+}
+function fetchTeX() {
+  loadTeX().then(() => {
+    tries = 0;
+    const all = [...waiting];
+    waiting.clear();
+    for (const f of all) f();
+  }, () => {
+    if (waiting.size > 0) retry ??= setTimeout(() => { retry = undefined; if (waiting.size > 0) fetchTeX(); }, Math.min(60_000, 2000 * 2 ** tries++));
+  });
 }
 export const texReady = () => katex !== undefined;
 
@@ -39,9 +63,7 @@ export const Equation = memo(function Equation({ expression, displayMode }: { ex
   const [ready, setReady] = useState(texReady);
   useEffect(() => {
     if (ready) return;
-    let live = true;
-    void loadTeX().then(() => { if (live) setReady(true); }, () => undefined);
-    return () => { live = false; };
+    return whenTeX(() => setReady(true));
   }, [ready]);
   if (!ready) return <span className={"eq is-loading" + (displayMode ? " is-block" : "")} data-testid="equation-loading"><code className="t-code">{expression}</code></span>;
   const r = renderTeX(expression, displayMode);

@@ -3,7 +3,10 @@
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
 import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { startsForeign, startsRuns } from "./foreignReads.js";
+import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
+import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
+import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
@@ -30,7 +33,7 @@ import {
 } from "./records.js";
 import { busyRoutines, cleanTrigger, causeOf, isAutomaticRun, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften } from "./schedule.js";
-import { scheduledRun } from "./agentRunner.js";
+import { routineTalk, scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
 import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
@@ -55,6 +58,8 @@ export interface AgentSnapshot {
   runs: Rec<RunData>[];
   projects: Rec<ProjectData>[];
   schedules: Rec<ScheduleData>[];
+  /** Der Hauptagent sieht von selbst nach (checkIn.ts). Steht nicht unter den Routinen: Der Schalter ist in den Einstellungen. */
+  checkIn?: Rec<ScheduleData>;
   main: AgentData;
   /** € des Hauptagenten in diesem Monat. */
   spentEUR: number;
@@ -71,6 +76,8 @@ export interface AgentSnapshot {
   notifications?: Rec<NotificationData>[];
   suggestions?: Rec<SuggestionData>[];
   inboxPrefs?: InboxPrefs;
+  /** Mitschriften der Antworten im Gespräch mit dem Hauptagenten, auch älterer als `runs`: sie stehen dort, nicht einzeln unter „Chats“. */
+  turnChats?: string[];
 }
 
 export interface AgentInput {
@@ -112,6 +119,7 @@ export interface AssignOptions {
   projectID?: string;
   parentID?: string;
   squadID?: string;
+  squadPart?: true;
   /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */
   taskRowID?: string;
   orderSource?: RunData["orderSource"];
@@ -127,6 +135,8 @@ export interface AssignOptions {
   planNodeID?: string;
   /** Auftrag des Hauptagenten, aus dem der Lauf entstand (plan_graph → Karte zeigt ihn als übergeben). */
   taskID?: string;
+  /** Der Lauf entstand im Gespräch mit dem Hauptagenten; sein Ergebnis kommt dorthin zurück (conversation.ts). */
+  conversation?: string;
 }
 
 /** Felder des Agenten-Graphen für einen neuen Lauf (nur gesetzte). */
@@ -195,6 +205,8 @@ export interface RoutineOptions {
   timeZone?: string;
   /** Zielseite: eine vorhandene Seite oder eine neue, die mit der Routine angelegt wird. Nur vom Menschen gesetzt. */
   target?: RoutineTargetInput;
+  /** Ergebnisse ins Gespräch mit dem Hauptagenten (`MAIN_CONVERSATION`). */
+  conversation?: string;
 }
 
 /** Zielseite einer Routine wählen: vorhandene Seite, neue Seite mit Titel, oder (beim Ändern) `null` für keine. */
@@ -226,6 +238,8 @@ export interface RunPatch {
   writeTracking?: boolean;
   /** Fremden Text gelesen (`RunData.foreign`); lässt sich nur setzen. */
   foreign?: true;
+  /** Nachgesehen und nichts gefunden (`RunData.quiet`). */
+  quiet?: true;
   durationMs?: number;
   modelRef?: string;
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
@@ -235,6 +249,9 @@ export interface RunPatch {
   reserveUSD?: number | "remaining" | null;
   status?: RunData["status"];
   result?: string;
+  /** Coding-Sitzung hinter dem Lauf und ihr Programm (codingRuns.ts, nach einem Agentenwechsel). */
+  coding?: RunData["coding"];
+  externalAgent?: string;
   chatID?: string;
   model?: string;
   /** Verbrauch hinzufügen (USD; € wird mit dem Kurs des Agenten gerechnet). */
@@ -252,9 +269,13 @@ export interface RunPatch {
 export type NewRun = Pick<RunData, "kind" | "status" | "agentID" | "title"> & Partial<Omit<RunData, "v" | "startedAt" | "kind" | "status" | "agentID" | "title">>;
 
 const TASK_LIMIT = 200;
+const CONVERSATION_LIMIT = 60;
 const MAX_EXAMPLES = 20;
 
 export class AgentStore {
+  /** Was ansteht und nur der Host kennt, als kurze Kennung (checkIn.ts); der Server nennt hier die neueste Mail. */
+  outside: (() => string) | undefined;
+
   constructor(readonly store: WorkspaceStore, private readonly nowMs: () => number = () => Date.now(), readonly deviceID?: string, readonly pinnedOnly = false) {
     if (deviceID !== undefined && !isAgentDeviceID(deviceID)) throw new Error("Choose a valid agent device ID.");
   }
@@ -424,6 +445,10 @@ export class AgentStore {
         }
         return this.task(id);
       }
+    }
+    if (event.type === "answer" && event.projectID !== undefined
+      && getRecord<ProjectData>(this.store, PROJECT_TYPE, event.projectID)?.data.status !== "active") {
+      throw new Error("That project is no longer available. Choose another project.");
     }
     const next = transition(t.data, event, this.store.now());
     if (event.type === "retry" && next.serverRequest) next.serverRequest = makeRecordID();
@@ -786,7 +811,7 @@ export class AgentStore {
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
     const graph = { ...graphFields(opts), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
-    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...graph };
+    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.conversation ? { conversation: opts.conversation } : {}), ...graph };
     const modelFor = (data?: AgentData) => {
       const choice = opts.selection ?? data;
       if (!choice?.model) return {};
@@ -808,7 +833,7 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID, ...(opts.squadPart && { squadPart: true as const }) } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
@@ -851,6 +876,7 @@ export class AgentStore {
       data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
+    if (run.projectID) run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
     return run;
   }
@@ -872,9 +898,46 @@ export class AgentStore {
         if (parent?.data.projectID) run.projectID = parent.data.projectID;
         updateRecord<TaskData>(tx, TASK_TYPE, task.id, (d) => { d.delegatedRunIDs = [...new Set([...(d.delegatedRunIDs ?? []), id])]; });
       }
+      // A running lead cannot switch a child to a different checkout while delegating.
+      if (run.projectID && parent?.data.status === "running" && parent.data.projectID === run.projectID) {
+        const original = parent.data.projectFolderAtDispatch;
+        if (original !== undefined) run.projectFolderAtDispatch = original;
+        else run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
+      }
       putRecord(this.store, tx, RUN_TYPE, id, data.title, run);
     }, { undoable: false });
     return this.run(id)!;
+  }
+
+  /**
+   * Eine Nachricht im Gespräch mit dem Hauptagenten (conversation.ts): ein wartender Lauf, den der AgentRunner (Server
+   * oder App) mit dem bisherigen Gespräch ausführt. `context`: was der Nutzer gerade offen hat, für das Modell.
+   * `keepDecisions`: danach merken, was der Nutzer entschieden hat. `id` vergibt der Aufrufer, wenn ein Wiederholen nichts verdoppeln darf.
+   */
+  say(text: string, opts: { id?: string; context?: string; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
+    const said = text.trim();
+    if (!said) throw new Error("Write a message first.");
+    const known = opts.id && this.run(opts.id);
+    if (known) return known;
+    const context = opts.context?.trim();
+    // Auf einem anderen Gerät oder nach einem Neustart gilt die Auswahl beim Senden.
+    const { model, account } = this.main();
+    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION,
+      ...(model ? { model, ...(account && { account }) } : {}), ...(opts.keepDecisions ? { keepDecisions: true } : {}), ...(context ? { system: context.slice(0, 4000) } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
+  }
+
+  /** Das Gespräch mit dem Hauptagenten in zeitlicher Folge. */
+  conversation(): ConversationEntry[] {
+    return conversationEntries(this.runs(), this.tasks());
+  }
+
+  /** Einen Auftrag neben dem Gespräch starten (`start_background_task`). `turnID`: die Nachricht, aus der er kommt. */
+  startBackground(turnID: string, to: Assignee, task: string, title?: string, projectID?: string): Rec<RunData> {
+    const turn = this.run(turnID);
+    if (!turn || turn.data.status !== "running" || !isConversationTurn(turn.data)) throw new Error("Background tasks start only from the conversation with the user. Do the work in this run.");
+    const started = this.runs().filter((r) => r.data.parentID === turnID).length;
+    if (started >= BACKGROUND_TASKS_MAX) throw new Error(`This message already started ${started} background tasks. Continue with what is there.`);
+    return this.assign(to, task, { parentID: turnID, conversation: MAIN_CONVERSATION, ...(projectID ? { projectID } : {}), ...(title?.trim() ? { title: assignmentTitle(title) } : {}) });
   }
 
   /**
@@ -952,12 +1015,15 @@ export class AgentStore {
         else delete d.endedAt;
       }
       if (patch.result !== undefined) d.result = patch.result;
+      if (patch.coding) d.coding = patch.coding;
+      if (patch.externalAgent) d.externalAgent = patch.externalAgent;
       if (patch.chatID) d.chatID = patch.chatID;
       if (patch.model) d.model = patch.model;
       if (patch.modelRef) d.modelRef = patch.modelRef;
       if (patch.durationMs !== undefined) d.durationMs = patch.durationMs;
       if (patch.writeTracking) d.writeTracking = true;
       if (patch.foreign) d.foreign = true;
+      if (patch.quiet) d.quiet = true;
       if (patch.writeAttempt) d.writeAttempt = patch.writeAttempt;
       if (patch.retry) {
         d.retryCount = (d.retryCount ?? 0) + 1;
@@ -978,6 +1044,11 @@ export class AgentStore {
       else if (patch.approval) d.approval = patch.approval;
       if (patch.resume === null) delete d.resume;
       else if (patch.resume) d.resume = patch.resume;
+      // A stopped attempt cannot keep either a pending question or permission to resume it.
+      if (patch.status === "cancelled") {
+        delete d.approval;
+        delete d.resume;
+      }
       if (patch.grantedCall) d.grantedCall = patch.grantedCall;
       else if (patch.status) delete d.grantedCall;
       if (patch.addUsage) {
@@ -1025,6 +1096,7 @@ export class AgentStore {
   private startStop(r: Rec<RunData>): { result?: string } | undefined {
     const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
     if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
+    if (isConversationTurn(r.data)) return busyConversations(this.runs(), this.nowMs()).size ? {} : undefined;
     const id = r.data.scheduleID;
     if (r.data.kind !== "schedule" || !id) return undefined;
     if (isAutomaticRun(r.data)) {
@@ -1220,10 +1292,56 @@ export class AgentStore {
     return listRecords<ProjectData>(this.store, PROJECT_TYPE).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  createProject(name: string, opts: { goal?: string; id?: string } = {}): Rec<ProjectData> {
+  createProject(name: string, opts: { goal?: string; id?: string; createLead?: boolean } = {}): Rec<ProjectData> {
     const id = opts.id ?? makeRecordID();
-    this.store.transact("New project", (tx) => putRecord(this.store, tx, PROJECT_TYPE, id, name.trim() || "Untitled project", { v: 1, status: "active", createdAt: this.store.now(), ...(opts.goal ? { goal: opts.goal } : {}) } satisfies ProjectData), { undoable: false });
+    const title = name.trim() || "Untitled project";
+    const agentID = opts.createLead ? makeRecordID() : undefined;
+    const mode = agentID ? this.main().permissions.mode : undefined;
+    this.store.transact("New project", (tx) => {
+      if (agentID && mode) {
+        putRecord(this.store, tx, AGENT_TYPE, agentID, title.slice(0, AGENT_NAME_MAX), {
+          v: 1, kind: "agent", role: "Project lead", permissions: { mode, rules: "" },
+        } satisfies AgentData);
+      }
+      putRecord(this.store, tx, PROJECT_TYPE, id, title, {
+        v: 1, status: "active", createdAt: this.store.now(), ...(opts.goal ? { goal: opts.goal } : {}),
+        ...(agentID ? { lead: { agentID } } : {}),
+      } satisfies ProjectData);
+    }, { undoable: false });
     return getRecord<ProjectData>(this.store, PROJECT_TYPE, id)!;
+  }
+
+  private checkedLead(lead: NonNullable<ProjectData["lead"]>): Assignee {
+    if (!this.agents().some(a => a.id === lead.agentID)) throw new Error("Select an available project agent.");
+    if (lead.squadID === undefined) return { agentID: lead.agentID };
+    if (!this.squads().some(q => q.id === lead.squadID && q.data.leaderID === lead.agentID))
+      throw new Error("The project team changed. Select a team again.");
+    return { squadID: lead.squadID };
+  }
+
+  projectRecipient(id: string, expected?: NonNullable<ProjectData["lead"]>): Assignee | undefined {
+    const project = getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data;
+    if (project?.status !== "active") throw new Error("Choose an active project.");
+    const lead = project.lead;
+    if (expected && (expected.agentID !== lead?.agentID || expected.squadID !== lead?.squadID))
+      throw new Error("The project lead changed. Review the recipient and send again.");
+    return lead ? this.checkedLead(lead) : undefined;
+  }
+
+  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]>, useOpenCode = false, runID?: string) {
+    const to = this.projectRecipient(id, expected);
+    if (!to) throw new Error("Choose a project agent first.");
+    if (useOpenCode && !getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data.codeFolder?.trim())
+      throw new Error("Set a code folder in project settings before using OpenCode.");
+    if (runID !== undefined) {
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runID)) throw new Error("Invalid message ID.");
+      const existing = this.run(runID);
+      if (existing && existing.data.kind === "subagent" && existing.data.projectID === id && !existing.data.parentID
+        && existing.data.agentID === expected.agentID && existing.data.squadID === expected.squadID
+        && existing.data.instructions === text.trim()) return existing;
+      if (existing || this.store.blocks.has(runID)) throw new Error("This ID already belongs to another message.");
+    }
+    return this.assign(to, text, { projectID: id, ...(runID ? { id: runID } : {}), ...(useOpenCode ? { selection: { model: "opencode/auto" } } : {}) });
   }
 
   /**
@@ -1244,14 +1362,18 @@ export class AgentStore {
     return pageID;
   }
 
-  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null }) {
+  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
+    if (patch.lead) this.checkedLead(patch.lead);
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
+      if (patch.lead === null) delete d.lead;
+      else if (patch.lead) d.lead = { agentID: patch.lead.agentID, ...(patch.lead.squadID ? { squadID: patch.lead.squadID } : {}) };
       if (patch.contextPages === null) delete d.contextPages;
       else if (patch.contextPages !== undefined) {
         const ids = [...new Set(patch.contextPages.filter((x) => typeof x === "string" && x.trim()))].slice(0, CONTEXT_PAGES_MAX);
         if (ids.length) d.contextPages = ids; else delete d.contextPages;
       }
+      if (patch.codeFolder !== undefined) { if (patch.codeFolder.trim()) d.codeFolder = patch.codeFolder.trim(); else delete d.codeFolder; }
       if (patch.status) d.status = patch.status;
       if (patch.goal !== undefined) d.goal = patch.goal;
       if (typeof patch.autoReview === "boolean") d.autoReview = patch.autoReview;
@@ -1505,6 +1627,7 @@ export class AgentStore {
       v: 1, ...(opts.budgetEUR !== undefined ? { budgetEUR: opts.budgetEUR } : {}), when: trigger ? "" : when, prompt, agentID, enabled: opts.enabled ?? true,
       ...(next !== undefined ? { nextAt: fromMs(next) } : {}), ...(opts.projectID ? { projectID: opts.projectID } : {}),
       ...(trigger ? { trigger } : {}), ...(condition ? { condition } : {}), ...(tz ? { timeZone: tz } : {}),
+      ...(opts.conversation === MAIN_CONVERSATION ? { conversation: MAIN_CONVERSATION } : {}),
     };
     if (opts.target && "pageID" in opts.target) data.targetPageID = this.targetPage(opts.target.pageID);
     this.store.transact("New schedule", (tx) => {
@@ -1529,7 +1652,7 @@ export class AgentStore {
   }
 
   /** `trigger: null` macht aus einer Ereignis-Routine wieder einen Zeitplan (dann braucht es `when`). */
-  updateSchedule(id: string, patch: { deviceID?: string | null; enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput | null }) {
+  updateSchedule(id: string, patch: { deviceID?: string | null; enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput | null; conversation?: string | null }) {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     if (!s) throw new Error("This schedule no longer exists.");
     if (patch.budgetEUR !== undefined) checkRoutineBudget(patch.budgetEUR);
@@ -1554,6 +1677,8 @@ export class AgentStore {
     this.store.transact("Schedule", (tx) => {
       const made = patch.target && "newPage" in patch.target ? insertPage(this.store, tx, { title: patch.target.newPage.trim().slice(0, 200) || name || s.name || "Routine" }) : undefined;
       updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
+      if (patch.conversation === null) delete d.conversation;
+      else if (patch.conversation === MAIN_CONVERSATION) d.conversation = MAIN_CONVERSATION;
       if (patch.target === null) delete d.targetPageID;
       else if (target ?? made) d.targetPageID = (target ?? made)!;
       if (patch.deviceID === null) delete d.deviceID;
@@ -1603,7 +1728,9 @@ export class AgentStore {
     if (!stillTriggers(s.data, cause)) return undefined;
     if (key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`))) return undefined;
     const runs = this.runs();
-    const base = { kind: "schedule" as const, ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
+    const base = { kind: "schedule" as const, ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
+      // Die Zeile kam über den öffentlichen Link eines Formulars: ihr Titel steht schon im Auftrag.
+      ...(cause.subjectID && isFormAnswer(this.store.blocks.get(cause.subjectID)) ? { foreign: true as const } : {}), ...routineTalk(s.data) };
     if (cause.kind !== "manual") {
       // Older devices could assign a random run ID.
       if (key && runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === key)) return undefined;
@@ -1675,6 +1802,19 @@ export class AgentStore {
       slot = fromMs(step.next);
       runID = scheduleRunID(id, slot);
     }
+    // Von selbst nachsehen (checkIn.ts): nicht in der Ruhezeit, und nur, wenn seit dem letzten Mal etwas dazugekommen ist.
+    let seen: string[] | undefined;
+    if (s.data.checkIn) {
+      seen = waitingNow(this.store, nowMs, this.outside?.());
+      const known = new Set(s.data.checkIn.seen);
+      // Scheiterte der letzte Blick (kein Modell, kein Netz), hat noch niemand gesehen, was da war.
+      const missed = this.runs().find((r) => r.data.scheduleID === id && r.data.status !== "queued")?.data.status === "failed";
+      if ((!missed && seen.every((x) => known.has(x))) || !inHours(s.data.checkIn, nowMs, s.data.timeZone)) {
+        const skip = this.advanceSchedule({ ...s.data, nextAt: slot }, nowMs);
+        this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, skip.apply), { undoable: false });
+        return undefined;
+      }
+    }
     const data: NewRun = this.agentExists(s.data.agentID)
       ? scheduledRun(s, this.main(), this.runs(), nowMs)
       : { kind: "schedule", ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), status: "cancelled", agentID: s.data.agentID, title: s.name, scheduleID: id,
@@ -1686,7 +1826,10 @@ export class AgentStore {
       // Dauert ein Lauf länger als der Abstand der Termine, wartet höchstens einer dahinter: der neueste.
       if (data.status === "queued") this.dropWaiting(tx, id, ROUTINE_REPLACED, true);
       putRecord(this.store, tx, RUN_TYPE, runID, data.title, run);
-      updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, advance.apply);
+      updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, (d) => {
+        advance.apply(d);
+        if (seen && d.checkIn) d.checkIn = { ...d.checkIn, seen };
+      });
     }, { undoable: false });
     return this.run(runID);
   }
@@ -1708,11 +1851,46 @@ export class AgentStore {
       }
       if (next !== undefined && next <= nowMs) next = nextFire(parsed, nowMs, tz);
     }
+    if (next !== undefined && data.checkIn) next = afterQuiet(data.checkIn, next, tz);
     return { next, missed, apply: (d: ScheduleData) => {
       d.lastAt = fromMs(nowMs);
       if (next !== undefined) d.nextAt = fromMs(next);
       else delete d.nextAt;
     } };
+  }
+
+  /**
+   * Der Hauptagent sieht von selbst nach (checkIn.ts): einschalten, ausschalten oder Abstand und Stunden ändern. Beim
+   * Einschalten sieht er gleich zum ersten Mal nach.
+   */
+  setCheckIn(patch: Partial<CheckInSettings>, timeZone?: string): Rec<ScheduleData> {
+    const cur = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, CHECK_IN_ID);
+    const next = { ...checkInSettings(cur), ...patch };
+    const hour = (h: number) => Number.isInteger(h) && h >= 0 && h <= 23;
+    if (!Number.isInteger(next.everyHours) || next.everyHours < 1 || next.everyHours > 24 || !hour(next.from) || !hour(next.to)) throw new Error("Choose full hours.");
+    const tz = isTimeZone(timeZone) ? timeZone : cur ? cur.data.timeZone : zoneFor(undefined);
+    const hours = { from: next.from, to: next.to };
+    const now = this.nowMs();
+    const starts = next.enabled && !cur?.data.enabled;
+    // Andere Stunden gelten sofort: Wer nachts „rund um die Uhr“ wählt, wartet nicht bis zum Morgen.
+    const moved = !!cur?.data.checkIn && (cur.data.checkIn.from !== next.from || cur.data.checkIn.to !== next.to);
+    const every = `every ${next.everyHours}h`;
+    const nextAt = fromMs(afterQuiet(hours, starts || !cur || moved ? now : Math.min(now + next.everyHours * 3_600_000, Math.max(now, toMs(cur.data.nextAt ?? 0))), tz));
+    this.store.transact("Check-in", (tx) => {
+      if (!cur) {
+        putRecord(this.store, tx, SCHEDULE_TYPE, CHECK_IN_ID, CHECK_IN_NAME, {
+          v: 1, when: every, prompt: CHECK_IN_PROMPT, agentID: MAIN_AGENT_ID, enabled: next.enabled, nextAt, conversation: MAIN_CONVERSATION, checkIn: hours, ...(tz ? { timeZone: tz } : {}),
+        } satisfies ScheduleData);
+        return;
+      }
+      updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, CHECK_IN_ID, (d) => {
+        const { seen, ...rest } = d.checkIn ?? {};
+        Object.assign(d, { when: every, prompt: CHECK_IN_PROMPT, enabled: next.enabled, nextAt, conversation: MAIN_CONVERSATION, checkIn: { ...rest, ...hours, ...(seen && !starts ? { seen } : {}) } });
+        if (tz) d.timeZone = tz;
+      });
+      if (!next.enabled) this.dropWaiting(tx, CHECK_IN_ID, ROUTINE_PAUSED);
+    }, { undoable: false });
+    return getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, CHECK_IN_ID)!;
   }
 
   deleteSchedule(id: string) {
@@ -1742,8 +1920,19 @@ export class AgentStore {
     ));
     const company = companyPolicyRecord(this.store);
     const gone = this.trashedProjects();
-    const visible = runs.filter((r, i) => i < TASK_LIMIT || r.data.status === "needsYou" || linked.has(r.id));
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}) };
+    // Nachrichten an den Hauptagenten zählen für sich: ein langes Gespräch verdrängt keine Läufe aus der Übersicht.
+    let turns = 0, others = 0;
+    const turnChats = runs.flatMap((r) => (isConversationTurn(r.data) && r.data.chatID ? [r.data.chatID] : []));
+    const show = new Set(runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id)).map(r => r.id));
+    // Never display a completed lead without its still-running parts at the snapshot boundary.
+    for (const [lead, parts] of conversationParts(runs)) {
+      if (!show.has(lead) && !parts.some(p => show.has(p.id) || !isRunFinished(p.data.status))) continue;
+      show.add(lead);
+      for (const part of parts) show.add(part.id);
+    }
+    const visible = runs.filter(r => show.has(r.id));
+    const schedules = this.schedules(), checkIn = schedules.find((s) => s.id === CHECK_IN_ID);
+    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: checkIn ? schedules.filter((s) => s !== checkIn) : schedules, ...(checkIn ? { checkIn } : {}), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
   }
 }
 

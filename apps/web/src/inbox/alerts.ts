@@ -17,6 +17,12 @@ const read = (): boolean => {
   }
 };
 let enabled = read();
+// Ein anderer Tab schaltet um: hier gilt es sofort mit, sonst kämen Hinweise trotz „aus“ (Astra, E1-036).
+globalThis.window?.addEventListener?.("storage", (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  enabled = read();
+  for (const fn of listeners) fn();
+});
 
 // Die Erlaubnis nachzusehen fragt den Browser-Prozess und hält so lange an (gemessen: bis 8 ms), und die Mail-Liste fragt
 // bei jedem Zeichnen. Ändern lässt sie sich nur außerhalb der Seite: gemerkt bis zur Rückkehr ins Fenster.

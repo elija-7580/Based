@@ -4,7 +4,7 @@
 // Schritt „models“: Abos anmelden und Schlüssel eintragen, mit denselben Formularen wie Settings → Models. Das erste
 // verbundene Modell schaltet AI ein (shell/ai.ts); wer nichts verbindet, behält Based ohne AI.
 import { BasedButton, BasedPicker } from "@based/ui/astryx";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig, PROVIDERS, providerInfo, type ProviderKind } from "../../chat/aiConfig.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../../chat/AiSettingsSection.js";
 import { ownClaudeSignIn } from "../../chat/ClaudeLogin.js";
@@ -33,15 +33,19 @@ export function ModelsStep({ client, steps, next, back, skip }: SetupProps) {
   const config = aiConfig();
   const state = useSyncExternalStore(config.subscribe, config.getState);
   const [open, setOpen] = useState<ProviderKind>();
-  /** Jemand hat hier selbst etwas verbunden: nur dann geht AI an, nicht schon wegen eines alten Schlüssels am Gerät. */
-  const [chose, setChose] = useState(false);
+  /**
+   * Hier geöffnete Anbieter und ob sie da schon verbunden waren. AI geht erst an, wenn einer davon neu verbunden oder sein
+   * Formular gesichert ist, nicht schon wegen eines alten Schlüssels oder eines Formulars, das man nur ansah (Astra, E14-010).
+   */
+  const opened = useRef(new Map<ProviderKind, boolean>());
   useEffect(() => { if (!state.loaded) void config.load(); }, [config, state.loaded]);
   useEffect(() => { void config.refreshProviders(); }, [config]);
   const connected = (kind: ProviderKind) => config.models().some((m) => m.kind === kind && m.usable);
   const any = config.models().some((m) => m.usable);
-  useEffect(() => { if (chose && any) aiSetting.set(true); }, [chose, any]);
+  const fresh = [...opened.current].some(([kind, before]) => !before && connected(kind));
+  useEffect(() => { if (fresh) aiSetting.set(true); }, [fresh]);
 
-  const toggle = (kind: ProviderKind | undefined) => { setOpen(kind === open ? undefined : kind); if (kind) setChose(true); };
+  const toggle = (kind: ProviderKind | undefined) => { setOpen(kind === open ? undefined : kind); if (kind && !opened.current.has(kind)) opened.current.set(kind, connected(kind)); };
   const here = useMacServer(client);
   const form = (kind: ProviderKind) => providerInfo(kind).viaServer && here.offered && !config.codingClient() ? <>
     <p className="t-desc">Based uses the {kind === "claude" ? "Claude Code" : "Codex"} login on this Mac. A small server on this Mac connects the two, nobody else can reach it.</p>
@@ -49,7 +53,7 @@ export function ModelsStep({ client, steps, next, back, skip }: SetupProps) {
     {here.error ? <p className="chat-error t-desc" role="alert">{here.error}</p> : null}
   </> : kind === "claude" ? <ClaudePlanPanel config={config} on={state.settings.providers.claude.models.length > 0} />
     : kind === "chatgpt" ? <ChatGPTPanel config={config} on={state.settings.providers.chatgpt.models.length > 0} />
-    : <ProviderEditor key={kind} config={config} kind={kind} onDone={() => setOpen(undefined)} onCancel={() => setOpen(undefined)} />;
+    : <ProviderEditor key={kind} config={config} kind={kind} onDone={() => { opened.current.set(kind, false); setOpen(undefined); }} onCancel={() => setOpen(undefined)} />;
   const row = (kind: ProviderKind, title: string, text: string, action: string) => {
     const on = connected(kind), shown = open === kind;
     return <SetupRow key={kind} testID={`setup-model-${kind}`} mark={logo(kind)} title={title} text={text}

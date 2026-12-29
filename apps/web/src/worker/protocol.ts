@@ -2,7 +2,7 @@
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
 import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
-import type { LiveText } from "@based/sync";
+import type { GoneItem, LiveText } from "@based/sync";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
 import type { ChatAction } from "./chat.js";
@@ -42,6 +42,8 @@ export interface StatusInfo {
   detail?: string;
   /** Daten liegen dauerhaft im OPFS. */
   persistent: boolean;
+  /** Nur im Speicher: Etwas davon hat der Server noch nicht. Schließt das Fenster, ist es weg. */
+  unsent?: boolean;
   canUndo: boolean;
   canRedo: boolean;
   /** Dateien (BSD-78): nur gesetzt, wenn etwas aussteht oder gescheitert ist. */
@@ -58,10 +60,16 @@ export interface StatusInfo {
    * an diesen Server und kommt nichts von ihm.
    */
   serverChange?: { from?: string; to: string; reason: "address" | "behind" };
+  /** Hier geändert, am Server vor so langer Zeit gelöscht, dass er es nicht mehr sagen kann: wartet auf `decideGone`. */
+  goneOnServer?: GoneItem[];
   /** BSD-286: Uhr dieses Geräts weicht von der Server-Uhr ab (Sekunden, Server minus Gerät); nur über der Grenze. */
   clockSkew?: number;
   /** BSD-330: Nebendateien, die nur im Speicher liegen, obwohl der Workspace dauerhaft ist (je ein Satz). */
   storageWarnings?: string[];
+  /** Der Browser hat die Dateien des Workspaces gelöscht, während er offen war: alles steht nur noch im Speicher. */
+  storageGone?: true;
+  /** Neues Gerät: Die Seitenleiste ist da, der Text vieler Seiten noch nicht. Die Zahl ändert sich, sobald eine Seite ganz da ist. */
+  arriving?: number;
 }
 
 /** Stand der Datei-Übertragung für die Sync-Anzeige. */
@@ -90,7 +98,10 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
+/** Fertige Vorlage der Sammlung oder eine eigene (Kennung ihres Records). */
+export type TemplateSource = { gallery: import("@based/core").GalleryTemplateID } | { saved: string };
+
+export type UndoableCommand = Extract<Command, { op: "deleteTemplate" | "editTemplate" | "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "app" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -113,8 +124,24 @@ export type Command =
   | { op: "addWelcomeGuides"; parent: string }
   /** BSD-436: Startvorlage (Tasks, Notes, Journal, Wiki) oben unter Private anlegen; Antwort: ID der Seite. */
   | { op: "addStarterTemplate"; template: StarterTemplateID }
+  /** Bereich „Templates“ (28.12.2026): eigene Vorlagen, Vorschau, Zeilen in den Datenbanken einer Seite. Nur lesen. */
+  | { op: "templates" }
+  | { op: "templatePreview"; from: TemplateSource }
+  | { op: "templateEntries"; pageID: string }
+  /** Vorlage anlegen, oben unter Private bzw. in einem Teamspace; Antwort: ID der neuen Seite. */
+  | { op: "useTemplate"; from: TemplateSource; section?: string }
+  /** Eine Seite als Vorlage sichern (`entries`: samt Zeilen ihrer Datenbanken); Antwort: ID der Vorlage. */
+  | { op: "saveTemplate"; pageID: string; name: string; description: string; entries: boolean }
+  | { op: "editTemplate"; id: string; name: string; description: string }
+  | { op: "deleteTemplate"; id: string }
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
+  /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
+  | { op: "pageDeleted"; id: string }
+  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
+  | { op: "textArriving"; id: string }
+  /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
+  | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
   /** Quick Entry im Kalender: eine Aufgabe im Tracker des Bereichs „Tasks“, fällig am Tag `due` (YYYY-MM-DD) um `dueTime` (HH:MM). */
   | { op: "newTask"; title: string; due?: string; dueTime?: string }
@@ -149,7 +176,9 @@ export type Command =
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
-  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" }> }
+  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" | "archiveMany" | "removeMany" | "addEntries" | "mergeMany" }> }
+  /** Eigene Apps (28.12.2026): anlegen, umbauen, ordnen, löschen; Antwort `{ id }`. */
+  | { op: "app"; change: import("@based/brain/apps").AppChange }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Termin des Based-Kalenders löschen oder verschieben (auch eine Serie oder einen Termin daraus) mit Schrittkennung. */
   | { op: "calendar"; change: import("@based/brain/calendar").EventChange }
@@ -304,6 +333,9 @@ export interface DatabaseInfo {
 }
 
 /** Meldet sich ein Fenster nach `apartTake` so lange nicht (geschlossen, eingefroren), darf ein anderes. */
+/** Vorläufige Kennung einer Datei im Import → Hash der abgelegten. Kommt mit jedem Schritt mit: Der Store-Tab kann unterwegs wechseln. */
+export type ImportedAssets = ReadonlyMap<string, string>;
+
 export const APART_TAKE_MS = 5000;
 /** Eine Textänderung im Worker, die ein Fenster mit Echtzeit-Text nachholt (apart.ts). */
 export interface ApartEdit { key: number; id: string; before: RichText | undefined; after: RichText | undefined }
@@ -311,7 +343,7 @@ export interface ApartEdit { key: number; id: string; before: RichText | undefin
 export type Request =
   | { type: "init"; device?: string; sync?: SyncConfig; opfs?: string; propertyRecords?: boolean; lazy?: boolean; /** BSD-579: wer hier schreibt, wenn es nicht der Besitzer ist (Gast: `g-…`); ohne Angabe „me“. */ userID?: string; /** Ein Sync-Server ist gespeichert, ließ sich aber nicht lesen (InitParams). */ syncUnread?: boolean }
   | { type: "command"; command: Command }
-  | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits }
+  | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits; /** Fenster, das sucht (setzt leader.ts): Eine neue Suche löst nur seine eigene ab. */ tab?: string }
   | { type: "warmSearch" }
   /** `flat`: Zeilen einer Datenbankseite ohne ihren Inhalt (Antwort: `PageRecords.flat`). Ein älterer Store-Tab überliest es und schickt alles. */
   | { type: "openPage"; pageID: string; flat?: boolean }
@@ -319,22 +351,27 @@ export type Request =
   | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[] }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
   | { type: "confirmServerChange"; to: string }
+  /** Entscheidung zu `StatusInfo.goneOnServer`: `keep` bringt es für alle Geräte zurück, sonst wird es auch hier gelöscht. */
+  | { type: "decideGone"; keys: RecordKeyString[]; keep: boolean }
   /** Im Import-Worker vorbereiteten Import schreiben (Antwort: ImportSummary). */
   /** BSD-665: meist verpackt (Records als Bytes, `unpackImportPayload` im Store-Worker). */
-  | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string }
-  /** BSD-254: eine Datei eines laufenden Imports sofort ablegen (vorläufige ID → Hash; `commitImport` schreibt um). */
-  | { type: "importAsset"; assetID: string; name: string; mime?: string; bytes: Uint8Array; hybrid?: boolean }
+  | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string; run?: string; assets?: ImportedAssets }
+  /** BSD-254: eine Datei eines laufenden Imports sofort ablegen (Antwort: ihr Hash). `run`: Mehrere Fenster können zugleich importieren. */
+  | { type: "importAsset"; name: string; mime?: string; bytes: Uint8Array; run: string }
   /** BSD-283: abgebrochener Import – schon abgelegte Dateien wieder entfernen (nur neue, nur unbenutzte). */
-  | { type: "discardImport" }
+  | { type: "discardImport"; run: string }
   /** BSD-317: Hybrid-Notion-Import – Struktur schreiben, Warteschlange lesen, Seiteninhalt einsetzen (packages/core, notion-hybrid). */
-  | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string }
+  | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string; assets?: ImportedAssets }
   | { type: "hybridPending" }
-  | { type: "hybridContent"; batch: HybridPageContent[] }
+  | { type: "hybridContent"; batch: HybridPageContent[]; assets?: ImportedAssets }
+  /** Vorlage als Datei zum Weitergeben, und Vorlagen aus so einer Datei; Antwort: `ExportFile` bzw. die neuen Kennungen. */
+  | { type: "exportTemplate"; template: string }
+  | { type: "importTemplates"; bytes: ArrayBuffer }
   /** Exporte (Antwort: ExportFile). */
   | { type: "exportPage"; pageID: string; format: PageExportFormat; html?: HTMLExportChoice }
   | { type: "exportWorkspace"; format: WorkspaceExportFormat; html?: HTMLExportChoice }
@@ -374,11 +411,13 @@ export type Request =
   | { type: "meetings" }
   /** Bereich Calls (worker/calls.ts) und Bereich Customers (worker/customers.ts): je eine Anfrage mit eigener Aktion. */
   | { type: "calls"; q: import("./calls.js").CallsQuery }
+  /** Eigene Apps: Liste, Datenbanken zur Wahl, Kontakt einer Zeile (@based/brain/apps). */
+  | { type: "apps"; q: import("@based/brain/apps").AppsQuery }
   | { type: "customers"; q: import("./customers.js").CustomersQuery }
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
-  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number }
+  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number; cuts?: readonly number[] }
   | { type: "datedSources" }
   | { type: "datedPages"; fromMs: number; toMs: number; databaseIDs: string[] }
   | { type: "openTasks" }
@@ -403,7 +442,7 @@ export type Request =
   /** Echtzeit-Text dieses Tabs ist getrennt und wartet auf `liveText` (`true`) bzw. hat sich geklärt. */
   | { type: "liveTextWaiting"; tab: string; waiting: boolean }
   /** Textänderungen aus dem Worker (Agenten) ins Y.Doc übernehmen; nur das erste Fenster bekommt sie. Antwort: ApartEdit[]. */
-  | { type: "apartTake"; keys: number[] }
+  | { type: "apartTake"; keys: number[]; bound?: string[]; window?: number }
   /** Stand schon im Y.Doc. */
   | { type: "apartDone"; keys: number[] }
   /** Über Yjs hinausgegangene Texte; `confirmed`: Der Server hat sie. */
@@ -480,6 +519,8 @@ export interface InitResult {
   node: string;
   persistent: boolean;
   created: boolean;
+  /** Die Datei gab es vor diesem Start nicht (nicht dasselbe wie leer: ein geleerter Workspace hat seine Datei noch). */
+  newFile?: boolean;
   homePageID?: string;
 }
 
@@ -506,7 +547,8 @@ export type Event =
   | { type: "agents"; snapshot: AgentSnapshot }
   | { type: "drive"; snapshot: DriveSnapshot }
   /** BSD-163: kurzer Hinweis für die Oberfläche (z. B. verweigertes Löschen des Agent Brain). */
-  | { type: "notice"; message: string }
+  /** `lasting`: bleibt stehen, bis jemand ihn schließt oder ein anderer kommt. */
+  | { type: "notice"; message: string; lasting?: boolean }
   /** Eine Datenbank-Zeile oder Aufnahme hat sich geändert (auch nur ein Wert): Listen darüber laden neu. */
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */

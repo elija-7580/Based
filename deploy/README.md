@@ -163,6 +163,12 @@ plan: for a shared server or anything you sell, use API keys. Plan runs happen i
 Without Docker: install the CLIs (`npm i -g @anthropic-ai/claude-code @openai/codex`), sign in as the user that
 runs the server, and start it with `--coding-root <folder>`.
 
+### A browser for agents
+
+Agents can open websites, read and click, and hand over to you for sign-ins. Add `COMPOSE_PROFILES=browser` to `.env`, run
+`docker compose up -d --build`, then turn on “Browser for agents” under Settings → Agents. It takes about 1 GB of memory while pages
+are open. Details and limits: [Agent browser](../docs/agent-browser.md).
+
 ## Sandbox for coding agents
 
 `--sandbox docker` (or `BASED_SANDBOX=docker`) gives every run its own container; build the image with
@@ -222,6 +228,8 @@ Without `BASED_UPDATE_HOST` the command checks only the Mac.
 - Compare the deployed commit with the intended revision. Check the previous version and backup before updating.
 - For Google, pass the optional `BASED_GMAIL_CLIENT_ID` and `BASED_GMAIL_CLIENT_SECRET` through the protected
   server environment or use the account form. Keep these out of source control. See [Google setup](../docs/mail-google.md).
+- For Outlook contacts, set the optional `BASED_MICROSOFT_CLIENT_ID` (a public client ID, no secret). See
+  [contact sync](../docs/contact-sync.md).
 - For automatic memory ranking, set `BASED_AGENT_MEMORY_VECTORS=1` only if desired. Existing installations
   with their own Compose file must pass this variable to the service. Restart the service and check both
   `rankAgentFacts` and `vectors.ready`. The device's per-session setting is independent.

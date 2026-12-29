@@ -71,6 +71,7 @@ export interface NativeApproval {
   key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
   busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
   /** Eben hat sich etwas geändert: Einen Augenblick lang nimmt auch „Deny“ nichts an. */ hold?: true;
+  /** Erlauben löscht endgültig: Der Knopf ist nicht blau und heißt auch so. */ forever?: true;
 }
 /** Rückfragen eines Agenten unter seiner Antwort (NativeChatRequests.tsx). */
 export interface NativeAsked {
@@ -137,6 +138,7 @@ export interface NativeParts {
     title: string; placeholder: string; ideas: NativeRow[]; about?: { title: string; on: boolean }; suggest: NativeRow[];
     /** Wechselt `rev`, übernimmt das Feld diesen Text. `over`: was es dafür ersetzt; steht dort anderes, ist es neuer (nativeDraft.ts). */
     draft: { text: string; rev: number; over?: string[] }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
+    /** „+“ am Feld: Skill, Projekt, Modell. */ menu?: NativeChoice[]; /** Was davon für diese Frage gilt; ein Tipp nimmt es weg. */ chips?: NativeChoice[];
     notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
   };
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
@@ -199,7 +201,7 @@ export interface NativeParts {
     page: string; title: string; loading?: true; empty?: NativeEmpty; error?: string; /** Über dem Verlauf, was sonst nirgends steht (Herkunft eines Gesprächs aus Claude Code). */ detail?: string;
     notes: NativeNote[]; queue: { id: string; text: string }[]; approval?: NativeApproval; /** Führt zu einer Nachricht, wenn `rev` wechselt. */ focus?: { at: string; rev: number };
     /** Fehlt es, lässt sich hier nur lesen. */
-    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number; over?: string[] }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
+    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number; over?: string[] }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; context?: { part: number; label: string; detail: string }; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
   };
   /** Was unter Antworten dieses Gesprächs auf ein Ja wartet oder beantwortet ist. */
   asked: { page: string; chat: string; turns: NativeAsked[] };

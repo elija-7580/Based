@@ -321,3 +321,39 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
   await expect(page.getByTestId("calls-count")).toHaveText("1 meeting");
   await expect(screen.getByTestId("calls-row").first()).toContainText("The release ships on Friday");
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Calls: was nicht lädt oder woanders läuft, sagt es (${theme})`, async ({ page, browserName }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize(SIZES[0]!);
+    await open(page);
+    await calls(page, { op: "seed", count: 12, longTitle: true });
+    const screen = page.getByTestId("calls-screen"), call = page.getByTestId("call-screen");
+    await expect(screen.getByTestId("calls-row")).toHaveCount(9);
+    await page.evaluate(() => {
+      const w = window as unknown as { refuse: Set<string>; __based: { client: { calls(q: { op: string }): Promise<unknown> } } };
+      const { client } = w.__based, real = client.calls.bind(client);
+      w.refuse = new Set(["search"]);
+      client.calls = (q) => (w.refuse.has(q.op) ? Promise.reject(new Error("offline")) : real(q));
+    });
+    const refuse = (...ops: string[]) => page.evaluate((ops) => { (window as unknown as { refuse: Set<string> }).refuse = new Set(ops); }, ops);
+
+    await screen.getByRole("searchbox", { name: "Search meetings" }).fill("warehouse");
+    await expect(screen.getByTestId("calls-failed")).toContainText("Couldn’t search your meetings.");
+    await expect(screen.getByTestId("calls-none")).toHaveCount(0);
+    await fits(page, "calls-screen");
+    await shots(page, "search-failed", theme, browserName);
+    await refuse("get");
+    await screen.getByTestId("calls-failed").getByRole("button", { name: "Retry" }).click();
+    await expect(screen.getByTestId("calls-row")).toHaveCount(4);
+
+    await screen.getByTestId("calls-row").first().click();
+    await expect(call.getByTestId("call-failed")).toContainText("Couldn’t load this recording.");
+    await expect(call.getByTestId("call-missing")).toHaveCount(0);
+    await shots(page, "call-failed", theme, browserName);
+    await refuse();
+    await call.getByTestId("call-failed").getByRole("button", { name: "Retry" }).click();
+    await expect(call.getByTestId("call-title")).toHaveText("Weekly sync with Northwind");
+  });
+}

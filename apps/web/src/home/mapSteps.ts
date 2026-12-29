@@ -6,7 +6,7 @@
 // Aufgaben des Projekts aus dem Tracker (22.12.2026, „ein Projekt“). Eine Aufgabe, für die ein Lauf arbeitet
 // (`taskRowID`), ist ein Schritt, nicht zwei: der Schritt der Aufgabe trägt dann den Stand des Laufs.
 
-import { agentName, runActorName, requestTitle, toMs, type AgentSnapshot, type domain } from "@based/brain";
+import { agentName, runActorName, requestTitle, toMs, untouchedIssue, type AgentSnapshot, type domain, isCheckIn } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 
 export type StepState = "done" | "running" | "needs" | "queued" | "failed";
@@ -69,7 +69,7 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string, wo
   const covered = new Set<string>();
   for (const r of snap.runs) {
     const state = RUN_STATE[r.data.status];
-    if (r.data.kind === "chat" || r.data.kind === "main" || !state) continue;
+    if (r.data.kind === "chat" || r.data.kind === "main" || isCheckIn(r.data) || !state) continue;
     if (r.data.taskID) covered.add(r.data.taskID);
     if (omit && r.data.taskID === omit) continue;
     const row = typeof r.data.taskRowID === "string" ? openRow.get(r.data.taskRowID) : undefined;
@@ -93,7 +93,7 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string, wo
     });
   }
   for (const t of snap.tasks) {
-    if (t.id === omit || covered.has(t.id)) continue;
+    if (t.id === omit || covered.has(t.id) || untouchedIssue(t.data)) continue; // das Issue steht als Aufgabe da
     const state = PHASE_STATE[taskCard(t, snap.runs).phase];
     if (state) add(t.data.projectID, { id: "task:" + t.id, taskID: t.id, title: requestTitle(t.data), who: "Main agent", state, atMs: toMs(t.data.updatedAt), startMs: toMs(t.data.createdAt), ...(t.data.projectID ? { projectID: t.data.projectID } : {}) });
   }
@@ -128,12 +128,18 @@ export function lineSteps(steps: readonly MapStep[], limit: number): MapStep[] {
 }
 
 export interface AxisStep { step: MapStep; from: number; to: number; /** Zeilen in derselben Gruppe, auf die er wartet. */ after: number[] }
+/** Aufgaben ohne Lauf stehen nur mit einem Termin auf der Achse. */
+const planned = (s: MapStep) => !!s.rowID && !s.runID;
+/** Liegt der Schritt im Zeitraum? Geplantes mit seinem Termin, Fertiges von Beginn bis Ende, Laufendes bis jetzt, Wartendes ab jetzt. */
+export function inWindow(s: MapStep, fromMs: number, toMs: number, nowMs: number): boolean {
+  if (planned(s)) return !!s.span && s.span.toMs > fromMs && s.span.fromMs < toMs;
+  const begin = s.state === "queued" ? nowMs : s.startMs ?? s.atMs;
+  return begin < toMs && (s.state === "done" || s.state === "failed" ? s.atMs : nowMs) >= fromMs;
+}
 /** Legt Schritte auf eine Achse von `fromMs` bis `toMs` (Prozent). Wartendes steht hinter dem, worauf es wartet. */
 export function onAxis(steps: readonly MapStep[], fromMs: number, toMs: number, nowMs: number): AxisStep[] {
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - fromMs) / (toMs - fromMs)) * 100));
-  // Aufgaben ohne Lauf stehen nur mit einem Termin im Fenster auf der Achse.
-  const planned = (s: MapStep) => !!s.rowID && !s.runID;
-  const sorted = steps.filter((s) => planned(s) ? !!s.span && s.span.toMs > fromMs && s.span.fromMs < toMs : s.state !== "done" && s.state !== "failed" || s.atMs >= fromMs)
+  const sorted = steps.filter((s) => inWindow(s, fromMs, toMs, nowMs))
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.startMs ?? a.atMs) - (b.startMs ?? b.atMs));
   // Jeder Schritt steht unter dem, worauf er wartet (bei einem Kreis bleibt die Reihenfolge der Zeit).
   const seen: MapStep[] = [], visited = new Set<MapStep>();

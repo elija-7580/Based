@@ -16,8 +16,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { CalDavCache, CalDavClient, CalDavError, caldavApiOf, googleCalDavClient, googleCalDavServer, type CalendarEvent, caldavToolHost, type CalDavAccountInfo, type CalDavFetch, type CalDavProblem } from "@based/brain/calendar";
-import type { ToolHost } from "@based/brain";
+import { CALENDAR_UNSURE, CalDavCache, CalDavClient, CalDavError, caldavApiOf, googleCalDavClient, googleCalDavServer, type CalendarEvent, caldavToolHost, type CalDavToolHost, type CalDavAccountInfo, type CalDavFetch, type CalDavProblem } from "@based/brain/calendar";
 import type { JSONValue } from "@based/core";
 import { MailVault } from "./mail/store.js";
 import { error, json, type Router } from "./router.js";
@@ -71,9 +70,9 @@ export class CalDavAccounts {
   /** Alle Konten, auch Google: für die Ansicht der App (Termine, Anlegen, Ändern, Löschen) und freie Zeiten. */
   readonly api;
   /** Werkzeuge für Agenten und MCP-Clients: nur Konten mit Passwort (Google Calendar geht dort über Googles MCP-Server). */
-  readonly tools: ToolHost;
+  readonly tools: CalDavToolHost;
   /** Dieselben Werkzeuge für die Kalender-Ansicht der App, mit Google Calendar. */
-  readonly viewTools: ToolHost;
+  readonly viewTools: CalDavToolHost;
 
   constructor(private readonly o: CalDavAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
@@ -198,7 +197,7 @@ export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
     try { return json(await accounts.add(parsed.value), 201); } catch (e) {
       return error(e instanceof CalDavError ? e.message : "The calendar server could not be reached.", e instanceof CalDavError && e.status === 400 ? 400 : 422);
     }
-  });
+  }, { once: { unsure: "The calendar may already be connected. Check Connections before you try again.", again: true } });
   router.add("DELETE", "/calendar/v1/accounts/:id", async ({ params }) => (accounts.remove(params.id!) ? json({ ok: true }) : error("no such account", 404)));
   router.add("GET", "/calendar/v1/events", async ({ url }) => {
     const from = Number(url.searchParams.get("from")), to = Number(url.searchParams.get("to"));
@@ -221,11 +220,12 @@ export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
       return json({ input: await accounts.tools.settle?.(parsed.value.name, input) ?? input });
     } catch (e) { return error(e instanceof Error ? e.message : "The event could not be read.", 409); }
   });
-  router.add("POST", "/calendar/v1/tool", async ({ body }) => {
+  router.add("POST", "/calendar/v1/tool", async ({ body, url, once }) => {
     const parsed = parse(toolInput, body);
     if (!parsed.ok) return error(parsed.message, 400);
     // Rückfragen (Einladen, Löschen) stellt die App vor dem Aufruf; hier kommt nur an, was der Mensch freigegeben hat.
-    const r = await (parsed.value.view ? accounts.viewTools : accounts.tools).call(parsed.value.name, (parsed.value.input ?? {}) as JSONValue);
-    return json({ text: r.text, isError: r.isError === true });
-  });
+    const r = await (parsed.value.view ? accounts.viewTools : accounts.tools).call(parsed.value.name, (parsed.value.input ?? {}) as JSONValue, undefined, once ? url.searchParams.get("op")! : undefined);
+    // Jedes Werkzeug erkennt selbst, was schon im Kalender steht (caldav-tool.ts): nach einem Fehler darf es noch einmal laufen.
+    return { status: 200, json: { text: r.text, isError: r.isError === true }, undone: r.isError === true };
+  }, { once: { unsure: CALENDAR_UNSURE, again: true, done: () => json({ text: "Done. The calendar is up to date.", isError: false }) } });
 }

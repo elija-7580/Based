@@ -27,8 +27,9 @@ export interface ProviderFamily {
 export const PROVIDER_FAMILIES: readonly ProviderFamily[] = [
   { id: "google", name: "Google", note: "Gmail, Calendar, Contacts and the Workspace tools share one sign-in on your Based server. A calendar link needs no sign-in." },
   { id: "icloud", name: "iCloud", note: "One app password covers mail and calendars. Contact sync is switched on afterwards in the account’s menu, without another sign-in." },
+  { id: "microsoft", name: "Outlook", note: "For Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft’s own page." },
   { id: "infomaniak", name: "Infomaniak", note: "Mail needs a device password for each address. Calendar and Contacts share one application password." },
-  { id: "fastmail", name: "Fastmail", note: "One app password covers mail and calendars." },
+  { id: "fastmail", name: "Fastmail", note: "One app password covers mail and calendars. Contact sync is switched on afterwards in the account’s menu, without another sign-in." },
 ];
 
 export const PART_LABEL: Record<ConnectionPart, string> = { mail: "Mail", calendar: "Calendar", contacts: "Contacts", files: "Files", tools: "Agent tools", models: "AI models" };
@@ -61,15 +62,19 @@ export const LISTINGS: Readonly<Record<string, Listing>> = {
   "account:icloud": { provider: "icloud", name: "iCloud Mail and Calendar", purpose: "Your iCloud mail and calendars, read and write. Contacts can be added without another sign-in.", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["icloud", "apple", "mail", "calendar", "caldav", "imap", "me.com", "contacts", "carddav"] },
   "contacts:icloud": { ...contacts("icloud", "iCloud Contacts", "App password", " Only needed without iCloud Mail and Calendar."), keywords: ["icloud", "apple", "contacts", "people", "address book", "carddav", "phone"] },
   "calendar:icloud": link("icloud", "iCloud calendar link", "Subscribe to one public iCloud calendar by its link. Based shows its events and cannot change them.", ["icloud", "apple"]),
+  // Outlook
+  "contacts:microsoft": { ...contacts("microsoft", "Outlook Contacts", "Sign in with Microsoft"), keywords: ["outlook", "microsoft", "hotmail", "live", "office", "365", "exchange", "contacts", "people", "address book", "phone"] },
   // Infomaniak
   "mail:infomaniak": { provider: "infomaniak", name: "Infomaniak Mail", purpose: "Read, answer and send the mail of an Infomaniak address, including your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Device password", keywords: ["infomaniak", "ksuite", "ik.me", "ikmail", "etik", "imap", "mail", "email"] },
   "caldav:infomaniak": { provider: "infomaniak", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Application password", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me", "events"] },
   "contacts:infomaniak": { ...contacts("infomaniak", "Infomaniak Contacts", "Application password"), keywords: ["infomaniak", "ksuite", "contacts", "people", "address book", "carddav", "phone"] },
   // Fastmail
-  "account:fastmail": { provider: "fastmail", name: "Fastmail Mail and Calendar", purpose: "Your Fastmail mail and calendars, read and write.", connects: ["mail", "calendar"], worksIn: "Mail and Calendar", access: "write", how: "1 app password", keywords: ["fastmail", "mail", "calendar", "caldav", "imap", "email"] },
+  "account:fastmail": { provider: "fastmail", name: "Fastmail Mail and Calendar", purpose: "Your Fastmail mail and calendars, read and write. Contacts can be added without another sign-in.", connects: ["mail", "calendar", "contacts"], worksIn: "Mail, Calendar and People", access: "write", how: "1 app password", keywords: ["fastmail", "mail", "calendar", "caldav", "imap", "email"] },
+  "contacts:fastmail": { ...contacts("fastmail", "Fastmail Contacts", "App password", " Only needed without Fastmail Mail and Calendar."), keywords: ["fastmail", "contacts", "people", "address book", "carddav", "phone"] },
   // Ohne festen Anbieter
   mail: { name: "Other email account", purpose: "Any other mailbox with IMAP and SMTP, for example Outlook or your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Password or app password", keywords: ["imap", "smtp", "mail", "email", "outlook", "gmx", "yahoo", "own domain"] },
   "caldav:other": { name: "Other calendar account", purpose: "Nextcloud, mailbox.org and other calendars with a CalDAV address, read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "CalDAV address and password", keywords: ["calendar", "caldav", "nextcloud", "mailbox.org", "write", "events"] },
+  "contacts:carddav": { name: "Other contacts account", purpose: "Nextcloud, mailbox.org and other address books with CardDAV. Syncs with People in both directions.", connects: ["contacts"], worksIn: "People", access: "write", how: "Server address and password", keywords: ["contacts", "people", "address book", "carddav", "nextcloud", "owncloud", "mailbox.org", "phone"] },
   "github:issues": { name: "GitHub issues and pull requests", purpose: "Issues become tasks of a project, with pull requests, CI status, labels and comments. Changes on GitHub need your confirmation.", connects: ["tools"], worksIn: "Tasks and agents", access: "write", how: "Access token", keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"] },
   "calendar:ics": link(undefined, "Calendar link", "Subscribe to any calendar by its iCal (.ics) link, for example Outlook. Based shows its events and cannot change them.", ["outlook", "other"]),
 };
@@ -105,11 +110,13 @@ export interface OfferStatus {
   connected: number;
   /** Davon brauchen so viele einen Blick (neu verbinden). */
   broken: number;
+  /** Alle angehalten: verbunden, aber es läuft nichts. */
+  paused?: boolean;
   /** „ann@example.org“ oder „3 of 7 tools“: woran man die Verbindung erkennt. */
   detail: string;
 }
 
-const first = (i: ConnectionItem) => i.account ?? i.detail?.split(" · ")[0] ?? i.name;
+const first = (i: ConnectionItem) => (i.account ?? i.detail?.split(" · ")[0] ?? i.name) + (i.finishInEdit ? " (mail only)" : "");
 
 /**
  * Was von einem Angebot schon verbunden ist (K3: an der Stelle sagen, dass die Verbindung besteht). Zeilen tragen die
@@ -124,10 +131,24 @@ export function offerStatus(offer: Pick<ConnectionOffer, "id">, offers: readonly
   const tools = new Set(mine.map((i) => i.offerID).filter((id) => id !== undefined && parts.includes(id))).size;
   const names = [...new Set(mine.map(first))];
   const detail = parts.length ? `${tools} of ${parts.length} tools` : names.length > 2 ? `${names.length} accounts` : names.join(", ");
-  return { connected: mine.length, broken, detail };
+  return { connected: mine.length, broken, ...(mine.every((i) => i.state === "paused") ? { paused: true } : {}), detail };
+}
+
+/**
+ * Die Zeile, die beim Verbinden entstanden ist. Kennt das Formular ihre Kennung, zählt nur die. Sonst muss es eindeutig sein: eine
+ * andere Verbindung kann im selben Moment dazukommen, und P hielte dann die falsche an (Astra Runde 2, E8-012).
+ */
+export function newRow(want: { id?: string | undefined; offer: Pick<ConnectionOffer, "id">; before: ReadonlySet<string> }, offers: readonly Pick<ConnectionOffer, "id" | "bundle">[], items: readonly ConnectionItem[]): ConnectionItem | undefined {
+  if (want.id) return items.find((i) => i.id === want.id);
+  const parts = offers.filter((o) => o.bundle === want.offer.id).map((o) => o.id);
+  const ids = new Set([want.offer.id, ...parts]);
+  const mine = items.filter((i) => !want.before.has(i.id) && [i.id, i.offerID, ...(i.offerIDs ?? [])].some((id) => id !== undefined && ids.has(id)));
+  return parts.length || mine.length === 1 ? mine[0] : undefined;
 }
 
 /** Wo eine neue Verbindung jetzt wirkt und wo man sie wieder trennt: nach dem Verbinden, für jedes Angebot gleich. */
-export function afterConnect(offer: Pick<ConnectionOffer, "worksIn">): string {
+export function afterConnect(offer: Pick<ConnectionOffer, "worksIn"> & { id?: string }, added?: Pick<ConnectionItem, "state">): string {
+  // Adressbücher beginnen angehalten; ihre Meldung nennt den nächsten Schritt schon (E8-032)
+  if (added?.state === "paused" || (!added && offer.id?.startsWith("contacts:"))) return "";
   return `${offer.worksIn ? `It now works in ${offer.worksIn}. ` : ""}Manage or remove it in its row.`;
 }

@@ -31,7 +31,9 @@ type Props = {
   /** Aus einem Projekt heraus: steht als Projekt schon da. */
   projectID?: string;
 };
-interface Kept { key: string; draft: string; note: string; texts: [string, { draft: string; note: string }[]][] }
+/** Was zu einem angefangenen Auftrag gehört: der Text und wofür er gilt (Astra Runde 2, E5-001). */
+interface Written { draft: string; note: string; mode?: string; query?: string; picked?: string | undefined; project?: string; device?: string }
+interface Kept extends Written { key: string; texts: [string, Written[]][] }
 const EMPTY: Kept = { key: "auto", draft: "", note: "", texts: [] };
 function readKept(raw: string): Kept {
   try { return raw ? { ...EMPTY, ...JSON.parse(raw) as Partial<Kept> } : EMPTY; } catch { return EMPTY; }
@@ -42,19 +44,22 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [mode, setMode] = useState("new");
+
   const store = useMemo(() => composerDraft("assign" + (projectID ? ":" + projectID : "")), [projectID]);
   const [start] = useState(() => readKept(store.read()));
+  const [mode, setMode] = useState(start.mode ?? "new");
   const [draft, setDraft] = useState(start.draft);
   const [note, setNote] = useState(start.note);
   const [recipient, setRecipient] = useState(start.key);
-  const [deviceID, setDeviceID] = useState("");
+  const [deviceID, setDeviceID] = useState(start.device ?? "");
   const [selection, setSelection] = useState<{ model: string; account?: string }>();
-  const [project, setProject] = useState(projectID ?? "");
+  const [project, setProject] = useState(start.project ?? projectID ?? "");
   const [error, setError] = useState<string>();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(start.query ?? "");
   const [hits, setHits] = useState<TaskHit[]>();
-  const [picked, setPicked] = useState<string>();
+  const [picked, setPicked] = useState(start.picked);
+  /** Aus einem Entwurf zurückgeholt: Findet die Suche diese Aufgabe nicht mehr, wählt man neu, statt eine fremde zu treffen. */
+  const wanted = useRef(start.picked);
   const [saved, setSaved] = useState<{ rowID: string; runID: string; title: string; duplicate: boolean }>();
   const existing = mode === "existing";
   const title = hits?.find(h => h.id === picked)?.title;
@@ -71,20 +76,27 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   // selben Empfänger steht der Text wieder da (Astra, 26.12.2026, Befund 11).
   // Je Empfänger ein Stapel: ein von Hand mitgenommener Text verdrängt den nicht, der dort schon angefangen war.
   const kept = useRef({ key: start.key, texts: new Map(start.texts) });
-  const written = useRef({ draft, note });
-  written.current = { draft, note };
+  const now: Written = { draft, note, mode, query, picked, project, device: deviceID };
+  const written = useRef(now);
+  written.current = now;
   // Wer kurz nachsieht und zurückkommt, findet alles wieder, auch die Texte für andere Empfänger.
-  const keep = (now: { draft: string; note: string }) => {
+  const keep = (now: Written) => {
     const { key, texts } = kept.current, waiting = [...texts].filter(([, list]) => list.length);
     store.write(now.draft || now.note || waiting.length ? JSON.stringify({ key, ...now, texts: waiting } satisfies Kept) : "");
   };
-  useEffect(() => { keep({ draft, note }); }, [store, draft, note, recipient]);
-  const isBlank = (t: { draft: string; note: string }) => !t.draft.trim() && !t.note.trim();
+  useEffect(() => { keep(written.current); }, [store, draft, note, recipient, mode, query, picked, project, deviceID]);
+  const isBlank = (t: Written) => !t.draft.trim() && !t.note.trim();
   /** Den zuletzt angefangenen Text für den jetzigen Empfänger ins Feld holen. */
   const takeKept = () => {
     const mine = kept.current.texts.get(kept.current.key)?.pop();
     setDraft(mine?.draft ?? "");
     setNote(mine?.note ?? "");
+    setMode(mine?.mode ?? "new");
+    setProject(mine?.project ?? projectID ?? "");
+    setDeviceID(mine?.device ?? "");
+    if ((mine?.query ?? "") !== query) { setQuery(mine?.query ?? ""); setHits(undefined); }
+    setPicked(mine?.picked);
+    wanted.current = mine?.picked;
   };
   // Vor dem Zeichnen: Sonst steht das Feld schon ein Bild lang da, und was man darin tippt, räumte der Wechsel wieder weg.
   useLayoutEffect(() => {
@@ -104,11 +116,15 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.
     // Sonst landet ein Enter auf „Set up a model“ im Textfeld und vergibt die Aufgabe.
     const before = document.activeElement;
+    let left = false;
+    const leave = (e: Event) => { if (!root.current?.contains(e.target as Node)) left = true; };
+    document.addEventListener("pointerdown", leave, true);
     const frame = requestAnimationFrame(() => {
+      document.removeEventListener("pointerdown", leave, true);
       const now = document.activeElement;
-      if (now === before || !root.current?.contains(now)) focus();
+      if (!left && (now === before || !root.current?.contains(now))) focus();
     });
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("pointerdown", leave, true); };
   }, [requested]);
 
   useEffect(() => {
@@ -117,7 +133,9 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     const timer = setTimeout(() => void client.agents<TaskHit[]>({ op: "searchTasks", q: query, limit: 8 }).then(result => {
       if (!active) return;
       setHits(result);
-      setPicked(result[0]?.id);
+      const back = wanted.current;
+      wanted.current = undefined;
+      setPicked(back ? result.find(h => h.id === back)?.id : result[0]?.id);
     }, () => { if (active) setError("Couldn’t load tasks. Try another search."); }), query ? 120 : 0);
     return () => { active = false; clearTimeout(timer); };
   }, [client, existing, query]);
@@ -133,6 +151,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     setQuery(value);
     setHits(undefined);
     setPicked(undefined);
+    wanted.current = undefined;
     setError(undefined);
   };
   const send = async () => {
@@ -157,12 +176,16 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
       }
       const moved = kept.current.key !== from;
       // Steht inzwischen ein anderer Empfänger da, gehört das Feld ihm; das Abgeschickte liegt dann obenauf beim vorigen.
-      if (moved) kept.current.texts.get(from)?.pop();
-      else pickRecipient("auto");
+      // Nur das Abgeschickte geht weg: Ein angefangener neuer Auftrag bleibt neben der Zusatzanweisung liegen (E5-002).
+      const rest = (t: Written): Written => ({ ...t, ...(existing ? { note: "", mode: "new", query: "", picked: undefined } : { draft: "" }) });
+      if (moved) {
+        const list = kept.current.texts.get(from), mine = list?.pop();
+        if (mine && !isBlank(rest(mine))) list!.push(rest(mine));
+      } else if (isBlank(rest(written.current))) pickRecipient("auto");
       // Auch wenn das Formular inzwischen weg ist: Abgeschicktes darf nicht noch einmal dastehen.
-      keep(moved ? written.current : existing ? { draft: written.current.draft, note: "" } : { draft: "", note: written.current.note });
+      keep(moved ? written.current : rest(written.current));
       onAssigned(result.run.id, result.run.data.agentID ?? MAIN_AGENT_ID);
-      if (existing) { if (!moved) setNote(""); search(""); setMode("new"); } else if (!moved) setDraft("");
+      if (!moved) { if (existing) { setNote(""); search(""); setMode("new"); } else setDraft(""); }
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t assign the task.");

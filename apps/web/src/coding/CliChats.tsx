@@ -4,7 +4,7 @@ import { BasedButton,BasedLinkRow,BasedEmpty } from "@based/ui/astryx";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { copyText } from "../shell/copyText.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
-import { cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
+import { CLI_UNTITLED, cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
 import { useEffect, useRef, useState } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { relative } from "../shell/format.js";
@@ -18,8 +18,8 @@ const noop = () => {};
 
 export const cliKey = (x: Pick<CliSession, "tool" | "id">) => `${x.tool}:${x.id}`;
 
-/** Die Gespräche aus Claude Code und Codex, neueste zuerst. */
-export function useCliChats() {
+/** Die Gespräche aus Claude Code und Codex, neueste zuerst. `on`: nur laden, solange sie zu sehen sind. */
+export function useCliChats(on = true) {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
   const [list, setList] = useState<CliSession[]>();
   const { failed, setFailed, retry, attempt } = useRetry();
@@ -27,7 +27,7 @@ export function useCliChats() {
   useEffect(() => {
     setList(undefined);
     setFailed(false);
-    if (!connection) return;
+    if (!connection || !on) return;
     let generation = 0;
     let alive = true;
     const load = () => {
@@ -47,10 +47,16 @@ export function useCliChats() {
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10_000);
     load();
     return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", load); };
-  }, [key, attempt]);
+  }, [key, attempt, on]);
   return { connection, local, pending, turnOnLocal, failed, retry, list: list && [...list].sort((a, b) => b.updatedAt - a.updatedAt) };
 }
 export const cliDetail = (x: CliSession) => [TOOL[x.tool], relative(new Date(x.updatedAt)), projectOf(x.cwd)].filter(Boolean).join(" · ");
+
+/** Name in den Listen. Ohne erkennbaren Inhalt hießen sonst alle gleich: Dann steht da, wann das Gespräch begann. */
+export function cliTitle(x: Pick<CliSession, "title" | "tool" | "startedAt" | "updatedAt">): string {
+  if (x.title && x.title !== CLI_UNTITLED[x.tool]) return x.title;
+  return "Started " + new Date(x.startedAt ?? x.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
 
 /** Gruppe „Claude Code & Codex“ in der Chat-Liste. Ohne Verbindung: in der Desktop-App ein Knopf, sonst nichts. */
 export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
@@ -72,7 +78,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
       <span className="t-meta">Claude Code &amp; Codex</span><ul className="group lines">
         {list.slice(0, SHOWN).map((x) => (
           <li key={cliKey(x)} aria-current={current===cliKey(x)?"true":undefined}>
-            <BasedLinkRow label={x.title||"Untitled"} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
+            <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
           </li>
         ))}
       </ul>
@@ -98,6 +104,15 @@ export function useCliTranscript(session: CliSession, connection: CodingConnecti
     setItems(undefined);
     setError(undefined);
     setLive(false);
+    // „Live“, solange in den letzten zwei Minuten geschrieben wurde. Öffnen ist kein Schreiben (Astra, E2-031).
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let wroteAt = session.updatedAt;
+    const show = () => {
+      clearTimeout(quiet);
+      const left = wroteAt + 120_000 - Date.now();
+      setLive(left > 0);
+      if (left > 0) quiet = setTimeout(() => setLive(false), left);
+    };
     void (async () => {
       let size: number | undefined;
       try {
@@ -110,32 +125,32 @@ export function useCliTranscript(session: CliSession, connection: CodingConnecti
         return;
       }
       if (size === undefined) return; // älterer Server ohne Live
-      let quietSince = Date.now();
       while (!stop.signal.aborted) {
         try {
           const r = await model.client.watchTranscript(session.tool, session.id, size, 25_000, stop.signal);
           if (stop.signal.aborted) return;
           if (!r.unchanged) {
             setItems(foldTranscript(r.events).items);
-            quietSince = Date.now();
+            wroteAt = Date.now();
           }
           size = r.size;
-          // „Live“, solange in den letzten zwei Minuten geschrieben wurde
-          setLive(Date.now() - quietSince < 120_000 && quietSince !== 0);
+          show();
         } catch {
           if (stop.signal.aborted) return;
+          clearTimeout(quiet);
+          setLive(false);
           await new Promise((res) => setTimeout(res, 3000));
         }
       }
     })();
-    return () => stop.abort();
+    return () => { stop.abort(); clearTimeout(quiet); };
   }, [model, session.tool, session.id, attempt]);
 
   const resume = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      await model.start();
+      if (!(await model.start())) { setError(model.getState().error ?? "Couldn't reach the coding agents. Try again."); return; }
       const agent = model.getState().agents.find((a) => a.id === session.tool);
       if (!agent) { setError(`${TOOL[session.tool]} isn't set up as a coding agent here. Check Coding → Setup.`); return; }
       const created = await model.create({ agent: agent.id, cwd: session.cwd, resume: session.id });

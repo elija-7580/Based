@@ -4,8 +4,6 @@
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
 import { settleApproval } from "../home/settleApproval.js";
-import { composerDraft } from "../shell/composerDraft.js";
-import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
 import { openApprovals } from "../home/openApprovals.js";
@@ -19,21 +17,20 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, usdToEUR, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
-import { needsUser, taskRetryBlock } from "@based/brain";
+import { needsUser, taskRetryBlock, untouchedIssue } from "@based/brain";
 import type { NativeListFrame } from "../mobile/NativeList.js";
 import { approvalSentence } from "@based/brain/home";
 import { tasksRuntime } from "./runtime.js";
@@ -51,10 +48,10 @@ type Tab = "tasks" | "issues" | "requests";
 const asTab = (id: string | undefined): Tab => (id === "requests" || id === "issues" ? id : "tasks");
 const PROJECT = "project/";
 
-export function TasksScreen({ request, client, state, onReview, onSetup, onOpenProject }: {
+export function TasksScreen({ request, client, state, onReview, onOpenProject }: {
   /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */
   request?: string | undefined;
-  onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState;
+  onReview: (id: string) => void; client: StoreClient; state: ShellState;
   /** Zur Projektseite (Home) eines Projekts, das auch hier als Option „Project“ steht. */
   onOpenProject?: (id: string) => void;
 }) {
@@ -168,7 +165,7 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} native={native} />
             : tab === "issues" && state.agents
             ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
-            : <div className="tasks-requests"><Requests target={request} onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
+            : <div className="tasks-requests"><Requests target={request} client={client} state={state} onReview={onReview} /></div>}
           </div></ActivePane.Provider>
         </div>
       </article>
@@ -187,15 +184,9 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ target, client, state, onReview, onSetup }: { target: string | undefined; onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+function Requests({ target, client, state, onReview }: { target: string | undefined; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const draft = composerDraft("requests");
-  const [text, setText] = useState(draft.read);
-  const write = (value: string) => { draft.write(value); setText(value); };
-  const mention = useComposeMention(client, write);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
   const snap = state.agents;
 
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
@@ -213,27 +204,17 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
     return () => cancelAnimationFrame(frame);
   }, [found, target]);
 
-  const send = async () => {
-    const t = text.trim();
-    if (!t || busy || !state.ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await rt.submit(t);
-      draft.acknowledge(text);
-      setText(value => value === text ? "" : value);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Je Karte: oben am Eingabefeld sähe man die Antwort weiter unten in der Liste nicht.
+  // Je Karte: oben sähe man die Antwort weiter unten in der Liste nicht.
   const [problems, setProblems] = useState<Record<string, string>>({});
+  // Bis zur Antwort nimmt eine Karte keine zweite Entscheidung an (Astra, E2-025).
+  const pending = useRef(new Set<string>());
+  const [answering, setAnswering] = useState<ReadonlySet<string>>(new Set());
   const act = (id: string, f: () => Promise<void>) => () => {
+    if (pending.current.has(id)) return;
+    const mark = (on: boolean) => { if (on) pending.current.add(id); else pending.current.delete(id); setAnswering(new Set(pending.current)); };
+    mark(true);
     setProblems(({ [id]: _, ...rest }) => rest);
-    f().catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) })));
+    f().catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) }))).finally(() => mark(false));
   };
   const projects = useMemo(() => new Map(snap?.projects.map((p) => [p.id, p.name])), [snap?.projects]);
   const projectName = (id: string) => projects.get(id);
@@ -250,13 +231,17 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
   }, [snap?.runs]);
   // Wie auf Home: Eine Anfrage steht da, sobald der Workspace sie kennt.
   const waiting = openApprovals(snap, ui.approvals);
+  /** Was der Hauptagent selbst gekostet hat: aus seinem Lauf, sonst aus dem Verbrauch des Auftrags (Astra, E2-024). */
+  const mainCost = (t: TaskView) => (t.data.runID ? snap?.runs.find((r) => r.id === t.data.runID && r.data.kind === "main")?.data.costEUR : undefined) ?? usdToEUR(t.data.usage?.costUSD ?? 0, snap?.main);
   const level = snap ? budgetLevel(snap.spentEUR, snap.main.monthlyBudgetEUR) : "ok";
 
+  // Issues, mit denen noch niemand etwas angefangen hat, stehen unter „GitHub issues“, nicht zwischen den Aufträgen.
+  const requests = (snap?.tasks ?? []).filter((t) => t.id === target || !untouchedIssue(t.data));
   return (
         <VStack gap={5}>
           <VStack gap={1}>
             <Text type="supporting" color="secondary">
-              Everything you send becomes a card. It stays here until Based knows where it belongs.
+              What you asked for on Home and in projects, with its steps and costs.
             </Text>
             {snap ? (
               <Text type="code" color="secondary" data-testid="tasks-budget">
@@ -264,23 +249,6 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
               </Text>
             ) : null}
           </VStack>
-
-          <Card>
-            {mention.dialog}
-            <form onInput={mention.onInput} onKeyDown={e => {
-              if (e.target instanceof HTMLTextAreaElement && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); }
-            }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-              <VStack gap={3}>
-                <BasedTextArea label="Tell the main agent" value={text} onChange={write} rows={2} placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …" />
-                <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                  {ui.ready ? <Text type="supporting" color="secondary">Saved first, then planned — also offline.</Text> :
-                    busy ? null : <ModelState context="request" ready={ui.ready} onSetup={onSetup} />}
-                  <Button type="submit" variant="primary" label="Send" isDisabled={!text.trim() || busy || !state.ready} />
-                </HStack>
-                {error ? <Text type="supporting" className="task-error" role="alert">{error}</Text> : null}
-              </VStack>
-            </form>
-          </Card>
 
           {waiting.length > 0 ? (
             <VStack gap={3}>
@@ -294,19 +262,19 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                       ? <><Text type="body" display="block">{run.data.title || approvalSentence(who, a.name, a.input, askedPage(a.input))}</Text><Text type="supporting" color="secondary">{`Asked by ${who}`}</Text>
                         <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} /></>
                       : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(who, a.name, a.input, askedPage(a.input))}
-                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow", "")} />}
+                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow")} />}
                   </VStack>
                 </Card>;
               })}
             </VStack>
           ) : null}
 
-          {!snap ? loadError ?? <Skeleton height={80} /> : snap.tasks.length === 0 ? (
-            <EmptyState title="No tasks yet" description="Write what's on your mind. Based files it as a task, page, project update, reminder or agent." isCompact />
+          {!snap ? loadError ?? <Skeleton height={80} /> : requests.length === 0 ? (
+            <EmptyState title="No requests yet" description="What you ask for on Home appears here, with its steps and costs." isCompact />
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
-              {snap.tasks.map((t) => (
-                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} problem={problems[t.id]} projectName={projectName}
+              {requests.map((t) => (
+                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} busy={answering.has(t.id)} problem={problems[t.id]} projectName={projectName}
                   onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
                   onUndo={act(t.id, () => rt.runner.undo(t.id))} onRetry={act(t.id, () => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}
@@ -326,6 +294,8 @@ interface CardProps {
   target: boolean;
   problem: string | undefined;
   runs: Rec<RunData>[];
+  mainCost: number;
+  busy: boolean;
   projectName: (id: string) => string | undefined;
   onAnswer: (option: string) => void;
   onConfirm: () => void;
@@ -335,12 +305,12 @@ interface CardProps {
   onOpen: (pageID: string) => void;
 }
 
-function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
+function TaskCard({ task, target, problem, runs, mainCost, busy, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
   const d = task.data;
   const blocked = taskRetryBlock(d);
   const working = d.state === "understanding" || d.state === "executing" || runs.some((r) => r.data.status === "running" && r.data.kind !== "main");
   const plan = d.plan?.actions.filter((a) => a.type !== "ask" && a.type !== "answer") ?? [];
-  const cost = (d.usage?.costUSD ?? 0) > 0 || runs.some((r) => r.data.costEUR > 0) ? runs.reduce((n, r) => n + r.data.costEUR, 0) : undefined;
+  const cost = runs.reduce((n, r) => n + r.data.costEUR, mainCost);
   const firstPage = d.targets && d.plan?.actions.find((a) => a.type === "create_page") ? d.targets[d.plan.actions.find((a) => a.type === "create_page")!.id] : undefined;
   const madeTask = d.plan?.actions.find((a) => a.type === "create_task" && d.applied?.includes(a.id));
   const firstTask = madeTask ? d.targets?.[madeTask.id] : undefined;
@@ -394,7 +364,7 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
             <VStack gap={2} className="task-ask">
               <AgentQuestion text={d.question.text} />
               <HStack gap={2} wrap="wrap">
-                {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} onClick={() => onAnswer(o)} />)}
+                {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} isDisabled={busy} onClick={() => onAnswer(o)} />)}
               </HStack>
             </VStack>
           ) : null}
@@ -403,8 +373,8 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
             <VStack gap={2} className="task-ask">
               {(d.proposal ?? []).map((r) => <Text key={r} type="supporting" color="secondary">{r}</Text>)}
               <HStack gap={2} wrap="wrap">
-                {plan.some((a) => d.decisions?.[a.id] !== "deny") ? <BasedButton variant={isTrashPlan(d.plan) ? "danger" : "primary"} label={isTrashPlan(d.plan) ? "Delete project" : "Go ahead"} onClick={onConfirm} /> : null}
-                <Button variant="secondary" label={isTrashPlan(d.plan) ? "Keep project" : "File as note"} onClick={onDismiss} />
+                {plan.some((a) => d.decisions?.[a.id] !== "deny") ? <BasedButton variant={isTrashPlan(d.plan) ? "danger" : "primary"} label={isTrashPlan(d.plan) ? "Delete project" : "Go ahead"} disabled={busy} onClick={onConfirm} /> : null}
+                <Button variant="secondary" label={isTrashPlan(d.plan) ? "Keep project" : "File as note"} isDisabled={busy} onClick={onDismiss} />
               </HStack>
             </VStack>
           ) : null}
@@ -416,12 +386,12 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
 
           {d.state === "done" || d.state === "failed" || d.state === "filed" ? (
             <HStack gap={2} wrap="wrap" vAlign="center">
-              {d.state === "done" && (d.undo?.length ?? 0) > 0 ? <Button variant="secondary" label="Undo" onClick={onUndo} /> : null}
+              {d.state === "done" && (d.undo?.length ?? 0) > 0 ? <Button variant="secondary" label="Undo" isDisabled={busy} onClick={onUndo} /> : null}
               {d.state === "done" && firstPage ? <Button variant="ghost" label="Open page" onClick={() => onOpen(firstPage)} /> : null}
               {d.state === "done" && firstTask ? <Button variant="ghost" label="Open task" onClick={() => onOpen(firstTask)} /> : null}
               {d.state === "filed" && d.noteID ? <Button variant="ghost" label="Open Inbox" onClick={() => onOpen(INBOX_PAGE_ID)} /> : null}
-              {d.state === "done" ? null : blocked ? <Text type="supporting" color="secondary" data-testid="task-retry-block">{blocked}</Text> : <Button variant="secondary" label="Try again" onClick={onRetry} />}
-              {cost !== undefined ? <Text type="code" color="secondary">{formatEUR(cost)}</Text> : null}
+              {d.state === "done" ? null : blocked ? <Text type="supporting" color="secondary" data-testid="task-retry-block">{blocked}</Text> : <Button variant="secondary" label="Try again" isDisabled={busy} onClick={onRetry} />}
+              {cost > 0 ? <Text type="code" color="secondary">{formatEUR(cost)}</Text> : null}
             </HStack>
           ) : null}
           {problem ? <Text type="supporting" className="task-error" role="alert">{problem}</Text> : null}

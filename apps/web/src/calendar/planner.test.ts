@@ -3,7 +3,7 @@
 
 import { expect, it, vi } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { clock, gridDays, onDays, tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { createdID, droppedStart, isCreated, nudges, clock, gridDays, onDays, tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 it("zeigt die Woche nur, wo jeder Tag lesbar bleibt", () => {
@@ -141,4 +141,28 @@ it("writes the time like the locale does, without a formatter per call",()=>{
   expect(locale).not.toHaveBeenCalled();
   locale.mockRestore();
   expect(times.map(clock)).toEqual(times.map(t=>new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})));
+});
+
+it("erkennt genau den angelegten Termin, nicht denselben Titel in einem anderen Kalender (E6-001)", () => {
+  const made = { title: "Talk", startMs: atMinutes(d, 60), calendarID: "work", ...createdID("work", "Created “Talk” id: https://dav.test/work/a%20b.ics") };
+  expect(made.id).toBe("https://dav.test/work/a%20b.ics");
+  const there: CalendarEvent = { ...event(60, 120), calendarID: "work", id: "x", ref: "https://dav.test/work/a b.ics" };
+  expect(isCreated(there, made)).toBe(true);
+  expect(isCreated({ ...there, calendarID: LOCAL_CALENDAR.id }, made)).toBe(false);
+  expect(isCreated({ ...there, ref: "https://dav.test/work/other.ics" }, made)).toBe(false);
+  expect(createdID(LOCAL_CALENDAR.id, "abc")).toEqual({ id: "workspace:abc" });
+  expect(createdID("work", undefined)).toEqual({});
+});
+
+it("ein über Mitternacht gezogener Termin bleibt am Griff (E6-004)", () => {
+  const night = event(1380, 1500); // 23:00 bis 1:00
+  // am Folgetag um 0:30 gegriffen (90 Minuten nach dem Beginn) und auf 2:30 abgelegt: beginnt um 1:00
+  expect(droppedStart(night, nextDay(d), 150, 90)).toBe(atMinutes(nextDay(d), 60));
+  expect(droppedStart(night, nextDay(d), 30, 90)).toBe(night.startMs);
+  // am ersten Tag gegriffen und ganz nach oben gezogen: bleibt an diesem Tag
+  expect(droppedStart(event(300, 360), d, 10, 30)).toBe(d);
+});
+
+it("⌘⌥← und → gelten nur, wo sich das Bild auch bewegt (E6-032)", () => {
+  expect([nudges("week", true), nudges("week", false), nudges("week", false, { days: 3 }), nudges("month", false), nudges("month", false, { weeks: 2 }), nudges("day", true)]).toEqual([true, false, true, false, true, false]);
 });

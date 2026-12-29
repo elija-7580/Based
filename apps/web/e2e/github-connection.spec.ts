@@ -121,6 +121,12 @@ test("GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent
   await expect(panel.getByTestId("task-github-issue")).toHaveAttribute("href", "https://github.com/studio/site/issues/1");
   await expect(panel.getByTestId("task-github-state")).toHaveText("Open");
   await expect(panel.getByTestId("task-github-labels")).toContainText("bug");
+  await expect(panel.getByRole("button", { name: "Plan a response" })).toBeVisible(); // still in Tasks, der Plan beginnt hier (28.12.2026)
+  if (process.env.BASED_SCREENSHOTS === "1") for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await panel.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/screens/web-task-github-plan-${colorScheme}.png` });
+  }
 
   // 3 · einem Agenten zugewiesen (Erwähnung im Kommentar) → der Lauf am Server will kommentieren → Freigabe
   await based(page, (c) => c.agents({ op: "createAgent", input: { name: "Triage", role: "Answers issues" } }));

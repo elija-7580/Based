@@ -108,7 +108,9 @@ it("asks for a code after the password, takes each code once, and survives a res
   // Falsches Passwort verrät nicht, dass es einen zweiten Faktor gibt.
   expect((await s.login({ password: "wrong password!", secondFactor: s.code(secret) })).json).toEqual({ error: "Wrong email or password" });
   const good = s.code(secret);
-  expect((await s.login({ secondFactor: good })).status).toBe(201);
+  // Zwei Bestätigungen desselben Dialogs dürfen nur ein Gerät anmelden.
+  const confirmations = await Promise.all([s.login({ secondFactor: good }), s.login({ secondFactor: good })]);
+  expect(confirmations.map((r) => r.status).sort()).toEqual([201, 401]);
   expect((await s.login({ secondFactor: good })).status).toBe(401);
   expect((await s.login({ secondFactor: s.code(secret, 5) })).status).toBe(401);
   // Angemeldete Geräte arbeiten weiter.
@@ -116,7 +118,9 @@ it("asks for a code after the password, takes each code once, and survives a res
   // Geheimnis und Codes stehen nicht lesbar in der Datei.
   await s.close();
   const again = await server(db);
-  again.clock.t = s.clock.t + 60_000;
+  again.clock.t = s.clock.t;
+  expect((await again.login({ secondFactor: good })).status).toBe(401);
+  again.clock.t += 60_000;
   expect((await again.login()).json.secondFactor).toBe(true);
   expect((await again.login({ secondFactor: again.code(secret) })).status).toBe(201);
   const file = readFileSync(db);

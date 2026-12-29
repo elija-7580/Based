@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { assetNotice, assetsLabel, createAssetBridge } from "../assetBridge.js";
 import { StoreClient } from "./client.js";
 import { readFileSync } from "node:fs";
-import { assetIDsInStore, makeBlock, MemoryAssetSink } from "@based/core";
+import { assetIDsInStore, blockCommands, makeBlock, MemoryAssetSink, type SavedTemplate } from "@based/core";
 import { MemoryAssetStore } from "./assets.js";
 import { drainDeferred, packImportPayload, prepareFiles, StreamingAssetSink, type ImportFile } from "./importer.js";
 import { StoreHost } from "./host.js";
@@ -233,12 +233,12 @@ describe("Dateien aus Importen (BSD-230)", () => {
     const server = fakeServer();
     const a = device(server.fetcher, { migrateDelayMs: 60_000 });
     await a.client.init({ sync });
-    const sent: Promise<boolean>[] = [];
-    const payload = prepareFiles(notionExport(), { assets: new StreamingAssetSink((f) => sent.push(a.client.importAsset({ ...f, data: f.data.slice() }))) });
+    const sent: Promise<void>[] = [], run = a.client.importRun();
+    const payload = prepareFiles(notionExport(), { assets: new StreamingAssetSink((f) => sent.push(run.asset({ ...f, data: f.data.slice() }))) });
     expect(payload.files).toBeUndefined();
     expect(payload.assets).toBeGreaterThan(0);
-    expect(await Promise.all(sent)).toEqual(sent.map(() => true));
-    await a.client.commitImport(structuredClone(payload));
+    await Promise.all(sent);
+    await run.commit(structuredClone(payload));
     const ids = [...assetIDsInStore(a.host.ws!.store)];
     expect(ids.length).toBe(payload.assets);
     expect(ids.every(isHash)).toBe(true);
@@ -341,22 +341,22 @@ describe("Großer Import: Gegendruck und Abbruch (BSD-283)", () => {
     expect(JSON.stringify(limited.notion)).toContain("larger than the");
   });
 
-  it("C18-4: ein Datei-Import daneben nimmt dem laufenden Notion-Import weder Zuordnung noch Dateien", async () => {
+  it("C18-4, E18-008: Bricht ein Import ab, behält ein anderer (Notion oder ein zweites Fenster) Zuordnung und Dateien", async () => {
     const server = fakeServer();
     server.state.offline = true;
     const a = device(server.fetcher, { migrateDelayMs: 60_000 });
     await a.client.init({ sync });
     const bytes = png(77), hash = await sha256Hex(bytes), other = png(78);
-    await a.client.importAsset({ id: "p1", name: "a.png", data: bytes }, true);
-    await a.client.importAsset({ id: "p1", name: "a.png", data: bytes.slice() });
-    await a.client.importAsset({ id: "p2", name: "b.png", data: other });
-    expect(await a.client.discardImport()).toBe(1);
+    const mine = a.client.importRun(), theirs = a.client.importRun();
+    await theirs.asset({ id: "p1", name: "a.png", data: bytes.slice() });
+    await mine.asset({ id: "p1", name: "a.png", data: bytes });
+    await theirs.asset({ id: "p2", name: "b.png", data: other });
+    expect(await theirs.discard()).toBe(1);
     const blobs = blobsOf(a.host).blobs;
     expect([await blobs.has(hash), await blobs.has(await sha256Hex(other))]).toEqual([true, false]);
-    const host = a.host as unknown as { hybridAssetIDs: Map<string, string> };
-    const sink = new StreamingAssetSink(() => undefined, { lazy: true });
-    await a.client.commitImport(structuredClone(prepareFiles(notionExport(), { assets: sink })));
-    expect(host.hybridAssetIDs.get("p1")).toBe(hash);
+    // Der Letzte, der sie braucht, räumt sie weg.
+    expect(await mine.discard()).toBe(1);
+    expect(await blobs.has(hash)).toBe(false);
   });
 
   it("Abbruch: schon abgelegte neue Dateien werden entfernt, vorher vorhandene und benutzte bleiben", async () => {
@@ -366,9 +366,9 @@ describe("Großer Import: Gegendruck und Abbruch (BSD-283)", () => {
     await a.client.init({ sync });
     // Erster Import vollständig: seine Dateien sind benutzt.
     const first = new StreamingAssetSink(() => undefined, { lazy: true });
-    const p1 = prepareFiles(notionExport(), { assets: first });
-    await drainDeferred(first, (f) => a.client.importAsset({ ...f, data: f.data.slice() }));
-    await a.client.commitImport(structuredClone(p1));
+    const p1 = prepareFiles(notionExport(), { assets: first }), run = a.client.importRun(), again = a.client.importRun();
+    await drainDeferred(first, (f) => run.asset({ ...f, data: f.data.slice() }));
+    await run.commit(structuredClone(p1));
     const used = [...assetIDsInStore(a.host.ws!.store)];
     expect(used.length).toBeGreaterThan(0);
     // Zweiter Import (dieselben Dateien + eine neue), dann Abbruch.
@@ -376,16 +376,16 @@ describe("Großer Import: Gegendruck und Abbruch (BSD-283)", () => {
     prepareFiles(notionExport(), { assets: second });
     const extra = png(123);
     second.importLazy!({ size: extra.length, load: () => extra }, "neu.png", undefined);
-    await drainDeferred(second, (f) => a.client.importAsset({ ...f, data: f.data.slice() }));
+    await drainDeferred(second, (f) => again.asset({ ...f, data: f.data.slice() }));
     const extraHash = await sha256Hex(extra);
     const assets = blobsOf(a.host);
     expect(await assets.blobs.has(extraHash)).toBe(true);
-    expect(await a.client.discardImport()).toBe(1);
+    expect(await again.discard()).toBe(1);
     expect(await assets.blobs.has(extraHash)).toBe(false);
     expect(assets.queued.map((q) => q.hash)).not.toContain(extraHash);
     for (const id of used) expect(await assets.blobs.has(id)).toBe(true);
     // Nichts mehr zu tun.
-    expect(await a.client.discardImport()).toBe(0);
+    expect(await again.discard()).toBe(0);
   });
 });
 
@@ -451,3 +451,31 @@ describe("Große Datei, langsames Netz (Prüfung 26.12.2026)", () => {
   }, 10_000);
 });
 
+
+describe("Vorlagen (28.12.2026)", () => {
+  it("als Datei weitergeben: das Bild kommt mit, die benutzte Vorlage zeigt es; Fremdes wird mit Grund abgelehnt", async () => {
+    const server = fakeServer();
+    const a = device(server.fetcher), b = device(server.fetcher);
+    await a.client.init({});
+    await b.client.init({});
+    const data = png(700);
+    const pageID = (await a.client.command<string>({ op: "createPage", title: "Poster" }))!;
+    const asset = await a.client.assetPut("poster.png", data.slice().buffer, "image/png");
+    blockCommands.insertBlock(a.host["store"]!, { inside: pageID }, "image", { props: { asset: { ...asset } } });
+    const saved = await a.client.command<string>({ op: "saveTemplate", pageID, name: "Poster: A3", description: "", entries: false });
+    const file = await a.client.exportTemplate(saved);
+    expect(file).toMatchObject({ name: "Poster- A3 template.based.zip", missingAttachments: 0 });
+
+    const bytes = file.data as Uint8Array;
+    const [id] = await b.client.importTemplates(bytes.slice().buffer as ArrayBuffer);
+    expect((await b.client.command<SavedTemplate[]>({ op: "templates" })).map((t) => [t.id, t.name])).toEqual([[id, "Poster: A3"]]);
+    const used = await b.client.command<string>({ op: "useTemplate", from: { saved: id! } });
+    const image = b.host["store"]!.blocks.get(b.host["store"]!.children("b:" + used)[0]!)!;
+    const got = await b.client.assetGet(image.props!.asset!.id);
+    expect(got.ok && new Uint8Array(got.bytes)).toEqual(data);
+
+    const pages = b.host["store"]!.children("w").length;
+    await expect(b.client.importTemplates(png(300).buffer)).rejects.toThrow("This file isn’t a Based template.");
+    expect(b.host["store"]!.children("w").length).toBe(pages);
+  });
+});

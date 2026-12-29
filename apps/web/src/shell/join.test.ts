@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { assertEmptyDevice, inspectWorkspace, joinTarget } from "./join.js";
+import { memoryKV, SecretStore } from "./secrets.js";
+
+afterEach(() => vi.doUnmock("./storage.js"));
 
 it("validates the target before sending any credentials", async () => {
   const request = vi.fn();
@@ -40,12 +43,50 @@ it("keeps the receipt through a short network drop instead of claiming the code 
     const request = vi.fn().mockResolvedValueOnce(Response.json({ receipt: "bdr_test", code: "123456" }))
       .mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(Response.json({ token: "bdo_ready" }, { status: 201 }));
     const done = redeemPairing({ url: "https://s.test", token: "bdp_ticket" }, vi.fn(), new AbortController().signal, request);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3), { timeout: 5000 });
     expect((await done).token).toBe("bdo_ready");
     expect(request.mock.calls.filter(([url]) => String(url).endsWith("/claim"))).toHaveLength(1);
     // Vor dem Beleg bleibt der Code beim Aufrufer, damit er ihn noch einmal versuchen kann.
     await expect(redeemPairing({ url: "https://s.test", token: "bdp_ticket" }, vi.fn(), new AbortController().signal, vi.fn().mockRejectedValue(new TypeError("offline")))).rejects.toBeInstanceOf(PairingUnreachable);
   } finally { vi.useRealTimers(); }
+});
+
+it("repeats an unanswered claim with the same id, also after the app was closed, and never elsewhere", async () => {
+  const kept = memoryKV();
+  let vault: Pick<SecretStore, "getSecret" | "setSecret"> = new SecretStore(kept);
+  vi.doMock("./storage.js", () => ({ secretVault: () => vault }));
+  const app = async () => { vi.resetModules(); return (await import("./join.js")).redeemPairing; };
+  let redeemPairing = await app();
+  const sent: { url: string; attempt: unknown }[] = [];
+  const claim = async (url: string, answer: () => Response | Promise<Response>) => {
+    const request = vi.fn(async (to: RequestInfo | URL, init?: RequestInit) => {
+      if (String(to).endsWith("/redeem")) return Response.json({ token: "bdo_ready" }, { status: 201 });
+      sent.push({ url: String(to), attempt: (JSON.parse(String(init!.body)) as { attempt?: unknown }).attempt });
+      return answer();
+    });
+    await redeemPairing({ url, token: "ABCD-2345" }, vi.fn(), new AbortController().signal, request).catch(() => undefined);
+    return sent.at(-1)!.attempt as string;
+  };
+  const lost = () => Promise.reject(new TypeError("offline")), good = () => Response.json({ receipt: "bdr_test", code: "123456" });
+  const first = await claim("https://s.test", lost);
+  expect(first).toMatch(/^[\w-]{43}$/);
+  expect(await vault.getSecret("pairing-attempt")).not.toContain("2345");
+  expect(await claim("https://s.test", () => new Response("", { status: 502 }))).toBe(first);
+  redeemPairing = await app();
+  expect(await claim("https://s.test", good)).toBe(first);
+  expect(sent.every((r) => !r.url.includes(first))).toBe(true);
+  // Verbunden, abgelehnt, zu alt oder ein anderer Server: eine neue Kennung.
+  expect(await vault.getSecret("pairing-attempt")).toBeUndefined();
+  const second = await claim("https://s.test", lost), other = await claim("https://other.test", lost), refused = await claim("https://s.test", () => new Response("{}", { status: 410 }));
+  const old = await claim("https://s.test", lost);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5 * 60_000 + 1 });
+  const late = await claim("https://s.test", lost).finally(() => vi.useRealTimers());
+  expect(new Set([first, second, other, refused, old, late]).size).toBe(6);
+  // Ohne Speicher gilt sie, solange die App offen ist.
+  const denied = async () => { throw new Error("denied"); };
+  vault = { getSecret: denied, setSecret: denied };
+  redeemPairing = await app();
+  expect(await claim("https://s.test", lost)).toBe(await claim("https://s.test", good));
 });
 
 it("avoids a first-run merge when local files remain or storage cannot be checked", async () => {

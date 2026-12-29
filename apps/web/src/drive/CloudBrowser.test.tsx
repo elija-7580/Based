@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   cloud.account = "A";
   cloud.cloudAccount.mockImplementation(async () => cloud.account);
-  cloud.kDriveStatus.mockImplementation(async () => ({ driveID: "1", email: cloud.account, allowChat: false, server: false, agents: false }));
+  cloud.kDriveStatus.mockImplementation(async () => ({ key: cloud.account, driveID: "1", email: cloud.account, allowChat: false, server: false, agents: false }));
   cloud.readCloudFile.mockReset().mockRejectedValue(new Error("Drive access changed."));
   cloud.listCloudFiles.mockReset().mockResolvedValue({ entries: [{ id: "Notes.txt", name: "Notes.txt", folder: false }], more: "next" });
 });
@@ -32,6 +32,33 @@ it("wechselt das Konto, während der Ordner lädt, gibt es darin kein Upload", a
   show();
   await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent ?? "").toContain("account changed"));
   expect(button("Upload")).toBeUndefined();
+});
+
+it("E9-003: der Stand im Kopf und die Dateien gehören zu demselben Konto", async () => {
+  // Erst steht A da, dann meldet sich B: B's Dateien erscheinen nicht unter A.
+  cloud.kDriveStatus.mockImplementationOnce(async () => { cloud.account = "B"; return { key: "A", driveID: "1", email: "A", allowChat: false, server: false, agents: false }; });
+  show();
+  await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent ?? "").toContain("account changed"));
+  expect(button("Upload")).toBeUndefined();
+});
+
+it("E9-025: wer inzwischen eine andere Datei gewählt hat, bleibt bei ihr", async () => {
+  let done!: (f: File) => void;
+  cloud.readCloudFile.mockImplementation(() => new Promise<File>((r) => { done = r; }));
+  cloud.listCloudFiles.mockResolvedValue({ entries: [{ id: "A.txt", name: "A.txt", folder: false }, { id: "B.txt", name: "B.txt", folder: false }] });
+  const went = vi.fn();
+  const client = { assetPut: async () => ({ id: "h", name: "A.txt", size: 1 }), drive: async () => ({ id: "new" }) } as unknown as StoreClient;
+  view = mountView(<CloudBrowser client={client} state={state} source="kdrive" route={{ name: "drive", source: "kdrive" }} onNavigate={went} />);
+  const rows = () => document.querySelectorAll<HTMLElement>('[data-testid="cloud-entry"]');
+  await vi.waitFor(() => expect(rows()).toHaveLength(2));
+  rows()[0]!.click();
+  await vi.waitFor(() => expect(button("Import a copy")).toBeTruthy());
+  view.press("Import a copy");
+  await vi.waitFor(() => expect(cloud.readCloudFile).toHaveBeenCalledOnce());
+  rows()[1]!.click();
+  done(Object.assign(new File(["x"], "A.txt"), { arrayBuffer: async () => new ArrayBuffer(1) }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Imported “A.txt” to My Drive."));
+  expect(went).not.toHaveBeenCalled();
 });
 
 it("„Load more“ und „Import a copy“ fragen nur das Konto, dessen Ordner zu sehen ist", async () => {

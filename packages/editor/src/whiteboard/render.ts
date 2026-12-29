@@ -7,7 +7,7 @@ import {
   type BoardRect as Rect, type BoardSize as Size, type InkPoint, type TextPreview, type WBConnector, type WBObject, type WBShape,
 } from "@based/core";
 import { minimapTransform, type BoardScene, type LiveInk } from "./controller.js";
-import { BOARD_MONO_FALLBACK, drawMarkdown, setBoardFonts, textFieldOf } from "./markdown.js";
+import { BOARD_MONO_FALLBACK, drawMarkdown, fitting, setBoardFonts, textFieldOf } from "./markdown.js";
 
 /** Farben und Schrift der Fläche, aus den Tokens gelesen. */
 export interface BoardTheme {
@@ -91,6 +91,10 @@ type Ctx = CanvasRenderingContext2D;
 export interface BoardResources {
   image(ref: string): CanvasImageSource | undefined;
   text?(ref: string, name: string): TextPreview | undefined;
+  /** Die Textdatei kam nicht; es wird weiter versucht. */
+  textFailed?(ref: string): boolean;
+  /** Die Ansicht legt HTML, Video und Audio als Elemente über ihre Karten. */
+  embeds?: true;
   /** Heutiger Titel einer Seite (Seitenkarten zeigen ihn live); ohne: der Titel vom Anlegen. */
   title?(pageID: string): string | undefined;
   /** PDF-Seite, mindestens `pxWidth` Gerätepixel breit. */
@@ -100,6 +104,13 @@ export type BoardImages = BoardResources | ((ref: string) => CanvasImageSource |
 const resourcesOf = (r: BoardImages | undefined): BoardResources | undefined => (typeof r === "function" ? { image: r } : r);
 /** Höhe der Kopfzeile einer Vorschau-Karte (Welt-px) – die Ansicht legt eingebettete Inhalte darunter. */
 export const PREVIEW_HEADER = 40;
+/** So breit (Bildschirm-px) muss eine Karte sein, damit sie ihren Inhalt zeigt. */
+export const EMBED_MIN_WIDTH = 180;
+/** Steht unter dem Inhalt einer Karte und ist nur zu lesen, wenn er fehlt: was zu tun ist, damit er erscheint. */
+const embedHint = (o: WBShape, zoom: number) => {
+  const what = o.kind === "page" ? "page" : "file";
+  return o.w * zoom < EMBED_MIN_WIDTH ? `Zoom in or widen this card to show the ${what}` : `Select to show this ${what}`;
+};
 
 /** Dateigröße für Menschen. */
 export function fileSizeLabel(bytes: number): string {
@@ -136,21 +147,19 @@ export function wrapText(measure: (s: string) => number, text: string, width: nu
     let line = "";
     for (const word of para.split(/(\s+)/)) {
       if (word === "") continue;
-      if (measure(line + word) <= width || line === "") {
-        if (measure(word) > width && line === "") {
-          let rest = word;
-          while (rest.length > 1 && measure(rest) > width) {
-            let n = rest.length - 1;
-            while (n > 1 && measure(rest.slice(0, n)) > width) n -= 1;
-            out.push(rest.slice(0, n));
-            rest = rest.slice(n);
-          }
-          line = rest;
-        } else line += word;
-      } else {
+      if (line !== "") {
+        if (fitting(measure, line + word, width) === line.length + word.length) { line += word; continue; }
         out.push(line.trimEnd());
-        line = /^\s+$/.test(word) ? "" : word;
+        line = "";
+        if (/^\s+$/.test(word)) continue;
       }
+      // Auch nach einem Umbruch: Ein überlanges Wort liefe sonst über den Rand (Astra, E13-022).
+      let rest = word;
+      for (let n = fitting(measure, rest, width); n < rest.length; n = fitting(measure, rest, width)) {
+        out.push(rest.slice(0, n));
+        rest = rest.slice(n);
+      }
+      line = rest;
     }
     out.push(line.trimEnd());
   }
@@ -305,10 +314,10 @@ function drawPreviewFrame(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number,
 }
 
 /** Textvorschau: Zeilen in fester Breite; ein Chat-/Agent-Log als Gespräch (wer in gedämpfter Zeile, darunter was). */
-function drawTextPreview(ctx: Ctx, theme: BoardTheme, o: WBShape, preview: TextPreview | undefined, legible: (size: number) => boolean, scroll = 0) {
+function drawTextPreview(ctx: Ctx, theme: BoardTheme, o: WBShape, preview: TextPreview | undefined, legible: (size: number) => boolean, scroll = 0, failed = false, ends?: Map<string, number>) {
   const body = { x: o.x + 14, y: o.y + PREVIEW_HEADER + 4, w: o.w - 28, h: o.h - PREVIEW_HEADER - 14 };
   if (body.h < 16 || !legible(12)) return;
-  if (!preview) { drawText(ctx, theme, "Loading…", body, { size: 12, weight: 500, color: theme.muted, lineHeight: 1.5 }); return; }
+  if (!preview) { drawText(ctx, theme, failed ? "This file can’t be loaded right now. Trying again." : "Loading…", body, { size: 12, weight: 500, color: theme.muted, lineHeight: 1.5 }); return; }
   if (preview.lines.length === 0) { drawText(ctx, theme, "Empty file", body, { size: 12, weight: 500, color: theme.muted, lineHeight: 1.5 }); return; }
   ctx.save();
   ctx.beginPath();
@@ -320,7 +329,9 @@ function drawTextPreview(ctx: Ctx, theme: BoardTheme, o: WBShape, preview: TextP
   ctx.font = `400 13px ${font}`;
   let total = preview.more ? 26 : 0;
   for (const line of preview.lines) total += preview.chat ? 24 + Math.min(6, Math.max(1, wrapText((s) => ctx.measureText(s).width, line.text, body.w).length)) * 19 : 18;
-  let y = body.y - Math.max(0, Math.min(scroll, total - body.h));
+  const end = Math.max(0, total - body.h);
+  ends?.set(o.id, end);
+  let y = body.y - Math.min(scroll, end);
   for (const line of preview.lines) {
     if (y >= body.y + body.h) break;
     if (y < body.y - 160) { y += preview.chat ? 24 + Math.min(6, Math.max(1, wrapText((s) => ctx.measureText(s).width, line.text, body.w).length)) * 19 : 18; ctx.font = `400 13px ${font}`; continue; }
@@ -346,7 +357,7 @@ function drawTextPreview(ctx: Ctx, theme: BoardTheme, o: WBShape, preview: TextP
   ctx.restore();
 }
 
-export function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number, editing = false, images?: BoardImages, dpr = 1, scroll = 0) {
+export function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number, editing = false, images?: BoardImages, dpr = 1, scroll = 0, ends?: Map<string, number>) {
   const res = resourcesOf(images);
   // Fernsicht: ein Objekt, das auf dem Bildschirm nur wenige px groß ist, wird ein Rechteck – bei Tausenden
   // sichtbaren Objekten (weit herausgezoomt) kostet sonst jeder Pfad mit Rundung und Rand.
@@ -446,7 +457,8 @@ export function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number,
       }
       if (view === "text" || view === "html" || view === "video" || view === "audio") {
         drawPreviewFrame(ctx, theme, o, zoom, legible);
-        if (view === "text") drawTextPreview(ctx, theme, o, o.ref ? res?.text?.(o.ref, String(o.style?.name ?? "")) : undefined, legible, scroll);
+        if (view === "text") drawTextPreview(ctx, theme, o, o.ref ? res?.text?.(o.ref, String(o.style?.name ?? "")) : undefined, legible, scroll, !!o.ref && res?.textFailed?.(o.ref) === true, ends);
+        else if (res?.embeds && legible(13)) drawText(ctx, theme, embedHint(o, zoom), { x: o.x + 16, y: o.y + PREVIEW_HEADER + 12, w: o.w - 32, h: Math.max(20, Math.min(60, o.h - PREVIEW_HEADER - 24)) }, { size: 13, weight: 500, color: theme.muted, lineHeight: 1.5 });
         break;
       }
       roundRect(ctx, o.x, o.y, o.w, o.h, 14);
@@ -481,7 +493,7 @@ export function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number,
         if (legible(10.5)) drawText(ctx, theme, "PAGE", { x: o.x + 10, y: o.y + 9, w: 40, h: 22 }, { size: 10, weight: 600, color: theme.muted, lineHeight: 1.3, align: "center", middle: true });
         if (legible(13)) drawText(ctx, theme, (o.ref ? res?.title?.(o.ref) : undefined) || o.text || "Untitled", { x: o.x + 60, y: o.y + 10, w: o.w - 72, h: 20 }, { size: 13, weight: 600, color: theme.ink, lineHeight: 1.5 });
         // Nur einige Seiten zeigen ihren Inhalt zugleich; er liegt über diesem Satz.
-        if (legible(13)) drawText(ctx, theme, "Select to show this page", { x: o.x + 16, y: o.y + PREVIEW_HEADER + 12, w: o.w - 32, h: 20 }, { size: 13, weight: 500, color: theme.muted, lineHeight: 1.5 });
+        if (legible(13)) drawText(ctx, theme, embedHint(o, zoom), { x: o.x + 16, y: o.y + PREVIEW_HEADER + 12, w: o.w - 32, h: Math.max(20, Math.min(60, o.h - PREVIEW_HEADER - 24)) }, { size: 13, weight: 500, color: theme.muted, lineHeight: 1.5 });
         break;
       }
       // Seitenkarte: eine echte Seite auf dem Board (Doppelklick öffnet sie).
@@ -532,7 +544,8 @@ export function drawConnector(ctx: Ctx, theme: BoardTheme, c: WBConnector, byID:
   } else if (c.shape === "elbow") {
     const mx = (from.x + to.x) / 2;
     ctx.lineTo(mx, from.y); ctx.lineTo(mx, to.y); ctx.lineTo(to.x, to.y);
-    angle = Math.atan2(0, to.x - mx || 1);
+    // Stehen die Enden übereinander, hat das letzte waagrechte Stück keine Länge: Die Spitze folgt dem senkrechten.
+    angle = Math.abs(to.x - mx) > 0.5 ? Math.atan2(0, to.x - mx) : Math.atan2(to.y - from.y, 0);
   } else {
     const horizontal = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
     const c1 = horizontal ? { x: (from.x + to.x) / 2, y: from.y } : { x: from.x, y: (from.y + to.y) / 2 };
@@ -625,7 +638,7 @@ export function drawBoardObjects(ctx: Ctx, scene: BoardScene, theme: BoardTheme,
   ctx.setTransform(dpr * camera.zoom, 0, 0, dpr * camera.zoom, -camera.x * camera.zoom * dpr, -camera.y * camera.zoom * dpr);
   for (const o of scene.objects) {
     if (isConnector(o)) drawConnector(ctx, theme, o, scene.byID, camera.zoom, scene.editing === o.id);
-    else drawShape(ctx, theme, o, camera.zoom, scene.editing === o.id, images, dpr, scene.previewScroll.get(o.id) ?? 0);
+    else drawShape(ctx, theme, o, camera.zoom, scene.editing === o.id, images, dpr, scene.previewScroll.get(o.id) ?? 0, scene.previewEnds);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }

@@ -6,9 +6,9 @@
 import { looksSensitive, MEMORY_KINDS, normalizedWords, type MemoryKind } from "./suggestions.js";
 
 export interface ImportedFact { fact: string; kind: MemoryKind; sensitive: boolean }
-export interface MemoryImport { /** Wie sich der Assistent nennt („ChatGPT“). */ from?: string; facts: ImportedFact[] }
+export interface MemoryImport { /** Wie sich der Assistent nennt („ChatGPT“). */ from?: string; facts: ImportedFact[]; /** So viele weitere hat die Antwort (`MEMORY_IMPORT_MAX`). */ left?: number; /** Abgebrochen oder fehlerhaft: Gelesen sind nur die ganzen Einträge. */ incomplete?: true }
 
-/** Mehr prüft niemand von Hand; der Rest bleibt im anderen Assistenten. */
+/** Mehr prüft niemand auf einmal von Hand; `left` nennt den Rest, er folgt nach dem Speichern. */
 export const MEMORY_IMPORT_MAX = 200;
 const FACT_CHARS = 1000;
 
@@ -32,14 +32,39 @@ const HEADINGS: readonly [RegExp, MemoryKind][] = [
 
 function fromJSON(text: string): MemoryImport | undefined {
   const start = text.search(/[{[]/), end = Math.max(text.lastIndexOf("}"), text.lastIndexOf("]"));
-  if (start < 0 || end <= start) return undefined;
+  if (start < 0) return undefined;
   let v: unknown;
-  try { v = JSON.parse(text.slice(start, end + 1)); } catch { return undefined; }
+  try { v = JSON.parse(text.slice(start, end + 1)); } catch { return fromBrokenJSON(text); }
   const root = v as { from?: unknown; memories?: unknown } | null;
   const items = Array.isArray(v) ? v : Array.isArray(root?.memories) ? root.memories : undefined;
   if (!items) return undefined;
   const from = !Array.isArray(v) && typeof root?.from === "string" ? root.from.replace(/\s+/g, " ").trim().slice(0, 40) : "";
-  const facts = (items as unknown[]).flatMap((raw): ImportedFact[] => {
+  return { ...(from ? { from } : {}), facts: factsOf(items as unknown[]) };
+}
+
+/** Lange Antworten brechen ab. Dann zählt jeder ganze Eintrag für sich, mit seinen Angaben; `undefined`: war nie unser JSON. */
+function fromBrokenJSON(text: string): MemoryImport | undefined {
+  if (!/["“”„](?:memories|body|sensitive)["“”]\s*:/.test(text)) return undefined;
+  const items: unknown[] = [], open: number[] = [];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\n") quoted = false; // in JSON steht nie ein Zeilenumbruch im Text: nach einem Fehler geht es hier weiter
+    else if (quoted && c === "\\") i++;
+    else if (c === '"') quoted = !quoted;
+    else if (!quoted && c === "{") open.push(i);
+    else if (!quoted && c === "}" && open.length) {
+      const at = open.pop()!;
+      if (i - at > 8 * FACT_CHARS) continue;
+      try { items.push(JSON.parse(text.slice(at, i + 1))); } catch { /* dieser Eintrag ist kaputt */ }
+    }
+  }
+  const from = /"from"\s*:\s*"([^"\\\n]{1,40})"/.exec(text)?.[1]!.replace(/\s+/g, " ").trim();
+  return { ...(from ? { from } : {}), facts: factsOf(items), incomplete: true };
+}
+
+function factsOf(items: readonly unknown[]): ImportedFact[] {
+  return items.flatMap((raw): ImportedFact[] => {
     if (typeof raw === "string") return [{ fact: raw, kind: "Notes", sensitive: false }];
     if (raw === null || typeof raw !== "object") return [];
     const item = raw as Record<string, unknown>;
@@ -49,7 +74,6 @@ function fromJSON(text: string): MemoryImport | undefined {
     const fact = !body ? title : title && body.split(/\s+/).length < 4 ? `${title}: ${body}` : body;
     return [{ fact, kind: kindOf(item.type ?? item.kind), sensitive: item.sensitive === true }];
   });
-  return { ...(from ? { from } : {}), facts };
 }
 
 function fromList(text: string): MemoryImport {
@@ -76,12 +100,13 @@ export function parseMemoryImport(text: string, known: readonly { title: string;
   const read = fromJSON(text) ?? fromList(text);
   const seen = new Set(known.flatMap((m) => [m.title, ...m.body.split("\n")]).map(normalizedWords).filter(Boolean));
   const facts: ImportedFact[] = [];
+  let left = 0;
   for (const f of read.facts) {
     const fact = f.fact.replace(/\s+/g, " ").trim().slice(0, FACT_CHARS), key = normalizedWords(fact);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    facts.push({ fact, kind: f.kind, sensitive: f.sensitive || looksSensitive(fact) || SECRET.test(fact) });
-    if (facts.length === MEMORY_IMPORT_MAX) break;
+    if (facts.length === MEMORY_IMPORT_MAX) left++;
+    else facts.push({ fact, kind: f.kind, sensitive: f.sensitive || looksSensitive(fact) || SECRET.test(fact) });
   }
-  return { ...(read.from ? { from: read.from } : {}), facts };
+  return { ...(read.from ? { from: read.from } : {}), facts, ...(left ? { left } : {}), ...(read.incomplete ? { incomplete: true } : {}) };
 }

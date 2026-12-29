@@ -752,7 +752,7 @@ struct MailTools: View {
 
     private func tool(_ symbol: String, _ label: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Image(sign: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).frame(width: 40, height: 36)
+            Image(sign: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 40, height: 36)
                 .background(on ? Palette.well : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .frame(minWidth: 44, minHeight: 48).contentShape(Rectangle())
         }

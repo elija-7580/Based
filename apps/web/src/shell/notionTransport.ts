@@ -46,5 +46,7 @@ export function describeNotionError(e: unknown, opts: { tauri?: boolean; customB
     return "A browser tab can't reach Notion's API (Notion blocks requests from other websites). Open Based in the desktop app to import directly from Notion — or export from Notion and import the ZIP here.";
   }
   if (network) return "Couldn't reach Notion. Check your internet connection and try again.";
+  // Eine Anmeldeseite statt Notions Antwort (200) oder ein gestörter Server: beides geht vorbei.
+  if (/^Notion API error (200|5\d\d)/.test(message)) return "Notion's answer didn't arrive complete. Check your internet connection and try again in a few minutes.";
   return message;
 }

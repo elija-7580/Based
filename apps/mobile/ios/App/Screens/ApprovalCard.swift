@@ -101,13 +101,19 @@ struct ApprovalCard: View {
         Group {
             Button { answer(false) } label: { Text("Deny").frame(maxWidth: .infinity) }
                 .buttonStyle(SoftStyle()).disabled(!armed || model.busy || model.hold == true)
-            Button { answer(true) } label: {
-                ZStack { Text("Allow").opacity(model.busy ? 0 : 1); if model.busy { ProgressView() } }.frame(maxWidth: .infinity)
+            // What can't be taken back doesn't look like the harmless "Allow", and says what it does.
+            if model.forever == true { allow("Delete forever").buttonStyle(SoftStyle(tint: Palette.danger)).disabled(!mayAllow) } else {
+                allow("Allow").buttonStyle(AllowStyle()).disabled(!mayAllow)
             }
-            .buttonStyle(AllowStyle()).disabled(!mayAllow)
         }
         .controlSize(.large)
         .font(.body.weight(.semibold))
+    }
+
+    private func allow(_ label: String) -> some View {
+        Button { answer(true) } label: {
+            ZStack { Text(label).multilineTextAlignment(.center).opacity(model.busy ? 0 : 1); if model.busy { ProgressView() } }.frame(maxWidth: .infinity)
+        }
     }
 
     private func answer(_ allow: Bool, always: Bool = false) { store.act(part, "answer", model.key, allow, always) }

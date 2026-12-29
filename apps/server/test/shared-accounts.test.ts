@@ -19,6 +19,7 @@ import { KEY_NEEDS_HTTPS, addConnection, AgentStore, answerToolRequest, MAIN_AGE
 import { ServerAgents } from "../src/agent-engine.js";
 import { SharedAccounts, sharedAccountFiles } from "../src/shared-accounts.js";
 import { runScope } from "../src/shared-tools.js";
+import { withOperation } from "@based/brain/mail";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
 
 const cleanup: (() => Promise<void> | void)[] = [];
@@ -373,4 +374,27 @@ describe("API-Schlüssel und Kalender-Links", () => {
     await del(`${app.url}/connections/v1/calendars/work`);
     expect((await post(`${app.url}/local/calendar/fetch`, { id: "work" })).status).toBe(404);
   });
+});
+
+it("mit Kennung kommt die Antwort eines Werkzeugs, sobald sie da ist, auch wenn die Gegenseite den Strom offen lässt", async () => {
+  let closed = 0;
+  const provider = createServer((req, res) => {
+    req.resume();
+    res.on("close", () => { closed++; });
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write('event: message\r\ndata: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}\r\n\r\ndata: {"jsonrpc":"2.0","id":1,"resu');
+    setTimeout(() => res.write('lt":{"content":[{"type":"text","text":"Größe"}]}}\r\n\r\n'), 20);
+  });
+  const url = `${await listen(provider)}/mcp`, app = await startApp({ scheduleEvery: false, shared: new SharedAccounts({ allowHttp: true }) });
+  cleanup.push(() => app.close());
+  addConnection(app.sync.store, { name: "Slow", transport: "http", url, exposeToAgents: true }, "conn-1");
+  await put(`${app.url}/connections/v1/mcp/conn-1`, { auth: "token", url, token: "x" });
+  const ask = () => fetch(app.url + withOperation("/connections/v1/mcp/conn-1/relay", "4f0c1c1e-0000-4000-8000-000000000009"), {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" }, signal: AbortSignal.timeout(3000),
+    body: JSON.stringify({ message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create", arguments: {} } } }),
+  }).then((r) => r.text());
+  const first = await ask();
+  expect(first).toContain('"text":"Größe"');
+  expect(await ask()).toBe(first);
+  await until(() => closed === 1);
 });

@@ -41,3 +41,10 @@ it("scheitert ein bestätigtes Update, steht das auch nach der stillen Suche da"
   expect(shown).toEqual(["The update could not be installed: signature mismatch"]);
   expect(relaunch).not.toHaveBeenCalled();
 });
+
+it("scheitert nur der Neustart, ist das Update trotzdem installiert (E9-039)", async () => {
+  relaunch.mockRejectedValueOnce(new Error("denied"));
+  await checkForUpdates({ interactive: true });
+  expect(shown).toHaveLength(1);
+  expect(shown[0]).toContain("The update is installed, but Based could not restart by itself.");
+});

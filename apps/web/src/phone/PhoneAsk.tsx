@@ -4,6 +4,7 @@
 // „Ask Based“ am Telefon (Elijá, 24.12.2026: „kurze anfragen“): ein Blatt über dem, was man gerade ansieht. Feld mit
 // Tastatur, drei Vorschläge, und nach dem Senden steht die Antwort an derselben Stelle. Der Auftrag gehört dem
 // Hauptagenten: Schließt man das Blatt oder legt das Telefon weg, läuft er weiter, die Antwort steht dann auf Home.
+import { useNativeDictation } from "../mobile/nativeDictation.js";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { citationTarget, type SkillRecord } from "@based/brain";
 import { taskCard, type TaskCardView } from "@based/brain/home";
@@ -31,6 +32,7 @@ import type { CircleState } from "@based/ui";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
+import { useAskMenu, withSkill } from "./askMenu.js";
 import { answerSources } from "./answerSources.js";
 import { answerBlocks } from "./answerBlocks.js";
 import { askButtons, askLines } from "./askCard.js";
@@ -66,7 +68,9 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
   const [asked, setAsked] = useState(taskID);
   const [withPage, setWithPage] = useState(true);
   const about = withPage ? page : undefined;
-  const [error, setError] = useState<string>();
+  // Jeder Frage ihr Fehler: Was bei der vorigen noch unterwegs war und scheitert, steht nicht unter der nächsten.
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({}), error = errors[asked ?? ""];
+  const setError = (text: string | undefined) => setErrors((now) => ({ ...now, [asked ?? ""]: text }));
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
   const card = useMemo<TaskCardView & { asked: string } | undefined>(() => {
     const t = asked && snap?.tasks.find((x) => x.id === asked);
@@ -103,17 +107,17 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
   const open = useRef(true);
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const leave = (r: Route) => { onClose(); onNavigate(r); };
-  const send = async (text: string) => {
+  const send = async (text: string, projectID?: string) => {
     if (!writable) return false;
     setError(undefined);
     feel("light");
-    const task = await rt.submit(about ? aboutPage(text, about.title, linkOf({ type: "page", id: about.id })) : text);
+    const task = await rt.submit(about ? aboutPage(text, about.title, linkOf({ type: "page", id: about.id })) : text, projectID ? { projectID } : {});
     setAsked(task.id);
     return true;
   };
   const save = () => act(async () => { const id = card && await saveAnswer(client, card); if (id && open.current) leave({ name: "page", id }); });
   const chat = () => act(async () => { if (card) await continueAnswer(client, card, () => open.current); if (open.current) onClose(); });
-  return { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, withPage, setWithPage, error, setError, save, chat };
+  return { rt, ui, card, projectName, writable, act, commands, skills, sources, leave, send, about, withPage, setWithPage, error, setError, save, chat };
 }
 
 export function PhoneAsk(props: PhoneAskProps) {
@@ -121,7 +125,7 @@ export function PhoneAsk(props: PhoneAskProps) {
   const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, withPage, setWithPage, error, save, chat } = usePhoneAsk(props);
   return <BasedDialog open title={card ? card.input : "Ask Based"} onClose={onClose} testID="phone-ask-sheet">
     {card ? <TaskCard card={card} projectName={projectName} answerView={card.answer === undefined ? undefined : <AnswerMarkdown text={card.answer} streaming={false} />}
-      onAnswer={(o) => act(() => rt.runner.answer(card.id, o))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
+      projects={client.getState().agents?.projects} onAnswer={(o, context) => act(() => context ? rt.runner.answer(card.id, o, context) : rt.runner.answer(card.id, o))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
       onUndo={() => act(() => rt.runner.undo(card.id))} onRetry={() => act(() => rt.runner.retry(card.id))}
       onClose={() => { dismissedCards.add(card.id); onClose(); }} onOpenPage={(id) => leave({ name: "page", id })}
       onSaveAsPage={save}
@@ -152,20 +156,27 @@ const WRITES = /^(option:|(file|confirm|undo|retry|save|chat)$)/;
 /** Dasselbe Blatt aus SwiftUI (apps/mobile/ios/App/Screens/AskSheet.swift): Feld, Vorschläge für „/“ und „@“, Antwort. */
 export function NativeAsk(props: PhoneAskProps) {
   const { client, page, onClose } = props;
-  const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, setWithPage, error, setError, save, chat } = usePhoneAsk(props);
+  const { rt, ui, card, projectName, writable, act, commands, skills, sources, leave, send, about, setWithPage, error, setError, save, chat } = usePhoneAsk(props);
   const config = aiConfig(), model = useModel(config);
-  useEffect(() => { if (!ui.ready && !config.getState().loaded) void config.load(); }, [config, ui.ready]);
+  useEffect(() => { if (!config.getState().loaded) void config.load(); void config.loadPlanModels(); }, [config]);
+  const picks = useAskMenu({ client, config, skills, leave, onError: setError });
   const { shown, given, latest, put, type, mentions, stale } = useNativeDraft(client, "phone-ask");
   const [sending, setSending] = useState(false), onWay = useRef(false);
   const rows = nativeRows();
   const suggest = mentions(rows)
-    ?? composeCommandHits(shown, commands).slice(0, 6).map((c) => rows.row({ id: c.id, title: c.title, lead: symbolLead(c.icon), ...(c.kind ? { detail: c.kind } : {}) }, () => { put(c.insert ?? ""); c.run?.(); }));
+    ?? composeCommandHits(shown, commands).slice(0, 6).map((c) => rows.row({ id: c.id, title: c.title, lead: symbolLead(c.icon), ...(c.kind ? { detail: c.kind } : {}) }, () => {
+      // Ein Skill steht am Handy als Marke über dem Text, wie im Chat.
+      const skill = skills.find((s) => "skill-" + s.id === c.id);
+      if (skill) picks.setSkill(skill.id);
+      put(skill ? "" : c.insert ?? "");
+      c.run?.();
+    }));
   const submit = async (value: string) => {
     // Sofort gesperrt: Der zweite Tipp kommt, bevor neu gezeichnet ist.
     if (!value.trim() || onWay.current || !writable) return;
     onWay.current = true;
     setSending(true);
-    try { if (await send(value) && value === latest.current) put(""); }
+    try { if (await send(withSkill(picks.skill?.name, value), picks.project?.id)) { picks.setSkill(undefined); if (value === latest.current) put(""); } }
     catch (e) { feel("error"); setError(`Not sent. ${e instanceof Error ? e.message : String(e)}`); }
     finally { onWay.current = false; setSending(false); }
   };
@@ -184,10 +195,11 @@ export function NativeAsk(props: PhoneAskProps) {
   // Von einer Antwort aus einer Trennlinie bliebe nichts zu zeichnen. Das sagt das Blatt, statt nur Knöpfe zu zeigen.
   const blocks = answered ? answerBlocks(card.answer!) : [], said: NativeBlock[] = answered && !blocks.length ? [{ kind: "text", text: "This answer is empty." }] : blocks;
   const missing = !ui.ready && config.getState().loaded && !model.checking && !model.ready;
+  const dictate = useNativeDictation(key, writable && !sending);
   useNativePart("ask", {
     key, title: card ? card.input : "Ask Based", placeholder: card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…", writable, sending, working: !!card && PHASE[card.phase] === "running",
     ideas: card ? [] : (about ? PAGE_IDEAS : IDEAS).map((s) => rows.row({ id: "idea:" + s.text, title: s.text, lead: symbolLead(s.icon) }, () => submit(s.text))),
-    ...(page ? { about: { title: page.title, on: !!about } } : {}), suggest, draft: given,
+    ...(page ? { about: { title: page.title, on: !!about } } : {}), suggest, draft: given, ...(writable ? { menu: picks.menu } : {}), ...(picks.chips.length ? { chips: picks.chips } : {}),
     ...(card && !answered ? { status: { state: PHASE[card.phase] ?? "open", text: card.head } } : {}),
     steps: !card || answered ? [] : [
       ...card.plan.map((a) => ({ id: "plan:" + a.id, plain: true as const, title: a.label, lead: { state: a.applied ? "done" as const : "open" as const }, ...(a.blocked ? { detail: "Blocked" } : a.needsOK && !a.applied ? { detail: "Needs your OK" } : {}) })),
@@ -200,9 +212,9 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
     ...(error ? { error } : {}),
   }, {
-    ...rows.on, image: picture,
+    ...rows.on, dictate, image: picture,
     // Weggezogen wurde das Blatt dieser Frage. Steht hier schon die nächste, bleibt sie.
-    close: (of?: string) => { if (!of || of.split(":")[0] === (card?.id ?? "")) onClose(); }, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
+    close: (of?: string) => { if (!of || of.split(":")[0] === (card?.id ?? "")) onClose(); }, about: () => setWithPage(!about), menu: picks.pick, chip: picks.drop, model: () => leave({ name: "settings", page: "agents" }),
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
     // Je Stand zählt ein Tipp, bis er scheitert: Doppelt getippt legte „Save as page“ sonst zwei Seiten an.
     press: async (id: string, of: string) => {

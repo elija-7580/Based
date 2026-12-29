@@ -4,7 +4,9 @@
 // Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
-import { citationTarget, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
+import { useNativeDictation } from "./nativeDictation.js";
+import { deletesForever } from "@based/brain/home";
+import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { useModel } from "../ai/model.js";
@@ -12,14 +14,15 @@ import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
 import { memoryLine, undoable } from "../brain/memoryLine.js";
 import type { BrainChat } from "../brain/runtime.js";
-import { activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import { secretsClient } from "../secrets/client.js";
 import { secretPlace, type SecretAsk } from "@based/brain/secrets";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
+import { contextReading } from "../chat/contextReading.js";
 import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
-import type { ChatRowActions } from "../chat/ChatView.js";
+import type { ChatListState, ChatRowActions } from "../chat/ChatView.js";
 import { CHAT_COMMANDS, skillCommands, speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
 import { failureText } from "../chat/failureText.js";
@@ -30,7 +33,7 @@ import { groupChats } from "../chat/projectThread.js";
 import { acpKind, approvalDetail, basedTool, plainOutput, stepLabel, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "../chat/steps.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
-import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
+import { cliDetail, cliKey, cliTitle, useCliChats, useCliTranscript } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { logoSymbol } from "../connections/logoMarks.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
@@ -63,16 +66,17 @@ const FACES = 8;
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
 
-export function NativeChats({ client, chats, active, current, actions, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
-  client: StoreClient; chats: readonly ChatInfo[]; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
-  onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
+export function NativeChats({ client, chats, list, active, current, actions, onTalk, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
+  client: StoreClient; chats: readonly ChatInfo[]; /** Warum noch keine dastehen (noch nicht geladen, `retry`: gescheitert). */ list?: ChatListState | undefined; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
+  /** Das Gespräch mit dem Hauptagenten: steht immer ganz oben. */ onTalk: () => void; onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
 }) {
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(STEP), [folded, setFolded] = useState(true);
   const [naming, setNaming] = useState<ChatInfo>();
   const search = useChatSearch(client, query);
   const team = useSyncExternalStore(client.subscribe, client.getState).agents, runs = team?.runs;
   const cli = useCliChats(), rows = nativeRows(), q = query.trim();
-  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
+  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current, team?.turnChats);
+  const talking = runs?.find((r) => isConversationTurn(r.data) && !isRunFinished(r.data.status))?.data.status;
   const row = (c: ChatInfo) => rows.row({ id: c.id, title: c.title || "New chat", ...(active[c.id] === "needs" ? { detail: "Needs approval", tone: "needs" as const } : active[c.id] ? { detail: "Working…" } : c.summary ? { detail: c.summary } : {}),
     end: relative(new Date(fromSwift(c.updatedAt))), lead: active[c.id] ? { state: active[c.id]! } : symbolLead("chat") }, () => onOpen(c.id), [
     { id: "pin", label: c.pinned ? "Unpin" : "Pin to top", symbol: c.pinned ? "pin.slash" : "pin", edge: "leading", run: () => actions.pin?.(c) },
@@ -89,17 +93,18 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     page: "chats", title: "Chats", ...(chats.length && !q ? { detail: chats.length === 1 ? "1 chat" : `${chats.length} chats` } : {}), views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
     // Die Agenten als Gesichter über den Gesprächen (Vorbild Notion, 25.12.2026). Wer gerade arbeitet, trägt den Kreis.
     sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
+      { id: "main", rows: [rows.row({ id: "main-agent", title: "Main agent", detail: talking === "needsYou" ? "Needs approval" : talking ? "Working…" : "One conversation on all your devices", lead: talking ? { state: talking === "needsYou" ? "needs" : "running" } : symbolLead("agent") }, onTalk)] },
       ...(faces.length ? [{ id: "faces", title: "Agents", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: cliTitle(x), detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
-      : chats.length || coding.length ? {} : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
+      : chats.length || coding.length ? {} : list ? { empty: list.retry ? { title: "Couldn’t load your chats", text: "Check your connection and try again.", symbol: "exclamationmark.triangle", button: "Try again" } : { title: "Loading…", text: "", symbol: "bubble.left" } } : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
   }, {
-    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: onNew, toggle: () => setFolded(!folded), tool: () => onImport?.(),
+    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: () => (list?.retry ?? onNew)(), toggle: () => setFolded(!folded), tool: () => onImport?.(),
   });
   return <>
     <div hidden data-native-page="list:chats" /><AreaActions main={{ label: "New chat", onClick: onNew }} />
@@ -197,16 +202,16 @@ function useNativeTurns(input: TurnsInput) {
       return made;
     };
     const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
-    const step = (turn: string, g: StepGroup): NativeStep => {
+    const step = (turn: string, g: StepGroup, stale: boolean): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : waitingTarget(part, ask));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
-      return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
+      return { id: g.id, label: g.label, state: failed || (stale && g.parts.some(unfinished)) ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
         ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? startOf(output) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
-        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
+        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : stale && g.parts.some(unfinished) ? { note: NOT_CONFIRMED } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
     let asked: Extract<TranscriptItem, { kind: "user" }> | undefined;
@@ -237,27 +242,29 @@ function useNativeTurns(input: TurnsInput) {
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
         // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
-        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g)); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g, !turn.done && (end ? input.resumable && !s.running : true))); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
       const seen = !viewing && activityOf(turn, active, !!s.reconnecting, meta), n = users[i]!, answer = viewing?.text ?? turn.text;
       const events = brainEvents?.get(n) ?? [], memories = memorySuggestionsOf(events), hidden = events.find((e) => e.type === "redaction") as { count: number } | undefined;
       const skills = events.flatMap((e) => (e.type === "skills" ? (e as unknown as { skills: { name: string }[] }).skills.map((k) => k.name) : []));
-      const retry = [{ id: "retry", label: "Retry", primary: true as const }];
+      const empty = !viewing && emptyAnswer(turn), retry = [{ id: "retry", label: "Retry", primary: true as const }];
       return { id: item.id, kind: "answer", pieces, ...(count > 1 && turn.done ? { version: { at, count, ...(label ? { label } : {}) } } : {}),
         ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
-        lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
+        lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(empty && !(last && actions) ? ["The model sent an empty answer."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
           ...memories.filter((m) => m.state !== "pending" && !undoable(m)).map(memoryLine)],
         notes: [
           // Was scheiterte, war die neueste Fassung. Unter einer älteren stünde es an der falschen Antwort.
           ...(!viewing && turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
-          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
+          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: [cutOffText(turn)], buttons: retry }] : []),
+          ...(empty && last && actions ? [{ id: "error", symbol: "info.circle", title: "The model sent an empty answer", lines: ["Try again, or choose another model."], buttons: retry }] : []),
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
           ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
-        tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
+        // Eine ältere Fassung ist ganz, auch wenn die neueste scheiterte.
+        tools: !turn.done || !n || (!viewing && turn.error && !turn.stopped && !turn.text) || (empty && last) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
           ...(!actions ? [] : [
             { id: "again", label: "Regenerate", symbol: "arrow.clockwise", ...off }, ...(answer ? [{ id: "speak", label: "Read aloud", symbol: "speaker.wave.2" }, { id: "shorter", label: "Shorter", symbol: "text.badge.minus", ...off }, { id: "simpler", label: "Simpler", symbol: "lightbulb", ...off }] : []),
@@ -315,7 +322,7 @@ function useNativeTurns(input: TurnsInput) {
       if (at.item.kind === "user") {
         const text = researchQuestion(at.item.text) ?? at.item.text;
         if (tool === "copy") return { copy: text };
-        if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
+        if (tool === "edit" && !actions?.busy) actions?.edit?.(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
         return null;
       }
       const { turn } = at.item, shown = drawn ?? versions[id] ?? turn.variants.length;
@@ -325,7 +332,7 @@ function useNativeTurns(input: TurnsInput) {
       if (tool === "speak") return { speak: speakableText(text) };
       if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n, earlier);
       else if (!actions || actions.busy) return null;
-      else if (tool === "skill") actions.saveSkill?.(at.n, earlier); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool, earlier);
+      else if (tool === "skill") actions.saveSkill?.(at.n, earlier); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite?.(at.n, tool, earlier);
       return null;
     },
     note: (id: string, note: string, button: string) => {
@@ -375,7 +382,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   return {
     key: chat + "|" + ask.key, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
+    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(deletesForever(tool) ? { forever: true as const } : {}), ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
   };
 }
 
@@ -396,6 +403,7 @@ export interface NativeConversationProps {
 export function NativeConversation(p: NativeConversationProps) {
   const { s, controller, config, brain, client } = p, shelf = useShelf(), artifact = useShelfOpen();
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
+  const dictate = useNativeDictation(p.draftKey, p.writable && !s.loading);
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
   /** Gilt sofort, nicht erst nach dem nächsten Zeichnen: „Allow“ und „Deny“ dicht hintereinander sind eine Entscheidung. */
@@ -442,8 +450,15 @@ export function NativeConversation(p: NativeConversationProps) {
     if (c.skill) brain?.swapChip(undefined, c.skill); else if (c.hint) field.put(`/${c.name} ${field.latest.current}`); else p.submit("/" + c.name);
   } })) }] } : undefined, () => setCommanding(false));
 
+  const [allSkills, setAllSkills] = useState<{ id: string; name: string; description: string }[]>();
+  useEffect(() => {
+    let live = true;
+    void brain?.client.skills().then((k) => { if (live) setAllSkills(k.filter((x) => x.enabled !== false)); }, () => undefined);
+    return () => { live = false; };
+  }, [brain]);
+
   const missing = p.settled && !s.ready && !p.model.checking, /* Nur ein eingetragener Server kann fehlen; ohne ihn führt der Knopf zu den Modellen und heißt auch so (Astra F149). */ offline = missing && config.serverModel() !== undefined && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
-  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
+  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [];
   const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
   const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   /** Die Antwort gilt dem Text, nach dem gefragt wurde. Steht inzwischen ein anderer im Feld, geht er nicht damit hinaus: Wer ihn sendet, wird neu gefragt. */
@@ -484,7 +499,11 @@ export function NativeConversation(p: NativeConversationProps) {
   const menu: (NativeChoice & { run?: (id: string) => void })[] = [
     { id: "permission", label: "Permission", symbol: "hand.raised", choices: p.permissions.map((x) => ({ id: x.name, label: x.name, on: x.name === p.permission })), run: p.onPermission },
     ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
-    ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
+    // Alle eingeschalteten Skills, nicht nur die zum Text passenden: Sonst fehlte der Eintrag vor dem ersten Wort (Elijá, 28.12.2026).
+    ...(!brain || !allSkills ? [] : allSkills.length ? [{ id: "skill", label: "Skill", symbol: "wand.and.stars", choices: allSkills.map((k) => ({ id: k.id, label: k.name, ...(mind?.chips.some((c) => c.id === k.id) ? { on: true } : {}) })), run: (id: string) => {
+      const k = allSkills.find((x) => x.id === id);
+      if (mind?.chips.some((c) => c.id === id)) brain.removeChip(id); else if (k) brain.swapChip(undefined, { id: k.id, name: k.name, description: k.description });
+    } }] : [{ id: "skills", label: "Create a skill…", symbol: "wand.and.stars", run: () => go({ name: "team", tab: "skills" }) }]),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
     // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
     ...(s.loading ? [] : [{ id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } }]),
@@ -492,15 +511,16 @@ export function NativeConversation(p: NativeConversationProps) {
     ...found.map((label) => ({ id: "extra:" + label, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => [...extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button") ?? []].find((b) => b.textContent?.trim() === label)?.click() })),
   ];
   const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
+  const context = s.loading ? undefined : contextReading(s.events, config.activeModel()?.ref);
   useNativePart("chat", {
     page: PAGE, title: p.title, ...(s.loading ? { loading: true as const } : {}), ...(s.error && !(missing && s.error === p.model.fix) ? { error: s.error } : {}),
     ...(p.items.length || s.loading ? {} : { empty: { title: "New chat", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
     notes: notes.map(({ press: _, ...n }) => n), queue: s.waiting.map((w) => ({ id: w.id, text: w.text })), ...(approval ? { approval } : {}), ...(focus ? { focus } : {}),
-    field: { placeholder: !s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based", draft: { id: p.draftKey, ...field.given }, suggest,
+    field: { ...(context ? { context } : {}), placeholder: !s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based", draft: { id: p.draftKey, ...field.given }, suggest,
       chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
-    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string, rev?: number) => { if (field.stale(rev)) return; const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
+    ...rows.on, ...turns, dictate, image: picture, type: field.type, send: (value: string, rev?: number) => { if (field.stale(rev)) return; const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
     button: (id: string, button: string) => notes.find((n) => n.id === id)?.press[button]?.(),
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),

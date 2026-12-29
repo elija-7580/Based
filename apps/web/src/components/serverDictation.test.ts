@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { alternativeServer, dictationLanguage, readyServer, recordDictation, rememberLanguage } from "./serverDictation.js";
+
+const server = { url: "https://based.example", token: "fixture", local: false };
+const local = { ...server, url: "http://127.0.0.1:5000", local: true };
+const connection = vi.hoisted(() => ({ get: vi.fn(), subscribe: vi.fn(), guest: false }));
+vi.mock("../shell/storage.js", () => ({ syncConfig: connection }));
+vi.mock("../shell/guest.js", () => ({ isGuest: () => connection.guest }));
+vi.mock("../meeting/servers.js", () => ({ transcriptionServers: async () => [local, server] }));
+
+// The composer probes Whisper before capturing. Load the same chunk before installing per-test fetch mocks.
+beforeAll(async () => { await import("../meeting/whisper.js"); });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  connection.guest = false;
+});
+
+function setup() {
+  const stop = vi.fn();
+  const start = vi.fn();
+  const finish = vi.fn(), preview = vi.fn();
+  const stream = { getTracks: () => [{ stop }] };
+  const mic = vi.fn(async () => stream);
+  const unsubscribe = vi.fn();
+  connection.get.mockReturnValue(server);
+  connection.subscribe.mockReturnValue(unsubscribe);
+  const post = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ transcription: [
+    { text: "Projekt Atlas.", offsets: { from: 0, to: 1000 } }, { text: "Call Lea.", offsets: { from: 1000, to: 2000 } },
+  ] }));
+  vi.stubGlobal("fetch", post);
+  vi.stubGlobal("navigator", { language: "en-US", mediaDevices: { getUserMedia: mic } });
+  vi.stubGlobal("OfflineAudioContext", class {
+    async decodeAudioData() { return { numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array(32000) }; }
+  });
+  vi.stubGlobal("MediaRecorder", class {
+    state = "recording";
+    start = start;
+    ondataavailable?: (event: { data: Blob }) => void;
+    onstop?: () => void;
+    stop() {
+      this.state = "inactive";
+      queueMicrotask(() => {
+        this.ondataavailable?.({ data: new Blob(["last words"]) });
+        this.onstop?.();
+      });
+    }
+  });
+  return { stop, start, finish, preview, mic, stream, post, unsubscribe };
+}
+
+it.each([["auto", "auto"], ["de-AT", "de"], ["de-CH", "de"], ["it", "it"]])("records in %s independently of the UI and waits for the final audio event", async (language, iso) => {
+  const events = setup();
+  const capture = recordDictation(server, language!, events);
+  await vi.waitFor(() => expect(events.start).toHaveBeenCalledOnce());
+  expect(events.post).not.toHaveBeenCalled();
+  capture.stop();
+  capture.stop();
+  await vi.waitFor(() => expect(events.finish).toHaveBeenCalledExactlyOnceWith("Projekt Atlas. Call Lea.", undefined));
+  expect(events.post).toHaveBeenCalledOnce();
+  const [url, init] = events.post.mock.calls[0]!;
+  expect(url).toBe(server.url + "/local/transcribe?language=" + iso);
+  expect(init.redirect).toBe("error");
+  expect((init.body as Uint8Array).length).toBe(64_044);
+  expect(events.stop).toHaveBeenCalledOnce();
+  expect(events.unsubscribe).toHaveBeenCalledOnce();
+});
+
+it("releases a late microphone grant after changing chat, without uploading", async () => {
+  const events = setup();
+  const capture = recordDictation(server, "auto", events);
+  capture.abort();
+  await vi.waitFor(() => expect(events.stop).toHaveBeenCalledOnce());
+  expect(events.start).not.toHaveBeenCalled();
+  expect(events.post).not.toHaveBeenCalled();
+  expect(events.finish).not.toHaveBeenCalled();
+});
+
+it("drops audio if the selected server changes during recording", async () => {
+  const events = setup();
+  const capture = recordDictation(server, "auto", events);
+  await vi.waitFor(() => expect(events.start).toHaveBeenCalledOnce());
+  connection.get.mockReturnValue({ ...server, token: "different" });
+  connection.subscribe.mock.calls.at(-1)![0]();
+  capture.stop();
+  expect(events.stop).toHaveBeenCalledOnce();
+  expect(events.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("changed"));
+  expect(events.post).not.toHaveBeenCalled();
+});
+
+it("aborts an upload on cancel and ignores a late response", async () => {
+  const events = setup();
+  let resolve!: (value: Response) => void;
+  events.post.mockReturnValueOnce(new Promise(r => { resolve = r; }));
+  const capture = recordDictation(server, "auto", events);
+  await vi.waitFor(() => expect(events.start).toHaveBeenCalledOnce());
+  capture.stop();
+  await vi.waitFor(() => expect(events.post).toHaveBeenCalledOnce());
+  capture.abort();
+  expect(events.post.mock.calls[0]![1].signal?.aborted).toBe(true);
+  resolve(Response.json({ transcription: [{ text: "Late" }] }));
+  await new Promise(r => setTimeout(r, 0));
+  expect(events.finish).not.toHaveBeenCalled();
+});
+
+it("offers the Mac first and does not probe any owner server for a guest", async () => {
+  const events = setup();
+  events.post.mockResolvedValueOnce(Response.json({ ready: true }));
+  expect(await readyServer(new AbortController().signal)).toEqual(local);
+  connection.guest = true;
+  expect(await readyServer(new AbortController().signal)).toBeUndefined();
+  expect(events.post).toHaveBeenCalledOnce();
+  expect(events.mic).not.toHaveBeenCalled();
+});
+
+it("persists only the language and rejects invalid stored choices", () => {
+  const data = new Map();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k), setItem: (k: string, v: string) => data.set(k, v) });
+  expect(dictationLanguage()).toBe("auto");
+  rememberLanguage("de-AT");
+  expect(dictationLanguage()).toBe("de-AT");
+  expect([...data.values()]).toEqual(["de-AT"]);
+  rememberLanguage("unsupported");
+  expect(dictationLanguage()).toBe("auto");
+});
+
+it("checks only the chosen server and rejects a stale choice without falling back", async () => {
+  const events = setup();
+  const signal = new AbortController().signal;
+  expect(alternativeServer(local)).toEqual(server);
+  events.post.mockResolvedValueOnce(Response.json({ ready: false }));
+  expect(await readyServer(signal, server)).toBeUndefined();
+  expect(events.post).toHaveBeenCalledOnce();
+  expect(events.post.mock.calls[0]![0]).toBe(server.url + "/local/transcribe");
+  expect(await readyServer(signal, { ...local, token: "old" })).toBeUndefined();
+  connection.get.mockReturnValue({ ...server, token: "changed" });
+  expect(await readyServer(signal, server)).toBeUndefined();
+  expect(events.post).toHaveBeenCalledOnce();
+  connection.get.mockReturnValue({ ...local, url: local.url + "/" });
+  expect(alternativeServer(local)).toBeUndefined();
+  connection.guest = true;
+  expect(alternativeServer(local)).toBeUndefined();
+  expect(events.mic).not.toHaveBeenCalled();
+});

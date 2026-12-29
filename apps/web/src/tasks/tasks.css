@@ -56,6 +56,7 @@
 .task-subtasks{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line)}
 .task-subtasks-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .task-subtasks-list li{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.task-subtasks-lost{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);min-width:0}
 .task-subtasks-list li[data-done] .button{text-decoration:line-through;color:var(--ink-soft)}
 .task-activity-quick{display:flex;flex-wrap:wrap;gap:var(--space-1);align-self:stretch}
 
@@ -91,3 +92,9 @@
 .task-github-pull .task-github-link{flex:1}
 .task-github-pull-state{flex:none;white-space:nowrap}
 .task-github-pull[data-checks=failing][data-state=open] .task-github-pull-state,.task-github-pull[data-checks=failing][data-state=draft] .task-github-pull-state{color:var(--danger)}
+/* Coding-Sitzungen an der Aufgabe (TaskCoding.tsx) */
+.task-coding-run{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);min-width:0}
+.task-coding-run > .coding-ask{flex:1 0 100%;min-width:0}
+.task-coding-line{display:flex;flex:1 1 16rem;align-items:center;gap:var(--space-2);min-width:0}
+.task-coding-line > *{flex:none}
+.task-coding-line > .task-coding-folder{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

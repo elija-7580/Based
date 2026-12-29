@@ -6,15 +6,14 @@ import { useEffect } from "react";
 import { useModel } from "../ai/model.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 
-const settings = { name: "settings", page: "agents" } as const;
-export type ModelSetup = (target: typeof settings) => void;
+const settings = { name: "settings", page: "agents" } as const, sync = { name: "settings", page: "sync" } as const;
+export type ModelSetup = (target: typeof settings | typeof sync) => void;
 
 const messages = {
   chat: "Draft now. Connect a model to send.",
   summary: "No summary yet. Connect a model to summarize the transcript.",
   team: "No model connected. Agents need a model to run.",
   assignment: "No model is set up yet. Tasks are saved. If a run fails, open it and choose Retry after setup.",
-  request: "No model set up: tasks are saved and wait.",
   feed: "Connect a model to get agent suggestions.",
   suggestion: "This run needs a model and may fail without one.",
   planner: "New requests will wait.",
@@ -48,7 +47,7 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
   if (notice.context === "chat" && !model.ready && config.serverModel() !== undefined) {
     const offline = !config.serverReachable() && !config.needsDeviceModel();
     return <BasedInlineStatus message={offline ? "Server unavailable. Your draft is saved." : "Model unavailable. Check your connection or sign-in."}
-      action={<BasedButton label={offline ? "Sync & server…" : "Check model settings"} variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
+      action={<BasedButton label={offline ? "Sync & server…" : "Check model settings"} variant="ghost" onClick={() => notice.onSetup(offline ? sync : settings)} />} />;
   }
   if (notice.context === "assignment" && !model.ready && config.serverModel() !== undefined) {
     return <BasedInlineStatus testID={notice.testID} message="Server model unavailable. You can still save tasks."

@@ -1,6 +1,6 @@
 // BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Leiste ganz links. Oben eine
 // Zeile je Bereich (Liste `order` in navLayout), unten Trash und Settings; Seltenes (Meetings, People, Drive, Graph,
-// Connections) steht unter „More“, Coding nur im erweiterten Agenten-Modus = „Show agent details“. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
+// Connections) steht unter „More“, CLI-Sitzungen stehen im Chat. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
 // zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
 import { TODAY_NAME } from "./names";
@@ -8,7 +8,7 @@ import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
 import type { Route } from "./router.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
+export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates" | "apps";
 
 export interface NavDef {
   id: NavID;
@@ -48,7 +48,10 @@ export const NAV: readonly NavDef[] = [
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Meetings", home: "none" },
   { id: "drive", name: "Drive", home: "none", jump: "v" },
+  { id: "apps", name: "Apps", home: "none" },
   { id: "graph", name: "Graph", home: "none", jump: "g" },
+  { id: "templates", name: "Templates", home: "none" },
+  // Existing CLI sessions remain reachable from Chat, saved links and the keyboard.
   { id: "coding", name: "Coding", home: "none", jump: "k" },
 ];
 
@@ -59,8 +62,8 @@ export const NAV: readonly NavDef[] = [
 export const AREA_FAMILY: readonly { parent: NavID; label: string; children: readonly NavID[]; /** Der Bereich listet sie selbst in seiner Spalte; von dort führt nur die Zeile zurück. */ own?: true }[] = [
   { parent: "tasks", label: "Tasks", children: ["projects"] },
   { parent: "calendar", label: "Calendar", children: ["calls"], own: true },
-  { parent: "team", label: "Agents", children: ["chat", "coding"] },
-  { parent: "library", label: "Pages", children: ["customers", "drive", "graph"] },
+  { parent: "team", label: "Agents", children: ["chat"] },
+  { parent: "library", label: "Pages", children: ["customers", "drive", "apps", "templates", "graph"] },
 ];
 /** Der Eintrag der Leiste, zu dem ein Bereich gehört (er selbst, wenn er dort steht). */
 export const areaParent = (id: NavID): NavID =>
@@ -121,11 +124,11 @@ export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean;
 export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "team", "projects", "coding", "foryou"]);
 
 /**
- * Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI.
+ * Darf der Eintrag überhaupt erscheinen? CLI-Gespräche gehören in Chat, auch im erweiterten Modus.
  * Ein Gast hat keine Bereiche (shell/guestScope.ts).
  */
 export const navAvailable = (id: NavID, opts: NavOpts) =>
-  guestAllowsCommand(id, opts.guest) && (opts.ai !== false || !AI_NAV.has(id)) && (id !== "coding" || opts.advanced) && commandVisible(id, opts.channel ?? CHANNEL);
+  guestAllowsCommand(id, opts.guest) && (opts.ai !== false || !AI_NAV.has(id)) && id !== "coding" && commandVisible(id, opts.channel ?? CHANNEL);
 
 export interface NavLayout {
   top: NavID[];
@@ -147,7 +150,7 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
   // Keep destinations in place when the user folds the sidebar. Search moves
   // into the quick actions on expansion without losing its saved rail position.
-  const order: NavID[] = ["home", "notifications", "tasks", "calendar", "mail", "team", "library"];
+  const order: NavID[] = ["home", "notifications", "tasks", "calendar", "mail", "team", "coding", "library"];
   const visible = (id: NavID) => !opts.workspace || id !== "search";
   return {
     top: sorted(top.filter(visible), prefs.order?.length ? prefs.order : order),
@@ -223,10 +226,21 @@ export function hideNav(prefs: NavPrefs, id: NavID): NavPrefs {
   return { pinned: without(prefs.pinned, id), hidden: [...without(prefs.hidden, id), id], ...keep(prefs, without(prefs.lowered, id)) };
 }
 
-/** Wieder zeigen: an seinem Stammplatz, bzw. oben angepinnt, wenn er keinen hat (Graph, Coding). */
+/** Wieder zeigen: an seinem Stammplatz, bzw. oben angepinnt, wenn er keinen hat (Graph). */
 export function showNav(prefs: NavPrefs, id: NavID): NavPrefs {
   const next: NavPrefs = { pinned: prefs.pinned, hidden: without(prefs.hidden, id), ...keep(prefs, prefs.lowered ?? []) };
   return NAV.find((n) => n.id === id)?.home === "none" ? pinNav(next, id) : next;
+}
+
+/** Die neue Reihe mit dem, was gerade fehlt: jedes wieder hinter dem, hinter dem es stand. */
+function withAway(shown: readonly NavID[], old: readonly NavID[] | undefined, away: (x: NavID) => boolean): NavID[] {
+  const out = [...shown];
+  (old ?? []).forEach((x, i) => {
+    if (!away(x) || out.includes(x)) return;
+    const before = old!.slice(0, i).reverse().find((y) => out.includes(y));
+    out.splice(before ? out.indexOf(before) + 1 : 0, 0, x);
+  });
+  return out;
 }
 
 /**
@@ -246,8 +260,11 @@ export function moveNav(prefs: NavPrefs, id: NavID, to: "top" | "footer", before
   const pinned = top.filter((x) => home(x) !== "top");
   const lowered = footer.filter((x) => home(x) !== "footer");
   // Angepinntes, das gerade nicht erscheinen darf (Coding ohne Agenten-Modus), bleibt angepinnt.
-  for (const x of prefs.pinned) if (x !== id && !pinned.includes(x) && !top.includes(x) && !footer.includes(x) && !shownPrefs.hidden.includes(x)) pinned.push(x);
-  return { pinned, hidden: shownPrefs.hidden, ...(lowered.length ? { lowered } : {}), order: top, footerOrder: footer };
+  const away = (x: NavID) => x !== id && !top.includes(x) && !footer.includes(x) && !shownPrefs.hidden.includes(x);
+  for (const x of prefs.pinned) if (away(x) && !pinned.includes(x)) pinned.push(x);
+  // Ebenso, was im Fuß lag, und sein Platz in beiden Reihen (Agents bei ausgeschalteter AI; Astra, E16-028).
+  for (const x of prefs.lowered ?? []) if (away(x)) lowered.push(x);
+  return { pinned, hidden: shownPrefs.hidden, ...(lowered.length ? { lowered } : {}), order: withAway(top, prefs.order, away), footerOrder: withAway(footer, prefs.footerOrder, away) };
 }
 
 // MARK: ⌘K – alles bleibt erreichbar
@@ -273,9 +290,11 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
+  { id: "apps", label: "Apps", keywords: ["builder", "crm", "sales", "custom"] },
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
+  { id: "templates", label: "Templates", keywords: ["starter", "gallery", "examples"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "calls", "recordings", "transcripts", "voice notes", "summaries"] },
   { id: "meeting", label: "New meeting", keywords: ["meeting", "notes", "record", "transcribe"] },
   { id: "library", label: "Library", keywords: ["all pages", "pages", "databases"] },
@@ -300,7 +319,8 @@ const AI_COMMANDS = new Set(["chat", "team", "projects", "coding", "dashboard", 
  * solange AI an ist; mit `ai: false` fallen Chat, Tasks, Coding und Dashboard weg.
  */
 export function matchCommands(query: string, opts: { ai?: boolean; channel?: Channel; guest?: boolean } = {}): NavCommand[] {
-  const q = query.trim().toLowerCase();
+  // „create meeting“, „add meeting“: dasselbe wie „new …“, wie bei den Befehlen zum Anlegen (Astra, E16-025).
+  const q = query.trim().toLowerCase().replace(/^(?:create|add)\s+(?=\S)/, "new ");
   if (!q) return [];
   const starts = (s: string) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || s.toLowerCase().startsWith(q);
   const channel = opts.channel ?? CHANNEL;

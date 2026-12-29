@@ -24,6 +24,8 @@ export interface MeetingHostState {
   error: string | undefined;
   warning: string | undefined;
   playback: MeetingPlayback | undefined;
+  /** Meetings, deren Aufnahme sich nirgends ablegen ließ: sie liegt nur noch in diesem Fenster. */
+  unsaved?: readonly string[];
   /**
    * Feedback 18. 11.: wie die laufende Aufnahme zum Transkript kommt – `live` (Text erscheint schon jetzt), `after`
    * (nach dem Stop), `deferred` (später, z. B. am Strom), `off` (keine Transkription eingerichtet). Fehlt es, zeigt
@@ -63,6 +65,9 @@ export interface MeetingHost {
   summarize(store: WorkspaceStore, meetingID: string): Promise<void>;
   /** Feedback 14. 11.: Transkript, das auf später wartet (`transcribePending`, z. B. bis zum Laden), jetzt erstellen. */
   transcribeNow?(store: WorkspaceStore, meetingID: string): Promise<void>;
+  /** Eine Aufnahme aus `unsaved` noch einmal speichern bzw. als Datei herunterladen. */
+  saveAgain?(meetingID: string): Promise<void>;
+  downloadUnsaved?(meetingID: string): Promise<void>;
   /** Warum das Transkript wartet (für den Hinweis im Block), z. B. „when your Mac is plugged in“. */
   pendingReason?(): string;
   /** Ab `seconds` (im Meeting) abspielen. */

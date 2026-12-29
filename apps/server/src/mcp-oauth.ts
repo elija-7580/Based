@@ -2,14 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Anmeldung für MCP-Clients, die kein Token im Header mitgeben können (claude.ai, Claude Desktop, Claude am Handy,
-// Claude Code): OAuth 2.1 nach der MCP-Spezifikation (RFC 9728 Metadaten der Ressource, RFC 8414 Metadaten des
-// Anmeldeservers, RFC 7591 Registrierung, PKCE S256, RFC 7009 Widerruf). docs/mcp.md „Sign in from Claude“.
+// Claude Code, ChatGPT): OAuth 2.1 nach der MCP-Spezifikation (RFC 9728 Metadaten der Ressource, RFC 8414 Metadaten des
+// Anmeldeservers, RFC 7591 Registrierung, PKCE S256, RFC 7009 Widerruf, RFC 9207 `iss`, Client ID Metadata Documents
+// in mcp-client-document.ts). docs/mcp.md „Sign in from Claude and ChatGPT“.
 //
 // Der Besitzer meldet sich auf einer Seite dieses Servers mit seinem Based-Konto an (account.ts) und erlaubt die App.
 // Daraus entsteht ein MCP-Zugang wie bei „Connect AI apps“: ein Eintrag in der Geräteliste (`mcp-…`), einzeln
 // widerrufbar, nur `POST /mcp`, mit denselben Rückfragen im Eingang. Statt eines dauerhaften Tokens bekommt die App
 // ein Zugangstoken für eine Stunde (`bdm_…`) und ein Erneuerungstoken (`bdr_…`), das bei jeder Nutzung wechselt.
-// Gespeichert werden nur SHA-256-Hashes. Rückkehradressen sind fest: die von Claude und Loopback (Claude Code).
+// Gespeichert werden nur SHA-256-Hashes. Rückkehradressen sind fest: die von Claude und ChatGPT und Loopback (Claude Code, Codex).
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
@@ -18,6 +19,7 @@ import { atomically, type AuditLog } from "./audit.js";
 import { clientAddress, crowded } from "./auth-guard.js";
 import { normalizeLogin } from "./account.js";
 import type { OwnerDevices } from "./devices.js";
+import { appName, ClientDocuments, isDocumentURL, type OAuthClient as Client } from "./mcp-client-document.js";
 import { OWNER_ACCOUNT, type SecondFactorCheck } from "./two-factor.js";
 import { tooMany, type RouteResult, type Router } from "./router.js";
 
@@ -32,8 +34,13 @@ export const PENDING_CLIENT_MS = 7 * 24 * 60 * 60_000;
 const MAX_CODES = 100;
 export const MCP_SCOPE = "mcp";
 
-/** Rückkehradressen der Claude-Apps im Netz (claude.ai, Desktop, Handy). Andere https-Adressen nimmt der Server nicht an. */
-export const HOSTED_REDIRECTS: readonly string[] = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"];
+/**
+ * Rückkehradressen der Claude-Apps im Netz (claude.ai, Desktop, Handy) und von ChatGPT. Andere https-Adressen nimmt der
+ * Server nicht an. ChatGPT nimmt die feste Adresse bei Servern, die sich in der Antwort ausweisen (`iss`), sonst
+ * eine je Verbindung (developers.openai.com/apps-sdk/build/auth).
+ */
+export const HOSTED_REDIRECTS: readonly string[] = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback", "https://chatgpt.com/connector_platform_oauth_redirect"];
+const CHATGPT_CONNECTION = /^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,128}$/;
 
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -48,12 +55,11 @@ export function redirectKey(value: unknown): string | undefined {
   let u: URL;
   try { u = new URL(value); } catch { return undefined; }
   if (u.username || u.password || u.hash) return undefined;
-  if (HOSTED_REDIRECTS.includes(value)) return value;
+  if (HOSTED_REDIRECTS.includes(value) || CHATGPT_CONNECTION.test(value)) return value;
   if (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return `loopback ${u.hostname}${u.pathname}`;
   return undefined;
 }
 
-interface Client { id: string; name: string; redirects: string[] }
 interface Code { client: string; redirect: string; challenge: string; expires: number }
 export interface TokenPair { access_token: string; token_type: "Bearer"; expires_in: number; refresh_token: string; scope: string }
 
@@ -86,7 +92,7 @@ export class McpGrants {
    */
   register(name: unknown, redirects: unknown, from = ""): Client | undefined {
     if (!Array.isArray(redirects) || redirects.length === 0 || redirects.length > 8 || !redirects.every((r) => redirectKey(r) !== undefined)) return undefined;
-    const client: Client = { id: "mcpc-" + randomUUID(), name: (typeof name === "string" ? [...name].map((c) => (c < " " || c === "\u007f" ? " " : c)).join("").trim().slice(0, 60) : "") || "AI app", redirects: redirects as string[] };
+    const client: Client = { id: "mcpc-" + randomUUID(), name: appName(name), redirects: redirects as string[] };
     this.db.run("DELETE FROM mcp_oauth_clients WHERE approved IS NULL AND created <= ?", [this.now() - PENDING_CLIENT_MS]);
     const pending = this.db.all("SELECT id FROM mcp_oauth_clients WHERE approved IS NULL ORDER BY created, rowid").map((r) => String(r.id));
     for (const id of this.from.keys()) if (!pending.includes(id)) this.from.delete(id);
@@ -119,7 +125,10 @@ export class McpGrants {
     const now = this.now();
     for (const [k, v] of this.codes) if (v.expires <= now) this.codes.delete(k);
     while (this.codes.size >= MAX_CODES) this.codes.delete(this.codes.keys().next().value!);
-    this.db.run("UPDATE mcp_oauth_clients SET approved = ? WHERE id = ?", [now, client.id]);
+    if (isDocumentURL(client.id)) {
+      // Nie registriert: ab der Zustimmung steht sie in der Liste, damit Erneuern ohne ihr Dokument geht.
+      this.db.run("INSERT INTO mcp_oauth_clients(id, name, redirects, created, approved) VALUES(?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, redirects = excluded.redirects, approved = excluded.approved", [client.id, client.name, JSON.stringify(client.redirects), now, now]);
+    } else this.db.run("UPDATE mcp_oauth_clients SET approved = ? WHERE id = ?", [now, client.id]);
     const code = secret("");
     this.codes.set(sha(code), { client: client.id, redirect, challenge, expires: now + CODE_TTL_MS });
     return code;
@@ -287,12 +296,14 @@ export interface McpOAuthDeps {
   /** Zweiter Faktor des Besitzers (two-factor.ts); ohne: nur das Passwort. */
   second?: SecondFactorCheck | undefined;
   now?: (() => number) | undefined;
+  /** Apps, die sich mit einer Adresse ausweisen. */
+  documents?: ClientDocuments | undefined;
 }
 
 /** So lange gilt das richtige Passwort, bis der Code eingegeben ist. */
 export const SECOND_STEP_MS = 5 * 60_000;
 
-export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL, audit, second = () => undefined, now = Date.now }: McpOAuthDeps) {
+export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL, audit, second = () => undefined, now = Date.now, documents = new ClientDocuments(undefined, now) }: McpOAuthDeps) {
   // Passwort war richtig, der Code fehlt noch. Gilt nur für genau diese Anfrage einer App.
   const waiting = new Map<string, { client: string; redirect: string; challenge: string; login: string; expires: number }>();
   const open = { access: "public" as const, bodyLimit: 16 * 1024 };
@@ -323,6 +334,8 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
       scopes_supported: [MCP_SCOPE],
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
     });
   }, { access: "public" });
 
@@ -330,7 +343,7 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
     let v: Record<string, unknown>;
     try { v = (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return fail("invalid_client_metadata", "The body is not JSON."); }
     const client = grants.register(v.client_name, v.redirect_uris, clientAddress(req));
-    if (!client) return fail("invalid_redirect_uri", "This server accepts the Claude callback addresses and loopback addresses only.");
+    if (!client) return fail("invalid_redirect_uri", "This server accepts the callback addresses of Claude and ChatGPT and loopback addresses only.");
     router.config.log.info("MCP app registered", { client: client.id });
     return { status: 201, headers: { "Cache-Control": "no-store" }, json: {
       client_id: client.id, client_name: client.name, redirect_uris: client.redirects, client_id_issued_at: Math.floor(Date.now() / 1000),
@@ -339,9 +352,11 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
   }, open);
 
   /** Prüft die Anfrage. Solange App oder Rückkehradresse nicht stimmen, wird nie weitergeleitet. */
-  const check = (get: (name: string) => string | undefined) => {
-    const client = grants.client(get("client_id"));
-    if (!client) return { stop: note("This sign-in link is not valid", "The app that sent you here is not known to this server. Go back to the app and connect again.") };
+  const check = async (req: IncomingMessage, get: (name: string) => string | undefined) => {
+    const id = get("client_id");
+    // Schon einmal erlaubt: gilt weiter, wenn das Dokument der App gerade nicht zu holen ist.
+    const client = (isDocumentURL(id) ? await documents.client(id) : undefined) ?? grants.client(id);
+    if (!client) return { stop: note("This sign-in link is not valid", "The app that sent you here is not known to this server, or its description could not be loaded. Go back to the app and connect again.") };
     const redirect = get("redirect_uri") ?? (client.redirects.length === 1 ? client.redirects[0] : undefined);
     if (!grants.redirectAllowed(client, redirect)) return { stop: note("This sign-in link is not valid", "The return address does not belong to the app that sent you here. Nothing was shared.") };
     const state = get("state");
@@ -349,6 +364,8 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
       const u = new URL(redirect);
       for (const [k, val] of Object.entries(params)) u.searchParams.set(k, val);
       if (state !== undefined) u.searchParams.set("state", state);
+      // RFC 9207: von welchem Server die Antwort kommt, genau wie `issuer` in den Metadaten, auch bei Fehlern.
+      u.searchParams.set("iss", requestOrigin(req, publicURL));
       return { status: 302, headers: { Location: u.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }, text: "" };
     };
     const challenge = get("code_challenge");
@@ -369,7 +386,7 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
     const loopback = redirectKey(redirect)?.startsWith("loopback ");
     const login = normalizeLogin(get("login")) ?? "";
     return signInPage(`Connect ${client.name}`, `<h1>Connect ${escape(client.name)} to Based</h1>
-<p>Sign in with your Based account to allow it. After that you return to <strong>${escape(host)}</strong>${loopback ? " (an app on this computer)" : ""}.</p>
+<p>Sign in with your Based account to allow it. After that you return to <strong>${escape(host)}</strong>${loopback ? " (an app on this computer)" : ""}.${isDocumentURL(client.id) ? ` The app identifies itself as <strong>${escape(new URL(client.id).host)}</strong>.` : ""}</p>
 <ul><li>It can read and change pages, databases, tasks, mail and calendar in this workspace.</li><li>Deleting, sending and other actions that reach outside still wait for your OK in Based.</li><li>You can remove it any time in Based under Settings → Connect AI apps.</li></ul>
 <form method="post" action="/oauth/authorize">${hidden}
 <label for="login">Email</label><input id="login" name="login" type="email" autocomplete="username" required maxlength="254" value="${escape(login)}"${login ? "" : " autofocus"}>
@@ -393,9 +410,9 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
 
   const noAccount = () => note("Create a Based account first", "This server has no Based account yet. Open Based, go to Settings → Sync & server → Create account, then connect the app again.", 409);
 
-  router.add("GET", "/oauth/authorize", ({ url }) => {
+  router.add("GET", "/oauth/authorize", async ({ req, url }) => {
     const get = (name: string) => url.searchParams.get(name) ?? undefined;
-    const c = check(get);
+    const c = await check(req, get);
     if ("stop" in c) return c.stop;
     if (!account.state().configured) return noAccount();
     return consent(get, c.client, c.redirect);
@@ -404,7 +421,7 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
   router.add("POST", "/oauth/authorize", async ({ req, body }) => {
     const form = new URLSearchParams(body.toString("utf8"));
     const get = (name: string) => form.get(name) ?? undefined;
-    const c = check(get);
+    const c = await check(req, get);
     if ("stop" in c) return c.stop;
     if (get("decision") !== "allow") return c.back({ error: "access_denied" });
     if (!account.state().configured) return noAccount();

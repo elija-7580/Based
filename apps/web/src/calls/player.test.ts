@@ -23,3 +23,42 @@ it("Pause während des Ladens: es bleibt still, und ein neuer Start spielt", asy
   await vi.waitFor(() => expect(player.getState().playing).toBe(true));
   expect(play).toHaveBeenCalledTimes(1);
 });
+
+/** Tonelemente, deren Zeit der Test stellt. */
+function sound() {
+  const made: (EventTarget & { src: string; currentTime: number; paused: boolean; playbackRate: number })[] = [];
+  vi.stubGlobal("Audio", class extends EventTarget {
+    currentTime = 0; paused = true; playbackRate = 1;
+    constructor(readonly src: string) { super(); made.push(this as never); }
+    async play() { this.paused = false; }
+    pause() { this.paused = true; }
+    removeAttribute() {}
+  });
+  return made;
+}
+const track = (role: "microphone" | "system", offset: number, duration: number) => ({ role, offset, duration, asset: { id: role, name: role } });
+
+it("beginnt der Ton der anderen eine Sekunde später, setzt er dort ein (E6-029)", async () => {
+  const made = sound();
+  const player = new CallPlayer(async (id) => id, [track("microphone", 0, 60), track("system", 1, 59)], 60);
+  player.setRate(1.5);
+  await player.play(0);
+  expect(made.map((a) => a.src)).toEqual(["microphone"]);
+  made[0]!.currentTime = 1.2;
+  made[0]!.dispatchEvent(new Event("timeupdate"));
+  await vi.waitFor(() => expect(made[1]?.paused).toBe(false));
+  expect(made[1]).toMatchObject({ src: "system", playbackRate: 1.5 });
+  expect(made[1]!.currentTime).toBeCloseTo(0.2);
+  player.pause();
+  expect(made.every((a) => a.paused)).toBe(true);
+});
+
+it("endet das Mikrofon früher, läuft der Ton der anderen weiter (E6-012, E6-029)", async () => {
+  const made = sound();
+  const player = new CallPlayer(async (id) => id, [track("microphone", 0, 10), track("system", 1, 59)], 60);
+  await player.play(0);
+  made[0]!.currentTime = 10;
+  made[0]!.dispatchEvent(new Event("ended"));
+  await vi.waitFor(() => expect(player.getState()).toMatchObject({ playing: true, position: 10 }));
+  expect(made.filter((a) => !a.paused).map((a) => [a.src, a.currentTime])).toEqual([["system", 9]]);
+});

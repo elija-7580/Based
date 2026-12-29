@@ -6,6 +6,7 @@
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
 import { dateText } from "@based/core";
 import { dependencyState } from "../agents/graph.js";
+import { isCheckIn } from "../agents/checkIn.js";
 import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, isTrashPlan, type GraphStepView, type PlannedAction } from "../agents/plan.js";
@@ -13,7 +14,7 @@ import { isRunFinished, toMs } from "../agents/basics.js";
 import type { AgentData, ProjectData, Rec, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
-import { isFinished, needsUser, requestTitle, type TaskData } from "../agents/task.js";
+import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
 
@@ -58,7 +59,7 @@ export interface TaskCardView {
   head: string;
   /** Plan als Aktions-Kacheln (ohne ask/answer). `graph`: Schritte eines plan_graph nach Wellen. */
   plan: { id: string; label: string; applied: boolean; needsOK: boolean; blocked: boolean; graph?: { wave: number; steps: GraphStepView[] }[] }[];
-  question?: { text: string; options: string[] };
+  question?: { text: string; options: string[]; clarification?: { questionAt: number; multiple: boolean; allowProject: boolean } };
   /** Gründe des Vorschlags (Budget, Regel …). */
   reasons: string[];
   /** Vorschlag lässt sich bestätigen (nicht alles blockiert). */
@@ -134,7 +135,13 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
     canUndo: d.state === "done" && (d.undo?.length ?? 0) > 0,
     flight: phase === "handedOff" ? "ring" : actions.some((a) => a.type === "schedule") && phase === "done" ? "planned" : phase === "done" || phase === "fallback" || phase === "answered" ? "done" : "none",
   };
-  if (d.state === "question" && d.question) view.question = { text: d.question.text, options: d.question.options };
+  if (d.state === "question" && d.question) {
+    const ask = actions.find(a => a.id === d.question?.actionID);
+    view.question = { text: d.question.text, options: d.question.options };
+    if (ask?.type === "ask" && !d.githubIssue && !d.delegatedRunIDs?.length) {
+      view.question.clarification = { questionAt: d.updatedAt, multiple: ask.multiple === true, allowProject: !d.projectID };
+    }
+  }
   if (d.answer !== undefined) view.answer = d.answer;
   if (d.result) view.result = d.result;
   if (d.error && (d.state === "failed" || d.state === "filed")) view.error = d.error;
@@ -323,7 +330,7 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
   }
   for (const r of s.runs) {
     const d = r.data;
-    if (d.kind === "chat" || d.kind === "main" || !isRunFinished(d.status)) continue;
+    if (d.kind === "chat" || d.kind === "main" || isCheckIn(d) || !isRunFinished(d.status)) continue;
     const atMs = toMs(d.endedAt ?? d.startedAt);
     if (atMs < sinceMs) continue;
     const c: ArcCard = {
@@ -357,7 +364,7 @@ export function homeModel(i: HomeInput): HomeModel {
   }
   const askingTasks = new Set<string>();
   for (const t of s.tasks) {
-    if (t.id !== i.composerID && needsUser(t.data.state)) {
+    if (t.id !== i.composerID && waitsForUser(t.data)) {
       needsYou.push({ kind: "task", id: "task:" + t.id, taskID: t.id, card: taskCard(t, s.runs, name) });
       askingTasks.add(t.id);
     }
@@ -366,7 +373,8 @@ export function homeModel(i: HomeInput): HomeModel {
   const asking = (r: Rec<RunData>) => i.approvals.some((a) => a.runID === r.id) || (r.data.taskID !== undefined && askingTasks.has(r.data.taskID) && r.data.kind === "main");
   for (const r of s.runs) {
     const d = r.data;
-    if (d.kind === "chat") continue;
+    // Von selbst nachgesehen: Was er findet, steht im Gespräch und im Eingang, nicht noch einmal hier.
+    if (d.kind === "chat" || isCheckIn(d)) continue;
     if (d.kind === "main") {
       // Hauptagent: nur, solange er einen Auftrag versteht, der nicht am Composer steht
       if (d.status === "running" && !tracking.has(r.id) && d.taskID !== i.composerID && !asking(r)) running.push(ringCard(r));
@@ -415,7 +423,7 @@ export function homeModel(i: HomeInput): HomeModel {
     done: inDone.sort((a, b) => b.atMs - a.atMs), planned: inPlanned.sort((a, b) => a.atMs - b.atMs), running, queued, needsYou,
     earlier: done.filter((c) => c.atMs < nowMs - span).length, later: planned.length - inPlanned.length,
     costEUR: Math.round(costEUR * 10_000) / 10_000,
-    empty: s.tasks.length === 0 && s.runs.filter((r) => r.data.kind !== "chat").length === 0 && s.schedules.length === 0 && (i.due?.length ?? 0) === 0,
+    empty: s.tasks.length === 0 && s.runs.filter((r) => r.data.kind !== "chat" && !isCheckIn(r.data)).length === 0 && s.schedules.length === 0 && (i.due?.length ?? 0) === 0,
   };
   const sub = (s.main as AgentData).subscription;
   if (sub?.share !== undefined) m.subscription = { name: sub.name, share: sub.share };
@@ -637,7 +645,7 @@ export function liveEntries(run: Rec<RunData>, task: TaskView | undefined): Live
   out.push({ atMs: toMs(run.data.startedAt), verb: "Started", text: resultLine(run.data.instructions, 160) || run.data.title });
   // Das Ergebnis steht schon formatiert auf der Seite des Laufs; hier nur, wie lange es gedauert hat (Elija 25.12.2026).
   if (run.data.endedAt !== undefined) out.push({ atMs: toMs(run.data.endedAt), verb: run.data.status === "done" ? "Done" : run.data.status === "cancelled" ? "Stopped" : "Failed", text: `after ${duration(toMs(run.data.endedAt) - toMs(run.data.startedAt))}` });
-  else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: "waiting for your approval" });
+  else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: run.data.external && !run.data.approval ? "waiting for you" : "waiting for your approval" });
   return out.sort((a, b) => a.atMs - b.atMs);
 }
 
@@ -715,7 +723,7 @@ export function agentDetail(runID: string, snapshot: AgentSnapshot, nowMs: numbe
   }
   if (lands.length === 0) lands.push({ label: d.kind === "subagent" || d.kind === "schedule" ? "Result on this card and in its transcript" : "Inbox" });
   const timeline = runTimeline(runID, snapshot, nowMs)!;
-  const out: AgentDetail = { run, title: d.title || run.name, kindLabel: KIND_LABEL[d.kind], status: STATUS_LABEL[d.status], metrics, tree, lands, live: liveEntries(run, task), timeline };
+  const out: AgentDetail = { run, title: d.title || run.name, kindLabel: d.external && d.externalAgent ? d.externalAgent : KIND_LABEL[d.kind], status: STATUS_LABEL[d.status], metrics, tree, lands, live: liveEntries(run, task), timeline };
   if (task) out.task = task;
   if (project) out.project = project;
   return out;

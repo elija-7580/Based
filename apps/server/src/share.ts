@@ -9,7 +9,7 @@
 // JSON wie Swift (Datum = Sekunden seit 2001), also austauschbar mit dem Swift-Server. Sie sind keine Workspace-
 // Records und gehen nie an Geräte. Geheimnisse (Link-Geheimnisse, Geräte-Tokens) liegen nur als SHA-256 vor.
 // Prüfung = ReBAC-Tupel (Subjekt, Rolle, Seite), den Seitenbaum hinauf ausgewertet.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isPageLike, isTrashed, keyOf, parseKey, withImportMarksOf, withoutImportMarks, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import { asText, type SqlitePersistence } from "@based/sync";
 import { SharedAssets } from "./share-assets.js";
@@ -47,6 +47,10 @@ export interface ShareGrant {
   userID: string;
   role: ShareRole;
   createdAt: SwiftDate;
+  /** Wer die Freigabe erteilt hat (28.12.2026), wie `SharingLink.by`; fehlt beim Besitzer und bei älteren Freigaben. */
+  by?: string;
+  /** Jemand anderes hat die Rolle angehoben, wie `SharingLink.raised`. */
+  raised?: { by: string; from: ShareRole };
 }
 
 export interface SharingLink {
@@ -85,8 +89,13 @@ export const OWNER: SharePrincipal = { kind: "owner" };
 /** Längste Laufzeit eines Links: hundert Jahre. Ohne Angabe gilt er unbegrenzt. */
 export const MAX_LINK_DAYS = 36_500;
 
+/** So lange nach dem Beitritt bekommt dasselbe Gerät für dieselbe Einladung noch einmal einen Link. */
+export const JOIN_REPEAT_MS = 5 * 60_000;
+/** Kennung eines Versuchs, vom Gerät geschickt. Kürzere gelten nicht, sie wären zu erraten. */
+export const attemptID = (value: unknown): string | undefined => (typeof value === "string" && /^[\w-]{43,128}$/.test(value) ? value : undefined);
+
 export class ShareError extends Error {
-  constructor(readonly status: 400 | 403 | 404, message: string) {
+  constructor(readonly status: 400 | 403 | 404 | 429, message: string) {
     super(message);
     this.name = "ShareError";
   }
@@ -163,6 +172,11 @@ export class ShareService {
    */
   private readonly trashedBy = new Map<string, { who: string; at: number }>();
   private deletedSincePrune = 0;
+  /**
+   * Gäste, deren Link noch niemand benutzt hat: Ging die Antwort auf ihren Beitritt verloren, darf dasselbe Gerät ihn
+   * wiederholen (`joined`). Steht in der Server-Datei (`share_joins`), die Kennung des Versuchs nur als SHA-256.
+   */
+  private readonly unused = new Set<string>();
   /** Welche Verweise auf Dateien für Gäste zählen (share-assets.ts). */
   readonly assets: SharedAssets;
   private readonly unobserve: () => void;
@@ -172,6 +186,8 @@ export class ShareService {
   onAccessChange?: () => void;
   /** Für Schritte mit eigener Transaktion, während eine Änderung samt Protokolleintrag offen ist (audit.ts `afterCommit`). */
   later: (step: () => void) => void = (step) => step();
+  /** Zählt jede Änderung an Nutzern, Freigaben und Links. */
+  revision = 0;
   /** Seit dem Laden wurde `state` geändert. */
   private touched = false;
 
@@ -184,6 +200,8 @@ export class ShareService {
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_moves (id TEXT PRIMARY KEY, seq INTEGER NOT NULL)");
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_deleted (key TEXT PRIMARY KEY, chain TEXT NOT NULL, seq INTEGER NOT NULL)");
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_trashed (id TEXT PRIMARY KEY, who TEXT NOT NULL, at REAL NOT NULL)");
+    persistence.db.exec("CREATE TABLE IF NOT EXISTS share_joins (user TEXT PRIMARY KEY, link TEXT NOT NULL, attempt TEXT NOT NULL, at REAL NOT NULL)");
+    for (const row of persistence.db.all("SELECT user FROM share_joins")) this.unused.add(asText(row.user) ?? "");
     for (const [id, b] of store.blocks) {
       this.parents.set(id, b.parent);
       if (b.trashedAt !== undefined) this.trashed.add(id);
@@ -336,6 +354,7 @@ export class ShareService {
   /** Nach jeder Änderung an Nutzern, Freigaben oder Links. Zuerst fällt weg, was daraus abgeleitet ist. */
   private save() {
     this.touched = true;
+    this.revision++;
     this.known = undefined;
     this.near = undefined;
     this.persistence.setMeta(META_KEY, JSON.stringify(this.state));
@@ -345,6 +364,7 @@ export class ShareService {
   /** Die Datenbank hat eine Änderung zurückgenommen: `state` gilt wieder so, wie es dort steht. */
   reload() {
     if (!this.touched) return;
+    this.revision++;
     this.known = undefined;
     this.near = undefined;
     this.state = ShareService.load(this.persistence);
@@ -369,6 +389,11 @@ export class ShareService {
     return l.revokedAt === undefined && (l.expiresAt === undefined || l.expiresAt > this.now) && (l.usesLeft === undefined || l.usesLeft > 0);
   }
 
+  /** Eine Einladung, die nur deshalb nicht mehr gilt, weil sie schon angenommen ist. */
+  isUsedUp(l: SharingLink): boolean {
+    return l.usesLeft !== undefined && l.usesLeft <= 0 && this.isActive({ ...l, usesLeft: 1 });
+  }
+
   // MARK: Principals
 
   /** Ein Geräte-Token (`bdu_…`) oder ein Access-Link-Geheimnis (`bdl_…`). Den Owner-Token prüft der Router. */
@@ -379,6 +404,7 @@ export class ShareService {
       const user = this.index().userByToken.get(h);
       if (!user) return undefined;
       user.lastSeen = this.now; // nur im Speicher; gespeichert mit der nächsten Änderung
+      if (this.unused.has(user.id)) this.arrived(user.id);
       return { kind: "user", user };
     }
     if (token.startsWith("bdl_")) {
@@ -689,20 +715,61 @@ export class ShareService {
     return l;
   }
 
-  /** Einladung angenommen: neuer Nutzer mit der Rolle des Links und einem Geräte-Token (nur jetzt sichtbar). */
-  acceptInvite(secret: string, name: string): { user: ShareUser; token: string; pageID: string } {
+  /** Der Link ist angekommen: ab jetzt lässt sich dieser Beitritt nicht mehr wiederholen, auch nicht nach einem Neustart. */
+  private arrived(userID: string) {
+    try {
+      this.persistence.db.run("DELETE FROM share_joins WHERE user = ?", [userID]);
+      this.unused.delete(userID);
+    } catch { /* Platte voll: beim nächsten Mal; die Anmeldung gilt trotzdem */ }
+  }
+
+  /**
+   * Der Gast, der mit dieser Kennung eben erst über diese Einladung beigetreten ist und seinen Link noch nicht benutzt
+   * hat. Widerrufen, abgelaufen oder entfernt heißt auch hier: niemand.
+   */
+  joined(l: SharingLink, attempt: string | undefined, name?: string): ShareUser | undefined {
+    if (attempt === undefined || l.kind !== "invite" || !(this.isActive(l) || this.isUsedUp(l))) return undefined;
+    const given = Buffer.from(sha256(attempt)), now = this.nowMillis();
+    for (const row of this.persistence.db.all("SELECT user, attempt, at FROM share_joins WHERE link = ? ORDER BY at DESC", [l.id])) {
+      const saved = Buffer.from(asText(row.attempt) ?? ""), age = now - Number(row.at);
+      if (age < 0 || age >= JOIN_REPEAT_MS || saved.length !== given.length || !timingSafeEqual(saved, given)) continue;
+      const user = this.user(asText(row.user) ?? "");
+      if (user?.tokenHashes.length === 1 && (name === undefined || user.name === name) && this.grantsOf(user.id).some((g) => g.pageID === l.pageID)) return user;
+    }
+    return undefined;
+  }
+
+  /**
+   * Einladung angenommen: neuer Nutzer mit der Rolle des Links und einem Geräte-Token (nur jetzt sichtbar). `attempt`:
+   * Wiederholt dasselbe Gerät denselben Beitritt (`joined`), bleibt es derselbe Nutzer, und ein neues Token löst das
+   * unbenutzte ab.
+   */
+  acceptInvite(secret: string, name: string, attempt?: string): { user: ShareUser; token: string; pageID: string; again?: true } {
     const clean = name.trim();
     if (clean === "" || clean.length > 80) throw new ShareError(400, "Enter your name.");
     const l = this.link(secret);
     if (!l || l.kind !== "invite") throw new ShareError(404, "Not found.");
-    if (!this.isActive(l)) throw new ShareError(403, "This invite has expired or was revoked.");
+    const again = this.joined(l, attempt, clean);
+    if (again) {
+      const token = secureToken("bdu_", 32);
+      again.tokenHashes = [sha256(token)];
+      this.save();
+      return { user: again, token, pageID: l.pageID, again: true };
+    }
+    if (!this.isActive(l)) throw new ShareError(403, this.isUsedUp(l) ? "This invitation was already used. If that was you, ask for a new one." : "This invite has expired or was revoked.");
     const token = secureToken("bdu_", 32);
     const user: ShareUser = { id: secureToken("", 9), name: clean, createdAt: this.now, tokenHashes: [sha256(token)], lastSeen: this.now };
     this.state.users.push(user);
-    this.state.grants.push({ id: secureToken("", 9), pageID: l.pageID, userID: user.id, role: l.role, createdAt: this.now });
+    this.state.grants.push({ id: secureToken("", 9), pageID: l.pageID, userID: user.id, role: l.role, createdAt: this.now, ...(l.by ? { by: l.by } : {}) });
     l.lastUsed = this.now;
     if (l.usesLeft !== undefined) l.usesLeft -= 1;
     this.save();
+    const at = this.nowMillis(), db = this.persistence.db;
+    db.run("DELETE FROM share_joins WHERE at <= ? OR at > ?", [at - JOIN_REPEAT_MS, at]);
+    if (attempt !== undefined) {
+      db.run("INSERT INTO share_joins(user, link, attempt, at) VALUES(?, ?, ?, ?)", [user.id, l.id, sha256(attempt), at]);
+      this.unused.add(user.id);
+    }
     return { user, token, pageID: l.pageID };
   }
 
@@ -769,17 +836,52 @@ export class ShareService {
   }
 
   /** Rückgabe: hat sich etwas geändert? */
-  setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal): boolean {
+  setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal, account?: string): boolean {
     if (!this.state.users.some((u) => u.id === userID)) throw new ShareError(404, "Not found.");
     const mine = this.rolePage(by, pageID);
     if (!canShare(mine)) throw new ShareError(403, "Sharing needs full access to the page.");
     if (role !== null && RANK[role] > RANK[mine!]) throw new ShareError(403, "You can't give more access than you have.");
-    const old = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID)?.role ?? null, before = old !== null;
+    const was = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID), old = was?.role ?? null, before = old !== null;
     this.state.grants = this.state.grants.filter((g) => !(g.userID === userID && g.pageID === pageID));
-    if (role !== null) this.state.grants.push({ id: secureToken("", 9), pageID, userID, role, createdAt: this.now });
+    if (role !== null) this.state.grants.push({ id: secureToken("", 9), pageID, userID, role, createdAt: this.now, ...this.giver(was, role, by.kind === "user" ? by.user.id : account) });
     this.save();
     if (role !== null && !before) this.later(() => this.relogForScope(pageID));
     return old !== role;
+  }
+
+  /** Von wem eine Freigabe ist: wer sie erteilt hat; wer eine fremde nur anhebt, steht mit der alten Rolle daneben. */
+  private giver(was: ShareGrant | undefined, role: ShareRole, who: string | undefined): Pick<ShareGrant, "by" | "raised"> {
+    if (!was) return who === undefined ? {} : { by: who };
+    const by = was.by === undefined ? {} : { by: was.by }, from = was.raised?.from ?? was.role;
+    if (RANK[role] <= RANK[from]) return by;
+    // Der Besitzer bestätigt damit die höhere Rolle: sie hängt an niemandem mehr.
+    if (who === undefined) return {};
+    return who === was.by ? by : { ...by, raised: { by: who, from } };
+  }
+
+  /** Was diese Konten oder Nutzer anderen freigegeben haben. `from`: nur angehoben, vorher galt diese Rolle. */
+  givenBy(who: readonly string[]): { grant: ShareGrant; from?: ShareRole }[] {
+    return this.state.grants.flatMap((grant) => {
+      if (who.includes(grant.userID)) return [];
+      if (grant.by !== undefined && who.includes(grant.by)) return [{ grant }];
+      return grant.raised && who.includes(grant.raised.by) ? [{ grant, from: grant.raised.from }] : [];
+    });
+  }
+
+  /** Diese Freigaben beenden; nur angehobene fallen auf ihre alte Rolle zurück. Gibt die geänderten zurück. */
+  endGivenBy(who: readonly string[]): { grant: ShareGrant; from?: ShareRole }[] {
+    const given = this.givenBy(who).map((g) => ({ ...g, grant: { ...g.grant } }));
+    if (!given.length) return given;
+    const ends = new Map(given.map((g) => [g.grant.id, g.from]));
+    this.state.grants = this.state.grants.flatMap((g) => {
+      if (!ends.has(g.id)) return [g];
+      const from = ends.get(g.id);
+      if (from === undefined) return [];
+      const { raised: _, ...rest } = g;
+      return [{ ...rest, role: from }];
+    });
+    this.save();
+    return given;
   }
 
   /** Anzeigename eines eingeladenen Nutzers. */

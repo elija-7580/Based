@@ -10,6 +10,7 @@ import { registerSettingsSection } from "../screens/settings/registry.js";
 import { Group, Lines, Note, Row } from "../screens/settings/parts.js";
 import { secretsClient } from "./client.js";
 import { SecretAskCard, SecretForm, useSecrets } from "./SecretForm.js";
+import { VaultsSection } from "./VaultForm.js";
 import "../chat/chat.css";
 
 const KIND = { key: "SSH key", password: "Password", token: "Key or token" } as const;
@@ -27,9 +28,9 @@ export function SecretsSection() {
   return <Lines gap={3} testID="secrets">
     {view.asks.map((a) => <SecretAskCard key={a.id} ask={a} more={false} />)}
     {view.saved.length ? <Group>{view.saved.map((s) => form?.replace?.id === s.id ? editor(s) : <Row key={s.id} label={s.label}
-      hint={<>{secretPlace(s)} · {KIND[s.kind]} · {s.free ? "Works without asking" : "Asks before changes"}<br />{s.usedAt ? `Last used ${day(s.usedAt)}` : `Saved ${day(s.savedAt)}, not used yet`}{s.fingerprint ? <> · Server <span data-selectable="" className="secret-place">{s.fingerprint}</span></> : null}</>}>
+      hint={<>{secretPlace(s)} · {KIND[s.kind]} · {s.free ? "Works without asking" : "Asks before changes"}<br />{s.from ? `From ${s.from.vault}: ${s.from.item} · ` : null}{s.usedAt ? `Last used ${day(s.usedAt)}` : `Saved ${day(s.savedAt)}, not used yet`}{s.fingerprint ? <> · Server <span data-selectable="" className="secret-place">{s.fingerprint}</span></> : null}</>}>
       <BasedMenu label="Manage" ariaLabel={`Manage ${s.label}`} align="end" items={[
-        { label: "Replace…", description: "Enter a new key or password", onSelect: () => setForm({ replace: s }) },
+        { label: "Replace…", description: s.from ? "Choose another entry, or enter it" : "Enter a new key or password", onSelect: () => setForm({ replace: s }) },
         s.free ? { label: "Ask before changes", onSelect: () => void act(client.setFree(s.id, false)) }
           : { label: "Use without asking", description: s.via === "ssh" ? "Agents run any command there without your approval" : "Agents change things there without your approval", onSelect: () => void act(client.setFree(s.id, true)) },
         {}, { label: "Remove…", danger: true, onSelect: () => setRemoving(s) },
@@ -44,4 +45,6 @@ export function SecretsSection() {
 }
 
 registerSettingsSection({ id: "secrets", page: "connections", title: "Passwords and keys", description: "Agents can use these, but the AI never sees them.", order: 20, component: SecretsSection, ai: true,
-  aiKeywords: ["SSH", "SSH key", "Password", "Token", "API key", "Secret", "Credentials", "Vault"] });
+  aiKeywords: ["SSH", "SSH key", "Password", "Token", "API key", "Secret", "Credentials"] });
+registerSettingsSection({ id: "vaults", page: "connections", title: "Password vaults", description: "Pick single entries for agents. They never see the vault, not even the names in it.", order: 21, component: VaultsSection, ai: true,
+  aiKeywords: ["Vault", "Vaultwarden", "Bitwarden", "1Password", "HashiCorp Vault", "OpenBao", "Infisical", "Password manager"] });

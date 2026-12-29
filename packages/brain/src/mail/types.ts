@@ -361,6 +361,14 @@ export class MailError extends Error {
   }
 }
 
+/** Was jemand prüfen soll, bevor er es noch einmal versucht, wenn offen ist, ob es geschah. App und Server sagen dasselbe. */
+export const MAIL_UNSURE = {
+  send: "It may already have been sent. Check Sent before you send it again.",
+  draft: "The draft may already be saved. Check Drafts before you save it again.",
+  redirect: "It may already have been redirected. Ask the recipient before you try again.",
+  invite: "Your answer may already have been sent. Check Sent before you answer again.",
+} as const;
+
 export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind } | null | undefined; muted?: boolean | undefined }
 
 /**
@@ -381,7 +389,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *                                                    (`atOnce=1`: bei einer Suche nicht auf den Mailserver warten;
  *                                                     mit `q` sucht auch der Mailserver im ganzen Ordner; am Ende des
  *                                                     Zwischenspeichers werden ältere Köpfe nachgeladen)
- *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`; `?drafts=1`: mit gesicherten Entwürfen)
+ *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`; `?drafts=1`: mit gesicherten Entwürfen; `?folder=junk`: auch, was in diesem Ordner liegt)
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
@@ -400,11 +408,16 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/searches/delete     {id} → {ok: true}
  *   POST   /mail/v1/outbox/send or /outbox/drafts     → MailSendInput with explicitly attached files
  *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
+ *   POST   /mail/v1/accounts/:id/share  {url, token} → {pending}            (Konto auf einen anderen Based-Server legen; das Passwort geht nur dorthin)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
+ *   Was sendet oder etwas anlegt, nimmt `?op=<Kennung>` (operation.ts): dieselbe Kennung bekommt das erste Ergebnis. Bleibt
+ *   offen, ob es geschah, hat der Fehler `uncertain: true`.
  *   GET    /mail/v1/wait?after=&timeout= → MailChanges                       (Long-Poll, 1…55 s, Standard 25)
  */
 /** Ein über den Server geholtes Bild (`MailApi.images`). */
 export interface MailImage { url: string; type?: string | undefined; data?: string | undefined }
+
+export interface MailThreadOptions { drafts?: boolean | undefined; folder?: string | undefined }
 
 export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   /** Only the owner UI calls these endpoints. No delivery queue agent tools. */
@@ -424,8 +437,11 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   correspondents?(q: string, limit?: number): Promise<MailAddress[]>;
   /** `searching`: der Mailserver sucht noch in älteren Mails; die Liste ändert sich über `wait`, sobald er fertig ist. */
   threads(query?: MailThreadQuery, opts?: MailListOptions): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
-  /** `drafts`: gesicherte Entwürfe der Unterhaltung mitgeben (beim Öffnen aus dem Ordner Drafts); ältere Server lassen sie weg. */
-  thread(id: string, opts?: { drafts?: boolean }): Promise<MailThread>;
+  /**
+   * `drafts`: gesicherte Entwürfe der Unterhaltung mitgeben (beim Öffnen aus dem Ordner Drafts); ältere Server lassen sie weg.
+   * `folder`: aus diesem Ordner geöffnet (Rolle oder Pfad); seine Nachrichten sind dabei, auch aus Spam und Papierkorb.
+   */
+  thread(id: string, opts?: MailThreadOptions): Promise<MailThread>;
   /** Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte; andere bleiben stehen. Fehlt bei älteren Servern (404). */
   messageIds?(ids: readonly string[]): Promise<{ ids: string[]; threads: number }>;
   message(id: string): Promise<MailMessage>;
@@ -450,12 +466,13 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
   unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
   /** Auf eine Termineinladung antworten: eine Mail an den Einladenden. */
-  answerInvite?(messageId: string, answer: MailInviteAnswer): Promise<MailInvite>;
+  answerInvite?(messageId: string, answer: MailInviteAnswer, op?: string): Promise<MailInvite>;
   /** Merken, welcher Termin im Based-Kalender zu dieser Einladung gehört; `null` vergisst ihn. */
   linkInvite?(messageId: string, eventId: string | null): Promise<MailInvite>;
   /** Eine Mail unverändert an andere weiterreichen („Redirect“): Absender und Inhalt bleiben, Antworten gehen an den Absender. */
-  redirect?(messageId: string, to: readonly MailAddress[]): Promise<void>;
-  send(input: MailSendInput): Promise<void>;
-  saveDraft(input: MailSendInput): Promise<void>;
+  redirect?(messageId: string, to: readonly MailAddress[], op?: string): Promise<void>;
+  /** `op`: Kennung der Handlung (operation.ts); ein zweiter Aufruf mit derselben sendet nicht noch einmal. */
+  send(input: MailSendInput, op?: string): Promise<void>;
+  saveDraft(input: MailSendInput, op?: string): Promise<void>;
   wait(after: number, opts?: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined }): Promise<MailChanges>;
 }

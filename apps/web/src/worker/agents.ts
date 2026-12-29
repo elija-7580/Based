@@ -6,11 +6,13 @@ import { dueRule, dueState, finishedSince, type FinishedQuery } from "@based/bra
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews, requestStates } from "../inbox/approval.js";
+import { projectConflict } from "../home/projectFields.js";
+import { withAllowed } from "../home/projectPolicy.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
+  cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
 export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
@@ -62,7 +64,7 @@ export type AgentAction =
   | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
   | { op: "searchRuns"; q: string; limit?: number }
-  | { op: "createRun"; data: NewRun }
+  | { op: "createRun"; data: NewRun; /** Für einen zweiten Versuch: Gibt es den Lauf schon, bleibt es bei einem. */ id?: string }
   | { op: "updateRun"; id: string; patch: RunPatch }
   | { op: "claimRun"; id: string; owner: string }
   /** Rückfrage eines Werkzeugs beantworten (Allow/Deny in der Inbox); nur der Mensch in Based löst das aus. */
@@ -80,7 +82,8 @@ export type AgentAction =
   | { op: "agents" }
   /** Regeln des Besitzers für alle Agenten (brain agents/companyPolicy.ts); `null`: keine. */
   | { op: "company" }
-  | { op: "saveMain"; expectedScope?: AgentWriteScope | null; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
+  | { op: "saveMain"; expectedScope?: AgentWriteScope | null; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[];
+    /** „Always allow“: eine Regel an den Stand anhängen, der beim Schreiben gilt. */ allowTool?: string }
   /** Squads (11.12.2026): eigene Agenten, Squads und Aufgaben an sie. */
   | { op: "createAgent"; input: AgentInput }
   | { op: "updateAgent"; expectedScope?: AgentWriteScope | null; id: string; patch: Partial<AgentInput> }
@@ -91,6 +94,9 @@ export type AgentAction =
   /** Squads mit neuen Agenten in einem Schritt (Antwort: TeamResult); als `undoable`-Befehl nimmt ⌘Z alles zusammen zurück. */
   | { op: "saveTeam"; input: TeamInput }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
+  /** Eine Nachricht im Gespräch mit dem Hauptagenten (brain agents/conversation.ts). */
+  | { op: "say"; text: string; id?: string; context?: string; keepDecisions?: boolean; via?: string }
+  | { op: "conversation" }
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "createPlan"; input: PlanInput; id?: string }
   | { op: "startPlan" | "cancelPlan"; id: string }
@@ -109,8 +115,10 @@ export type AgentAction =
   | { op: "updatePlan"; id: string; patch: Partial<PlanInput> }
   | { op: "deletePlan"; id: string }
   | { op: "projects" }
-  | { op: "createProject"; name: string; goal?: string }
-  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
+  | { op: "createProject"; name: string; goal?: string; createLead?: boolean }
+  | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string } }
+  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string };
+    /** Stand der geänderten Felder, den der Mensch vor sich hatte; weicht er ab, wird nichts geschrieben. */ expected?: Extract<AgentAction, { op: "updateProject" }>["patch"] }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
   | { op: "trashProject"; id: string }
   | { op: "projectTrashPreview" | "restoreProject" | "deleteProjectForever"; id: string }
@@ -131,7 +139,8 @@ export type AgentAction =
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
-  | { op: "createSchedule"; projectID?: string; deviceID?: string; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput }
+  | { op: "createSchedule"; projectID?: string; deviceID?: string; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput; conversation?: string }
+  | { op: "setCheckIn"; patch: Partial<CheckInSettings>; timeZone?: string }
   | { op: "updateSchedule"; id: string; patch: { deviceID?: string | null; enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput | null } }
   /** Routinen mit Auslösern (11.12.2026): „Run now“, ein Ereignis von außerhalb des Stores (Termin) und die Runde, die Wartendes feuert. */
   | { op: "runSchedule"; id: string }
@@ -141,6 +150,12 @@ export type AgentAction =
   | { op: "changeTaskComment"; id: string; body?: string }
   | { op: "taskComment"; rowID: string; body: string }
   | { op: "taskActivity"; rowID: string }
+  /** Coding an einer Aufgabe (brain agents/codingRuns.ts). */
+  | { op: "codingTask"; rowID: string }
+  | { op: "codingBrief"; runID: string; rowID: string; elsewhere?: boolean; instructions?: string }
+  | { op: "startCodingRun"; runID: string; rowID: string; agentName: string; coding: RunCoding; instructions?: string }
+  | { op: "followCodingRun"; runID: string; session?: CodingRunSession }
+  | { op: "handInCodingRun"; runID: string; result: string }
   /** Workflow eines Aufgaben-Trackers (brain agents/taskWorkflow.ts): Status mit zuständigem Agenten. */
   | { op: "workflow"; databaseID: string }
   | { op: "saveWorkflow"; databaseID: string; steps: WorkflowStep[] }
@@ -190,7 +205,10 @@ export class AgentHost {
 
   private memoryTools() {
     return this.memoryHost ??= import("@based/brain/tools").then(({ WorkspaceTools }) =>
-      new WorkspaceTools(this.store, { groups: ["brain"] }));
+      new WorkspaceTools(this.store, { groups: ["brain"] })).catch((e: unknown) => {
+      this.memoryHost = undefined; // beim nächsten Aufruf neu versuchen
+      throw e;
+    });
   }
   /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
   private readonly taskRows: TaskRowAgents;
@@ -208,7 +226,8 @@ export class AgentHost {
 
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
   constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean; /** dürfen Zeilen der Datenbank „Runs“ entstehen? (host.ts `serverKnowsRuns`) */ runRows?: () => boolean } = {}) {
-    this.agents = new AgentStore(store);
+    // Die Uhr des Stores ist die korrigierte (BSD-286): Leases gelten auf allen Geräten gleich lang.
+    this.agents = new AgentStore(store, () => store.clock.wallClock());
     this.rulesOff = addCompanyPolicySource(() => companyPolicyRecord(store));
     const file: unknown = store.persistence;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), hasMeta(file) ? { journal: routineJournal(file) } : {});
@@ -357,7 +376,7 @@ export class AgentHost {
         }
         return hits;
       }
-      case "createRun": return s.createRun(a.data);
+      case "createRun": return (a.id ? s.run(a.id) : undefined) ?? s.createRun(a.data, a.id);
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);
       case "pendingReviews": return pendingReviews(s.runs());
@@ -385,6 +404,7 @@ export class AgentHost {
         Object.assign(d, rest);
         if (rules !== undefined) d.permissions = { ...d.permissions, rules };
         if (mode !== undefined) d.permissions = { ...d.permissions, mode };
+        if (a.allowTool !== undefined) d.permissions = { ...d.permissions, rules: withAllowed(d.permissions.rules, a.allowTool) };
         for (const k of a.clear ?? []) delete d[k];
       }));
       case "createAgent": return this.checked(() => s.createAgent(a.input));
@@ -396,6 +416,8 @@ export class AgentHost {
       case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
+      case "say": return this.checked(() => s.say(a.text, { ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: a.context } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
+      case "conversation": return s.conversation();
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
@@ -428,8 +450,14 @@ export class AgentHost {
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "projects": return s.projects();
-      case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
-      case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
+      case "createProject": return this.checked(() => s.createProject(a.name, { ...(a.goal ? { goal: a.goal } : {}), createLead: a.createLead === true }));
+      case "messageProject": return this.checked(() => s.messageProject(a.id, a.text, a.expected, a.useOpenCode === true, a.runID));
+      case "updateProject": return this.checked(() => {
+        const now = a.expected && s.projects().find((p) => p.id === a.id);
+        const conflict = now && projectConflict(now, a.expected!, a.patch);
+        if (conflict) throw new Error(conflict);
+        return s.updateProject(a.id, a.patch);
+      });
       case "projectTrashPreview": return s.projectTrashPreview(a.id);
       case "restoreProject": return this.checked(() => s.restoreProject(a.id));
       case "deleteProjectForever": return this.checked(() => s.deleteProjectForever(a.id));
@@ -448,8 +476,9 @@ export class AgentHost {
       case "schedules": return s.schedules();
       case "createSchedule": {
         if (a.projectID && !s.projects().some(p => p.id === a.projectID && p.data.status === "active")) throw new Error("Choose an active project.");
-        return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.projectID ? { projectID: a.projectID } : {}), ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}), ...(a.timeZone ? { timeZone: a.timeZone } : {}), ...(a.budgetEUR !== undefined ? { budgetEUR: a.budgetEUR } : {}), ...(a.target ? { target: a.target } : {}) })));
+        return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.projectID ? { projectID: a.projectID } : {}), ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}), ...(a.timeZone ? { timeZone: a.timeZone } : {}), ...(a.budgetEUR !== undefined ? { budgetEUR: a.budgetEUR } : {}), ...(a.target ? { target: a.target } : {}), ...(a.conversation ? { conversation: a.conversation } : {}) })));
       }
+      case "setCheckIn": return this.primed(this.checked(() => s.setCheckIn(a.patch, a.timeZone)));
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
       case "pageDiscussion": {
         const page = this.store.blocks.get(a.pageID);
@@ -466,6 +495,11 @@ export class AgentHost {
       case "changePageComment": case "changeTaskComment": return this.remove(a);
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
+      case "codingTask": return codingTask(s, a.rowID);
+      case "codingBrief": return codingBrief(s, a);
+      case "startCodingRun": return this.checked(() => startCodingRun(s, a));
+      case "followCodingRun": return followCodingRun(s, a.runID, a.session);
+      case "handInCodingRun": return this.checked(() => { handInCodingRun(s, a.runID, a.result); });
       case "workflow": {
         const db = this.store.databases.get(a.databaseID);
         const status = db?.properties.find((p) => p.type === "status");

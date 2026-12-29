@@ -30,8 +30,11 @@ const KNOWN = {
   infomaniak: { ...CALDAV_PRESETS.infomaniak, user: "Infomaniak ID", password: "Application password" },
 } as const;
 
-function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN | "other"; onDone(message?: string): void; onCancel(): void }) {
-  const known = preset === "other" ? undefined : KNOWN[preset];
+export function CalDavForm({ preset, linked, onDone, onCancel }: { linked?: { name: string; server: string; login: string }; preset: keyof typeof KNOWN | "other"; onDone(message?: string): void; onCancel(): void }) {
+  const known = linked ? {
+    name: linked.name, server: linked.server, user: linked.name === "iCloud" ? "Apple ID" : "User name",
+    password: "App-specific password", help: "This connects only your calendar. Your mailbox and its password stay unchanged.",
+  } : preset === "other" ? undefined : KNOWN[preset];
   // undefined = noch nicht bekannt, null = kein Server (dann nichts zum Ausfüllen zeigen)
   const [target, setTarget] = useState<string | null | undefined>(() => caldavStore().getState().server?.url);
   useEffect(() => {
@@ -41,7 +44,7 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN |
     return () => { live = false; };
   }, [target]);
   const [server, setServer] = useState<string>(known?.server ?? "");
-  const [user, setUser] = useState("");
+  const [user, setUser] = useState(linked?.login ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -51,8 +54,8 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN |
       return;
     }
     setBusy(true); setError(undefined);
-    caldavStore().add({ server, user, password, ...(known ? { name: known.name } : {}) })
-      .then((r) => onDone(`Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    caldavStore().add({ server, user: user.trim(), password, ...(known ? { name: known.name } : {}) })
+      .then((r) => onDone(r.calendars === 0 ? `Connected ${r.account.name}. No calendars found. Check calendar access and try again.` : `Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   // Ohne Based-Server lässt sich nichts speichern: das steht da, bevor jemand ein Passwort eintippt (wie bei iCloud).
   if (target === undefined) return <p role="status" className="t-desc">Checking your Based server…</p>;
@@ -66,11 +69,11 @@ function CalDavForm({ preset, onDone, onCancel }: { preset: keyof typeof KNOWN |
     </div>
   );
   return (
-    <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={onCancel}>
+    <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={linked ? undefined : onCancel}>
       <p className="t-desc">{known ? known.help : "Any CalDAV server (Nextcloud, mailbox.org and others)."} Your calendars then show in Calendar and on Home, and you can add and change events. The password is stored encrypted on {serverPlace(target)}. Inviting guests and deleting events always ask you first.</p>
       {known ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
-      <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus required />
-      <BasedField label={known?.password ?? "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" required {...(error ? { error } : {})} />
+      <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus={!linked} required />
+      <BasedField label={known?.password ?? "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" autoFocus={!!linked} required {...(error ? { error } : {})} />
     </ConnectionForm>
   );
 }
@@ -126,6 +129,7 @@ export function caldavConnectionSource(): ConnectionSource {
       // eigenes Gerätepasswort je Adresse, deshalb zwei Einträge statt eines gemeinsamen Kontos wie bei iCloud.
       { id: "caldav:infomaniak", group: "accounts", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write, over CalDAV.", icon: "calendar", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me"], Form: (p) => <CalDavForm preset="infomaniak" {...p} /> },
     ] satisfies ConnectionOffer[],
+    problem: () => { const { accounts, unread } = store.getState(); return accounts.length ? undefined : unread; },
     refresh: () => void store.load(true),
   };
 }

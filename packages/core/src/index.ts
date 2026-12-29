@@ -9,9 +9,10 @@ export * from "./model/records.js";
 export { fastBlock, type SharedStrings } from "./model/fast-block.js";
 // BSD-522: Herkunft pro Seite und Block (Regeln; Datenfelder in model/schema.ts).
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
-export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
+export { AGENT_PERSON, SQUAD_PERSON, agentPerson, formGuest, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
 export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
 export { arrivedText, mergeConcurrentBlock, mergeConcurrentText, textDistance } from "./store/merge-concurrent.js";
+export { listedIDs, mergeConcurrentRecord, sharedBase } from "./store/merge-records.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";
 export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from "./model/property-records.js";
@@ -41,7 +42,7 @@ export { ClipboardHTMLImporter, importedJSON, notionColor } from "./interop/clip
 export type { ImportedBlock } from "./interop/clipboard.js";
 export { HTMLExporter, escapeAttribute, escapeText } from "./interop/export.js";
 export type { HTMLExporterOptions } from "./interop/export.js";
-export { relationLimitViolations, setRelation } from "./store/relations.js";
+export { agreeRelations, relationLimitViolations, relationsBetween, setRelation, singleRelations } from "./store/relations.js";
 export { PRIVATE, topmost, createPage, createTeamspace, deleteForever, deleteTeamspace, duplicatePages, renameTeamspace, setTeamspaceIcon, dropPages, emptyTrash, hasPageTitle, insertPage, isDescendant, isPageLike, movePages, renamePage, restorePages, sameSection, sectionOf, setFavorite, sortKeys, subtree, trashPages, trashedPages } from "./store/pages.js";
 export { renameWorkspace, setWorkspaceIcon } from "./store/pages.js";
 export { breakCycles, cyclicBlocks, nestedPages, orphanCandidates, orphanedBlocks, RECOVERED_BLOCKS_PAGE_ID, rescueOrphans } from "./store/orphans.js";
@@ -61,6 +62,7 @@ export type { LayoutOptions, Point } from "./graph/layout.js";
 export { treeLayout } from "./graph/tree-layout.js";
 export type { TreeLayout, TreeLayoutOptions } from "./graph/tree-layout.js";
 export { PRIVATE_SECTION, SHARED_SECTION, buildOutline, buildOutlineByWalk, iconText, pageAncestors, pageLocation, pageTitles, sectionKey, structureSignature } from "./store/outline.js";
+export { outlineNode } from "./store/outline-keys.js";
 export type { Outline, OutlineNode, OutlineSection, TrashEntry } from "./store/outline.js";
 // BSD-156: Import und Export (Notion-HTML, Markdown/CSV, Workspace-Archiv, ZIP)
 export { ImportIDs, changedSinceImport, contentFingerprint, derivedID, importFingerprint, IMPORT_FINGERPRINT_KEY, notionIDInFileName, notionIDInName, notionUUID, versionHash } from "./interop/importids.js";
@@ -137,6 +139,8 @@ export {
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
+export { applySnapshot, captureTemplate, deletePageTemplate, describeTemplate, PAGE_TEMPLATE_TYPE, parseSnapshot, previewSnapshot, putTemplate, savedAssets, savedSnapshot, savedTemplates, savePageTemplate, shareableSnapshot, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateEntryCount, templateFileRecord, templatesInFile, withAssets, type PreviewDatabase, type TemplateLine, type SavedTemplate, type TemplateDestination, type TemplatePreview, type TemplateSnapshot } from "./store/page-templates.js";
+export { GALLERY_TEMPLATES, gallerySnapshot, TEMPLATE_CATEGORIES, type GalleryTemplate, type GalleryTemplateID, type TemplateCategory, type TemplateShape } from "./store/template-gallery.js";
 export { chartDateBucket, chartNumber, chartPoints } from "./query/chart.js";
 export type { ChartPoint } from "./query/chart.js";
 export {
@@ -294,3 +298,7 @@ export type { MentionPart } from "./model/mentionText.js";
 // Notion-Import ohne Token: HTML-Export und eine Beschreibung der Datenbanken.
 export { OFFLINE_FINDING, notionExportDatabases, offlineNotionSource, type OfflineNotionSource, type OfflineStats } from "./interop/notion-offline/source.js";
 export { FINDING as DESCRIPTION_FINDING, OfflineFindings, inspectNotionDescription, parseNotionDescription, type NotionDescription } from "./interop/notion-offline/description.js";
+// Formulare: Fragen, Prüfung, Absenden (App und öffentliche Seite des Servers) und Orte.
+export * from "./store/forms.js";
+export { coordinateError, encodePlace, hasCoordinates, parseCoordinate, parsePlace, type Place } from "./model/place.js";
+export { parseNumberInput } from "./model/numberInput.js";

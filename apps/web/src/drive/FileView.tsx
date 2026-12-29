@@ -24,11 +24,23 @@ import { driveKeyFree } from "./keys.js";
 import { driveKind, KIND_LABEL, moveTargets, siblingFile } from "./model.js";
 import type { DriveRoute } from "./route.js";
 import { Connected } from "../components/Connected.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import { confirmLeave, useDraftOwner } from "../shell/draftGuard.js";
 import { sharedObjectActions } from "../shell/objects.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import "./drive.css";
 
+/** `base` fehlt nach einem Neustart: Der Text gilt dann als geändert. */
+interface TextDraft { text: string; base?: string; file: DriveFile }
+/** Mehr passt nicht verlässlich in den Tab, und jede Taste schriebe alles neu. */
+const KEEP_CHARS = 500_000;
+function keptText(fileID: string) {
+  const kept = composerDraft("drive-text:" + fileID);
+  return {
+    read(): TextDraft | undefined { try { return JSON.parse(kept.read() || "null") as TextDraft | null ?? undefined; } catch { return undefined; } },
+    write(d: TextDraft | undefined) { const text = d && d.text !== d.base && d.text.length <= KEEP_CHARS ? JSON.stringify({ text: d.text, file: d.file }) : ""; if (text || kept.read()) kept.write(text); },
+  };
+}
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute, opts?: { up?: boolean }) => void; onLibrary?: (() => void) | undefined }) {
@@ -44,18 +56,20 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const say = (text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text }));
   const assetID = file?.asset.id;
   // Codex-Review F18: Textdateien lassen sich hier bearbeiten (Entwurf bis „Save“, ⌘S)
-  const [draft, setDraft] = useState<{ text: string; base: string; file: DriveFile }>();
+  const [draft, setDraft] = useState<TextDraft>();
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setDraft(undefined); }, [fileID]);
+  // Endete die App mitten im Bearbeiten, geht es hier weiter; ob sich die Datei seither geändert hat, merkt das Speichern.
+  useEffect(() => { setDraft(keptText(fileID).read()); }, [fileID]);
+  const endEdit = () => { if (draft) keptText(draft.file.id).write(undefined); setDraft(undefined); };
   // Audit A01/A-R1: Cancel, Esc, Zurück und jede Navigation fragen denselben Besitzer (Save/Discard/Keep editing).
   const saveDraft = async (then?: (saved: DriveFile) => void): Promise<boolean> => {
     if (!draft) return true;
-    if (draft.text === draft.base) { setDraft(undefined); return true; }
+    if (draft.text === draft.base) { endEdit(); return true; }
     if (saving) return false;
     setSaving(true);
     try {
       const r = await saveDriveText(client, draft.file, draft.text);
-      setDraft(undefined);
+      endEdit();
       say(r.copy ? `Saved as “${r.file.name}”. The file had changed.` : "Saved.");
       then?.(r.file);
       return true;
@@ -63,11 +77,14 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     catch (e) { say(`Not saved. ${message(e)}`); return false; }
     finally { setSaving(false); }
   };
+  // Eine Aktion kann dauern; wer inzwischen woanders ist, bleibt dort.
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const owner = useDraftOwner({
-    label: (file ?? draft?.file)?.name ?? "This file",
+    label: (file ?? draft?.file)?.name ?? "This file", id: (file ?? draft?.file)?.id,
     dirty: () => !!draft && draft.text !== draft.base,
     save: () => saveDraft(),
-    discard: () => setDraft(undefined),
+    discard: endEdit,
   });
 
   useEffect(() => {
@@ -81,7 +98,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
 
   // Tasten der Dateiansicht: Esc zurück, ← / → vorige und nächste Datei im selben Ordner, b, r, m, d, ., e.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  const more = useRef<HTMLSpanElement>(null);
+  const more = useRef<HTMLSpanElement>(null), downloads = useRef<HTMLSpanElement>(null);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   // This nested lazy view can finish after the shell restores focus. Give the first
@@ -131,7 +148,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const save = () => void saveDraft();
   const cancelEdit = () => {
     if (!draft) return;
-    void confirmLeave(owner).then((ok) => { if (ok) setDraft(undefined); });
+    void confirmLeave(owner).then((ok) => { if (ok) endEdit(); });
   };
   // Wie in der Liste: sagen, was passiert ist, und den Weg zurück anbieten (auch ⌘Z).
   const trash = () => void run(async () => {
@@ -139,8 +156,17 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     if (!(await confirmLeave(owner))) return;
     await client.drive({ op: "trash", ids: [file.id] });
     offerUndo(`“${file.name}” moved to Trash`, () => client.drive({ op: "restore", ids: [file.id] }), { redo: () => client.drive({ op: "trash", ids: [file.id] }) });
-    onNavigate(back, { up: true });
+    if (alive.current) onNavigate(back, { up: true });
   });
+  // Mit ungespeichertem Text ist offen, welche Fassung gemeint ist (E9-014).
+  const saved = data?.ok ? data.bytes : undefined;
+  const download = (at: HTMLElement) => {
+    if (!draft || draft.text === draft.base) return void run(() => downloadFile(client, file, saved));
+    showMenu([
+      { label: "Your text, not saved yet", icon: "edit", run: () => void run(() => downloadFile(client, draft.file, new TextEncoder().encode(draft.text).buffer)) },
+      { label: "The saved file", icon: "page", run: () => void run(() => downloadFile(client, file, saved)) },
+    ], at, { label: "Download" });
+  };
   const moveTo = (to: string | undefined, label: string) => void run(async () => {
     const n = await client.drive<number>({ op: "move", ids: [file.id], ...(to ? { folderID: to } : {}) });
     if (n > 0) offerUndo(`Moved to ${to ? `“${label}”` : "My Drive"}`, () => client.drive({ op: "move", ids: [file.id], ...(parent ? { folderID: parent } : {}) }), { redo: () => client.drive({ op: "move", ids: [file.id], ...(to ? { folderID: to } : {}) }) });
@@ -207,12 +233,23 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           <BasedButton label="Save" variant="primary" keys="Mod+S" busy={saving} onClick={save} />
         </> : editable ? <BasedButton label="Edit" keys="Enter" icon={<Icon name="edit" size={16} />} onClick={startEdit} /> : null}
         <BasedButton label={side ? "Hide connected" : "Connected"} variant="ghost" keys="L" icon={<Icon name="link" size={16} />} onClick={() => setSide((v) => !v)} />
-        <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={() => void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined))} />
+        <span ref={downloads}><BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={() => { if (downloads.current) download(downloads.current); }} /></span>
         <span ref={more} className="drive-file-more"><BasedIconButton label={`Actions for ${file.name}`} tooltip="More" keys={ACTION_KEYS.more} icon={<Icon name="more" />} onClick={menu} /></span>
       </header>
       <div className="drive-file-main">
       <div className="drive-file-body">
-        {!data ? (
+        {draft ? (
+          // Der eigene Text bleibt da, auch wenn die Datei inzwischen eine andere ist oder hier noch fehlt (E9-013).
+          <div className="drive-file-text drive-file-edit" data-testid="drive-text-editor">
+            {draft.file.asset.id !== file.asset.id ? <p className="t-desc" role="status" data-testid="drive-file-newer">This file changed somewhere else while you were editing. Saving keeps both: your text becomes a file of its own.</p> : null}
+            <textarea value={draft.text} aria-label={`Edit ${file.name}`} spellCheck={false} autoFocus disabled={saving}
+              onChange={(e) => { const next = { ...draft, text: e.target.value }; setDraft(next); keptText(draft.file.id).write(next); }}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); save(); }
+                else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
+              }} />
+          </div>
+        ) : !data ? (
           <p className="t-desc drive-file-note" role="status" data-testid="drive-file-loading">Loading file…</p>
         ) : !data.ok ? (
           <div className="drive-empty" data-testid="drive-file-unavailable">
@@ -222,16 +259,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
             <BasedButton label="Try again" onClick={() => setAttempt((n) => n + 1)} />
           </div>
         ) : (
-          draft ? (
-            <div className="drive-file-text drive-file-edit" data-testid="drive-text-editor">
-              <textarea value={draft.text} aria-label={`Edit ${file.name}`} spellCheck={false} autoFocus disabled={saving}
-                onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); save(); }
-                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
-                }} />
-            </div>
-          ) : <FilePreview file={{ name: file.name, named, mime: file.asset.mime }} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
+          <FilePreview file={{ name: file.name, named, mime: file.asset.mime }} bytes={data.bytes} page={page} onDownload={() => void run(() => downloadFile(client, file, data.bytes))} />
         )}
       </div>
       {/* Codex-Review F20: auch eine Datei hat „Connected“ (Aufgaben, Projekte, Personen, Calls) – als Spalte rechts, I */}

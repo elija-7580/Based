@@ -13,6 +13,7 @@ import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
 import { groupable, groupProperty } from "../layouts/shared.js";
+import { AddPropertyMenu, PropertyMenu } from "./PropertyMenu.js";
 import { PropertyPicker } from "./PropertyPicker.js";
 import { composing, Icon, leaveOnEnter, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
@@ -23,8 +24,17 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   return <label className="dbui-toggle"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
 }
 
+/** Ein Zeichen am Ende der Zeile einer Eigenschaft. */
+function LineButton({ label, icon, size = 12, pressed, disabled = false, opens, onClick }: { label: string; icon: string; size?: number; pressed?: boolean; disabled?: boolean; /** Öffnet ein Menü an sich. */ opens?: boolean; onClick: (at: HTMLButtonElement) => void }) {
+  return <button type="button" className="dbui-icon-btn" aria-label={label} aria-pressed={pressed} aria-haspopup={opens ? "dialog" : undefined} disabled={disabled} onClick={(e) => onClick(e.currentTarget)}><Icon name={icon} size={size} /></button>;
+}
+
 function PropertiesSection({ view }: { view: DatabaseView }) {
-  const { store, db } = useDB();
+  const { store, db, locked } = useDB();
+  // 28. 12. 2026: Am Telefon gibt es keinen Tabellenkopf, dort ließ sich keine Eigenschaft anlegen oder umbenennen
+  // (Fund der KI-Tester). Hier stehen beide Menüs des Kopfs, in jedem Layout.
+  const [menu, setMenu] = useState<{ id?: string; anchor: Anchor }>();
+  const chosen = menu?.id === undefined ? undefined : db.properties.find((p) => p.id === menu.id);
   const visible = visiblePropertyIDs(view, db);
   // The task table can present the default assignee column earlier. Save that order only
   // when the user actually changes columns, together with the change in a single undo step.
@@ -56,13 +66,20 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
           <div key={p.id} className="dbui-prop-line">
             <span className="dbui-menu-label">{p.name}</span>
             <span className="dbui-hint">{PROPERTY_TYPE_LABELS[p.type] ?? p.type}</span>
-            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} up`} disabled={i <= 0 || (i === 1 && visible[0] === titleID)} onClick={() => move(p.id, Math.max(0, i - 1))}><Icon name="arrowUp" size={12} /></button>}
-            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} down`} disabled={i >= visible.length - 1 || p.id === titleID} onClick={() => move(p.id, i + 1)}><Icon name="arrowDown" size={12} /></button>}
-            <button type="button" className="dbui-icon-btn" aria-label={`${on ? "Hide" : "Show"} ${p.name}`} aria-pressed={on} disabled={p.type === "title"}
-              onClick={() => toggle(p.id, !on)}><Icon name={on ? "eye" : "eyeOff"} size={14} /></button>
+            <LineButton label={`Edit ${p.name}`} icon="more" size={14} opens onClick={(anchor) => setMenu({ id: p.id, anchor })} />
+            {on && <LineButton label={`Move ${p.name} up`} icon="arrowUp" disabled={i <= 0 || (i === 1 && visible[0] === titleID)} onClick={() => move(p.id, Math.max(0, i - 1))} />}
+            {on && <LineButton label={`Move ${p.name} down`} icon="arrowDown" disabled={i >= visible.length - 1 || p.id === titleID} onClick={() => move(p.id, i + 1)} />}
+            <LineButton label={`${on ? "Hide" : "Show"} ${p.name}`} icon={on ? "eye" : "eyeOff"} size={14} pressed={on} disabled={p.type === "title"} onClick={() => toggle(p.id, !on)} />
           </div>
         );
       })}
+      {!locked && (
+        <div className="dbui-settings-pages" role="menu" aria-label="Add">
+          <MenuItem icon={<Icon name="plus" />} testID="settings-new-property" onClick={(e) => setMenu({ anchor: e.currentTarget })}>New property</MenuItem>
+        </div>
+      )}
+      {menu && menu.id === undefined && <AddPropertyMenu view={view} anchor={menu.anchor} onClose={() => setMenu(undefined)} />}
+      {menu && chosen && <PropertyMenu p={chosen} view={view} anchor={menu.anchor} onClose={() => setMenu(undefined)} />}
     </section>
   );
 }

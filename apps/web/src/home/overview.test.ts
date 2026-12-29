@@ -36,3 +36,12 @@ it("shows recent pages until they are switched off, whatever the old switch said
   expect(readLayout({ notes: false, lastMeeting: false })).toMatchObject({ recent: true });
   expect(readLayout({ recent: false })).toMatchObject({ recent: false });
 });
+it("keeps the plus of a group that is only partly loaded, also when one day is picked", () => {
+  const task = (key: string, atMs: number): HomeItem => ({ kind: "due", key, title: key, group: "week", atMs, canDone: true,
+    due: { rowID: key, title: key, databaseID: "db", databaseTitle: "Tasks", dueMs: atMs, allDay: true } });
+  const items = [task("a", day), task("b", next)];
+  const work: HomeList = { items, groups: [{ id: "week", label: "This week", items, cut: [next] }], waiting: 0 };
+  expect(workList(work, "all").groups[0]!.cut).toEqual([next]);
+  expect(workList(work, "all", next).groups[0]!.cut).toEqual([next]);
+  expect(workList(work, "all", day).groups[0]!.cut).toBeUndefined();
+});

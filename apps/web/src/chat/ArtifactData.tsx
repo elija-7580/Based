@@ -71,11 +71,13 @@ function Connect({ readers, close, apply }: { readers: ArtifactReader[]; close: 
 
 type Props = {
   client: StoreClient; projectID?: string; close: () => void;
+  /** Verbunden oder dabei. Aus steht nur die Vorschau da, an derselben Stelle: So läuft sie weiter, während man auswählt. */
+  on: boolean;
   render: (data?: string) => ReactNode;
 };
 
 /** The iframe never chooses tools, parameters or refresh intervals. */
-export function ArtifactData({ client, projectID, close, render }: Props) {
+export function ArtifactData({ client, projectID, close, on, render }: Props) {
   const rt = useMemo(() => mcpRuntime(client), [client]);
   const state = useSyncExternalStore(rt.subscribe, rt.getState);
   const snap = useSyncExternalStore(client.subscribe, client.getState).agents;
@@ -90,7 +92,8 @@ export function ArtifactData({ client, projectID, close, render }: Props) {
   const [failed, setFailed] = useState(false);
   /** Der Zugriff ist weg: Das steht da, bis jemand neu verbindet. Kein Fenster geht von selbst auf. */
   const [revoked, setRevoked] = useState(false);
-  const reader = readers.find(r => r.id === query?.reader.id);
+  useEffect(() => { if (!on) { setQuery(undefined); setFailed(false); setRevoked(false); } }, [on]);
+  const reader = on ? readers.find(r => r.id === query?.reader.id) : undefined;
   const latest = useRef(reader);
   latest.current = reader;
   const active = useRef<AbortController | undefined>(undefined);
@@ -113,12 +116,12 @@ export function ArtifactData({ client, projectID, close, render }: Props) {
   }, [reader?.id, query?.repeat, failed, refresh]);
   useEffect(() => {
     // A later re-grant cannot resume an earlier query without fresh consent.
-    if (query && !reader) { setQuery(undefined); setFailed(false); setRevoked(true); }
+    if (on && query && !reader) { setQuery(undefined); setFailed(false); setRevoked(true); }
     return () => active.current?.abort();
   }, [reader?.id, query]);
   return <>
     {render(reader && !failed ? query?.result : undefined)}
-    {!query && !revoked ? <Connect readers={readers} apply={setQuery} close={close} /> :
+    {!on ? null : !query && !revoked ? <Connect readers={readers} apply={setQuery} close={close} /> :
       <section className="artifact-connection">
         <span className="t-desc" role="status">{!reader ? "Access changed. Disconnected." :
           failed ? "Refresh failed. Live data paused." : reader.label + (query?.repeat ? " · 1 min" : "")}</span>

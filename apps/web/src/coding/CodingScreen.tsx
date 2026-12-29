@@ -4,7 +4,7 @@
 import { LoadProblem } from "../components/LoadProblem.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type CodingSessionView, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
+import { cliSessionsByProject, codingErrorMessage, HOST_NAMES, type AgentStatus, type CliSession, type CodingSessionView, type DoctorTool, type HostID, type HostView, type InboxItem, type TranscriptItem } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
@@ -12,29 +12,51 @@ import { Composer } from "./Composer.js";
 import { when } from "../home/hooks.js";
 // BSD-314: xterm.js erst laden, wenn das Terminal aufgeht (nicht im Start-Bundle).
 const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ default: m.TerminalView })));
-import { codingModelFor, useCodingConnection } from "./connection.js";
+import { codingModelFor, useCodingConnection, type CodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
 import { useAccounts, useAccountSettings, runtimeRequest } from "./Accounts.js";
+import { CliChatView, cliKey, cliTitle, useCliChats } from "./CliChats.js";
+import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Changes } from "./Changes.js";
+import { SessionTask } from "./SessionTask.js";
+import { HostList, HostSession, HostSwitches, useHosts } from "./HostAgents.js";
+import { followHostWork, hostAddress, hostOfAddress, hostsModelFor, startInHost, type HostsModel } from "./hosts.js";
+import { followCodingWork, startCodingOnTask, useCodingTask } from "./work.js";
+import { codingPlacePref } from "../shell/storage.js";
+import { useKeptDraft } from "../shell/useKeptDraft.js";
+import type { Navigate } from "../shell/router.js";
+import type { StoreClient } from "../worker/client.js";
 import { StatusCircle,circleOf } from "@based/ui";
-import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
-
-type Pane = "sessions" | "history" | "setup";
+import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedNavRow, BasedPicker, BasedShowMore, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 
 const noop = () => {};
 
+interface ScreenProps {
+  client?: StoreClient;
+  /** Aus der Adresse: diese Sitzung öffnen, oder eine neue für diese Aufgabe beginnen. */
+  session?: string | undefined;
+  task?: string | undefined;
+  onNavigate?: Navigate;
+}
+
 export const CodingScreen = guarded("CodingScreen", CodingScreenContent);
-function CodingScreenContent() {
-  const { connection, local, pending, turnOnLocal } = useCodingConnection();
+function CodingScreenContent(props: ScreenProps) {
+  const { connection, local, pending, turnOnLocal, unreachable, retryLocal, switchToSync } = useCodingConnection();
   // Je Server ein eigener Stand: ein offenes CLI-Gespräch (und seine Kennung zum Fortsetzen) gehört nur dorthin.
-  if (connection) return <CodingBody key={`${connection.url}\n${connection.token}`} model={codingModelFor(connection)} />;
+  if (connection) return <CodingBody key={`${connection.url}\n${connection.token}`} model={codingModelFor(connection)} connection={connection} {...props} />;
   // BSD-251: in der Desktop-App genügt der lokale Server – ein Klick, kein eigener Server nötig.
   const desktop = local.status !== "unavailable";
   const problem = local.error ?? (local.node && !local.node.ok ? local.node.message : undefined);
   return (
     <div className="coding coding-stack">
-      {pending ? <span className="t-desc" role="status">Starting the local server…</span> : desktop ? (
+      {pending ? <span className="t-desc" role="status">Starting the local server…</span> : unreachable ? (
+        <>
+          <LoadProblem what="the access to the local server on this Mac" retry={retryLocal} />
+          {switchToSync ? <div className="coding-actions"><span className="t-desc">Or run agents on the server you sync with. They work with the files there, not on this Mac.</span>
+            <BasedButton label="Use the sync server" onClick={switchToSync} /></div> : null}
+        </>
+      ) : desktop ? (
         <>
           <BasedEmpty title="Turn on the local server" description="Coding agents (Claude Code, Codex …) and your CLI conversations run through a small Based server on this Mac. It only listens on this computer and needs Node.js 22 or newer."
             action={{label:"Turn on",onClick:()=>void turnOnLocal()}} testID="coding-local-on" />
@@ -47,20 +69,112 @@ function CodingScreenContent() {
   );
 }
 
-function CodingBody({ model }: { model: CodingModel }) {
-  const s = useSyncExternalStore(model.subscribe, model.getState);
-  const [pane, setPane] = useState<Pane>("sessions");
-  useEffect(() => model.watch(), [model]);
+type Place = { at: "new" | "setup" | "session" | "history" } | { at: "cli"; session: CliSession } | { at: "host"; host: HostID; agent: string };
+/** So viele Gespräche zeigt ein Projekt in der Spalte, bevor man es aufklappt. */
+const PER_PROJECT = 6;
 
+/**
+ * Breites Fenster: Sitzungen und Gespräche stehen in der Spalte des Bereichs, rechts steht, was man gewählt hat.
+ * Ohne Platz für die Spalte stehen sie im Inhalt, hinter einem Umschalter. Die offene Sitzung bleibt beim Wechsel
+ * dieselbe Ansicht: Terminal und angefangene Nachricht gehen nicht verloren, wenn man das Fenster kleiner zieht.
+ */
+function CodingBody({ model, connection, client, session: asked, task, onNavigate }: ScreenProps & { model: CodingModel; connection: CodingConnection }) {
+  const s = useSyncExternalStore(model.subscribe, model.getState);
+  useEffect(() => model.watch(), [model]);
+  useEffect(() => { if (client) followCodingWork(client, model); }, [client, model]);
+  const hosts = hostsModelFor(connection), outside = useHosts(hosts);
+  useEffect(() => { if (client) followHostWork(client, hosts); }, [client, hosts]);
+  const side = useAreaSidebarShown();
+  const current = s.sessions.find((x) => x.id === s.selected);
+  const [chosen, setChosen] = useState<Place>();
+  // Eine neue oder fortgesetzte Sitzung wählt sich selbst: Dann steht sie da und nicht mehr, was vorher offen war.
+  useEffect(() => setChosen(undefined), [s.selected]);
+  useEffect(() => {
+    if (!asked) return;
+    const there = hostOfAddress(asked);
+    if (there) setChosen({ at: "host", ...there });
+    else { model.select(asked); setChosen(undefined); }
+  }, [asked, model]);
+  useEffect(() => { if (task) { model.select(undefined); setChosen(undefined); } }, [task, model]);
+  // Eine andere Sitzung oder „New session“: Die Aufgabe aus der Adresse gilt nicht mehr.
+  const leave = () => { if (task || asked) onNavigate?.({ name: "coding" }); };
+  const forms = useRef(new Map<string, FormChoice>());
+  const fresh = <NewSession key={task ?? ""} kept={forms.current} model={model} hosts={hosts} {...(client && task ? { client, task } : {})} onStarted={(id) => onNavigate?.({ name: "coding", session: id })} />;
+  const wanted = chosen ?? { at: "session" };
+  // „New session“ und die Übersicht der Gespräche gibt es je nur in einer der beiden Aufteilungen.
+  const place: Place = wanted.at === "session" || (side ? wanted.at === "history" : wanted.at === "new") ? { at: current ? "session" : "new" } : wanted;
+  const pane = place.at === "setup" ? "setup" : place.at === "history" || place.at === "cli" ? "history" : "sessions";
+  const [revision, setRevision] = useState(0);
+  const cli = useCliChats(side || pane === "history");
+  const openCli = (session: CliSession) => setChosen({ at: "cli", session });
+  const conversations = <Conversations list={cli.list ?? []} current={place.at === "cli" ? cliKey(place.session) : undefined} onOpen={openCli} />;
+  const select = (id: string) => { model.select(id); setChosen({ at: "session" }); leave(); };
+  const openHost = (host: HostID, agent: string) => { setChosen({ at: "host", host, agent }); onNavigate?.({ name: "coding", session: hostAddress(host, agent) }); };
+  const shown = outside.hosts.filter((h) => h.enabled);
+  const list = (h: HostView) => <HostList host={h} current={place.at === "host" && place.host === h.id ? place.agent : undefined} onOpen={(id) => openHost(h.id, id)} />;
+  const opened = place.at === "host" ? outside.hosts.find((h) => h.id === place.host) : undefined;
+  const problem = cli.failed ? <LoadProblem what="the CLI history" retry={cli.retry} /> : null;
   return (
     <div className="coding coding-stack" data-testid="coding-screen">
-      <div className="coding-actions coding-tabs">
-        <BasedSwitcher label="View" value={pane} onChange={(v) => setPane(v as Pane)}
-          items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
-      </div>
+      {side ? (
+        <AreaSidebar label="Coding" sub={<>
+          <BasedNavRow label="New session" current={place.at === "new"} onClick={() => { setChosen({ at: "new" }); leave(); }} testID="coding-nav-new" />
+          <BasedNavRow label="Setup" current={place.at === "setup"} onClick={() => setChosen({ at: "setup" })} testID="coding-nav-setup" />
+        </>}>
+          {s.sessions.length ? <AreaSection label="Open in Based"><SessionList sessions={s.sessions} current={place.at === "session" ? s.selected : undefined} onOpen={select} /></AreaSection> : null}
+          {shown.map((h) => <AreaSection key={h.id} label={`In ${HOST_NAMES[h.id]}`}>{list(h)}</AreaSection>)}
+          {problem}
+          {cli.list?.length ? conversations : null}
+        </AreaSidebar>
+      ) : (
+        <div className="coding-actions coding-tabs">
+          <BasedSwitcher label="View" value={pane} onChange={(v) => setChosen({ at: v === "sessions" ? "session" : v as "history" | "setup" })}
+            items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
+        </div>
+      )}
       {s.error ? <p role="alert"><strong>Coding agents</strong> {s.error}</p> : null}
       {s.inbox.length > 0 ? <Inbox items={s.inbox} onAnswer={(id, opt) => model.answer(id, opt)} /> : null}
-      {pane === "sessions" ? <Sessions model={model} /> : pane === "history" ? <History model={model} onOpened={() => setPane("sessions")} /> : <Setup model={model} />}
+      <ScheduledRuns model={model} revision={revision} />
+      {place.at === "setup" ? <Setup model={model} hosts={hosts} /> : (
+        <div className="coding-split">
+          {side ? null : pane === "sessions" ? (
+            <div className="coding-side coding-stack" key="sessions">
+              {place.at === "host" ? <BasedButton label="New session" onClick={() => { model.select(undefined); setChosen(undefined); leave(); }} /> : fresh}
+              {s.sessions.length || !shown.length ? <SessionList sessions={s.sessions} current={place.at === "host" ? undefined : s.selected} onOpen={select} /> : null}
+              {shown.map((h) => <section key={h.id} className="coding-stack" aria-label={`In ${HOST_NAMES[h.id]}`}><strong>In {HOST_NAMES[h.id]}</strong>{list(h)}</section>)}
+            </div>
+          ) : problem ?? (!cli.list ? <span className="t-desc">Loading…</span> : cli.list.length ? <div className="coding-side coding-stack" key="history">{conversations}</div>
+            : <BasedEmpty title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." />)}
+          {place.at === "session" && current ? <OpenSession key="open" model={model} current={current} onUpdate={() => setRevision((n) => n + 1)} client={client} onNavigate={onNavigate} />
+            : place.at === "host" ? opened ? <HostSession key={opened.id + place.agent} model={hosts} host={opened} agent={place.agent} client={client} onNavigate={onNavigate} /> : outside.loaded ? <BasedEmpty title={`${HOST_NAMES[place.host]} is not connected`} description="Turn it on under Setup." /> : <span className="t-desc">Loading…</span>
+            : place.at === "cli" ? <div key="cli" className="coding-main coding-cli chat-page"><CliChatView key={cliKey(place.session)} session={place.session} connection={connection} /></div>
+            : side ? <div key="new" className="coding-new">{fresh}</div>
+            : pane === "sessions" ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="No session open" description="Start a new session, or continue a conversation from the CLI history." /></div>
+            : cli.list?.length ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." /></div> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Gespräche aus Claude Code und Codex, je Projekt ein Abschnitt. */
+function Conversations({ list, current, onOpen }: { list: readonly CliSession[]; current: string | undefined; onOpen: (x: CliSession) => void }) {
+  const groups = useMemo(() => cliSessionsByProject(list), [list]);
+  return (
+    <div className="coding-projects" data-testid="coding-history">
+      {groups.map((g) => (
+        <AreaSection key={g.cwd} label={g.project}>
+          <BasedShowMore items={g.sessions} limit={PER_PROJECT} noun="conversations">{(shown) => (
+            <ul className="group lines" aria-label={g.project}>
+              {shown.map((x) => (
+                <li key={cliKey(x)} aria-current={current === cliKey(x) ? "true" : undefined}>
+                  <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool} />} onClick={() => onOpen(x)} />
+                </li>
+              ))}
+            </ul>
+          )}</BasedShowMore>
+        </AreaSection>
+      ))}
     </div>
   );
 }
@@ -96,7 +210,7 @@ export function optionLabel(o: { kind: string; name: string }): string {
   return !m || m.says.test(o.name.trim()) ? o.name : `${m.text}: ${o.name}`;
 }
 
-function Ask({ it, onAnswer }: { it: InboxItem; onAnswer: Answer }) {
+export function Ask({ it, onAnswer }: { it: InboxItem; onAnswer: Answer }) {
   const size = useNarrow() ? "lg" : "sm";
   // Die erste Antwort gilt. Frei wird die Frage erst wieder, wenn der Server sie nicht angenommen hat.
   const sent = useRef(false);
@@ -131,13 +245,22 @@ interface ScheduledReset { id: string; agentId: string; at: number; failed?: boo
 function ScheduledRuns({ model, revision }: { model: CodingModel; revision: number }) {
   const [runs, setRuns] = useState<ScheduledReset[]>([]);
   const pending = useRef(new Set<string>());
-  const [error, setError] = useState("");
+  // Je Sitzung ihre Meldung. `asked`: eine Liste von vor der letzten Aktion zeigt Angehaltenes noch einmal (Astra, E2-019).
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const asked = useRef(0);
+  const act = (id: string, action: "retry" | "stop", problem: string) => {
+    const mine = ++asked.current;
+    setErrors(({ [id]: _, ...rest }) => rest);
+    void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + id, { action })
+      .then((next) => { if (mine === asked.current) { asked.current++; setRuns(next); } }, () => setErrors((all) => ({ ...all, [id]: problem })));
+  };
   useEffect(() => {
     if (!model.client?.opts) return;
     let live = true;
     const load = () => {
+      const mine = asked.current;
       void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets").then(result => {
-        if (!live || !Array.isArray(result)) return;
+        if (!live || !Array.isArray(result) || mine !== asked.current) return;
         const remaining = new Set(result.map(run => run.id));
         if ([...pending.current].some(id => !remaining.has(id))) void model.refreshSessions();
         pending.current = remaining;
@@ -153,20 +276,15 @@ function ScheduledRuns({ model, revision }: { model: CodingModel; revision: numb
     <strong>Scheduled sessions</strong>
     {runs.map(run => <div key={run.id} className="coding-actions">
       <span>{run.agentId} · {run.failed ? "Could not resume" : "Waiting for a reset"} · {new Date(run.at).toLocaleString()}</span>
-      {run.failed && <BasedButton label="Try again" onClick={() => {
-        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "retry" })
-          .then(setRuns, () => setError("Could not resume this session. Check the connection."));
-      }} />}
-      <BasedButton label="Stop" onClick={() => {
-        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "stop" })
-          .then(setRuns, () => setError("Could not stop the scheduled session. Check the connection."));
-      }} />
+      {run.failed && <BasedButton label="Try again" onClick={() => act(run.id, "retry", "Could not resume this session. Check the connection.")} />}
+      <BasedButton label="Stop" onClick={() => act(run.id, "stop", "Could not stop the scheduled session. Check the connection.")} />
+      {errors[run.id] && <p role="alert">{errors[run.id]}</p>}
     </div>)}
-    {error && <p role="alert">{error}</p>}
   </section>;
 }
 
-const sessionName = (x: CodingSessionView) => x.agentName + " · " + (x.cwd.split("/").pop() || x.cwd);
+const folderOf = (x: CodingSessionView) => x.cwd.split("/").pop() || x.cwd;
+const sessionName = (x: CodingSessionView) => x.title ?? x.agentName + " · " + folderOf(x);
 
 /** Zwei Sitzungen mit demselben Agenten im selben Ordner: Erst der Beginn sagt, welche welche ist (Astra F137). */
 export function startOf(x: CodingSessionView, all: readonly CodingSessionView[]): string | undefined {
@@ -176,47 +294,49 @@ export function startOf(x: CodingSessionView, all: readonly CodingSessionView[])
   return "Started " + (same.some((y) => short(y) === at) ? new Date(x.createdAt).toLocaleTimeString("en-GB") : at);
 }
 
-function Sessions({ model }: { model: CodingModel }) {
+function SessionList({ sessions, current, onOpen }: { sessions: readonly CodingSessionView[]; current: string | undefined; onOpen: (id: string) => void }) {
+  return (
+    <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
+      {sessions.map((x) => {
+        const detail = startOf(x, sessions);
+        return (
+          <li key={x.id} aria-current={x.id===current?"true":undefined}>
+            <BasedLinkRow label={sessionName(x)} {...(detail ? { snippet: detail } : {})} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
+              icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>onOpen(x.id)}/>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Die offene Sitzung: Kopf, Transkript, Terminal oder Änderungen, darunter die Eingabe. */
+function OpenSession({ model, current, onUpdate, client, onNavigate }: { model: CodingModel; current: CodingSessionView; onUpdate: () => void; client: StoreClient | undefined; onNavigate: Navigate | undefined }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
-  const current = s.sessions.find((x) => x.id === s.selected);
   // BSD-314: Transkript oder echtes Terminal im Arbeitsordner der Sitzung
   const [view, setView] = useState<"transcript" | "terminal" | "changes">("transcript");
-  const running = current?.state === "running";
-  const [revision, setRevision] = useState(0);
+  const running = current.state === "running";
   return (
-    <div className="coding-split">
-      <div className="coding-side coding-stack">
-        <NewSession model={model} />
-        <ScheduledRuns model={model} revision={revision} />
-        <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
-          {s.sessions.map((x) => (
-            <li key={x.id} aria-current={x.id===s.selected?"true":undefined}>
-              <BasedLinkRow label={sessionName(x)} {...(startOf(x, s.sessions) ? { snippet: startOf(x, s.sessions)! } : {})} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
-                icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>model.select(x.id)}/>
-            </li>
-          ))}
-        </ul>
+    <div className="coding-main coding-stack">
+      <div className="coding-actions coding-title-row">
+        <strong className="coding-name" title={current.title}>{current.title ?? current.agentName}</strong>
+        <span className="t-desc coding-mono coding-folder" title={current.cwd}>{current.title ? current.agentName + " · " : ""}{current.cwd}</span>
+        <BasedButton variant="ghost" onClick={() => void model.close(current.id)} disabled={current.state === "closed"} label="End session" />
       </div>
-      <div className="coding-main coding-stack">
-        {!current ? (
-          <BasedEmpty title="No session open" description="Start a new session, or continue a conversation from the CLI history." />
-        ) : (
-          <>
-            <div className="coding-actions">
-              <strong>{current.agentName}</strong>
-              <span className="t-desc coding-mono coding-folder" title={current.cwd}>{current.cwd}</span>
-              <BasedPicker label="Permissions" value={current.mode}
-                options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
-              <SwitchAgent onUpdate={() => setRevision(n => n + 1)} key={current.id} model={model} from={current.id} cwd={current.cwd} />
-              <BasedButton variant="ghost" onClick={() => void model.close(current.id)} disabled={current.state === "closed"} label="End session" />
-            </div>
-            <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
-              items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
-            {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
-            <Composer key={current.id} model={model} session={current} />
-          </>
-        )}
+      {client && current.work ? <SessionTask key={current.work.runID} client={client} work={current.work} items={s.items} busy={current.state !== "idle"} onNavigate={onNavigate} /> : null}
+      {s.unsent?.id === current.id ? <div className="coding-actions" role="alert">
+        <span>This session is open, but the previous request was not passed on.</span>
+        <BasedButton label="Continue the request" disabled={current.state !== "idle"} onClick={() => void model.resumeWith(current.id, s.unsent!.text)} />
+      </div> : null}
+      <div className="coding-actions">
+        <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
+          items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
+        <BasedPicker label="Permissions" value={current.mode}
+          options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
+        <SwitchAgent onUpdate={onUpdate} key={current.id} model={model} from={current.id} cwd={current.cwd} />
       </div>
+      {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
+      <Composer key={current.id} model={model} session={current} />
     </div>
   );
 }
@@ -230,40 +350,76 @@ function Console({ items, running }: { items: readonly TranscriptItem[]; running
   );
 }
 
-function NewSession({ model }: { model: CodingModel }) {
+/** Was im Startformular gewählt ist. Es steht je nach Fensterbreite woanders und soll den Wechsel überleben. */
+interface FormChoice { agent?: string | undefined; folder?: string | undefined; worktree: boolean; account?: string | undefined; remember: boolean }
+
+function NewSession({ model, hosts, kept, client, task: rowID, onStarted }: { model: CodingModel; hosts: HostsModel; kept: Map<string, FormChoice>; client?: StoreClient; task?: string; onStarted?: (id: string) => void }) {
+  const task = useCodingTask(client, rowID);
+  const [instructions, setInstructions] = useKeptDraft("coding-task:" + (rowID ?? ""));
+  const before = kept.get(rowID ?? "");
+  const [remember, setRemember] = useState(before?.remember ?? true);
+  const [problem, setProblem] = useState<string>();
   const s = useSyncExternalStore(model.subscribe, model.getState);
-  const [agent, setAgent] = useState<string>();
+  const [agent, setAgent] = useState(before?.agent);
   const settings = useAccountSettings(model.client?.opts);
-  const [editedFolder, setCwd] = useState<string>();
+  const [editedFolder, setCwd] = useState(before?.folder);
   const { projectFolder, projectFolderLabel } = settings;
-  const folder = editedFolder ?? projectFolderLabel ?? projectFolder ?? "";
+  const folder = editedFolder ?? task?.project?.folder ?? projectFolderLabel ?? projectFolder ?? "";
   const path = folder.trim();
   // Expand only the suggested path and its children. The server still checks the absolute path.
   const cwd = projectFolder && projectFolderLabel && (path === projectFolderLabel || path.startsWith(projectFolderLabel + "/"))
     ? projectFolder + path.slice(projectFolderLabel.length) : path;
   const [busy, setBusy] = useState(false);
-  const chosen = agent ?? s.agents[0]?.id;
-  const [worktree,isolate]=useState(false);
-  const [account,setAccount]=useState<string>();
-  const profiles = settings.accounts.filter(a => a.provider === chosen);
+  const places = useHosts(hosts).hosts.filter((h) => h.programs.length);
+  const [where, setWhere] = useState(codingPlacePref.get);
+  const host = places.find((h) => h.id === where);
+  const agents = host?.programs ?? s.agents;
+  const chosen = agents.find((a) => a.id === agent)?.id ?? agents[0]?.id;
+  const [worktree,isolate]=useState(before?.worktree ?? false);
+  const [account,setAccount]=useState(before?.account);
+  useEffect(() => { kept.set(rowID ?? "", { agent, folder: editedFolder, worktree, account, remember }); }, [kept, rowID, agent, editedFolder, worktree, account, remember]);
+  const profiles = host ? [] : settings.accounts.filter(a => a.provider === chosen);
   const accounts = profiles.filter(a => !a.disconnected);
   const selected = accounts.find(a => account ? a.id === account : a.original);
-  const needsAccount = profiles.length > 0 && !selected;
+  const needsAccount = !settings.known || (profiles.length > 0 && !selected);
+  const asksFolder = !!task?.project && !task.project.folder;
   const start = async () => {
-    if (busy || needsAccount || !chosen || !cwd) return;
+    if ((host && !rowID && !instructions.trim()) || busy || needsAccount || !chosen || !cwd || (rowID && !task)) return;
     setBusy(true);
-    await model.create({ agent: chosen, cwd, ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) });
-    setBusy(false);
+    setProblem(undefined);
+    const input = { agent: chosen, cwd, ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) };
+    const keepFolder = async () => { if (client && task && asksFolder && remember) await client.agents({ op: "updateProject", id: task.project!.id, patch: { codeFolder: cwd } }); };
+    try {
+      if (host) {
+        const id = await startInHost(hosts, host.id, { program: chosen, folder: cwd, worktree }, instructions, client && rowID && task ? { client, rowID, title: task.title || "Untitled" } : undefined);
+        setInstructions("");
+        await keepFolder();
+        onStarted?.(id);
+      } else if (client && rowID && task) {
+        const id = await startCodingOnTask(client, model, input, rowID, instructions);
+        if (!id) return;
+        setInstructions("");
+        await keepFolder();
+        onStarted?.(id);
+      } else await model.create(input);
+    } catch (e) { setProblem(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   return (
     <section aria-label="New session">
       <div className="coding-stack">
-        <BasedPicker label="Agent" value={chosen ?? ""} options={s.agents.map((a) => ({ id:a.id,label:a.name }))} onChange={(v) => { if (v) { setAgent(v); setAccount(undefined); } }} />
+        {rowID ? task === null ? <p role="alert">This task no longer exists.</p> : task ? <strong className="coding-task-title">Task: {task.title || "Untitled"}</strong> : <span className="t-desc">Loading…</span> : null}
+        {places.length ? <BasedPicker label="Runs in" value={host?.id ?? "based"} options={[{ id: "based", label: "Based" }, ...places.map((h) => ({ id: h.id, label: HOST_NAMES[h.id] }))]} onChange={(v) => { if (v) { setWhere(v); codingPlacePref.set(v); } }} /> : null}
+        <BasedPicker label="Agent" value={chosen ?? ""} options={agents.map((a) => ({ id:a.id,label:a.name }))} onChange={(v) => { if (v) { setAgent(v); setAccount(undefined); } }} />
         {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id ?? ""} emptyLabel="Choose an account" options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
-        {needsAccount && !accounts.length && <span className="t-desc">Reconnect an account in Agents → Runtimes.</span>}
+        {settings.failed ? <LoadProblem what="your accounts" retry={settings.retry} /> : null}
+        {settings.known && needsAccount && !accounts.length && <span className="t-desc">Reconnect an account in Agents → Runtimes.</span>}
         <BasedField label="Folder on the server" placeholder="/home/me/code/project" value={folder} onChange={setCwd} onEnter={() => void start()} />
+        {asksFolder ? <BasedCheck label={`Use this folder for all tasks in ${task!.project!.name}`} checked={remember} onChange={setRemember} /> : null}
         <BasedCheck label="Use a separate Git worktree" checked={worktree} onChange={isolate}/>
-        <BasedButton variant="secondary" onClick={() => void start()} disabled={busy || s.creating || needsAccount || !chosen || !cwd} testID="coding-start" label={busy ? "Starting…" : "Start session"} />
+        {rowID ? <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={3} placeholder="Optional. The agent gets the task with its notes." />
+          : host ? <BasedTextArea label="What to do" value={instructions} onChange={setInstructions} rows={3} placeholder="The first message to the agent" /> : null}
+        {problem ? <p role="alert">{problem}</p> : null}
+        <BasedButton variant={rowID ? "primary" : "secondary"} onClick={() => void start()} disabled={busy || (!!host && !rowID && !instructions.trim()) || s.creating || needsAccount || !chosen || !cwd || (!!rowID && !task)} testID="coding-start" label={busy ? "Starting…" : rowID ? "Start coding" : "Start session"} />
       </div>
     </section>
   );
@@ -286,8 +442,8 @@ function SwitchAgent({ model, from, cwd, onUpdate }: { model: CodingModel; from:
     wait(true);
     try{
       const next=await model.create({agent:row?.provider??id,...(row && !row.original && {account:id}),cwd,handoffFrom:from});
-      if (session.limit && next?.state === "idle") onUpdate();
-      if(session.limit && next?.state==="idle")await model.client.prompt(next.id,"Continue the previous request. Check the current work first, and do not repeat completed actions.");
+      // Das Modell führt die Fortsetzung: diese Ansicht verschwindet, sobald die neue Sitzung aufgeht (Astra, E2-013).
+      if(session.limit && next && next.state!=="failed"){onUpdate();await model.resumeWith(next.id,"Continue the previous request. Check the current work first, and do not repeat completed actions.");}
     }catch {setNote("Could not continue. Check the session and try again.");}finally{wait(false);}
   };
   const reset=session.limit?.reset;
@@ -300,84 +456,27 @@ function SwitchAgent({ model, from, cwd, onUpdate }: { model: CodingModel; from:
   </>;
 }
 
-function History({ model, onOpened }: { model: CodingModel; onOpened: () => void }) {
-  const s = useSyncExternalStore(model.subscribe, model.getState);
-  const [list, setList] = useState<CliSession[]>();
-  const [open, setOpen] = useState<{ session: CliSession; items: TranscriptItem[] }>();
-  const [error, setError] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(() => { setFailed(false); model.client.history().then(setList, () => setFailed(true)); }, [model]);
-  useEffect(load, [load]);
-  // Nur die Antwort auf den letzten Klick zählt.
-  const asked = useRef(0);
-  const groups = useMemo(() => cliSessionsByProject(list ?? []), [list]);
-  const show = async (x: CliSession) => {
-    const n = ++asked.current;
-    setError(undefined);
-    try {
-      const r = await model.client.historyTranscript(x.tool, x.id);
-      if (n !== asked.current) return;
-      setOpen({ session: r.session, items: foldTranscript(r.events).items });
-    } catch (e) { if (n === asked.current) setError(codingErrorMessage(e)); }
-  };
-  const resume = async (x: CliSession) => {
-    setError(undefined);
-    const agent = s.agents.find((a) => a.id === x.tool);
-    if (!agent) { setError(`No ${x.tool} agent is enabled on the server.`); return; }
-    const created = await model.create({ agent: agent.id, cwd: x.cwd, resume: x.id });
-    if (created) onOpened();
-  };
-  if (failed) return <LoadProblem what="the CLI history" retry={load} />;
-  if (!list) return <span className="t-desc">Loading…</span>;
-  if (list.length === 0) return <BasedEmpty title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." />;
-  return (
-    <div className="coding-stack">
-    {error ? <p role="alert"><strong>CLI history</strong> {error}</p> : null}
-    <div className="coding-split">
-      <div className="coding-side coding-stack" data-testid="coding-history">
-        {groups.map((g) => (
-          <div className="coding-stack" key={g.cwd}>
-            <strong>{g.project}</strong>
-            <ul className="group lines" aria-label={g.project}>
-              {g.sessions.map((x) => (
-                <li key={x.tool+x.id} aria-current={open?.session.id===x.id?"true":undefined}>
-                  <BasedLinkRow label={x.title} icon={<ModelLogo model={x.tool}/>} snippet={(x.tool==="codex"?"Codex":"Claude Code")+" · "+new Date(x.updatedAt).toLocaleString()} onClick={()=>void show(x)}/>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <div className="coding-main coding-stack">
-        {open ? (
-          <>
-            <div className="coding-actions">
-              <strong>{open.session.title}</strong>
-              <BasedButton variant="primary" disabled={s.creating} onClick={() => void resume(open.session)} label={s.creating ? "Opening…" : "Continue in Based"} />
-            </div>
-            <code className="coding-mono">{cliResumeCommand(open.session)}</code>
-            <Console items={open.items} running={false} />
-          </>
-        ) : <BasedEmpty title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." />}
-      </div>
-    </div>
-    </div>
-  );
-}
-
-
-function Setup({ model }: { model: CodingModel }) {
+function Setup({ model, hosts }: { model: CodingModel; hosts: HostsModel }) {
   const [doc, setDoc] = useState<{ tools: DoctorTool[]; agents: AgentStatus[] }>();
   const [failed, setFailed] = useState(false);
-  const [tests, setTests] = useState<Record<string, string>>({});
-  const load = useCallback(() => { setFailed(false); model.client.doctor().then(setDoc, () => setFailed(true)); }, [model]);
+  // Ein Testergebnis gilt bis zum nächsten gelungenen „Check again“, sonst widerspricht es dem Kreis daneben (Astra, E2-028).
+  const [tests, setTests] = useState<Record<string, { text: string; at: number }>>({});
+  const turn = useRef(0);
+  const load = useCallback(() => {
+    const at = ++turn.current;
+    setFailed(false);
+    model.client.doctor().then((next) => {
+      if (at !== turn.current) return;
+      setDoc(next);
+      setTests((all) => Object.fromEntries(Object.entries(all).filter(([, t]) => t.at >= at)));
+    }, () => { if (at === turn.current) setFailed(true); });
+  }, [model]);
   useEffect(load, [load]);
   const test = async (id: string) => {
-    setTests((t) => ({ ...t, [id]: "Testing…" }));
-    try {
-      const r = await model.client.testAgent(id);
-      setTests((t) => ({ ...t, [id]: r.message }));
-    } catch (e) { setTests((t) => ({ ...t, [id]: codingErrorMessage(e) })); }
+    const mine = { text: "Testing…", at: turn.current };
+    setTests((t) => ({ ...t, [id]: mine }));
+    const text = await model.client.testAgent(id).then((r) => r.message, codingErrorMessage);
+    setTests((t) => (t[id] === mine ? { ...t, [id]: { ...mine, text } } : t));
   };
   // Scheitert „Check again“, bleibt der letzte Stand stehen.
   const problem = failed ? <LoadProblem what="the setup" retry={load} /> : null;
@@ -392,7 +491,7 @@ function Setup({ model }: { model: CodingModel }) {
         </div>
         <ul className="group lines" aria-label="Agents">
           {doc.agents.map((a) => (
-            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id] ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
+            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id]?.text ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
               actionsShown="always" actions={<BasedButton variant="secondary" onClick={() => void test(a.id)} label="Test" />} />
           ))}
         </ul>
@@ -403,6 +502,7 @@ function Setup({ model }: { model: CodingModel }) {
           </div>
         ))}
       </div>
+      <HostSwitches model={hosts} />
       <div className="coding-stack">
         <strong>Tools on the server</strong>
         <ul className="group lines" aria-label="Tools">

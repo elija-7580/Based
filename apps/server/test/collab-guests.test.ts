@@ -117,6 +117,20 @@ describe("Eingeladene an /collab", () => {
     expect(owner.seen.closed).toBe(0);
   });
 
+  it("keeps distinct grants for guests with equivalent Unicode display names", async () => {
+    const { app, shared, open, person } = await setup();
+    const a = person(shared, "edit", "Renée"), b = person(shared, "edit", "Rene\u0301e");
+    expect(a.user.id).not.toBe(b.user.id);
+    const first = open(a.token, shared), second = open(b.token, shared);
+    await expect.poll(() => [first.read("s1"), second.read("s1")], soon).toEqual(["Hallo", "Hallo"]);
+    app.share.setGrant(a.user.id, shared, null, OWNER);
+    await expect.poll(() => first.seen.closed > 0, soon).toBe(true);
+    const again = open(a.token, shared);
+    await expect.poll(() => again.seen.denied > 0, soon).toBe(true);
+    expect(again.doc.getMap(TEXTS).size).toBe(0);
+    expect(second.seen.closed).toBe(0);
+  });
+
   it("neue Rolle: aus Bearbeiten wird Lesen und umgekehrt, ohne neuen Link", async () => {
     const { app, shared, open, person, saved } = await setup();
     const ada = person(shared, "edit", "Ada");

@@ -57,6 +57,28 @@ export function isCliNoise(text: string): boolean {
 /** Beginnt mit einem Element („<wake …>“, „<session-context>“): Rahmen eines Programms, kein Name für ein Gespräch. */
 const isMarkup = (text: string): boolean => /^<[a-z][\w-]*[\s>]/i.test(text.trim());
 
+/** Ein Element samt Inhalt am Anfang („<system-reminder>…</system-reminder>“), das ein Programm vor die Nachricht stellt. */
+const LEADING_ELEMENT = /^\s*<([a-z][\w-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>/i;
+
+/**
+ * Woran man das Gespräch erkennt: die Nachricht ohne das, was ein Programm davorstellt; ein Slash-Befehl mit seinen
+ * Angaben („/review the login page“). Ein Befehl allein („/clear“) sagt nichts und ist nur der letzte Ausweg.
+ */
+export function cliPromptTitle(text: string): { title?: string; command?: string } {
+  const name = /<command-name>\s*\/?([^<\s]+)\s*<\/command-name>/.exec(text)?.[1];
+  if (name) {
+    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1]?.trim();
+    return args ? { title: cliTitleLine(`/${name} ${args}`) } : { command: `/${name}` };
+  }
+  if (isCliNoise(text)) return {};
+  let rest = text;
+  while (LEADING_ELEMENT.test(rest)) rest = rest.replace(LEADING_ELEMENT, "");
+  return isCliNoise(rest) || isMarkup(rest) ? {} : { title: cliTitleLine(rest) };
+}
+
+/** So heißt ein Gespräch, in dem nichts steht, woran man es erkennt. */
+export const CLI_UNTITLED: Record<CliTool, string> = { claude: "Claude Code session", codex: "Codex session" };
+
 export function cliTitleLine(text: string): string {
   const one = text.trim().split("\n")[0] ?? text;
   return [...one].length > 90 ? [...one].slice(0, 87).join("") + "…" : one;
@@ -67,7 +89,8 @@ export interface CliFileInfo { path: string; mtime: number; size: number }
 /** Claude-Code-Sitzung aus Kopf- und Endzeilen; `undefined`, wenn nichts Brauchbares drinsteht. */
 export function claudeCliSession(file: CliFileInfo, head: readonly string[], tail: readonly string[]): CliSession | undefined {
   let id = (file.path.split("/").pop() ?? "").replace(/\.jsonl$/, "");
-  let cwd = "", title = "", summary = "";
+  let cwd = "", title = "", summary = "", command = "", custom = "", generated = "", last = "";
+  let users = 0, side = 0;
   let branch: string | undefined, started: number | undefined, updated: number | undefined;
   for (const line of head) {
     const v = parseLine(line);
@@ -78,18 +101,31 @@ export function claudeCliSession(file: CliFileInfo, head: readonly string[], tai
     if (branch === undefined && s(v.gitBranch)) branch = s(v.gitBranch);
     started ??= cliDate(v.timestamp);
     if (v.type === "summary" && !summary && s(v.summary)) summary = s(v.summary)!;
+    if (v.type === "user") { users += 1; if (v.isSidechain === true) side += 1; }
     if (!title && v.type === "user" && v.isMeta !== true && v.isSidechain !== true) {
-      const t = cliContentText(obj(v.message)?.content);
-      if (!isCliNoise(t) && !isMarkup(t)) title = cliTitleLine(t);
+      const t = cliPromptTitle(cliContentText(obj(v.message)?.content));
+      if (t.title) title = t.title;
+      else command ||= t.command ?? "";
     }
+  }
+  // Mitschrift eines Unteragenten: gehört zum Gespräch, das ihn gestartet hat, und ist kein eigenes.
+  if (users > 0 && side === users) return undefined;
+  // Claude Code schreibt den eigenen Namen (/rename), den selbst vergebenen und die letzte Nachricht immer wieder ans Ende.
+  for (const line of [...head, ...tail]) {
+    if (!line.includes("itle\"") && !line.includes("lastPrompt")) continue;
+    const v = parseLine(line);
+    if (v?.type === "custom-title") custom = s(v.customTitle)?.trim() ?? "";
+    else if (v?.type === "ai-title") generated = s(v.aiTitle)?.trim() || generated;
+    else if (v?.type === "last-prompt") last = cliPromptTitle(s(v.lastPrompt) ?? "").title ?? last;
   }
   for (const line of [...tail].reverse()) {
     const d = cliDate(parseLine(line)?.timestamp);
     if (d !== undefined) { updated = d; break; }
   }
-  if (started === undefined && !title && !summary) return undefined;
+  title = [custom, generated, summary].map((t) => t && cliTitleLine(t)).find(Boolean) || title || last || command;
+  if (started === undefined && !title) return undefined;
   return {
-    id, tool: "claude", title: summary || title || "Claude Code session", cwd, file: file.path,
+    id, tool: "claude", title: title || CLI_UNTITLED.claude, cwd, file: file.path,
     startedAt: started, updatedAt: updated ?? file.mtime, gitBranch: branch || undefined, sizeBytes: file.size,
   };
 }
@@ -109,12 +145,11 @@ export function codexCliSession(file: CliFileInfo, head: readonly string[]): Cli
     }
     if (!cwd && s(p.cwd)) cwd = s(p.cwd)!;
     if (!title && p.type === "message" && p.role === "user") {
-      const t = cliContentText(p.content);
-      if (!isCliNoise(t) && !isMarkup(t)) title = cliTitleLine(t);
+      title = cliPromptTitle(cliContentText(p.content)).title ?? "";
     }
   }
   if (!id) id = (file.path.split("/").pop() ?? "").replace(/\.jsonl$/, "").slice(-36);
-  return { id, tool: "codex", title: title || "Codex session", cwd, file: file.path, startedAt: started, updatedAt: file.mtime, gitBranch: undefined, sizeBytes: file.size };
+  return { id, tool: "codex", title: title || CLI_UNTITLED.codex, cwd, file: file.path, startedAt: started, updatedAt: file.mtime, gitBranch: undefined, sizeBytes: file.size };
 }
 
 /** Werkzeug-Titel wie Claude Code („Bash npm test“, „Read src/a.ts“, „github:create_issue“). */

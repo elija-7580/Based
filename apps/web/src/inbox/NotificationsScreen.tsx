@@ -44,9 +44,11 @@ import { ApprovalDialog } from "./ApprovalDialog.js";
 import { useFilingQueue } from "../phone/filingQueue.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
+import { forYouRows } from "./forYouRows.js";
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { useAreaView } from "../shell/areaView.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
@@ -56,7 +58,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 const ALL = "all";
 const UNREAD = "unread";
 /** Elijá, 22. 12. 2026: Eingang wie bei Linear. Needs you und Ideas sind Ansichten, der Rest steht im Filter. */
-const VIEWS: readonly { id: InboxView; label: string }[] = [{ id: "all", label: "All" }, { id: "needsYou", label: "Needs you" }, { id: "ideas", label: "Ideas" }];
+const VIEWS: readonly { id: InboxView; label: string }[] = [{ id: "forYou", label: "For you" }, { id: "all", label: "All" }, { id: "needsYou", label: "Needs you" }, { id: "ideas", label: "Ideas" }];
 /** Codex-Review F21: Vorschläge aus For you als letzte Ansicht des Eingangs (nur mit KI). */
 const SUGGESTIONS: { id: InboxView; label: string } = { id: "suggestions", label: "Suggestions" };
 const VIEW_CATEGORY: Partial<Record<InboxView, InboxCategory>> = { needsYou: "approvals", ideas: "captures" };
@@ -68,8 +70,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const now = useNow(30_000);
   // Die Ansicht steht in der Adresse: Zurück geht durch sie.
   const place = useAreaView();
-  const view = [...VIEWS, ...(showSuggestions ? [SUGGESTIONS] : [])].find((v) => v.id === place.at)?.id ?? "all";
-  const setView = (v: InboxView) => { if (v !== view) place.go(v === "all" ? undefined : v); };
+  const view = [...VIEWS, ...(showSuggestions ? [SUGGESTIONS] : [])].find((v) => v.id === place.at)?.id ?? "forYou";
+  const setView = (v: InboxView) => { if (v !== view) place.go(v === "forYou" ? undefined : v); };
   const [filter, setFilter] = useState<string>(ALL);
   // Der Filter steht nur unter „All“; anderswo verschwiege er, was im Zähler steht.
   const unreadOnly = view === "all" && filter === UNREAD;
@@ -84,7 +86,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const [review, setReview] = useState(false);
-  const [capture, setCapture] = useState<{ file?: File; text?: string }>();
+  const [capture, setCapture] = useState<{ file?: File; text?: string; seq?: number }>();
   const writable = state.status.state !== "readonly";
   const [settings, setSettings] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
@@ -100,15 +102,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     (listRef.current ?? root).focus({ preventScroll: true });
   }, [hasRows]);
 
-  useEffect(() => {
-    if (!state.ready) return;
-    if (!snap) void client.agentSnapshot().catch(() => undefined);
-    void inboxTicker(client).tick();
-  }, [state.ready, snap === undefined, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
+  useEffect(() => { if (state.ready) void inboxTicker(client).tick(); }, [state.ready, snap === undefined, client]);
 
   const notifications = snap?.notifications ?? [];
   const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
-  const all = useMemo(() => inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category]);
+  const all = useMemo(() => view === "forYou" ? forYouRows(notifications) : inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category, view]);
   const rows = useMemo(() => (unreadOnly ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, unreadOnly, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
@@ -144,11 +143,20 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const failedRun = currentCapture?.captureIdea?.status === "failed" ? currentCapture.captureIdea.runID : undefined;
   const failedAt = failedRun ? snap?.runs.find(r => r.id === failedRun)?.data.endedAt : undefined;
 
+  /** Das laufende „Done“ oder „Clear“; `true`, wenn es ankam. */
+  const settling = useRef<Promise<boolean>>(undefined);
   // Vorschau = gelesen (die ganze Zeile).
   useEffect(() => {
     if (!current?.unseen) return;
-    setHeld((h) => (h.has(current.key) ? h : new Set([...h, current.key])));
-    void client.agents({ op: "inboxSeen", ids: current.ids }).catch(() => undefined);
+    const { key, ids } = current;
+    let live = true;
+    // Ging „Done“ für die Zeile davor nicht, springt die Auswahl zurück: diese hier hat dann niemand gelesen (Astra, E1-014).
+    void (settling.current ?? Promise.resolve(true)).then((ok) => {
+      if (!live || !ok) return;
+      setHeld((h) => (h.has(key) ? h : new Set([...h, key])));
+      void client.agents({ op: "inboxSeen", ids }).catch(() => undefined);
+    });
+    return () => { live = false; };
   }, [current?.key, current?.unseen, client]);
 
   useEffect(() => {
@@ -196,12 +204,24 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   // nach E geht so nicht verloren. Der Hinweis kommt, sobald wirklich etwas erledigt ist.
   const last = useRef<(() => void) | undefined>(undefined);
   const settle = useCallback((run: () => Promise<string[]>, text: (n: number) => string) => {
-    let job = run(), nothing = false;
-    const say = (ids: string[]) => { nothing = !ids.length; if (ids.length) setToast({ text: text(ids.length), undo: back }); };
+    // Der Hinweis davor zeigt „Undo Z“, Z meint ab jetzt aber diesen Schritt (Astra, E1-016).
+    setToast(undefined);
+    let job = run(), nothing = false, settled: string[] | undefined;
+    const say = (ids: string[]) => { nothing = !ids.length; settled = ids; if (ids.length && last.current === back) setToast({ text: text(ids.length), undo: () => { back(); if (last.current === back) last.current = undefined; } }); };
     const undo = async () => { setToast(undefined); const ids = await job.catch(() => []); if (ids.length) await client.agents({ op: "inboxUndo", ids }); };
-    const back = offerUndo(undefined, undo, { label: text(1), redo: () => (job = run()), valid: () => !nothing });
+    const back = offerUndo(undefined, undo, { label: text(1), valid: () => !nothing,
+      // Noch einmal genau dieselben: „Clear all“ nähme sonst mit, was inzwischen neu kam (Astra, E1-018).
+      redo: () => (job = settled ? client.agents<string[]>({ op: "inboxDone", ids: settled }) : run()) });
     last.current = back;
-    job.then(say, () => { nothing = true; setToast({ text: "Couldn’t save that. Nothing was changed. Try again." }); });
+    const arrived = job.then((ids) => { say(ids); return true; }, () => {
+      nothing = true;
+      if (last.current === back) last.current = undefined;
+      setToast({ text: "Couldn’t save that. Nothing was changed. Try again." });
+      return false;
+    });
+    settling.current = arrived;
+    void arrived.then(() => { if (settling.current === arrived) settling.current = undefined; });
+    return arrived;
   }, [client]);
   /** Wartet noch auf eine Entscheidung: Beiseitelegen entscheidet nichts, die Freigabe bleibt auf Home stehen. */
   const waits = useCallback((row: InboxRow) => { const t = row.head.target; return row.head.kind === "needsYou" && t?.type === "run" && !!snap?.runs.some((r) => r.id === t.id && r.data.status === "needsYou"); }, [snap]);
@@ -209,8 +229,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     // Am Schreibtisch bleibt eine offene Freigabe stehen, bis man sie beantwortet (Astra, 26.12.2026, Befund 2).
     if (!writable) { setToast({ text: "This workspace is read-only here." }); return; }
     if (!phone && waits(row)) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
-    setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => waits(row) ? "Hidden here. Still waiting on Home." : "Marked as done");
+    const next = selectionAfterDone(keys, row.key);
+    const mine = settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => waits(row) ? "Hidden here. Still waiting on Home." : "Marked as done");
+    setSelected((s) => (s === row.key ? next : s));
+    // „Try again“ meint dieselbe Zeile: die Auswahl geht zu ihr zurück, außer man ist schon woanders.
+    void mine.then((ok) => { if (!ok) setSelected((s) => (s === next ? row.key : s)); });
   }, [client, keys, phone, settle, waits, writable]);
 
   // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
@@ -244,21 +267,32 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const undo = useCallback(() => { last.current?.(); last.current = undefined; }, []);
 
   const clear = (scope: { sinceMs?: number }) => {
+    if (view === "forYou") {
+      // Only touch the visible snapshot. A new arrival or a hidden routine must survive Clear.
+      const ids = rows.filter(r => !waits(r) && r.head.kind !== "taskQuestion" && r.head.kind !== "needsYou")
+        .flatMap(r => r.items.filter(item => item.atMs >= (scope.sinceMs ?? 0)).map(item => item.id));
+      if (ids.length) void settle(() => client.agents<string[]>({ op: "inboxDone", ids }), n => n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`);
+      return;
+    }
     const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}), keep: rows.filter(waits).flatMap((r) => r.ids) };
-    settle(() => client.agents<string[]>({ op: "inboxClear", scope: filter }), (n) => (n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`));
+    void settle(() => client.agents<string[]>({ op: "inboxClear", scope: filter }), (n) => (n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`));
     setSelected(undefined);
   };
 
   // Auswahl nur, was noch in der Liste steht
+  // „Suggestions“ zeigt diese Zeilen nicht: Eine Auswahl dort erledigte Unsichtbares (Astra, S8-004).
+  useEffect(() => { if (view === "suggestions") setPicked((p) => (p.size ? new Set() : p)); }, [view]);
   useEffect(() => { setPicked((p) => (([...p].some((k) => !keys.includes(k))) ? new Set([...p].filter((k) => keys.includes(k))) : p)); }, [keys]);
   const doneMany = useCallback((pickedKeys: readonly string[]) => {
+    if (!writable) { setToast({ text: "This workspace is read-only here." }); return; }
     const chosen = rows.filter((r) => pickedKeys.includes(r.key)), free = chosen.filter((r) => !waits(r)), left = chosen.length - free.length;
     setPicked(new Set());
     if (!chosen.length) return;
     const rest = left ? ` ${left} still ${left === 1 ? "waits" : "wait"} for your answer.` : "";
     if (!free.length) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
-    settle(() => client.agents<string[]>({ op: "inboxDone", ids: free.flatMap((r) => r.ids) }), () => (free.length === 1 ? "Marked as done" : `Marked ${free.length} as done`) + (rest && "." + rest));
-  }, [client, rows, settle, waits]);
+    void settle(() => client.agents<string[]>({ op: "inboxDone", ids: free.flatMap((r) => r.ids) }), () => (free.length === 1 ? "Marked as done" : `Marked ${free.length} as done`) + (rest && "." + rest))
+      .then((ok) => { if (!ok) setPicked(new Set(pickedKeys)); });
+  }, [client, rows, settle, waits, writable]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
@@ -268,6 +302,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       setCapture({});
       return;
     }
+    // Gehalten erledigte E sonst eine Zeile nach der anderen (Astra, E1-015).
+    if (e.repeat && e.key.toLowerCase() === "e" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); return; }
     if (view !== "suggestions" && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === "x" && !e.metaKey && !e.ctrlKey && current && selected) {
@@ -314,9 +350,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   };
 
   const views = [...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])];
-  const suffix = unreadOnly ? " unread" : category ? " shown" : "";
+  const suffix = unreadOnly ? " unread" : category || view === "forYou" ? " shown" : "";
   const empty = total === 0
     ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
+    : view === "forYou" ? { title: "You’re caught up", text: "Open All to see routine updates." }
     : view === "needsYou" ? { title: "Nothing needs you", text: "Approvals and questions from agents appear here." }
     : view === "ideas" ? { title: "No ideas waiting", text: "Press Q to write one down, or record it on your phone." }
     : unreadOnly
@@ -354,24 +391,25 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
       <AreaSidebar label="Inbox" sub={<>
           <BasedNavRow label="Notifications" current {...(unread ? { count: unread } : {})} onClick={() => undefined} testID="inbox-nav-notifications" />
-          {showSuggestions ? <BasedNavRow label="For you" onClick={() => onNavigate({ name: "foryou" })} testID="inbox-nav-foryou" /> : null}
+          {showSuggestions ? <BasedNavRow label="Suggestion lists" onClick={() => onNavigate({ name: "foryou", at: "today" })} testID="inbox-nav-foryou" /> : null}
           {showSuggestions ? <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} /> : null}
       </>} />
-      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>}
+      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? view === "forYou" ? inboxCountLabel(rows.length, rows.filter(r => r.unseen).length) : inboxCountLabel(total, unread) : ""}</p>}
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
           // Vorschläge haben ihre eigene Liste: „Clear“ träfe hier die Meldungen, die man gerade nicht sieht.
-          ...(view === "suggestions" ? [] : [{ label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
+          ...(view === "suggestions" ? [] : [{ label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
           { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
           {}]),
           { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
           { label: "Notification settings…", onSelect: () => setSettings(true) },
         ]}>
-        {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
+        {showSuggestions && !sideShown ? <BasedButton label="Suggestion lists" variant="ghost" onClick={() => onNavigate({ name: "foryou", at: "today" })} /> : null}
       </AreaActions>
-      {capture ? <CaptureDialog client={client} initial={capture} inline={!phone} onClose={(page) => {
-        setCapture(undefined);
+      {capture ? <CaptureDialog key={capture.seq ?? 0} client={client} initial={capture} inline={!phone} onClose={(page, next) => {
+        // Eine Datei, die beim Speichern dazukam, ist die nächste Idee.
+        setCapture((now) => (next ? { file: next, seq: (now?.seq ?? 0) + 1 } : undefined));
         if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}
       {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
@@ -381,7 +419,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           items={views} />
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
-      {picked.size > 0 ? (
+      {picked.size > 0 && view !== "suggestions" ? (
           <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
             <span className="t-label">{picked.size} selected</span>
             {writable ? <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={() => doneMany([...picked])} /> : null}
@@ -391,7 +429,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div ref={panesRef} className="inbox-panes" onDoubleClick={(e) => { if (fresh.current && e.target === e.currentTarget) open(fresh.current); }}>
         {rows.length === 0 ? (
           <div className="inbox-empty">
-            {snap ? <BasedEmpty testID="notifications-empty" figure={<EmptyDesk area="inbox" />} title={empty.title} description={empty.text} /> : <p className="t-desc" role="status">Loading…</p>}
+            {snap ? <BasedEmpty testID="notifications-empty" figure={<EmptyDesk area="inbox" />} title={empty.title} description={empty.text} /> : loadError ?? <p className="t-desc" role="status">Loading…</p>}
           </div>
         ) : (
           <>
@@ -409,7 +447,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current && opened ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
-              }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
+              }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={!phone && waits(current) ? undefined : () => done(current)} say={setToast} /> : (
                 <div className="inbox-empty">
                   <strong>No notification selected</strong>
                   <p className="t-desc">Pick a notification to see it here.</p>
@@ -420,7 +458,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </>
         )}
       </div>}
-      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
+      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "0 – 4" : "0 – 3", label: "switch view" }]} /> : null}
       </div>
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} {...(toast?.undo ? { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => toast.undo!()} /> } : {})} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
@@ -483,7 +521,7 @@ const Row = memo(function Row({ act, asks, capture, row, age, now, selected, pic
   );
 }, sameRowProps);
 
-function Preview({ row, client, state, onNavigate, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone }: { state: ShellState; onNavigate: (r: Route) => void; onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
+function Preview({ row, client, state, onNavigate, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone, say }: { state: ShellState; onNavigate: (r: Route) => void; onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; /** Fehlt, solange eine Freigabe wartet: erst antworten. */ onDone: (() => void) | undefined; say: (toast: { text: string; undo?: () => void }) => void }) {
   const h = row.head;
   const data = writable ? capture : undefined;
   const filed = capture && ideaProgress(capture).pageID;
@@ -528,10 +566,13 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         </span> : null}
         {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
         {/* Solange eine Freigabe offen ist, gibt es hier nur die eine Entscheidung (24.12.2026). */}
-        {pending || !writable ? null : <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={onDone} />}
+        {pending || !writable || !onDone ? null : <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={onDone} />}
       </div>
       {unfiled ? <FilingHint /> : null}
-      {page && filing === page ? <MoveDialog client={client} state={state} ids={[page]} onClose={() => setFiling(undefined)} onMoved={() => void client.agents({ op: "inboxDone", ids: row.ids })} /> : null}
+      {page && filing === page ? <MoveDialog client={client} state={state} ids={[page]} onClose={() => setFiling(undefined)} onMoved={() => {
+        // Zwei Schritte: verschoben ist sie schon, nur das Erledigen kann noch scheitern (Astra, E1-027).
+        void client.agents({ op: "inboxDone", ids: row.ids }).catch(() => say({ text: "Moved. Marking it as done didn’t work, press E to try again." }));
+      }} /> : null}
       {row.items.length > 1 ? (
         <section className="inbox-detail-earlier" aria-label="Earlier">
           <h3 className="t-meta">Earlier</h3>

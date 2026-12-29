@@ -40,11 +40,11 @@ const serve = (answer: (url: string) => Response | Promise<Response> | undefined
   return all;
 };
 const offline = () => Promise.reject(new TypeError("offline"));
-function open(page: string, id: string, client: object, outline?: object) {
+function open(page: string, id: string, client: object, outline?: object, more: object = {}) {
   const Section = settingsRegistry.sectionsFor(page).find((s) => s.id === id)!.component;
   const draw = (o?: object) => {
-    const state = { ready: true, status: { state: "local", persistent: true }, outline: o } as unknown as ShellState;
-    return <Section {...{ client: { getState: () => state, setSync: async () => true, ...client }, state, navigate: () => {}, appearance: {} } as unknown as SettingsSectionProps} />;
+    const state = { agents: { trashedProjects: [] }, ready: true, status: { state: "local", persistent: true }, outline: o, ...more } as unknown as ShellState;
+    return <Section {...{ client: { getState: () => state, setSync: async () => true, agentSnapshot: async () => ({}), ...client }, state, navigate: () => {}, appearance: {} } as unknown as SettingsSectionProps} />;
   };
   ui = mount(draw(outline));
   return { ...ui, update: (o: object) => ui!.render(draw(o)) };
@@ -138,6 +138,19 @@ it("emptying the Trash deletes the pages the question was about", async () => {
   inDialog("Empty Trash");
   await settle();
   expect(command).toHaveBeenCalledWith({ op: "emptyTrash", ids: ["a", "b"] });
+});
+
+it("E14-022: projects in the Trash count, and are deleted with it", async () => {
+  const command = vi.fn(async () => undefined), agents = vi.fn(async () => undefined);
+  const page = open("workspace", "workspace", { command, agents }, { nodes: {}, trash: [{ id: "a", trashedAt: 1 }, { id: "home-of-p", trashedAt: 2 }] },
+    { agents: { trashedProjects: [{ id: "p", name: "Launch", trashedAt: 2, pageID: "home-of-p" }] } });
+  expect(page.text()).toContain("2 items waiting in the Trash");
+  page.press("Empty Trash…");
+  expect(dialogText()).toContain("2 items will be deleted");
+  inDialog("Empty Trash");
+  await settle();
+  expect(agents).toHaveBeenCalledWith({ op: "deleteProjectForever", id: "p" });
+  expect(command).toHaveBeenCalledWith({ op: "emptyTrash", ids: ["a"] });
 });
 
 it("a name being typed survives a rename from another device", async () => {
@@ -290,6 +303,36 @@ it("signing out that did not reach the server keeps the member signed in and off
   // Kennt der Server die Anmeldung nicht mehr, ist sie zu Ende.
   answer = () => Response.json({ error: "Access revoked" }, { status: 401 });
   inDialog("Try again");
+  await vi.waitFor(() => expect(left).toHaveBeenCalledOnce());
+});
+
+it("a member with text the server does not have yet reads it before signing out, and can copy it", async () => {
+  const asked = vi.fn(() => Response.json({}));
+  serve((url) => url.endsWith("/me/logout") ? asked() : me(url));
+  const copied = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copied } });
+  const left = vi.fn();
+  let unsent: string | undefined = "an hour of work";
+  ui = mount(<MemberAccount server={member} unsent={async () => unsent} onSignedOut={left} />);
+  const ask = async () => {
+    await vi.waitFor(() => expect(ui!.button("anna@a")).toBeDefined());
+    ui!.press("anna@a");
+    await vi.waitFor(() => expect(ui!.button("Sign out")).toBeDefined());
+    ui!.press("Sign out");
+  };
+  await ask();
+  await vi.waitFor(() => expect(dialogText()).toContain("Some of your text isn’t on the server yet"));
+  expect(asked).not.toHaveBeenCalled();
+  inDialog("Copy text");
+  await vi.waitFor(() => expect(copied).toHaveBeenCalledWith("an hour of work"));
+  inDialog("Cancel");
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=sign-out-unsent]")).toBeNull());
+  expect([asked.mock.calls.length, left.mock.calls.length]).toEqual([0, 0]);
+  // Alles angekommen: die gewohnte Rückfrage
+  unsent = undefined;
+  await ask();
+  await vi.waitFor(() => expect(dialogText()).toContain("You can sign in again any time."));
+  inDialog("Sign out");
   await vi.waitFor(() => expect(left).toHaveBeenCalledOnce());
 });
 

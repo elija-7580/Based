@@ -14,11 +14,14 @@ vi.mock("../brain/github.js", () => ({
   reviewGitHubTask: github.review,
   githubApi: { issue: async () => ({ write: true, labels: [] }), comment: github.comment, labels: vi.fn() },
 }));
+const answer = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./runtime.js", () => ({ tasksRuntime: () => ({ runner: { answer } }) }));
+vi.mock("../shell/ai.js", async (original) => ({ ...(await original<object>()), aiSetting: { get: () => true, subscribe: () => () => {} } }));
 vi.mock("../shell/storage.js", async (original) => {
   const config = { url: "https://test.invalid", token: "example" };
   return { ...(await original<object>()), syncConfig: { get: () => config, subscribe: () => () => {} } };
 });
-const { TaskGithubPanel } = await import("./TaskGithub.js");
+const { connectTaskGithub, TaskGithubPanel } = await import("./TaskGithub.js");
 const { WorkflowDialog } = await import("./WorkflowDialog.js");
 
 const proto = HTMLDialogElement.prototype;
@@ -117,4 +120,100 @@ it("C02-5: ein nicht abgeschickter Kommentar steht beim nächsten Öffnen wieder
   await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull());
   await choose("Comment…");
   expect(area().value).toBe("");
+});
+
+const type = (text: string) => flushSync(() => {
+  const area = document.querySelector<HTMLTextAreaElement>("dialog[open] textarea")!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+});
+const postNow = () => flushSync(() => button("Post to GitHub", document.querySelector("dialog[open]")!)!.click());
+
+it("Kommentar ohne Antwort, App neu gestartet: derselbe Text geht mit derselben Kennung hinaus, und der Dialog sagt es", async () => {
+  sessionStorage.clear();
+  const ids = () => (github.comment.mock.calls as unknown[][]).map((c) => c[3]);
+  const lost = () => github.comment.mockImplementationOnce(async () => { throw new Error("Your Based server could not be reached."); });
+  const again = async () => { root.unmount(); document.querySelectorAll("dialog").forEach((d) => d.remove()); root = createRoot(host); show(4); await choose("Comment…"); };
+  show(4);
+  await choose("Comment…");
+  expect(document.body.textContent).not.toContain("may already be on GitHub");
+  type("Fixed in 1.2");
+  lost();
+  postNow();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("could not be reached"));
+  await again();
+  expect(document.body.textContent).toContain("This comment may already be on GitHub.");
+  lost();
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(2));
+  expect(ids()[1]).toBe(ids()[0]);
+  // Ein anderer Text ist ein anderer Kommentar; geleert ist der alte vergessen.
+  await again();
+  type("Fixed in 1.3");
+  lost();
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(3));
+  expect(ids()[2]).not.toBe(ids()[0]);
+  await again();
+  type("");
+  type("Fixed in 1.3");
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(4));
+  expect(ids()[3]).not.toBe(ids()[2]);
+});
+
+it("Ausgang offen und es steht da: der nächste Druck ist die Entscheidung des Menschen und geht neu hinaus", async () => {
+  sessionStorage.clear();
+  github.comment.mockReset().mockResolvedValue({});
+  const ids = () => (github.comment.mock.calls as unknown[][]).map((c) => c[3]);
+  const refuse = (text: string, more: object) => github.comment.mockImplementationOnce(async () => { throw Object.assign(new Error(text), more); });
+  show(5);
+  await choose("Comment…");
+  type("Fixed in 1.2");
+  refuse("Check the issue on GitHub.", { status: 504, uncertain: true });
+  postNow();
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")!.textContent).toContain("Check the issue on GitHub."));
+  // Auch über ein Schließen hinweg: der Hinweis bleibt, und der Druck danach zählt.
+  flushSync(() => button("Cancel", document.querySelector("dialog[open]")!)!.click());
+  await choose("Comment…");
+  expect(document.body.textContent).toContain("This comment may already be on GitHub.");
+  refuse("This was already sent.", { status: 409 }); // ein älterer Server sagt nicht, was daraus wurde
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(2));
+  expect(ids()[1]).not.toBe(ids()[0]);
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")!.textContent).toContain("This was already sent."));
+  postNow();
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull());
+  expect(ids()[2]).not.toBe(ids()[1]);
+});
+
+it("steht der Kommentar schon auf GitHub, ist er gesendet und kein Fehler", async () => {
+  sessionStorage.clear();
+  github.comment.mockReset().mockResolvedValue({});
+  github.comment.mockImplementationOnce(async () => { throw Object.assign(new Error("This was already sent."), { status: 409, done: true }); });
+  show(6);
+  await choose("Comment…");
+  type("Fixed in 1.2");
+  postNow();
+  await vi.waitFor(() => expect(host.querySelector("[data-testid=task-github-note]")?.textContent).toBe("Comment posted on GitHub."));
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull()); // geht im Effekt nach der Meldung zu
+  await choose("Comment…");
+  expect(document.querySelector<HTMLTextAreaElement>("dialog[open] textarea")!.value).toBe("");
+});
+
+it("ein stilles Issue: der Plan startet an der Aufgabe, einmal je Klick, und nur solange niemand angefangen hat", async () => {
+  connectTaskGithub({} as never);
+  const silent = (n: number, extra: object = {}, readOnly = false) => {
+    const t = task(n);
+    Object.assign(t.data, { state: "question", question: { text: "?", actionID: "github-triage", options: ["Plan a response", "File as note"] }, ...extra });
+    flushSync(() => root.render(<TaskGithubPanel task={t} readOnly={readOnly} />));
+  };
+  silent(5, {}, true);
+  expect(button("Plan a response")).toBeUndefined();
+  silent(5);
+  flushSync(() => button("Plan a response")!.click());
+  await vi.waitFor(() => expect(host.textContent).toContain("The main agent is on it."));
+  expect(answer).toHaveBeenCalledExactlyOnceWith("t5", "Plan a response");
+  silent(5, { state: "understanding", question: undefined });
+  expect(button("Plan a response")).toBeUndefined();
 });

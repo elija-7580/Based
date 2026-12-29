@@ -226,6 +226,7 @@ noch leer ist (`EmptyDesk` in `apps/web/src/screens/Desk.tsx`), und die Tischfar
 hinter den Gesichtern der Agenten. Arbeitsschirme bleiben ruhig:
 
 - **Eine Figur je Fläche**, je Bereich immer dieselbe Farbe und Figur (`EMPTY` in `Desk.tsx`).
+- **Kein Kasten** (Elijá, 28. 12. 2026): sie steht frei auf einem flachen Boden in der Farbe des Bereichs. Sie wartet oder arbeitet, sie läuft nicht. In Dunkel sind die Striche hell. Im leeren Chat steht sie über dem Feld.
 - **Nur wenn wirklich noch nichts da ist.** Nie bei einer Suche ohne Treffer, einem Filter, einem Fehler, im Papierkorb oder
   neben Arbeit. Auf Home steht deshalb keine.
 - **Nur Schmuck:** Titel, Satz und nächster Schritt darunter sagen alles. Kein Stift, kein Witz.

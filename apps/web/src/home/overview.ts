@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { dayStart, type HomeList } from "@based/brain/home";
 import type { CalendarEvent } from "@based/brain/calendar";
-import { onAgendaDay } from "./agendaWindow.js";
+import { narrowed, onAgendaDay } from "./agendaWindow.js";
 
 export type WorkView = "agents" | "tasks" | "all" | "events";
 
@@ -10,14 +10,18 @@ export type WorkView = "agents" | "tasks" | "all" | "events";
 export function workList(source: HomeList, view: WorkView, day?: number): HomeList {
   if (view === "all" && day === undefined) return source;
   const groups = source.groups.flatMap(g => {
-    if (g.id === "needs" || g.id === "review") return [g];
+    if (g.id === "needs") return [g];
+    // Mail and ideas have no scheduled day. Keep them in the unfiltered inbox.
+    if (g.id === "review") return day === undefined ? [g] : [];
     const items = g.items.filter(it => {
       if (view === "agents") return !!it.agent || !!it.runID;
       if (view === "tasks" && it.kind !== "due" && it.kind !== "more") return false;
       if (view === "events" && it.kind !== "event") return false;
       return day === undefined || onAgendaDay(it, day) || (view === "all" && it.group === "overdue");
     });
-    return items.length ? [{ ...g, items }] : [];
+    // Nur von Aufgaben kann etwas fehlen.
+    const left = view === "agents" || view === "events" ? { ...g, cut: undefined } : g;
+    return items.length ? [narrowed(left, items, day)] : [];
   });
   const items = groups.flatMap(g => g.items);
   return { groups, items, waiting: items.filter(i => i.group === "needs" || i.group === "overdue").length };
@@ -34,7 +38,7 @@ export function workCounts(work: HomeList) {
   const bucket = (label: string, tone: string, ...groups: string[]) => {
     // Ein gescheiterter Lauf steht in der Liste unter „Finished“, ist aber nicht fertig geworden.
     const matches = work.items.filter(i => groups.includes(i.group) && i.card?.state !== "failed");
-    return { label, tone, value: matches.length, first: matches[0]?.key };
+    return { label, tone, value: matches.length, more: work.groups.some(g => g.cut && groups.includes(g.id)), first: matches[0]?.key };
   };
   const overdue = bucket("Overdue", "attention", "overdue");
   return [

@@ -44,7 +44,7 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
   Mehrere Arbeitsordner: `BASED_E2E_PORT=<port>`, Playwright mit `--trace off`.
 - **Vor dem Merge nach main:** der CI-Job `ts-fast` muss grün sein (Branch `ci-logs`, `ts-fast/status.txt`; für
   Pushes auf `nightly/**` unter `branch-<name>/`). Den vollen Lauf (`--e2e`, ~20 min) nicht in jeder Schicht
-  wiederholen: in der CI läuft er als Matrix (Chromium/WebKit × 3 Shards), Ergebnis in `ts/status.txt`
+  wiederholen: in der CI läuft er als Matrix (Chromium 6, WebKit 10 Teile), Ergebnis in `ts/status.txt`
   (grün | rot | abgebrochen).
 - **Pull Requests als Entwurf öffnen**, solange noch Pushes folgen: ein Entwurf bekommt nur den Merge-Check. „Ready for
   review“ startet den vollen Browser-Lauf (rund 150 Rechenminuten); vor dem Merge muss er grün sein. Kommen danach größere

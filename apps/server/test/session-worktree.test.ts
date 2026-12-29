@@ -42,6 +42,20 @@ test("Coding keeps both normal and linked project indexes clean, preserving exis
   } finally { cleanup(); }
 });
 
+test("Coding starts many sessions in one repository at once, and a failed start does not hold up the next", async () => {
+  const { home, root, git, sessions, cleanup } = project();
+  try {
+    const linked = join(home, "linked");
+    git(root, "worktree", "add", "-q", "-b", "other", linked);
+    // A branch called "based" leaves no room for "based/<id>", so Git itself refuses this one.
+    git(root, "branch", "based");
+    await expect(sessions.prepare(root)).rejects.toThrow();
+    git(root, "branch", "-D", "based");
+    const trees = await Promise.all(Array.from({ length: 12 }, (_, i) => sessions.prepare(i % 2 ? linked : root)));
+    expect(new Set(trees.map((t) => t.cwd)).size).toBe(12);
+  } finally { cleanup(); }
+});
+
 test("Coding never follows an exclude symlink or overrides a project's explicit inclusion", async () => {
   const { root, git, sessions, exclude, cleanup } = project();
   try {

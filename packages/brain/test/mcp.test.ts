@@ -229,6 +229,21 @@ describe("Connections als Records", () => {
     expect(connectionsFor(all, { agent: { ...agent, connections: [a.id] }, project: { v: 1, status: "active", createdAt: 0 } }).map((x) => x.id)).toEqual([a.id]);
   });
 
+  it("Katalog: eigene App nur bei Anmeldung per Browser, und sie steht nie im Record", () => {
+    const own = MCP_CATALOG.filter((e) => e.ownApp);
+    expect(own.map((e) => e.id).sort()).toEqual(["asana", "box", "dropbox", "hubspot", "slack"]);
+    for (const e of own) {
+      expect(e).toMatchObject({ auth: "oauth", transport: "http" });
+      expect(e.ownApp!.url).toMatch(/^https:\/\//);
+      const c = addConnection(store(), connectionFromCatalog(e));
+      expect(Object.keys(c.data)).not.toContain("ownApp");
+      expect(c.data.oauthClient).toBeUndefined();
+    }
+    // Ein Name darf nicht der Anfang eines anderen sein: „Connect X“ meinte sonst zwei Karten.
+    const names = MCP_CATALOG.map((e) => e.name);
+    for (const a of names) expect(names.filter((b) => b !== a && b.startsWith(a)), a).toEqual([]);
+  });
+
   it("Katalog: IDs eindeutig, HTTP-Einträge mit https, OAuth-Einträge (noch) nicht verbindbar", () => {
     expect(new Set(MCP_CATALOG.map((e) => e.id)).size).toBe(MCP_CATALOG.length);
     for (const e of MCP_CATALOG) if (e.url) expect(e.url).toMatch(/^https:\/\//);

@@ -2,6 +2,8 @@
 // wird erst geladen, wenn das erste PDF auftaucht (eigenes Paket, nicht im Start der App). Gezeichnet werden nur
 // Seiten, die zu sehen sind, in der nötigen Auflösung; wenige fertige Seiten bleiben im Speicher, eine nach der
 // anderen wird gerechnet (schwache Geräte bleiben bedienbar).
+import { Retry } from "./retry.js";
+
 type Pdfjs = typeof import("pdfjs-dist");
 type PdfDoc = Awaited<ReturnType<Pdfjs["getDocument"]>["promise"]>;
 
@@ -10,6 +12,10 @@ function pdfjs(): Promise<Pdfjs> {
   lib ??= import("pdfjs-dist").then((m) => {
     m.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).href;
     return m;
+  }).catch((e: unknown) => {
+    // Beim nächsten PDF neu versuchen, statt den Fehler zu behalten.
+    lib = undefined;
+    throw e;
   });
   return lib;
 }
@@ -40,7 +46,7 @@ export async function pdfPageSizes(data: ArrayBuffer): Promise<{ width: number; 
   }
 }
 
-interface PageEntry { at: number; tier: number; canvas?: HTMLCanvasElement; state: "loading" | "ready" | "failed" }
+interface PageEntry { at: number; /** Zeichnung, in der die Fassung zuletzt vorkam. */ pass: number; tier: number; canvas?: HTMLCanvasElement; state: "loading" | "ready" | "failed" }
 
 export class BoardPdfCache {
   private readonly docs = new Map<string, Promise<PdfDoc>>();
@@ -48,14 +54,28 @@ export class BoardPdfCache {
   private queue: Promise<void> = Promise.resolve();
   private clock = 0;
   private dead = false;
+  /** Zählt die Zeichnungen: Was in der letzten vorkam, ist zu sehen und wird nicht verdrängt. */
+  private pass = 0;
+  private seen = new Set<string>();
+  private count = 0;
+  private readonly retry = new Retry();
   constructor(private readonly resolve: (ref: string, wanted: () => boolean) => Promise<string> | undefined, private readonly onLoad: () => void) {}
+
+  /** Vor jedem Zeichnen aufrufen. */
+  begin() { this.pass += 1; this.count = this.seen.size; this.seen = new Set(); }
+  /** Die größte Stufe, mit der alle sichtbaren Seiten zugleich in den Speicher passen (A4: 1,42-mal so hoch wie breit). */
+  private limit(): number {
+    const each = PDF_PIXEL_BUDGET / Math.max(1, this.count, this.seen.size);
+    return [...TIERS].reverse().find((t) => t * t * 1.42 <= each) ?? TIERS[0];
+  }
 
   /**
    * Die Seite als Bild, mindestens `pxWidth` breit (auf Stufen gerundet, damit Zoomen nicht ständig neu rechnet).
    * Ist die gewünschte Stufe noch nicht da, kommt die beste vorhandene – nie ein leeres Blatt, wenn es schon ein Bild gab.
    */
   get = (ref: string, page: number, pxWidth: number): CanvasImageSource | undefined => {
-    const tier = TIERS.find((t) => t >= pxWidth) ?? PDF_RENDER_MAX;
+    this.seen.add(`${ref}#${page}`);
+    const tier = Math.min(TIERS.find((t) => t >= pxWidth) ?? PDF_RENDER_MAX, this.limit());
     const key = (t: number) => `${ref}#${page}@${t}`;
     let best: PageEntry | undefined;
     for (const t of TIERS) {
@@ -63,16 +83,14 @@ export class BoardPdfCache {
       if (e?.canvas && (!best || Math.abs(t - tier) < Math.abs(best.tier - tier) || (t >= tier && best.tier < tier))) best = e;
     }
     const want = this.pages.get(key(tier));
-    if (!want) {
-      this.pages.set(key(tier), { at: ++this.clock, tier, state: "loading" });
+    if (!want && best && best.tier >= tier) { /* schon schärfer da */ }
+    else if (!want) {
+      this.pages.set(key(tier), { at: ++this.clock, pass: this.pass, tier, state: "loading" });
       // Zuerst schnell eine kleine Fassung, dann die gewünschte.
-      if (!best && tier > TIERS[0]) { this.pages.set(key(TIERS[0]), { at: ++this.clock, tier: TIERS[0], state: "loading" }); void this.render(ref, page, TIERS[0], key(TIERS[0])); }
+      if (!best && tier > TIERS[0]) { this.pages.set(key(TIERS[0]), { at: ++this.clock, pass: this.pass, tier: TIERS[0], state: "loading" }); void this.render(ref, page, TIERS[0], key(TIERS[0])); }
       void this.render(ref, page, tier, key(tier));
-    } else if (want.state === "failed") {
-      // Nach einer Weile noch einmal versuchen (die Datei kommt vielleicht erst vom Server).
-      if (++this.clock - want.at > 600) this.pages.delete(key(tier));
-    } else want.at = ++this.clock;
-    if (best) best.at = ++this.clock;
+    } else { want.at = ++this.clock; want.pass = this.pass; }
+    if (best) { best.at = ++this.clock; best.pass = this.pass; }
     return (want?.canvas ?? best?.canvas);
   };
 
@@ -94,7 +112,7 @@ export class BoardPdfCache {
   /** Eine Seite als JPEG (base64), für eine Hülle, die selbst zeichnet und ihre Bilder selbst hält. `undefined`: nicht zu lesen. */
   async picture(ref: string, page: number, width = TIERS[2]): Promise<string | undefined> {
     const key = `${ref}#${page}@${width}`;
-    if (!this.pages.get(key)?.canvas) { this.pages.set(key, { at: ++this.clock, tier: width, state: "loading" }); await this.render(ref, page, width, key); }
+    if (!this.pages.get(key)?.canvas) { this.pages.set(key, { at: ++this.clock, pass: -1, tier: width, state: "loading" }); await this.render(ref, page, width, key); }
     await this.queue;
     const made = this.pages.get(key)?.canvas?.toDataURL("image/jpeg", 0.88).split(",")[1];
     if (!made) this.pages.delete(key);
@@ -118,12 +136,15 @@ export class BoardPdfCache {
         canvas.height = Math.round(viewport.height);
         await p.render({ canvas, viewport }).promise;
         if (this.dead) return;
-        this.pages.set(key, { at: ++this.clock, tier: width, canvas, state: "ready" });
+        this.retry.done(key);
+        this.pages.set(key, { at: ++this.clock, pass: this.pages.get(key)?.pass ?? -1, tier: width, canvas, state: "ready" });
         this.evict();
         this.onLoad();
       } catch {
         const e = this.pages.get(key);
         if (e && !this.dead) { e.state = e.canvas ? "ready" : "failed"; e.at = ++this.clock; }
+        // Die Datei kommt vielleicht erst vom Server.
+        if (e?.state === "failed" && !this.dead) this.retry.later(key, () => { this.pages.delete(key); this.onLoad(); });
       }
     }));
   }
@@ -136,6 +157,7 @@ export class BoardPdfCache {
     ready.sort((a, b) => (a[1].tier === TIERS[0] ? 1 : 0) - (b[1].tier === TIERS[0] ? 1 : 0) || a[1].at - b[1].at);
     for (const [k, e] of ready) {
       if (pixels <= PDF_PIXEL_BUDGET) break;
+      if (e.pass === this.pass) continue;
       pixels -= e.canvas!.width * e.canvas!.height;
       e.canvas!.width = 0; e.canvas!.height = 0; // Speicher sofort freigeben
       this.pages.delete(k);
@@ -144,6 +166,7 @@ export class BoardPdfCache {
 
   destroy() {
     this.dead = true;
+    this.retry.stop();
     for (const d of this.docs.values()) void d.then((doc) => doc.destroy()).catch(() => undefined);
     for (const e of this.pages.values()) if (e.canvas) { e.canvas.width = 0; e.canvas.height = 0; }
     this.docs.clear();

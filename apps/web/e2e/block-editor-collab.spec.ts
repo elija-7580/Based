@@ -14,8 +14,7 @@ const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-collab-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
 
-async function startServer(port: number): Promise<{ proc: ChildProcess; dir: string }> {
-  const dir = mkdtempSync(join(tmpdir(), "based-e2e-collab2-"));
+async function startServer(port: number, dir = mkdtempSync(join(tmpdir(), "based-e2e-collab2-"))): Promise<{ proc: ChildProcess; dir: string }> {
   const proc = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], {
     cwd: serverDir,
     env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" },
@@ -33,8 +32,9 @@ async function startServer(port: number): Promise<{ proc: ChildProcess; dir: str
   throw new Error("based-server did not start");
 }
 
-async function deviceOn(browser: Browser, baseURL: string, more: { serviceWorkers?: "block" } = {}): Promise<Page> {
-  const ctx = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, ...more });
+async function deviceOn(browser: Browser, baseURL: string, { profile, ...more }: { serviceWorkers?: "block"; /** Fester Ordner: WebKit behält einen Workspace nur dort über das Neuladen. */ profile?: string } = {}): Promise<Page> {
+  const options = { baseURL, viewport: { width: 1280, height: 800 }, ...more };
+  const ctx = profile ? await browser.browserType().launchPersistentContext(profile, options) : await browser.newContext(options);
   await ctx.addInitScript(() => localStorage.setItem("based.newEditor", "true"));
   const page = await ctx.newPage();
   await page.goto("/");
@@ -265,6 +265,92 @@ test("Echtzeit: die iPhone-App bekommt die Schreibmarken der anderen und zeigt i
     await expect(mac.locator(".bx2-peer")).toHaveCount(0);
     await mac.close();
     await expect.poll(peers, { timeout: 10_000 }).toEqual([]);
+  } finally {
+    proc.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** Seite mit einer Zeile, dann noch einmal geöffnet: ab da mit Echtzeit-Text. */
+async function livePage(page: Page, serverURL: string, title: string, line: string) {
+  await page.locator(".tree-header", { hasText: "Private" }).hover();
+  await page.getByRole("button", { name: "New page in Private" }).click();
+  await page.getByLabel("Page title").fill(title);
+  await page.getByTestId("block-editor").getByTestId("block-editor-tail").click();
+  await page.keyboard.type(line);
+  await expect.poll(() => pulled(serverURL, line), { timeout: 20_000 }).toBe(true);
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("treeitem", { name: title }).click();
+  await expect(page.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+}
+const firstLine = (page: Page) => page.getByTestId("block-editor").locator("[data-editable-id]").first();
+const atEnd = async (page: Page) => { await page.bringToFront(); await firstLine(page).click(); await page.keyboard.press("End"); };
+
+test("Dieselbe Seite in zwei Tabs, der Server ist weg: Getipptes steht in beiden, übersteht das Neuladen und kommt einmal an", async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(150_000);
+  const port = 20_000 + webPort + 7400 + (browserName === "webkit" ? 100 : 0);
+  const serverURL = `http://127.0.0.1:${port}`;
+  const first = await startServer(port), dir = first.dir;
+  let proc = first.proc, device: Page | undefined;
+  try {
+    const one = device = await deviceOn(browser, baseURL!, { profile: join(dir, "browser") });
+    await connect(one, serverURL);
+    await livePage(one, serverURL, "Minutes", "Alpha");
+    const two = await one.context().newPage();
+    await two.goto(one.url());
+    await expect(two.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+
+    const gone = new Promise((done) => proc.once("exit", done));
+    proc.kill();
+    await gone;
+    await expect(one.getByTestId("sync-status")).toHaveAttribute("data-sync", "offline", { timeout: 20_000 });
+    await atEnd(one);
+    await one.keyboard.type(" one");
+    await expect(firstLine(two)).toHaveText("Alpha one");
+    await atEnd(two);
+    await two.keyboard.type(" two");
+    await expect(firstLine(one)).toHaveText("Alpha one two");
+
+    // Neu geladen ist die Seite ohne Echtzeit-Text; der andere Tab hat sein Dokument noch
+    await one.bringToFront();
+    await one.reload();
+    await expect(firstLine(one)).toHaveText("Alpha one two", { timeout: 20_000 });
+    await atEnd(one);
+    await one.keyboard.type(" three");
+    await expect(firstLine(two)).toHaveText("Alpha one two three");
+    await one.reload();
+    await expect(firstLine(one)).toHaveText("Alpha one two three", { timeout: 20_000 });
+
+    ({ proc } = await startServer(port, dir));
+    await expect.poll(() => pulled(serverURL, '"Alpha one two three"'), { timeout: 60_000 }).toBe(true);
+    await expect(firstLine(two)).toHaveText("Alpha one two three");
+    await expect(firstLine(one)).toHaveText("Alpha one two three");
+  } finally {
+    await device?.context().close();
+    proc.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Zwei Geräte schreiben am Ende derselben Zeile: zwei lesbare Sätze, nicht abwechselnd die Buchstaben", async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(150_000);
+  const port = 20_000 + webPort + 7200 + (browserName === "webkit" ? 100 : 0);
+  const serverURL = `http://127.0.0.1:${port}`;
+  const { proc, dir } = await startServer(port);
+  try {
+    const a = await deviceOn(browser, baseURL!);
+    await connect(a, serverURL);
+    await livePage(a, serverURL, "Shared", "Topic:");
+    const b = await deviceOn(browser, baseURL!);
+    await connect(b, serverURL);
+    await b.getByRole("treeitem", { name: "Shared" }).click();
+    await expect(b.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+    await atEnd(a);
+    await atEnd(b);
+    await Promise.all([a.keyboard.type(" Anna wants the chair", { delay: 80 }), b.keyboard.type(" Bernd paid the bill", { delay: 80 })]);
+    const either = /^Topic:( Anna wants the chair Bernd paid the bill| Bernd paid the bill Anna wants the chair)$/;
+    await expect(firstLine(a)).toHaveText(either, { timeout: 10_000 });
+    await expect(firstLine(b)).toHaveText((await firstLine(a).innerText()).trim(), { timeout: 10_000 });
   } finally {
     proc.kill();
     rmSync(dir, { recursive: true, force: true });

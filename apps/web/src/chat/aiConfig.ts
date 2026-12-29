@@ -185,6 +185,33 @@ function sanitize(raw: unknown): AiSettings {
   return out;
 }
 
+function parsed(text: string | null): AiSettings | undefined {
+  if (!text) return undefined;
+  try { return sanitize(JSON.parse(text)); } catch { return undefined; }
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Was nur zusammen gilt: welches Modell antwortet, und der Modus samt dem, zu dem „Plan first“ zurückkehrt. */
+const TOGETHER: readonly (readonly (keyof AiSettings)[])[] = [["model", "account", "compute", "pinnedPlan", "pinnedServer", "pinnedDevice"], ["permission", "planReturn"], ["taskDefault"], ["favorites"], ["disabledPlans"]];
+
+/** Trägt in `stored`, was ein anderes Fenster inzwischen gespeichert hat, nur das ein, was hier von `before` zu `next` geändert wurde. */
+function mergeChanges(stored: AiSettings, before: AiSettings, next: AiSettings): AiSettings {
+  const out: Record<string, unknown> = { ...stored };
+  for (const keys of TOGETHER) {
+    if (keys.every((k) => same(before[k], next[k]))) continue;
+    for (const k of keys) {
+      if (next[k] === undefined) delete out[k];
+      else out[k] = next[k];
+    }
+  }
+  const providers = { ...stored.providers };
+  for (const k of KINDS) {
+    const was = before.providers[k], is = next.providers[k];
+    providers[k] = { ...providers[k], ...(is.baseURL === was.baseURL ? {} : { baseURL: is.baseURL }), ...(same(is.models, was.models) ? {} : { models: is.models }) };
+  }
+  return { ...out, providers } as AiSettings;
+}
+
 export interface AiConfigOptions {
   programHosts?: () => ProgramHost[];
   /** A workspace server selects the default at run time. The Mac sidecar is a direct device provider. */
@@ -292,9 +319,11 @@ export class AiConfig {
     globalThis.addEventListener?.("storage", (e: Event) => {
       const { key, newValue, storageArea } = e as StorageEvent;
       if (key !== STORAGE_KEY || !newValue || (storageArea && storageArea !== this.storage)) return;
-      let next: unknown;
-      try { next = JSON.parse(newValue); } catch { return; }
-      this.set({ settings: sanitize(next) });
+      // Die Meldung kann älter sein als das, was dieses Fenster inzwischen selbst gespeichert hat: Es gilt, was in der Ablage steht.
+      const next = this.storedSettings() ?? parsed(newValue);
+      if (!next) return;
+      this.unsaved = false;
+      this.set({ settings: next });
       void this.load();
     });
   }
@@ -320,15 +349,31 @@ export class AiConfig {
     for (const fn of this.listeners) fn();
   }
 
-  /** `strict`: scheitert das Speichern, wirft es, statt nur für diese Sitzung zu gelten. */
-  private save(settings: AiSettings, hasKey = this.state.hasKey, strict = false) {
+  /** Die letzte Änderung ließ sich nicht ablegen: Dann ist der Stand hier neuer als der in der Ablage. */
+  private unsaved = false;
+
+  private storedSettings(): AiSettings | undefined {
+    try { return parsed(this.storage?.getItem(STORAGE_KEY) ?? null); } catch { return undefined; }
+  }
+
+  /** `strict`: scheitert das Speichern, wirft es, statt nur für diese Sitzung zu gelten. `false`: Es gilt nur für diese Sitzung. */
+  private save(changed: AiSettings, hasKey = this.state.hasKey, strict = false, whole?: ProviderKind): boolean {
+    const stored = this.unsaved ? undefined : this.storedSettings();
+    const settings = stored ? mergeChanges(stored, this.state.settings, changed) : changed;
+    // Ein neuer Schlüssel gehört zu genau dieser Adresse, nicht zu einer, die ein anderes Fenster eben gespeichert hat.
+    if (whole) settings.providers[whole] = changed.providers[whole];
+    let kept = !!this.storage;
     try {
       this.storage?.setItem(STORAGE_KEY, JSON.stringify(settings));
+      this.unsaved = false;
     } catch (e) {
       // nur für diese Sitzung
       if (strict) throw e;
+      kept = false;
+      this.unsaved = true;
     }
     this.set({ settings, hasKey });
+    return kept;
   }
 
   /** Aus der verschlüsselten Ablage lesen, für welche Anbieter ein Schlüssel da ist. */
@@ -378,7 +423,7 @@ export class AiConfig {
   private isShared(ref: string | undefined) { return ref !== undefined && this.sharedModels().some((m) => m.ref === ref); }
 
   /** Save the key first. A vault failure must not leave a newly configured endpoint using the old key. */
-  async saveProvider(kind: ProviderKind, provider: ProviderSettings, enteredKey: string): Promise<void> {
+  async saveProvider(kind: ProviderKind, provider: ProviderSettings, enteredKey: string): Promise<boolean> {
     const info = providerInfo(kind);
     const baseURL = modelServer(provider.baseURL);
     const models = parseModelList(provider.models.join(","));
@@ -395,19 +440,21 @@ export class AiConfig {
     const before = moves && saved ? await this.secretStore().getSecret(secretName(kind)) : undefined;
     if (key) { await this.secretStore().setSecret(secretName(kind), key); this.dropCatalog(kind); }
     const keep = async (next: AiSettings) => {
-      try { this.save(next, hasKey, moves); }
+      try { return this.save(next, hasKey, moves, key ? kind : undefined); }
       catch (e) { await this.secretStore().setSecret(secretName(kind), before); throw e; }
     };
     const current = this.state.settings;
     const hasKey = key ? { ...this.state.hasKey, [kind]: true } : this.state.hasKey;
     const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
+    const chosen = current.model ? splitModelRef(current.model) : undefined;
+    // Fest gewählt und mit diesem Schlüssel wieder zu benutzen: Die Wahl bleibt.
+    if (this.explicitPlan || current.pinnedServer || current.model?.startsWith("acp/") || (chosen?.kind === kind && models.includes(chosen.model))) return keep(settings);
     const selected = this.localChoice();
-    if (this.explicitPlan || current.pinnedServer || current.model?.startsWith("acp/")) return keep(settings);
     if (!selected || selected.kind === kind && !models.includes(selected.model)) {
       settings.model = kind + "/" + models[0];
       delete settings.compute;
     } else if (current.model !== selected.ref) settings.model = selected.ref;
-    await keep(settings);
+    return keep(settings);
   }
 
   setProvider(kind: ProviderKind, patch: Partial<ProviderSettings>) {
@@ -497,7 +544,16 @@ export class AiConfig {
 
   followServer() {
     this.approvedDefault = this.serverDefault()?.ref;
+    // Wer den Standard des Servers wählt, schaltet dessen Abo damit wieder ein.
+    const plan = this.offDefault(), s = this.state.settings;
+    if (plan) this.save({ ...s, disabledPlans: (s.disabledPlans ?? []).filter((id) => id !== plan) });
     this.setModel(undefined);
+  }
+
+  /** Der Standard des Servers ist ein Abo, das hier ausgeschaltet wurde. */
+  private offDefault(): string | undefined {
+    const ref = this.runtime?.().serverModel()?.ref;
+    return ref ? this.state.settings.disabledPlans?.find((id) => ref.startsWith(id + "/")) : undefined;
   }
 
   serverDefault() { return this.serverChoice(this.runtime?.().serverModel()); }
@@ -602,7 +658,7 @@ export class AiConfig {
 
   /** Alle eingetragenen Modelle. */
   models(): ModelChoice[] {
-    const selected = this.serverChoice(this.runtime?.().serverModel());
+    const selected = this.offDefault() ? undefined : this.serverChoice(this.runtime?.().serverModel());
     const own = this.deviceModels();
     const viaServer = this.sharedModels().filter((m) => !own.some((o) => o.ref === m.ref && o.usable));
     const local = [...own.filter((o) => !viaServer.some((m) => m.ref === o.ref)), ...viaServer, ...this.chatPrograms()];
@@ -841,6 +897,8 @@ export class AiConfig {
       return { ...status, ref: undefined, source: undefined, fix: "The selected server model is no longer available. Choose another model." };
     }
     const pin = this.explicitPlan;
+    const off = !pin && !this.state.settings.pinnedServer ? this.offDefault() : undefined;
+    if (off && status) return { ...status, ref: undefined, source: undefined, fix: `${providerInfo(off as ProviderKind).name} is turned off in the chat settings. Choose another model.` };
     if (!pin || !runtime || !status || status.checking || !runtime.getState().reachable) return status;
     const id = pin.split("/")[0]!;
     if (status.ref?.startsWith(id + "/") || runtime.providerList().some(p => p.id === id && p.ready)) {

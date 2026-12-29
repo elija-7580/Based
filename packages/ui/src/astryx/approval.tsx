@@ -137,7 +137,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
 
   const free = useChecked(checked);
 
-  useEffect(() => {
+  // Vor dem Zeichnen, wie die Taste darunter: Sonst steht Deny schon da, und ein D gleich danach ginge verloren (WebKit, 28.12.2026).
+  useLayoutEffect(() => {
     if (done || hasAction) return;
     enter(id, wish.current, buttons.current);
     return () => leave(id);

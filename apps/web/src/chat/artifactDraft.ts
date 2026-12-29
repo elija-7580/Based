@@ -16,7 +16,7 @@ const SLOTS = 4;
 export function artifactDraft(scope: string, item: Artifact) {
   let tag = 0;
   for (let i = 0; i < item.source.length; i++) tag = (Math.imul(tag, 31) + item.source.charCodeAt(i)) | 0;
-  const slots = Array.from({ length: SLOTS }, (_, n) => composerDraft(scope && JSON.stringify(["artifact", scope, item.format, tag, ...(n ? [n] : [])])));
+  const slots = Array.from({ length: SLOTS }, (_, n) => composerDraft(scope && JSON.stringify(["artifact", scope, item.format, tag, ...(n ? [n] : [])]), { tabOnly: true }));
   const owner = (raw: string): unknown => { try { return JSON.parse(raw)?.base; } catch { return undefined; } };
   const mine = () => slots.find(s => { const raw = s.read(); return !!raw && owner(raw) === item.source; });
   const valid = (s: unknown) => typeof s === "string" && s.length <= blockCommands.HTML_FILE_MAX_CHARS;

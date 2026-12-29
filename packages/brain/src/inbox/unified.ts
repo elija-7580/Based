@@ -24,10 +24,10 @@ import { isTaskTracker, plainText, rowsOf, valueCase, type WorkspaceStore } from
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, type AgentData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
-import { needsUser, TASK_TYPE, type TaskData } from "../agents/task.js";
+import { waitsForUser, TASK_TYPE, type TaskData } from "../agents/task.js";
 import { statusProperty } from "../agents/taskRows.js";
 import { rowPhase } from "../domain/tasks.js";
-import { inboxCategory, NOTIFICATION_TYPE, RUN_NOTIFY_WINDOW_MS, runNotifications, taskNotifications, type InboxCategory, type NotificationData, type NotificationTarget } from "./notifications.js";
+import { externalTarget, inboxCategory, NOTIFICATION_TYPE, RUN_NOTIFY_WINDOW_MS, runNotifications, taskNotifications, type InboxCategory, type NotificationData, type NotificationTarget } from "./notifications.js";
 import { agentMuted, INBOX_PREFS_ID, INBOX_PREFS_TYPE, type InboxPrefs } from "./store.js";
 import { ruleSuggestions, SUGGESTION_TYPE, type SuggestionData } from "./suggestions.js";
 
@@ -174,9 +174,22 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
     });
   }
 
+  // Agenten von außen (Claude Code, Codex …), die in ihrem Programm auf eine Antwort warten
+  for (const run of runs) {
+    if (run.data.status !== "needsYou" || !run.data.external || run.data.approval || run.data.parentID || run.data.captureIdea) continue;
+    const ns = take(runNoteIDs(run)), name = runActorName(run.data, agentName);
+    items.push({
+      id: `asks:${run.id}`, kind: "question", group: "decide", category: "approvals", priority: PRIORITY.question!, atMs: toMs(run.updatedAt),
+      title: `${name} waits for you`, subject: clip(run.data.title || run.name, 120), body: clip(resultLine(run.data.result)),
+      actor: { kind: "agent", id: run.data.agentID, name }, target: externalTarget(run),
+      sources: { notificationIDs: ns.map((n) => n.id), runID: run.id, ...(typeof run.data.taskRowID === "string" ? { rowID: run.data.taskRowID } : {}) },
+      ...stateOf(ns), archived: false, actions: ["open", "read", "done"],
+    });
+  }
+
   // Rückfragen und Vorschläge des Hauptagenten
   for (const t of r[TASK_TYPE] as Rec<TaskData>[]) {
-    if (!needsUser(t.data.state)) continue;
+    if (!waitsForUser(t.data)) continue;
     const ns = take(taskNotifications([{ id: t.id, title: t.name, data: t.data }]).map((d) => d.id));
     const sug = takeSuggestion(sugFor({ tasks: [{ id: t.id, title: t.name, data: t.data }] }));
     const q = t.data.state === "question";
@@ -199,8 +212,8 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
     const routine = d.kind === "schedule" ? schedules.find((s) => s.id === d.scheduleID)?.name : undefined;
     items.push({
       id: `failed:${run.id}`, kind: "agentError", group: "attention", category: d.kind === "schedule" ? "routines" : "agents", priority: PRIORITY.agentError!,
-      atMs: toMs(d.endedAt ?? run.updatedAt), title: routine ? `${routine} failed` : `${agentName(d.agentID)} could not finish`, subject: clip(d.title || run.name, 120), body: clip(resultLine(d.result)),
-      actor: { kind: "agent", id: d.agentID, name: agentName(d.agentID) }, target: { type: "run", id: run.id },
+      atMs: toMs(d.endedAt ?? run.updatedAt), title: routine ? `${routine} failed` : `${runActorName(d, agentName)} could not finish`, subject: clip(d.title || run.name, 120), body: clip(resultLine(d.result)),
+      actor: { kind: "agent", id: d.agentID, name: runActorName(d, agentName) }, target: { type: "run", id: run.id },
       sources: { notificationIDs: ns.map((n) => n.id), runID: run.id, ...(typeof d.taskRowID === "string" ? { rowID: d.taskRowID } : {}) },
       ...stateOf(ns), archived: false, actions: ["open", "read", "done"],
     });
@@ -225,8 +238,8 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
         const ns = take(finished.flatMap(runNoteIDs));
         items.push({
           id: `review:${row.id}`, kind: "review", group: "attention", category: "tasks", priority: PRIORITY.review!, atMs: toMs(latest.data.endedAt ?? latest.updatedAt),
-          title: `${agentName(latest.data.agentID)} finished – review the result`, subject: clip(plainText(row.text), 120), body: clip(resultLine(latest.data.result)),
-          actor: { kind: "agent", id: latest.data.agentID, name: agentName(latest.data.agentID) }, target: { type: "row", id: row.id, databaseID: db.id },
+          title: `${runActorName(latest.data, agentName)} finished – review the result`, subject: clip(plainText(row.text), 120), body: clip(resultLine(latest.data.result)),
+          actor: { kind: "agent", id: latest.data.agentID, name: runActorName(latest.data, agentName) }, target: { type: "row", id: row.id, databaseID: db.id },
           sources: { notificationIDs: ns.map((n) => n.id), rowID: row.id, runID: latest.id }, ...stateOf(ns), archived: false, actions: ["open", "read", "done"],
         });
       }

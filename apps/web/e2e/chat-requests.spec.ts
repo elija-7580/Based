@@ -149,6 +149,25 @@ test("ein Doppelklick beantwortet nur eine Rückfrage, und Y trifft nichts auße
   await expect.poll(waiting).toBe(1);
 });
 
+test("der zweite Klick eines Doppelklicks auf „Deny“ öffnet nicht die nachgerückte Seite", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES.slice(0, 2), "delete_forever");
+  await ask(page, [...asking(asked, "delete_forever"), { text: "Please decide." }]);
+  const link = box(page).getByTestId("chat-request").last().getByRole("link");
+  const clickable = (a: Element) => { const r = a.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("a") === a; };
+  await link.scrollIntoViewIfNeeded();
+  await expect.poll(() => link.evaluate(clickable)).toBe(true);
+  await expect(box(page).getByRole("button", { name: /^Deny/ }).first()).toBeEnabled();
+  // Im selben Bild geprüft, in dem die Antwort dasteht: Der Abstand der Klicks soll nicht am Test hängen.
+  expect(await box(page).evaluate(async (section) => {
+    [...section.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Deny"))!.click();
+    while (!section.querySelector("[data-testid=chat-request-outcome]")) await new Promise(requestAnimationFrame);
+    const a = section.querySelector("[data-testid=chat-request] a")!, r = a.getBoundingClientRect();
+    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("a") === a;
+  })).toBe(false);
+  await expect.poll(() => link.evaluate(clickable)).toBe(true);
+});
+
 test("die Freigabe sagt, wer fragt, wo eine Zeile liegt und was endgültig ist", async ({ page }) => {
   await open(page);
   const asked = await requests(page, TITLES.slice(0, 2));

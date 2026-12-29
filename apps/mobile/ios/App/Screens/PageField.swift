@@ -216,6 +216,7 @@ final class PageHeader: UIView, UITextViewDelegate {
         hint.textColor = Palette.quietColor
         hint.isAccessibilityElement = false
         detail.textColor = Palette.quietColor
+        detail.numberOfLines = 0
         icon.accessibilityLabel = "Change icon"
         icon.accessibilityIdentifier = "page-icon"
         icon.contentHorizontalAlignment = .leading
@@ -287,7 +288,8 @@ final class PageHeader: UIView, UITextViewDelegate {
         if !icon.isHidden {
             let has = model?.icon != nil || model?.iconImage != nil
             if has, !cover.isHidden { y -= 48 }
-            icon.frame = CGRect(x: margin, y: y, width: has ? 72 : 140, height: has ? 72 : 44)
+            let words = has ? CGSize.zero : icon.intrinsicContentSize
+            icon.frame = CGRect(x: margin, y: y, width: has ? 72 : min(room, max(140, ceil(words.width))), height: has ? 72 : max(44, ceil(words.height)))
             y = icon.frame.maxY + (has ? 6 : 0)
         }
         emoji.frame = CGRect(x: margin, y: y, width: 1, height: 1)
@@ -298,7 +300,7 @@ final class PageHeader: UIView, UITextViewDelegate {
         y += height + 4
         detail.isHidden = (detail.text ?? "").isEmpty
         if !detail.isHidden {
-            detail.frame = CGRect(x: margin, y: y, width: room, height: ceil(detail.font.lineHeight))
+            detail.frame = CGRect(x: margin, y: y, width: room, height: ceil(detail.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude)).height))
             y = detail.frame.maxY
         }
         return y + 14

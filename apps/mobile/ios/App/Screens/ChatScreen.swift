@@ -11,7 +11,9 @@ struct ChatModel: Decodable, Equatable {
     /// The text belongs to one chat. When that or `rev` changes, the field takes it over.
     /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
     struct Draft: Decodable, Equatable { let id: String; let text: String; let rev: Int; let over: [String]? }
+    struct ContextReading: Decodable, Equatable { let part: Double; let label: String; let detail: String }
     struct Field: Decodable, Equatable {
+        let context: ContextReading?
         let placeholder: String; let draft: Draft; let suggest: [RowModel]; let chips: [ChoiceModel]; let menu: [ChoiceModel]
         let model: String?; let logo: String?; let running: Bool?; let send: Bool; let write: Bool
     }
@@ -583,20 +585,40 @@ private struct ChatComposer: View {
     @Binding var writing: Bool
     let sent: () -> Void
     @State private var text = ""
+    @State private var showContext = false
     @State private var from: ChatModel.Draft?
     /// Text put in by the workspace. It knows that one already.
     @State private var given: String?
+    @State private var dictation = Dictation()
     @FocusState private var focus: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !field.suggest.isEmpty { suggestions }
+            DictateFault(dictation: dictation)
             VStack(alignment: .leading, spacing: 2) {
-                if !field.chips.isEmpty { chips }
-                TextField(field.placeholder, text: $text, axis: .vertical).lineLimit(1...7).focused($focus)
-                    .padding(.vertical, 8).disabled(!field.write).accessibilityIdentifier("chat-field")
+                if !field.chips.isEmpty { FieldChips(chips: field.chips) { store.act(.chat, "chip", $0) } }
+                HStack(alignment: .bottom, spacing: 4) {
+                    TextField(FieldHint.shown(field.placeholder, listening: dictation.on, at: type), text: $text, axis: .vertical).lineLimit(1...7).focused($focus)
+                        .padding(.vertical, 8).disabled(!field.write).accessibilityLabel(field.placeholder).accessibilityIdentifier("chat-field")
+                    if let reading = field.context {
+                        Button { showContext = true } label: {
+                            PartRing(part: reading.part).frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle()).accessibilityLabel(reading.label).accessibilityValue(reading.detail)
+                        .accessibilityIdentifier("chat-context-usage")
+                        .alert(reading.label, isPresented: $showContext) {
+                            Button("Done", role: .cancel) {}
+                        } message: { Text(reading.detail) }
+                    }
+                }
                 HStack(spacing: 4) {
-                    if !field.menu.isEmpty { more }
+                    if !field.menu.isEmpty {
+                        FieldMenu(items: field.menu, name: "chat-menu") { item, choice in
+                            if let choice { store.act(.chat, "menu", item, choice) } else { store.act(.chat, "menu", item) }
+                        }
+                    }
                     Button { Haptics.shared.play(.soft); Caret.mention(in: $text, writing: focus); focus = true } label: { sign("at") }
                         .buttonStyle(PressStyle()).disabled(!field.write).opacity(field.write ? 1 : 0.4).accessibilityLabel("Mention")
                     if let model = field.model {
@@ -607,8 +629,10 @@ private struct ChatComposer: View {
                         .buttonStyle(PressStyle()).padding(.leading, 4).accessibilityLabel("Model").accessibilityValue(model).accessibilityIdentifier("chat-model")
                     }
                     Spacer(minLength: 0)
+                    DictateButton(dictation: dictation, store: store, part: "chat", seat: field.draft.id, enabled: field.write, text: $text, writing: focus)
                     go
                 }
+                .dynamicTypeSize(FieldHint.row)
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
             .background(Palette.card, in: Self.shape)
@@ -619,7 +643,9 @@ private struct ChatComposer: View {
         .onAppear { take(field.draft) }
         .onChange(of: field.draft) { _, next in take(next) }
         .onChange(of: focus) { _, on in writing = on }
+        .onDisappear { dictation.stop() }
         .onChange(of: text) { old, new in
+            dictation.changed(new)
             let own = new != given
             given = nil
             if own { store.act(.chat, seat: from?.id, "type", new, Caret.place(in: new) ?? AskSheet.cursor(old, new)) }
@@ -632,6 +658,8 @@ private struct ChatComposer: View {
     private func take(_ draft: ChatModel.Draft) {
         guard draft.id != from?.id || draft.rev != from?.rev else { return }
         let same = from?.id == draft.id
+        // Another chat: what is said now was not meant for it.
+        if !same { dictation.stop() }
         // Something else than the workspace knew: written on since, or corrected by iOS as the keyboard went after sending.
         // Only a hand that is in the field has written on.
         let known = !same || (draft.over?.contains(text) ?? true)
@@ -649,34 +677,13 @@ private struct ChatComposer: View {
         Image(sign: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
-    private var more: some View {
-        Menu {
-            ForEach(field.menu) { item in
-                if let choices = item.choices {
-                    Menu {
-                        ForEach(choices) { choice in
-                            Button { Haptics.shared.play(.selection); store.act(.chat, "menu", item.id, choice.id) } label: {
-                                if choice.on == true { Label(choice.label, sign: "checkmark") } else { Text(choice.label) }
-                            }
-                        }
-                    } label: {
-                        Label(item.label, sign: item.symbol ?? "circle")
-                        if let now = choices.first(where: { $0.on == true }) { Text(now.label) }
-                    }
-                } else { Button { Haptics.shared.play(.soft); store.act(.chat, "menu", item.id) } label: { Label(item.label, sign: item.symbol ?? "circle") } }
-            }
-        } label: { sign("plus") }
-        .tint(.primary)
-        .padding(.leading, -10)
-        .accessibilityLabel("Add and options").accessibilityIdentifier("chat-menu")
-    }
-
     /// Sends what is written. While Based answers and nothing is written, it stops the answer.
     @ViewBuilder private var go: some View {
-        let stops = field.running == true && empty, off = !stops && (empty || !field.send || !field.write)
+        let stops = field.running == true && empty, off = dictation.serverBusy || !stops && (empty || !field.send || !field.write)
         Button {
             if stops { Haptics.shared.play(.medium); store.act(.chat, seat: field.draft.id, "stop"); return }
             Haptics.shared.play(.soft)
+            dictation.stop()
             // To the chat it was written in, even if another one opens at this moment.
             // And only once: `rev` says whether this field still shows what was sent already.
             store.act(.chat, seat: from?.id, "send", text, from?.rev ?? -1)
@@ -690,20 +697,6 @@ private struct ChatComposer: View {
         }
         .buttonStyle(PressStyle()).disabled(off).padding(.trailing, -10)
         .accessibilityLabel(stops ? "Stop" : field.running == true ? "Queue message" : "Send").accessibilityIdentifier("chat-send")
-    }
-
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(field.chips) { chip in
-                    Button { Haptics.shared.play(.light); store.act(.chat, "chip", chip.id) } label: {
-                        HStack(spacing: 6) { Text(chip.label).lineLimit(1); Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Palette.quiet) }
-                            .font(.subheadline).padding(.horizontal, 12).frame(height: 32).background(Palette.raised, in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressStyle()).accessibilityLabel("Remove \(chip.label)")
-                }
-            }
-        }
     }
 
     private var suggestions: some View {

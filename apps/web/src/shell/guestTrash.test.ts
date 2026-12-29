@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Abnahme „Gast“, Runde 3: Papierkorb eines Gastes und die Seite, die es bei ihm nicht mehr gibt.
 import { describe, expect, it } from "vitest";
-import { guestGone, guestHasNothing, guestKeepsTrash, guestKnownTitle, guestTrashHint, noteGuestTitle, setGuestAccess } from "./guest.js";
+import { guestGone, guestHasNothing, guestKeepsTrash, guestKnownTitle, guestStillComing, guestTrashHint, noteGuestTitle, setGuestAccess } from "./guest.js";
 import { restoreTargets } from "./guestTrash.js";
 
 const page = (role: string) => ({ id: "root", title: "Offer for Acme", role });
@@ -34,9 +34,9 @@ describe("Papierkorb eines Gastes", () => {
     expect(await restoreTargets(client, ["leaf"], trash, true)).toEqual(["leaf", "mid"]);
     expect(await restoreTargets(client, ["lone"], trash, true)).toEqual(["lone"]);
     expect(await restoreTargets(client, ["leaf"], trash, false)).toEqual(["leaf"]);
-    // Kennt ein älteres Fenster den Befehl nicht, bleibt es bei der Auswahl.
+    // Lassen sich die Seiten darüber nicht ermitteln, scheitert es, statt eine halbe Auswahl zu melden (Astra, E15-015).
     const failing = { command: async <T,>(): Promise<T> => { throw new Error("unknown op"); } };
-    expect(await restoreTargets(failing, ["leaf"], trash, true)).toEqual(["leaf"]);
+    await expect(restoreTargets(failing, ["leaf"], trash, true)).rejects.toThrow("unknown op");
   });
 });
 
@@ -48,6 +48,13 @@ describe("Die offene Seite gibt es beim Gast nicht mehr", () => {
     noteGuestTitle("sub", "Appendix A");
     noteGuestTitle("sub", "  "); // ein leerer Titel überschreibt den bekannten nicht
     expect(guestKnownTitle("sub")).toBe("Appendix A");
+  });
+
+  it("nach dem Neuladen gilt sie erst als weg, wenn der Server geantwortet hat; eine schon gezeigte sofort", () => {
+    setGuestAccess({ pages: [page("edit")] }, "root");
+    expect(["starting", "syncing", "offline", "synced", "error"].map((s) => guestStillComing("root", s))).toEqual([true, true, true, false, false]);
+    noteGuestTitle("root", "");
+    expect(guestStillComing("root", "syncing")).toBe(false);
   });
 
   it("nur eine Unterseite fehlt: zurück zur geteilten Seite; sonst hinaus", () => {

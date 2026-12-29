@@ -18,6 +18,7 @@ vi.mock("./stations.js", () => ({
 }));
 // Die Bausteine selbst sind in packages/ui geprüft; hier zählt, was die Ansicht ihnen gibt.
 vi.mock("@based/ui/astryx", () => ({
+  BasedAsk: ({ label, onConfirm }: { label: string; onConfirm: () => void }) => <button onClick={onConfirm}>{label}</button>,
   BasedButton: ({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) => <button disabled={disabled} onClick={onClick}>{label}</button>,
   BasedDialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? <section role="dialog">{children}</section> : null,
   BasedField: ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => <input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />,

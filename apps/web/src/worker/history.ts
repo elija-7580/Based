@@ -7,6 +7,9 @@
 //
 // Nur lokale Änderungen zählen (Editor, Befehle, Undo/Redo); Sync-Änderungen erzeugen keine Versionen.
 import {
+  type Block,
+  type RecordKeyString,
+  type WireRecord,
   isPageLike,
   parseKey,
   restoreVersion,
@@ -22,6 +25,8 @@ import {
   type WorkspaceStore,
 } from "@based/core";
 import type { HistoryContent, HistoryList, HistoryRestoreResult } from "./protocol.js";
+
+interface OpenedState { blocks: Block[]; title: string; at: number }
 
 export interface PageHistoryOptions {
   /** Unix-Millisekunden (Tests: fest). */
@@ -92,6 +97,28 @@ export class PageHistory {
 
   /** Geöffnete Seiten, deren Version noch entsteht. */
   private opened = new Map<string, Work<unknown>>();
+  /** Stände geöffneter Seiten, deren Speichern scheiterte: Sie kommen in den Verlauf, bevor ein neuerer es tut. */
+  private unsaved = new Map<string, OpenedState>();
+
+  /**
+   * Gleich wird gespeichert (`WorkspaceStore.beforeWrite`), auch was vom Server oder an `edit` vorbei kommt: Die Version
+   * der geöffneten Seite, die das betrifft, muss vorher stehen. Sonst gäbe es den alten Stand nach einem Absturz nirgends.
+   */
+  beforeWrite(before: ReadonlyMap<string, WireRecord | undefined>) {
+    if (this.opened.size === 0) return;
+    const finish = (id: string) => {
+      this.finishOpened(id);
+      const page = this.pageOf.get(id);
+      if (page) this.finishOpened(page);
+    };
+    for (const [key, old] of before) {
+      const { kind, id } = parseKey(key as RecordKeyString);
+      if (kind !== "block") continue;
+      finish(id);
+      const now = this.store.blocks.peek(id);
+      for (const b of [old?.kind === "block" ? old.data : undefined, now]) if (b?.parent.startsWith("b:")) finish(b.parent.slice(2));
+    }
+  }
 
   /**
    * Wie `pageOpened`, ohne die Seite warten zu lassen: Der Stand wird hier festgehalten, gerechnet und gespeichert wird
@@ -121,8 +148,9 @@ export class PageHistory {
   finishOpened(pageID?: string) {
     for (const id of pageID === undefined ? [...this.opened.keys()] : [pageID]) {
       const work = this.opened.get(id);
+      if (!work) continue;
       this.opened.delete(id);
-      if (work) runAtOnce(work);
+      runAtOnce(work);
     }
   }
 
@@ -171,17 +199,27 @@ export class PageHistory {
     if (blocks.length === 0 || blocks[0]!.trashedAt !== undefined) return null;
     for (const b of blocks) this.pageOf.set(b.id, pageID);
     this.lastVersion.set(pageID, this.now());
-    const title = titleOf(this.store, pageID), at = this.now() / 1000;
+    const state = { blocks, title: titleOf(this.store, pageID), at: this.now() / 1000 };
     yield;
     try {
-      const v = yield* this.history.recordSteps(pageID, blocks, title, reason, at);
+      yield* this.saveOpened(pageID);
+      const v = yield* this.history.recordSteps(pageID, state.blocks, state.title, reason, state.at);
       this.lastError = undefined;
       return v;
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
       this.dirty.set(pageID, this.now()); // später noch einmal versuchen
+      if (reason === "opened" && !this.unsaved.has(pageID)) this.unsaved.set(pageID, state);
       return null;
     }
+  }
+
+  /** Den Stand vom Öffnen nachholen, wenn sein Speichern gescheitert war; wirft, wenn es wieder scheitert. */
+  private *saveOpened(pageID: string): Work<void> {
+    const s = this.unsaved.get(pageID);
+    if (!s) return;
+    yield* this.history.recordSteps(pageID, s.blocks, s.title, "opened", s.at);
+    if (this.unsaved.get(pageID) === s) this.unsaved.delete(pageID);
   }
 
   // MARK: Lesen und Wiederherstellen
@@ -222,9 +260,10 @@ export class PageHistory {
     if (missing.length) throw new Error(`This version is incomplete (${missing.length} missing ${missing.length === 1 ? "object" : "objects"}); nothing was changed.`);
     const title = () => titleOf(this.store, pageID);
     this.finishOpened(pageID);
-    this.dirty.delete(pageID);
     // wirft bei einem Schreibfehler: dann bleibt die Seite, wie sie ist
+    runAtOnce(this.saveOpened(pageID));
     this.history.record(pageID, structuredClone(versionBlocks(this.store, pageID)), title(), "before restore", this.now() / 1000);
+    this.dirty.delete(pageID);
     const r = restoreVersion(this.store, pageID, blocks);
     if (!r) throw new Error("This page can't be restored.");
     if (this.store.isReadOnly) throw new Error("read-only: " + (this.store.writeFailure?.message ?? ""));
@@ -232,16 +271,25 @@ export class PageHistory {
     return { restored: r.restored, removed: r.removed, copied: Object.keys(r.copied).length, trashed: r.trashed.length };
   }
 
-  /** Seiten werden endgültig gelöscht: ihr Verlauf (und der ihrer Unterseiten) geht mit. */
-  forget(ids: string[]) {
+  /** Diese Seiten und ihre Unterseiten (vor dem endgültigen Löschen fragen, danach `forget`). */
+  pagesOf(ids: readonly string[]): string[] {
     const pages = new Set<string>();
     for (const id of ids) {
       pages.add(id);
       for (const d of subtree(this.store, id)) if (isPageLike(this.store.blocks.get(d))) pages.add(d);
     }
+    return [...pages];
+  }
+
+  /** Endgültig gelöschte Seiten: Ihr Verlauf geht mit. Was es noch gibt (das Löschen ist gescheitert), behält ihn. */
+  forget(ids: readonly string[]) {
+    if (this.store.isReadOnly) return;
+    const pages = new Set(ids.filter((id) => !this.store.blocks.has(id)));
     for (const p of pages) {
       this.dirty.delete(p);
+      this.opened.get(p)?.return(undefined); // gibt frei, was die angefangene Version vor dem Aufräumen schützt
       this.opened.delete(p);
+      this.unsaved.delete(p);
     }
     try {
       this.history.forgetAll(pages);

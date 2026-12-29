@@ -1,7 +1,7 @@
 // BSD-9: Formula-2.0-Lücken – style/link/unstyle mit Formatierung, sort(list, expr), max/min für Daten,
 // Filter-Operatoren nach Ergebnistyp.
-import { describe, expect, it } from "vitest";
-import { Formula, filterOps, type Value } from "../src/index.js";
+import { afterEach, describe, expect, it } from "vitest";
+import { Formula, filterOps, QueryEngine, values, type Value } from "../src/index.js";
 
 const ev = (src: string, props: Record<string, Value> = {}) =>
   Formula.evaluate(src, { prop: (n) => props[n] ?? { t: "empty" }, now: 800_000_000, personEmail: (id) => `${id}@example.com`, personName: (id) => `Name ${id}` });
@@ -85,5 +85,34 @@ describe("Filter auf Zahl-Formel", () => {
     expect(e.resultType(db, f)).toBe("number");
     const hits = ["r0", "r1", "r2"].filter((id) => e.matchesCondition(s.blocks.get(id)!, { id: "c", propertyID: "f", op: "greater", value: { number: { _0: 10 } } }, db));
     expect(hits).toEqual(["r1", "r2"]);
+  });
+});
+
+describe("Tage über die Zeitumstellung", () => {
+  const old = process.env.TZ;
+  afterEach(() => { process.env.TZ = old; });
+  const day = (d: string): Value => ({ t: "date", v: values.parseDate(d)! });
+  const at = (d: string): Value => ({ t: "date", v: { start: values.fromJSDate(new Date(d)), includeTime: true } });
+  const days = (a: Value, b: Value, unit = "days") => ev(`dateBetween(prop("A"), prop("B"), "${unit}")`, { A: a, B: b });
+
+  it.each(["Europe/Vienna", "America/New_York", "America/Havana", "UTC"])("dateBetween zählt Kalendertage (%s)", (tz) => {
+    process.env.TZ = tz;
+    expect(["2027-03-24", "2027-03-29", "2027-04-20"].map((d) => days(day(d), day("2027-03-21")))).toEqual([3, 8, 30].map((v) => ({ t: "number", v })));
+    expect(days(day("2027-03-01"), day("2027-04-10"))).toEqual({ t: "number", v: -40 });
+    expect(days(day("2027-11-20"), day("2027-10-01"))).toEqual({ t: "number", v: 50 });
+    expect(days(day("2027-04-04"), day("2027-03-07"), "weeks")).toEqual({ t: "number", v: 4 });
+    expect(days(day("2027-03-21"), day("2027-03-21"))).toEqual({ t: "number", v: 0 });
+  });
+  it("mit Uhrzeit ist ein Tag voll, wenn die Uhrzeit wieder erreicht ist", () => {
+    process.env.TZ = "Europe/Vienna";
+    expect(days(at("2027-03-29T09:00:00"), at("2027-03-27T09:00:00"))).toEqual({ t: "number", v: 2 });
+    expect(days(at("2027-03-29T08:59:00"), at("2027-03-27T09:00:00"))).toEqual({ t: "number", v: 1 });
+    expect(days(at("2027-03-27T09:00:00"), at("2027-03-29T08:59:00"))).toEqual({ t: "number", v: -1 });
+  });
+  it("„Date range“ unter einer Spalte", () => {
+    process.env.TZ = "Europe/Vienna";
+    const range = (...d: Value[]) => QueryEngine.aggregate(d, "dateRange", undefined);
+    expect(range(day("2027-03-27"), day("2027-03-30"))).toEqual({ t: "string", v: "3 days" });
+    expect(range(at("2027-10-30T09:00:00"), at("2027-11-01T08:30:00"))).toEqual({ t: "string", v: "1 day" });
   });
 });

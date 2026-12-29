@@ -4,6 +4,7 @@
 // kommt aus Astryx-Formkomponenten (database/FormView.tsx).
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
+import { cellDrafts } from "./shell/cellDrafts.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
 import { isRunsDatabase, isTaskTracker, parseObjectLink, plainText, viewsForBlock } from "@based/core";
@@ -67,8 +68,10 @@ const mentions: MentionHost = {
 
 const renderSystemFields = (p: SystemFieldsProps) => <NativeFields {...p} />;
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
+const renderAppForm = (p: FormRenderProps) => renderForm({ ...p, fill: true });
+const renderAppFormEditor = (p: FormRenderProps) => renderForm({ ...p, fill: false });
 
-export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, narrowList, scope, historyEntry, createRowRef, native, drawn }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, narrowList, scope, historyEntry, createRowRef, native, drawn, inApp }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
@@ -143,7 +146,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   if (rowID) {
-    return <ShellSlots.Provider value={{ files, people, assignees, relations, mentions, ...(drawn ? { renderSystemFields } : {}) }}>
+    return <ShellSlots.Provider value={{ files, people, assignees, relations, mentions, cellDrafts, ...(drawn ? { renderSystemFields } : {}) }}>
       <PageProperties store={store} databaseID={databaseID} rowID={rowID} readOnly={readOnly}
         onOpenPage={onOpenPage} weekStart={weekStart} />
     </ShellSlots.Provider>;
@@ -151,7 +154,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} startView={kept ? viewID : undefined} onViewChange={onViewChange} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage && !inApp} tools={inApp !== "use"} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={inApp === "use" ? renderAppForm : inApp === "edit" ? renderAppFormEditor : renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} cellDrafts={cellDrafts} scope={scope} startView={kept ? viewID : undefined} onViewChange={onViewChange} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

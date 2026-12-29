@@ -5,6 +5,7 @@
 // dieses Menü steht deshalb unten in ihrer Leiste und auf der Seite „Nothing is shared with you yet“.
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
+import { copyWithNote } from "../../components/CopyNote.js";
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { passwordHint } from "../../shell/account.js";
 import { changeOwnPassword, isMemberSession, memberSelf, signOutMember } from "../../shell/members.js";
@@ -12,16 +13,19 @@ import type { SyncConfig } from "../../worker/protocol.js";
 import { DeleteAccount } from "./DeleteAccount.js";
 import { sessionKey, SignOutFailed, useSignInSecurity } from "./SignInSecurity.js";
 
+/** Was der Server noch nicht hat und mit dem Abmelden weg wäre: sein Text (leer: anderes als Text). `undefined`: nichts. */
+export type Unsent = () => Promise<string | undefined> | undefined;
+
 /** Zeigt nichts, solange nicht feststeht, dass hier ein Konto angemeldet ist (Gäste über einen Link haben keines). */
-export function MemberAccount({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
+export function MemberAccount({ server, onSignedOut, unsent }: { server: SyncConfig; onSignedOut: () => void; unsent?: Unsent }) {
   const session = sessionKey(server);
   const latest = useRef(session);
   latest.current = session;
   // Eigener Teilbaum je Sitzung: Name, offener Dialog und Passwörter gehören zu genau einem Server.
-  return <Account key={session} server={server} onSignedOut={() => { if (latest.current === session) onSignedOut(); }} />;
+  return <Account key={session} server={server} unsent={unsent} onSignedOut={() => { if (latest.current === session) onSignedOut(); }} />;
 }
 
-function Account({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
+function Account({ server, unsent, onSignedOut }: { server: SyncConfig; unsent: Unsent | undefined; onSignedOut: () => void }) {
   const [me, setMe] = useState<{ login?: string | undefined }>();
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -29,15 +33,16 @@ function Account({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () 
     void memberSelf(server).then((found) => { if (live) setMe({ login: found?.login }); });
     return () => { live = false; };
   }, [server.url, server.token, tries]);
-  if (me?.login) return <Menu server={server} login={me.login} onSignedOut={onSignedOut} />;
+  if (me?.login) return <Menu server={server} login={me.login} unsent={unsent} onSignedOut={onSignedOut} />;
   // Ein Mitglied, dessen Name gerade nicht zu erfahren ist (Server nicht erreichbar): abmelden geht trotzdem.
-  return me && isMemberSession(server) ? <Menu server={server} onSignedOut={onSignedOut} onReload={() => setTries((n) => n + 1)} /> : null;
+  return me && isMemberSession(server) ? <Menu server={server} unsent={unsent} onSignedOut={onSignedOut} onReload={() => setTries((n) => n + 1)} /> : null;
 }
 
-function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; login?: string; onSignedOut: () => void; onReload?: () => void }) {
+function Menu({ server, login, unsent, onSignedOut, onReload }: { server: SyncConfig; login?: string; unsent: Unsent | undefined; onSignedOut: () => void; onReload?: () => void }) {
   const security = useSignInSecurity(server);
   const second = useSecondFactor();
-  const [step, setStep] = useState<"password" | "signout" | "still-in">();
+  const [step, setStep] = useState<"password" | "signout" | "unsent" | "still-in">();
+  const [left, setLeft] = useState("");
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -55,6 +60,13 @@ function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; lo
     setError("");
     try { await changeOwnPassword(server, current, password, others, second.value); setStep(undefined); } catch (e) { setError(second.explain(e, "Could not change the password.")); } finally { setBusy(false); }
   };
+  const askSignOut = async () => {
+    const waiting = unsent?.();
+    if (!waiting) return open("signout");
+    const text = await waiting;
+    setLeft(text ?? "");
+    open(text === undefined ? "signout" : "unsent");
+  };
   const signOut = () => {
     setBusy(true);
     setError("");
@@ -65,13 +77,15 @@ function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; lo
     });
   };
   return <span data-testid="member-account">
+    {/* Pflicht mit Frist: danach endet die Anmeldung, also steht es da, ohne dass man das Menü öffnet. */}
+    {security.due ? <BasedButton label={"Two-step sign-in" + (security.due.day ? ` by ${security.due.day}` : "")} ariaLabel={`Set up two-step sign-in. ${security.due.text}.`} onClick={security.due.start} /> : null}
     <BasedMenu label={login ?? "Your account"} variant="ghost" align="start" items={[
       ...(onReload ? [{ label: "Reload account", description: "Could not be loaded", onSelect: onReload }] : [
         ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
         ...security.items,
       ]),
       {},
-      { label: "Sign out", danger: true, onSelect: () => open("signout") },
+      { label: "Sign out", danger: true, onSelect: () => void askSignOut() },
       // Ohne geladenes Konto fehlt die Adresse, mit der die Person bestätigt.
       ...(login ? [{ label: "Delete account…", danger: true, onSelect: () => setDeleting(true) }] : []),
     ]} />
@@ -94,6 +108,16 @@ function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; lo
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="You can sign in again any time." onClose={close}
       onConfirm={signOut} />
+    {step === "unsent" ? (
+      <BasedDialog open busy={busy} onClose={close} title={left ? "Some of your text isn’t on the server yet" : "Some of your changes aren’t on the server yet"} testID="sign-out-unsent"
+        actions={<>
+          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
+          {left ? <BasedButton label="Copy text" variant="secondary" disabled={busy} onClick={() => void copyWithNote(left, "Text copied.")} /> : null}
+          <BasedButton label="Sign out" variant="danger" busy={busy} onClick={signOut} />
+        </>}>
+        <p>{left ? "Signing out removes it from this device. Copy it to keep it." : "Signing out removes them from this device."}</p>
+      </BasedDialog>
+    ) : null}
     {step === "still-in" ? <SignOutFailed error={error} onClose={close} onRetry={() => { setStep(undefined); signOut(); }} /> : null}
   </span>;
 }

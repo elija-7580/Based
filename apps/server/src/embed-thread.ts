@@ -49,21 +49,21 @@ interface Reply { id: number; kind?: RuntimeKind; data?: Float32Array; dims?: nu
 /**
  * Modell in einem Thread öffnen; `model` geht an ihn über. `undefined`: neben dem Server liegt keine Laufzeit.
  * `ended`: der Thread ist von selbst weg (z. B. kein Speicher mehr); offene Aufrufe sind dann schon abgelehnt.
+ * `signal`: beendet den Thread sofort, auch mitten im Öffnen.
  */
-export async function openEmbedThread(model: Uint8Array, o: { threads: number; ended?: (error: Error) => void }): Promise<EmbedThread | undefined> {
+export async function openEmbedThread(model: Uint8Array, o: { threads: number; ended?: (error: Error) => void; signal?: AbortSignal }): Promise<EmbedThread | undefined> {
   const req = createRequire(import.meta.url);
   const runtimes = RUNTIMES.flatMap(([name, kind]) => { try { return [{ file: req.resolve(name), kind }]; } catch { return []; } });
   if (!runtimes.length) return undefined;
   const worker = new Worker(THREAD, { eval: true, execArgv: [], workerData: { runtimes, threads: o.threads } });
-  worker.unref();
   const waiting = new Map<number, { resolve: (r: Reply) => void; reject: (e: Error) => void }>();
-  let last = 0, gone: Error | undefined, ready = false;
+  let last = 0, gone: Error | undefined;
   const end = (e: Error, own = false) => {
     if (gone) return;
     gone = e;
     for (const w of waiting.values()) w.reject(e);
     waiting.clear();
-    if (!own && ready) o.ended?.(e);
+    if (!own) o.ended?.(e);
   };
   const ask = (id: number, message: object, transfer: ArrayBuffer[] = []) => new Promise<Reply>((resolve, reject) => {
     if (gone) return reject(gone);
@@ -77,10 +77,13 @@ export async function openEmbedThread(model: Uint8Array, o: { threads: number; e
   });
   worker.on("error", (e) => end(e instanceof Error ? e : new Error(String(e))));
   worker.on("exit", () => end(new Error("The embedding model stopped unexpectedly.")));
+  // Erst nach den Zuhörern: `on("message")` hält den Prozess sonst wieder am Leben.
+  worker.unref();
   const close = () => { end(new Error("The embedding model is closed."), true); void worker.terminate(); };
+  o.signal?.addEventListener("abort", close, { once: true });
+  if (o.signal?.aborted) close();
   try {
     const { kind } = await ask(0, { model }, [model.buffer as ArrayBuffer]);
-    ready = true;
     return {
       kind: kind!, close,
       runner: { run: async (f) => { const id = ++last, r = await ask(id, { id, ...f }); return { data: r.data!, dims: r.dims! }; } },

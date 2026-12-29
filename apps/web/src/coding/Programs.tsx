@@ -9,9 +9,26 @@ import type { ProgramHost } from "../chat/cliPrograms.js";
 type Entry={id:string;name:string;command:string;args:string[];installed?:boolean;enabled?:boolean};
 type Data={available:Entry[];added:Entry[]};
 export function mcpSetup(id:string){
-  if(id==="claude-acp")return "claude mcp add --scope user based -- based mcp";
-  if(id==="codex-acp")return "codex mcp add based -- based mcp";
+  if(id==="claude-acp")return "based connect claude";
+  if(id==="codex-acp")return "based connect codex";
+  if(id==="opencode"||id==="opencode-v2")return "based connect opencode";
   return JSON.stringify({mcpServers:{based:{command:"based",args:["mcp"]}}},null,2);
+}
+/** „"/Pfad/Mein Agent/app" --acp“ → Programm und Argumente. Leerzeichen in Anführungszeichen oder nach „\\“ trennen nicht. `undefined`: ein Anführungszeichen ist offen. */
+export function splitCommand(line:string):string[]|undefined{
+  const out:string[]=[];
+  let word:string|undefined,quote="";
+  for(let i=0;i<line.length;i++){
+    const c=line[i]!;
+    if(quote){if(c===quote)quote="";else word+=c;}
+    else if(c==='"'||c==="'"){quote=c;word??="";}
+    else if(c==="\\"&&line[i+1]===" "){word=(word??"")+" ";i++;}
+    else if(/\s/.test(c)){if(word!==undefined)out.push(word);word=undefined;}
+    else word=(word??"")+c;
+  }
+  if(quote)return undefined;
+  if(word!==undefined)out.push(word);
+  return out;
 }
 export function Programs({config}: {config: AiConfig}) {
   const hosts = config.programHosts();
@@ -32,12 +49,11 @@ function ProgramList({connection}: {connection: ProgramHost}) {
   const [command,configure]=useState("");
   const [msg,note]=useState("");
   const [busy,wait]=useState(false);
-
   const load=async(action?:string,program?:unknown)=>{
     wait(true);note("");
     try{
       set(await runtimeRequest<Data>(connection,"programs",action?{action,program}:undefined));
-      if(action){await connection.runtime.refresh();note("Saved. Choose an enabled program in Chat or Coding.");}
+      if(action){await connection.runtime.refresh();note("Saved. Choose an enabled program in Chat.");}
     }catch{note("Check the installed command and server version. Only the server owner can change programs.");}
     finally{wait(false);}
   };
@@ -52,14 +68,19 @@ function ProgramList({connection}: {connection: ProgramHost}) {
   return <>
     <div className="ai-actions"><BasedButton label={data?"Hide agent programs":"Agent programs"} busy={busy} onClick={()=>data?set(undefined):void load()}/></div>
     {msg?<p role="status">{msg}</p>:null}
-    {data?<><p>{connection.source === "local" ? "This Mac" : "Your server"} · Install and sign in on this computer. Only enable programs you trust. Choose them in Chat or Coding. Copy setup connects an MCP client to the Based CLI.</p>
+    {data?<><p>{connection.source === "local" ? "This Mac" : "Your server"} · Install and sign in on this computer. Only enable programs you trust. Choose them in Chat. Copy setup lets a program take your tasks from Based and report back. Run it in Terminal where the based command is installed. For other client formats use based mcp as the command.</p>
       <BasedField label="Find a program" value={query} onChange={filter}/>
       <ul className="group lines">{data.available.filter(p=>(p.name+" "+p.command).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.installed)-Number(a.installed)).map(p=>row(p,false))}</ul>
       <h3>Custom ACP programs</h3>
       <ul className="group lines">{data.added.map(p=>row(p,true))}</ul>
       <BasedField label="Program name" value={name} onChange={rename}/>
       <BasedField label="Installed command and arguments" placeholder="my-agent --acp" value={command} onChange={configure}/>
-      <BasedButton label="Add program" disabled={busy||!name.trim()||!command.trim()} onClick={()=>{const [exe,...args]=command.trim().split(/\s+/);void load("add",{name,command:exe,args});}}/>
+      <BasedButton label="Add program" disabled={busy||!name.trim()||!command.trim()} onClick={()=>{
+        const words=splitCommand(command);
+        if(!words?.[0])return note("Close the quotation mark around the path.");
+        const [exe,...args]=words;
+        void load("add",{name,command:exe,args});
+      }}/>
     </>:null}
   </>;
 }

@@ -17,9 +17,10 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { Hocuspocus, type Connection, type Document } from "@hocuspocus/server";
-import { isPageLike, safeParseRecordOfKind, type Block, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
+import { isPageLike, safeParseRecordOfKind, StoreReadOnlyError, type Block, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
 import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
+import { allowUpgrade } from "./http-policy.js";
 import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
 import { AuthGuard, clientAddress } from "./auth-guard.js";
@@ -36,6 +37,8 @@ export const RETIRED_DOC_MESSAGE = "This page document format is no longer suppo
 export const TEXT_DOC_PREFIX = "text:";
 /** Größte WebSocket-Nachricht (ein Yjs-Update). */
 export const MAX_MESSAGE = 16 << 20;
+/** So viel wartet höchstens auf einen Leser, der nichts abnimmt (wie beim Terminal). Über der größten Nachricht. */
+export const COLLAB_BACKLOG_BYTES = 32 << 20;
 /** Y.Map mit Metadaten im Dokument; `origin: "server"` = vom Server aus den Records gefüllt (Abstammung). */
 export const META_MAP = "based";
 export const META_ORIGIN = "origin";
@@ -52,6 +55,13 @@ export class YStateStore {
   save(name: string, state: Uint8Array) {
     this.db.run("INSERT OR REPLACE INTO yjs_documents(name, state, updated) VALUES(?, ?, ?)", [name, state, Date.now() / 1000]);
   }
+  /** Dokumente mit diesem Anfang, die seit `before` (Sekunden) niemand geschrieben hat. */
+  namesBefore(prefix: string, before: number): string[] {
+    return this.db.all("SELECT name FROM yjs_documents WHERE substr(name, 1, ?) = ? AND updated < ?", [prefix.length, prefix, before]).map((r) => String(r.name));
+  }
+  remove(name: string) {
+    this.db.run("DELETE FROM yjs_documents WHERE name = ?", [name]);
+  }
 }
 
 /** `who` unterscheidet Gäste (`ShareService.who`), `name` sehen die anderen auf der Seite. */
@@ -64,6 +74,16 @@ const whoOf = (c: Connection | undefined) => contextOf(c)?.guest?.who;
 
 /** So oft endet eine offene Verbindung, deren Link abgelaufen ist, auch ohne dass jemand etwas tut. */
 const EXPIRY_MS = 15_000;
+/** So oft wird versucht, ein Dokument zu speichern, bei dem es zuletzt nicht ging (Platte voll). */
+const UNSAVED_RETRY_MS = 5000;
+
+/** Der Zustand eines Dokuments ließ sich nicht speichern. */
+class NotSavedError extends Error {
+  constructor(cause: unknown) {
+    super("collab state not saved", { cause });
+    this.name = "NotSavedError";
+  }
+}
 
 export interface CollabOptions {
   store: WorkspaceStore;
@@ -84,8 +104,12 @@ export interface CollabOptions {
   pushing?: () => string | undefined;
   /** Bevor Text, an dem ein Gast schrieb, als Record gilt (Dateiverweise, share-assets.ts); das Ergebnis läuft danach. */
   guestWrote?: (guest: { who: string; token: string }, blocks: readonly Block[]) => () => void;
+  /** Standard `COLLAB_BACKLOG_BYTES`. */
+  maxBacklog?: number;
   /** Sperre nach falschen Tokens (auth-guard.ts); ohne: eine eigene. */
   guard?: AuthGuard;
+  /** Abstand der Versuche, ein nicht gespeichertes Dokument doch zu speichern (Standard 5 s). */
+  unsavedRetryMs?: number;
 }
 
 export class Collab {
@@ -94,6 +118,15 @@ export class Collab {
 
   /** Geladene Dokumente mit ihrer Brücke zum Store. */
   readonly sessions = new Map<string, TextSession>();
+
+  /**
+   * Dokumente mit Text, der nur hier im Speicher steht. Hocuspocus bestätigt jede Eingabe, sobald sie im Dokument ist;
+   * wer verbunden bliebe, hielte sie für gespeichert. Deshalb enden ihre Verbindungen, und neue gibt es erst wieder,
+   * wenn das Speichern klappt: Die Geräte schicken ihren Text bis dahin als Records, und der Push sagt, woran es liegt.
+   * Das Dokument bleibt im Speicher, auch wenn niemand mehr daran hängt.
+   */
+  private readonly unsaved = new Map<string, Document>();
+  private unsavedTimer: NodeJS.Timeout | undefined;
 
   private readonly unobserve: () => void;
   private readonly expiry: NodeJS.Timeout;
@@ -126,10 +159,62 @@ export class Collab {
     return closed;
   }
 
+  private save(name: string, document: Y.Doc) {
+    try {
+      this.opts.states.save(name, Y.encodeStateAsUpdate(document));
+    } catch (e) {
+      throw new NotSavedError(e);
+    }
+  }
+
+  /** Ausstehenden Text als Records schreiben und den Zustand sichern; wirft, wenn danach noch etwas aussteht. */
+  private persist(name: string, document: Document) {
+    const session = this.sessions.get(name);
+    if (!session) return;
+    session.flush();
+    if (session.hasUnwritten) throw new StoreReadOnlyError("write failed");
+    this.save(name, document);
+  }
+
+  private notSaved(name: string) {
+    const document = this.hocuspocus.documents.get(name);
+    // Noch beim Laden: Dann scheitert das Laden selbst.
+    if (!document || !this.sessions.has(name)) return;
+    if (!this.unsaved.has(name)) {
+      this.unsaved.set(name, document);
+      this.opts.log.warning("collab text not saved, live text paused for a page");
+    }
+    for (const connection of document.getConnections()) {
+      connection.close({ code: 1011, reason: "not saved" });
+      // Hocuspocus schließt nur das Dokument, nicht die Leitung: Das Gerät tippte sonst weiter hinein, ohne es zu merken.
+      connection.webSocket.close(1011, "not saved");
+    }
+    this.unsavedTimer ??= setInterval(() => this.retryUnsaved(), this.opts.unsavedRetryMs ?? UNSAVED_RETRY_MS);
+    this.unsavedTimer.unref();
+  }
+
+  private retryUnsaved() {
+    for (const [name, document] of this.unsaved) {
+      try {
+        this.persist(name, document);
+      } catch {
+        continue;
+      }
+      this.unsaved.delete(name);
+      this.opts.log.info("collab text saved again");
+      void this.hocuspocus.unloadDocument(document);
+    }
+    if (this.unsaved.size > 0) return;
+    clearInterval(this.unsavedTimer);
+    this.unsavedTimer = undefined;
+  }
+
   constructor(readonly opts: CollabOptions) {
     const { store, states, log } = opts;
     const sessions = this.sessions;
     const isOwner = (given: string) => this.isOwner(given), holds = (at: Context) => this.holds(at);
+    const saveState = (name: string, document: Y.Doc) => this.save(name, document), persist = (name: string, document: Document) => this.persist(name, document);
+    const notSaved = (name: string) => this.notSaved(name), unsaved = this.unsaved;
     // Vor den Sitzungen angemeldet: Zieht der Besitzer eine Seite aus dem geteilten Bereich, ist der Gast getrennt,
     // bevor ihr neuer Text verteilt wird.
     this.unobserve = store.observe(() => { if (this.sessions.size > 0) this.recheck(true); });
@@ -155,10 +240,12 @@ export class Collab {
           // Ob es die Seite gibt, erfährt ein Gast nicht: Beides heißt „unauthorized“.
           const guest = isPageLike(store.blocks.get(id)) ? opts.guest?.(given, id) : undefined;
           if (!guest) throw new Error("unauthorized");
+          if (unsaved.has(documentName)) throw new Error("not saved");
           connectionConfig.readOnly = !guest.write;
           return { page: id, token: given, guest } satisfies Context;
         }
         if (!isPageLike(store.blocks.get(id))) throw new Error("no such page");
+        if (unsaved.has(documentName)) throw new Error("not saved");
         // Das Token bleibt an der Verbindung: nach einem Widerruf wird es neu geprüft (`recheck`).
         return { page: id, token: given } satisfies Context;
       },
@@ -172,7 +259,7 @@ export class Collab {
       async onLoadDocument({ document, documentName }) {
         const state = states.load(documentName);
         if (state) Y.applyUpdate(document, state);
-        const save = () => states.save(documentName, Y.encodeStateAsUpdate(document));
+        const save = () => saveState(documentName, document);
         // Nur `text:`-Dokumente kommen bis hierher (onAuthenticate).
         const pageID = documentName.slice(TEXT_DOC_PREFIX.length);
         // Gäste, die seit dem letzten Schreiben der Records getippt haben (who → Token).
@@ -193,11 +280,25 @@ export class Collab {
           participants: () => participantNodes(document, opts.pushing?.()),
           // Der Y-Zustand muss vor den Records auf der Platte sein: Nach einem Absturz dazwischen füllte der Server den
           // fehlenden Text sonst neu aus den Records, und mit den Dokumenten der Geräte stünde er doppelt da.
+          // Scheitern sie dann (Platte voll), gilt wieder der Zustand von davor: Sonst löschte ein Neustart den Text beim
+          // Füllen aus den älteren Records, auch auf den Geräten. So bringen sie ihn wieder mit.
           beforeRecords: (blocks) => {
+            const before = states.load(documentName);
             save();
             const after = [...typed].map(([who, given]) => opts.guestWrote?.({ who, token: given }, blocks));
             typed.clear();
-            return () => { for (const fn of after) fn?.(); };
+            return () => {
+              // Ließ es sich nicht schreiben, meldet das der Store, nicht die Transaktion.
+              if (store.isReadOnly) {
+                notSaved(documentName);
+                try {
+                  if (before) states.save(documentName, before);
+                } catch {
+                  // auch diese Datei nimmt nichts mehr an
+                }
+              }
+              for (const fn of after) fn?.();
+            };
           },
           // Ein Push mit ungültigem Text wird abgewiesen; was ein Gast über Yjs schickt, prüft dieselbe Regel.
           accepts: (block) => {
@@ -205,22 +306,38 @@ export class Collab {
             log.warning("collab text refused");
             return false;
           },
-          onError: (e) => log.warning("collab text materialize failed", { error: e instanceof Error ? e.name : "unknown" }),
+          onError: (e) => {
+            log.warning("collab text materialize failed", { error: e instanceof Error ? e.name : "unknown" });
+            if (e instanceof NotSavedError || store.isReadOnly) notSaved(documentName);
+          },
         });
-        if (!state) document.transact(() => document.getMap(META_MAP).set(META_ORIGIN, "server"), TEXT_STORE_ORIGIN);
-        save();
+        try {
+          if (!state) document.transact(() => document.getMap(META_MAP).set(META_ORIGIN, "server"), TEXT_STORE_ORIGIN);
+          save();
+        } catch (e) {
+          session.close();
+          throw e;
+        }
         sessions.set(documentName, session);
         return document;
       },
       async onStoreDocument({ document, documentName }) {
-        states.save(documentName, Y.encodeStateAsUpdate(document));
+        try {
+          persist(documentName, document); // mit dem Text darin, der noch nicht als Record steht
+        } catch (e) {
+          notSaved(documentName);
+          throw e;
+        }
         log.debug("collab stored", { doc: documentName.length });
       },
       async beforeUnloadDocument({ documentName, document }) {
         // Ausstehende Änderungen als Records schreiben, Zustand sichern.
-        const session = sessions.get(documentName);
-        session?.flush();
-        if (session) states.save(documentName, Y.encodeStateAsUpdate(document));
+        try {
+          persist(documentName, document);
+        } catch (e) {
+          notSaved(documentName); // bleibt im Speicher
+          throw e;
+        }
       },
       async afterUnloadDocument({ documentName }) {
         const session = sessions.get(documentName);
@@ -230,11 +347,33 @@ export class Collab {
     });
   }
 
+  /**
+   * Text endgültig gelöschter Seiten auch hier entfernen. Erst wenn die Löschung ihre Aufbewahrung hinter sich hat (keine
+   * Seite, kein Tombstone mehr) und so lange auch niemand geschrieben hat: Kommt die Seite vorher von einem Gerät oder aus
+   * einer Sicherung zurück, passt ihr Zustand noch. Offene Dokumente und die alten `page:` bleiben. Gibt die Anzahl zurück.
+   */
+  forgetDeleted(days: number, nowMillis = Date.now()): number {
+    const { store, states } = this.opts;
+    let n = 0;
+    for (const name of states.namesBefore(TEXT_DOC_PREFIX, nowMillis / 1000 - days * 86_400)) {
+      const id = name.slice(TEXT_DOC_PREFIX.length);
+      if (store.blocks.has(id) || store.persistence?.tombstone(`block:${id}`) || this.hocuspocus.documents.has(name)) continue;
+      states.remove(name);
+      n++;
+    }
+    return n;
+  }
+
   /** Vor jedem Push (`SyncService.beforePush`), siehe `TextSession.settle`. */
   settle(records: readonly WireRecord[]) {
     if (this.sessions.size === 0) return;
     const blocks = records.flatMap((r) => (r.kind === "block" ? [{ id: r.data.id, node: (r.data.stamp as Stamp | undefined)?.node }] : []));
-    if (blocks.length > 0) for (const s of this.sessions.values()) s.settle(blocks);
+    if (blocks.length === 0) return;
+    for (const [name, s] of this.sessions) {
+      s.settle(blocks);
+      // Was hier noch wartet, kennt das Gerät als bestätigt. Käme sein Record daran vorbei, stünde der Text doppelt da.
+      if (this.unsaved.has(name) && blocks.some((b) => s.isUnwritten(b.id))) throw new StoreReadOnlyError("write failed");
+    }
   }
 
   /**
@@ -243,6 +382,11 @@ export class Collab {
    */
   flush() {
     for (const s of this.sessions.values()) s.flushSafely();
+  }
+
+  /** Was nach `flush` noch aussteht: Hier ließ es sich nicht als Record schreiben. */
+  unwritten(): ReadonlySet<string> {
+    return new Set([...this.sessions.values()].flatMap((s) => (s.hasUnwritten ? [...s.unwritten] : [])));
   }
 
   /** Hängt dieses Gerät (dessen, der gerade pusht) am Echtzeit-Dokument, in dem der Block steht? */
@@ -255,10 +399,14 @@ export class Collab {
    * WebSocket-Upgrades auf /collab annehmen; `other` darf andere Pfade übernehmen (BSD-314: Terminal), alles
    * Übrige wird geschlossen.
    */
-  attach(server: Server, other?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean) {
+  attach(server: Server, other?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean, origins: readonly string[] = []) {
     server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       // Ab hier gehört der Socket nicht mehr Node: Fehler der Verbindung selbst behandeln.
       socket.on("error", () => socket.destroy());
+      if (!allowUpgrade(req, origins)) {
+        socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
       const path = requestURL(req)?.pathname;
       if (path !== COLLAB_PATH && other?.(req, socket, head)) return;
       if (path !== COLLAB_PATH) {
@@ -273,6 +421,14 @@ export class Collab {
   private connect(ws: WebSocket, req: IncomingMessage) {
     // `ws` schließt die Verbindung bei einem Fehler selbst.
     ws.on("error", () => this.opts.log.debug("collab connection failed"));
+    // Steht die Verbindung still, sammelt sich hier jede Änderung der anderen. Getrennt holt sich der Leser beim Wiederkommen,
+    // was ihm fehlt.
+    const send = ws.send.bind(ws) as (...args: unknown[]) => void;
+    ws.send = (...args: unknown[]) => {
+      if (ws.readyState !== ws.OPEN || ws.bufferedAmount <= (this.opts.maxBacklog ?? COLLAB_BACKLOG_BYTES)) return send(...args);
+      this.opts.log.warning("collab reader too slow, connection closed");
+      ws.terminate();
+    };
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     headers.set(CLIENT_HEADER, clientAddress(req)); // überschreibt, was der Client selbst geschickt hat
@@ -289,6 +445,7 @@ export class Collab {
   async close() {
     this.unobserve();
     clearInterval(this.expiry);
+    clearInterval(this.unsavedTimer);
     // Brücken zuerst schließen (schreibt Ausstehendes als Records, sichert den Y-Zustand): die Entlade-Hooks laufen
     // danach asynchron weiter und dürfen die Datenbank nicht mehr brauchen.
     for (const s of this.sessions.values()) {

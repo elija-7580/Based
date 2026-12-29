@@ -18,7 +18,7 @@
 //
 // Das alte Seiten-Y.Doc (`page:<id>`, y-prosemirror) gibt es nicht mehr (BSD-407 Teil 4c): sein Inhalt stand immer in
 // den Records, aus denen dieses Dokument gefüllt wird.
-import { blockCommands, isPageLike, mergeConcurrentText, plainText, runsOf, toRichText, type Block, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { arrivedText, blockCommands, isPageLike, mergeConcurrentText, plainText, runsOf, textDistance, toRichText, type Block, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import * as Y from "yjs";
 
 /** Y.Map mit den Texten im Dokument. */
@@ -27,6 +27,8 @@ export const TEXTS = "texts";
 export const textDocName = (rootID: string) => `text:${rootID}`;
 /** Origin für Änderungen aus dem Store (Server: Records → Y; Gerät: eigene Befehle → Y). */
 export const TEXT_STORE_ORIGIN = { source: "based-text-store" } as const;
+/** Origin für Änderungen aus einem anderen Fenster dieses Geräts (Gerät; `CollabBinder`). */
+export const WINDOW_ORIGIN = { source: "based-window" } as const;
 
 const MARK_KEYS = ["b", "i", "u", "s", "c", "color", "link"] as const;
 type Attrs = Record<string, unknown>;
@@ -166,6 +168,19 @@ export function writeRuns(ytext: Y.Text, text: RichText | undefined): boolean {
   return true;
 }
 
+/** Was davon aus Records kam: Das schreibt nur, wer das Y.Text angelegt hat, der Server. Der Rest ist live getippt. */
+function fromRecords(ytext: Y.Text): string {
+  let out = "";
+  for (let i = ytext._start; i; i = i.right) if (!i.deleted && i.id.client === ytext._item?.id.client && i.content instanceof Y.ContentString) out += i.content.str;
+  return out;
+}
+
+/** Eine Änderung an einem Block, dessen Y.Text noch fehlt. `remote`: von außen, sonst hier getippt. */
+interface Step { before: RichText | undefined; after: RichText | undefined; remote: boolean }
+const MAX_STEPS = 200;
+/** Der Text `base` mit dem, was in `steps` von außen dazukam. */
+const withRemote = (base: RichText | undefined, steps: readonly Step[]) => steps.reduce((text, s) => (s.remote ? mergeConcurrentText(s.before, text, s.after) : text), base);
+
 // MARK: Welche Blöcke
 
 /** Textblöcke einer Seite (auch in Spalten, Toggles, Listen) – nicht in Unterseiten, Datenbanken oder Synced Blocks. */
@@ -206,8 +221,15 @@ export type LiveText = readonly [blockID: string, text: RichText | undefined];
 /** So viele unbestätigte Texte je Block, und so viele Zeichen zusammen (die Verbindung bestätigt sonst nach Millisekunden). */
 const MAX_UNCONFIRMED = 200;
 const MAX_UNCONFIRMED_CHARS = 200_000;
+const mostTexts = (text: RichText | undefined) => Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))));
+/** So lange kann ein bestätigter Text beim Server noch ungespeichert sein (er speichert spätestens nach 10 s). */
+const RECENT_MS = 15_000;
+/** Einer davon ist älter: Der steht beim Server auf der Platte. */
+const fresh = <T extends { at: number }>(texts: readonly T[]): T[] => texts.slice(Math.max(0, texts.findLastIndex((t) => t.at < Date.now() - RECENT_MS)));
 /** So lange wartet der Server nach einem fehlgeschlagenen Schreiben, bevor er es noch einmal versucht. */
 const RETRY_MS = 5000;
+/** So lange wartet ein Gerät darauf, dass der als Record schon bekannte Text der anderen auch über Yjs kommt. */
+const BIND_MS = 5000;
 
 export interface TextSessionOptions {
   doc: Y.Doc;
@@ -239,18 +261,22 @@ export class TextSession {
   private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly pending = new Set<string>();
-  /** Gerät: lokal geänderte Blöcke ohne Y.Text (ihr Text geht beim ersten Binden ins Y.Text). */
-  private readonly unbound = new Set<string>();
+  /** Gerät: lokal geänderte Blöcke ohne Y.Text und was seither geschah (das Eigene geht beim Binden ins Y.Text). */
+  private readonly unbound = new Map<string, Step[]>();
+  private readonly bindTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Gerät: hier geänderte Blöcke, deren Text der Server noch nicht bestätigt hat. */
   private readonly unconfirmed = new Map<string, (RichText | undefined)[]>();
+  /** Gerät: die letzten bestätigten Texte je Block (`close`). */
+  private readonly recent = new Map<string, { at: number; text: RichText | undefined }[]>();
   private readonly unobserve: () => void;
-  private readonly writes = (id: string) => this.texts.has(id);
+  private readonly writes = (id: string, soon = false) => (this.texts.has(id) && !this.unbound.has(id)) || (soon && inRoot(this.store, this.rootID, this.store.blocks.get(id)));
   private readonly onY: (events: Y.YEvent<Y.AbstractType<unknown>>[], tx: Y.Transaction) => void;
 
   constructor(readonly store: WorkspaceStore, readonly rootID: string, private readonly opts: TextSessionOptions) {
     this.texts = opts.doc.getMap<Y.Text>(TEXTS);
     if (opts.role === "server") this.guarded(() => this.fill());
     else this.guarded(() => {
+      for (const [id, yt] of this.texts) this.keep(id, [richTextOf(yt)]);
       const changed = this.materialize([...this.texts.keys()]);
       if (changed.length > 0) opts.onSent?.(changed, false);
     });
@@ -264,20 +290,21 @@ export class TextSession {
             if (change.action === "delete") continue;
             changed.add(key);
             // Gerät: ein neues Y.Text für einen Block, in den hier schon getippt wurde → lokaler Stand geht hinein.
-            if (opts.role === "device" && this.unbound.has(key)) this.bindLocal(key);
+            if (this.unbound.has(key)) this.bindLocal(key);
           }
         } else if (ev.target instanceof Y.Text) {
           const id = ev.path[0];
           if (typeof id !== "string") continue;
           changed.add(id);
-          if (opts.role === "device") opts.onRemoteEdit?.(id, (ev as Y.YTextEvent).delta);
+          if (this.unbound.has(id)) this.bindLocal(id);
+          else if (opts.role === "device") opts.onRemoteEdit?.(id, (ev as Y.YTextEvent).delta);
         }
       }
       if (changed.size === 0) return;
       if (opts.role === "device") {
         this.guarded(() => {
           this.materialize([...changed]);
-          this.received(changed);
+          this.received(changed, tx.origin === WINDOW_ORIGIN);
         });
       }
       else this.schedule(changed);
@@ -291,7 +318,7 @@ export class TextSession {
       if (ids.length === 0) return;
       this.guarded(() => {
         if (opts.role === "server") this.fromStoreServer(ids, change.origin, change.before);
-        else this.fromStoreDevice(ids, change.origin);
+        else this.fromStoreDevice(ids, change.origin, change.before);
       });
     });
   }
@@ -377,7 +404,7 @@ export class TextSession {
     if (stale.length) this.schedule(stale);
   }
 
-  private fromStoreDevice(ids: string[], origin: string) {
+  private fromStoreDevice(ids: string[], origin: string, before: StoreChange["before"]) {
     const remote = origin === "remote" || origin === "load" || origin === "import";
     const toWrite: string[] = [];
     this.opts.doc.transact(() => {
@@ -385,8 +412,12 @@ export class TextSession {
         const yt = this.texts.get(id);
         const b = this.store.blocks.get(id);
         if (!b || !blockCommands.TEXT_TYPES.has(b.type)) continue;
-        if (!yt) {
-          if (!remote && inRoot(this.store, this.rootID, b)) this.unbound.add(id);
+        const steps = this.unbound.get(id);
+        if (!yt || steps) {
+          if (!steps && (remote || !inRoot(this.store, this.rootID, b))) continue;
+          const old = before?.get(`block:${id}`);
+          this.noteStep(id, { before: old?.kind === "block" ? old.data.text : undefined, after: b.text, remote });
+          if (yt && remote) this.bindLocal(id);
           continue;
         }
         if (remote) toWrite.push(id);
@@ -397,17 +428,46 @@ export class TextSession {
     if (toWrite.length) this.materialize(toWrite);
   }
 
-  /** Gerät: erstes Y.Text für einen hier schon bearbeiteten Block – der lokale Text gewinnt. */
-  private bindLocal(id: string) {
+  private noteStep(id: string, step: Step) {
+    let steps = [...(this.unbound.get(id) ?? []), step];
+    if (steps.length > MAX_STEPS) steps = [{ before: withRemote(steps[0]!.before, steps.slice(0, 2)), after: steps[1]!.after, remote: false }, ...steps.slice(2)];
+    this.unbound.set(id, steps);
+  }
+
+  /**
+   * Gerät: erstes Y.Text für einen hier schon bearbeiteten Block. Hinein geht nur das hier Getippte: Was die anderen
+   * schrieben, steht vielleicht schon im Record, kommt aber über Yjs mit ihren eigenen Items; von hier noch einmal
+   * eingefügt, stünde es doppelt da. Fehlt davon noch etwas, wartet der Block.
+   */
+  private bindLocal(id: string, late = false) {
     // Der lokale Text von jetzt (ein Record vom Server, der gleich noch kommen kann, ist älter); geschrieben wird nach
     // dem laufenden Y-Ereignis. Bis dahin bleibt der Block „ungebunden“ (nicht aus dem Y.Doc abgeleitet).
-    const local = this.store.blocks.get(id)?.text;
+    const local = this.store.blocks.get(id)?.text, steps = this.unbound.get(id);
     queueMicrotask(() => {
-      if (this.closed || !this.unbound.delete(id)) return;
+      if (this.closed || !steps || !this.unbound.has(id)) return;
       const yt = this.texts.get(id);
-      if (!yt || !this.store.blocks.has(id)) return;
+      if (!yt || !this.store.blocks.has(id)) return void this.unbound.delete(id);
+      // Mit einem Stand von hier angelegt? Dann ist er der gemeinsame, sonst der von vor dem ersten Tippen.
+      const now = richTextOf(yt), filled = fromRecords(yt), own = steps.findLastIndex((s) => plainText(s.after) === filled);
+      const known = withRemote(own < 0 ? steps[0]!.before : steps[own]!.after, steps.slice(own + 1));
+      const there = arrivedText(undefined, known, now);
+      if (!late && textDistance(known, there) > 0) {
+        if (!this.bindTimers.has(id)) this.bindTimers.set(id, setTimeout(() => this.bindLocal(id, true), BIND_MS));
+        return;
+      }
+      this.unbound.delete(id);
+      clearTimeout(this.bindTimers.get(id));
+      this.bindTimers.delete(id);
+      const text = mergeConcurrentText(there, mergeConcurrentText(known, local, there), now);
       this.guarded(() => {
-        this.opts.doc.transact(() => { if (writeRuns(yt, local)) this.sent(id, local); }, TEXT_STORE_ORIGIN);
+        this.opts.doc.transact(() => { if (writeRuns(yt, text)) this.sent(id, text); }, TEXT_STORE_ORIGIN);
+        if (this.opts.onRemoteEdit && plainText(local) !== plainText(text)) {
+          // Die Schreibmarke steht noch im Text von hier
+          const shown = new Y.Doc().getText();
+          writeRuns(shown, local);
+          shown.observe((ev) => this.opts.onRemoteEdit!(id, ev.delta));
+          writeRuns(shown, text);
+        }
         this.materialize([id]);
       });
     });
@@ -459,26 +519,46 @@ export class TextSession {
     if (records.some((r) => this.pending.has(r.id) && !(r.node !== undefined && parts?.has(r.node)))) this.guarded(() => this.flush());
   }
 
-  private sent(id: string, text: RichText | undefined) {
-    this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))))));
+  /** Server: Getippt, aber noch nicht als Record geschrieben. */
+  isUnwritten(id: string): boolean {
+    return this.pending.has(id);
+  }
+  get unwritten(): ReadonlySet<string> {
+    return this.pending;
+  }
+  get hasUnwritten(): boolean {
+    return this.pending.size > 0;
   }
 
-  /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. */
-  private received(ids: Iterable<string>) {
+  private sent(id: string, text: RichText | undefined) {
+    this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-mostTexts(text)));
+  }
+
+  private keep(id: string, texts: readonly (RichText | undefined)[]) {
+    const at = Date.now(), all = fresh([...(this.recent.get(id) ?? []), ...texts.map((text) => ({ at, text }))]);
+    this.recent.set(id, all.slice(-mostTexts(all.at(-1)?.text)));
+  }
+
+  /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. Aus einem anderen Fenster (`local`): nicht. */
+  private received(ids: Iterable<string>, local: boolean) {
     const same: LiveText[] = [];
     for (const id of ids) {
       const yt = this.texts.get(id);
       if (!yt || this.unbound.has(id)) continue;
-      if (this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
-      else same.push([id, richTextOf(yt)]);
+      if (local || this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
+      else {
+        same.push([id, richTextOf(yt)]);
+        this.keep(id, [richTextOf(yt)]);
+      }
     }
     if (same.length > 0) this.opts.onSent?.(same, true);
   }
 
   /** Gerät: Der Server hat alles bis hierher. */
   confirmed() {
-    const texts = [...this.unconfirmed.keys()].flatMap((id): LiveText[] => {
+    const texts = [...this.unconfirmed].flatMap(([id, list]): LiveText[] => {
       const yt = this.texts.get(id);
+      this.keep(id, list);
       return yt ? [[id, richTextOf(yt)]] : [];
     });
     this.unconfirmed.clear();
@@ -527,13 +607,18 @@ export class TextSession {
   close() {
     if (this.closed) return;
     this.store.liveText.delete(this.writes);
-    // Was der Server nicht mehr bestätigt hat, kam vielleicht trotzdem an
-    const left = [...this.unconfirmed].flatMap(([id, list]) => list.map((t): LiveText => [id, t]));
+    // Bestätigt heißt: beim Server im Speicher. Startet er neu, bevor er speichern konnte (Platte voll), steht dort ein
+    // Text von davor. Und was er nicht mehr bestätigt hat, kam vielleicht trotzdem an.
+    const left = [
+      ...[...this.recent].flatMap(([id, list]) => (fresh(list).length > 1 ? fresh(list).map((r): LiveText => [id, r.text]) : [])),
+      ...[...this.unconfirmed].flatMap(([id, list]) => list.map((t): LiveText => [id, t])),
+    ];
     this.unconfirmed.clear();
     if (left.length > 0) this.opts.onSent?.(left, false);
     if (this.opts.role === "server") this.flush();
     this.closed = true;
     clearTimeout(this.timer);
+    for (const t of this.bindTimers.values()) clearTimeout(t);
     this.unobserve();
     this.texts.unobserveDeep(this.onY);
   }

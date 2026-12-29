@@ -4,7 +4,7 @@
 import { Permissions, type Rec, type RunData } from "@based/brain";
 import { describe, expect, it } from "vitest";
 import { parseBudget } from "./ProjectEditDialog.js";
-import { canAlwaysAllow, PROJECT_RULES, projectRuleError, toggleProjectRule } from "./projectPolicy.js";
+import { canAlwaysAllow, PROJECT_RULES, projectRuleError, toggleProjectRule, withAllowed } from "./projectPolicy.js";
 
 function pending(name: string, patch: Partial<RunData> = {}): Rec<RunData> {
   return {
@@ -64,4 +64,12 @@ describe("Project permissions", () => {
     expect(parseBudget("  ")).toBeNull();
     for (const bad of ["€", "1€2", "0x10", "1e4", "-1", "0.001", "Infinity"]) expect(parseBudget(bad)).toBeUndefined();
   });
+});
+
+it("E1-013: zwei Freigaben hängen sich nacheinander an, eine inzwischen verbotene nicht", () => {
+  const one = withAllowed("ask based.drive_read\n", "create_page");
+  expect(withAllowed(one, "add_row")).toBe("ask based.drive_read\nallow based.create_page\nallow based.add_row");
+  expect(withAllowed(one, "create_page")).toBe(one);
+  expect(() => withAllowed("deny based.create_page", "create_page")).toThrow("changed");
+  expect(() => withAllowed('{"allow":[]}', "create_page")).toThrow("changed");
 });

@@ -15,12 +15,14 @@ import {
   runRowSourceOption, runRowStatusOption, sortKeys, WORKSPACE_RUNS_BLOCK_ID, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
   isTrashed, plainText, type Block, type PropertyValue, type RunRowSource, type StoreChange, type WorkspaceStore,
 } from "@based/core";
+import { isCheckIn } from "./checkIn.js";
 import { putMarkdownBlocks } from "../tools/base.js";
 import { ChatStore } from "../transcript.js";
 import { approvalText } from "./approvalText.js";
 import type { StoredChatEvent } from "../events.js";
 import { isRunFinished, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData } from "./records.js";
 import { resultLine } from "./resultLine.js";
+import { runActorName } from "./squads.js";
 import { lacksResult, onlyAnnounces, runPages, type RunPage } from "./runOutcome.js";
 import type { AgentStore } from "./store.js";
 
@@ -36,8 +38,8 @@ export const runRowResultID = (runID: string, attempt: number) => derivedID("run
 const resultBlockID = (runID: string, attempt: number) => (path: string) =>
   path === "0" ? runRowResultID(runID, attempt) : derivedID("run-row-result", runID, String(attempt), path);
 
-/** Läufe, die eine Zeile bekommen: Arbeit von Agenten, keine Chats, keine Rückfragen-Records, kein Schleifenschutz. */
-export const hasRunRow = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true;
+/** Läufe, die eine Zeile bekommen: Arbeit von Agenten, keine Chats, kein Nachsehen von selbst, keine Rückfragen-Records, kein Schleifenschutz. */
+export const hasRunRow = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true && !isCheckIn(r.data);
 
 /** Der Lauf hinter einer Zeile der Datenbank „Runs“ (oder undefined). Eine kopierte Zeile trägt `runID` mit, steuert den Lauf aber nicht. */
 export function runOfRow(row: Block | undefined): string | undefined {
@@ -202,7 +204,7 @@ export class RunRows {
     // Wer die Zeile oder die ganze Datenbank endgültig gelöscht hat, bekommt sie nicht bei der nächsten Änderung am Lauf zurück
     // (die Datenbank legt erst das Öffnen des Reiters „Runs“ wieder an).
     if (!existing && (this.gone(rowID) || this.gone(WORKSPACE_RUNS_BLOCK_ID))) return false;
-    const who = this.agents.agentName(d.agentID ?? MAIN_AGENT_ID);
+    const who = runActorName({ ...d, agentID: d.agentID ?? MAIN_AGENT_ID }, (id) => this.agents.agentName(id));
     return store.withActor({ kind: "agent", name: who }, () => {
       let wrote = false;
       if (!existing) {
@@ -229,13 +231,14 @@ export class RunRows {
   private values(run: Rec<RunData>): Record<string, PropertyValue> {
     const d = run.data, store = this.store;
     const out: Record<string, PropertyValue> = {
-      [P.agent]: pv("person", ["agent:" + (d.agentID ?? MAIN_AGENT_ID)]),
+      // Ein Programm von außen ist kein Agent des Workspace; sein Name steht am Lauf und als Verfasser der Zeile.
+      ...(d.external && d.externalAgent ? {} : { [P.agent]: pv("person", ["agent:" + (d.agentID ?? MAIN_AGENT_ID)]) }),
       [P.started]: pv("date", { start: d.startedAt, includeTime: true }),
       [P.source]: pv("select", runRowSourceOption(runRowSource(d))),
     };
     // Letzter Stand in einer Zeile, wie auf der Karte des früheren Boards: Freigabe, sonst das Ergebnis in einer Zeile.
     const line = d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments)
-      : isRunFinished(d.status) ? resultLine(d.result, SUMMARY_MAX) : "";
+      : isRunFinished(d.status) || (d.external && d.status === "needsYou") ? resultLine(d.result, SUMMARY_MAX) : "";
     if (line || isRunFinished(d.status) || d.status === "needsYou") out[P.summary] = pv("text", line.slice(0, SUMMARY_MAX));
     const status = runRowStatusOption(d.status);
     if (status) out[P.status] = pv("status", status);

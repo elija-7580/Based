@@ -55,12 +55,17 @@ export interface AnywhereContext {
   title: string;
   text: string;
   selection: string;
+  /** Die Markierung ist länger als `selection`: das Ergebnis darf sie nicht ersetzen (nur kopieren). */
+  selection_cut?: boolean;
   secure: boolean;
   /** Based selbst war vorn: nichts gelesen. */
   own?: boolean;
   /** Die Freigabe „Bedienungshilfen“ fehlt: nichts gelesen, Einfügen geht nicht. */
   needs_access?: boolean;
 }
+
+/** Wie das Einfügen ausging (Inserted in anywhere.rs). `moved`: ein anderes Feld oder eine andere Markierung ist aktiv. */
+export type AnywhereInserted = "done" | "moved" | "failed";
 
 /** Dieselben Worte im kleinen Fenster und in den Einstellungen. */
 export const ACCESS_HINT = "macOS needs your OK before Based can read and fill text fields. Turn on Based in System Settings → Privacy & Security → Accessibility.";
@@ -70,6 +75,9 @@ export const EMPTY_CONTEXT: AnywhereContext = { app: "", title: "", text: "", se
 
 /** So viel vom Feld und vom Fenstertitel geht höchstens an das Modell (die Hülle kürzt das Feld schon ebenso). */
 const MAX_TEXT = 4000, MAX_TITLE = 200;
+/** Eine Markierung wird ersetzt, also geht sie ganz an das Modell oder gar nicht (MAX_SELECTION in der Hülle). */
+const MAX_SELECTION = 24_000;
+export const CUT_HINT = "The selection is too long to replace. Select less text, or write something new and copy it.";
 
 /**
  * Was von einem Kontext gelten darf: aus einem Passwortfeld, aus Based selbst und ohne Freigabe kein Inhalt. Die Hülle
@@ -77,7 +85,10 @@ const MAX_TEXT = 4000, MAX_TITLE = 200;
  */
 export function readable(ctx: AnywhereContext): AnywhereContext {
   if (ctx.secure || ctx.own || ctx.needs_access) return { ...ctx, title: "", text: "", selection: "" };
-  return { ...ctx, title: ctx.title.slice(0, MAX_TITLE), text: ctx.text.slice(-MAX_TEXT), selection: ctx.selection.slice(-MAX_TEXT) };
+  return {
+    ...ctx, title: ctx.title.slice(0, MAX_TITLE), text: ctx.text.slice(-MAX_TEXT), selection: ctx.selection.slice(-MAX_SELECTION),
+    ...(ctx.selection.length > MAX_SELECTION ? { selection_cut: true } : {}),
+  };
 }
 
 export interface AnywhereAsk { id: string; instruction: string; context: AnywhereContext }
@@ -93,6 +104,7 @@ export const ANYWHERE_ACTIONS = [
 
 export function actionsFor(read: AnywhereContext): (typeof ANYWHERE_ACTIONS)[number][] {
   const ctx = readable(read);
+  if (ctx.selection_cut) return [];
   return ANYWHERE_ACTIONS.filter((a) => (a.needs === "selection" ? ctx.selection.trim() !== "" : ctx.text.trim() !== "" && ctx.selection.trim() === ""));
 }
 
@@ -104,9 +116,20 @@ export function anywherePrompt(instruction: string, read: AnywhereContext): stri
   const parts = [`Instruction: ${instruction.trim()}`];
   const where = [ctx.app.trim(), ctx.title.trim()].filter(Boolean).join(" – ");
   if (where) parts.push(`App: ${where}`);
-  if (ctx.selection.trim()) parts.push(`Selected text (your answer replaces it):\n${ctx.selection.trim()}`);
+  if (ctx.selection_cut) parts.push(`End of a long selected text (context only, your answer does not replace it):\n${ctx.selection.trim()}`);
+  else if (ctx.selection.trim()) parts.push(`Selected text (your answer replaces it):\n${ctx.selection.trim()}`);
   else if (ctx.text.trim()) parts.push(`Text in the field so far (context only, do not repeat it):\n${ctx.text.trim()}`);
   return parts.join("\n\n");
+}
+
+/**
+ * Leerraum am Rand der Markierung gehört dem Feld, nicht dem Modell: „altes “ wird zu „schönes “, sonst klebte das
+ * nächste Wort daran.
+ */
+export function withEdges(text: string, read: AnywhereContext): string {
+  const { selection, selection_cut } = readable(read);
+  if (selection_cut || !selection.trim()) return text;
+  return /^\s*/.exec(selection)![0] + text + /\s*$/.exec(selection)![0];
 }
 
 /** Wonach im Gedächtnis gesucht wird. */
@@ -147,7 +170,7 @@ export async function answerAnywhere(ask: AnywhereAsk, service: AnywhereService,
     const system = personal.trim() ? `${ANYWHERE_SYSTEM}\n\n${personal.trim()}` : ANYWHERE_SYSTEM;
     const text = (await service.write(system, anywherePrompt(ask.instruction, ask.context), signal)).trim();
     proceed();
-    return text ? { id: ask.id, text } : { id: ask.id, error: "The model returned nothing. Try again." };
+    return text ? { id: ask.id, text: withEdges(text, ask.context) } : { id: ask.id, error: "The model returned nothing. Try again." };
   } catch (e) {
     if (!service.enabled()) return { id: ask.id, error: ANYWHERE_OFF };
     if (signal.aborted) return { id: ask.id, error: "Stopped." };

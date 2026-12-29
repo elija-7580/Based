@@ -9,7 +9,7 @@ import { type Box, fitGraph, overviewOf, placeLabel, projectOverview } from "./g
 import { BasedButton, BasedCheck, BasedField, BasedIconButton, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { graphStep } from "./graphKeys.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
-import { LibraryTabs } from "../components/LibraryTabs.js";
+import { LibraryTabs, type LibraryPlace } from "../components/LibraryTabs.js";
 import { Switch } from "@astryxdesign/core/Switch";
 import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter, type GraphNode, type PageGraph } from "@based/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +21,7 @@ import { nativeScreens } from "../mobile/nativeScreens.js";
 import { fromSwift, relative } from "../shell/format.js";
 import { isGuest } from "../shell/guest.js";
 import { movedToTrash } from "../shell/pageUndo.js";
+import { LoadFailure } from "../shell/useSnapshot.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { forgetPositions, rememberPositions, startLayout, type GraphLayout } from "../worker/layoutClient.js";
 import type { GraphResult } from "../worker/protocol.js";
@@ -31,7 +32,7 @@ interface Props {
   state: ShellState;
   onOpenPage: (id: string) => void;
   /** BSD-281: Reiter Pages/Graph. */
-  onSwitch?: (to: "library" | "graph" | "meetings" | "customers") => void;
+  onSwitch?: (to: LibraryPlace) => void;
 }
 
 const ALL = "all";
@@ -98,7 +99,7 @@ export function sameShape(scene: Pick<Scene, "graph" | "links">, next: PageGraph
 }
 
 export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
-  const [source, setResult] = useState<GraphResult | undefined>();
+  const [got, setResult] = useState<{ result: GraphResult; section: string } | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [section, setSection] = useState(ALL);
   const [connectedOnly, setConnectedOnly] = useState(false);
@@ -109,6 +110,10 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const [selected, setSelected] = useState<string | undefined>();
   const [hovered, setHovered] = useState<string | undefined>();
   const [full, setFull] = useState(false);
+  const sections = state.outline?.sections ?? [];
+  const activeSection = section !== ALL && sections.some((s) => s.id === section) ? section : ALL;
+  // Nur, was zum gewählten Teamspace gehört: Beim Wechsel ginge sonst die gleichnamige Seite aus dem vorigen auf (Astra, 27.12.2026, E14-018).
+  const source = got?.section === activeSection ? got.result : undefined;
   const graph = source?.graph;
   const plan = useMemo(() => graph && !focus ? overviewOf(graph) : undefined, [graph, focus]);
   const reveal = selected && (plan?.parent.has(selected) || plan?.isolated.has(selected)) ? selected : undefined;
@@ -145,8 +150,6 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   /** Messwerte der letzten Frames (ms) für Tests und Diagnose. */
   const stats = useRef({ frames: 0, layoutMs: 0, drawMs: 0, maxFrameMs: 0 });
 
-  const sections = state.outline?.sections ?? [];
-  const activeSection = section !== ALL && sections.some((s) => s.id === section) ? section : ALL;
   const filter: GraphFilter = useMemo(() => {
     const f: GraphFilter = { connectedOnly, kinds: [...kinds] };
     if (activeSection !== ALL) f.section = activeSection;
@@ -162,7 +165,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       client.graph(filter).then((r) => {
         if (!alive) return;
         setFailed(undefined);
-        setResult(r);
+        setResult({ result: r, section: filter.section ?? ALL });
       }, (e: Error) => alive && setFailed(e.message));
     }, first.current ? 0 : 350);
     first.current = false;
@@ -177,11 +180,18 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   // baute Szene und Layout neu – auch mitten im Ziehen; das Bild lief wieder an und der gezogene Index zeigte auf
   // einen anderen Knoten. Jetzt: während des Ziehens wartet der neue Graph bis zum Loslassen, und bleiben Knoten und
   // Kanten gleich (nur Titel geändert), läuft das Layout einfach weiter.
+  /** Welche Punkte leuchten. Als Kennungen gemerkt und bei jedem Tausch der Szene neu zugeordnet: Die Plätze ändern sich (Astra, E14-035). */
+  const wanted = useRef({ selected: undefined as string | undefined, query: "", ids: [] as readonly string[] });
+  const relight = useCallback(() => {
+    const s = scene.current, { ids, ...rest } = wanted.current;
+    live.current = { ...rest, matches: new Set(ids.flatMap((id) => s?.index.get(id) ?? [])) };
+    dirty.current = true;
+  }, []);
   const apply = useCallback((r: Projection) => {
     const cur = scene.current;
     if (cur && cur.counts.size === r.counts.size && [...r.counts].every(([id, count]) => cur.counts.get(id) === count) && sameShape(cur, r.graph)) {
       scene.current = { ...cur, graph: r.graph };
-      dirty.current = true;
+      relight();
       return;
     }
     const prev = cur?.layout;
@@ -191,13 +201,20 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     setHovered(undefined);
     settledRef.current = scene.current.layout.settled;
     setSettled(settledRef.current);
-    dirty.current = true;
-  }, []);
+    relight();
+  }, [relight]);
   useEffect(() => {
+    // Der neue Teamspace kam nicht: Das Bild des vorigen verschwindet, statt unter der falschen Auswahl stehen zu bleiben.
+    if (!result && failed && scene.current) {
+      scene.current.layout.dispose();
+      scene.current = undefined;
+      const canvas = canvasRef.current;
+      canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    }
     if (!result) return;
     if (drag.current?.kind === "node") { pending.current = result; return; }
     apply(result);
-  }, [result, apply]);
+  }, [result, apply, failed]);
   // In der App geht das Netz erst hinüber, wenn alles liegt: einmal, nicht Bild für Bild. Wer länger wartet, liest warum.
   useEffect(() => {
     if (!native || !result) return;
@@ -234,15 +251,11 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   }, [graph, query]);
 
   useEffect(() => {
-    const s = scene.current;
-    const hits = new Set<number>();
-    for (const m of matches) {
-      const i = s?.index.get(m.id) ?? s?.index.get(plan?.parent.get(m.id) ?? "");
-      if (i !== undefined) hits.add(i);
-    }
-    live.current = { selected, query: query.trim(), matches: hits };
-    dirty.current = true;
-  }, [selected, matches, query, result, plan]);
+    // Eine Seite in einer Gruppe leuchtet mit ihrer Gruppe, solange sie nicht selbst dasteht.
+    const there = new Set(result?.graph.nodes.map((n) => n.id));
+    wanted.current = { selected, query: query.trim(), ids: matches.map((m) => (there.has(m.id) ? m.id : plan?.parent.get(m.id) ?? m.id)) };
+    relight();
+  }, [selected, matches, query, result, plan, relight]);
 
   const fit = useCallback(() => {
     const s = scene.current;
@@ -288,7 +301,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const s = scene.current;
     const dir = e.key === "ArrowUp" ? "up" : e.key === "ArrowDown" ? "down" : e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : undefined;
-    if (dir && s && s.graph.nodes.length) {
+    if (dir && source && s && s.graph.nodes.length) {
       e.preventDefault();
       const cur = selected !== undefined ? s.index.get(selected) : undefined;
       const next = cur === undefined ? (s.byDegree[0] ?? 0) : graphStep(s.layout.x, s.layout.y, cur, dir);
@@ -296,7 +309,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       const id = s.graph.nodes[next]!.id;
       setSelected(id);
       centerOn(id);
-    } else if (e.key === "Enter" && selected && s?.index.has(selected)) {
+    } else if (e.key === "Enter" && source && selected && s?.index.has(selected)) {
       e.preventDefault();
       onOpenPage(selected);
     } else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomBy(1.4); }
@@ -363,6 +376,8 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     // Für E2E-Tests: Bildschirmposition eines Knotens.
     (canvas as HTMLCanvasElement & { __basedGraph?: unknown }).__basedGraph = {
       stats: () => ({ ...stats.current }),
+      /** Seiten, die gerade als Treffer leuchten. */
+      lit: () => [...live.current.matches].map((i) => scene.current?.graph.nodes[i]?.id),
       position(id: string) {
         const s = scene.current;
         const i = s?.index.get(id);
@@ -392,7 +407,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   };
   const pick = (x: number, y: number): number => {
     const s = scene.current;
-    if (!s) return -1;
+    if (!s || !source) return -1;
     const v = view.current;
     // Hit-test the circles as rendered, rather than a large invisible disk at high zoom.
     let best = -1, nearest = Infinity;
@@ -501,10 +516,9 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const arrange = () => {
     if (!result) return;
     forgetPositions();
-    const prev = scene.current?.layout;
+    scene.current?.layout.dispose();
     scene.current = buildScene(result, undefined);
     setHover(-1);
-    prev?.dispose();
     settledRef.current = scene.current.layout.settled;
     setSettled(settledRef.current);
     autoFit.current = true;
@@ -530,7 +544,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       <section className="gx-stage" aria-label="Page graph">
         <div className="gx-title">
           <AreaActions count={<span className="t-meta area-count" role="status" data-testid="graph-stats" data-head-count="">
-              {failed ? `Couldn't build the graph: ${failed}` : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
+              {failed ? "Couldn’t build the graph" : !source ? "Building…" : `${count(nodes, "page")}${cut ? ` of ${source.totalNodes.toLocaleString("en-US")}` : ""} · ${count(edges, "link")}`}
             </span>} />
           {onSwitch && !sideShown ? <span className="gx-switch"><LibraryTabs value="graph" onNavigate={onSwitch} /></span> : null}
         </div>
@@ -561,6 +575,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
             onPointerCancel={onPointerUp}
             onPointerLeave={() => { if (!drag.current) setHover(-1); }}
           />
+          {failed && !source ? <div className="gx-empty"><LoadFailure label="the graph" retry={() => { setFailed(undefined); setTries(tries + 1); }} /></div> : null}
           {source !== undefined && nodes === 0 ? (
             <p className="gx-empty t-desc">{source.totalNodes === 0 ? "No pages yet." : !kinds.length && connectedOnly ? "All link types are off. Turn one on to see connected pages." : "No pages match these filters."}</p>
           ) : null}

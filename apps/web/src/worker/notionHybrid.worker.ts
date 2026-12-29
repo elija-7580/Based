@@ -15,7 +15,7 @@ declare const self: DedicatedWorkerGlobalScope;
 const post = (ev: HybridWorkerEvent, transfer: Transferable[] = []) => self.postMessage(ev, transfer);
 const http = new Map<number, { resolve: (r: NotionResponse) => void; reject: (e: Error) => void }>();
 const rpcs = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-const acks = new Map<number, () => void>();
+const acks = new Map<number, (error?: string) => void>();
 let nextID = 1;
 let cancelled = false;
 let job: HybridNotionImport | undefined;
@@ -39,8 +39,13 @@ const rpc = <T,>(method: "commitStructure" | "pending" | "commitContent" | "load
   });
 
 /** Dateien, die unterwegs zum Store-Worker sind. */
-let inFlight: Promise<void>[] = [];
-const settled = async () => { const list = inFlight; inFlight = []; await Promise.all(list); };
+let inFlight: Promise<string | undefined>[] = [];
+const settled = async () => {
+  const list = inFlight;
+  inFlight = [];
+  const error = (await Promise.all(list)).find((e) => e !== undefined);
+  if (error) throw new Error(error);
+};
 
 const target: HybridTarget = {
   commitStructure: async (wire) => { await settled(); return rpc("commitStructure", wire); },
@@ -80,7 +85,7 @@ self.addEventListener("message", (e: MessageEvent<HybridWorkerRequest>) => {
       if (m.error !== undefined) w.reject(new Error(m.error)); else w.resolve(m.result);
       return;
     }
-    case "ack": acks.get(m.id)?.(); acks.delete(m.id); return;
+    case "ack": acks.get(m.id)?.(m.error); acks.delete(m.id); return;
     case "prioritize": job?.prioritize(m.pageID); return;
     case "cancel": {
       // Laufende Anfragen sofort beenden (der Hauptthread bricht sie ebenfalls ab) – sonst hinge „Pause“ an der Antwort.
@@ -104,7 +109,7 @@ async function start(m: Extract<HybridWorkerRequest, { type: "start" }>) {
     const stream = new StreamingAssetSink((a) => {
       const id = nextID++;
       const data = a.data.slice();
-      inFlight.push(new Promise<void>((resolve) => acks.set(id, resolve)));
+      inFlight.push(new Promise<string | undefined>((resolve) => acks.set(id, resolve)));
       post({ type: "asset", id, asset: { ...a, data } }, [data.buffer]);
     });
     const imp = new HybridNotionImport(client, index, target, m.downloadFiles === false ? undefined : new LimitedAssetSink(stream, DEFAULT_MAX_ASSET_BYTES), {

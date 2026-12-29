@@ -25,12 +25,13 @@ const LABELS: Record<string, string> = {
   more_tools: "Look up tools", run_tool: "Work in Based",
   page_history: "Version history", read_version: "Read version", restore_version: "Restore version",
   // Websuche und Deep Research (nach Odysseus)
-  web_search: "Search the web", web_fetch: "Read web page", research_plan: "Plan research", research_notes: "Take notes",
+  web_search: "Search the web", web_fetch: "Read web page", browser_go: "Open web page", browser_page: "Work on web page", browser_type: "Fill in web page", browser_send: "Send from web page", browser_handoff: "Hand over the browser", research_plan: "Plan research", research_notes: "Take notes",
   get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
   // Bereiche
   mail_list: "Read inbox", mail_read: "Read mail", mail_search: "Search mail", mail_send: "Send mail", mail_draft: "Draft mail", mail_reply: "Reply to mail",
   overview: "Read overview", get_project: "Read project", trash_project: "Ask to delete project", restore_project: "Restore project", open_link: "Open link", list_team: "List agents", list_suggestions: "List suggestions", add_suggestion: "Add suggestion",
   crm_search: "Search customers", crm_get: "Read customer", crm_summary: "Read customers",
+  apps_list: "List apps", app_get: "Read app", app_create: "Create app", app_edit: "Change app", app_delete: "Delete app",
   drive_list: "List files", drive_read: "Read file", computer_list: "List folder", computer_read: "Read file",
   cloud_drive_list: "List cloud files", cloud_drive_read_text: "Read cloud file", cloud_drive_create_text: "Create cloud file", cloud_drive_edit_text: "Change cloud file",
   secret_list: "List saved sign-ins", secret_request: "Ask for a sign-in", secret_get: "Read from a service", secret_send: "Send to a service", secret_ssh: "Run on a server",

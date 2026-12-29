@@ -17,6 +17,9 @@ describe("Adressen", () => {
   it("IDs mit /, %, @ machen die Runde", () => {
     const routes: Route[] = [
       { name: "page", id: "a/b%2Fc", block: "x/y" },
+      { name: "apps" },
+      { name: "app", id: "a/b%2F" },
+      { name: "app", id: "a", page: "p/1", row: "r%" },
       { name: "drive", file: "f@3/x" },
       { name: "drive", file: "f@3", page: 4 },
       { name: "drive", folder: "a/b" },
@@ -26,6 +29,7 @@ describe("Adressen", () => {
       { name: "customer", id: "c%2F" },
       { name: "customer", id: "co/1", kind: "company" },
       { name: "mail", thread: "<id@host>/x" },
+      { name: "templates", from: "a/b%2F" },
     ];
     for (const r of routes) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
   });

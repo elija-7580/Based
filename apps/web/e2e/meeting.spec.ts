@@ -488,6 +488,41 @@ test("⌘N → Record a voice note: neue Notiz, Aufnahme läuft sofort, nach dem
   await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible();
 });
 
+test("Während eine Aufnahme läuft, führt „Record a meeting“ zu ihr, statt eine leere Notiz anzulegen", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright-WebKit hat kein Fake-Mikrofon; Aufnahme nur in Chromium geprüft.");
+  const screen = page.getByTestId("calls-screen"), call = page.getByTestId("call-screen");
+  await page.goto("/#calls");
+  await screen.getByTestId("calls-empty").getByRole("button", { name: "New meeting notes" }).click();
+  await expect(call.getByTestId("call-not-recorded")).toBeVisible();
+  const other = page.url();
+  await page.goto("/#calls");
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New meeting" }).click();
+  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  await expect(call.getByTestId("call-recording")).toBeVisible({ timeout: 15_000 });
+  const running = page.url();
+  expect(running).not.toBe(other);
+  // Die andere Notiz kann jetzt nicht aufnehmen und sagt, warum.
+  await page.goto(other);
+  await expect(call.getByTestId("call-other-recording")).toBeVisible();
+  await expect(call.getByRole("button", { name: "Start recording" })).toHaveCount(0);
+  if (SHOTS) for (const { w, h } of SIZES) for (const theme of ["light", "dark"] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await setTheme(page, theme);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/screens/web-calls-other-recording-${theme}-${w}.png` });
+  }
+  await page.goto("/#calls");
+  await expect(screen.getByTestId("calls-row")).toHaveCount(2);
+  await page.getByTestId("area-topbar").getByRole("button", { name: "New meeting" }).click();
+  await page.getByRole("menuitem", { name: "Record a meeting" }).click();
+  await expect(screen).toContainText("Another meeting is being recorded.");
+  await expect(screen.getByTestId("calls-row")).toHaveCount(2);
+  await screen.getByRole("button", { name: "Show recording" }).click();
+  expect(page.url()).toBe(running);
+  await call.getByRole("button", { name: "Stop" }).click();
+  await expect(call.getByTestId("call-player")).toBeVisible({ timeout: 15_000 });
+});
+
 // 22.12.2026: Wer die Seite mitten in der Aufnahme löschte, ließ das Mikrofon an.
 test("Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte bleibt auf der Seite", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright-WebKit hat kein Fake-Mikrofon; Aufnahme nur in Chromium geprüft.");

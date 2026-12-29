@@ -30,6 +30,13 @@ export function ownAccessLinks(access: PageAccess | undefined): ShareLinkInfo[] 
   return (access?.links ?? []).filter((l) => l.kind === "access" && l.active && !l.inherited);
 }
 
+/** Nach „Only people invited“: die eigenen Links sind weg. Was die Seite sonst noch öffnet, steht dabei, statt dass „nur Eingeladene“ nicht stimmt. */
+export function stillOpen(access: PageAccess): string {
+  const links = access.links.filter((l) => l.active), live = links.some((l) => l.kind === "publish"), above = links.some((l) => l.kind === "access" && l.inherited);
+  if (!live && !above) return "Only invited people can open this page now. Old links stop working.";
+  return `Old links stop working. ${live ? "The page is still published on the web" : ""}${live && above ? ", and a" : above ? "A" : ""}${above ? " link from a page above still opens it" : ""}.`;
+}
+
 /** Offene Einladungen (eigene, aktive Invite-Links) – erscheinen in der Liste unter den Personen. */
 export function pendingInvites(access: PageAccess | undefined): ShareLinkInfo[] {
   return (access?.links ?? []).filter((l) => l.kind === "invite" && l.active);

@@ -24,6 +24,7 @@ export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navrow.js";
+export { BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedOfferCardProps, type BasedShape } from "./offer.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedEmbed, BasedFaces, faceTone, BasedMoment, BasedPresence, type BasedPresencePeer, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
@@ -31,12 +32,15 @@ export { BasedAskField, BasedJumpCard, BasedPhoneRow, BasedRecordingBar, BasedRe
 export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGroupHeadProps } from "./workspace.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
+export { ASK_SETTLE_MS, BasedAsk, useAskGuard, type BasedAskProps } from "./ask.js";
 export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedRestingTool, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
 import { ariaKeys, BasedKeys, ButtonKeys } from "./keys.js";
 export { ariaKeys, BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, createPanGesture, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
+export { BasedSwitch, type BasedSwitchProps } from "./switch.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
+export { BasedFieldList, type BasedFieldListItem, type BasedFieldListProps } from "./fieldlist.js";
 export { BasedTokenField, type BasedTokenItem, type BasedTokenFieldProps } from "./tokenField.js";
 export { BasedSheet, type BasedSheetProps } from "./sheet.js";
 export { FormDrafts, type FormDraft, BasedFormDialog, BasedInlineForm, BasedInlineName, type BasedInlineFormProps, type BasedInlineNameProps } from "./inline.js";

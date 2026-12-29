@@ -23,6 +23,12 @@ async function places(page: Page) {
   return page.locator("nav.sidebar").evaluate((nav) => {
     const out: Record<string, number> = {};
     for (const el of nav.querySelectorAll<HTMLElement>(".workspace-nav .rail-btn, .tree-header, .tree-row, .sidebar-create, .sidebar-foot")) {
+      // The current child shares the launcher's line. Both must fit on it.
+      if (el.matches(".rail-pair > :last-child")) {
+        if (el.getBoundingClientRect().top !== el.previousElementSibling!.getBoundingClientRect().top ||
+            el.getBoundingClientRect().right > nav.getBoundingClientRect().right) throw Error("Misaligned active area");
+        continue;
+      }
       const slot = el.closest(".rail-more");
       const name = slot ? "More" : (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\d+$/, "").trim();
       out[name] = Math.round(el.getBoundingClientRect().top);
@@ -204,7 +210,7 @@ const columnPlaces = (page: Page, prefix: string) => page.getByTestId("area-colu
   [...col.querySelectorAll<HTMLElement>(p)].map((el) => el.dataset.testid + " " + Math.round(el.getBoundingClientRect().top) + " " + Math.round(el.getBoundingClientRect().left)), prefix);
 
 for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
-  test(`Chat und Projects lassen die Spalte ihres Bereichs stehen (${w}×${h})`, async ({ page }) => {
+  test(`Chat und Projects räumen die fremden Untermenüs weg (${w}×${h})`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
     await page.setViewportSize({ width: w, height: h });
     await ready(page, "#team");
@@ -216,6 +222,9 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     await column.getByTestId("family-chat").click();
     await expect(page.locator(".chat-view")).toBeVisible();
     await expect(column.getByTestId("family-chat")).toHaveAttribute("aria-current", /.+/);
+    await expect(column.getByTestId("team-tab-runs")).toHaveCount(0);
+    await expect(page.getByTestId("area-column-head")).toHaveText("Chat");
+    await page.getByTestId("rail").getByRole("button", { name: "Agents", exact: true }).click();
     await expect.poll(() => columnPlaces(page, agents)).toEqual(team);
     await column.getByTestId("team-tab-runs").click();
     await expect(page).toHaveURL(/#team-runs$/);
@@ -229,6 +238,8 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     await column.getByTestId("family-projects").click();
     await expect(page).toHaveURL(/#team-projects$/);
     await expect(page.getByRole("button", { name: "New project" }).first()).toBeVisible();
+    await expect(column.getByTestId("tasks-nav-requests")).toHaveCount(0);
+    await page.getByTestId("rail").getByRole("button", { name: "Tasks", exact: true }).click();
     await expect.poll(() => columnPlaces(page, tasks)).toEqual(list);
     await column.getByTestId("tasks-nav-requests").click();
     await expect(page.locator(".tasks-screen")).toHaveAttribute("data-tab", "requests");

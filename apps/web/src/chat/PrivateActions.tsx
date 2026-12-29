@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedDialog, BasedPicker } from "@based/ui/astryx";
 import { isTauri } from "../desktop.js";
 import type { StoreClient } from "../worker/client.js";
@@ -16,6 +16,15 @@ export function PrivateActions({ client }: { client: StoreClient }) {
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Beim ersten Mal keine Verbindung: Sobald sie wieder da ist, wird noch einmal gefragt. Vorher gibt es hier keinen Knopf dafür.
+  const state = useSyncExternalStore(client.subscribe, client.getState).status.state, away = state === "offline" || state === "error";
+  useEffect(() => {
+    const again = () => refresh(n => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, []);
+  // Nur die Rückkehr zählt: Neu zu fragen, während die Verbindung gerade wegbricht, sperrte den Knopf unter dem Finger.
+  useEffect(() => (away ? () => refresh(n => n + 1) : undefined), [away]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);

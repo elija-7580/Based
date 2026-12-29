@@ -12,6 +12,13 @@ import type { AgentData, Rec, RunData, SquadData } from "./records.js";
 export const AGENT_NAME_MAX = 60;
 export const AGENT_ROLE_MAX = 120;
 export const AGENT_INSTRUCTIONS_MAX = 8000;
+/**
+ * Zu wem ein Lauf zählt: sein Agent. Programme von außen (`external` mit Namen) tragen zwar die Kennung des
+ * Hauptagenten, zählen aber für sich, sonst stünde dort „Main agent · Needs you“ für eine Frage von Claude Code.
+ */
+export const runOwnerID = (d: RunData): string =>
+  d.external === true && d.externalAgent ? `external:${d.externalAgent}` : d.agentID ?? MAIN_AGENT_ID;
+
 /** So viele Mitglieder hat ein Squad höchstens (ohne Leitung). */
 export const SQUAD_MEMBERS_MAX = 12;
 
@@ -29,6 +36,7 @@ export const agentName = (id: string, agents: readonly Rec<AgentData>[]) => (id 
  * dem Workspace; im Eingang hieß sie deshalb „Removed agent“, auf der Freigabekarte aber „claude-code“.
  */
 export function runActorName(d: RunData, nameOf: (id: string) => string): string {
+  if (d.external === true && typeof d.externalAgent === "string" && d.externalAgent.trim()) return d.externalAgent.trim();
   if (d.kind !== "request") return nameOf(d.agentID);
   const by = (d.requestedBy as { name?: unknown } | undefined)?.name;
   if (typeof by === "string" && by.trim() && by !== "MCP client") return by.trim();
@@ -44,7 +52,7 @@ export function agentSystem(name: string, d: Pick<AgentData, "role" | "instructi
 
 /** System-Text für die Leitung eines Squads: wer dazugehört und wie verteilt wird. `runID`: der Lauf der Leitung. */
 export function squadLeadSystem(o: { squad: string; instructions?: string | undefined; lead: string; members: readonly TeamMember[]; runID: string }): string {
-  const roster = o.members.map((m) => `- ${m.name}${m.role ? ` — ${m.role}` : ""}`).join("\n");
+  const roster = o.members.map((m) => `- ${m.name}${m.role ? ` — ${m.role}` : ""} (id: ${m.id})`).join("\n");
   return [
     o.lead,
     `You lead the squad “${o.squad}”. Split the task below into parts and hand each part to the member whose role fits best with the tool delegate_task (if it is not in your tool list, call it through run_tool with name delegate_task; agent: the member's name, task: everything they need to know, parent_run: ${o.runID}). Members work in parallel and cannot see this conversation, so each task must stand on its own. Do a part yourself only if no member fits.`,

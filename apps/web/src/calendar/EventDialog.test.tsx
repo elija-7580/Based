@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { LOCAL_CALENDAR, changeWorkspaceEvent, workspaceEvents, type CalendarEvent, type EventChange } from "@based/brain/calendar";
+import { CALENDAR_UNSURE, LOCAL_CALENDAR, markUnanswered, changeWorkspaceEvent, workspaceEvents, type CalendarEvent, type EventChange } from "@based/brain/calendar";
 import type { StoreClient } from "../worker/client.js";
 import { takeStep } from "../shell/pageUndo.js";
 import { EventDialog } from "./EventDialog.js";
 import { initRepeat, readRepeat } from "./EventTiming.js";
 
-const mocks = vi.hoisted(() => ({ run: vi.fn(), open: vi.fn() }));
-vi.mock("./caldav.js", () => ({ caldavStore: () => ({ run: mocks.run }) }));
+const mocks = vi.hoisted(() => ({ run: vi.fn(), open: vi.fn(), refreshEvents: vi.fn(async () => undefined) }));
+vi.mock("./caldav.js", () => ({ caldavStore: () => ({ run: mocks.run, refreshEvents: mocks.refreshEvents }) }));
 vi.mock("../desktop.js", () => ({ openExternal: mocks.open }));
 
 const seriesFields = {
@@ -172,6 +172,19 @@ it.each([["occurrence", "Occurrence updated"], ["series", "Series updated"]] as 
   expect(workspaceEvents(store, range)).toEqual(before);
 });
 
+it("says before saving that the usual calendar is not reachable, and takes it when it is back", async () => {
+  const work = { id: "https://dav.example/work/", name: "Work", readOnly: false };
+  const missing = { names: ["Work"], usual: "Work", why: "is not reachable" };
+  const note = () => document.querySelector("[data-testid=event-saved-instead]")?.textContent;
+  flushSync(() => root.render(<EventDialog {...props} defaultTitle="Lunch" preferred={LOCAL_CALENDAR.id} missing={missing} />));
+  expect(note()).toBe("Work is not reachable. This event is saved in Based only.");
+  flushSync(() => root.render(<EventDialog {...props} defaultTitle="Lunch" calendars={[work, LOCAL_CALENDAR]} />));
+  expect(note()).toBeUndefined();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Calendar: Work"));
+  flushSync(() => root.render(<EventDialog key="t" {...props} defaultTask={{ id: "t", label: "Draft" }} missing={missing} />));
+  expect(note()).toBeUndefined();
+});
+
 it("M203: Getipptes bleibt stehen, wenn der Kalender mitten im Ändern ausfällt", () => {
   const plain = { ...event, seriesID: undefined, seriesFields: undefined, recurrence: undefined } as unknown as CalendarEvent;
   flushSync(() => root.render(<EventDialog {...props} event={plain} />));
@@ -184,4 +197,53 @@ it("M203: Getipptes bleibt stehen, wenn der Kalender mitten im Ändern ausfällt
   expect(document.body.textContent).toContain("Your changes stay here until you can save them.");
   save();
   expect(command).not.toHaveBeenCalled();
+});
+
+const work = { id: "https://dav.example/work/", name: "Work", readOnly: false };
+const enter = (value: string, at = 0) => {
+  const input = document.querySelectorAll<HTMLInputElement>("input")[at]!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+};
+const warning = () => document.querySelector("[role=alert]")?.textContent ?? "";
+
+it("says that the event may already be saved, also while its calendar is gone and after further typing", async () => {
+  mocks.run.mockRejectedValueOnce(markUnanswered(new Error("The calendar did not answer. " + CALENDAR_UNSURE))).mockRejectedValueOnce(new Error("The calendar is full."));
+  const draw = (calendars: (typeof work)[]) => flushSync(() => root.render(<EventDialog {...props} calendars={calendars} />));
+  draw([work]);
+  enter("Bee day");
+  save();
+  await vi.waitFor(() => expect(warning()).toContain(CALENDAR_UNSURE));
+  draw([]);
+  expect(warning()).toContain(CALENDAR_UNSURE);
+  expect(warning()).toContain("Your changes stay here until you can save them.");
+  draw([work]);
+  enter("Bee day in the orchard");
+  expect(warning()).toContain(CALENDAR_UNSURE);
+  expect(warning()).not.toContain("Your changes stay here");
+  // Ein neuer Versuch mit klarer Antwort löst den Hinweis ab.
+  save();
+  await vi.waitFor(() => expect(warning()).toBe("The calendar is full."));
+});
+
+it("asks for the calendar again while the form waits for it, one question at a time", async () => {
+  vi.useFakeTimers();
+  try {
+    let answer = () => {};
+    mocks.refreshEvents.mockImplementationOnce(() => new Promise<undefined>((done) => { answer = () => done(undefined); }));
+    const draw = (calendars: (typeof work)[]) => flushSync(() => root.render(<EventDialog {...props} calendars={calendars} />));
+    draw([work]);
+    enter("Bee day");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.refreshEvents).not.toHaveBeenCalled();
+    draw([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.refreshEvents).toHaveBeenCalledTimes(1);
+    answer();
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(mocks.refreshEvents).toHaveBeenCalledTimes(2);
+    draw([work]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.refreshEvents).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
 });

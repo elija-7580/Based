@@ -5,7 +5,7 @@
 // iPhone-App (mobile/NativeChat.tsx).
 import type { ChatPart, ChatTurnBuilder, TranscriptItem } from "@based/brain";
 import type { CircleState } from "@based/ui";
-import { groupSteps, isReadStep, requestOf, secretAskOf, stepLabel, type StepGroup } from "./steps.js";
+import { groupSteps, isCommand, isReadStep, requestOf, secretAskOf, stepLabel, type StepGroup } from "./steps.js";
 
 export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
 
@@ -32,6 +32,20 @@ export function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] 
  */
 export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): StepGroup[] =>
   groupSteps(all ? block : block.filter((p) => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)), waits);
+
+/** Der Schritt lief noch, als die Antwort abbrach: ob er etwas getan hat, weiß hier niemand. */
+export const NOT_CONFIRMED = "Not confirmed";
+/** Auch ein Schritt, der zuletzt auf ein Ja wartete: Ob es noch kam, steht nicht im Verlauf. */
+export const unfinished = (p: ChatPart): boolean => p.status === "running" || p.status === "waiting";
+/** Der Satz über „Retry“ an einer Antwort ohne Ende. Blieb ein Schritt offen, der etwas ändert oder verschickt, steht er dabei. */
+export function cutOffText(turn: ChatTurnBuilder): string {
+  const open = turn.parts.find((p) => p.kind === "tool" && unfinished(p) && !isReadStep(p));
+  return "Based was closed or lost the connection while answering." + (open ? ` “${stepLabel(open.toolName, open.input)}” may already be done. Check before you retry.` : "");
+}
+
+/** Fertig, ohne Fehler und ohne ein Wort: Dann sagt die Antwort, dass es am Modell lag (Astra, 27.12.2026, M221). */
+export const emptyAnswer = (turn: ChatTurnBuilder): boolean => turn.done && !turn.error && !turn.stopped && !turn.notices.length
+  && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
 
 /** Die Rückfragen, die eine Antwort gestellt hat, jede einmal und in ihrer Reihenfolge. */
 export const requestIDs = (turn: ChatTurnBuilder): string[] =>
@@ -62,4 +76,29 @@ export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting:
     phase, pending, label: active ? phase : steps.length ? count : thinking ? "Thought" : "Details", count: steps.length ? count : undefined,
     canExpand: !!meta || thinking || steps.some((step) => isReadStep(step) && step.status === "done"),
   };
+}
+
+/** Collapse only finished command traces. Preserve every entry in order for the disclosure. */
+export type ConversationStep = StepGroup & { technical?: true };
+export function conversationSteps(block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): ConversationStep[] {
+  const rows: ConversationStep[] = [];
+  // Pure command groups already display their failure count. Only pending approvals must stand alone.
+  const technical = (p: ChatPart) => p.kind === "tool" && p.status === "done" && !p.undo && !p.provisional
+    && !waits(p) && (isCommand(p) || /^guardian review$/i.test(p.toolName.trim()));
+  let start = 0;
+  for (let i = 0; i < block.length;) {
+    if (!technical(block[i]!)) { i++; continue; }
+    const first = i;
+    let commands = 0;
+    while (i < block.length && technical(block[i]!)) {
+      if (isCommand(block[i]!)) commands++;
+      i++;
+    }
+    if (!commands || commands === i - first) continue;
+    rows.push(...shownSteps(block.slice(start, first), all, waits));
+    rows.push({ id: block[first]!.id, label: "Checks and commands", technical: true, parts: block.slice(first, i) });
+    start = i;
+  }
+  rows.push(...shownSteps(block.slice(start), all, waits));
+  return rows;
 }

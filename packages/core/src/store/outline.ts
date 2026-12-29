@@ -37,6 +37,14 @@ export interface TrashEntry {
   from?: string;
 }
 
+/** Eigene App (Blockart `app`, @based/brain/apps) in der Seitenleiste. */
+export interface OutlineApp {
+  id: string;
+  name: string;
+  /** Name eines Zeichens der App (apps/web/src/icons.tsx). */
+  icon: string;
+}
+
 export interface Outline {
   workspaceName: string;
   /** BSD-205: Emoji des Workspaces, falls gesetzt. */
@@ -47,7 +55,14 @@ export interface Outline {
   children: Record<string, string[]>;
   nodes: Record<string, OutlineNode>;
   favorites: string[];
+  /**
+   * Favoriten, die es gibt, die aber nicht im Seitenbaum stehen: Datenbankzeilen und Seiten in ihnen. Getrennt von
+   * `nodes`, damit sie nicht als Ziel zum Verschieben oder als Seite unter „Private“ auftauchen. Fehlt ohne solche.
+   */
+  starred?: Record<string, OutlineNode>;
   trash: TrashEntry[];
+  /** Eigene Apps in ihrer Reihenfolge; fehlt ohne Apps. `buildOutline` kennt sie nicht, der Worker trägt sie ein. */
+  apps?: OutlineApp[];
 }
 
 /** Gehört die Datenbank diesem Block (nicht nur eine verknüpfte Ansicht)? */
@@ -253,9 +268,22 @@ export function buildOutlineByWalk(store: WorkspaceStore): Outline {
   return finishOutline(store, sections, children, nodes);
 }
 
-/** Arbeit der Agenten im Papierkorb: ein gelöschtes Projekt zeigt die Oberfläche als Projekt (`trashedProjects` in
+/** Eigene Apps haben ihre eigene Liste „Recently deleted“ und sind keine Seiten.
+ *  Arbeit der Agenten im Papierkorb: ein gelöschtes Projekt zeigt die Oberfläche als Projekt (`trashedProjects` in
  *  @based/brain); was mit ihm ging, ist kein eigener Eintrag und keine Seite. */
-const WORK_RECORDS: ReadonlySet<string> = new Set(["agentProject", "agentTask", "agentRun", "agentPlan"]);
+const WORK_RECORDS: ReadonlySet<string> = new Set(["agentProject", "agentTask", "agentRun", "agentPlan", "app"]);
+
+/** Gibt es die Seite noch, und liegt nichts über ihr im Papierkorb? Der Weg geht auch durch Datenbanken. */
+function reachable(store: WorkspaceStore, b: Block): boolean {
+  let cur: Block | undefined = b;
+  for (let n = 0; cur && n < 1000; n++) {
+    if (cur.trashedAt !== undefined) return false;
+    if (cur.parent === "w") return true;
+    const above: string | undefined = cur.parent.startsWith("d:") ? store.databases.get(cur.parent.slice(2))?.blockID : cur.parent.slice(2);
+    cur = above === undefined ? undefined : store.blocks.get(above);
+  }
+  return false;
+}
 
 /** `trashed`: Gerüst-Blöcke im Papierkorb, falls schon gesammelt (sonst über das Gerüst gesucht). */
 function finishOutline(store: WorkspaceStore, sections: OutlineSection[], children: Record<string, string[]>, nodes: Record<string, OutlineNode>, trashed?: readonly Block[]): Outline {
@@ -279,6 +307,14 @@ function finishOutline(store: WorkspaceStore, sections: OutlineSection[], childr
     const icon = iconText(db);
     nodes[id] = { kind: "database", section: PRIVATE_SECTION, ...(icon ? { icon } : {}) };
   }
+  let starred: Record<string, OutlineNode> | undefined;
+  for (const id of store.workspace.favorites) {
+    if (nodes[id]) continue;
+    const b = store.blocks.get(id);
+    if (!b || !(isPageLike(b) || (b.type === "databaseInline" && ownsDatabase(store, b))) || !reachable(store, b)) continue;
+    const icon = iconText(b);
+    (starred ??= {})[id] = { kind: b.type === "page" ? "page" : "database", section: PRIVATE_SECTION, ...(icon ? { icon } : {}) };
+  }
   for (const id in nodes) {
     const node = nodes[id]!;
     if (node.kind !== "database") continue;
@@ -286,7 +322,7 @@ function finishOutline(store: WorkspaceStore, sections: OutlineSection[], childr
     if (type) node.libraryType = type;
   }
   const wsIcon = store.workspace.icon;
-  return { workspaceName: store.workspace.name, ...(typeof wsIcon === "string" && wsIcon ? { workspaceIcon: wsIcon } : typeof wsIcon === "object" && wsIcon?.emoji ? { workspaceIcon: wsIcon.emoji } : {}), sections, children, nodes, favorites: store.workspace.favorites.filter((f) => nodes[f]), trash };
+  return { workspaceName: store.workspace.name, ...(typeof wsIcon === "string" && wsIcon ? { workspaceIcon: wsIcon } : typeof wsIcon === "object" && wsIcon?.emoji ? { workspaceIcon: wsIcon.emoji } : {}), sections, children, nodes, favorites: store.workspace.favorites.filter((f) => nodes[f] ?? starred?.[f]), ...(starred ? { starred } : {}), trash };
 }
 
 
@@ -320,6 +356,7 @@ export function pageTitles(store: WorkspaceStore): Record<string, string> {
  */
 export function structureSignature(b: Block | undefined): string {
   if (!b) return "";
+  if (b.type === "app") return [b.type, b.sk, b.trashedAt ?? "", typeof b.text === "string" ? b.text : JSON.stringify(b.text ?? ""), JSON.stringify((b.props as { app?: { icon?: unknown } } | undefined)?.app?.icon ?? "")].join("\u0001");
   if (b.parent.startsWith("d:")) return b.trashedAt === undefined ? "" : ["row", b.parent, b.trashedAt].join("\u0001");
   const type = b.props?.libraryType;
   const custom = parseLibraryType(type);

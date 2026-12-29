@@ -4,7 +4,9 @@
 import { ChangePreview } from "../components/ChangePreview.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
+import { showsBrowser } from "@based/brain/agent-browser";
 import { BasedButton, BasedDialog, useChecked } from "@based/ui/astryx";
+import { ShowBrowser } from "../chat/AgentBrowserPanel.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import type { StoreClient, ShellState } from "../worker/client.js";
@@ -80,7 +82,8 @@ function ApprovalDialogContent({ client, snapshot, request, onClose }: {
         <p>{selected.effect}</p>
         {mail.needed ? null : <ChangePreview text={selected.preview} />}
         {mail.needed ? <ApprovalDetails input={selected.input} envelope={mail.envelope} mail />
-          : <pre tabIndex={0} aria-label="Request details">{selected.details}</pre>}
+          : showsBrowser(selected.tool) ? null : <pre tabIndex={0} aria-label="Request details">{selected.details}</pre>}
+        <ShowBrowser tool={selected.tool} input={selected.input} name={selected.app} />
         {mail.failed ? <p role="alert">{MAIL_UNCHECKED}</p> : null}
       </section>
       : items.length === 0 ? <p>No pending requests.</p> :

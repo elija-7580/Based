@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { screenWriters, stripTSComments } from "./design-guard.mjs";
+import { handMadePopups, popupSurfaces, screenWriters, stripTSComments } from "./design-guard.mjs";
 
 const count = (src, file = "x.tsx") => (stripTSComments(src, file).match(/<button\b/g) ?? []).length;
 
@@ -31,6 +31,23 @@ test("size=\"sm\" wird nach dem Entfernen der Kommentare gezählt (docs/design/e
   const src = stripTSComments(`// size="sm" im Kommentar
   export const D = () => <><BasedButton size="sm" label="a" /><BasedButton size={"sm"} label="b" /><BasedButton size="md" label="c" /></>;`);
   assert.equal((src.match(/\bsize\s*=\s*(?:"sm"|\{\s*"sm"\s*\})/g) ?? []).length, 2);
+});
+
+test("von Hand gebaute Menüs und Fenster werden erkannt, Bausteine nicht", () => {
+  const src = `export const E = ({ m }) => <>
+    <div className="popover" role="dialog" aria-label="Permission"><button role="option" onClick={() => m("menu")}>x</button></div>
+    <ul onKeyDown={(e) => e.key > "a"} role={m ? "menu" : undefined} />
+    <Popover role="menu" label="Views" />
+    <BasedPicker label="Permission" /><p role={m ? "alert" : "status"} />
+  </>;`;
+  assert.equal(handMadePopups(src), 2);
+});
+
+test("eigene Menüflächen im CSS werden erkannt, die Glas-Fassung zählt nicht extra", () => {
+  assert.equal(popupSurfaces(`.a { box-shadow: var(--shadow-menu); }
+    @media (min-width: 1px) { .b { color: red; box-shadow: var(--shadow-menu), 0 0 0 1px var(--line); } }
+    /* .c { box-shadow: var(--shadow-menu); } */ .d { box-shadow: var(--shadow-panel); }
+    [data-material="glass"] .a { box-shadow: var(--shadow-menu), var(--chrome-edge); }`), 2);
 });
 
 test("kein Test schreibt in die Ablage docs/design/screens", () => {

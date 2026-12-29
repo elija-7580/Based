@@ -14,3 +14,4 @@ export * from "./claude-plan.js";
 export * from "./plan-models.js";
 export * from "./files.js";
 export * from "./terminal.js";
+export * from "./hosts.js";

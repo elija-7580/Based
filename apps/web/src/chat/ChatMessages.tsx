@@ -17,19 +17,21 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedApproval, BasedIconButton, BasedToast } from "@based/ui/astryx";
+import { copyText } from "../shell/copyText.js";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle, useSlices } from "@based/ui";
-import { activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, secretAskIDs, conversationSteps, type ConversationStep, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import { SecretAsks } from "../secrets/SecretAsks.js";
 import type { StoreClient } from "../worker/client.js";
-import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "./steps.js";
+import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, stepLabel } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
+import { ShowBrowser } from "./AgentBrowserPanel.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
@@ -106,9 +108,10 @@ export interface MessageActions extends TurnActions {
 /** Ohne `busy`: das kommt über `BusyContext`, damit am Anfang und Ende einer Antwort nur die Leisten neu zeichnen. */
 interface TurnActions {
   schedule?: (text: string) => void;
-  edit: (ordinal: number) => void;
+  /** Ohne (Gespräch mit dem Hauptagenten): was gesagt ist, bleibt stehen. */
+  edit?: ((ordinal: number) => void) | undefined;
   /** `shown`: der Text der Fassung, die gerade zu sehen ist, wenn es nicht die neueste ist. */
-  rewrite: (ordinal: number, kind: RewriteKind, shown?: string) => void;
+  rewrite?: ((ordinal: number, kind: RewriteKind, shown?: string) => void) | undefined;
   fork?: ((ordinal: number) => void) | undefined;
   /** Um diese Zugänge hatte die letzte Antwort gebeten, jetzt sind sie da: der Agent kann weitermachen. */
   handedOver?: ((names: readonly string[]) => void) | undefined;
@@ -145,16 +148,17 @@ function useSpeech(text: string): { supported: boolean; speaking: boolean; toggl
 }
 
 function CopyButton({ text, what }: { text: string; what: string }) {
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<boolean>();
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => setDone(false), 1500);
+    const t = setTimeout(() => setDone(undefined), 1500);
     return () => clearTimeout(t);
   }, [done]);
-  return (
+  return <>
     <BasedIconButton label={done ? "Copied" : `Copy ${what}`} icon={<Icon name={done ? "check" : "duplicate"} size={16} />} testID="chat-copy"
-      onClick={() => { void navigator.clipboard?.writeText(text).then(() => setDone(true), () => undefined); }} />
-  );
+      onClick={() => { setDone(undefined); void copyText(text).then(setDone); }} />
+    <BasedToast open={done === false} onClose={() => setDone(undefined)} testID="chat-copy-failed">Could not copy. Select the text to copy it.</BasedToast>
+  </>;
 }
 
 function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: TurnActions }) {
@@ -163,7 +167,7 @@ function UserActions({ text, ordinal, actions }: { text: string; ordinal: number
     <div className="chat-actions chat-actions-user" role="toolbar" aria-label="Message actions" data-testid="user-actions">
       <CopyButton text={text} what="message" />
       {actions.schedule && <BasedIconButton label="Schedule this message" icon={<Icon name="calendar" size={16} />} onClick={() => actions.schedule?.(text)} />}
-      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
+      {actions.edit && <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={busy} testID="chat-edit" onClick={() => actions.edit?.(ordinal)} />}
     </div>
   );
 }
@@ -178,9 +182,11 @@ function AnswerActions({ text, earlier, ordinal, actions, details }: { text: str
     // Alles im Menü gilt dem Chat, in dem es aufging; steht inzwischen ein anderer da, lehnt der es ab (ChatView, `held`).
     const now = actions.current?.() ?? actions;
     showMenu([
-      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => now.rewrite(ordinal, "shorter", shown) },
-      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => now.rewrite(ordinal, "simpler", shown) },
-      ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
+      ...(actions.rewrite ? [
+        { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => now.rewrite?.(ordinal, "shorter", shown) },
+        { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => now.rewrite?.(ordinal, "simpler", shown) },
+      ] : []),
+      ...(actions.rewrite && (actions.savePage || actions.saveSkill) ? [{ separator: true as const }] : []),
       ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal, shown) }] : []),
       ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal, shown) }] : []),
       ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => now.fork?.(ordinal) }] : []),
@@ -189,10 +195,10 @@ function AnswerActions({ text, earlier, ordinal, actions, details }: { text: str
   return (
     <div className="chat-actions" role="toolbar" aria-label="Answer actions" data-testid="answer-actions">
       {text ? <CopyButton text={text} what="answer" /> : null}
-      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
+      {actions.rewrite && <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={busy} testID="chat-regenerate" onClick={() => actions.rewrite?.(ordinal, "again")} />}
       {speech.supported && text ? <BasedIconButton label={speech.speaking ? "Stop reading" : "Read aloud"} icon={<Icon name={speech.speaking ? "stop" : "speaker"} size={16} />} pressed={speech.speaking} testID="chat-speak" onClick={speech.toggle} /> : null}
       {details}
-      <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />
+      {(actions.rewrite || actions.savePage || actions.saveSkill || actions.fork) && <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />}
     </div>
   );
 }
@@ -240,7 +246,7 @@ const StepTitles = createContext<(id: string) => string | undefined>(() => undef
  * Ergebnis klappt auf; Freigabe und „Undo“ stehen an ihrer Zeile. Ein gescheiterter Zwischenschritt bleibt ruhig: Der
  * Agent versucht es meist anders. Rot wird erst die ganze Antwort, wenn sie scheitert.
  */
-export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (key: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
+export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** Die Antwort brach ab: Was noch lief, läuft nicht mehr. */ cut?: boolean; group: ConversationStep; approval: PendingApproval | undefined; onAnswer: (key: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
   const title = useContext(StepTitles);
   const part = group.parts[0]!;
@@ -248,7 +254,8 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
   const command = isCommand(part);
   const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
-  const target = targetName(many && !same ? "" : waitingTarget(part, approval), title);
+  const target = targetName(group.technical || (many && !same) ? "" : waitingTarget(part, approval), title);
+  const unconfirmed = cut && group.parts.some(unfinished);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many || !part.undo ? undefined : undo?.results[part.undo];
   const misses = group.parts.filter((p) => p.status === "failed").length;
@@ -256,7 +263,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const output = part.output ? plainOutput(part.output) : "";
   const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
   /** Befehle stehen einzeln in der aufgeklappten Zeile, jeder mit seiner Ausgabe. */
-  const nested = many && command;
+  const nested = many && (command || group.technical);
   // Was der Befehl selbst war, wenn die Zeile seinen Zweck nennt.
   const ran = command && !many && !approval && target !== part.toolName.trim() ? part.toolName.trim() : "";
   const details = [ran, output].filter(Boolean).join("\n\n");
@@ -272,12 +279,13 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   return (
     <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
       <div className="chat-step-row">
-        <StatusCircle state={failed ? "stopped" : misses ? "done" : STEP_STATE[part.status] ?? "done"} size={16} />
+        <StatusCircle state={failed || unconfirmed ? "stopped" : misses ? "done" : STEP_STATE[part.status] ?? "done"} size={16} />
         {/* BSD-600: der Name bleibt ganz, nur das Ziel kürzt; ganz lesbar per Tooltip */}
         <span className="chat-step-label">{group.label}</span>
         {target ? <span className="chat-step-target" title={target}>{target}</span> : null}
-        {many ? <span className="chat-step-count t-meta">{group.parts.length} times</span> : null}
+        {many ? <span className="chat-step-count t-meta">{group.parts.length} {group.technical ? "completed" : "times"}</span> : null}
         {misses ? <span className="chat-step-missed t-meta">{many && !failed ? `${misses} didn’t work` : "Didn’t work"}</span> : null}
+        {unconfirmed ? <span className="chat-step-missed t-meta">{NOT_CONFIRMED}</span> : null}
         <span className="chat-step-end">
           {page && !(result?.ok && !result.pending) ? <BasedButton variant="ghost" label="Open" ariaLabel={`Open ${target || "page"}`} onClick={() => { window.location.hash = routeToHash({ name: "page", id: page }); }} /> : null}
           {undo && token && !result?.ok ? (
@@ -289,7 +297,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
       </div>
       {failed && !command && !open && output ? <p className="t-desc chat-step-error">{output}</p> : null}
       {open && nested ? <div className="chat-step-nested" role="list" aria-label={group.label}>
-        {group.parts.map((p) => <StepRow key={p.id} group={{ id: p.id, label: group.label, parts: [p] }} approval={undefined} onAnswer={onAnswer} undo={undo} />)}
+        {group.parts.map((p) => <StepRow key={p.id} group={{ id: p.id, label: group.technical ? stepLabel(p.toolName, p.input) : group.label, parts: [p] }} approval={undefined} onAnswer={onAnswer} undo={undo} cut={cut} />)}
       </div> : null}
       {open && many && !nested ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
       {open && !nested && (!many || same) && details ? <div className="chat-step-output"><CodeBlock code={details} language="plaintext" hasLanguageLabel={false} /></div> : null}
@@ -300,6 +308,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
             : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : command || approval.call.name.trim() === wanted ? "Command" : "Details"} />}
           {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
+          <ShowBrowser tool={approval.call.name} input={approval.call.arguments} name="Based" />
           <BasedApproval key={approval.key} testID="chat-approval" always={false} checked={!approval.checking && (!sends || !!mail.envelope)} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
           onAnswer={(c) => onAnswer(approval.key, c !== "deny")} /></>
       ) : null}
@@ -345,7 +354,7 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
   return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
 }
 
-const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, secrets, onGrow }: { /** Bitten um einen Zugang, wie `requests`. */ secrets: string; onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
+const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, cut, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, secrets, onGrow }: { /** Bitten um einen Zugang, wie `requests`. */ secrets: string; onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; /** Ohne Ende, und niemand arbeitet mehr daran. */ cut: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
   const turn = item.turn;
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
@@ -360,7 +369,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
-  const nothing = turn.done && !viewing && !turn.error && !turn.stopped && !interrupted && !requests && !secrets && !turn.notices.length && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
+  const nothing = !viewing && !interrupted && !requests && !secrets && emptyAnswer(turn);
   return (
     <ChatMessage sender="assistant">
       <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined} data-last={last ? "" : undefined}>
@@ -371,9 +380,9 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
           {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage"><ModelLogo model={(viewing ?? turn).model} />{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
-              const rows = shownSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
+              const rows = conversationSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
               return rows.length ? <div key={block[0]!.id} className="chat-steps" role="list" aria-label="Steps">
-                {rows.map(g => <StepRow key={g.id} group={g} approval={approvals.find(a => a.call.id === g.parts[0]!.id)} onAnswer={onAnswer} undo={undo} />)}
+                {rows.map(g => <StepRow key={g.id} group={g} approval={approvals.find(a => a.call.id === g.parts[0]!.id)} onAnswer={onAnswer} undo={undo} cut={cut} />)}
               </div> : null;
             }
             const p = block;
@@ -391,8 +400,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
           {turn.error && !turn.stopped ? last ? (
             <Banner status="error" title={turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed"} description={failureText(turn.error)} endContent={<Button label="Retry" onClick={onRetry} />} />
           ) : <p className="t-meta" data-testid="failed-earlier" title={failureText(turn.error)}>This answer failed.</p> : null}
-          {interrupted ? <Banner status="info" title="This answer didn’t finish" description="Based was closed or lost the connection while answering." endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
-          {/* Fertig, ohne Fehler und ohne ein Wort: sagen, dass es am Modell lag (Astra, 27.12.2026, M221). */}
+          {interrupted ? <Banner status="info" title="This answer didn’t finish" description={cutOffText(turn)} endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
           {nothing ? last ? <Banner status="info" title="The model sent an empty answer" description="Try again, or choose another model." endContent={<Button label="Retry" onClick={onRetry} />} /> : <p className="t-meta">The model sent an empty answer.</p> : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
@@ -435,17 +443,17 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   now.current = p;
   const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (token: string) => now.current.undo?.run(token) }), []);
   const { actions: a, undo } = p;
-  const any = !!a, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, handedOver = !!a?.handedOver, saveSkill = !!a?.saveSkill;
+  const any = !!a, edit = !!a?.edit, rewrite = !!a?.rewrite, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, handedOver = !!a?.handedOver, saveSkill = !!a?.saveSkill;
   const actions = useMemo<TurnActions | undefined>(() => any ? {
     current: () => now.current.actions,
-    edit: (n) => now.current.actions?.edit(n),
-    rewrite: (n, kind, shown) => now.current.actions?.rewrite(n, kind, shown),
+    ...(edit ? { edit: (n: number) => now.current.actions?.edit?.(n) } : {}),
+    ...(rewrite ? { rewrite: (n: number, kind: RewriteKind, shown?: string) => now.current.actions?.rewrite?.(n, kind, shown) } : {}),
     ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),
     ...(handedOver ? { handedOver: (names: readonly string[]) => now.current.actions?.handedOver?.(names) } : {}),
     ...(fork ? { fork: (n: number) => now.current.actions?.fork?.(n) } : {}),
     ...(savePage ? { savePage: (n: number, shown?: string) => now.current.actions?.savePage?.(n, shown) } : {}),
     ...(saveSkill ? { saveSkill: (n: number, shown?: string) => now.current.actions?.saveSkill?.(n, shown) } : {}),
-  } : undefined, [any, schedule, fork, savePage, saveSkill]);
+  } : undefined, [any, edit, rewrite, schedule, handedOver, fork, savePage, saveSkill]);
   const results = undo?.results, session = undo?.session;
   const steadyUndo = useMemo<ToolUndo | undefined>(() => results && { results, session, run: calls.run }, [results, session, calls]);
   return { ...calls, actions, undo: steadyUndo };
@@ -520,7 +528,7 @@ export function ChatMessages({ chat, items, running, reconnecting = false, resum
         const i = from + k, end = i === items.length - 1;
         if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
         const active = running && !item.turn.done && end;
-        return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
+        return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} cut={!item.turn.done && (end ? resumable && !running : true)} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
           approvals={end && approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
           client={client} requests={requests[i]?.join(" ") ?? ""} secrets={secrets[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
       })}

@@ -9,6 +9,8 @@ import { BlockView } from "../components/BlockView.js";
 import { slots } from "../slots.js";
 import { Icon } from "../icons.js";
 import { useBackStep } from "../shell/backSteps.js";
+import { MissingPage } from "../shell/MissingPage.js";
+import { editorClient } from "../editorSlot.js";
 import { peekWidthPref } from "../shell/storage.js";
 import { openOverlay } from "@based/ui/native";
 import "./rowPeek.css";
@@ -84,6 +86,8 @@ function Body({ p }: { p: Props }) {
     const el = bodyRef.current;
     (el?.hasAttribute("data-autofocus") ? el : el?.querySelector<HTMLElement>("[data-autofocus]"))?.focus({ preventScroll: true });
   }, []);
+  const client = editorClient();
+  if (!p.row && client) return <MissingPage client={client} pageID={p.rowID} className="row-peek-gone" />;
   if (!p.row || p.row.trashedAt !== undefined) return <p className="t-desc row-peek-gone" role="status">This page was deleted.</p>;
   const Editor = slots.PageEditor;
   const Activity = slots.RowActivity;

@@ -73,10 +73,27 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(client.getState().notice?.message).toContain("disk is full");
     full = false;
     await vi.waitFor(() => expect(client.unsavedWrites).toBe(0), 4000);
+    expect(client.getState().notice?.message).toBe("Saving works again. Your text is saved.");
     expect((host as unknown as { store: { blocks: Map<string, { text?: unknown }> } }).store.blocks.get(block)?.text).toBe("zwei");
     expect(client.getState().status.state).toBe("local");
     expect(page.lastError).toBeUndefined();
     expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
+  });
+
+  it("volle Platte, die SQLite nur als Lesefehler meldet: Hinweis und Fehler sagen es verständlich und bleiben wahr", async () => {
+    const { client, db, sent } = setup();
+    await client.init({});
+    const real = db.run.bind(db);
+    let full = true;
+    db.run = (sql, params) => { if (full) throw new Error("write: SQLITE_IOERR: sqlite3 result code 10: disk I/O error"); real(sql, params); };
+    await expect(client.command({ op: "newTask", title: "x" })).rejects.toThrow(/^Based couldn't write to this device\. The disk may be full\./);
+    await settle();
+    expect(client.getState().notice).toMatchObject({ lasting: true, message: expect.stringContaining("The disk may be full") });
+    expect(client.getState().notice?.message).toContain("Don't reload");
+    full = false;
+    await vi.waitFor(() => expect(client.getState().notice?.message).toBe("Saving works again."), 4000);
+    expect(client.getState().notice?.lasting).toBeUndefined();
+    expect(sent.some((e) => e.type === "notice" && e.message.includes("Your text is saved."))).toBe(false);
   });
 
   it("Text aus dem Y.Doc ändert nur den Text: Häkchen und Löschen eines Agenten im selben Augenblick bleiben", async () => {
@@ -328,6 +345,23 @@ describe("Store-Worker-Schnittstelle", () => {
     const o = client.getState().outline!;
     expect(o.children[sectionKey("private")]).toEqual([a, homePageID]);
     expect(o.favorites).toEqual([a]);
+  });
+
+  it("Datenbankzeile als Favorit: kommt an, ihr Symbol auch, und geht mit ihr in den Papierkorb", async () => {
+    const { client } = setup();
+    await client.init({});
+    const db = await client.command<string>({ op: "createDatabase", rows: 1, title: "Runs" });
+    const page = await client.openPage(db);
+    const row = page.store.children("d:" + page.store.blocks.get(db)!.props!.databaseID!)[0]!;
+    await client.command({ op: "favorite", ids: [row], on: true });
+    await settle();
+    expect(client.getState().outline!.favorites).toEqual([row]);
+    page.store.transact("Icon", (tx) => tx.update(row, (b) => { b.props = { ...b.props, icon: "🙂" }; }));
+    await expect.poll(() => client.getState().outline!.starred?.[row]?.icon).toBe("🙂");
+    page.close();
+    await client.command({ op: "trash", ids: [row] });
+    await settle();
+    expect(client.getState().outline!.favorites).toEqual([]);
   });
 
   it("Quick Find: Treffer mit Pfad; neuere Suche bricht ältere ab", async () => {

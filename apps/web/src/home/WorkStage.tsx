@@ -15,7 +15,7 @@ import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { useDeleteProject } from "./deleteProject.js";
 import { NewProject } from "./NewProject.js";
-import { lineSteps, onAxis, projectMap, type MapProject, type MapStep, type ProjectsWork } from "./mapSteps.js";
+import { inWindow, lineSteps, onAxis, projectMap, type MapProject, type MapStep, type ProjectsWork } from "./mapSteps.js";
 import "./workStage.css";
 
 export type StageView = "overview" | "timeline";
@@ -54,13 +54,11 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   // Offen steht, wo etwas passiert; Ruhendes ist eine Zeile.
   const isOpen = (p: MapProject) => (p.status === "needs" || p.status === "running" || p.status === "queued") !== flipped.has(p.id);
   const all = (p: MapProject) => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" });
-  const form = adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
-  if (!map.length) return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
-    {form ?? <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
-      {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} />}
-  </section>;
+  const form = adding ? <NewProject key="new-project" client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
   return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
-    {view === "timeline" ? <Axis map={map} now={now} onStep={onStep} /> : <>
+    {/* Das Formular steht mit und ohne Projekte an derselben Stelle, sonst finge es beim ersten Projekt leer von vorn an (Astra, E1-003). */}
+    {!map.length ? form ? null : <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
+      {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} /> : view === "timeline" ? <Axis map={map} now={now} onStep={onStep} onOpen={all} /> : <>
       <ul className="stage-tree">
         {map.map((p) => {
           // Ohne Projekt wächst die Liste sonst mit jedem Lauf: Offenes und nur das zuletzt Fertige (Elija 24.12.2026).
@@ -92,7 +90,7 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   </section>;
 }
 
-function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; onStep: (s: MapStep) => void }) {
+export function Axis({ map, now, onStep, onOpen }: { onOpen: (project: MapProject) => void; map: readonly MapProject[]; now: number; onStep: (s: MapStep) => void }) {
   // Elija 24.12.2026: Die Achse lässt sich blättern (eine Woche vor und zurück), „Today“ führt zurück.
   const [shift, setShift] = useState(0);
   const today = dayStart(now), from = dayStart(now, shift - BEFORE), to = dayStart(now, shift + DAYS - BEFORE);
@@ -100,10 +98,10 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
   const shown = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   const at = ((now - from) / (to - from)) * 100;
   // Elija 24.12.2026: Auf die Zeitachse gehören Projekte. Einzelne Läufe und Fragen ohne Projekt stehen in den Runs.
-  const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
+  const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => inWindow(s, from, to, now)), 6), from, to, now) })).filter((g) => g.rows.length);
   return <div className="axis" data-testid="home-axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
     <div className="axis-nav" role="group" aria-label="Timeline range">
-      <span className="t-meta" data-testid="axis-range">{shown(from)} – {shown(to - DAY)}</span>
+      <span className="t-meta" data-testid="axis-range">{shown(from)} – {shown(days[days.length - 1]!)}</span>
       {shift ? <BasedButton label="Today" variant="ghost" onClick={() => setShift(0)} /> : null}
       <BasedIconButton label="Earlier" tooltip="One week earlier" icon={<span className="axis-back"><Icon name="forward" size={16} /></span>} onClick={() => setShift((n) => n - 7)} />
       <BasedIconButton label="Later" tooltip="One week later" icon={<Icon name="forward" size={16} />} onClick={() => setShift((n) => n + 7)} />
@@ -114,7 +112,9 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
       <div className="axis-grid" aria-hidden="true">{days.map((d) => <span key={d} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined} />)}</div>
       {at >= 0 && at <= 100 ? <i className="axis-now" aria-hidden="true" /> : null}
       {groups.length ? groups.map(({ p, rows }) => <section key={p.id || "none"} aria-label={p.name} data-testid="home-project">
-        <h3 className="t-label axis-name"><Part p={p} />{p.name}<span className="t-meta">{p.done}/{p.total}</span></h3>
+        <h3 className="t-label axis-name"><Part p={p} />
+          <BasedButton variant="ghost" label={p.name} ariaLabel={`Open project ${p.name}`} onClick={() => onOpen(p)} />
+          <span className="t-meta">{p.done}/{p.total}</span></h3>
         <ol>{rows.map(({ step, from: x, to: end, after }, i) => <li key={step.id}>
           {after.map((n) => <i key={n} className="axis-dep" aria-hidden="true" style={{ "--x": `${rows[n]!.from}%`, "--w": `${x - rows[n]!.from}%`, "--rows": i - n } as CSSProperties} />)}
           <BasedWorkBar title={step.title} state={step.state} who={step.who} from={x} to={end} mark={<Mark state={step.state} />} onClick={() => onStep(step)} testID="axis-step" />

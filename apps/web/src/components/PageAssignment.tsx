@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 import type { AgentSnapshot, DelegateResult } from "@based/brain";
 import { BasedButton, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import type { MailStore } from "../mail/store.js";
 import { aiSetting } from "../shell/ai.js";
 import { isGuest } from "../shell/guest.js";
@@ -30,16 +31,18 @@ export function PageAssignment({ pageID, title, kind, onNavigate, ...props }: Pr
     onOpen={(type, id) => onNavigate({ name: type === "run" ? "agent" : "page", id })} />;
 }
 
-export function SourceAssignment({ client, source, snap, placeholder, context, onOpen, close }: Props & {
+export function SourceAssignment({ client, source, snap, placeholder, context, onOpen, close: closed }: Props & {
   source: AssignmentSource; placeholder: string; context: string; onOpen(type: "task" | "run", id: string): void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useKeptDraft(JSON.stringify(["assign", source.type, source.type === "mail" ? source.accountID : "", source.id]));
+  const close = () => { setDraft(""); closed(); };
   const [recipient, setRecipient] = useState("auto");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<{ rowID: string; runID: string; duplicate: boolean; who: string }>();
   const pending = useRef(false);
   const loadError = useSnapshot(client, "agents", !snap);
+  const readOnly = useSyncExternalStore(client.subscribe, () => client.getState().status.state === "readonly");
   const taskTitle = source.type === "task" ? client.getState().titles.get(source.id) : undefined;
   const { options, target } = assignmentOptions(snap, recipient, [taskTitle, draft].join(" "));
   const hasTask = !!draft.trim() || !!taskTitle?.trim();
@@ -55,6 +58,7 @@ export function SourceAssignment({ client, source, snap, placeholder, context, o
       if (source.type === "mail") {
         const result = await source.store.assignThread(source.accountID, source.id, input);
         setSaved({ rowID: result.rowID, runID: result.runID, duplicate: false, who: target.label });
+        setDraft("");
       } else {
         const result = await client.agents<DelegateResult>({
           op: "delegate", ...input, ...(source.type === "task" ? { rowID: source.id } : { source: { type: source.type, id: source.id } }),
@@ -62,6 +66,7 @@ export function SourceAssignment({ client, source, snap, placeholder, context, o
         if (result.status === "rejected") return setError(result.message);
         if (result.status === "duplicate" && draft.trim()) return setError("Already assigned. These instructions weren’t sent. Choose another recipient or open the run in Activity.");
         setSaved({ rowID: result.rowID, runID: result.run.id, duplicate: result.status === "duplicate", who: target.label });
+        setDraft("");
       }
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
@@ -95,10 +100,11 @@ export function SourceAssignment({ client, source, snap, placeholder, context, o
       </div>
       {snap && <BasedPicker label="To" options={options} value={recipient} defaultValue="auto" testID="source-recipient"
         onChange={v => { if (!pending.current) { setRecipient(v); setError(""); } }} />}
-      <BasedButton label="Assign" variant="primary" disabled={!snap || !target || !hasTask} busy={busy} onClick={() => void send()} />
+      <BasedButton label="Assign" variant="primary" disabled={!snap || !target || !hasTask || readOnly} busy={busy} onClick={() => void send()} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
       <span className="page-assignment-context t-desc" data-page={source.type === "page" ? "" : undefined} title={context}>{context}</span>
       {loadError ?? (!snap && <span className="t-desc" role="status">Loading agents…</span>)}
+      {readOnly && <span role="status" className="t-desc">This workspace is read-only right now. Your text stays here.</span>}
       {!target && !error && <span role="alert" className="t-desc">Choose an available agent or squad.</span>}
       {error && <span role="alert" className="t-desc">{error}</span>}
     </>}

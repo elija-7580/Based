@@ -169,7 +169,23 @@ for (const theme of ["light", "dark"] as const) {
     // Anhalten nimmt die Termine von der Startseite, die Verbindung bleibt; Fortsetzen holt sie wieder
     await manage(work, "Pause");
     await expect(work.getByTestId("connection-state")).toHaveText("Paused");
-    await manage(work, "Resume");
+    // Der Kalender nennt ihn beim Namen, statt „could not be checked“ zu melden, und setzt ihn dort fort.
+    await page.goto("/#calendar");
+    const calendar = page.getByTestId("calendar-screen");
+    await expect(calendar).toContainText("“Work” is paused.");
+    await expect(calendar.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        expect(await noSideScroll(page)).toBe(true);
+        await page.screenshot({ path: `test-results/screens/web-calendar-paused-${theme}-${size.width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 820 });
+    }
+    await calendar.getByRole("button", { name: "Resume" }).click();
+    await expect(calendar.getByText("“Work” is paused.")).toHaveCount(0);
+    await openSettings(page);
     await expect(work.getByTestId("connection-state")).toHaveText("Connected");
     // Entfernen fragt nach
     for (const row of [work, priv]) {
@@ -183,7 +199,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator("[data-testid=home-row][data-kind=event]")).toHaveCount(0);
   });
 
-  test(`Home opens calendar notes with Enter (${theme})`, async ({ page }) => {
+  test(`Home opens the calendar with Enter and opens notes explicitly (${theme})`, async ({ page }) => {
     await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await openSettings(page);
     await page.getByRole("button", { name: "Connect Google calendar link" }).click();
@@ -196,6 +212,11 @@ for (const theme of ["light", "dark"] as const) {
     await review.click();
     await page.getByTestId("home-list").focus();
     await page.keyboard.press("Enter");
+    await expect(page.getByTestId("calendar-screen")).toBeVisible();
+    await expect(page.getByTestId("call-title")).toHaveCount(0);
+    await page.goto("/#home");
+    await review.click();
+    await page.getByTestId("home-preview").getByRole("button", { name: "Meeting notes" }).click();
     await expect(page.getByTestId("call-title")).toContainText("Offsite");
     await expect(page.getByTestId("call-not-recorded")).toBeVisible();
     await page.goBack();

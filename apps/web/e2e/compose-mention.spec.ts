@@ -58,7 +58,7 @@ async function insertInline(page: Page, field: Locator) {
   await page.keyboard.type("@");
   await expect(list).toBeVisible();
   // Tasten stehen dort erst beim Halten von ⌘
-  await expect(list.locator(".mention-foot")).toBeHidden();
+  await expect(list.locator(".based-field-list-foot")).toBeHidden();
   await expect(page.getByRole("dialog", { name: "Mention", exact: true })).toHaveCount(0);
   await expect(field).toBeFocused();
   await page.keyboard.press("Escape");
@@ -200,9 +200,8 @@ test("a request can reference all seven kinds through one picker", async ({ page
     await c.command({ op: "seedDatabase", count: 3 });
     return c.command({ op: "linkedTask", from, title: "Book flights" });
   }, from);
-  await page.goto("/#tasks");
-  await page.getByTestId("tasks-nav-requests").click();
-  const field = page.getByLabel("Tell the main agent");
+  await page.goto("/#page-" + task);
+  const field = page.getByRole("textbox", { name: "Comment", exact: true });
   await field.focus();
   const targets = [["Weekend plan", "page"], ["Book flights", "page"], ["Lou Winters", "person"], ["Weekly sync with Northwind", "call"],
     ["Luggage.txt", "file"], ["Row 2", "page"], ["Quarterly numbers are in", "mail"]] as const;
@@ -223,7 +222,9 @@ test("a request can reference all seven kinds through one picker", async ({ page
   const value = await field.inputValue();
   expect(value).toContain("based://page/" + task);
   expect(value).not.toMatch(/Private list|lou@example/);
-  await field.press("ControlOrMeta+Enter");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await page.evaluate((t) => (globalThis as unknown as { __basedTasks: { runtime: { submit(text: string): Promise<unknown> } } }).__basedTasks.runtime.submit(t), value);
+  await page.goto("/#tasks~requests");
   const card = page.getByTestId("task-card").filter({ hasText: "Weekend plan" });
   await expect(card.getByRole("link")).toHaveCount(7);
   await card.getByRole("link", { name: "Book flights" }).press("Enter");
@@ -243,4 +244,27 @@ test("reply mentions only include visible reference text in the fake outgoing me
   await body.press("ControlOrMeta+Enter");
   await expect.poll(sent).toHaveLength(1);
   expect((await sent())[0]).toMatchObject({ text });
+});
+
+for (const area of ["home", "chat"]) test(area + " previews a chosen page and preserves the draft", async ({ page }) => {
+  const id = await start(page, area);
+  const field = area === "home" ? page.locator("#home-ask") : page.getByLabel("Ask Based", { exact: true }).first();
+  await field.fill("Compare @Weekend plan with ");
+  await expect(page.getByTestId("draft-pages")).toHaveCount(0);
+  await page.keyboard.type("@Weekend");
+  await expect(page.getByTestId("mention-list").getByRole("option", { name: /Weekend plan/ }).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  const before = await field.inputValue();
+  const chosen = page.getByTestId("draft-pages").getByRole("button");
+  await expect(chosen).toHaveCount(1);
+  await chosen.click();
+  const preview = page.getByTestId("draft-page-preview");
+  await expect(preview.getByRole("link", { name: "Open page" })).toHaveAttribute("href", "#page-" + id);
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(before);
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue(before + "!");
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
 });

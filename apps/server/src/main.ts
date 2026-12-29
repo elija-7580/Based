@@ -24,12 +24,14 @@ import { McpGrants } from "./mcp-oauth.js";
 import { OwnerDevices } from "./devices.js";
 import { createApp } from "./app.js";
 import { githubOptions } from "./github.js";
+import type { RunRedaction } from "./run-redaction.js";
 import { ServerAgents } from "./agent-engine.js";
 import { CliChecks } from "./cli-checks.js";
 import { claudeSignInFor, type CodingHost } from "./plan-backend.js";
 import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
+import type { AgentBrowser } from "./agent-browser/index.js";
 import type { SharedConnectionTools } from "./shared-tools.js";
 import { cloudSource } from "./cloud-folders.js";
 import { desktopChannel } from "@based/core";
@@ -324,7 +326,7 @@ export const APP_ORIGINS: readonly string[] = ["tauri://localhost", "http://taur
  * Origins, die einen Server im Netz aus einem Fenster ansprechen dürfen: BASED_PUBLIC_URL, die Based-Apps (sonst
  * scheitert jede Anfrage der Mac- und iPhone-App an CORS), die http(s)-Origins aus BASED_ALLOWED_ORIGINS (mit
  * Komma getrennt, z. B. ein selbst gehosteter Web-Client) und die Web-App aus BASED_WEB_URL. Der Token bleibt für jede Anfrage Pflicht; der Server
- * setzt keine Cookies.
+ * setzt keine Cookies, die etwas öffnen (nur share-routes.ts merkt sich damit einen Beitritt).
  */
 export function serverOrigins(publicURL: string | undefined, extra: string | undefined, webURL?: string | undefined): string[] {
   const more = (extra ?? "").split(",").map((v) => allowedOrigin(v.trim())).filter((v): v is string => v !== undefined);
@@ -412,6 +414,8 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     // BSD-541: liegt das Embedding-Modell schon neben der Datenbank, sucht `recall` auch über stdio nach Bedeutung.
     const brain = new BrainIndex({ store: sync.store, pages, log, modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db) });
     void brain.start();
+    // Der Client ist weg: Index sichern und das Modell beenden, damit der Prozess endet.
+    process.stdin.once("end", () => brain.close());
     const server = createMcpServer(pages, { assets, localFiles: true, toolList: mcpToolList(process.env.BASED_MCP_TOOLS) });
     await server.connect(new StdioServerTransport());
     log.info("mcp on stdio", { db: opts.db });
@@ -466,8 +470,8 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     await started?.lookAgain();
   };
   if (pathStale) await pathChanged();
-  const shared = new SharedAccounts(sharedAccountFiles(opts.db));
-  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections });
+  const shared = new SharedAccounts({ ...sharedAccountFiles(opts.db), programs: opts.local });
+  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools, redaction?: RunRedaction, browser?: AgentBrowser) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections, redaction, browser });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
   const app = createApp({ selfAccess, agentPinnedOnly, shared, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS, opts.webURL),
     log,
@@ -475,7 +479,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
     ...(opts.publicURL ? { publicURL: opts.publicURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
-    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web, ctx.github, ctx.connections).engine() } : {}),
+    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; redaction?: RunRedaction | undefined; browser?: AgentBrowser | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web, ctx.github, ctx.connections, ctx.redaction, ctx.browser).engine() } : {}),
     projectModel: serverAgents(dummy).projectModel(), github: githubOptions(process.env),
     agentModels: (store) => serverAgents(store),
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token

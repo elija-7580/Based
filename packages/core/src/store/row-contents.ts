@@ -26,8 +26,10 @@ export function loadRowContents(store: WorkspaceStore, rowIDs: readonly string[]
 /** `run` ausführen, sobald der Store den Inhalt der Zeilen hat: sofort, wenn er ihn schon führt. Kommt er nicht, geschieht nichts. */
 export function withRowContents(store: WorkspaceStore, rowIDs: readonly string[], run: () => void): void {
   const wait = loadRowContents(store, rowIDs);
-  if (wait) void wait.then(run, () => undefined);
-  else run();
+  if (!wait) return run();
+  // ⌘Z, bevor es so weit ist, meint diesen Schritt und nicht den davor.
+  const step = store.expectStep();
+  void wait.then(() => { if (step.arrived()) run(); }, () => { step.arrived(); });
 }
 
 /** Zeigt die Ansicht den Anfang des Seiteninhalts auf der Karte? (wie `cardCover` in database-ui) */

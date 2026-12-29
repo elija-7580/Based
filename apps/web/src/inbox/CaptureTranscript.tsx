@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toMs, type NotificationData } from "@based/brain";
 import { BasedButton, BasedConfirm } from "@based/ui/astryx";
-import { ideaProgress, ideaRoute } from "../capture/filing.js";
+import { ideaProgress, ideaRoute, ideaRuleChanged } from "../capture/filing.js";
 import { syncConfig } from "../shell/storage.js";
 import { workspaceAPI } from "../home/BackgroundWork.js";
 import { meetingHost } from "../editorSlot.js";
@@ -89,12 +89,13 @@ export function ideaHint(data: NotificationData, connected: boolean, rule: IdeaR
 }
 
 // One request per server for rows opened in quick succession. Not longer: the rule may just have been set up.
-const rules = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, { at: number; rule: Promise<IdeaRuleState | undefined> }>();
+const rules = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, { at: number; rev: number; rule: Promise<IdeaRuleState | undefined> }>();
 function ideaRule(target: NonNullable<ReturnType<typeof syncConfig.get>>) {
   const hit = rules.get(target);
-  if (hit && Date.now() - hit.at < 2_000) return hit.rule;
+  const rev = ideaRuleChanged.get();
+  if (hit?.rev === rev && Date.now() - hit.at < 2_000) return hit.rule;
   const rule = workspaceAPI<IdeaRuleState>(target, ideaRoute).catch(() => undefined);
-  rules.set(target, { at: Date.now(), rule });
+  rules.set(target, { at: Date.now(), rev, rule });
   return rule;
 }
 
@@ -105,36 +106,41 @@ const accepted = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, Map
 export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: string; data: NotificationData; writable: boolean; revision: number; onFiling?: () => void }) {
   const target = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [rule, setRule] = useState<{ target: typeof target; rule: IdeaRuleState | undefined }>();
+  const ruleRev = useSyncExternalStore(ideaRuleChanged.subscribe, ideaRuleChanged.get);
   const unclaimed = !data.captureIdea?.runID && data.captureIdea?.status === "waiting";
   useEffect(() => {
     if (!target || !unclaimed) return;
     let live = true;
     void ideaRule(target).then(value => { if (live) setRule({ target, rule: value }); });
     return () => { live = false; };
-  }, [target, unclaimed]);
+  }, [target, unclaimed, ruleRev]);
   const hint = ideaHint(data, !!target, rule?.target === target ? rule?.rule : undefined);
   const [checking, setChecking] = useState<typeof target>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const progress = ideaProgress(data);
   const failed = data.captureIdea?.status === "failed";
-  const attempt = id + ":" + data.captureIdea?.runID;
+  const version = data.captureIdea?.transcriptVersion;
+  const confirm = !!version && data.captureIdea?.status === "waiting";
+  const actionable = failed || confirm;
+  const action = version ? "Send full transcript" : "Retry filing";
+  const attempt = id + ":" + data.captureIdea?.runID + ":" + (version ?? "");
   const requested = target && accepted.get(target)?.get(attempt) === revision;
   useEffect(() => {
     // A new waiting/running receipt can precede the run snapshot. Even when
     // both failures lack a completion timestamp, allow a new decision.
-    if (!failed && target) accepted.get(target)?.delete(attempt);
+    if (!actionable && target) accepted.get(target)?.delete(attempt);
     setChecking(undefined);
     setMessage("");
-  }, [attempt, failed, revision, target]);
+  }, [attempt, actionable, failed, revision, target]);
   const retry = async () => {
-    if (!checking || checking !== syncConfig.get() || busy || accepted.get(checking)?.get(attempt) === revision) return;
+    if (!writable || !actionable || !checking || checking !== syncConfig.get() || busy || accepted.get(checking)?.get(attempt) === revision) return;
     const receipts = accepted.get(checking) ?? new Map<string, number>();
     receipts.set(attempt, revision);
     accepted.set(checking, receipts);
     setBusy(true);
     try {
-      await workspaceAPI(checking, ideaRoute, { retry: id });
+      await workspaceAPI(checking, ideaRoute, { retry: id, ...(version && { transcriptVersion: version }) });
     } catch (error) {
       if (receipts.get(attempt) === revision) receipts.delete(attempt);
       setMessage(error instanceof Error ? error.message : "Check the server connection.");
@@ -144,12 +150,12 @@ export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: str
     }
   };
   return <div className="inbox-idea">
-    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{failed && requested && !busy ? " · Retry requested." : failed && message ? " · " + message : ""}{hint ? " · " + hint.text : ""}</span>
+    <span role="status" className="t-desc">{ideaLabel(data)}{failed ? " · Filing failed" : ""}{progress.reason ? " · " + progress.reason : ""}{actionable && requested && !busy ? (version ? " · Requested." : " · Retry requested.") : actionable && message ? " · " + message : ""}{hint ? " · " + hint.text : ""}</span>
     {hint?.setup && onFiling ? <BasedButton label="Set up filing" onClick={onFiling} /> : null}
-    {writable && failed ? target ? <BasedButton label="Retry filing" busy={busy} disabled={requested} onClick={() => setChecking(target)} />
+    {writable && actionable ? target ? <BasedButton label={action} busy={busy} disabled={requested} onClick={() => setChecking(target)} />
       : <span className="t-desc">Connect to the server to retry filing.</span> : null}
-    {writable && failed && checking && checking === target ? <BasedConfirm open title="Retry filing this idea?" actionLabel="Retry filing"
-      description="The server will process the original again using your filing rule and subscription." danger={false}
+    {writable && actionable && checking && checking === target ? <BasedConfirm open title={version ? "Send the full transcript?" : "Retry filing this idea?"} actionLabel={action}
+      description={version ? "Your server will send the complete transcript to your configured subscription and file the result. The recording stays in Based." : "The server will process the original again using your filing rule and subscription."} danger={false}
       busy={busy} onConfirm={retry} onClose={() => setChecking(undefined)} /> : null}
   </div>;
 }

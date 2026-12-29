@@ -11,7 +11,7 @@ const SERVER = "http://based-server.test";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 function fakeServer(page: Page) {
-  const state = { mail: [] as Record<string, unknown>[], calendars: [] as Record<string, unknown>[], posted: [] as unknown[] };
+  const state = { mailEdits: 0, mail: [] as Record<string, unknown>[], calendars: [] as Record<string, unknown>[], posted: [] as unknown[] };
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
   void page.route(`${SERVER}/**`, async (route) => {
     const req = route.request();
@@ -27,6 +27,15 @@ function fakeServer(page: Page) {
     }
     if (method === "GET" && path === "/mail/v1/accounts") return json(route, { accounts: state.mail });
     if (method === "DELETE" && path.startsWith("/mail/v1/accounts/")) { state.mail = []; return json(route, { ok: true }); }
+    if (method === "PATCH" && path === "/mail/v1/accounts/m1") { state.mailEdits++; return json(route, { account: state.mail[0] }); }
+    if (method === "POST" && path === "/calendar/v1/accounts") {
+      const { name, user, server } = req.postDataJSON() as Record<string, string>;
+      if (req.postDataJSON().password === "rejected") return json(route, { error: "Use an app-specific password." }, 422);
+      state.posted.push(req.postDataJSON());
+      const account = { id: "c1", name, user, server };
+      state.calendars.push(account);
+      return json(route, { account, calendars: 2 }, 201);
+    }
     if (method === "GET" && path === "/calendar/v1/accounts") return json(route, { accounts: state.calendars });
     if (method === "DELETE" && path.startsWith("/calendar/v1/accounts/")) { state.calendars = []; return json(route, { ok: true }); }
     if (method === "GET" && path === "/calendar/v1/events") return json(route, { calendars: [], events: [] });
@@ -98,6 +107,59 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+// Elijá, 28.12.2026 („calendar funktioniert nicht“): iCloud stand als „Connected“ da, verbunden war nur die Mail, und ein
+// neues Passwort unter „Manage“ änderte daran nichts. Die Zeile sagt jetzt, was fehlt, und verbindet es dort.
+for (const theme of ["light", "dark"] as const) {
+  test(`iCloud nur mit Mail: die Zeile nennt den fehlenden Kalender und verbindet ihn (${theme})`, async ({ page, browserName }) => {
+    const server = fakeServer(page);
+    server.mail.push({ id: "m1", name: "me@icloud.com", email: "me@icloud.com", user: "me@icloud.com", state: "connected", unread: 0, imap: { host: "imap.mail.me.com", port: 993, secure: true }, smtp: { host: "smtp.mail.me.com", port: 587, secure: false } });
+    await page.setViewportSize(SIZES[0]!);
+    await open(page, theme);
+    const row = page.getByTestId("connection").filter({ hasText: "me@icloud.com" });
+    await expect(row.getByTestId("connection-detail")).toContainText("Mail · ");
+    await expect(row.getByTestId("connection-detail")).toContainText("Calendar not connected");
+    await expect(page.getByTestId("offer-state").filter({ hasText: "me@icloud.com (mail only)" })).toBeVisible();
+    const photo = async (name: string) => {
+      if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `test-results/screens/web-connections-${name}-${theme}-${size.width}.png` });
+      }
+      await page.setViewportSize(SIZES[0]!);
+    };
+    await photo("mail-only");
+    await row.getByRole("button", { name: "Connect calendar for me@icloud.com" }).click();
+    const form = page.getByTestId("connection-dialog");
+    await expect(row.getByTestId("connection-state")).toHaveText("Mail only");
+    await expect(form.getByLabel("Apple ID")).toHaveValue("me@icloud.com");
+    await expect(form.getByText(/Your mailbox and its password stay unchanged/)).toBeVisible();
+    await expect(form.getByLabel("App-specific password")).toBeFocused();
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const [field, line] = await Promise.all([form.getByLabel("App-specific password").boundingBox(), row.boundingBox()]);
+      expect(field!.x + field!.width, `${size.width}: Feld bleibt in der Zeile`).toBeLessThanOrEqual(line!.x + line!.width);
+    }
+    await page.setViewportSize(SIZES[0]!);
+    await photo("mail-only-form");
+    await form.getByLabel("Apple ID").fill("different@example.org");
+    await form.getByLabel("App-specific password").fill("rejected");
+    await form.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(form.getByText("Use an app-specific password.")).toBeVisible();
+    await expect(form.getByLabel("Apple ID")).toHaveValue("different@example.org");
+    await form.getByLabel("Apple ID").fill("me@icloud.com");
+    await form.getByLabel("App-specific password").fill("app-pw");
+    await form.getByRole("button", { name: "Connect calendar" }).click();
+    await expect(page.getByText("Connected iCloud with 2 calendars.", { exact: false })).toBeVisible();
+    expect(server.mailEdits).toBe(0);
+    expect(server.posted).toEqual([{ name: "iCloud", server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "app-pw" }]);
+    await expect(row).toHaveCount(1);
+    await expect(row.getByTestId("connection-detail")).toContainText("Mail and Calendar");
+    await expect(row.getByRole("button", { name: /Connect calendar/ })).toHaveCount(0);
+  });
+}
+
 // Codex-Review F19/R7 (13.12.2026): auch „Add account“ in Mail nimmt für iCloud und Fastmail den einen Weg – eine
 // Anmeldung legt Mail und Kalender an, statt nur Mail (und den Kalender später noch einmal unter Connections).
 test("Mail: „Add account“ mit iCloud-Adresse verbindet Mail und Kalender mit einer Anmeldung", async ({ page }) => {
@@ -128,7 +190,7 @@ test("Infomaniak Mail: Gerätepasswort mit Weg dorthin, auch bei eigener Domain;
   fakeServer(page);
   const reason = "Incoming mail (IMAP): the password was rejected. Infomaniak needs a device password for this address: in the Infomaniak Manager open Mail Service → your domain → the address → Devices → Add a device, then paste the new password here.";
   let sent: { imap?: { host: string } } = {};
-  await page.route(`${SERVER}/mail/v1/accounts`, (route) => {
+  await page.route(`${SERVER}/mail/v1/accounts*`, (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     sent = route.request().postDataJSON() as typeof sent;
     return route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: reason, field: "password" }) });

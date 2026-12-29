@@ -42,7 +42,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         const now = Date.now();
         const days = typeof a.days === "number" ? a.days : 7;
         const today = dayStart(now), tomorrow = dayStart(now, 1);
-        const due = dueItems(store, today - 365 * 86_400_000, dayStart(now, days + 1) - 1, 200);
+        const due = dueItems(store, today - 365 * 86_400_000, dayStart(now, days + 1) - 1);
         const dueLine = (d: (typeof due)[number]) => `- ${day(d.dueMs, d.allDay)} — ${d.title || "Untitled"} (id: ${d.rowID}) in “${d.databaseTitle}”`;
         const runs = listRecords<RunData>(store, RUN_TYPE);
         const runLine = (r: (typeof runs)[number]) => `- ${r.data.title || r.name || "Run"} (run id: ${r.id})${r.data.result ? `: ${r.data.result.split("\n")[0]!.slice(0, 160)}` : ""}`;

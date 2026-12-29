@@ -6,6 +6,7 @@ export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./block
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
 export { peerCarets, useLiveText, type PeerCaret } from "./blocks/realtime.js";
 export { placeThreads, type AnchoredThread, type TextAnchor } from "./blocks/comments.js";
+export type { PickedText } from "./blocks/picked.js";
 export type { MeetingHost, MeetingHostState, MeetingPlayback } from "./ui/meetingHost.js";
 export type { PageEditorProps } from "./ui/props.js";
 export type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef, Person } from "./ui/env.js";
@@ -27,7 +28,7 @@ export { LOAD_ORIGIN, MemoryYDocStore } from "./yjs/ydoc-store.js";
 export type { YDocStore } from "./yjs/ydoc-store.js";
 export { COLLAB_META_MAP, COLLAB_META_ORIGIN, CollabBinder, fromServer } from "./yjs/collab.js";
 export type { PagePeer, PresenceMe } from "./blocks/realtime.js";
-export type { CollabBinderOptions, CollabConnection, CollabHandle, CollabSource, PresenceChannel } from "./yjs/collab.js";
+export type { CollabBinderOptions, CollabConnection, CollabHandle, CollabSource, PresenceChannel, WindowChannel, WindowMessage } from "./yjs/collab.js";
 export type { LiveText } from "./yjs/text-session.js";
 export { richTextOf, TEXT_STORE_ORIGIN, TEXTS, textBlocksOf, textDocName, TextSession, writeRuns } from "./yjs/text-session.js";
 export type { TextSessionOptions } from "./yjs/text-session.js";

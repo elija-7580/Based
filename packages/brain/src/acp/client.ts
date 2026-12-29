@@ -19,7 +19,7 @@ export type AcpUpdate =
   | { type: "toolCall"; id: string; title: string; kind: string; status: string; input: JSONValue; diffs: AcpDiff[] }
   | { type: "toolCallUpdate"; id: string; status: string | undefined; title: string | undefined; output: string | undefined; diffs: AcpDiff[]; /** Eingabe, die erst nach dem Beginn kommt (Claude Code), mit gekürzten Texten. */ rawInput?: JSONValue }
   | { type: "plan"; entries: { content: string; status: string; priority: string }[] }
-  | { type: "usage"; inputTokens: number; outputTokens: number; costUSD: number | undefined }
+  | { type: "usage"; inputTokens: number; outputTokens: number; costUSD: number | undefined; context?: { used: number; size: number; source: "acp" } }
   | { type: "notice"; text: string }
   | { type: "modeChanged"; modeId: string }
   | { type: "commands"; commands: AcpCommand[] }
@@ -155,8 +155,15 @@ export function parseSessionUpdate(params: JSONValue | undefined): AcpUpdate | u
           return c === undefined ? [] : [{ content: c, status: s(o?.status) ?? "pending", priority: s(o?.priority) ?? "medium" }];
         }),
       };
-    case "usage_update":
-      return { type: "usage", inputTokens: n(u.inputTokens) ?? n(u.used) ?? 0, outputTokens: n(u.outputTokens) ?? 0, costUSD: n(obj(u.cost)?.amount) };
+    case "usage_update": {
+      const used = n(u.used), size = n(u.size);
+      // ACP used/size describes the session, not fresh billable input on every update.
+      return { type: "usage", inputTokens: n(u.inputTokens) ?? (size === undefined ? used : undefined) ?? 0,
+        outputTokens: n(u.outputTokens) ?? 0, costUSD: n(obj(u.cost)?.amount),
+        ...(used !== undefined && Number.isSafeInteger(used) && used >= 0 && size !== undefined && Number.isSafeInteger(size) && size > 0
+          ? { context: { used, size, source: "acp" as const } } : {}),
+      };
+    }
     case "notice": return { type: "notice", text: text || (s(u.message) ?? "") };
     case "current_mode_update": return { type: "modeChanged", modeId: s(u.currentModeId) ?? "" };
     case "available_commands_update":

@@ -10,14 +10,14 @@ import type { MenuEntry } from "../native/logic.js";
 import { openSystemMenu, registerSystemMenu, systemUI } from "../native/systemUI.js";
 import { buttonVariant, type BasedButtonVariant } from "./variants.js";
 
-export function SystemMenuButton({ label, entries, icon, children, variant, size = "md", wide }: {
-  label: string; entries: () => readonly MenuEntry[]; icon?: ReactNode; children?: ReactNode; variant: BasedButtonVariant; size?: "sm" | "md" | "lg"; wide?: boolean;
+export function SystemMenuButton({ label, entries, icon, children, variant, size = "md", wide, disabled = false }: {
+  label: string; entries: () => readonly MenuEntry[]; icon?: ReactNode; children?: ReactNode; variant: BasedButtonVariant; size?: "sm" | "md" | "lg"; wide?: boolean; disabled?: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const latest = useRef(entries);
   useLayoutEffect(() => { latest.current = entries; });
   useLayoutEffect(() => registerSystemMenu(button.current!, () => latest.current()), []);
-  return <Button ref={button} label={label} variant={buttonVariant(variant)} size={size} aria-haspopup="menu"
+  return <Button ref={button} label={label} variant={buttonVariant(variant)} size={size} isDisabled={disabled} aria-haspopup="menu"
     {...(icon ? { icon, isIconOnly: true } : { endContent: <Icon icon="chevronDown" size="sm" />, ...(children ? { children } : {}), ...(wide ? { width: "100%" } : {}) })}
     onClick={(e) => {
       const { x, y, width, height } = e.currentTarget.getBoundingClientRect();

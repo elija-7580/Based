@@ -171,6 +171,8 @@ test("What the site says about approvals is true in the code", () => {
 
 test("The areas on the home page are the ones in the sidebar of the app, and each tab opens its own sheet", () => {
   const nav = readFileSync(new URL("../../web/src/shell/sidebarNav.ts", import.meta.url), "utf8"), css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
+  // CLI sessions live in Chat, including when agent details are enabled.
+  assert.match(nav, /id: "coding", name: "Coding", home: "none"/);
   assert.deepEqual(AREAS.map(([, name]) => name).sort(), attrs(nav, /name: "([^"]+)", home: "top"/g).sort());
   for (const [id] of AREAS) {
     // The whole window of the app and the whole phone screen: another shape would be squeezed or cut, and the notes would point elsewhere.

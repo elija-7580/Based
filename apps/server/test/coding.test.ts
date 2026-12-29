@@ -6,10 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { CodingAPIError, CodingClient, CodingSessions, codingErrorMessage, type AgentDefinition } from "@based/brain";
+import { addRow, createTaskTracker } from "@based/core";
+import { AgentStore, startCodingRun, CodingAPIError, CodingClient, CodingSessions, codingErrorMessage, type AgentDefinition } from "@based/brain";
 import { listSessionFiles, spawnAgent } from "@based/brain/acp-node";
 import { execFileSync } from "node:child_process";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
+import { trackCodingWork, workPlace } from "../src/coding-work.js";
+import { silentLogger } from "../src/log.js";
 import { mergeAgents, parseCodingEnv, parseOptions } from "../src/main.js";
 
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
@@ -49,6 +52,86 @@ async function untilDone(url: string, id: string, since = 0) {
   }
   throw new Error("turn did not end");
 }
+
+describe("/coding an einer Aufgabe", () => {
+  /** Tracker mit einer Aufgabe im Workspace dieses Servers und ein Lauf für die Sitzung. */
+  async function working() {
+    const x = await setup();
+    const store = x.app.sync.store, agents = new AgentStore(store);
+    const c = createTaskTracker(store, { parent: "w" }), rowID = addRow(store, c.databaseID)!;
+    store.setText(rowID, "Fix login");
+    const made = await post(`${x.url}/coding/sessions`, { agent: "fake", cwd: x.root, work: { rowID, runID: "run-1" } });
+    expect(made.status).toBe(201);
+    const id = made.body!.id as string, view = made.body!.work as Record<string, unknown>;
+    const start = () => startCodingRun(agents, { runID: "run-1", rowID, agentName: "Fake Agent", coding: { session: id, folder: x.root, place: String(view.place) } });
+    const say = (prompt: string) => post(`${x.url}/coding/sessions/${id}/prompt`, { prompt });
+    const status = () => agents.run("run-1")?.data.status;
+    return { ...x, agents, id, view, start, say, status };
+  }
+
+  it("der Agent bekommt den Workspace, der Lauf folgt Antwort, Freigabe und Ende der Sitzung", async () => {
+    const { url, id, view, start, say, status, root } = await working();
+    expect(view).toMatchObject({ runID: "run-1", tracked: false, place: (await get(`${url}/coding/sessions`)).body!.place });
+    start();
+    expect((await get(`${url}/coding/sessions/${id}`)).body!.work).toMatchObject({ tracked: true });
+    await say("hello");
+    await expect.poll(status).toBe("needsYou");
+    await say(`edit ${root}/a.txt`);
+    await expect.poll(async () => ((await get(`${url}/coding/inbox`)).body!.items as unknown[]).length).toBe(1);
+    expect(status()).toBe("needsYou");
+    const item = ((await get(`${url}/coding/inbox`)).body!.items as { id: string }[])[0]!;
+    await post(`${url}/coding/inbox/${item.id}`, { optionId: "yes" });
+    await untilDone(url, id);
+    await expect.poll(status).toBe("needsYou");
+    expect(await del(`${url}/coding/sessions/${id}`)).toBe(200);
+    expect(status()).toBe("cancelled");
+  });
+
+  it("in Based gestoppt: der Agent hört auf, die Sitzung bleibt offen und lässt sich weiterführen", async () => {
+    const { url, id, start, say, status, agents } = await working();
+    start();
+    await say("wait");
+    await expect.poll(status).toBe("running");
+    agents.updateRun("run-1", { status: "cancelled" });
+    const state = async () => (await get(`${url}/coding/sessions/${id}`)).body!.state;
+    await expect.poll(state).toBe("idle");
+    expect((await say("hello")).status).toBe(202);
+    await expect.poll(state).toBe("idle");
+    expect(status()).toBe("cancelled");
+  });
+
+  it("die neue Sitzung nach einem Agentenwechsel führt die Aufgabe weiter, die alte nicht mehr", async () => {
+    const { url, root, id, start, agents } = await working();
+    start();
+    const next = await post(`${url}/coding/sessions`, { agent: "fake", cwd: root, handoffFrom: id, carryTranscript: true });
+    expect(next.body!.work).toMatchObject({ runID: "run-1" });
+    expect((await get(`${url}/coding/sessions/${id}`)).body!.work).toBeUndefined();
+    await post(`${url}/coding/sessions/${next.body!.id}/prompt`, { prompt: "hello" });
+    await expect.poll(() => agents.run("run-1")!.data.coding!.session).toBe(next.body!.id);
+    await del(`${url}/coding/sessions/${id}`);
+    expect(agents.run("run-1")!.data.status).not.toBe("cancelled");
+  });
+
+  it("nimmt nur wohlgeformte Kennungen, und ohne Aufgabe gibt es keine Werkzeuge", async () => {
+    const { url, root } = await setup();
+    for (const work of [undefined, "x", { rowID: "a b", runID: "r" }, { rowID: "a" }]) {
+      expect((await post(`${url}/coding/sessions`, { agent: "fake", cwd: root, work })).body!.work).toBeUndefined();
+    }
+    const unknown = await post(`${url}/coding/sessions`, { agent: "fake", cwd: root, work: { rowID: "nope", runID: "r" } });
+    expect(unknown.body!.work).toMatchObject({ tools: false, tracked: false });
+  });
+
+  it("nach einem Neustart enden die Läufe früherer Sitzungen dieses Servers, andere nicht", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "place-")), place = workPlace(dir);
+    expect(workPlace(dir)).toBe(place);
+    const { agents, app } = await working();
+    const run = (id: string, at: string) => agents.createRun({ kind: "subagent", status: "running", agentID: "main", title: id, external: true, coding: { session: "cs-old-1", folder: "/x", place: at } }, id);
+    run("mine", place); run("other", "elsewhere");
+    trackCodingWork(new CodingSessions({ agents: () => [], roots: [], connect: () => Promise.reject(new Error("no")) }), app.sync.store, place, silentLogger)();
+    expect(agents.run("mine")!.data.status).toBe("cancelled");
+    expect(agents.run("other")!.data.status).toBe("running");
+  });
+});
 
 describe("/coding", () => {
   it("Sitzung anlegen, Prompt, Ereignisse per Long-Poll", async () => {

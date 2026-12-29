@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { localModels } from "@based/brain";
 import { defaultModelsDir, FileModelStore } from "../src/models.js";
+import { languageCuts } from "../src/language-cuts.js";
 import { checkWav, downloadModelFile, findWhisper, whisperFromEnv } from "../src/transcribe.js";
 import { startApp, TOKEN } from "./helpers.js";
 
@@ -295,5 +296,52 @@ describe("POST /local/transcribe (BSD-231 Teil 3c)", () => {
     expect(checkWav(wav(1))).toBeUndefined();
     expect(checkWav(localModels.encodeWav(new Float32Array(10), 44_100))).toMatch(/16 kHz/);
     expect(existsSync("/definitely/not/here")).toBe(false);
+  });
+});
+
+describe("Language changes across pauses", () => {
+  const recording = (...seconds: number[]) => {
+    const samples = new Float32Array(seconds.reduce((sum, n) => sum + n, 0) * 16_000);
+    let pos = 0;
+    for (const [i, n] of seconds.entries()) {
+      if (i % 2 === 0) samples.fill(0.25, pos, pos + n * 16_000);
+      pos += n * 16_000;
+    }
+    return localModels.encodeWav(samples);
+  };
+
+  it("splits at the midpoint of long pauses only when speech resumes", () => {
+    expect(languageCuts(recording(9, 2, 8, 2, 10))).toEqual([10_000, 20_000]);
+    expect(languageCuts(recording(10, 1, 12))).toEqual([]);
+    expect(languageCuts(recording(0, 12, 10, 12, 0))).toEqual([]);
+    expect(languageCuts(recording(10, 8, 0.25))).toEqual([]);
+    expect(languageCuts(recording(6, 2, 2))).toEqual([]);
+    expect(languageCuts(recording(...Array.from({ length: 20 }, () => [8, 2]).flat(), 8))).toHaveLength(11);
+    const padded = recording(10, 2, 10);
+    padded[36] = 0;
+    expect(languageCuts(padded)).toEqual([]);
+  });
+
+  it("re-detects each language in auto, retains all audio and offsets, and respects a manual choice", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-languages-"));
+    const whisper = fakeWhisper(dir);
+    writeFileSync(whisper.bin, readFileSync(whisper.bin, "utf8")
+      .replace('language: at("-l")', 'language: seconds === 10 ? "de" : "fr"')
+      .replace('text: " Hallo zusammen."', 'text: seconds === 10 ? " Hallo." : " Bonjour."'));
+    const app = await startApp({ whisper });
+    apps.push(app);
+    const audio = recording(9, 2, 12);
+    const result = await post(app.url + "/local/transcribe?language=auto", audio);
+    expect(result.status).toBe(200);
+    const json = await result.json() as localModels.WhisperJSON;
+    expect(json.result?.language).toBeUndefined();
+    expect(localModels.parseWhisperJSON(json)).toEqual([
+      { start: 0, end: 1.5, text: "Hallo." }, { start: 10, end: 11.5, text: "Bonjour." },
+    ]);
+    expect(json.transcription?.at(-1)?.offsets?.to).toBe(23_000);
+    const manual = await post(app.url + "/local/transcribe?language=de", audio);
+    expect(manual.status).toBe(200);
+    const calls = readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
+    expect(calls.map(args => args[args.indexOf("-l") + 1])).toEqual(["auto", "auto", "de"]);
   });
 });

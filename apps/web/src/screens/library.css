@@ -5,6 +5,8 @@
 .lib-switch { flex: none; }
 .lib-switch > .lib-toolbar { flex: 0 1 auto; width: auto; min-width: 0; }
 .lib-switch.lib-with-tabs > .lib-toolbar { flex-basis: 100%; }
+/* Das Suchfeld teilt sich die Zeile mit fünf Reitern: Es wird schmaler, statt eine eigene Zeile zu nehmen. */
+.lib-switch.lib-with-tabs > .lib-search { flex: 1 1 11rem; max-width: 16rem; min-width: 0; }
 /* Die Filter bleiben eine Zeile: fehlt ein Stück, kürzt nur die Art ihren Text. Erst in einer schmalen Hälfte brechen sie um. */
 @container (min-width: 34rem) {
   .lib-switch.lib-with-tabs [role="toolbar"], .lib-switch.lib-with-tabs [role="toolbar"] > * { flex-wrap: nowrap; }
@@ -38,6 +40,7 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 .lib-date { color: var(--muted); white-space: nowrap; text-align: right; }
 .lib-columns .lib-date { text-align: right; }
 .lib-empty { display: flex; justify-content: center; }
+.lib-failed { padding: var(--space-3) var(--space-2); }
 
 /* Wo „Location“ fehlt, steht die Herkunft hinter dem Namen (am Telefon bleibt die Zeile, wie sie ist). */
 .lib-from { display: none; flex: 0 9 auto; min-width: var(--space-7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: normal; }

@@ -205,6 +205,18 @@ export class BoardSession {
     return this.undoManager.redo() !== null;
   }
 
+  private step: { n: number; item: unknown } | undefined;
+  /** Mehrmals gesichert, während man schreibt (`n` zählt die Bearbeitung), ist ein Schritt, solange nichts dazwischenkam. */
+  sameStep<T>(n: number, run: () => T): T {
+    const um = this.undoManager, top = um.undoStack.at(-1);
+    if (top && this.step?.n === n && this.step.item === top) um.captureTimeout = Infinity;
+    try { return run(); } finally {
+      um.captureTimeout = 0;
+      const now = um.undoStack.at(-1);
+      if (now !== top) this.step = { n, item: now };
+    }
+  }
+
   // MARK: Präsenz
 
   /** Eigenen Zeiger melden (Weltkoordinaten) bzw. mit `undefined` zurückziehen. */

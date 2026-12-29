@@ -6,6 +6,7 @@ import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RU
 import {
   isPageLike,
   recordKey,
+  StoreReadOnlyError,
   compareStamps,
   keyOf,
   parseKey,
@@ -205,7 +206,7 @@ export interface SyncServiceOptions {
 
 /** BSD-75: zu viele offene Long-Polls (je Client oder gesamt). */
 export class WaitLimit extends Error {
-  constructor(readonly scope: "client" | "server") {
+  constructor(readonly scope: "client" | "guests" | "server") {
     super(scope === "client" ? "too many open waits for this client" : "too many open waits");
     this.name = "WaitLimit";
   }
@@ -216,6 +217,8 @@ export class SyncService {
   beforePush?: (records: readonly WireRecord[]) => void;
   /** Läuft, bevor Records an ein Gerät gehen (Echtzeit-Text schreibt alles, was er schon bestätigt hat). */
   beforeReply?: () => void;
+  /** Blöcke, bei denen das nicht ging (Platte voll): Ihr Record ist älter als der bestätigte Text. */
+  unwritten?: () => ReadonlySet<string>;
   /** Schreibt dieses Gerät dessen, der gerade pusht (`pushing`), den Block über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
   isLive?: (blockID: string, node: string) => boolean;
   /** Wessen Push gerade eingespielt wird: ein Gast; `undefined`: der Besitzer oder keiner. */
@@ -226,6 +229,7 @@ export class SyncService {
   private readonly lineage = new Map<string, { had: Stamp[]; blind: Stamp[] }>();
   private readonly waiters = new Set<(seq?: number) => void>();
   private readonly perClient = new Map<string, number>();
+  private guestWaits = 0;
   private readonly maxWaitsPerClient: number;
   private readonly maxWaits: number;
   private readonly unobserve: () => void;
@@ -274,7 +278,7 @@ export class SyncService {
     this.agentPolicy = new AgentPolicy(db, this.store, this.nowMillis);
     this.boot = this.recordBoot();
     this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 64;
-    this.maxWaits = opts.maxWaits ?? 1024;
+    this.maxWaits = opts.maxWaits ?? 4096;
     // Jede gespeicherte Änderung (Push, MCP, …) weckt wartende Long-Polls – ohne Abfrageschleife.
     this.unobserve = this.store.observe(() => this.wake());
   }
@@ -322,10 +326,11 @@ export class SyncService {
     return next !== undefined && Number(next.start_seq) < at;
   }
 
-  info() {
+  /** `whole`: Wer fragt, sieht den ganzen Workspace (kein Gast, kein Mitglied mit einzelnen Freigaben). */
+  info(whole = false) {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true } : {}) } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true } : {}), ...(whole ? { whole: true } : {}) } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */
@@ -341,6 +346,16 @@ export class SyncService {
     } finally {
       this.pushing = undefined;
     }
+  }
+
+  /**
+   * Ein Gerät hielte seinen bestätigten Text, der in der Antwort fehlt, für anderswo gelöscht. Dann lieber keine: Es
+   * fragt wieder, und ist inzwischen Platz, steht er darin.
+   */
+  private refuseUnwritten(keys: Iterable<RecordKeyString>) {
+    const missing = this.unwritten?.();
+    if (!missing?.size) return;
+    for (const key of keys) if (key.startsWith("block:") && missing.has(key.slice("block:".length))) throw new StoreReadOnlyError("write failed");
   }
 
   private takePush(p: DecodedPush, trusted: boolean, owner: boolean): PushReply {
@@ -377,11 +392,21 @@ export class SyncService {
     const stale = new Set(restamped.length > 0 ? merge.stale : []);
     for (const k of restamped) {
       const r = this.store.record(k);
-      if (!r) continue;
-      if (!stale.has(k)) newer.push(r);
+      if (r) {
+        if (!stale.has(k)) newer.push(r);
+      } else {
+        // Eine Löschung: Behielte das Gerät seinen Stempel, wiese es jede spätere Änderung daran ab.
+        const stamp = this.persistence.tombstone(k) ?? p.stamps.get(k);
+        if (!stamp) continue;
+        if (!merge.tombstoned.has(k)) deleted.push(wireDeletion(k, stamp));
+      }
       back.push(wireDeletion(k, undefined));
     }
-    if (unseen.size > 0) this.beforeReply?.();
+    if (unseen.size > 0) {
+      this.beforeReply?.();
+      this.wake(); // angenommen ist der Rest, auch wenn die Antwort gleich ausbleibt
+      this.refuseUnwritten(unseen.keys());
+    }
     for (const k of unseen.keys()) {
       const r = this.store.record(k);
       if (r) newer.push(r);
@@ -405,7 +430,9 @@ export class SyncService {
       if (r.kind !== "block" || !stamp) continue;
       const id = r.data.id, old = this.lineage.get(id), at = before.get(id), now = this.store.blocks.get(id)?.stamp;
       if ((!old && p.records.length > LINEAGE_PUSH) || !now || compareStamps(now, stamp) !== 0 || (at && compareStamps(at, now) === 0)) continue;
-      const had = old?.had ?? [], blind = old?.blind ?? [];
+      // Auch, was das Gerät kennt und dieser Server nicht: Er kann aus einer Sicherung zurückgespielt sein
+      const own = p.seen?.get(id)?.filter((s) => compareStamps(s, stamp) !== 0 && !old?.had.some((h) => compareStamps(h, s) === 0)) ?? [];
+      const had = [...own, ...(old?.had ?? [])], blind = old?.blind ?? [];
       this.lineage.delete(id); // ans Ende
       this.lineage.set(id, !at || p.seen?.has(id)
         ? { had: [...had, ...(at && !had.some((s) => compareStamps(s, at) === 0) ? [at] : []), stamp].slice(-LINEAGE_STAMPS), blind }
@@ -539,7 +566,11 @@ export class SyncService {
         keys.push(key);
       }
     }
-    for (const [k, s] of p.stamps) if (s.millis > limit) p.stamps.set(k, this.receivedStamp(k, s));
+    for (const [k, s] of p.stamps) {
+      if (s.millis <= limit) continue;
+      p.stamps.set(k, this.receivedStamp(k, s));
+      keys.push(k);
+    }
     return keys;
   }
 
@@ -627,6 +658,7 @@ export class SyncService {
     }
     const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
     if (unreadable.length > 0) page.unreadable = unreadable;
+    this.refuseUnwritten(records.map(recordKey));
     pageTexts.set(records, texts);
     return page;
   }
@@ -638,6 +670,12 @@ export class SyncService {
    * was über die Grenze geht, fehlt und kommt mit dem `pull`.
    */
   first(page?: string): WireRecord[] {
+    const out = this.readFirst(page);
+    this.refuseUnwritten(out.map(recordKey));
+    return out;
+  }
+
+  private readFirst(page?: string): WireRecord[] {
     this.beforeReply?.();
     const store = this.store, out: WireRecord[] = [], done = new Set<RecordKeyString>();
     let bytes = 0;
@@ -699,7 +737,7 @@ export class SyncService {
    * Long-Poll: antwortet, sobald es eine Änderung nach `after` gibt, spätestens nach `timeoutSeconds` (1…55).
    * Ereignisgesteuert (Store-Beobachter), kein Abfragen. `signal` bricht ab (Verbindung geschlossen).
    */
-  wait(after: number, timeoutSeconds = 25, signal?: AbortSignal, client = "anonymous"): Promise<number> {
+  wait(after: number, timeoutSeconds = 25, signal?: AbortSignal, client = "anonymous", guest = false): Promise<number> {
     const timeout = Math.min(Math.max(timeoutSeconds, 1), MAX_WAIT_SECONDS) * 1000;
     return new Promise((resolve, reject) => {
       if (this.seq > after || signal?.aborted || this.closed) return resolve(this.seq);
@@ -707,10 +745,14 @@ export class SyncService {
       const mine = this.perClient.get(client) ?? 0;
       if (mine >= this.maxWaitsPerClient) return reject(new WaitLimit("client"));
       if (this.waiters.size >= this.maxWaits) return reject(new WaitLimit("server"));
+      // Gäste lassen immer ein Viertel frei: Die eigenen Geräte des Besitzers warten auch dann, wenn ein Link gerade viele hat.
+      if (guest && this.guestWaits >= this.maxWaits * 0.75) return reject(new WaitLimit("guests"));
+      if (guest) this.guestWaits++;
       this.perClient.set(client, mine + 1);
       const done = (seq = this.seq) => {
         if (seq <= after && !signal?.aborted && !timedOut && !this.closed) return; // noch nichts Neues: weiter warten
         this.waiters.delete(done);
+        if (guest) this.guestWaits--;
         const n = (this.perClient.get(client) ?? 1) - 1;
         if (n <= 0) this.perClient.delete(client); else this.perClient.set(client, n);
         clearTimeout(timer);
@@ -798,36 +840,6 @@ export class SyncService {
     }
     // `seq` bleibt monoton: oldestSeq deckt eine entfernte oberste Zeile ab.
     return old.length;
-  }
-
-  // MARK: v1 (nur für sehr alte Apps; aktuelle Clients fallen nur bei 404 auf v1 zurück)
-
-  /** v1 `GET /sync/pull?since=<stamp-json>`: alles mit neuerem Stempel plus Tombstones, Cursor = höchster Stempel. */
-  pullV1(since: Stamp | undefined) {
-    const newerThan = (s: Stamp) => !since || compare(s, since) > 0;
-    let cursor: Stamp = since ?? { millis: 0, counter: 0, node: "" };
-    const records: WireRecord[] = [];
-    for (const r of this.store.allRecords()) {
-      const s = (r.data.stamp as Stamp | undefined) ?? { millis: 0, counter: 0, node: "" };
-      if (newerThan(s)) records.push(r);
-      if (compare(s, cursor) > 0) cursor = s;
-    }
-    const deletions: { kind: RecordKind; id: string }[] = [];
-    for (const r of this.persistence.db.all("SELECT kind, id, deleted_stamp FROM changes WHERE deleted = 1")) {
-      const s = decodeStamp(asText(r.deleted_stamp));
-      if (since && (!s || compare(s, since) <= 0)) continue;
-      deletions.push({ kind: asText(r.kind) as RecordKind, id: asText(r.id) ?? "" });
-      if (s && compare(s, cursor) > 0) cursor = s;
-    }
-    return { records, deletions, cursor };
-  }
-
-  /** v1 `POST /sync/push`: zusammenführen, neuere Server-Stände zurück. */
-  pushV1(body: unknown) {
-    const b = body as { records?: unknown; deletions?: unknown; cursor?: unknown } | null;
-    // v1-Löschungen haben keinen Stempel; der Server stempelt sie beim Empfang (wie v2 ohne Stempel).
-    const reply = this.push({ records: b?.records, deletions: b?.deletions ?? [] });
-    return { records: reply.newer, deletions: [], cursor: this.store.clock.current };
   }
 }
 

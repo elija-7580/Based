@@ -39,12 +39,17 @@ Anzahl (`.area-count`) und Aktionen über `<AreaActions>` (`shell/AreaActions.ts
 Titel noch Pfad. Detailseiten (Person, Lauf, Projekt) tragen ihren Namen als `h1` in `heading` im Inhalt. Darunter folgt
 höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 
-**5 · Knöpfe.** Weiß mit weicher Kante (`shadow-control`), Radius `radius-control`, keine graue Pille. Anlegen („New …“,
+**5 · Knöpfe.** Weiß mit weicher Kante (`shadow-control`), Radius `radius-control`, keine graue Pille. Kapseln am Rechner probiert und verworfen („die runden Knöpfe finde ich nicht so nice“, Elijá, 28. 12. 2026). Anlegen („New …“,
 „Compose“) und „Assign task“ sind `secondary`; einzige Ausnahme ist „New“ in der Werkzeugzeile einer Datenbank als ganzer
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
 In Ruhe steht an keinem Knopf eine Taste (Elijá, 24. 12. 2026); sie erscheint, solange ⌘ gehalten wird, nie als Zeile am Ende einer Liste. Kein Knopf schwebt allein
-im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts.
+im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Die eine Ausnahme ist der Hauptagent unten
+rechts (`AgentButton`, Elijá, 28. 12. 2026): ein Reiter am unteren Rand, auf jeder Seite an derselben Ecke, `md`, `bg` mit Kante
+`control-edge`, oben rund, ohne Schatten. Er sagt in Worten, worum es geht („Ask about this project“, `chat/askAbout.ts`, nie der
+Titel). Arbeitet er oder braucht er ein Ja, steht dort der Kreis mit „Main agent is working“ oder „Main agent needs you“ (dann
+`accent-soft`). Kein rundes Zeichen mit Gesicht: Das gehört Notion. Listen lassen am Ende Platz für ihn (`html[data-agent-button]` in `chat.css`); ein neuer Rollbereich, der bis in die Ecke reicht, kommt dort dazu.
+Kein Bereich hat daneben ein eigenes Feld für den Hauptagenten, nur Home.
 
 **6 · Felder.** Weiß mit feiner Kante; Fokus zeichnet `focus-ring`. Mehrere Zeilen eines Blatts (Mail schreiben) trennt
 eine Linie, die Felder darin haben keinen eigenen Rahmen.
@@ -121,6 +126,11 @@ Liste oder einen Chat ist ein Schritt und steht in der Adresse (`#tasks~requests
 Aus einer Seite nach Home ist ebenfalls eine Rückkehr: Zurück öffnet die Seite nicht wieder (Elijá, 22. 12. 2026).
 Die Einstellungen bleiben zusammen ein Halt. Die Knöpfe dafür stehen in jedem Kopf, auch im Chat. Test:
 `apps/web/e2e/back-and-sidebar.spec.ts`.
+
+**Zurück am Telefon** (Browser, seit 27. 12. 2026, `phone/phoneBack.ts`): erst Menü, dann Blatt, dann Ebene, dann die Seite,
+wie in der Android-App. Was offen ist, schließt wie mit Escape, Ungesichertes behält also seine Rückfrage oder seinen Entwurf. Auf der
+ersten Ansicht verlässt Zurück Based erst, wenn nichts mehr offen ist. Neue Blätter und Menüs aus `@based/ui/astryx` brauchen
+dafür nichts. Am Rechner und in den Apps bleibt es, wie es ist. Test: `apps/web/e2e/phone-back.spec.ts`.
 
 **13 · Ecken und Tiefe.** `radius-md` 9 für Zeilen und Knöpfe, `radius-lg` 12 für Menüs und Karten, `radius-xl` 14 für das,
 was schwebt. Schatten nur für das, was wirklich darüber liegt; Flächen haben keinen.
@@ -245,6 +255,24 @@ in der Zeile. Ein Fenster gibt es nur für die Rückfrage vor dem Entfernen. Zei
 `docs/connections.md`, Abschnitt „Logos“ (Original nur, wo der Anbieter es erlaubt, sonst neutrales Zeichen oder
 Buchstabe). Tests: `e2e/connections.spec.ts` („Karten: nichts läuft über den Rand …“), `e2e/settings.spec.ts`.
 
+
+### Vorlagen (28.12.2026)
+
+Elijá: „So ähnlich wie Notion Templates“. Library → Templates (`apps/web/src/templates/`), ein Ort für alles, womit man anfangen kann.
+
+- **Karte mit Bild** (`BasedOfferCard` in `BasedOfferGrid`, `packages/ui/src/astryx/offer.tsx`): farbiger Tisch wie im Einstieg
+  (`data-tone`, auch in Dunkel hell), darauf eine kleine Zeichnung der Ansicht (`BasedShapePicture`: Board, Tabelle, Liste,
+  Kalender, Zeitachse, Galerie, Seite), darunter Name und ein Satz, nichts gekürzt. Keine Kante um die Karte. Gewählt trägt der
+  Tisch einen Ring in Tinte. Der Ton sagt die Gruppe: Work `sky`, Personal `sun`, Knowledge `mint`, eigene `lilac`.
+- Nur für Vorlagen. Arbeit, Listen und Objekte stehen weiter auf Weiß.
+- **Reihenfolge:** „Your templates“ zuerst, dann die Gruppen. Oben Chips für die Gruppe und die Suche.
+- **Vorschau** wie im Eingang rechts hinter einer Linie: was man bekommt, mit Spalten und ersten Einträgen. „Use template“ ist der eine
+  gefüllte Knopf; er legt die Seite oben unter Private an und öffnet sie. Unter 44 rem ersetzt die Vorschau die Karten.
+- **Eigene:** „Save as template…“ im Menü einer Seite (Kopf und Seitenleiste). Name, Satz und, wenn es Einträge gibt, ob sie
+  mitkommen, stehen als Formular auf der Seite, kein Fenster. Umbenennen, „Save as file“ und Löschen (mit Undo) im Menü der Vorschau;
+  „Add from file…“ unter „More“.
+- Pfeiltasten gehen über das Raster, Enter öffnet, Escape schließt die Vorschau und gibt den Fokus an die Karte zurück.
+
 ### Einrichtung beim Anbieter: „Copy setup prompt“ (seit 22. 12. 2026)
 
 Verlangt ein Formular vorher Schritte beim Anbieter (OAuth-Client, App-Passwort, Zugriffstoken), steht direkt über den
@@ -283,6 +311,7 @@ Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine wei�
 - **Bereichsname** im Kopf (`AreaTopbar`, `.chat-title`) in Überschriftgröße, der Pfad davor bleibt `label`.
 - **„Jump back in“** auf Home (`BasedJumpCard` mit `tone`): zuletzt Geöffnetes als fünf, vier oder drei Karten je nach Breite, nie
   zum Schieben. Der Name hat zwei Zeilen, die Zeit steht in allen Karten auf derselben Höhe. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
+  Kein Rand, weicher Schatten (`shadow-soft`). Dieselbe Farbe trägt die Seite selbst über dem Titel, solange sie kein eigenes Icon hat (`.page-sign`, Klick: Icon wählen). In Zeilen (Seitenspalte, Library) bleibt das Zeichen grau: „viel zu bunt“ (22. 12. 2026).
   Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
 - **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
   (`faceTone`, auch am iPhone).
@@ -306,6 +335,8 @@ nichts läuft in einem Chat zum Scrollen auf.
   `BasedApprovalText` (Titel, darunter „Writer wants to create page“). Eine Freigabe wird in der Zeile beantwortet
   (Deny D, Allow A), alles andere trägt einen Knopf dorthin („Answer“, „Review“, „Review in Inbox“). Klick auf die Zeile
   öffnet die Einzelheiten. Drei stehen gleich da, der Rest hinter „N more“. Wartet nichts, fehlt der Abschnitt.
+  Die erste Freigabe zeigt ihre Angaben gleich mit: dieselbe Zeile, klein darunter Felder und zwei Zeilen Text, Deny und Allow am Zeilenende (`PhoneRequest desk`);
+  „Review“ holt eine andere an ihre Stelle. Keine Karte und keine breiten Knöpfe wie am iPhone (Elijá, 28. 12. 2026).
   Ist die Mitte schmal (≤ 26rem), stehen Titel und Wunsch ungekürzt da und die Knöpfe darunter.
 - **Projects** (`home/WorkStage.tsx`): Überschrift, rechts `BasedSwitcher` „Overview“ und „Timeline“ und, solange eine
   Anfrage offen ist, ihr Text. Der Satz zum Stand steht am Rechner nur noch für Vorleser da.
@@ -399,6 +430,10 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
+   - *Ein Tipp genügt* (28. 12. 2026). iOS hält einen Tipp für ein Überfahren, wenn dabei etwas zum Drücken erscheint, und
+     schluckt ihn. Was `:hover` zeigt, kommt darum erst nach dem Klick: Das richtet der Bau für jede Regel selbst ein
+     (`apps/web/scripts/tap-first.ts`, `:root[data-finger]` aus `packages/ui/src/native/finger.ts`). Was Code beim Überfahren
+     zeigt, lässt `pointerType === "touch"` aus. Eine Auswahl bekommt auf Touch nie von selbst den Fokus, sie klappte auf.
 9. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
    Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
@@ -464,7 +499,10 @@ beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was dari
 
 - **Oben die Orte.** Links das Zeichen des Workspace (38 pt, Buchstabe auf `desk-sun`), daneben Home, Inbox, der gewählte
   dritte Ort und Chat als Kapseln (38 pt hoch, Tippfläche 44). Nur die offene zeigt ihren Namen; sie ist zugleich der Titel,
-  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder vom rechten Rand: der Ort daneben.
+  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder quer über den Schirm: der Ort
+  daneben (Elijá, 28. 12. 2026: „einfach quer am Bildschirm links, rechts swipen“). Beide Orte folgen dem Finger; ab gut
+  einem Drittel oder mit Schwung wechselt er. Was selbst quer rollt (Tabelle, Bahnen, Kacheln) behält den Finger, außer er
+  beginnt in den 24 pt am Rand.
 - **Alles Übrige hinter dem Zeichen des Workspace** (Menü `places`), Settings und Trash zuletzt. Kein „More“, kein zweiter Weg.
 - **Eine Ebene tiefer** steht an Stelle der Kapseln der Weg zurück; gehalten führt er nach Home.
 - **Unten genau eine Zeile:** Suche, „Ask Based…“ mit Mikrofon, Neu (52 pt, Glas ab iOS 26, davor Material mit Schatten).
@@ -510,6 +548,15 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 - **Projects:** je Projekt eine eigene Karte. Oben Ring (`PartRing`, wie `ProgressCircle`), Name fett, Ziel, rechts „3 of 7 done“ oder blau „Needs you“; darunter der nächste Schritt. Der Stand steht nur einmal auf der Karte. Der Filter liegt im Menü neben dem Titel, Chat und Ändern beim Gedrückthalten.
 - **Eigenschaften** (`BasedPropertyRow`): Name links, Wert rechts, in einer Zeile. Menüs öffnen ihr Menü, ein Text wird an seiner Stelle zum Feld, und die Tastatur ist gleich da.
 - **Eingabefeld eines Bereichs** (`Composer`): nur Feld und Senden. Diktieren kann die Tastatur von iOS.
+- **Felder, in denen man mit Based spricht** (Chat und „Ask Based“, in der iPhone- und Android-App, seit 28. 12. 2026, Elija: „es gibt keine
+  Spracheingabe auf dem iPhone“, „keine Auswahlmöglichkeiten, keine Skills“): links „+“ mit allem, was mitgeht (Skill, Projekt, Modell,
+  im Chat dazu Erlaubnis und Befehle), dann „@“, rechts Mikrofon und Senden. Skill und Projekt stehen danach als Marke über dem Text, ein
+  Tipp nimmt sie weg. Der Skill gilt einer Nachricht, das Projekt, bis man es wegnimmt.
+- **Diktieren** (`Dictation.swift`, `Dictation.kt`): Die Worte stehen beim Reden an der Schreibmarke. Solange es zuhört, ist das Zeichen
+  `mic` in `phone-ground` auf einem Kreis in `danger`, 36 in 44, und das leere Feld sagt „Listening…“; kein neuer Ablauf bewegt sich.
+  Tippen, Senden, ein anderer Chat und der Hintergrund beenden es, was dasteht, bleibt. Gesendet wird nie von selbst. Fehler stehen als
+  eine Zeile in `danger` über dem Feld, fehlt die Erlaubnis, mit dem Weg in die Einstellungen. Das Mikrofon unten neben „Ask Based…“
+  bleibt die Sprachnotiz.
 
 #### In SwiftUI (seit 25. 12. 2026)
 
@@ -535,7 +582,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit, mit sehr großer Schrift untereinander |
 | Agenten in „Chats“ | unter der Überschrift „Agents“ runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
 | Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
-| Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
+| Zeile wischen, halten | `swipeActions`, `contextMenu`. Auf der ersten Ebene eines Orts wischt keine Zeile, dort wechselt der Finger den Ort (`ScreenStore.swipesRows`); alles, was eine Zeile kann, steht im Menü beim Halten. Mail wischt weiter. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
 | Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
 | Ansichten und Filter der Inbox | eine Zeile: Ansicht als Kapsel (`Menu`), Filter rechts |
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
@@ -583,6 +630,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | „/“ und „@“ | Liste über der Leiste auf `phone-panel`, Radius 16, Rand `phone-panel-raised`, hell mit Schatten (das Papier darunter ist genauso weiß). Zeilen 48 pt, mit großer Schrift höher (`SuggestionList.row`), höchstens viereinhalb sichtbar; sie filtert beim Tippen. In „Ask Based“ und im Chat `SuggestRows`: Die Zeilen sind so hoch wie ihr Text, zusammen höchstens 260 pt; wird es eng, gibt die Liste nach und rollt, nie das Feld |
 | Backlinks | Zeilen unter dem Text |
 | Tabelle in einer Seite | liegt über ihrem Platz im Text, Radius 8, Linien 1 pt in `separator`, Zellen mindestens 44 pt hoch, 12 pt Rand, Schrift `subheadline`. Spalten so breit wie ihre Wörter (88 bis 240 pt, wächst mit der Schrift), eingestellte Breiten gelten; ist Platz übrig, teilen sie ihn. Breiter als der Schirm rollt sie in sich zur Seite. Kopfzeile und Kopfspalte halbfett auf `phone-panel-well` |
+| Zeichen bei großer Schrift | wachsen mit bis zum 1,6-Fachen (`SignGrowth.most`), danach wächst nur noch die Schrift. Der Name der Ansicht steht in den Bedienungshilfen-Größen ohne Zeichen, die festen Knöpfe im Einstieg bleiben bei „Bedienungshilfen 1“ |
 | In eine Zelle schreiben | ein Tipp setzt die Schreibmarke in die Zelle (Rand 2 pt `accent`). Return geht eine Zeile tiefer, unter der letzten geht der Text weiter. Leiste über der Tastatur: vorige, nächste Zelle, Zeile, Spalte, Undo, Optionen, „Hide keyboard“. „Nächste“ in der letzten Zelle legt eine Zeile an. Mit einer Tastatur führen die Pfeile am Rand des Textes in die Nachbarzelle, oben und unten in den Text ringsum. Darf man nur lesen, öffnet ein Tipp den Link unter dem Finger, einen einzigen überall in der Zelle |
 | Menü der Tabelle | Zelle halten oder „Table options“: Zeile, Spalte dazu, Color (Whole row, Whole column, dann die Farben mit ihrer Tinte als Rand), Header row, Header column, Zeile, Spalte oder Tabelle löschen. Menüs über der Tastatur behalten ihre Reihenfolge (`preferredMenuElementOrder = .fixed`), iOS drehte sie sonst um |
 | Spalten | am Telefon untereinander, von links nach rechts, ohne eigenes Zeichen. Text verlässt seine Spalte nicht durch Löschen am Rand |
@@ -595,7 +643,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | GitHub-Issue einer Zeile | Abschnitt „GitHub“ zwischen Unteraufgaben und Connected: Issue und Pull Requests als Zeilen mit Kreis, ein Tipp öffnet GitHub; Labels als graue Marken, Hinweise leise. Kommentieren, Labels und Schließen stehen unter „…“ und öffnen ein Blatt |
 | Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
 | Name und Wert (`NameAndValue`: Einstellungen, Blätter, Zeilen mit Angabe rechts) | Nebeneinander, solange der Wert ganz in einer Zeile steht und dem Namen 120 pt (mit der Schrift wachsend) oder 40 % der Breite bleiben. Sonst steht der Wert darunter. Keiner von beiden wird gekürzt |
-| Breites iPad | Zeigt die Fassung vom Rechner. Alles beginnt unter der Statuszeile (`--safe-top`), die Flächen der Spalten reichen bis oben |
+| Breites iPad | Zeigt die Fassung vom Rechner. Alles beginnt unter der Statuszeile (`--safe-top`), die Flächen der Spalten reichen bis oben. Mit der Schriftgröße des Systems wächst sie als Ganzes (`BasedViewController.grow`), höchstens so weit, dass der Aufbau für breite Fenster bleibt |
 | Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
 | Bereich Kalender | vier Ansichten: Day, „3 days“ (2 bis 7 unter „Calendars and display“), Month, List. Titel ist der Monat; „Today“ steht nur da, wenn ein anderer Tag gewählt ist |
 | Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf einer Karte (`phone-card`, oben Radius 22, bis zum unteren Rand); außerhalb der Arbeitszeit `phone-ground`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |
@@ -661,6 +709,7 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Die Karte einer Datenbank zeichnet Based selbst aus den Umrissen der Länder (`land.txt`, ohne Straßen). Kein Kartendienst sieht den Ausschnitt.
 - Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
 - Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
+- Beim Diktieren endet Android nach jedem Satz und fängt für Based gleich wieder an; nach zehn Sekunden Stille hört es auf, am iPhone nach dreißig.
 - Anmeldungen bei Google und anderen öffnen den Browser. Sobald man zurück ist, fragt Based nach, ob es geklappt hat.
 - Geprüft: `apps/android/app/src/androidTest`; was das Web beschreibt, prüfen dieselben Specs wie fürs iPhone. Farben: `Look.kt`, geprüft gegen `tokens.json`.
 
@@ -785,7 +834,8 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | Element | Baustein | Festlegung |
 |---|---|---|
 | **Button** | `BasedButton` | Radius `radius-control`, `md`, `label`. `primary` = Blau (`button`), einmal pro Ansicht. `secondary` = `bg` mit feiner Kante. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, bekommt der Knopf `keys` (seit 11. 12. 2026). Die Kappe erscheint seit 24. 12. 2026 erst beim längeren Halten von ⌘, halb über der unteren rechten Ecke, ohne etwas zu verschieben |
-| **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü. Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
+| **Schalter** | `BasedSwitch` (28. 12. 2026) | An oder aus, gilt sofort. Am rechten Ende einer Einstellungszeile, `label` ist der Name für Screenreader. Ältere Stellen nehmen `Switch` noch direkt |
+| **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü (Ausnahme seit 28. 12. 2026: die Reiter einer Person oder Firma in People, 7 bzw. 8 kurze Wörter in einer Zeile; die Ziffern folgen ihnen). Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
 | **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite Was man nur abschreibt (Zugangsdaten), ist `readOnly`: markierbar, nicht änderbar. |
 | **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: `bg` mit feiner Kante, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
@@ -850,18 +900,23 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Einladung in einer Mail** | `InviteNote` (`apps/web/src/mail/Invite.tsx`, seit 22. 12. 2026) | Zwischen zwei Haarlinien über dem Text der Nachricht, keine Kachel: Titel in `label`, Zeit in Textgröße, darunter Ort, Einladender und Stand in `description`. Darunter „Accept“ (`primary`), „Maybe“ und „Decline“ (`secondary`); nach der Antwort nur noch `ghost`-Knöpfe („Change answer“, „Show in calendar“) |
 | **Mehrfachauswahl Datenbank** | `SelectionBar` (`packages/database-ui/src/layouts/Table.tsx`), `useRowPick` (`layouts/rowPick.tsx`), seit 25. 12. 2026 auch in Liste und Board | Gewählte Zeile und Karte auf `selected`. Über der Ansicht die Leiste: „N selected“, zuerst „Mark done“ (E, nur mit Status), dann die Auswahl-Felder und Seltenes. Danach „N marked done · Undo“ an derselben Stelle. |
 | **Mehrfachauswahl Mail** | `.mail-picked` (Mail-Liste, seit 13. 12. 2026) | X, ⌘-Klick, ⇧-Klick (bis hier) und ⌘A wählen Unterhaltungen (Fläche `selected`, feiner Rahmen `ink-2`). Statt der Tastenleiste steht dann „N selected“ mit Archive (E), Trash (⌫), Mark read/unread (U), Flag (L) und Clear (Esc); E, ⌫, U, L wirken auf alle, ein Hinweis mit einem „Undo“ für alle. Gleiche Regeln wie das Lauf-Board |
+| **Einfache Tabelle** | `TableBlock` (`packages/editor/src/blocks/table.tsx`, `table.css`, seit 28. 12. 2026) | Der Tabellenblock in einer Seite (keine Datenbank). Linien 1 px `line`, Kopfzeile und Kopfspalte halbfett auf leiser Fläche; Text bricht um. **Aktive Zelle:** genau ein Rahmen in `focus-ring`, ein gewählter Bereich hat einen Rahmen außen herum und eine leise Fläche. **Werkzeuge** liegen als eigene Schicht darüber und verschieben nichts: Griffe an der Oberkante der Spalte und am linken Rand der Zeile, „+“ rechts und unten, Breite an der Spaltenlinie; sie blenden beim Überfahren und in der aktiven Zelle ein (120 ms), beim Ziehen bleiben sie stehen. Griff klicken wählt und öffnet das Menü (`MenuRow`), ziehen verschiebt mit Linie am Ziel. „+“ klicken fügt eins an, ziehen mehrere (Vorschau gestrichelt), zurück nimmt nur Leeres weg. Keine Textknöpfe unter der Tabelle. Breiter als die Seite rollt sie in sich. **Tasten:** Pfeile wechseln am Rand des Textes die Zelle, Tab legt am Ende eine Zeile an, ⇧Pfeile wählen, ⌘/ öffnet das Menü, ⌘D, ⌘⌫ und ⇧⌘Pfeile gelten für gewählte Zeilen und Spalten, Escape wählt den Block |
+| **Mehrfachauswahl People** | `SelectionBar`, `RowCheck`, `usePeopleSelection` (`apps/web/src/customers/selection.tsx`, seit 28. 12. 2026) | Das Kästchen (`BasedCheck` mit `labelHidden`, 16 px) liegt über der Buchstaben-Kachel: es zeigt sich unter dem Zeiger, beim Fokus und an allen Zeilen, sobald etwas gewählt ist; nichts verrutscht. X, ⇧X, ⇧-Klick, ⌘A, Esc; ⌘-Klick bleibt beim Browser, weil die Zeile ein Link ist. Gewählte Zeilen auf `selected`. Anstelle von Filter und Suche steht dann „N selected“ mit × daneben, rechts Email (M), Add to pipeline (P), Merge…, Archive (E), Delete (⌫). Alles ist ein Schritt für ⌘Z |
 | **Tabellenzeile** | `TableLayout` (`packages/database-ui/src/layouts/Table.tsx`, seit 14. 12. 2026) | Zeile `md` (32, vorher 36), Kopf und Fuß ebenso; Zellinhalt `ui`, Chips `sm`. Rechts bleiben 64 px frei für „+“ im Kopf und die Werkzeuge, damit sie keinen Wert verdecken (seit 22. 12. 2026). In der Aufgabenliste bekommt der Name den freien Platz (bis 560); die übrigen Spalten geben zuerst nach, bis auf die Breite, die ihr Inhalt braucht. Wer eine Spalte zieht, behält seine Breiten. Spalten zieht man am Kopf an ihren Platz (Linie `focus-ring` an der Kante, der Name bleibt vorn), ohne Maus „Move left“/„Move right“ im Spaltenmenü. „Filter“ dort legt die Bedingung an und öffnet sie gleich. Eine neue Zeile bleibt sichtbar, auch wenn der Filter sie noch nicht zeigt, bis sie ihn einmal erfüllt, der Filter sich ändert oder die Seite neu lädt. Am Handy sind Reiter und Werkzeuge 44 hoch, Filter und Sort stehen als Symbol, alles in einer Zeile. Werkzeuge der Zeile rechts im sichtbaren Bereich (klebt am Rand, auch wenn die Spalten seitlich rollen): „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted N pages“ mit „Undo“) als Icon-Knöpfe `sm` auf einer Pille `bg` mit `shadow-control`; blenden beim Überfahren und in der Zeile mit der aktiven Zelle ein (120 ms), nicht beim Bearbeiten oder Wählen eines Bereichs, auf Touch nie. Gewählte Zeilen zählen mit. Menü bleibt am Griff links (⇧F10). Die Tastenleiste darunter nennt Pfeile, Enter, Space, ⌘D, ⌘⌫, ⇧F10. KI-Spalte, die neue Zeilen selbst füllt: hinter dem Spaltennamen „Auto“ in `meta`/`muted` |
 | **Listenzeile der Datenbank** | `ListLayout` (`packages/database-ui/src/layouts/List.tsx`, Werkzeuge seit 15. 12. 2026) | Zeile `md` (32), ganzseitig mit Haarlinie (seit 22. 12. 2026), Felder ab 28rem untereinander wie Spalten, unter 40rem nur die ersten zwei (der Name geht vor). Am Ende der Zeile vor dem Menü dieselben Werkzeuge wie in der Tabelle: „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted 1 page“ mit „Undo“) als Icon-Knöpfe `sm`; blenden beim Überfahren und mit Fokus in der Zeile ein (120 ms), auf Touch und gesperrt nie. Die Tasten gelten, solange der Fokus auf dem Namen steht; nach dem Löschen steht er auf der Nachbarzeile. Die Tastenleiste nennt Pfeile, Enter, ⌘D, ⌘⌫, ⇧F10 |
 | **Ziehen in Liste und Galerie** | `useRowDrag` (`packages/database-ui/src/layouts/rowDrag.ts`, seit 13. 12. 2026) | Zeilen und Karten ziehen wie im Board: Ziel als 1-px-Linie `ink-2` vor oder hinter der Zeile (Galerie links oder rechts), am Gruppenkopf Fläche `selected`. Gruppe wechseln setzt den Wert, ohne Sortierung auch die Stelle; ein Undo-Schritt. Felder einer Listenzeile öffnen per Klick oder Enter den Zelleneditor der Tabelle, ohne die Seite zu öffnen |
 | **Nachrichtenaktionen im Chat** | `UserActions`, `AnswerActions`, `VariantNav` (`apps/web/src/chat/ChatMessages.tsx`, seit 14. 12. 2026; Vorbild Odysseus) | Unter jeder Nachricht eine Zeile Icon-Buttons (`ghost`, `md`, Icon 16, Tooltip mit Name): Nutzer „Copy“, „Edit“; Antwort „Copy“, „Regenerate“, „Read aloud“ (nur mit Sprachausgabe), „More“ (Menü: Shorter, Simpler · Save as page, Save as skill… · Fork from here). Blendet beim Überfahren und mit Fokus in 120 ms ein und hält ihren Platz; an der letzten Antwort und auf Touch immer sichtbar. Hat eine Antwort frühere Fassungen, steht über dem Text „‹ 2 / 3 ›“ (Zahl in `data`) und wie sie entstand in `meta`. Über dem Feld: „Editing a message …“ als Fläche `surface-raised`, Radius `radius-lg`, mit „Cancel“ (Kappe Esc); ↑ im leeren Feld bearbeitet die letzte Nachricht. Slash-Befehle („/“) als Auswahlliste im Aussehen des Menüs direkt über dem Feld, Fokus bleibt im Feld (↑↓, Tab, Esc; Fuß mit Kappen). /compact setzt eine Marke `surface-soft` „Earlier messages summarized · N turns“, aufklappbar. Skills stehen im Slash-Menü nach den Befehlen mit der Marke „Skill“ (`meta`) und werden als Chip auf die nächste Nachricht gelegt. Deep Research (/research): über der Frage „Deep research“ in `meta` mit Icon 12; die Schritte sind die gewohnten Werkzeug-Karten (Plan research, Search the web, Read web page, Take notes), der Bericht endet mit „Sources“. „Save as skill“ ist ein `BasedDialog` mit Name, „When to use it“ und Instructions (seit 14. 12. 2026, Etappe 2) |
 | **Inhalt einer Chat-Antwort** | `AnswerLink`, `AnswerImage`, `AnswerCode`, `AnswerMath`, `AnswerGraphic` (`apps/web/src/chat/AnswerParts.tsx`, Zerlegen in `answerText.ts`, seit 24. 12. 2026) | Was im Text einer Antwort mehr ist als Text. **Fremder Link:** wie ein Link in einer Seite – Tinte, feine Unterstreichung in `muted`, beim Überfahren in Tinte; eine nackte Adresse steht gekürzt als „host/erster-teil…“, die ganze im Tooltip. Zitate bleiben, wie sie sind. **Ding in Based** (`based://<art>/<id>` oder Adresse der App): im Satz eine Erwähnung wie im Editor (`.bx2-mention`): Zeichen der Sache (eigenes Icon der Seite, sonst Icon der Art, 1em in `muted`), aktueller Titel mit Unterstreichung in `line`, Fläche `surface-soft` mit `radius-xs`, überfahren `surface-raised`; bricht mit dem Satz um, das Zeichen bleibt beim ersten Wort. Unbekannt: der Linktext mit Icon der Art. Im Papierkorb oder gelöscht: Titel in `muted`, dahinter „in Trash“ in `meta`. Steht es allein in einem Absatz oder Listenpunkt, wird es eine **Objektzeile** (`BasedLinkRow`: Icon 16, Titel `ui`, rechts die Art in `meta`, Höhe `md`, keine Fläche); mehrere stehen dicht untereinander, der Listenpunkt entfällt. Beim Streamen erscheint ein Link am Textende erst, wenn feststeht, ob er allein bleibt. **Diagramm** (` ```mermaid `): als Bild (blob:, Farben aus den Tokens, folgt hell/dunkel), nie breiter als die Spalte, Klick vergrößert (`ImageViewer`); gezeichnet erst, wenn der Block geschlossen ist, davor und bei Fehler der Code, bei Fehler darunter eine Zeile in `muted`. Rechts oben beim Überfahren und mit Fokus „Copy“ und „Show code“ (Icon-Knöpfe, Einblenden 120 ms). **Formel:** `$…$`, `$$…$$`, `\(…\)`, `\[…\]` über `Equation`; Beträge („$5 and $10“) bleiben Text, Code bleibt Code. **Bild:** eingebettete (png, jpeg, webp, gif) und eigene Dateien stehen da (Radius `radius-md`, Höchsthöhe aus Tokens, Klick vergrößert); eine fremde Adresse lädt nie ungefragt: eine Zeile mit Bild-Icon, Alt-Text (sonst „Image“), Host in `muted` und „Load image“ (`secondary`); bei Fehler eine ruhige Meldung und der Link. **Grafik:** ein SVG steht als Bild da (blob:, ohne Skripte), darunter eine Zeile mit Titel (`label`) und den Icon-Knöpfen „Open“, „Copy“, „Show code“. HTML und Dokumente laufen nur auf Wunsch: ein ruhiger Rahmen (Haarlinie `line`, `radius-lg`, keine Fläche) mit Icon, Titel, Art in `meta`, „Show code“ und „Show“ (`secondary`); „Show“ öffnet das Seitenpanel. **Code und Tabellen:** Code bricht nicht mitten im Wort um, er rollt waagerecht; breite Tabellen rollen in sich. Tests: `chat/answerText.test.ts`, `e2e/chat-answer.spec.ts` |
-| **Filter, Auswahl** | `BasedPicker` (neu) | wie `secondary`, `md`, Text „Type: All types“ + Pfeil (`emptyLabel`: beim Standardwert stattdessen etwa „No project“). Öffnet ein Menü. Gesetzter Filter: `selected` |
+| **Filter, Auswahl** | `BasedPicker` (neu) | wie `secondary`, `md`, Text „Type: All types“ + Pfeil (`emptyLabel`: beim Standardwert stattdessen etwa „No project“). Öffnet ein Menü. Gesetzter Filter: `selected`. `disabled`: der Wert bleibt lesbar, gewählt wird nichts. Ein Eintrag, der gerade nicht geht (`disabled`), steht ausgegraut da, darunter der Grund („Not reachable“) |
 | **Menü** | `BasedMenu` | Fläche `surface-card`, Radius `radius-xl`, `shadow-menu`, Innenabstand `space-1`. Zeile: Höhe `md`, Radius `radius-md`, optional Icon-Kachel 24 (Icon 16), Text `ui`, rechts Häkchen, Tastenkappe oder Pfeil. Wählt die Liste eine Farbe (Flagge einer Mail), trägt das gefüllte Icon sie (`tone`, nur Tokens) und der Name steht daneben. Mit Beschreibung: zweizeilig, 44 px. Gruppenüberschrift `meta`. Aktive Zeile `surface-raised`, gewählter Eintrag mit Häkchen. Breiten 240 oder 320 px, höchstens 10 Zeilen hoch, dann rollen. Suchfeld ab 9 Einträgen, oben, als Feld (siehe oben). Jede Liste, aus der man wählt, ist dieses Menü: Slash, @, Blockmenü, „Turn into“, Sprache im Code-Block, Filter, Sortierung, Spaltenmenü, Kontextmenü, `<select>` |
 | **Seiten-Zeichen** | `PageTile` / `.page-tile` (Seitenleiste, Pfad über der Seite samt Menü, „Recent“ auf Home) | Seite oder Datenbank ohne eigenes Icon: Strichzeichen 16 in `muted`, ohne Fläche (seit 22. 12. 2026; vorher getönte Kachel). Ein eigenes Icon (Emoji, Phosphor) ersetzt es |
+| **Liste am Feld** | `BasedFieldList` (`packages/ui/src/astryx/fieldlist.tsx`, seit 28. 12. 2026) | Für „/“ und „@“ in jedem Eingabefeld (Home, Projektseite, Chat, Coding). Fläche, Radius und Schatten wie das Menü, `space-1` über dem Feld; höchstens so breit wie das Feld und 26rem, mit Erklärungen 40rem. Zeile Höhe `md`: Icon 16 in `muted`, Name, dahinter Zusatz und Erklärung in `muted` (gekürzt), rechts die Art in `meta`. Gewählte Zeile `selected`. Höchstens acht Zeilen und das halbe Fenster, dann rollen. Der Fokus bleibt im Text; Tasten im Fuß erst beim Halten von ⌘. Hat eine Quelle nicht geantwortet, steht das mit „Retry“ unter den Zeilen (`problem`). Am Telefon Zeilen 44 px, so breit wie das Feld |
 | **Popover** | `BasedPopover` | Fläche und Schatten wie das Menü, Innenabstand `space-3`. Für kleine Formulare am Auslöser (Link, Farbe, Datum) |
 | **Formular an der Stelle** | `BasedInlineForm` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Steht im Seitenfluss, wo das Ergebnis erscheint: anstelle der Liste, unter dem Kopf eines Objekts oder in der Spalte daneben. Titel `t-section`, ab 34rem Breite Beschriftung links und Feld rechts, sonst übereinander. Haarlinie über den Aktionen, primäre ganz rechts. Kein Kasten, keine Abdunklung. Höchstbreite 46rem. Escape schließt; steht Getipptes in einem Feld, sagt das erste „Not saved yet. Press Esc again to discard.“ über den Aktionen und erst das zweite verwirft (`guard`, seit 26. 12. 2026; Cancel verwirft sofort). ⌘↵ speichert, der Fokus geht ins erste Feld und danach zurück. Einzeltasten des Bereichs ruhen darin |
 | **Name an der Stelle** | `BasedInlineName` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Ein Feld genau dort, wo der Name steht (Zeile oder Titel). Der alte Name ist markiert, bei Dateien ohne Endung. Enter und Verlassen speichern, Escape verwirft. Ein Fehler steht am Feld |
 | **Dialog** | `BasedDialog`, `BasedConfirm` | Fläche `surface-card`, Radius `radius-xl`, Breite 480 px (Formular 640), Titel `heading`, Aktionen rechts unten, primäre ganz rechts. Abdunklung dahinter. `required` (seit 22. 12. 2026): für Inhalte, die es nur einmal gibt (Recovery-Codes) – schließt nur über die eigenen Knöpfe, kein ×, kein Esc, kein Klick daneben |
+| **Rückfrage in der Zeile** | `BasedAsk` (seit 27. 12. 2026) | Zwei Knöpfe an der Stelle des Knopfes, der fragt (Papierkorb, Hinweis über einer Seite im Papierkorb, Sprachnotiz verwerfen, Zugriff beenden): links „Cancel“ mit dem Fokus, rechts die Tat in `danger`. Escape bricht ab. In den ersten 400 ms (`ASK_SETTLE_MS`) antwortet sie nicht, und ein gehaltenes Enter zählt nie: Der zweite Druck einer Doppelbewegung galt dem Knopf davor. Keine eigene Fassung bauen; wer ein eigenes Popover hat (`Confirm` in `packages/database-ui`), nimmt `useAskGuard` |
+| **Am Server gelöscht** | `GoneOnServerDialog` (`apps/web/src/components/GoneOnServerDialog.tsx`, seit 28. 12. 2026) | `BasedDialog`, wenn ein Gerät über 90 Tage weg war und hier etwas geändert wurde, das inzwischen gelöscht ist. Eine Zeile je Seite, Datenbank oder Textstelle (`.gone-list`, getrennt durch `line`), ab zwei mit `BasedCheck`, rechts „Open“ (Ghost). Knöpfe: „Decide later“ (Ghost), „Delete 3“ (`danger`), „Keep 3“ (`primary`), die Zahl nennt die angehakten. Danach steht die Frage weiter in Settings → Sync & server, Zeile „Deleted on the server“ |
 | **Seitenblatt** | `BasedSheet` (neu; Zeile öffnen, Verlauf, Teilen) | rechte Kante, Breite 480 px, Fläche `bg`, `shadow-float`, schließt mit Escape |
 | **Tooltip** | `title` → `@based/ui/native` | Fläche Tinte, Text `button-ink` in `meta`, Radius `radius-sm`, Höhe 24. Nennt Name und Tastenkürzel, nie einen Satz |
 | **Tastenkappe** | `BasedKeys` | Fläche `selected`, Text Tinte in `meta` mit festen Ziffern, Höhe und Mindestbreite `keycap` (20), Radius `radius-sm`. Eine Kombination ist **eine** Kappe („⇧⌘E“), Schreibweise des Systems. Auf Tinte (Tooltip): Fläche 20 % `button-ink`. Kein 3-D, keine dunkle Plakette, kein Mono. **Die Kappe am Knopf ist die Belegung** (seit 22. 12. 2026): `keys` am `BasedButton` oder `BasedMenu`, dazu `useScreenKeys` am Bildschirm (`apps/web/src/shell/screenKeys.ts`) – die Taste drückt genau den Knopf, der sie zeigt; ist er gesperrt oder fehlt er, gibt es auch die Taste nicht. Im Menü steht die Kappe rechts am Eintrag (`keys`). In Listen trägt nur die gewählte Zeile Kappen. Welche Taste eine gemeinsame Handlung hat, steht an einer Stelle: `ACTION_KEYS` (`packages/ui/src/actionKeys.ts`), nie als Buchstabe im Screen. **Zu sehen sind Kappen nur beim längeren Halten von ⌘** (seit 24. 12. 2026), auch in Mail und in Formularen; dauerhaft stehen sie nur dort, wo die Tasten selbst der Inhalt sind (Übersicht ⇧⌘/, Create-Palette, ⌘K, Einstellungen, Tour) |
@@ -1022,7 +1077,7 @@ Der Tastaturfokus liegt auf dem echten Zeilentitel. X ändert den Zustand der Ch
 
 `ModelState` kombiniert den vorhandenen sekundären Textstil mit einer einzelnen Aktion `BasedButton` in der Größe der übrigen Aktionen. Ohne eigenen Hintergrund. Das Element darf im vorhandenen Steuerelement für die Planung nur die Aktion enthalten, wenn der Zustand bereits genannt ist. In Chat, Anruf, Agenten, Zuweisung, Auftrag, Planung und Vorschlägen zeigt es den gemeinsamen Zustand. Während die Konfiguration geladen wird, erscheint keine Aufforderung zur Einrichtung. Das Design-Kit enthält ein Beispiel für eine ausstehende Zuweisung. Farben und Schriftwahl kommen aus den vorhandenen Text- und Knopftokens. O06 und die Vorbilder stehen in der Designübersicht.
 
-Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen. Dieselbe Zeile ist der Hinweis der Hülle über jeder Ansicht (`.shell-alert`, `shell/SyncDenied.tsx`): ein Satz, eine Aktion (sekundär), davor der Statuspunkt der Seitenleiste; nur für Zustände, die der Nutzer überall erfahren muss (Gerät vom Server abgewiesen).
+Die Umbruchzeile dafür heißt `BasedInlineStatus`. Sie ordnet optionale Überschrift, Status und Aktion mit dem vorhandenen zweiten Abstand aus dem Theme an. Der Text ist die Live-Region. Eine spätere Änderung der Verfügbarkeit darf nicht den Knopf vorlesen lassen. Dieselbe Zeile ist der Hinweis der Hülle über jeder Ansicht (`.shell-alert`, `shell/SyncDenied.tsx`): ein Satz, eine Aktion (sekundär), davor der Statuspunkt der Seitenleiste; nur für Zustände, die der Nutzer überall erfahren muss (Gerät vom Server abgewiesen; `shell/StorageAlert.tsx`: hier wird nichts gespeichert oder der Workspace ist von diesem Gerät verschwunden). Führen mehrere Wege heraus, stehen sie nebeneinander: beim verschwundenen Workspace Server, Archiv und „Dismiss“.
 
 Im Zuweisungsdialog verwendet die Einrichtung denselben `BasedDialog` und den vorhandenen Inhalt `AiSettingsSection`. Währenddessen ruht das Tastenkürzel zum Zuweisen. Die normale Chat-Eingabe behält beim Wechsel die Bearbeitungsanzeige.
 
@@ -1036,7 +1091,7 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   Adressen, eingefügter Text und laufende Zeicheneingabe per IME lösen keine Auswahl aus.
 - Seit 24. 12. 2026 (Elijá: „dann öffnet sich so eine Seite“) gilt im Eingabefeld von Home und Chat
   (`components/Composer.tsx`): kein Dialog. Das @ öffnet eine kleine Liste direkt über dem Feld
-  (`useComposeMention(…, "inline")`, Klassen `.mention-list` und `.mention-row`, Einblendung „Menü/Popover“). Der
+  (`useComposeMention(…, "inline")`, Baustein `BasedFieldList`, Einblendung „Menü/Popover“). Der
   Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
   den Text stehen; die Zeile mit den Tasten erscheint erst beim Halten von ⌘. Ein „@“, das der Knopf geschrieben hat, nimmt Esc oder ein Klick daneben wieder mit. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
   öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
@@ -1093,7 +1148,7 @@ Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste ku
 
 ### „/“ im Eingabefeld (24. 12. 2026)
 
-Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle in `SlashMenu`, nie zwei Listen zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
+Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle (`SlashMenu`), zeigt sie aber in derselben Liste, nie zwei zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
 
 ### Netzstatus am Telefon
 
@@ -1165,6 +1220,17 @@ Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Lei
 
 Gleicher Eintrag im Design-Kit unter „Page properties“.
 
+**Personen und Firmen genauso** (28.12.2026; Elija: „people usw sollen alle so wie Seiten aufgebaut sein“;
+`apps/web/src/customers/CustomerScreen.tsx`): eine Spalte statt Reitern und Formular. Kachel, Name, Aktionen, Eigenschaften,
+Text der Seite, dann Abschnitte (Personen, Aufgaben, Mails, Aufnahmen, Dateien, Beziehungen, Pipelines, Connected, private
+Notiz, Timeline).
+
+- Was man mit einem Wert tut, steht als `ghost`-Knopf dahinter: „Open“ an Firma und Website, „Log contact“ an „Last contact“.
+- Ein mehrzeiliger Wert (Beschreibung) ist `BasedInlineName` mit `multiline`: Enter speichert, ⇧Enter bricht um. `saveOnUnmount`
+  speichert auch, wenn die Seite zugeht, während noch geschrieben wird.
+- Zeilen stehen ohne Kasten auf der Kante der Seite; nur die Fläche unter dem Zeiger ragt um den Innenabstand hinaus.
+- Die Ziffern springen zum Abschnitt (9 zum letzten). Wer aus einem Abschnitt etwas öffnet, landet mit „Zurück“ wieder dort.
+
 ### Projekt löschen (26.12.2026)
 
 - **Von Hand:** letzter Punkt im Menü des Projekts, abgesetzt und rot: „Delete project…“ (Home-Zeile, Projektliste,
@@ -1217,6 +1283,16 @@ und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes
 Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
 weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
 
+### Gespräch mit dem Hauptagenten (28.12.2026)
+
+„Main agent“ ist die oberste Zeile über den Chats (`BasedNavRow`, rechts der Kreis, solange er arbeitet oder fragt). Das
+Gespräch (`chat/MainConversation.tsx`) sieht aus wie ein Chat; was gesagt ist, lässt sich kopieren und vorlesen, nicht
+umschreiben. Ein Auftrag im Hintergrund ist eine Zeile mit Kreis, Name und Stand (`BasedLinkRow`, der Klick öffnet den Lauf),
+darunter sein Ergebnis. Freigaben stehen unter der Antwort (`RunApproval`), Aufträge von Home wie im Chat eines Projekts
+(`RequestEntry`). Was mitgeht („Looking at …“), steht im Feld über dem Text, die Modellwahl in dessen Leiste (am Telefon
+darüber). Im leeren Gespräch stehen unten zwei Fragen zu dem, was offen ist; ein Klick stellt sie. Neben dem Inhalt hat der Kopf nur
+„More“ (dort „Other chats“ und „New chat“), volle Größe und Schließen. Eine zweite Nachricht sagt „Next, after the answer above.“ Alles trennt nur Abstand.
+
 ### Rückfragen im Chat (26.12.2026)
 
 Fragt ein Agent am Server um Erlaubnis (`tools/requests.ts`), steht der Schritt als „Asked for approval“ da, mehrere als eine
@@ -1250,12 +1326,24 @@ Antwort steht dann das geschützte Feld (`SecretAskCard` in `secrets/SecretForm.
   er sicher liegt, ersetzt sein Name ihn im Entwurf.
 - Kein Wert erscheint je wieder: kein „anzeigen“, kein „kopieren“, auch nicht in den Einstellungen.
 
+**Aus einem Tresor** (`secrets/VaultPick.tsx`). Ist einer verbunden, steht „Choose from vault…“ neben „Choose key file…“,
+im freien Formular ganz oben. Es öffnet an dieser Stelle ein Suchfeld mit Trefferliste (`BasedLinkRow` als `option`), kein Fenster:
+
+- Was zum Ziel passt, steht vorn und ist gewählt: Enter genügt. Pfeile wandern, Escape schließt nur die Auswahl.
+- Höchstens 50 Zeilen, darunter „13 more. Type to narrow the list.“ Bei mehreren Tresoren steht darüber ihr `BasedPicker`.
+- Danach steht statt des Feldes „From Vaultwarden: Web server key“ mit der Wahl des Feldes und „Use something else“. Der
+  Fokus geht mit. Das freie Formular übernimmt Name, Ziel und Benutzer; alles bleibt änderbar.
+- Verbunden wird unter Settings → Connections → Password vaults (`secrets/VaultForm.tsx`): erst die Art, dann nur deren
+  Felder, darunter, was der Server damit öffnen kann. „Sign in again…“ fragt nicht mehr nach dem Ort.
+- „Disconnect…“ nennt die Zugänge, die mitgehen.
+
 ### Unterbrochen und gescheitert (24.12.2026)
 
 Im Verlauf gibt es höchstens ein „Retry“: an der letzten Antwort. Frühere gescheiterte Antworten sind eine gedämpfte Zeile
 „This answer failed.“. Ist der Server mitten in der Antwort weg, heißt der Stand „Waiting for your server“ und die Antwort läuft
 danach weiter; hat er neu gestartet, steht „The answer was interrupted“ mit „Retry“, und der schon gezeigte Text bleibt. Eine
-Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
+Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“; ein Schritt, der dabei noch lief, steht als „Not confirmed“
+da, und ändert oder verschickt er etwas, sagt der Hinweis, dass man vor „Retry“ nachsehen soll. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
 Verlauf den Statuskreis mit „Working…“ oder „Needs approval“; eine wartende Freigabe dort meldet eine Zeile über dem Feld.
 
 ### Eingabefeld an Based (25.12.2026)
@@ -1266,6 +1354,9 @@ Form in `styles.css` „Ein Eingabefeld überall“); die runde Zeile mit Knöpf
 - **Oben der Text** über die ganze Breite, **darunter die Knöpfe**: links „@“ und Weiteres, dann Projekt, Modell und Denkstufe,
   am rechten Ende immer Diktat, Stop und Senden. Reicht eine Zeile nicht, brechen die Auswahlen um, kein Name wird dafür gekürzt.
 - Alle Auswahlen darin sind ruhige Knöpfe ohne Rand und Fläche in `muted`; Senden ist der eine gefüllte.
+- Das Feld zeichnet keine eigenen Menüs (28. 12. 2026): Modell, Denkstufe und Rechte sind `BasedPicker` und `BasedQuickPicker` von
+  außen, „/“ und „@“ `BasedFieldList`. Die Rechte („Permission“) zeigen Name und Erklärung je Zeile; wird der Chat schmal, steht auf
+  dem Knopf die Kurzfassung (`short` der Option, „Ask first“).
 - Radius `radius-xl`, feine Kante, auf Home und Projektseite dazu `shadow-float`. Der Fokusrahmen gehört dem Text; hat ein Knopf
   den Fokus, trägt nur er ihn.
 - Das Feld wächst bis acht Zeilen, höchstens 28 % der Fensterhöhe, immer auf ganze Zeilen; danach rollt der Text. Ändert sich die
@@ -1279,7 +1370,10 @@ wie die Kopfzeile daneben, die Linien treffen sich. Im Kopf: Titel, Verlauf, neu
 „Open as side panel“, Taste Shift+Mod+J) und Schließen. Der Griff für die Breite liegt auf der Linie und zeigt sich erst unter
 dem Zeiger. Er endet, wo der Hauptspalte 480 px bleiben; das Panel springt beim Ziehen nie über den Inhalt (dafür gibt es
 „Open full size“). Schweben tut es nur, wenn daneben nicht einmal 360 px frei sind. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
-(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
+(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. Ist auf der Seite Text markiert oder sind Blöcke ausgewählt, steht dort der Anfang davon („“a key to the shed.”“,
+„“…” and 2 more blocks“) und der Wortlaut geht mit der Nachricht mit; „Ask in chat“ (Formatleiste, Leseleiste, Blockmenü, Mod+J) führt
+mit der Markierung ins Eingabefeld. Solange der Chat sie bekommt, bleibt die Stelle auf der Seite in `--selection-bg` gefärbt; ein
+Klick auf die Seite lässt sie los. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
 Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
 Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), nie nur als Symbol. Unter einer
 Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;
@@ -1288,3 +1382,24 @@ holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „
 
 Am Telefon gibt es kein Chat-Panel: Was es am Rechner öffnet („Open in Chat“, „Ask Based“ bei einem Kunden), führt dort in den
 Bereich Chat. Über einem Schirm aus SwiftUI bekommt das Web keinen Finger; was dort läge, ließe sich nicht schließen.
+
+### Browser der Agenten (28.12.2026)
+
+`chat/AgentBrowserPanel.tsx`, geöffnet an einer Rückfrage („Open browser“ beim Übergeben, sonst „Show page“) oder „Show“ in Settings → Agents. Ein breites Seitenblatt:
+im Kopf wessen Browser und welche Website, darunter das Bild der Seite im Verhältnis 16:10, unten eine Zeile mit dem Stand und
+einem Knopf. Sieht man zu, heißt er „Take over“ und das Bild nimmt keine Klicks an; hat man übernommen, heißt er „Hand back“,
+das Bild trägt den Fokusrahmen, und Maus, Rad und Tasten gehen an die Seite. Es gibt keine nachgebaute Adresszeile: Der Agent
+öffnet Seiten, der Mensch hilft an der offenen weiter. Rückfragen zum Senden zeigen „Website“, „Button“ und „Sends“ so, wie die
+Seite sie hat, nie die Kennungen dahinter.
+
+### Eigene Apps (28.12.2026)
+
+Apps stellt man aus Seiten und Bausteinen zusammen (`apps/web/src/apps/`). Sie stehen in der Leiste unter „Apps“ und in der Library.
+- **Ansehen:** weiße Fläche mit Haarlinien. Links die Liste (16rem, eine Fokusstelle, Pfeile oder J/K), rechts Name und Bausteine
+  in zwei Spalten, jeder mit Überschrift `t-section`. Ab 38rem Inhalt zwei Spalten, darunter eine. Unter 44rem steht entweder die
+  Liste oder der Eintrag da, mit Zurück am Namen. Datenbanken zeigen hier keine Werkzeuge (`inApp="use"`), Formulare nur zum Ausfüllen.
+- **Bauen:** „Edit app“ (F2) wird an derselben Stelle zu „Done“. Nur dann haben Bausteine einen Rahmen; der gewählte trägt `accent`
+  und ist als einziger bedienbar. Rechts (18rem) `BasedSwitcher` Blocks, Page, App. Alles gilt sofort, ⌘Z nimmt es zurück, kein „Save“.
+- **Ziehen** am Kopf des Bausteins oder aus der Liste „Add a block“; die Einfügelinie ist `marker-width` breit. Dasselbe ohne
+  Maus: Pfeile wandern, ⌥↑/⌥↓ verschiebt, ⌫ entfernt, Enter wählt.
+- **Leer** sagt jeder Baustein in einem Satz, warum: nichts gewählt, keine Mailadresse, kein Konto, keine Relation, Datenbank gelöscht.

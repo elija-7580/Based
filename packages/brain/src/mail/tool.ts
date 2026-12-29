@@ -252,15 +252,18 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
     return ok(`No conversations in ${scope} (${filters}).`);
   }
   const several = !account && accounts.length > 1;
+  // Aus Spam und Papierkorb: die Unterhaltung zeigt diese Mails sonst nicht, also gleich ihre eigenen Kennungen nennen.
+  const aside = folder === "junk" || folder === "trash";
   const lines = threads.map((t) => {
+    const key = aside && t.messageIds.length ? t.messageIds.join(", ") : t.id;
     const who = t.participants.length > 3 ? `${t.participants.slice(0, 3).map(formatAddress).join(", ")} +${t.participants.length - 3}` : addresses(t.participants);
     const marks = [t.unread ? "unread" : "", t.flagged ? "flagged" : "", t.hasAttachments ? "attachment" : "", t.count > 1 ? plural(t.count, "message") : ""].filter(Boolean).join(", ");
     const owner = several ? ` · account ${accounts.find((x) => x.id === t.accountId)?.email ?? t.accountId}` : "";
-    return `- [${t.id}] ${mailDateLabel(t.date, " ")} · ${oneLine(who) || "unknown sender"} · ${oneLine(t.subject) || "(no subject)"}${marks ? ` (${marks})` : ""}${owner}${t.snippet ? `\n  ${oneLine(t.snippet)}` : ""}`;
+    return `- [${key}] ${mailDateLabel(t.date, " ")} · ${oneLine(who) || "unknown sender"} · ${oneLine(t.subject) || "(no subject)"}${marks ? ` (${marks})` : ""}${owner}${t.snippet ? `\n  ${oneLine(t.snippet)}` : ""}`;
   });
   const last = threads[threads.length - 1]!;
   const tail = more ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.sortAt ?? last.date).toISOString()}", beforeId: "${last.id}".` : "";
-  return ok(`${plural(threads.length, "conversation")} in ${scope} (${filters}), newest first, cached results only, as of ${mailDateLabel(now(), " ")}. The id in [brackets] is the thread id for mail_read, mail_mark and mail_move.\n\n${untrusted(lines.join("\n"))}${tail}${notes}`);
+  return ok(`${plural(threads.length, "conversation")} in ${scope} (${filters}), newest first, cached results only, as of ${mailDateLabel(now(), " ")}. ${aside ? "The ids in [brackets] are message ids: pass them one at a time to mail_read, or together to mail_mark and mail_move." : "The id in [brackets] is the thread id for mail_read, mail_mark and mail_move."}\n\n${untrusted(lines.join("\n"))}${tail}${notes}`);
 }
 
 const bodyText = (m: MailMessage) => m.text.replace(/\r\n?/g, "\n").trim();
@@ -609,7 +612,7 @@ export function mailToolHost(api: MailApi, opts: { now?: () => number; /** Text 
         }
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
-        return fail(name === MAIL_SEND_TOOL ? `Sending failed: ${why} Check the Sent folder before you try again.` : `Mail failed: ${why}`);
+        return fail(name === MAIL_SEND_TOOL ? `Sending failed: ${why}${/Check Sent/.test(why) ? "" : " Check the Sent folder before you try again."}` : `Mail failed: ${why}`);
       }
     },
   };

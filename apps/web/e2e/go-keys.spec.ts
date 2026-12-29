@@ -217,7 +217,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("graph")).toBeVisible();
     await expect(rail(page).getByRole("button", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
     await jump("k", "coding");
-    await expect(rail(page).getByRole("button", { name: /^(Agents|Coding)$/ })).toHaveAttribute("aria-current", "page");
+    await expect(rail(page).getByRole("button", { name: "Coding", exact: true })).toHaveCount(0);
   });
   test(`People remains a two-tap destination · ${theme}`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, isMobile: true, hasTouch: true });

@@ -5,8 +5,10 @@
 // `assign_task` gibt einem Agenten oder Squad eine Aufgabe (wie „Assign task“ im Bereich Team); `delegate_task` ist
 // dasselbe für die Leitung eines Squads während ihres Laufs – die Weitergabe hängt mit `parent_run` an ihrem Lauf.
 // Jede Aufgabe wird ein wartender Lauf; ausgeführt wird er von Based (App oder Server mit Modellzugang).
-import { findAgent } from "../agents/squads.js";
+import { findAgent, squadMembers } from "../agents/squads.js";
 import { AgentStore } from "../agents/store.js";
+import { START_BACKGROUND_TASK } from "../agents/conversation.js";
+import type { JSONValue, WorkspaceStore } from "@based/core";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "../agents/records.js";
 import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -19,6 +21,30 @@ export function agentByRef(s: AgentStore, ref: string): { id: string; name: stri
   const a = findAgent(s.agents(), ref);
   if (!a) throw new ToolError(`No agent named “${ref}”. Agents: ${["Main agent", ...s.agents().map((x) => x.name)].join(", ")}`);
   return { id: a.id, name: a.name };
+}
+
+function squadByRef(s: AgentStore, ref: string) {
+  const k = ref.trim();
+  const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
+  if (!q) throw new ToolError(`No squad named “${ref}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
+  return q;
+}
+
+/** `start_background_task` für die Nachricht `turnID` (conversation.ts). */
+export function startBackgroundTask(store: WorkspaceStore, turnID: string, a: Record<string, JSONValue>): string {
+  return toolGuard(() => {
+    const s = new AgentStore(store);
+    const agent = optStr(a, "agent"), squad = optStr(a, "squad");
+    if (agent !== undefined && squad !== undefined) throw new ToolError("Pass either agent or squad.");
+    const projectID = optStr(a, "project_id");
+    const recipient = projectID ? s.projectRecipient(projectID) : undefined;
+    const auto = agent === undefined && squad === undefined ? recipient : undefined;
+    const team = squad ?? (auto && "squadID" in auto ? auto.squadID : undefined);
+    const q = team === undefined ? undefined : squadByRef(s, team);
+    const who = q ? undefined : agentByRef(s, agent ?? (auto && "agentID" in auto ? auto.agentID : "main"));
+    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"), projectID);
+    return `Started “${run.data.title}” in the background with ${q ? `the squad ${q.name}` : who!.name} (run id: ${run.id}). Its result appears in this conversation when it is done.`;
+  });
 }
 
 /** Fehler aus dem AgentStore als ToolError (die Meldung geht so an das Modell). */
@@ -41,6 +67,9 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
         for (const q of squads) {
           const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID).map((m) => s.agentName(m));
           lines.push(`- ${q.name} (id: ${q.id}) · lead: ${s.agentName(q.data.leaderID)} · members: ${members.join(", ") || "none"}`);
+        }
+        for (const p of s.projects()) {
+          if (p.data.status === "active" && p.data.lead) lines.push(`Project ${p.name} (project_id: ${p.id}) · lead: ${s.agentName(p.data.lead.agentID)}`);
         }
         for (const { data } of s.devices()) lines.push(`- device_id: ${data.deviceID} · last seen ${new Date(data.seenAt).toISOString()}`);
         return lines.join("\n");
@@ -69,13 +98,22 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
           if (duplicate) return `Already assigned (run id: ${run.id}, status: ${run.data.status}).`;
           return `Assigned to ${who.name} (run id: ${run.id}). It is queued and runs in Based.`;
         }
-        const k = squad!.trim();
-        const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
-        if (!q) throw new ToolError(`No squad named “${squad}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
+        const q = squadByRef(s, squad!);
         const { run, duplicate } = assign({ squadID: q.id });
         if (duplicate) return `Already assigned (run id: ${run.id}, status: ${run.data.status}).`;
         return `Assigned to the squad ${q.name}; its lead ${s.agentName(q.data.leaderID)} hands out the parts (run id: ${run.id}).`;
       }),
+    },
+    {
+      // Kein „write“, aus demselben Grund wie `delegate_task`: der gestartete Lauf fragt für seine Änderungen selbst.
+      // Ausgeführt wird es nur über `callForRun` (tools.ts), das die Nachricht kennt, zu der der Auftrag gehört.
+      group: "team", write: false,
+      spec: {
+        name: START_BACKGROUND_TASK,
+        description: "In the conversation with the user: hand over work that takes long or can run on its own. It runs beside the conversation, cannot see it, and its result appears there when done.",
+        inputSchema: obj({ task: TASK, title: str("Short title the user sees"), agent: str("Optional override. Omit agent and squad to use the project lead or, without one, the main agent"), squad: str("Squad name or id, instead of agent"), project_id: str("Project id the work belongs to, for example the project the user has open") }, ["task"]),
+      },
+      run: () => { throw new ToolError("Background tasks start only from the conversation with the user in Based. Use assign_task instead."); },
     },
     {
       // Kein „write“: die Weitergabe ändert keinen Inhalt des Nutzers – jeder weitergegebene Lauf fragt für seine
@@ -88,7 +126,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
       },
       run: (a) => guard(() => {
         const s = new AgentStore(store);
-        const who = agentByRef(s, needStr(a, "agent"));
+        const ref = needStr(a, "agent").trim(), task = needStr(a, "task").trim();
         const parentID = optStr(a, "parent_run");
         let parent = parentID ? getRecord<RunData>(store, RUN_TYPE, parentID) : undefined;
         if (parentID && !parent) throw new ToolError(`No run with id ${parentID}. Use the run id from your instructions.`);
@@ -98,10 +136,28 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
           if (leads.length === 1) parent = leads[0];
           else if (leads.some(r => r.data.deviceID !== undefined)) throw new ToolError("Specify parent_run so the assignment keeps its execution device.");
         }
-        const run = s.assign({ agentID: who.id }, needStr(a, "task"), {
+        let who: { id: string; name: string };
+        if (parent?.data.squadID) {
+          const lead = parent;
+          const team = s.squads().find(q => q.id === lead.data.squadID);
+          if (!team || team.data.leaderID !== parent.data.agentID || parent.data.squadPart || !["queued", "running"].includes(parent.data.status))
+            throw new ToolError("The squad or lead changed. Review the assignment.");
+          if (parent.data.projectID && !s.projects().some(p => p.id === lead.data.projectID && p.data.status === "active"))
+            throw new ToolError("Choose an active project.");
+          const members = squadMembers(team.data, s.agents());
+          const memberID = /^main( agent)?$/i.test(ref) ? MAIN_AGENT_ID : ref;
+          const exact = members.find(m => m.id === memberID);
+          const found = exact ? [exact] : members.filter(m => m.name.toLowerCase() === ref.toLowerCase());
+          if (found.length !== 1) throw new ToolError("Choose one current squad member by ID.");
+          who = found[0]!;
+          const prior = s.runs().find(r => r.data.parentID === lead.id && r.data.squadPart && r.data.squadID === team.id &&
+            r.data.agentID === who.id && r.data.projectID === lead.data.projectID && r.data.instructions === task);
+          if (prior) return `Handed to ${who.name} (run id: ${prior.id}).`;
+        } else who = agentByRef(s, ref);
+        const run = s.assign({ agentID: who.id }, task, {
           ...(parent ? { parentID: parent.id } : {}),
           ...(parent?.data.projectID ? { projectID: parent.data.projectID } : {}),
-          ...(typeof parent?.data.squadID === "string" ? { squadID: parent.data.squadID } : {}),
+          ...(typeof parent?.data.squadID === "string" ? { squadID: parent.data.squadID, squadPart: true } : {}),
         });
         return `Handed to ${who.name} (run id: ${run.id}).`;
       }),

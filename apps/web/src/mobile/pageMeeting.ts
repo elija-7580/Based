@@ -150,6 +150,7 @@ export class PageMeetings implements cmd.FlatMeetings {
       ];
     const error = info.error ?? tape?.errorFor(id) ?? (here ? s?.error : undefined);
     const again = !!error?.startsWith("Transcription failed") && !!tape?.transcribeNow && !still && tracks && !processing && !here && !waits;
+    const only = !here && !!s?.unsaved?.includes(id);
     const notes: NativeMeetingNote[] = [
       ...(!here && elsewhere ? [{ text: "Another meeting is recording." }] : []),
       ...(!here && !tape?.canRecord() ? [{ text: tape ? "Recording isn't available on this device." : "Recording works in the Based app." }] : []),
@@ -157,7 +158,7 @@ export class PageMeetings implements cmd.FlatMeetings {
       ...(here && s?.warning ? [{ text: s.warning, tone: "banner" as const }] : []),
       ...(waits ? [{ text: `Recording saved · transcript ${tape?.pendingReason?.() ?? "comes later"}`, ...(tape?.transcribeNow && !still ? { action: { id: "transcribe", label: "Transcribe now" } } : {}) }] : []),
       ...(s?.summarizing.includes(id) ? [{ text: "Writing summary…" }] : []),
-      ...(error ? [{ text: error, ...(isRecordingCutNote(error) ? {} : { tone: "danger" as const }), ...(again ? { action: { id: "transcribe", label: "Try again" } } : {}) }] : []),
+      ...(error ? [{ text: error, ...(isRecordingCutNote(error) ? {} : { tone: "danger" as const }), ...(again ? { action: { id: "transcribe", label: "Try again" } } : only ? { action: { id: "saveAgain", label: "Try again" } } : {}) }] : []),
     ];
     const speakers = new Set(meetingTranscript(store, id, false).map((x) => x.sp).filter((x) => x !== undefined)).size;
     const detail = [
@@ -316,6 +317,7 @@ export class PageMeetings implements cmd.FlatMeetings {
         this.transcribing.add(id);
         void (async () => { try { await tape.transcribeNow?.(store, id); } finally { this.transcribing.delete(id); } })();
         return {};
+      case "saveAgain": void tape.saveAgain?.(id); return {};
       case "summarize": if (!this.now?.summarizing.includes(id)) { crumb("meeting summarize"); void tape.summarize(store, id); } return {};
     }
     return {};

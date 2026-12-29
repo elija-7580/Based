@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { localModels } from "@based/brain";
 import type { Logger } from "./log.js";
+import { languageCuts } from "./language-cuts.js";
 import { FileModelStore } from "./models.js";
 import { error, json, type Router } from "./router.js";
 
@@ -169,16 +170,35 @@ export async function runWhisper(cfg: Pick<WhisperConfig, "bin" | "threads" | "t
   try {
     const input = join(dir, "in.wav"), out = join(dir, "out");
     await writeFile(input, wav);
-    const args = ["-m", cfg.model, "-f", input, "-oj", "-of", out, "-np", "-l", opts.language ?? "auto"];
+    const args = ["-m", cfg.model, "-f", input, "-oj", "-np", "-l", opts.language ?? "auto"];
     if (cfg.threads) args.push("-t", String(cfg.threads));
     if (opts.prompt) args.push("--prompt", opts.prompt);
-    await new Promise<void>((resolve, reject) => {
-      execFile(cfg.bin, args, { timeout: cfg.timeoutMs ?? 600_000, maxBuffer: 4 << 20, windowsHide: true, ...(opts.signal ? { signal: opts.signal } : {}) }, (e, _stdout, stderr) => {
-        if (e) reject(new Error(`whisper failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
-        else resolve();
+    const deadline = performance.now() + (cfg.timeoutMs ?? 600_000);
+    const run = (output: string, cpu: boolean) => new Promise<boolean>((resolve, reject) => {
+      const remaining = Math.ceil(deadline - performance.now());
+      if (remaining <= 0) return reject(new Error("whisper timed out"));
+      const command = [...args, "-of", output, ...(cpu ? ["-ng"] : [])];
+      execFile(cfg.bin, command, { timeout: remaining, maxBuffer: 4 << 20, windowsHide: true, ...(opts.signal ? { signal: opts.signal } : {}) }, (e, _stdout, stderr) => {
+        if (!e) return resolve(true);
+        // A backend buffer abort reports its assertion. The bundled Mac build instead
+        // exits with SIGSEGV and no output. Both can recover with GPU use disabled.
+        const bufferAbort = (e.signal === "SIGABRT" || e.code === 134)
+          && /ggml-backend\.cpp:\d+: GGML_ASSERT\(buffer\) failed/.test(stderr);
+        const macCrash = process.platform === "darwin" && e.signal === "SIGSEGV" && !stderr.trim()
+          && cfg.bin.endsWith("/Contents/Resources/whisper/whisper-cli");
+        if (!cpu && !e.killed && !opts.signal?.aborted && (bufferAbort || macCrash)) return resolve(false);
+        // execFile's default error includes the full argument list, possibly a private prompt.
+        const detail = stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300);
+        reject(new Error(`whisper failed: ${detail || e.signal || e.code || "decoder stopped"}`));
       });
     });
-    return JSON.parse(await readFile(out + ".json", "utf8"));
+    let output = out;
+    if (!await run(out, false)) {
+      opts.signal?.throwIfAborted();
+      output = join(dir, "cpu");
+      await run(output, true);
+    }
+    return JSON.parse(await readFile(output + ".json", "utf8"));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -424,9 +444,33 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
   };
   let queuedBytes = 0;
   const submit = (bin: string, model: string, wav: Uint8Array, options: { language?: string; prompt?: string; signal?: AbortSignal }) => {
-    const run = queue.then(() => {
+    const run = queue.then(async () => {
       options.signal?.throwIfAborted(); // niemand wartet mehr auf dieses Stück
-      return runWhisper({ ...cfg, bin, model }, wav, options);
+      const cuts = options.language && options.language !== "auto" ? [] : languageCuts(wav);
+      if (!cuts.length) return runWhisper({ ...cfg, bin, model }, wav, options);
+      // Whisper detects only one language per call. A deliberate pause gives it a fresh
+      // start, with the same cancellation signal and total time budget for the recording.
+      const deadline = performance.now() + (cfg.timeoutMs ?? 600_000);
+      const languages = new Set<string>();
+      const transcription: NonNullable<localModels.WhisperJSON["transcription"]> = [];
+      let start = 0;
+      for (const end of [...cuts, (wav.length - 44) / 32]) {
+        options.signal?.throwIfAborted();
+        const timeoutMs = Math.ceil(deadline - performance.now());
+        if (timeoutMs <= 0) throw new Error("whisper timed out");
+        const samples = wav.subarray(44 + start * 32, 44 + end * 32);
+        const part = Buffer.concat([wavHeader(samples.length), samples]);
+        const result = await runWhisper({ ...cfg, bin, model, timeoutMs }, part, options) as localModels.WhisperJSON;
+        if (!Array.isArray(result.transcription)) throw new Error("Whisper did not return a transcript");
+        if (result.result?.language) languages.add(result.result.language);
+        for (const line of result.transcription) {
+          const from = Math.max(0, Math.min(end - start, line.offsets?.from ?? 0));
+          const to = Math.max(from, Math.min(end - start, line.offsets?.to ?? from));
+          transcription.push({ ...line, offsets: { from: from + start, to: to + start } });
+        }
+        start = end;
+      }
+      return { result: languages.size === 1 ? { language: [...languages][0] } : {}, transcription };
     });
     queue = run.catch(() => undefined);
     return run;

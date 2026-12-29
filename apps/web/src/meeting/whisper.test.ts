@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-231 Teil 3c: Transkription über den eigenen Server – nur wenn er sie anbietet; Anfrage mit Token, Sprache und
 // Fachwörtern; Fehler des Servers kommen als verständliche Meldung an.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { downloadPercent, megabytes, modelLabel, onTranscriptionChanged, serverWhisper, transcribeModel, transcribeStatus, transcriptionChanged, transcriptionStep, whisperReady } from "./whisper.js";
-import { turnOnAction, waitForLocalServer } from "./useTranscription.js";
+import { localServer } from "../desktop/localServer.js";
+import { syncConfig } from "../shell/storage.js";
+import { findTranscription, turnOnAction, waitForLocalServer } from "./useTranscription.js";
 import { meetingNotesOptionText } from "../screens/Welcome.js";
 import { orderServers } from "./servers.js";
 import { transcriptionHint } from "./TranscriptionSetup.js";
@@ -152,4 +154,22 @@ describe("Transkription über den based-server (BSD-231 Teil 3c)", () => {
     const bad = serverWhisper(cfg, { fetcher: fakeFetch(() => Response.json({ error: "whisper.cpp or its model is missing on the server" }, { status: 503 })).f, decode });
     await expect(bad.final([{ role: "microphone", offset: 0, index: 0, data: new Blob(["x"]) }], { vocabulary: [] })).rejects.toThrow(/model is missing/);
   });
+});
+
+it("eingerichtet wird der Server, der auch transkribiert, und dieser Mac nur auf Nachfrage (E6-031)", async () => {
+  const local = { url: "http://127.0.0.1:8791", token: "l" }, sync = { url: "https://based.example", token: "s" };
+  vi.spyOn(localServer(), "syncConfig").mockResolvedValue(local as never);
+  vi.spyOn(syncConfig, "get").mockReturnValue(sync as never);
+  vi.stubGlobal("fetch", async (url: string) => Response.json({ engineInstalled: !url.startsWith(local.url), ready: !url.startsWith(local.url), model: { source: "none", installed: false } }));
+  expect((await findTranscription())?.server.url).toBe(sync.url);
+  expect((await findTranscription(true))?.server.url).toBe(local.url);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it("die Frage nach dem Stand hat eine Frist (E6-018)", async () => {
+  const { f, calls } = fakeFetch(() => Response.json({ ready: true }));
+  await whisperReady(cfg, f);
+  await transcribeStatus(cfg, f);
+  expect(calls.map((c) => c.init?.signal instanceof AbortSignal)).toEqual([true, true]);
 });

@@ -48,21 +48,30 @@ export function readLayout(raw: unknown): LayoutOptions {
 const key = "based.layout.v1";
 const listeners = new Set<() => void>();
 let current: LayoutOptions | undefined;
-function snapshot() {
-  if (!current) {
-    try { current = readLayout(JSON.parse(localStorage.getItem(key) ?? "null")); }
-    catch { current = defaults; }
-  }
-  return current;
+function stored(): LayoutOptions | undefined {
+  try { const raw = localStorage.getItem(key); return raw ? readLayout(JSON.parse(raw)) : undefined; }
+  catch { return undefined; }
+}
+const snapshot = () => (current ??= stored() ?? defaults);
+/** Ein anderes Fenster hat etwas umgestellt (Astra, E15-012). */
+function onStorage(e: StorageEvent) {
+  if (e.key !== null && e.key !== key) return;
+  current = undefined;
+  listeners.forEach(notify => notify());
 }
 function listen(fn: () => void) {
+  if (!listeners.size) window.addEventListener("storage", onStorage);
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+    if (!listeners.size) window.removeEventListener("storage", onStorage);
+  };
 }
 export const currentLayout = (): LayoutOptions => snapshot();
 export const useLayoutOptions = () => useSyncExternalStore(listen, snapshot);
 export function updateLayout(patch: Partial<LayoutOptions>) {
-  current = readLayout({ ...snapshot(), ...patch });
+  // Auf den gespeicherten Stand, nicht auf den gelesenen: Ein anderes Fenster kann inzwischen anderes geändert haben.
+  current = readLayout({ ...(stored() ?? snapshot()), ...patch });
   try { localStorage.setItem(key, JSON.stringify(current)); } catch { /* Session only */ }
   listeners.forEach(notify => notify());
 }

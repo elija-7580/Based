@@ -3,9 +3,10 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, setRowContentsLoader, subtree, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { recordKey, setRowContentsLoader, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
+import { recentPages } from "../shell/storage.js";
 import { withEdit } from "./apart.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
@@ -39,6 +40,7 @@ export class PageReplica {
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
+  private lastMarked = 0;
 
   constructor(private readonly client: StoreClient, data: PageRecords) {
     this.pageID = data.pageID;
@@ -77,14 +79,26 @@ export class PageReplica {
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
-        const live = upserts.flatMap((r) => (r.kind === "block" && [...this.store.liveText].some((writes) => writes(r.data.id)) ? [r.data.id] : []));
+        const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
+        const soon = texts.filter((id) => !live.includes(id) && this.isLive(id, true));
         if (live.length > 0) req.live = live;
+        if (soon.length > 0) {
+          Object.assign(req, { soon, window: this.window });
+          for (const id of soon) this.soon.add(id);
+        }
       }
+      Object.assign(req, this.nowBound());
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
           for (const key of sent) this.confirmed.set(key, mine.get(key));
           done();
+          // Keep storage off the typing path. Agent handoffs and derived repairs are not personal edits.
+          const now = Date.now();
+          if (sent.length && !req.derived && !req.apart && now - this.lastMarked >= 60_000) {
+            this.lastMarked = now;
+            recentPages.edited(this.pageID, now);
+          }
         },
         (e: Error) => {
           this.lastError = e.message;
@@ -103,21 +117,35 @@ export class PageReplica {
     });
   }
 
+  private isLive(id: string, soon = false): boolean {
+    return [...this.store.liveText].some((writes) => writes(id, soon));
+  }
+
+  /** Kennung dieses Fensters für `soon` und `bound`. */
+  private readonly window = Math.random();
+  /** Hier Getipptes, das der Worker noch als an Yjs vorbei geändert führt. */
+  private readonly soon = new Set<string>();
+  private nowBound(): { bound?: string[]; window?: number } {
+    const bound = [...this.soon].filter((id) => this.isLive(id));
+    for (const id of bound) this.soon.delete(id);
+    return bound.length > 0 ? { bound, window: this.window } : {};
+  }
+
   private closed = false;
   /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
   private applying: number[] | undefined;
 
   /** Was ein Agent im Worker an einem Text geändert hat, den dieses Fenster über Echtzeit-Text schreibt. */
   async takeApart(offered: readonly { key: number; id: string }[]) {
-    const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
+    const mine = offered.filter((e) => this.isLive(e.id)).map((e) => e.key);
     if (mine.length === 0) return;
     const asked = Date.now();
-    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
+    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine, ...this.nowBound() }).catch(() => []);
     // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
     // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
     if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
     // In der Zwischenzeit gelöscht, verschoben oder getrennt: Was dieses Fenster nicht mehr schreibt, bestätigt es nicht
-    const still = edits.filter((e) => this.store.blocks.has(e.id) && [...this.store.liveText].some((writes) => writes(e.id)));
+    const still = edits.filter((e) => this.store.blocks.has(e.id) && this.isLive(e.id));
     if (still.length === 0) return;
     const texts = new Map<string, RichText | undefined>();
     for (const e of still) {
@@ -150,13 +178,30 @@ export class PageReplica {
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
-  /** Den Inhalt von Zeilen nachholen, die ohne ihn gekommen sind. Was es dort nicht mehr gibt, geht auch hier. */
+  /** Hat die Replik alles (`reset`)? Dann wartet niemand mehr auf einzelne Zeilen. */
+  private whole!: () => void;
+  private readonly filled = new Promise<void>((done) => { this.whole = done; });
+
+  /**
+   * Den Inhalt von Zeilen nachholen, die ohne ihn gekommen sind. Was hier steht und in der Antwort fehlt, bleibt:
+   * Gelöschtes meldet der Worker selbst, sonst ist es noch nicht gespeichert oder gerade zurückgeholt.
+   */
   private async loadRows(ids: readonly string[]) {
-    const records = await this.client.request<WireRecord[]>({ type: "rowContents", pageID: this.pageID, ids: [...ids] });
-    const have = new Set(records.map(recordKey));
-    const gone: RecordKeyString[] = [];
-    for (const row of ids) for (const id of subtree(this.store, row)) if (!have.has(`block:${id}`)) gone.push(`block:${id}`);
-    this.receive(records, gone);
+    // Auch wenn jemand die Datenbank inzwischen verlässt: Worauf gewartet wird (Duplizieren), soll noch gespeichert werden.
+    const release = this.hold();
+    try {
+      const rows = this.client.request<WireRecord[]>({ type: "rowContents", pageID: this.pageID, ids: [...ids] }).then(
+        (records) => this.receive(records, []),
+        async (e: Error) => {
+          if (this.closed) throw e;
+          // Ein neuer Store-Tab kennt die Seite noch nicht: ganz holen.
+          this.reset((await this.client.request<PageRecords>({ type: "openPage", pageID: this.pageID })).records);
+        });
+      // Ein älterer Store-Tab, der gerade übernommen hat, kennt die Frage nicht und antwortet nie; dann kommt alles.
+      await Promise.race([rows, this.filled]);
+    } finally {
+      release();
+    }
   }
 
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
@@ -170,6 +215,7 @@ export class PageReplica {
     for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
     this.receive(records, gone.filter((k) => !have.has(k)));
     setRowContentsLoader(this.store, undefined);
+    this.whole();
   }
 
   /** Noch einmal offen halten (laufendes Hochladen); das Ergebnis lässt genau einmal los. */

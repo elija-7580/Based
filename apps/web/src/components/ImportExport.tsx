@@ -2,6 +2,7 @@
 // Import-Worker vorbereiten – mit Fortschritt und Abbrechen –, dann im Store-Worker schreiben und berichten.
 // Export: Seite als Markdown, HTML (eigenständige Datei oder ZIP mit Unterseiten/assets) oder PDF (Druckansicht);
 // Workspace als ZIP (Markdown oder HTML mit assets/) oder Based-Archiv, als Download.
+import { Icon } from "../icons.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
@@ -11,6 +12,7 @@ import { download } from "../shell/download.js";
 import { exportStylesheet } from "../shell/exportCss.js";
 import { useModalFocus } from "../shell/modalFocus.js";
 import { printHTML } from "../shell/print.js";
+import { plainError } from "../worker/diskFull.js";
 import type { StoreClient } from "../worker/client.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
@@ -92,19 +94,20 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
       const read = await readFiles(Array.from(list));
       if (!alive.current) return;
       setPhase({ k: "preparing", fraction: 0 });
-      const job = prepareInWorker(read, (fraction) => alive.current && setPhase({ k: "preparing", fraction }), undefined, (a) => client.importAsset(a), () => client.discardImport());
+      const stored = client.importRun();
+      const job = prepareInWorker(read, (fraction) => alive.current && setPhase({ k: "preparing", fraction }), undefined, (a) => stored.asset(a), () => stored.discard());
       running.current = job;
       const payload = await job.result;
       running.current = undefined;
       if (!alive.current) return;
       setPhase({ k: "writing" });
-      const summary = await client.commitImport(payload);
+      const summary = await stored.commit(payload);
       if (alive.current) setPhase({ k: "done", summary });
     } catch (e) {
       running.current = undefined;
       if (!alive.current) return;
       if (e instanceof ImportCancelledError) setPhase({ k: "pick" });
-      else setPhase({ k: "error", message: e instanceof Error ? e.message : String(e) });
+      else setPhase({ k: "error", message: plainError(e) });
     } finally {
       if (files.current) files.current.value = "";
       if (folder.current) folder.current.value = "";
@@ -236,12 +239,17 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
   const [result, setResult] = useState<{ ok: boolean; text: string } | undefined>();
   const labelID = useId();
   const [partial, setPartial] = useState<ExportFile>();
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  /** Eine andere Wahl: das Paket der vorigen wird nicht mehr angeboten. */
+  const option = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPartial(undefined); setResult(undefined); };
   const run = async () => {
     setBusy(true);
     setResult(undefined);
     try {
       if (pageID && format === "pdf") {
         const doc = await client.printPage(pageID, exportStylesheet());
+        if (!alive.current) return; // abgebrochen: kein Druckfenster hinterher
         await printHTML(doc.html, doc.title);
         setResult({ ok: true, text: `Sent “${doc.title}” to the print dialog.${doc.missing ? ` ${doc.missing} image${doc.missing === 1 ? " is" : "s are"} missing on this device.` : ""}` });
         return;
@@ -249,6 +257,7 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       // HTML: Stylesheet aus den Tokens; eine Seite bettet Bilder ein (oder legt sie in assets/), der Workspace legt sie in assets/.
       const html = format === "html" ? { css: exportStylesheet(), ...(pageID ? { subpages, images } : {}) } : format === "markdown" && frontmatter ? { frontmatter: true } : undefined;
       const file = pageID ? await client.exportPage(pageID, format as PageExportFormat, html) : await client.exportWorkspace(format as WorkspaceExportFormat, html);
+      if (!alive.current) return;
       if (file.missingAttachments) {
         setPartial(file);
         setResult({ ok: false, text: file.summary });
@@ -278,25 +287,26 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       <div id={labelID} className="t-meta">Format</div>
       <div role="radiogroup" aria-labelledby={labelID} className="dialog-options" data-arrow-nav="off" onKeyDown={arrows}>
         {formats.map((f) => (
-          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} tabIndex={format === f.value ? 0 : -1} className="option" disabled={busy} onClick={() => choose(f.value)}>
+          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} tabIndex={format === f.value ? 0 : -1} className="dialog-option" disabled={busy} onClick={() => choose(f.value)}>
             <span className="grow">
               <strong>{f.label}</strong>
               <span className="t-desc" style={{ display: "block" }}>{f.hint}</span>
             </span>
+            {format === f.value ? <Icon name="check" size={16} /> : null}
           </button>
         ))}
       </div>
       {pageID && format === "html" ? (
         <div className="export-options" data-testid="html-export-options">
-          <CheckboxInput label="Include sub-pages" description="Each sub-page becomes its own file, in a folder next to this page." value={subpages} onChange={setSubpages} />
-          <BasedSwitcher label="Images" value={images} onChange={(v) => setImages(v === "folder" ? "folder" : "embed")}
+          <CheckboxInput label="Include sub-pages" description="Each sub-page becomes its own file, in a folder next to this page." value={subpages} isDisabled={busy} onChange={option(setSubpages)} />
+          <BasedSwitcher label="Images" value={images} disabled={busy} onChange={option((v: string) => setImages(v === "folder" ? "folder" : "embed"))}
             items={[{ id: "embed", label: "Embedded in the page" }, { id: "folder", label: "In an assets folder" }]} />
           <p className="t-desc">{zip ? "You get a ZIP with the page" + (subpages ? ", its sub-pages" : "") + (images === "folder" ? " and an assets folder." : ".") : "You get one .html file. Attached files that can't be embedded (PDF, video) come along in a ZIP."}</p>
         </div>
       ) : null}
       {format === "markdown" ? (
         <div className="export-options" data-testid="markdown-export-options">
-          <CheckboxInput label="Properties as YAML front matter" description="Title, dates and properties at the top of each file — for Obsidian and other Markdown tools." value={frontmatter} onChange={setFrontmatter} />
+          <CheckboxInput label="Properties as YAML front matter" description="Title, dates and properties at the top of each file — for Obsidian and other Markdown tools." value={frontmatter} isDisabled={busy} onChange={option(setFrontmatter)} />
         </div>
       ) : null}
       {result ? <p ref={showResult} role={result.ok ? "status" : "alert"} className={result.ok ? "t-desc" : "dialog-error"} data-testid="export-result">{result.text}</p> : null}

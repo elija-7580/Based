@@ -6,6 +6,7 @@ import { gunzip, gunzipSync, gzip, gzipSync } from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AuthGuard, clientAddress, type AuthResult } from "./auth-guard.js";
 import type { Logger } from "./log.js";
+import type { OnceRequests, OnceRule } from "./once.js";
 
 export const DEFAULT_BODY_LIMIT = 1 << 20; // 1 MiB
 export const LARGE_BODY_LIMIT = 32 << 20; // 32 MiB: Sync-Pushes, MCP-Aufrufe mit Seiteninhalt
@@ -29,6 +30,8 @@ export interface RouteContext {
   signal: AbortSignal;
   /** Wer anfragt (bei öffentlichen Routen: Owner, wenn der Owner-Token mitkam, sonst undefined). */
   caller: Caller<unknown> | undefined;
+  /** Die Anfrage trägt eine Kennung (once.ts): ihr Ergebnis wird gemerkt, also zurückgeben statt selbst schreiben. */
+  once: boolean;
 }
 
 /**
@@ -44,7 +47,8 @@ export function requestURL(req: Pick<IncomingMessage, "url">): URL | undefined {
 }
 
 /** Antwort eines Handlers; `undefined` = der Handler hat selbst geantwortet (MCP-Transport). */
-export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; body?: Buffer; headers?: Record<string, string> } | undefined;
+export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; /** `html` schon gepackt, für Seiten, die viele holen. */ gzip?: () => Buffer | Promise<Buffer>; body?: Buffer; headers?: Record<string, string>;
+  /** Für once.ts: es ist sicher nichts geschehen, dieselbe Kennung darf es noch einmal versuchen. Ohne Angabe gilt das bei 4xx. */ undone?: boolean | undefined } | undefined;
 
 /** Passt `path` auf das Muster (`/a/:name/b`)? Gibt die Parameter zurück. Ohne `:` nur exakter Vergleich. */
 export function matchPath(pattern: string, path: string): Record<string, string> | undefined {
@@ -70,6 +74,8 @@ export interface Route {
   path: string;
   access: RouteAccess;
   bodyLimit: number;
+  /** Wirkt draußen oder legt etwas an: mit einer Kennung in der Anfrage höchstens einmal (once.ts). */
+  once?: ((params: Record<string, string>) => OnceRule) | undefined;
   handler: (ctx: RouteContext) => Promise<RouteResult> | RouteResult;
 }
 
@@ -175,6 +181,8 @@ export interface RouterConfig {
   /** Führt den Handler im Namen des Aufrufers aus (Protokoll, audit.ts); ohne: direkt. */
   within?: ((caller: Caller<unknown> | undefined, run: () => Promise<RouteResult> | RouteResult, at: { method: string; path: string; params: Record<string, string> }) => Promise<RouteResult>) | undefined;
   challenge?: ((req: IncomingMessage, route: Route, hadToken: boolean) => string | undefined) | undefined;
+  /** Merkt sich Anfragen mit Kennung (once.ts); ohne: jede läuft. */
+  once?: OnceRequests | undefined;
 }
 
 /** Pfade des öffentlichen Tors: Teilen-Links, veröffentlichte Seiten, Teilen-API und Sync für Gäste. */
@@ -201,8 +209,9 @@ export class Router {
     this.guard = config.guard ?? new AuthGuard(config.log);
   }
 
-  add(method: string, path: string, handler: Route["handler"], opts: { access?: RouteAccess; bodyLimit?: number } = {}) {
-    this.routes.push({ method, path, handler, access: opts.access ?? "owner", bodyLimit: opts.bodyLimit ?? DEFAULT_BODY_LIMIT });
+  add(method: string, path: string, handler: Route["handler"], opts: { access?: RouteAccess; bodyLimit?: number; once?: OnceRule | ((params: Record<string, string>) => OnceRule) } = {}) {
+    const { once } = opts;
+    this.routes.push({ method, path, handler, access: opts.access ?? "owner", bodyLimit: opts.bodyLimit ?? DEFAULT_BODY_LIMIT, ...(once ? { once: typeof once === "function" ? once : () => once } : {}) });
   }
 
   private find(path: string): RouteMatch[] {
@@ -322,7 +331,7 @@ export class Router {
         headers: {
           // PATCH: /mail/v1/accounts/:id (docs/mail.md)
           "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Authorization, Content-Type, Content-Encoding, Range, Mcp-Session-Id, Mcp-Protocol-Version, X-Based-Protocol",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type, Content-Encoding, Range, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, X-Based-Protocol",
         },
       };
     }
@@ -379,10 +388,17 @@ export class Router {
       const now = caller && this.config.refuse?.(caller, method, route.path);
       if (now) return error(now, 403);
     }
-    const run = () => route.handler({ req, res, url, body, signal, caller, params });
-    return this.config.within ? this.config.within(caller, run, { method, path: route.path, params }) : run();
+    const op = route.once && this.config.once ? url.searchParams.get("op") : null;
+    // Mit Kennung läuft die Handlung zu Ende, auch wenn die erste Verbindung abbricht: die Wiederholung wartet auf ihr Ergebnis.
+    const ctx = { req, res, url, body, signal: op === null ? signal : AbortSignal.timeout(ONCE_MS), caller, params, once: op !== null };
+    const run = () => route.handler(ctx);
+    const go = () => (this.config.within ? this.config.within(caller, run, { method, path: route.path, params }) : run());
+    return op === null ? go() : this.config.once!.run(route.once!(params), { op, route: `${method} ${route.path}`, path: url.pathname, body }, go);
   }
 }
+
+/** So lange darf eine Anfrage mit Kennung höchstens auf andere warten. */
+const ONCE_MS = 120_000;
 
 /** Ab dieser Größe lohnt Kompression (ADR 0017 A2); darunter kostet sie mehr, als sie spart. */
 export const GZIP_MIN_BYTES = 1024;
@@ -396,10 +412,15 @@ const unpack = (body: Buffer, maxOutputLength: number): Buffer | Promise<Buffer>
     ? gunzipSync(body, { maxOutputLength })
     : new Promise((resolve, reject) => gunzip(body, { maxOutputLength }, (e, out) => (e ? reject(e) : resolve(out))));
 
-const pack = (data: Buffer): Buffer | Promise<Buffer> =>
+export const pack = (data: Buffer): Buffer | Promise<Buffer> =>
   data.length < GZIP_THREAD_BYTES
     ? gzipSync(data, { level: 5 })
     : new Promise((resolve, reject) => gzip(data, { level: 5 }, (e, out) => (e ? reject(e) : resolve(out))));
+
+const gzipHeaders = (res: ServerResponse) => {
+  const vary = res.getHeader("Vary"); // CORS setzt schon „Origin“ – ergänzen, nicht ersetzen
+  return { "Content-Encoding": "gzip", Vary: vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding" };
+};
 
 async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, acceptsGzip = false): Promise<void> {
   for (const [k, v] of Object.entries(r.headers ?? {})) res.setHeader(k, v);
@@ -414,8 +435,7 @@ async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = fal
     if (acceptsGzip && data.length >= GZIP_MIN_BYTES && data.length <= GZIP_MAX_BYTES && !res.hasHeader("Content-Encoding")) {
       const packed = await pack(data);
       if (res.destroyed) return; // inzwischen aufgelegt
-      const vary = res.getHeader("Vary"); // CORS setzt schon „Origin“ – ergänzen, nicht ersetzen
-      res.writeHead(r.status, { "Content-Type": "application/json", "Content-Encoding": "gzip", Vary: vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding", "Content-Length": packed.length });
+      res.writeHead(r.status, { "Content-Type": "application/json", ...gzipHeaders(res), "Content-Length": packed.length });
       res.end(packed);
       return;
     }
@@ -431,6 +451,11 @@ async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = fal
       res.req.once("end", finish);
       res.req.resume();
     } else res.end(data);
+  } else if (r.html !== undefined && acceptsGzip && r.gzip) {
+    const packed = await r.gzip();
+    if (res.destroyed) return;
+    res.writeHead(r.status, { "Content-Type": "text/html; charset=utf-8", ...gzipHeaders(res), "Content-Length": packed.length });
+    res.end(packed);
   } else if (r.html !== undefined) {
     res.writeHead(r.status, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(r.html) });
     res.end(r.html);

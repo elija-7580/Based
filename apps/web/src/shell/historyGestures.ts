@@ -81,9 +81,10 @@ export function canScrollX(target: Element | null, stop: Element | null, deltaX:
   return false;
 }
 
-const inText = (t: EventTarget | null) => {
-  const el = t as HTMLElement | null;
-  return !!el?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']");
+/** Auch `plaintext-only` und Felder in einer Komponente mit eigenem DOM (Astra, E15-024). */
+const inText = (e: Event) => {
+  const el = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
+  return !!el?.isContentEditable || !!el?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=false])");
 };
 
 /**
@@ -108,12 +109,12 @@ export function installHistoryGestures(win: Window, history: HistoryLike, onProg
   };
   const key = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    if (e.shiftKey || e.defaultPrevented || inText(e.target)) return;
+    if (e.shiftKey || e.defaultPrevented || inText(e)) return;
     // ⌘←/⌘→ auf Apple (⌥←/→ springt dort wortweise), Alt+←/→ sonst – wie im Browser.
     const cmd = apple && e.metaKey && !e.ctrlKey && !e.altKey, alt = !apple && e.altKey && !e.metaKey && !e.ctrlKey;
     if (!cmd && !alt) return;
     e.preventDefault();
-    go(e.key === "ArrowLeft" ? -1 : 1);
+    if (!covered(win.document)) go(e.key === "ArrowLeft" ? -1 : 1);
   };
   let state = newSwipe();
   let clear: ReturnType<typeof setTimeout> | undefined;

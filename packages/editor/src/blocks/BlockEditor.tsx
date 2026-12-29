@@ -23,20 +23,25 @@ import { DatabasePicker, MovePicker, PageTargetPicker, type DatabaseRef, type Da
 import { EmbedFrame } from "../ui/EmbedFrame.js";
 import { fetchBookmarkPreview } from "../ui/linkPreview.js";
 import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
-import { comboLabel, drawEverything, useSlices } from "@based/ui";
+import { drawEverything, useSlices } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, shiftOffset, textDelta, typedAt, type Caret } from "./controller.js";
-import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
+import { caretOnEdgeLine, caretX, dateRunAt, fillMention, fillObjectMention, followLink, linkIn, menuAnchor, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
+import { followSteps } from "./stepKeys.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
 import { findMentions, placeMention, type MentionItem } from "./mentions.js";
 import { PresenceLayer, usePeers, useRealtime } from "./realtime.js";
 import { highlightCode } from "./highlight.js";
 import { MeetingBlock } from "./meeting.js";
+import { BLOCK_COLORS, keyHint, MenuRow } from "./menuRow.js";
+import { followPointer } from "./pointer.js";
+import { TableBlock, tableOptions, type CellTools } from "./table.js";
+import { selectedField, selectedText, usePickedText } from "./picked.js";
 import { anchorAt, CommentMark, CommentPlaces, useCommentPlaces } from "./comments.js";
 import { attachBlockEditorProbe } from "../ui/probe.js";
 import "../styles.css";
@@ -59,26 +64,6 @@ async function readHtmlFile(block: string | undefined, file: File, notify: (mess
   } finally {
     if (block && latest()) htmlReads.delete(block);
   }
-}
-
-/**
- * Einem gedrückten Zeiger folgen, bis er loslässt. Bricht das System die Geste ab oder verliert das Fenster den Fokus,
- * kommt `end(undefined)`: Dann gilt nichts von dem, was unterwegs zu sehen war.
- */
-function followPointer(doc: Document, pointerId: number, move: (e: PointerEvent) => void, end: (e: PointerEvent | undefined) => void) {
-  const mine = (fn: (e: PointerEvent) => void) => (e: PointerEvent) => { if (e.pointerId === pointerId) fn(e); };
-  const onMove = mine(move), onUp = mine((e) => stop(e)), onCancel = mine(() => stop(undefined)), onBlur = () => stop(undefined);
-  const stop = (e: PointerEvent | undefined) => {
-    doc.removeEventListener("pointermove", onMove);
-    doc.removeEventListener("pointerup", onUp);
-    doc.removeEventListener("pointercancel", onCancel);
-    doc.defaultView?.removeEventListener("blur", onBlur);
-    end(e);
-  };
-  doc.addEventListener("pointermove", onMove);
-  doc.addEventListener("pointerup", onUp);
-  doc.addEventListener("pointercancel", onCancel);
-  doc.defaultView?.addEventListener("blur", onBlur);
 }
 
 interface Ctx {
@@ -165,23 +150,6 @@ const PLACEHOLDER: Record<string, string> = {
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", heading4: "Heading 4", bulletedList: "List", numberedList: "List",
   todo: "To-do", toggle: "Toggle", quote: "Empty quote", callout: "Callout", code: "Code",
 };
-
-/** Textfeld der Auswahl. Beim Lesen hat es keinen Fokus; dort zählt, wo die Auswahl beginnt. */
-function selectedField(doc: Document, editable: boolean): HTMLElement | null | undefined {
-  if (editable) return doc.activeElement as HTMLElement | null;
-  const sel = doc.getSelection();
-  const node = sel?.rangeCount ? sel.getRangeAt(0).startContainer : undefined;
-  return (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("[data-editable-id]");
-}
-
-/** Auswahl im Feld. Beim Lesen reicht sie oft darüber hinaus (Doppelklick auf das letzte Wort); dann zählt der Teil im Feld. */
-function selectedText(field: HTMLElement, editable: boolean): { from: number; to: number } | undefined {
-  if (editable) return selectionIn(field);
-  const sel = field.ownerDocument.getSelection();
-  if (!sel?.rangeCount) return undefined;
-  const r = sel.getRangeAt(0);
-  return { from: offsetOf(field, r.startContainer, r.startOffset), to: offsetOf(field, r.endContainer, r.endOffset) };
-}
 
 // MARK: Editor
 
@@ -599,7 +567,12 @@ export function BlockEditor(props: PageEditorProps) {
         after = f.blockId;
         const release = props.keepOpen?.();
         void props.uploadFile?.(file, f.blockId)
-          .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
+          .then((url) => {
+            // Inzwischen von Hand ein anderes gewählt: Das spätere gilt, auch wenn dieses hier länger lud (Astra, R8-007).
+            const now = store.blocks.get(f.blockId)?.props;
+            if (now?.asset || now?.url) return;
+            cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload");
+          })
           .catch((e: unknown) => notify(notAdded(file, e)))
           .finally(release);
       }
@@ -1366,6 +1339,10 @@ export function BlockEditor(props: PageEditorProps) {
     return () => win?.removeEventListener("keydown", key, true);
   }, []);
 
+  // MARK: Markiertes im Chat fragen
+
+  const askChat = usePickedText(ctrl, store, rootEl, editable, props.onPickText, props.onAskChat);
+
   // MARK: Zeiger: Hover, Ziehen am Griff, Rechteck-Auswahl, Ziehen über Blöcke
 
   useEffect(() => {
@@ -1878,7 +1855,7 @@ export function BlockEditor(props: PageEditorProps) {
       {props.outline === false ? null : <PageOutline store={store} pageID={pageID} container={rootEl} />}
       {slash && (slashItems.length || slash.query) ? <SlashMenu items={slashItems} state={slash} onChoose={chooseSlash} onHover={(i) => setSlash({ ...slash, index: i })} /> : null}
       {eqEdit ? <EquationPopover key={eqEdit.key} x={eqEdit.x} y={eqEdit.y} initial={eqEdit.value} onDone={commitEquation} /> : null}
-      {menu ? <BlockMenu id={menu.id} x={menu.x} y={menu.y} view0={menu.view} onClose={closeMenu} onMove={props.pages ? setMoving : undefined} /> : null}
+      {menu ? <BlockMenu id={menu.id} x={menu.x} y={menu.y} view0={menu.view} askChat={askChat} onClose={closeMenu} onMove={props.pages ? setMoving : undefined} /> : null}
       {moving && props.pages ? (
         <MovePicker pages={props.pages} selfID={pageID} moving={moving} onClose={() => setMoving(undefined)}
           onPick={(page) => void (async () => {
@@ -1900,12 +1877,14 @@ export function BlockEditor(props: PageEditorProps) {
         onEquation={() => { const c = ctrl.caret; if (c && c.from !== c.to) openEquation(c.id, c.from, c.to, plainText(store.blocks.get(c.id)?.text).slice(c.from, c.to)); }}
         onTurn={() => { const c = ctrl.caret; if (!c || !toolbar) return; setMenu({ id: c.id, x: Math.max(8, toolbar.x - 160), y: toolbar.y + 4, view: "turn" }); }}
         onComment={comment}
+        onAskChat={askChat}
         onAI={props.ai ? () => { const c = ctrl.caret; if (c && c.from !== c.to) openAI(c.id, c); } : undefined}
         onColor={(color) => { const c = ctrl.caret; if (c && c.from !== c.to) run(cmd.formatText(store, [R(c)], "color", color ?? false)); }} /> : null}
-      {toolbar && !editable && comment ? (
-        <div className="bx2-menu bx2-formatbar" role="toolbar" aria-label="Selected text" data-testid="read-bar" style={{ left: toolbar.x, top: Math.max(8, toolbar.y - 48) }} onPointerDown={(e) => e.preventDefault()}>
-          <BasedButton variant="ghost" label="Comment" icon={<MenuIcon name="comment" />} onClick={comment} />
-        </div>
+      {toolbar && !editable && (comment || askChat) ? (
+        <SelectionBar x={toolbar.x} y={toolbar.y} label="Selected text" testID="read-bar">
+          {askChat ? <BasedButton variant="ghost" label="Ask in chat" icon={<MenuIcon name="askChat" />} onClick={askChat} /> : null}
+          {comment ? <BasedButton variant="ghost" label="Comment" icon={<MenuIcon name="comment" />} onClick={comment} /> : null}
+        </SelectionBar>
       ) : null}
       {notice ? (
         <div className="bx-notice" role="status" data-testid="editor-notice">
@@ -2239,7 +2218,7 @@ function OtherContent({ block: b, depth }: { block: Block; depth: number }) {
     case "video": case "audio": case "file": case "pdf":
       return <FileBlock block={b} />;
     case "table":
-      return <TableBlock block={b} />;
+      return <Table block={b} />;
     case "tableOfContents":
       return <TableOfContents />;
     case "button":
@@ -2447,6 +2426,8 @@ function ImageBlock({ block: b }: { block: Block }) {
   const input = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const captionRef = useRef<HTMLInputElement>(null);
+  /** Wird gerade beschriftet, bleibt das Feld auch, solange ein anderswo getauschtes Bild lädt (Astra, S8-002). */
+  const [captioning, setCaptioning] = useState(false);
   const fig = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<number | undefined>();
@@ -2543,8 +2524,8 @@ function ImageBlock({ block: b }: { block: Block }) {
           ) : null}
         </span>
       )}
-      {src && (caption !== undefined || editable) ? (
-        <DraftInput ref={captionRef} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
+      {(src || captioning) && (caption !== undefined || editable) ? (
+        <DraftInput ref={captionRef} onHeld={setCaptioning} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
           onCommit={(v) => { cmd.setBlockProps(store, [b.id], { caption: v || undefined }, "Caption"); }}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
       ) : null}
@@ -2674,161 +2655,18 @@ function FilePreviewView({ name, mime, src }: { name: string; mime: string | und
   return null;
 }
 
-/**
- * Eine Zelle. Sie speichert beim Tippen (wie jedes Textfeld), nicht erst beim Verlassen: sonst war das zuletzt
- * Getippte nach einem Neuladen weg. Das DOM schreibt sie nur neu, wenn der Text von außen kommt, damit die
- * Schreibmarke stehen bleibt.
- */
-function TableCell({ text, label, at, onFocus, onText, onKeyDown }: { text: string; label: string; at: string; onFocus: () => void; onText: (text: string) => void; onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && (el.textContent ?? "") !== text) el.textContent = text;
-  }, [text]);
-  const save = (e: { currentTarget: HTMLElement; nativeEvent?: Event }) => {
-    if (!(e.nativeEvent as InputEvent | undefined)?.isComposing) onText(e.currentTarget.textContent ?? "");
-  };
-  return (
-    <span ref={ref} className="bx2-cell" dir="auto" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
-      onFocus={onFocus} onInput={save} onBlur={(e) => onText(e.currentTarget.textContent ?? "")} onKeyDown={onKeyDown} />
-  );
-}
+/** Bausteine des Editors, die auch in den Zellen einer Tabelle arbeiten. */
+const cellTools: CellTools = {
+  formatBar: (p) => <FormatBar {...p} />, link: (p) => <LinkPopover {...p} />, equation: (p) => <EquationPopover {...p} />,
+  mentions: (p) => <MentionMenu {...p} />, date: (p) => <DatePopover {...p} />,
+};
 
-function TableBlock({ block: b }: { block: Block }) {
-  const { store, editable, ctrl } = useLiveCtx();
-  // BSD-407 Teil 3: gemeinsames Format – Zeilen sind Kind-Blöcke `tableRow` mit `cells` (Kern `tableModel`); neu zeichnen,
-  // wenn sich eine Zeile ändert
+function Table({ block }: { block: Block }) {
+  const { store, ctrl, props, editable, notify } = useLiveCtx();
+  // Zeilen sind eigene Blöcke: neu zeichnen, wenn sich eine ändert
   useSyncExternalStore(storeSubscribe(store), () => store.revision);
-  const m = cmd.tableModel(store, b.id) ?? { cols: 1, rows: [], header: false };
-  const rows = m.rows.length ? m.rows : [{ cells: Array.from({ length: m.cols }, () => "" as RichText) }];
-  // Zelle bearbeiten: als Klartext; Formatierung außerhalb der geänderten Stelle bleibt (Kern setTableCell)
-  const setCell = (i: number, j: number, text: string) => {
-    if (m.rows.length === 0) { if (text) { cmd.addTableRow(store, b.id); cmd.setTableCell(store, b.id, 0, j, text); } return; }
-    cmd.setTableCell(store, b.id, i, j, text);
-  };
-  // BSD-407: Zeile/Spalte der zuletzt bearbeiteten Zelle löschen (die letzte bleibt)
-  // Gemerkt wird die Zeile selbst, nicht ihre Nummer: kommt von anderswo eine davor dazu, bleibt es dieselbe.
-  const [picked, setAt] = useState<{ i: number; j: number; row?: string | undefined } | undefined>();
-  const pickedRow = !picked ? -1 : picked.row ? m.rows.findIndex((r) => r.id === picked.row) : picked.i;
-  const at = picked && pickedRow >= 0 && pickedRow < rows.length && picked.j < m.cols ? { i: pickedRow, j: picked.j } : undefined;
-  // Spalten haben keine Kennung: ist eine weg, gilt die gemerkte Nummer nicht mehr. Eine alte flache Tabelle bekommt
-  // ihre Zeilen erst beim ersten Bearbeiten, dann wird die Kennung nachgetragen.
-  const cols = useRef(m.cols);
-  const tableRef = useRef<HTMLTableElement>(null);
-  const lateRow = picked && !picked.row ? m.rows[picked.i]?.id : undefined;
-  useLayoutEffect(() => {
-    if (m.cols < cols.current) {
-      setAt(undefined);
-      // Das Feld unter der Schreibmarke gehört jetzt womöglich einer anderen Spalte: Das nächste Zeichen darf nicht hinein.
-      const active = tableRef.current?.ownerDocument.activeElement;
-      if (active instanceof HTMLElement && active.dataset.cell && tableRef.current!.contains(active)) active.blur();
-    }
-    else if (lateRow) setAt((p) => (p && !p.row ? { ...p, row: lateRow } : p));
-    cols.current = m.cols;
-  }, [m.cols, lateRow]);
-  const deleteRow = () => { if (at) cmd.deleteTableRow(store, b.id, at.i); setAt(undefined); };
-  const deleteColumn = () => { if (at) cmd.deleteTableColumn(store, b.id, at.j); setAt(undefined); };
-  // Tastatur wie Notion: Tab/⇧Tab zur nächsten/vorigen Zelle (Tab in der letzten Zelle legt eine Zeile an),
-  // ↑/↓ eine Zeile, ←/→ am Textrand in die Nachbarzelle, Enter eine Zeile tiefer, Escape wählt den Tabellenblock.
-  const focusCell = (i: number, j: number, where: "start" | "end") => {
-    const go = (): boolean => {
-      const el = tableRef.current?.querySelector<HTMLElement>(`[data-cell="${i}:${j}"]`);
-      if (!el) return false;
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: "nearest", inline: "nearest" });
-      const doc = el.ownerDocument;
-      const r = doc.createRange();
-      r.selectNodeContents(el);
-      r.collapse(where === "start");
-      doc.getSelection()?.removeAllRanges();
-      doc.getSelection()?.addRange(r);
-      return true;
-    };
-    // Sofort, damit schnell Getipptes nicht noch in der alten Zelle landet; nur eine neue Zeile muss erst gezeichnet sein.
-    if (!go()) requestAnimationFrame(go);
-  };
-  /** Über den Rand der Tabelle hinaus in den Text davor oder dahinter. */
-  const leave = (dir: -1 | 1): boolean => {
-    const next = ctrl.neighbourText(b.id, dir);
-    if (next) ctrl.setCaret(dir < 0 ? endCaret(store, next) : { id: next, from: 0, to: 0 });
-    return !!next;
-  };
-  const cellKey = (e: React.KeyboardEvent<HTMLElement>, i: number, j: number) => {
-    // Enter, Pfeile und Escape gehören der Kandidatenliste, solange die Eingabemethode arbeitet
-    if (e.nativeEvent.isComposing) return;
-    const el = e.currentTarget;
-    const cols = m.cols, last = rows.length - 1;
-    const mod = e.metaKey || e.ctrlKey;
-    if (e.key === "Tab" && !mod && !e.altKey) {
-      e.preventDefault();
-      const flat = i * cols + j + (e.shiftKey ? -1 : 1);
-      if (flat < 0) return;
-      if (flat >= rows.length * cols) {
-        el.blur();
-        cmd.addTableRow(store, b.id);
-        focusCell(rows.length, 0, "start");
-        return;
-      }
-      focusCell(Math.floor(flat / cols), flat % cols, "end");
-      return;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      el.blur();
-      ctrl.select([b.id]);
-      ctrl.root?.focus({ preventScroll: true });
-      return;
-    }
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (i < last) focusCell(i + 1, j, "end");
-      else if (!leave(1)) ctrl.apply(cmd.insertBlock(store, { after: b.id }, "text"));
-      return;
-    }
-    if (e.shiftKey || e.altKey || mod) return;
-    if ((e.key === "ArrowUp" && i === 0) || (e.key === "ArrowDown" && i === last)) { if (leave(i === 0 && e.key === "ArrowUp" ? -1 : 1)) e.preventDefault(); return; }
-    if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); focusCell(i - 1, j, "end"); return; }
-    if (e.key === "ArrowDown" && i < last) { e.preventDefault(); focusCell(i + 1, j, "end"); return; }
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      const s = el.ownerDocument.getSelection();
-      if (!s?.rangeCount || !s.isCollapsed) return;
-      const pre = el.ownerDocument.createRange();
-      pre.selectNodeContents(el);
-      pre.setEnd(s.getRangeAt(0).endContainer, s.getRangeAt(0).endOffset);
-      const at_ = pre.toString().length, len = (el.textContent ?? "").length;
-      if (e.key === "ArrowLeft" && at_ === 0 && (j > 0 || i > 0)) { e.preventDefault(); focusCell(j > 0 ? i : i - 1, j > 0 ? j - 1 : cols - 1, "end"); }
-      if (e.key === "ArrowRight" && at_ === len && (j < cols - 1 || i < last)) { e.preventDefault(); focusCell(j < cols - 1 ? i : i + 1, j < cols - 1 ? j + 1 : 0, "start"); }
-    }
-  };
-  const cell = (c: RichText | undefined, i: number, j: number) => {
-    const content = editable ? (
-      <TableCell text={plainText(c)} label={`Row ${i + 1}, column ${j + 1}`} at={`${i}:${j}`}
-        onFocus={() => setAt({ i, j, row: m.rows[i]?.id })} onText={(text) => setCell(i, j, text)} onKeyDown={(e) => cellKey(e, i, j)} />
-    ) : plainText(c);
-    const rowID = m.rows[i]?.id, color = cmd.tableCellColor(b.props, rowID ? store.blocks.get(rowID)?.props : undefined, j), look = color ? { className: "bx2-color-" + color } : {};
-    return m.header && i === 0 ? <th key={j} {...look}>{content}</th> : <td key={j} {...look}>{content}</td>;
-  };
-  return (
-    <div className="bx2-embed bx2-table-wrap" data-embed="" contentEditable={false}>
-      <table className="bx2-table" ref={tableRef}>
-        <tbody>
-          {rows.map((r, i) => <tr key={"id" in r && r.id ? r.id : i}>{r.cells.map((c, j) => cell(c, i, j))}</tr>)}
-        </tbody>
-      </table>
-      {editable ? (
-        <span className="bx2-table-tools">
-          <button type="button" className="bx2-table-add" onClick={() => cmd.addTableRow(store, b.id)} aria-label="Add row">+ Row</button>
-          <button type="button" className="bx2-table-add" onClick={() => cmd.addTableColumn(store, b.id)} aria-label="Add column">+ Column</button>
-          {at ? (
-            <>
-              <BasedButton variant="ghost" label="Delete row" disabled={rows.length <= 1} onClick={deleteRow} />
-              <BasedButton variant="ghost" label="Delete column" disabled={m.cols <= 1} onClick={deleteColumn} />
-            </>
-          ) : null}
-        </span>
-      ) : null}
-    </div>
-  );
+  const atoms = useMemo(() => atomRenderer(props), [props]);
+  return <TableBlock block={block} store={store} ctrl={ctrl} props={props} editable={editable} notify={notify} atoms={atoms} tools={cellTools} />;
 }
 
 function TableOfContents() {
@@ -3072,6 +2910,16 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
 let wanted: string | undefined;
 export function openButtonSetup(id: string | undefined) { wanted = id; }
 
+/** Je Schritt ein fester Schlüssel: Nimmt ein anderes Gerät einen Schritt davor weg, zieht ein angefangenes Feld mit (Astra, S8-001). */
+function useStepKeys(steps: readonly ButtonAction[]): readonly number[] {
+  const texts = steps.map((st) => JSON.stringify(st)), now = texts.join("\n");
+  const [held, setHeld] = useState(() => ({ now, texts, keys: texts.map((_, i) => i), next: texts.length }));
+  if (held.now === now) return held.keys;
+  const { keys, next } = followSteps(held.texts, held.keys, texts, held.next);
+  setHeld({ now, texts, keys, next });
+  return keys;
+}
+
 function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: number; /** Aus der iPhone-App hierher geführt. */ led: boolean; onDone: () => void }) {
   const { store, props, ctrl, notify } = useLiveCtx();
   const name = useRef<HTMLInputElement>(null);
@@ -3082,8 +2930,10 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
     show();
     return () => clearTimeout(later);
   }, [led]);
-  const [label, setLabel] = useState(b.props?.buttonLabel ?? "");
+  /** Nur Getipptes: Solange hier niemand schreibt, gilt der Name aus dem Block (Astra, S8-007). */
+  const [label, setLabel] = useState<string>();
   const steps = effectiveButtonActions(b.props);
+  const keys = useStepKeys(steps);
   const [picking, setPicking] = useState<{ step: number; /** Die Schritte beim Öffnen: Sie haben keine Kennung, nur ihren Platz. */ steps: string; kind: "database" | "page" } | undefined>();
   const [dbTitles, setDbTitles] = useState<Record<string, string>>({});
   const kids = useKids(store, b.id);
@@ -3111,14 +2961,15 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
     <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape" && !(e.target as Element).closest(".bx2-btn-template")) e.stopPropagation(); }}>
       <label className="bx2-btn-field">
         <span className="bx2-btn-caption">Button name</span>
-        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" ref={name} autoFocus
+        <input className="bx2-link-input" value={label ?? b.props?.buttonLabel ?? ""} placeholder="Button" aria-label="Button name" ref={name} autoFocus
+          onBlur={() => setLabel(undefined)}
           onChange={(e) => { setLabel(e.target.value); setButton(store, b.id, { label: e.target.value }, "button-label:" + b.id); }}
           onKeyDown={(e) => { if (e.key === "Enter") onDone(); }} />
       </label>
       <span className="bx2-btn-caption">When clicked</span>
       <ol className="bx2-btn-steps">
         {steps.map((st, i) => (
-          <li key={i} className="bx2-btn-step" data-kind={st.kind}>
+          <li key={keys[i]} className="bx2-btn-step" data-kind={st.kind}>
             {isKnownButtonAction(st.kind) ? (
               <select className="bx2-link-input bx2-btn-kind" aria-label={`Step ${i + 1}`} value={st.kind} onChange={(e) => save(steps.map((x, n) => (n === i ? ({ kind: e.target.value } as ButtonAction) : x)))}>
                 {BUTTON_ACTION_KINDS.map((k) => <option key={k} value={k}>{buttonActionName(k)}</option>)}
@@ -3180,10 +3031,10 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
 }
 
 /** Eingabefeld, das beim Verlassen speichert. Kommt vorher ein neuer Stand (anderes Gerät), bleibt das Getippte stehen. */
-function DraftInput({ value, onCommit, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit: (value: string) => void }) {
+function DraftInput({ value, onCommit, onHeld, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onFocus" | "onBlur"> & { value: string; onCommit: (value: string) => void; /** Der Cursor steht darin. */ onHeld?: (held: boolean) => void }) {
   const [draft, setDraft] = useState<string>();
   return <input ref={ref} {...rest} value={draft ?? value} onChange={(e) => setDraft(e.target.value)}
-    onBlur={() => { setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
+    onFocus={() => onHeld?.(true)} onBlur={() => { onHeld?.(false); setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
 }
 
 // Feld für eine Inline-Gleichung: Enter übernimmt, Escape bricht ab, leer + Enter entfernt sie.
@@ -3595,13 +3446,6 @@ const TextField = memo(function TextField({ block }: { block: Block }) {
 
 // MARK: Menüs
 
-function menuAnchor(field: HTMLElement) {
-  const selection = field.ownerDocument.getSelection();
-  const caret = selection?.rangeCount && field.contains(selection.anchorNode) ? selection.getRangeAt(0).getBoundingClientRect() : null;
-  const box = caret && (caret.width || caret.height) ? caret : field.getBoundingClientRect();
-  return { x: box.left, y: box.bottom + 6, above: box.top - 6 };
-}
-
 function revealSelection(el: HTMLElement) {
   // Nur den Ausschnitt des Menüs bewegen. scrollIntoView scrollt auch die Schreibfläche.
   const option = el.querySelector<HTMLElement>("[aria-selected=true]");
@@ -3611,7 +3455,7 @@ function revealSelection(el: HTMLElement) {
   }
 }
 
-interface SlashState { id: string; at: number; query: string; index: number; x: number; y: number; above?: number }
+export interface SlashState { id: string; at: number; query: string; index: number; x: number; y: number; above?: number }
 
 /**
  * Hält ein Menü am Cursor ganz im Fenster (gemessen, nicht geschätzt): rückt nach links, wenn rechts kein Platz ist.
@@ -3726,30 +3570,7 @@ export function blockTypeLabel(b: Pick<Block, "type" | "props"> | undefined): st
 /** Sekunden seit 2001-01-01 (Swift) → Datum. */
 const SWIFT_EPOCH = 978307200;
 
-/** BSD-622: Kürzel aus der Register-Schreibweise („Mod+Shift+P“) in der Schreibweise des Systems – „⇧⌘P“ auf dem Mac,
- *  „Ctrl+Shift+P“ sonst (wie Tastenkappen, Übersicht und Kontextmenü; @based/ui keys.ts). */
-function keyHint(combo: string): string {
-  const nav = (globalThis.navigator ?? {}) as { platform?: string; userAgent?: string };
-  return comboLabel(combo, /Mac|iPhone|iPad/.test(nav.platform ?? "") || /Mac OS X|iPhone|iPad/.test(nav.userAgent ?? ""));
-}
-
-/** Zeile in einem Editor-Menü: Icon links in einer Spalte, Text, Kürzel rechts – wie `.menu-item` der App. */
-function MenuRow({ icon, label, hint, danger, sub, role = "menuitem", checked, onSelect }: {
-  icon: ReactNode; label: string; hint?: string | undefined; danger?: boolean | undefined; sub?: boolean | undefined;
-  role?: "menuitem" | "menuitemradio"; checked?: boolean | undefined; onSelect: () => void;
-}) {
-  return (
-    <div role={role} tabIndex={-1} aria-checked={role === "menuitemradio" ? checked === true : undefined} aria-haspopup={sub ? "menu" : undefined}
-      className={"bx2-menu-item" + (danger ? " bx2-menu-danger" : "")} onClick={onSelect}>
-      <span className="bx2-menu-glyph" aria-hidden="true">{icon}</span>
-      <span className="bx2-menu-text">{label}</span>
-      {hint ? <span className="bx2-menu-hint">{hint}</span> : null}
-      {sub ? <span className="bx2-menu-sub" aria-hidden="true"><ChevronIcon /></span> : null}
-    </div>
-  );
-}
-
-function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number; y: number; view0?: "turn" | undefined; onClose: () => void; onMove?: ((ids: string[]) => void) | undefined }) {
+function BlockMenu({ id, x, y, view0, onClose, onMove, askChat }: { id: string; x: number; y: number; view0?: "turn" | undefined; onClose: () => void; askChat?: (() => void) | undefined; onMove?: ((ids: string[]) => void) | undefined }) {
   const { store, ctrl, editable, props } = useLiveCtx();
   const ref = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<"main" | "color" | "turn">(view0 ?? "main");
@@ -3870,7 +3691,7 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
 
   const link = props.blockLink?.(id);
   const copyOut = (text: string, note: string) => { if (props.onCopy) props.onCopy(text, note); else void navigator.clipboard?.writeText(text).catch(() => undefined); };
-  type Action = { label: string; icon: string; hint?: string; run: () => void; sub?: true; danger?: true; group: "turn" | "edit" | "copy" };
+  type Action = { label: string; icon: ReactNode; hint?: string; run: () => void; sub?: true; danger?: true; on?: boolean; group: "table" | "turn" | "edit" | "copy" };
   const actions: Action[] = [];
   if (targets.length) actions.push({ group: "turn", label: "Turn into", icon: "turnInto", sub: true, run: () => setView("turn") });
   // Eine Datenbank hat keine Textfarbe: der Eintrag färbte nur die Fläche hinter Tabelle und Werkzeugen.
@@ -3887,6 +3708,8 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
       { group: "edit", label: "Delete", icon: "trash", hint: keyHint("Backspace"), danger: true, run: () => { const f = cmd.deleteBlocks(store, ids); ctrl.clearSelection(); ctrl.apply(f); } },
     );
   }
+  // Ausgewählt ist der Block erst mit dem Menü über den Griff; im Chat soll immer stehen, worum es geht.
+  if (askChat) actions.push({ group: "copy", label: "Ask in chat", icon: <MenuIcon name="askChat" />, hint: keyHint("Mod+J"), run: () => { ctrl.select(ids); askChat(); } });
   actions.push({ group: "copy", label: "Copy as Markdown", icon: "export", run: () => copyOut(blocksMarkdown(store, ids), "Copied as Markdown.") });
   if (editable) {
     // BSD-407: „Copy and sync“ – Blöcke werden zum Original eines Synced Blocks, der Verweis kommt in die Zwischenablage
@@ -3899,15 +3722,16 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
       ctrl.select([original]);
     } });
   }
+  if (editable && b?.type === "table" && ids.length === 1) for (const o of tableOptions(store, id, ctrl.root)) actions.push({ group: "table", ...o });
   const q = query.trim().toLowerCase();
   const hit = (label: string) => q === "" || label.toLowerCase().includes(q);
   const shown = actions.filter((a) => hit(a.label));
   // Mit Suchtext stehen passende Ziele von „Turn into“ direkt in der Liste (z. B. „page“ → Turn into Page).
   const turns = q !== "" ? targets.filter((s) => hit(s.label)) : [];
   const row = (a: Action) => (
-    <MenuRow key={a.label} label={a.label} hint={a.hint} danger={a.danger} sub={a.sub} icon={<MenuGlyph name={a.icon} />} onSelect={a.sub ? a.run : act(a.run, a.label)} />
+    <MenuRow key={a.label} label={a.label} hint={a.hint} danger={a.danger} sub={a.sub} icon={typeof a.icon === "string" ? <MenuGlyph name={a.icon} /> : a.icon} {...(a.on === undefined ? {} : { role: "menuitemcheckbox" as const, checked: a.on })} onSelect={a.sub ? a.run : act(a.run, a.label)} />
   );
-  const groups = (["turn", "edit", "copy"] as const).map((g) => shown.filter((a) => a.group === g)).filter((g) => g.length > 0);
+  const groups = (["table", "turn", "edit", "copy"] as const).map((g) => shown.filter((a) => a.group === g)).filter((g) => g.length > 0);
   return shell("Block", (
     <>
       <input className="bx2-menu-search" type="text" placeholder="Search actions…" aria-label="Search actions" value={query} autoFocus
@@ -3949,39 +3773,54 @@ function BlockMenuFoot({ block: b }: { block: Block | undefined }) {
   );
 }
 
-const BLOCK_COLORS = ["default", "gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"] as const;
+export type FormatMark = "b" | "i" | "u" | "s" | "c";
 
-type FormatMark = "b" | "i" | "u" | "s" | "c";
+/** Leiste mittig über markiertem Text, am Rand so weit verschoben, dass sie ganz im Fenster steht. */
+function SelectionBar({ x, y, label, testID, children }: { x: number; y: number; label: string; testID: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Ohne Abhängigkeiten: Die Breite ändert sich mit dem, was in der Leiste steht (Blocktyp, Farben).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const half = el.offsetWidth / 2 + 8;
+    el.style.left = Math.max(half, Math.min(x, window.innerWidth - half)) + "px";
+  });
+  return (
+    <div ref={ref} className="bx2-menu bx2-formatbar" role="toolbar" aria-label={label} data-testid={testID} style={{ left: x, top: Math.max(8, y - 48) }} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); }}>{children}</div>
+  );
+}
 
 /**
  * Formatleiste über markiertem Text (BSD-407 Teil 2g): Fläche wie die anderen Editor-Menüs, Knöpfe als Based-Icon-
  * Knöpfe mit Namen, Tooltip mit Kürzel und gedrücktem Zustand. Links der Blocktyp mit „Turn into“ (heißt wie im
- * Blockmenü, BSD-341), dann Ask AI, Fett/Kursiv/Unterstrichen/Durchgestrichen, Inline-Code und Inline-Gleichung
+ * Blockmenü, BSD-341), dann Ask AI, Frage im Chat, Kommentar, Fett/Kursiv/Unterstrichen/Durchgestrichen, Inline-Code und Inline-Gleichung
  * (BSD-342), Link, Textfarbe.
  */
-function FormatBar({ x, y, caret, onMark, onColor, onAI, onComment, onLink, onEquation, onTurn }: {
-  x: number; y: number; caret: Caret;
-  onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onAI?: (() => void) | undefined; onComment?: (() => void) | undefined;
-  onLink: () => void; onEquation: () => void; onTurn: () => void;
+function FormatBar({ x, y, caret, text, onMark, onColor, onAI, onAskChat, onComment, onLink, onEquation, onTurn }: {
+  /** `text`: Inhalt einer Tabellenzelle statt des Blocks `caret.id`. */
+  x: number; y: number; caret: Caret; text?: RichText | undefined;
+  onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onAI?: (() => void) | undefined; onAskChat?: (() => void) | undefined; onComment?: (() => void) | undefined;
+  onLink: () => void; onEquation: () => void; onTurn?: (() => void) | undefined;
 }) {
   const { store } = useLiveCtx();
   useSyncExternalStore(storeSubscribe(store), () => store.revision);
   const [colors, setColors] = useState(false);
   const b = store.blocks.get(caret.id);
-  const runs = cmd.runsOf(b?.text);
+  const runs = cmd.runsOf(text ?? b?.text);
   const on = (key: FormatMark | "link") => caret.from !== caret.to && cmd.hasMark(runs, caret.from, caret.to, key);
   const items: { m: FormatMark; icon: MenuIconName; label: string; key: string }[] = [
     { m: "b", icon: "bold", label: "Bold", key: keyHint("Mod+B") }, { m: "i", icon: "italic", label: "Italic", key: keyHint("Mod+I") },
     { m: "u", icon: "underline", label: "Underline", key: keyHint("Mod+U") }, { m: "s", icon: "strike", label: "Strikethrough", key: keyHint("Mod+Shift+S") },
     { m: "c", icon: "code", label: "Code", key: keyHint("Mod+E") },
   ];
-  const turnable = cmd.isTextBlock(b);
+  const turnable = onTurn && cmd.isTextBlock(b);
   return (
-    <div className="bx2-menu bx2-formatbar" role="toolbar" aria-label="Format" data-testid="format-bar" style={{ left: x, top: Math.max(8, y - 48) }} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); }}>
+    <SelectionBar x={x} y={y} label="Format" testID="format-bar">
       {turnable ? (
         <BasedButton variant="ghost" label={blockTypeLabel(b)} ariaLabel={"Turn into · " + blockTypeLabel(b)} icon={<MenuIcon name="turn" />} onClick={onTurn} />
       ) : null}
       {onAI ? <BasedButton variant="ghost" label="Ask AI" onClick={onAI} /> : null}
+      {onAskChat ? <BasedIconButton label="Ask in chat" tooltip={`Ask in chat (${keyHint("Mod+J")})`} icon={<MenuIcon name="askChat" />} onClick={onAskChat} testID="format-ask-chat" /> : null}
       {onComment ? <BasedIconButton label="Comment" tooltip={`Comment (${keyHint("Mod+Shift+M")})`} icon={<MenuIcon name="comment" />} onClick={onComment} testID="format-comment" /> : null}
       <span className="bx2-format-sep" aria-hidden="true" />
       {items.map((it) => <BasedIconButton key={it.m} label={it.label} tooltip={`${it.label} (${it.key})`} pressed={on(it.m)} icon={<MenuIcon name={it.icon} />} onClick={() => onMark(it.m)} testID={"format-" + it.m} />)}
@@ -4003,29 +3842,18 @@ function FormatBar({ x, y, caret, onMark, onColor, onAI, onComment, onLink, onEq
           ))}
         </div>
       ) : null}
-    </div>
+    </SelectionBar>
   );
 }
 
-interface DateMentionValue { start: number; end?: number; includeTime?: boolean; remind?: boolean }
+export interface DateMentionValue { start: number; end?: number; includeTime?: boolean; remind?: boolean }
 
 /** Wähler einer Datums-Erwähnung: Tag, Ende (Bereich), Uhrzeit und „Remind me“; Änderungen gelten sofort (ein Undo-Schritt je Feld). */
-/** Das Datum, das genau an `from` beginnt. */
-function dateRunAt(text: RichText | undefined, from: number): cmd.Run | undefined {
-  let pos = 0;
-  for (const r of cmd.runsOf(text)) {
-    if (pos === from && (r.mention as { date?: unknown } | undefined)?.date) return r;
-    if (pos > from) return undefined;
-    pos += r.t.length;
-  }
-  return undefined;
-}
-
-function DatePopover({ state, onChange, onClose }: { state: { id: string; from: number; x: number; y: number }; onChange: (v: DateMentionValue) => void; onClose: () => void }) {
+function DatePopover({ state, text, onChange, onClose }: { state: { id: string; from: number; x: number; y: number }; text?: RichText | undefined; onChange: (v: DateMentionValue) => void; onClose: () => void }) {
   const { store } = useLiveCtx();
   const ref = useRef<HTMLDivElement>(null);
   const b = useBlock(store, state.id);
-  const value = (dateRunAt(b?.text, state.from)?.mention as { date?: { _0?: DateMentionValue } } | undefined)?.date?._0;
+  const value = (dateRunAt(text ?? b?.text, state.from)?.mention as { date?: { _0?: DateMentionValue } } | undefined)?.date?._0;
   useEffect(() => {
     const doc = ref.current?.ownerDocument;
     const off = (e: PointerEvent) => {
@@ -4066,7 +3894,7 @@ function DatePopover({ state, onChange, onClose }: { state: { id: string; from: 
   );
 }
 // `trigger`: „@“ (Seiten und Daten) oder „[[“ (nur Seiten, wie im alten Editor).
-interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; }
+export interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; }
 
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
@@ -4163,17 +3991,6 @@ function endCaret(store: WorkspaceStore, id: string): Caret {
 function clampCaret(store: WorkspaceStore, c: Caret): Caret {
   const n = textLen(store, c.id);
   return { id: c.id, from: Math.min(c.from, n), to: Math.min(c.to, n) };
-}
-
-/** Link im Bereich (für ⌘K: vorhandene URL vorbelegen). */
-function linkIn(text: Block["text"], from: number, to: number): string | undefined {
-  let pos = 0;
-  for (const r of cmd.runsOf(text)) {
-    const end = pos + r.t.length;
-    if (end > from && pos < Math.max(to, from + 1) && typeof r.m.link === "string") return r.m.link;
-    pos = end;
-  }
-  return undefined;
 }
 
 /** Duplizieren (⌘D) und die Kopien zurückgeben (zum Auswählen). */

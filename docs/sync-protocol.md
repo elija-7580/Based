@@ -58,12 +58,41 @@ applies in both directions:
   The TypeScript client keeps what the block looked like before its own edit (`meta sync.base.<id>`, see
   `docs/data-format.md`). With such edits waiting it pulls before it pushes and merges both changes against that version
   (`mergeConcurrentBlock`): text keeps what both sides wrote, table values and block properties merge one by one, anything
-  that can hold only one value takes the later one. A calendar event merges field by field too (27 Dec 2026): its time
-  (start, end, zone, days, repeat) comes from one side as a whole, changed days of a series merge per day, and a result
-  neither side had gets a new revision, the same on every device. The result is a new local edit. The same happens when a push reply or
+  that can hold only one value takes the later one (cells with several entries and events: next point). The result is a new local edit. The same happens when a push reply or
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
+- **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
+  the server takes no part. A client from before keeps taking the later cell or event as a whole.
+  - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed
+    it. Files are told apart by asset ID, else link, else name. A relation with "Limit to 1 page" takes the later one.
+  - The two sides of a two-way relation lie in different rows and merge separately. After the pull the client compares
+    them for the rows it merged (`agreeRelations`): if only one side names the other, the missing link is added, unless
+    that row may name only one and already names another; then the link is dropped. The other row may arrive with a later
+    push, so the client keeps comparing for a day (`sync.v2.relationsWaiting`), and stops after ten corrections of one row
+    in half a day. If the line breaks between the two halves of an unlinking, the link can come back.
+  - An event (`props.calendarEvent`) merges field by field. Start, end, all-day and time zone are one value, the repeat
+    rule another; if the merged start no longer fits the merged rule, both come from the later side. Changed and skipped
+    days (`exceptions`) merge by date, and the same day changed on both sides again field by field. The merged event gets a
+    revision of its own, the same on every device, so an open editor can't undo the other change.
+  - A series deleted on one device while a day of it was edited on the other follows the rule for every record that is
+    deleted for good: the later of the two counts.
+- **Two devices edited the same column, database or workspace record** (27 Dec 2026): the client merges these the same way
+  (`mergeConcurrentRecord`), against the version from before its own edit. Nothing on the wire changes and the server
+  takes no part.
+  - Options, columns of a database, teamspaces and favourites merge by id. Additions of both sides stay, also two options
+    with the same name. An entry is removed only if one side removed it and the other left it as it was; if the other
+    edited it, the later record decides. Other fields merge one by one; where both changed the same one, the later wins.
+  - The order is that of the side that reordered, else of the later record; entries of the other side keep their neighbour.
+  - `seen` covers blocks only, so the client tells from the content whether the other version already knew its own: it
+    contains an entry that only the own version brought, or the own change as a whole. Otherwise a version stamped
+    more than 15 seconds after the own push counts as knowing it. When in doubt it does not: better a removed option
+    comes back than one is lost. When the other device insists on a version that was already answered, that version
+    stands, unless the own device removed something: then the other one gives in. So two devices never keep answering
+    each other.
+  - Without a common version the later record wins as a whole, as before: the first connection of a workspace that
+    was already in use, and edits from before the update. Guests have no workspace record, and a record the server
+    refused is replaced by the server's copy, not merged. Views are not merged.
 - **One refused record does not stop the rest** (24 Dec 2026): on `400 bad push: record N is invalid` the client sends
   the batch again without it and keeps the key in `sync.v2.pushDeferred`; it goes out once it is valid.
 
@@ -115,7 +144,7 @@ push, like on a `426`: nothing is sent or pulled, cursors stay, local changes wa
 
 `seq` is the server's latest change number. `oldestSeq` (BSD-104, 0 or missing = nothing compacted): tombstones
 up to this number may have been removed. A client whose `pulled` is above 0 but below `oldestSeq` pulls everything
-again (`after=0`) after pushing its own changes, and then deletes the records the server no longer has (except
+again (`after=0`) after pushing its own changes (except those in something deleted meanwhile, see below), and then deletes the records the server no longer has (except
 ones changed locally during that sync and rows it can't decode). Clients treat a failing `info` as `oldestSeq = 0`, unless they already know a `boot` of this server (see below).
 
 `boot` (optional, TS server, 22 Dec 2026) names the current start of the server. Every start adds a row
@@ -131,6 +160,8 @@ they come from the start it just checked. Clients that don't send it get the sam
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
 (`limit=500`, no `bytes`, uncompressed bodies). Clients treat a failing `info` as "no capabilities".
 
+- `whole` (28 Dec 2026): this access sees the whole workspace, so what a full pull lacks is gone on the server. Guests
+  and members with single shares don't get it (see "Deleted while a device was away").
 - `pageBytes`: `pull` accepts `bytes=<n>`. `maxPage`: the largest `limit` the server honours.
 - `runs`: the server knows the "Runs" database, so its routines ignore those rows. Without it the app writes no run rows
   (an older server would treat each row as a new database row and fire "a row is created" routines); it adds them
@@ -157,7 +188,10 @@ Reply:
 deletion lost against a newer edit). `deleted` (optional, may be missing from older servers) lists pushed
 records the server keeps deleted because its tombstone is newer. The client applies both. Push in batches of about 500 records. When
 `info.sync` lists `pageBytes` and `gzip`, the TypeScript client sends up to 2,000 records or about 1 MiB of JSON per push,
-compressed; after a `413` (a proxy with a smaller limit) it goes back to 500 for the session.
+compressed; after a `413` (a proxy with a smaller limit) it goes back to 500 for the session. If 500 are still too much,
+it halves the batch until it passes; a single change that is too large on its own stays on the device, is offered again
+later and shows up in the status. If a copy in `newer` can't be read by this version, the pushed change is not counted as
+accepted and is offered again.
 
 `restamped` (optional, TS server, BSD-427) lists pushed records (`{kind, id}`) whose stamp was more than an hour in
 the future; the server stored them with its own receive stamp (BSD-279) and sends that copy in `newer`. The client
@@ -165,6 +199,10 @@ takes those copies even though its own stamp is larger (same content, server sta
 future stamp and ignore later edits of other devices to that record. Clients that don't know the field ignore it.
 The server remembers the receive stamp it gave (own table `server_restamped`): if the same change arrives again because
 the reply got lost, it gets the same stamp and doesn't override what others wrote in between.
+Since 28 Dec 2026 this includes deletions: `restamped` names the key and `deleted` carries the server's stamp. The
+client writes that stamp into its own tombstone (only if it is still the deletion it sent), otherwise it would refuse
+every later edit of that record until its future stamp has passed. If the deletion lost, `newer` has the server's
+version and the client takes it. Older clients ignore both.
 
 `seen` (optional, 26 Dec 2026) is a third field of the body: for a block changed on this device, the stamps of the
 server versions it knows. The reply then may carry `unseen`:
@@ -188,10 +226,11 @@ server versions it knows. The reply then may carry `unseen`:
 - **Which servers:** `GET /sync/v2/info` says `sync.seen: true`. The client sends `seen` only then, and remembers it in
   `meta sync.v2.server-seen` for rounds in which `info` fails.
 - **What a version contains:** push and pull replies may carry `had` and `blind`, each `{ "<blockID>": [stamp, …] }` for
-  blocks in that reply. `had` lists versions contained in the returned one, `blind` versions that a push without `seen`
+  blocks in that reply. `had` lists versions contained in the returned one (including those the push named in `seen`), `blind` versions that a push without `seen`
   replaced. The client merges against its last own version listed in `had`. Without one (the server restarted, or the
-  text came through the real-time document) it takes the last confirmed version or a later one whose reply got lost,
-  whichever text is closest to the server's; clocks don't matter. Only a version in `blind`, or an older server, falls
+  text came through the real-time document) it takes the last confirmed version, a later one whose reply got lost, or for
+  real-time text one from the 15 seconds before (the server confirms typing before it is on disk), whichever text is
+  closest to the server's; clocks don't matter. Only a version in `blind`, or an older server, falls
   back to comparing times. The server keeps both in memory only: 24 stamps per block, 10,000 blocks; pushes of more than
   200 records count only for blocks it already tracks.
 - **Older versions:** all these fields are additive. An older server ignores `seen`, an older client never sends it and so
@@ -226,6 +265,11 @@ older clients see the reply they know:
 TypeScript client asks for `limit=5000&bytes=2097152`: few requests for many small records, and still a bounded
 transaction per page for large ones.
 
+A `pull` or `first` answers `507` if it would contain a block whose live text the server has confirmed but could not write
+as a record (disk full). With the older record, a device would take its own text for deleted elsewhere. The device keeps
+its cursor and asks again. After a server restart the client also no longer counts live text confirmed before it as common
+ground, unless the window never named an earlier version.
+
 ### `GET /sync/v2/first?page=<block id>`
 
 Off by default since 28 Dec 2026 (`firstPull` in the server options): the server neither lists nor answers it, and every
@@ -245,6 +289,12 @@ page the user opens during that pull. These are the same records the pull delive
 second copy a no-op. Two rules keep an interrupted first sync safe: records are applied only once a cursor above 0 is
 stored (a one-entry pull goes first; otherwise the device could never notice `oldestSeq`), and records the running pull
 has already reported as deleted are dropped. If the request fails, the pull runs as before.
+
+A round normally looks at what is new, pushes, then pulls. That look keeps no cursor, so with this much missing and an own
+change waiting, the client pulls first (it merges the same way and saves its cursor after every page) and pushes in a
+second pass of the same round. After switching to another or a restored server the own state still goes first. A first
+download that breaks off goes on at its cursor even if that lies below `oldestSeq`, as long as `oldestSeq` is still the
+one it began with (`meta sync.v2.pullStart`): what the server had dropped by then, this device never received.
 
 ### `GET /sync/v2/wait?after=<seq>&timeout=<seconds>`
 
@@ -336,6 +386,17 @@ ignore them.
   `meta sync.v2.fullPullOwed = 1` is set, and each session repeats the full pull once until one arrives completely
   readable. After a full pull `pulled` is never below `oldestSeq` (the server's newest change may have been a
   tombstone that is gone by now).
+- **Deleted while a device was away.** The server forgets deletions after 90 days. When `pulled` is below `oldestSeq`
+  and own changes wait, the client first reads the keys the server still has (`pull?after=0`, nothing is applied), if
+  `info.sync.whole` is set. A waiting change is held back when it is, or lies inside, something the server once had
+  and no longer has. "Once had" means: its log entry came from the server or was already pushed, or its base state
+  was confirmed. The topmost such page, database or text is one question; everything in it stays on the device, is
+  not pushed and is not removed by the full pull (`meta sync.v2.goneOnServer`, tests in
+  `apps/server/test/long-away.test.ts`). The app asks after the full pull is complete: keep (everything in it is
+  stamped anew and pushed) or delete here. If another device brings a page back in the meantime, the question goes
+  away and last writer wins as usual. New pages and edits elsewhere are pushed as always. Limits: a changed view or
+  column that was deleted while its database still exists counts as new, and so do blocks from a single change of more
+  than 2,000 records; without `whole` or with an incomplete reply the old behavior stays (push, then full pull).
 - **Normal pull: what could not be read is fetched again.** If a page has an entry the device can't read, or
   `unreadable`/`incomplete` from the server, the cursor still moves on, but the range `{after, next}` of that page
   is kept in `meta sync.v2.pullSkipped` (merged, at most 200 ranges). The first round of every session (so: after an
@@ -377,6 +438,13 @@ ignore them.
   e.g. a mistyped address). A confirmed observation of a server rollback is stored in
   `sync.v2.restorePending` until a valid sequence proves the server caught up or the reset is approved and applied.
   An unavailable info endpoint does not release a pending rollback decision.
+  Until everything has been pushed again, no new `sync.base.*` entry is made: the server may not have that version yet.
+- **After the same server was restored** (`behind`, not `address`) the kept versions (`sync.base.*`) stay, marked `before`.
+  What the restored server holds is not automatically based on them, so for blocks one counts only when `had` names it
+  (devices send theirs in `seen`; the server adds those stamps to `had`), or once the server has confirmed a new one.
+  For columns, databases and the workspace record, entries the server's version lacks count as never known there, not as
+  removed. An entry one device removed can therefore come back. If neither can be told, the later version wins whole.
+  While marked versions go out, a push holds at most 200 records, because the server does not track larger ones.
 - **Stopping.** After `stop()` (also: switching the server) a reply that is still on its way is dropped before it
   reaches the clock, the store, the cursors or the status.
 
@@ -400,7 +468,7 @@ and then hourly the server removes deletion rows whose stamp is older than 90 da
 `/sync/v2/info`). Share guests (`ShareService` pulls) don't check `oldestSeq` yet; clients don't compact their own
 logs. The TypeScript server does this in two steps: a run raises `oldestSeq`, and only the next run (an hour later)
 removes those rows, so a device that read `info` just before still gets every deletion while it pulls. While peer sync
-is set up, deletions its log doesn't have yet stay. v1 endpoints (`/sync/push`, `/sync/pull`) remain for older apps. The TypeScript server (`apps/server`, `docs/server.md`) implements the same endpoints and rules.
+is set up, deletions its log doesn't have yet stay. The Swift server still has the v1 endpoints (`/sync/push`, `/sync/pull`); the TypeScript server answers them with 426 and asks to update Based. The TypeScript server (`apps/server`, `docs/server.md`) implements the same endpoints and rules.
 
 ## Channels
 
@@ -426,5 +494,5 @@ channel ("Server", "iCloud", "Server + iCloud", "Local only").
 | macOS / iOS (Swift)    | `ServerSync` in BasedBrain; v2 with automatic fallback to v1               |
 | Linux (Swift)          | BasedCore + BasedBrain build and test on Linux; `based-server` runs there |
 | TypeScript (`packages/sync`) | v2 only (BSD-152): `SqlitePersistence` (same file format and migrations as the Swift app), `SyncClient`; drivers `@based/sync/node` (node:sqlite) and `@based/sync/wasm` (SQLite-WASM + OPFS in a worker). Tested against an in-process server. Orphan rescue (BSD-104) not ported yet |
-| TypeScript server (`apps/server`) | v2 + v1 (BSD-158) on the same file format; assets (BSD-78); long poll event-driven; tested with `SyncClient` and the unchanged Swift `ServerSync` (`ci/server/swift-client-compat.sh`). See `docs/server.md` |
+| TypeScript server (`apps/server`) | v2 (v1 switched off, 426) on the same file format; assets (BSD-78); long poll event-driven; tested with `SyncClient` and the unchanged Swift `ServerSync` (`ci/server/swift-client-compat.sh`). See `docs/server.md` |
 | Web / Windows / Linux UI | planned. See `docs/platforms.md`                                         |

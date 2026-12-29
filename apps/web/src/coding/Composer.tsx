@@ -1,12 +1,16 @@
-import { BasedButton,BasedLinkRow,BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedFieldList, BasedTextArea } from "@based/ui/astryx";
 // BSD-313: Eingabe der Coding-Konsole wie in Claude Code: „/“ öffnet die Slash-Befehle des Agenten, „@“ sucht
 // Dateien im Arbeitsordner (Auswahl wird ein Chip und geht als resource_link mit), ⇧Tab schaltet durch die Modi des
 // Agenten. Menüs: Pfeile wählen, Enter/Tab übernimmt, Esc schließt. ⌘Enter sendet.
 import type { CodingSessionView, FileMatch } from "@based/brain";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
 import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { atQuery, atState, filterCommands, nextMode, removeAt, slashQuery } from "./composerInput.js";
 import type { CodingModel } from "./model.js";
+
+/** Ein festes leeres Array: ein neues je Bild setzte die Auswahl im Menü zurück (Astra, E2-029). */
+const NONE: readonly never[] = [];
 
 type Menu =
   | { kind: "slash"; items: { name: string; description: string; hint?: string }[] }
@@ -25,8 +29,8 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
   const ref = useRef<HTMLTextAreaElement>(null);
   const search = useRef<AbortController>(undefined);
   const running = session.state === "running";
-  const commands = session.commands ?? [];
-  const modes = session.modes ?? [];
+  const commands = session.commands ?? NONE;
+  const modes = session.modes ?? NONE;
   const modeName = modes.find((m) => m.id === session.agentMode)?.name ?? session.agentMode;
 
   // Menü aus Text und Cursor ableiten (Dateisuche verzögert und abbrechbar).
@@ -94,21 +98,25 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
     setMenu(undefined);
   };
 
-  const latest = useRef({ id: session.id, text, paths });
-  latest.current = { id: session.id, text, paths };
-  const sending = useRef(new Set<string>());
+  // Je Sitzung ein Versand, auch wenn man währenddessen „Setup“ ansieht und dieses Feld neu entsteht (Astra, E2-012).
+  const delivery = useMemo(() => draftDelivery(model, session.id), [model, session.id]);
+  const sending = useSyncExternalStore(delivery.subscribe, delivery.busy);
+  const latest = useRef({ text, paths });
+  latest.current = { text, paths };
+  useEffect(() => delivery.subscribe((accepted) => {
+    if (accepted === undefined) return;
+    // Was während des Sendens dazukam, ist noch nicht verschickt und bleibt stehen.
+    const [sentText, sentPaths] = JSON.parse(accepted) as [string, string];
+    if (latest.current.text === sentText) { setText(""); setDismissed(undefined); }
+    if (latest.current.paths === sentPaths) setPaths("");
+  }), [delivery, setText, setPaths]);
   const send = async () => {
-    const { id } = session;
-    if (!text.trim() || session.state !== "idle" || sending.current.has(id)) return;
-    sending.current.add(id);
-    try {
-      if (!(await model.send(text, files))) return;
-      // Was während des Sendens dazukam, ist noch nicht verschickt und bleibt stehen.
-      const now = latest.current;
-      if (now.id !== id || now.text === text) setText("");
-      if (now.id !== id || now.paths === paths) setPaths("");
-      if (now.id === id && now.text === text) setDismissed(undefined);
-    } finally { sending.current.delete(id); }
+    if (!text.trim() || session.state !== "idle" || !delivery.begin()) return;
+    const ok = await model.send(text, files).catch(() => false);
+    delivery.finish(ok ? JSON.stringify([text, paths]) : undefined);
+    if (!ok) return;
+    composerDraft("coding:" + session.id).acknowledge(text);
+    composerDraft("coding-files:" + session.id).acknowledge(paths);
   };
 
   const cycleMode = () => { const m = nextMode(modes, session.agentMode); if (m) void model.setAgentMode(m); };
@@ -128,18 +136,10 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
   return (
     <div className="coding-composer-wrap coding-stack">
       {menu ? (
-        <div className="coding-menu" data-testid={menu.kind === "slash" ? "coding-commands" : "coding-files"}>
-          <div role="listbox" aria-label={menu.kind === "slash" ? "Commands" : "Files"}>
-            {menu.kind === "slash"
-              ? menu.items.map((c, i) => (
-                <BasedLinkRow option key={c.name} label={`/${c.name}`} snippet={c.hint ? `${c.description} · ${c.hint}` : c.description}
-                  selected={i === active} onClick={() => choose(i)} />
-              ))
-              : menu.items.map((f, i) => (
-                <BasedLinkRow option key={f.path} label={f.name} snippet={f.path===f.name?"":f.path} selected={i === active} onClick={() => choose(i)} />
-              ))}
-          </div>
-        </div>
+        <BasedFieldList label={menu.kind === "slash" ? "Commands" : "Files"} testID={menu.kind === "slash" ? "coding-commands" : "coding-files"} active={active} onPick={choose}
+          items={menu.kind === "slash"
+            ? menu.items.map((c) => ({ id: c.name, title: `/${c.name}`, description: c.description, ...(c.hint ? { hint: c.hint } : {}) }))
+            : menu.items.map((f) => ({ id: f.path, title: f.name, ...(f.path === f.name ? {} : { description: f.path }) }))} />
       ) : null}
       {files.length > 0 ? (
         <div className="coding-actions" data-testid="coding-file-chips">
@@ -153,7 +153,7 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
           onClick={(e: React.MouseEvent<HTMLTextAreaElement>) => setCaret(e.currentTarget.selectionStart ?? 0)} />
         {running
           ? <BasedButton variant="secondary" onClick={() => void model.cancel()} label="Stop" />
-          : <BasedButton variant="primary" onClick={() => void send()} disabled={!text.trim() || session.state !== "idle"} testID="coding-send" label="Send" />}
+          : <BasedButton variant="primary" onClick={() => void send()} disabled={!text.trim() || sending || session.state !== "idle"} testID="coding-send" label="Send" />}
       </div>
       {modes.length > 0 ? (
         <div className="coding-actions" data-testid="coding-agent-mode">

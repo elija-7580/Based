@@ -9,7 +9,7 @@
 import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, MAIL_UNSURE, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, OpenOperations, markUnanswered, parseAddressList, unanswered, withOperation, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry, type MailDeliveryApi } from "@based/brain/mail";
 import { draftParts, reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
@@ -71,7 +71,7 @@ export interface MailDraft {
   signature?: boolean | undefined;
   signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
 }
-export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number; /** Wer die Mail bekommt, für den Rückweg vor dem Senden. */ to?: string }
+export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number; /** Bleibt stehen, bis der nächste Hinweis kommt: es ist noch nicht entschieden. */ stays?: boolean; /** Wer die Mail bekommt, für den Rückweg vor dem Senden. */ to?: string }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
 /** Ein Ordner, den man selbst angelegt hat: anlegen in einem Konto, sonst der Ordner, um den es geht. */
@@ -98,6 +98,8 @@ export interface MailState {
   serverStarting: boolean;
   /** Konten oder Liste ließen sich nicht laden (Server nicht erreichbar). */
   error?: string | undefined;
+  /** Warum die Liste der Konten fehlt: sie ist dann unbekannt, nicht leer. */
+  unread?: string | undefined;
   accounts: MailAccount[];
   folders: MailFolder[];
   selection: MailSelection;
@@ -159,10 +161,15 @@ export interface MailState {
   mailboxDialog?: MailboxDialog | undefined;
 }
 
+/** Ein zurückgenommener Auftrag. `at`: wo sein Text liegt; `again`: sein Stand beim Auftrag (fehlt: seitdem geändert). */
+interface UndoneOrder { id: string; uid: string; key: string; at: string; again: MailDraft | undefined; settled: () => void }
+
 export const NEW_DRAFT = "new";
 /** Geht der Entwurf an dieser Stelle gerade hinaus? */
 export const sendingAt = (s: Pick<MailState, "sending" | "sendingKey">, key: string) => s.sending && s.sendingKey === key;
 /** Platz eines Entwurfs, der wartet, während an derselben Stelle ein anderer offen ist. */
+/** Vor dem Inhalt eines Auftrags, der sofort hinausgeht (`send`), nicht über die Warteschlange. */
+const NOW = "now\n";
 const asideKey = (key: string, d: MailDraft) => key + "\n" + (d.uid ?? crypto.randomUUID());
 const asideOf = (drafts: MailState["drafts"], key: string) => Object.entries(drafts).filter(([k]) => k.startsWith(key + "\n"));
 export const PAGE_SIZE = 50;
@@ -195,6 +202,8 @@ export async function serverAccess(): Promise<Server | undefined> {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Der Hinweis unten zeigt zwei Zeilen: was zu prüfen ist, muss hineinpassen. */
+const unsure = (e: unknown, text: string, short: string) => (message(e).endsWith(text) ? short : message(e));
 const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
 /** HTTP-Status und betroffenes Feld eines Fehlers der Schnittstelle (auch von einer Attrappe ohne die Klasse `MailError`). */
 export const errorStatus = (e: unknown): number | undefined => { const v = (e as { status?: unknown } | null)?.status; return typeof v === "number" ? v : undefined; };
@@ -334,6 +343,19 @@ export class MailStore {
   private deliveryIDs = new Map<string, SendOrder>();
   /** Aufträge, deren Ende hier schon bekannt ist: eine Zeile auf dem Gerät, die noch davon weiß, gilt nicht mehr. */
   private readonly endedOrders = new Set<string>();
+  /** Der Auftrag zu diesem Entwurf: dieselbe Kennung wie beim letzten Mal, solange der Inhalt derselbe ist und kein Ende bekannt. */
+  private async order(key: string, draft: MailDraft, content: string) {
+    const uid = draft.uid ?? key, asked = this.deliveryIDs.get(uid);
+    const id = asked?.content === content ? asked.id : crypto.randomUUID();
+    // Neu gedrückt gilt der neue Klick, nicht mehr das „Undo“ davor.
+    if (asked?.id !== id || asked.undo) this.deliveryIDs.set(uid, { id, content });
+    await this.keepOrder();
+    // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
+    return { id, uid, settled: this.settling(uid, id) };
+  }
+  private settling = (uid: string, id: string) => () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
+  /** Kennungen anderer Handlungen, deren Antwort noch fehlt (weiterreichen, zusagen, sichern). */
+  private readonly operations = new OpenOperations();
   private orderOf = (key: string, draft: MailDraft | undefined) => draft && this.deliveryIDs.get(draft.uid ?? key);
   private holders = 0;
   private reviewHolders = 0;
@@ -354,13 +376,17 @@ export class MailStore {
 
   private async taskLink<T>(path: string, body?: object): Promise<T> {
     await this.init();
+    // Verbinden darf doppelt ankommen (`existed`); eine Aufgabe anlegen oder einem Agenten geben nicht.
+    return body && path !== "link" ? this.operations.run([this.server?.url, path, body], (op) => this.askTaskLink<T>(withOperation(path, op), body)) : this.askTaskLink<T>(path, body);
+  }
+  private async askTaskLink<T>(path: string, body?: object): Promise<T> {
     const server = this.server;
     if (!server) throw new Error("Connect to the mail server to open or assign a task.");
     const response = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/" + path, {
       redirect: "error", cache: "no-store", credentials: "omit",
       headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
-    });
+    }).catch((e: unknown) => { throw markUnanswered(e instanceof Error ? e : new Error("The mail server did not answer.")); });
     if (!response.ok) {
       // 409: der Server nennt den Grund in Menschensprache („This can't be linked.“, „Restore the Tasks database first.“).
       const told = response.status === 409 ? await response.json().then((b: { error?: unknown }) => (typeof b.error === "string" ? b.error : ""), () => "") : "";
@@ -508,7 +534,7 @@ export class MailStore {
 
   /**
    * Unter wessen Namen Entwürfe liegen (`draftScope`). Sagt es der Server gerade nicht, gelten sie nur für diese Sitzung,
-   * und beim nächsten Auffrischen wird noch einmal gefragt.
+   * und sobald er wieder antwortet, wird noch einmal gefragt (`loadAccounts`, `runLoop`).
    */
   private scope: Promise<string | undefined> | undefined;
   private askScope = () => this.opts.scope?.() ?? (this.server ? draftScope(this.server, this.keeper) : Promise.resolve("local"));
@@ -546,8 +572,13 @@ export class MailStore {
   }
 
   private async loadKept(keeper: DraftKeeper, generation: number) {
-    const asked = (this.scope ??= this.askScope()), scope = await asked;
-    if (!scope && this.scope === asked) this.scope = undefined;
+    const early = this.scope, asked = (this.scope ??= this.askScope());
+    let scope = await asked;
+    if (!scope && this.scope === asked) {
+      // Gefragt, als die Verbindung noch weg war; inzwischen sind die Konten da.
+      scope = early ? await (this.scope = this.askScope()) : undefined;
+      if (!scope && generation === this.generation) this.scope = undefined;
+    }
     if (generation !== this.generation) return;
     if (!scope) { this.askAgain(generation); return; }
     if (this.keptFor === scope) return;
@@ -578,8 +609,35 @@ export class MailStore {
     this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined, orders: Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, k.order])) };
     this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
+    void this.askOpenOrders(kept);
     // Am Telefon kommt vor dem Beenden kein `pagehide`: Die App geht in den Hintergrund und wird dort irgendwann beendet.
     globalThis.document?.addEventListener("visibilitychange", this.keepHidden);
+  }
+
+  /**
+   * Die App endete, bevor der Server über einen Auftrag Bescheid gab: jetzt fragen. Ein „Undo“ gilt weiter; ist die Mail
+   * hinaus, soll ihr Text nicht wie ein Entwurf dastehen. Sofort gesendete kennt der Server nur unter ihrer Kennung.
+   */
+  private async askOpenOrders(kept: Record<string, KeptDraft>) {
+    const queue = this.deliveryApi(), { session } = this;
+    const open = Object.entries(this.state.drafts).flatMap(([key, d]) => {
+      const order = this.deliveryIDs.get(d.uid!);
+      return order && !order.content.startsWith(NOW) && Object.values(kept).some((k) => k.order?.id === order.id) ? [{ key, d, order }] : [];
+    });
+    if (!queue || !open.length) return;
+    // Weitergeschrieben nach dem Auftrag: der Text bleibt in jedem Fall.
+    const again = ({ d, order }: (typeof open)[number]) => (standOf(d) === order.content ? d : undefined);
+    for (const o of open) if (o.order.undo) void this.awaitUndo(queue, { id: o.order.id, uid: o.d.uid!, key: o.key, at: o.key, again: again(o), settled: this.settling(o.d.uid!, o.order.id), asked: false });
+    const others = open.filter((o) => !o.order.undo);
+    if (!others.length) return;
+    const list = await queue.list().catch(() => []);
+    if (session !== this.session) return;
+    for (const o of others) {
+      if (this.state.sending || this.deliveryIDs.get(o.d.uid!) !== o.order || list.find((x) => x.id === o.order.id)?.state !== "sent") continue;
+      this.settling(o.d.uid!, o.order.id)();
+      this.dropSent(o.key, again(o));
+      this.toast(`“${o.d.subject.trim() || "No subject"}” was sent.`, "info");
+    }
   }
 
   // MARK: Server finden
@@ -608,7 +666,7 @@ export class MailStore {
       // Außerhalb der Mac-App meldet der lokale Server „unavailable“; dort hilft nur ein eingestellter Server.
       const local = localServer().getState();
       this.starting = undefined; // beim nächsten Aufruf neu suchen (Server inzwischen eingestellt?)
-      this.set({ availability: "no-server", localOff: local.status !== "unavailable", serverStarting: local.status === "starting", error: local.status === "failed" ? local.error : undefined });
+      this.set({ availability: "no-server", localOff: local.status !== "unavailable", serverStarting: local.status === "starting", unread: undefined, error: local.status === "failed" ? local.error : undefined });
       return;
     }
     const listed = this.listRun;
@@ -616,14 +674,14 @@ export class MailStore {
     try {
       const accounts = await this.api.accounts();
       if (generation !== this.generation) return;
-      this.set({ availability: "ready", accounts });
+      this.set({ availability: "ready", accounts, unread: undefined });
       // Was seit dem letzten Mal nicht hinausging, steht gleich beim Öffnen da, nicht erst nach der nächsten Änderung.
       void this.loadDeliveryIssues(accounts);
     } catch (e) {
       if (generation !== this.generation) return;
       this.starting = undefined;
       if (errorStatus(e) === 404) this.set({ availability: "server-too-old", error: undefined });
-      else this.set({ availability: "ready", error: message(e) });
+      else this.set({ availability: "ready", error: message(e), unread: errorStatus(e) === 403 ? undefined : message(e) });
       return;
     }
     if (this.state.accounts.length) {
@@ -654,7 +712,7 @@ export class MailStore {
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendingKey: undefined, listLoading: false, loadingMore: false, more: false, openError: undefined, sendError: undefined, toast: undefined, offline: false, error: undefined,
-        deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
+        unread: undefined, deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
       void this.init(true);
     });
     let last = localServer().getState().status;
@@ -922,7 +980,7 @@ export class MailStore {
     if (!this.api || !id || this.state.openLoading) return;
     const run = this.openRun;
     try {
-      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
+      const thread = await this.api.thread(id, this.openFrom());
       if (run === this.openRun && this.state.openId === id) { this.openRaw = thread; this.set({ open: this.withOverlay(thread) }); }
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
@@ -1071,6 +1129,12 @@ export class MailStore {
 
   // MARK: Unterhaltung
 
+  /** Aus Spam oder Papierkorb geöffnet: sonst ließe der Server gerade die angeklickte Mail weg. */
+  private openFrom() {
+    const { view } = this.state.selection;
+    return { drafts: this.inDrafts(), ...(view === "junk" || view === "trash" ? { folder: view } : {}) };
+  }
+
   /** Unterhaltung öffnen; sie gilt damit als gelesen. */
   /** Liegt die Liste gerade im Ordner Drafts? Dann gehören die Entwürfe zur geöffneten Unterhaltung. */
   inDrafts(): boolean {
@@ -1090,7 +1154,7 @@ export class MailStore {
     const drafts = stale ? this.dropDraft(id) : this.state.drafts;
     this.set({ openId: id, cursor: id, picked: undefined, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
     try {
-      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
+      const thread = await this.api.thread(id, this.openFrom());
       if (run !== this.openRun) return;
       this.openRaw = thread;
       this.set({ open: this.withOverlay(thread), openLoading: false });
@@ -1398,11 +1462,11 @@ export class MailStore {
     const api = this.api, session = this.session;
     if (!api?.answerInvite) { this.toast("Update your Based server to answer invitations from here.", "error"); return false; }
     try {
-      const invite = await api.answerInvite(messageId, answer);
+      const invite = await this.operations.run([this.server?.url, "invite", messageId, answer], (op) => api.answerInvite!(messageId, answer, op));
       if (session !== this.session) return false;
       this.setInvite(messageId, invite);
       return true;
-    } catch (e) { if (session === this.session) this.toast(message(e), "error"); return false; }
+    } catch (e) { if (session === this.session) this.toast(unsure(e, MAIL_UNSURE.invite, "Not confirmed. Check Sent."), "error"); return false; }
   }
   /** Den Termin im Based-Kalender zu einer Einladung merken oder vergessen. */
   async linkInvite(messageId: string, eventId: string | null): Promise<void> {
@@ -1422,10 +1486,10 @@ export class MailStore {
     if (this.redirecting.has(messageId)) { this.toast("This message is still being redirected. Try again in a moment.", "error"); return false; }
     this.redirecting.add(messageId);
     try {
-      await api.redirect(messageId, to);
+      await this.operations.run([this.server?.url, "redirect", messageId, to], (op) => api.redirect!(messageId, to, op));
       this.toast(`Redirected to ${to.length === 1 ? formatAddress(to[0]!) : `${to.length} people`}`, "info");
       return true;
-    } catch (e) { this.toast(message(e), "error"); return false; }
+    } catch (e) { this.toast(unsure(e, MAIL_UNSURE.redirect, "Not confirmed. Ask the recipient."), "error"); return false; }
     finally { this.redirecting.delete(messageId); }
   }
 
@@ -1898,9 +1962,9 @@ export class MailStore {
   /** Hinweis unten (einer zur Zeit); auch für Fehler, die außerhalb des Speichers auffallen (Anhang laden). */
   notify(text: string, kind: MailToast["kind"] = "info") { this.toast(text, kind); }
   /** `undo`: der Rückweg genau dieses Schritts (`offer`); ein anderer, der inzwischen begann, hat seinen eigenen. */
-  private toast(text: string, kind: MailToast["kind"], undo?: () => Promise<void>) {
+  private toast(text: string, kind: MailToast["kind"], undo?: () => Promise<void>, stays = false) {
     this.undoAction = undo;
-    this.set({ toast: { id: ++this.toastSeq, text, kind, ...(undo ? { undo: true } : {}) } });
+    this.set({ toast: { id: ++this.toastSeq, text, kind, ...(undo ? { undo: true } : {}), ...(stays ? { stays } : {}) } });
   }
   dismissToast = () => {
     if (this.state.toast) {
@@ -2206,13 +2270,11 @@ export class MailStore {
       const payload = await this.payload(job, input);
       // Reuse the operation ID after a lost HTTP response. The server verifies the complete payload.
       // Nach dem Inhalt, nicht nach dem Objekt: nach einem Serverwechsel kommt derselbe Entwurf neu vom Gerät.
-      const uid = draft.uid ?? key, content = standOf(draft), asked = this.deliveryIDs.get(uid);
-      const id = asked?.content === content ? asked.id : crypto.randomUUID();
-      if (asked?.id !== id) this.deliveryIDs.set(uid, { id, content });
-      await this.keepOrder();
+      await this.otherWay(job, false);
+      const { id, uid, settled } = await this.order(key, draft, standOf(draft));
+      const asked = Date.now();
       const entry = await queue.enqueue({ id, timing, input: payload });
-      // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
-      const settled = () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
+      const answered = Date.now();
       if (entry.state === "failed" || entry.state === "cancelled") {
         settled();
         void this.flushDrafts();
@@ -2236,25 +2298,36 @@ export class MailStore {
       if (queue !== this.deliveryApi()) { this.toast(delay ? "Sending shortly" : "Scheduled · " + deliveryDate(entry.at), "info"); return true; }
       // Der gesicherte Entwurf, an dem die Anhänge hingen, liegt jetzt im Papierkorb: ab hier gehören sie zum Entwurf selbst.
       const own = draft.savedAs && draft.included?.length ? deliveryDraft(payload).files ?? [] : undefined;
+      const { original, included, savedAs: _, ...rest } = draft;
+      const again: MailDraft = own ? { ...rest, files: own } : { ...rest, ...(original ? { original } : {}), ...(included ? { included } : {}) };
       const cancel = async () => {
-        try {
-          await queue.cancel(id);
-          if (this.deliveryApi() !== queue) return;
-          void this.loadAccounts();
-          const { original, included, savedAs: _, ...rest } = draft;
-          const again: MailDraft = own ? { ...rest, files: own } : { ...rest, ...(original ? { original } : {}), ...(included ? { included } : {}) };
-          const canOpen = !this.state.composing && !this.state.sending && !this.state.drafts[key] && (key === NEW_DRAFT || this.state.open?.id === key);
-          if (canOpen) {
-            this.set({ drafts: { ...this.state.drafts, [key]: again }, composing: key, sendError: undefined });
-            this.toast("Sending cancelled", "info");
+        // Der Text liegt schon vor der Antwort wieder auf dem Gerät: Endet die App jetzt, hat der Server ihn vielleicht
+        // zurückgenommen, und sonst stünde er nirgends mehr. Steht dort ein anderer, wird er zur Seite gelegt.
+        const at = this.state.drafts[key] ? asideKey(key, again) : key, order = { id, uid, key, at, again, settled };
+        this.endedOrders.delete(id);
+        this.deliveryIDs.set(uid, { id, content: standOf(again), undo: true });
+        this.set({ drafts: { ...this.state.drafts, [at]: again } });
+        void this.flushDrafts();
+        try { await queue.cancel(id); }
+        catch (e) {
+          if (queue !== this.deliveryApi()) throw e;
+          if (unanswered(e)) {
+            this.toast("Checking Undo. Your text is kept.", "error", undefined, true);
+            void this.awaitUndo(queue, { ...order, asked: true });
             return;
           }
-          // Dort steht ein anderer Text, oder man ist woanders: der zurückgeholte wartet an seinem Platz, sonst zur Seite gelegt.
-          this.set({ drafts: { ...this.state.drafts, [this.state.drafts[key] ? asideKey(key, again) : key]: again } });
-          this.toast(key === NEW_DRAFT ? "Sending cancelled. The draft opens again after the current message." : "Sending cancelled. The draft waits in its conversation.", "info");
-        } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); throw e; }
+          settled();
+          this.dropSent(at, again);
+          this.toast(message(e), "error");
+          throw e;
+        }
+        if (this.deliveryApi() !== queue) return;
+        void this.loadAccounts();
+        this.takenBack(order, "Sending cancelled");
       };
-      const until = delay ? Math.min(Date.now() + timing.delay * 1000, entry.at) : entry.at;
+      // `entry.at` ist die Uhr des Servers. Geht die des Geräts anders, zählen die Sekunden ab dem Klick; nimmt der Server
+      // so spät nichts mehr zurück, sagt er es.
+      const until = delay ? Math.min(answered + timing.delay * 1000, Math.max(asked + timing.delay * 1000, entry.at)) : entry.at;
       this.undoAction = this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
       this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
         text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
@@ -2267,13 +2340,98 @@ export class MailStore {
     }
   }
 
+  /** Den Auftrag zurücknehmen; was der Server sonst über ihn weiß, wenn es dafür zu spät ist (`undefined`: nichts). */
+  private async takeBack(queue: MailDeliveryApi, id: string): Promise<DeliveryEntry["state"] | undefined> {
+    try { await queue.cancel(id); return "cancelled"; }
+    catch (e) { if (unanswered(e)) throw e; return (await queue.list()).find((x) => x.id === id)?.state; }
+  }
+
+  /**
+   * Derselbe Text wurde schon auf dem anderen Weg abgeschickt (gleich oder geplant), und die Antwort fehlt. Der geplante
+   * Auftrag wird erst zurückgenommen; ob ein sofortiges Senden ankam, kann nur ein Mensch nachsehen.
+   */
+  private async otherWay(job: { key: string; draft: MailDraft }, now: boolean): Promise<void> {
+    const uid = job.draft.uid ?? job.key, open = this.deliveryIDs.get(uid), queue = this.deliveryApi();
+    if (open?.content !== (now ? "" : NOW) + standOf(job.draft)) return;
+    if (now) {
+      const state = queue && await this.takeBack(queue, open.id);
+      if (state && state !== "cancelled" && state !== "failed") throw new MailError("This message is already on its way. Check Sent before you send it again.", 409);
+    }
+    this.endedOrders.add(open.id);
+    this.deliveryIDs.delete(uid);
+    if (!now) throw new MailError("Based could not confirm if this message was sent. Check Sent before you send it again.", 409);
+  }
+
+  /** Hinausgegangen: nur der unveränderte Text geht weg, was jemand inzwischen weitergeschrieben hat, bleibt. */
+  private dropSent(at: string, again: MailDraft | undefined) {
+    if (again && this.state.drafts[at] === again) this.set({ drafts: this.dropDraft(at), ...(this.state.composing === at ? { composing: undefined } : {}) });
+    else void this.flushDrafts();
+  }
+
+  /** Geht nicht mehr hinaus: der Text öffnet sich wieder, oder er wartet an seinem Platz, wenn dort ein anderer steht oder man woanders ist. */
+  private takenBack({ id, key, at, again, settled }: UndoneOrder, what: string) {
+    // Zurückgenommen, während derselbe Text gerade wieder hinausging: er geht nicht verloren, sondern liegt wieder da.
+    if (again && this.endedOrders.has(id) && !this.state.drafts[at]) this.set({ drafts: { ...this.state.drafts, [at]: again } });
+    const kept = !!again && this.state.drafts[at] === again;
+    settled();
+    const open = kept && at === key && !this.state.composing && !this.state.sending && (key === NEW_DRAFT || this.state.open?.id === key);
+    if (open) this.set({ composing: at, sendError: undefined });
+    void this.flushDrafts();
+    this.toast(open || !kept ? what : key === NEW_DRAFT ? `${what}. The draft opens again after the current message.` : `${what}. The draft waits in its conversation.`, "info");
+  }
+
+  /**
+   * „Undo“ ohne Antwort: der Server kann die Mail schon zurückgenommen haben. Der Text liegt auf diesem Gerät, mit der
+   * Kennung seines Auftrags: noch einmal gesendet, ginge er nicht ein zweites Mal hinaus. Dann fragt Based, bis der Server
+   * antwortet; Zurücknehmen darf man beliebig oft. `asked`: eben ohne Antwort gefragt.
+   */
+  private async awaitUndo(queue: MailDeliveryApi, { asked, ...undone }: UndoneOrder & { asked: boolean }): Promise<void> {
+    const { id, uid, at, again, settled } = undone;
+    const { session } = this, sleep = this.opts.sleep ?? defaultSleep, { signal } = new AbortController();
+    for (let n = 0; ; n++) {
+      if (asked) await sleep(BACKOFF_MS[Math.min(n, BACKOFF_MS.length - 1)]!, signal);
+      // Inzwischen wieder gesendet: dann gilt der neue Klick, zurückgenommen wird nichts mehr.
+      if (session !== this.session || queue !== this.deliveryApi() || this.endedOrders.has(id)) return;
+      if (this.state.sending) continue;
+      let state: DeliveryEntry["state"] | undefined;
+      try { state = await this.takeBack(queue, id); }
+      catch (e) {
+        if (unanswered(e)) {
+          if (!asked && session === this.session) this.toast("Checking Undo. Your text is kept.", "error", undefined, true);
+          asked = true;
+          continue;
+        }
+      }
+      asked = true;
+      if (session !== this.session) return;
+      if (state === "sending") continue;
+      void this.loadAccounts();
+      if (state === "sent") {
+        settled();
+        this.dropSent(at, again);
+        this.toast("Too late to undo. The message was sent.", "error");
+        return;
+      }
+      if (state === "cancelled" || state === "failed") { this.takenBack(undone, state === "cancelled" ? "Sending cancelled" : "The message was not sent"); return; }
+      // Einmal gesagt reicht: Die Kennung bleibt am Text, gefragt wird nach einem Neustart nicht mehr.
+      const order = this.deliveryIDs.get(uid);
+      if (order?.id === id) { this.deliveryIDs.set(uid, { id, content: order.content }); void this.flushDrafts(); }
+      this.toast("Undo not confirmed. Check Sent.", "error");
+      return;
+    }
+  }
+
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */
   async send(key: string, input: MailSendInput, afterSend?: () => Promise<boolean>): Promise<boolean> {
     const job = this.begin(key, input);
     if (!job) return false;
     try {
       const payload = await this.payload(job, input);
-      await job.api.send(payload);
+      await this.otherWay(job, true);
+      const { id, settled } = await this.order(key, job.draft, NOW + standOf(job.draft));
+      // Ohne Antwort bleibt die Kennung: noch einmal gedrückt, auch nach einem Neustart, gibt der Server das erste Ergebnis.
+      try { await job.api.send(payload, id); } catch (e) { if (!unanswered(e)) { settled(); void this.flushDrafts(); } throw e; }
+      settled();
       this.done(job);
       this.toast("Sent", "info");
       if (afterSend) {
@@ -2295,7 +2453,7 @@ export class MailStore {
     if (!job) return false;
     try {
       const payload = await this.payload(job, input);
-      await job.api.saveDraft(payload);
+      await this.operations.run([this.server?.url, "draft", job.draft.uid, payload], (op) => job.api.saveDraft(payload, op));
       this.done(job);
       this.toast("Saved to Drafts", "info");
       void this.loadFolders();
@@ -2484,6 +2642,7 @@ export class MailStore {
           // Nach einem Ausfall kurz fragen: sonst stünde „offline“ noch bis zum Ende der langen Anfrage da.
           const res = await api.wait(seq, { timeoutSeconds: primed && !this.state.offline ? WAIT_SECONDS : 1, signal: turn.signal });
           failures = 0;
+          if (!this.keptFor && !this.scope && this.state.accounts.length) void this.restoreDrafts(this.generation);
           if (this.state.offline) { this.set({ offline: false }); if (this.holders > 0) void this.refresh(); else if (this.reviewHolders) void this.loadAccounts(); }
           const changed = res.seq !== seq;
           seq = res.seq;

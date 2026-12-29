@@ -14,8 +14,10 @@ interface Entry extends ApartEdit {
   at: number; seq: number;
   /** Ein Fenster hat sie bekommen und noch nicht zurückgeschrieben. */
   taken?: ReturnType<typeof setTimeout> | undefined;
-  /** Vor dem Senden aus dem Y.Doc überschrieben: Sie steht nur noch hier. Übernimmt kein Fenster, tut es der Worker. */
+  /** Vor dem Senden kam der Text aus dem Y.Doc ohne sie: Über Yjs geht sie erst hinaus, wenn ein Fenster sie übernimmt. Tut es keines, schickt der Worker sie. */
   lost?: ReturnType<typeof setTimeout> | true;
+  /** Getippt in diesem Fenster, das den Block gleich selbst über Yjs schickt. */
+  window?: number | undefined;
 }
 
 /** So lange kann ein Fenster eine Änderung noch übernehmen; danach war keines verbunden. */
@@ -30,16 +32,42 @@ export function withEdit(edit: Pick<ApartEdit, "before" | "after">, text: RichTe
   return sameText(both, text) ? text : both === "" ? undefined : both;
 }
 
+/** Eine überschriebene Änderung, wie sie auf dem Gerät liegt. */
+export type SavedEdit = Omit<ApartEdit, "key">;
+
 export class ApartText {
   private readonly entries = new Map<number, Entry>();
   /** Zufällig, damit eine verspätete Meldung an einen neuen Worker (Wechsel des Store-Tabs) nichts Fremdes trifft. */
   private next = Math.floor(Math.random() * 2 ** 48);
 
   /** `offer`: Fenster fragen, wer die Änderungen übernimmt. `isOpen`: Steht der Block auf einer offenen Seite? */
-  constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void, private readonly isOpen: (id: string) => boolean = () => true) {}
+  constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void, private readonly isOpen: (id: string) => boolean = () => true,
+    /** Überschriebenes, das nur noch hier steht, auf dem Gerät ablegen: Endet der Tab vor der Übernahme, holt es der nächste Start nach. */
+    private readonly keep: (lost: SavedEdit[]) => void = () => undefined) {}
 
-  /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt. */
-  note(change: StoreChange, live: ReadonlySet<string>) {
+  private kept = "[]";
+  private keepLost() {
+    const lost = [...this.entries.values()].filter((e) => e.lost).map(({ id, before, after }) => ({ id, before, after }));
+    const text = JSON.stringify(lost);
+    if (text === this.kept) return;
+    this.kept = text;
+    this.keep(lost);
+  }
+
+  /** Beim Start: was der vorige Tab nicht mehr übernehmen konnte. */
+  restore(saved: readonly SavedEdit[]) {
+    const back = saved.filter((e) => this.store.blocks.has(e.id)).map((e): Entry => ({ id: e.id, before: e.before, after: e.after, key: this.next++, at: Date.now(), seq: this.sync.seqOf(e.id) }));
+    for (const e of back) {
+      this.entries.set(e.key, e);
+      e.lost = this.orElseHere(e);
+    }
+    this.kept = "";
+    this.keepLost();
+    this.ask(back);
+  }
+
+  /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt, `soon`: gleich (`bound`). */
+  note(change: StoreChange, live: ReadonlySet<string>, soon?: { window?: number | undefined; soon?: readonly string[] | undefined }) {
     // Zusammengeführt und neu vorgemerkt: Bis das hinausgeht, ist auch die Änderung darin noch nicht beim Server. Außer
     // sie war es schon vorher: Lehnt er einen Stand ab, wird erst zusammengeführt und dann der Sendestand gespeichert.
     if (change.name === "Merge") {
@@ -47,14 +75,15 @@ export class ApartText {
       const pushed = this.sync.pushed();
       for (const e of this.entries.values()) if (e.seq > pushed && change.keys.includes(`block:${e.id}` as RecordKeyString)) e.seq = this.sync.seqOf(e.id);
     }
-    if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo") || change.name === "Merge") return;
+    // `import`: auch was ein Fenster ohne Echtzeit-Text schickt (`applyLocal`), es bringt seine Stempel mit
+    if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo" && change.origin !== "import") || change.name === "Merge") return;
     const now = Date.now();
     let found: Entry[] = [];
     for (const key of change.keys) {
       const before = key.startsWith("block:") ? change.before?.get(key) : undefined;
       const after = before && this.store.record(key);
       if (before?.kind !== "block" || after?.kind !== "block" || live.has(after.data.id) || sameText(before.data.text, after.data.text)) continue;
-      found.push({ key: this.next++, id: after.data.id, before: before.data.text, after: after.data.text, at: now, seq: this.sync.seqOf(after.data.id) });
+      found.push({ key: this.next++, id: after.data.id, before: before.data.text, after: after.data.text, at: now, seq: this.sync.seqOf(after.data.id), ...(soon?.soon?.includes(after.data.id) ? { window: soon.window } : {}) });
     }
     if (found.length > MAX) found = found.filter((e) => this.isOpen(e.id)); // „Ersetzen“ in vielen Seiten
     if (found.length === 0) return;
@@ -63,8 +92,29 @@ export class ApartText {
     this.ask(found);
   }
 
+  /** Das Fenster hat jetzt Echtzeit-Text für diese Blöcke, und was dort getippt wurde, steht darin: Noch einmal übernommen stünde es doppelt da. */
+  bound({ window, bound }: { window?: number | undefined; bound?: readonly string[] | undefined }) {
+    if (!bound || window === undefined) return;
+    for (const [key, e] of this.entries) if (e.window === window && bound.includes(e.id)) {
+      this.stop(e);
+      this.entries.delete(key);
+    }
+  }
+
   private ask(edits: readonly Entry[]) {
     if (edits.length > 0) this.offer(edits.map(({ key, id }) => ({ key, id })));
+  }
+
+  /**
+   * Was ein Fenster aus seinem Y.Doc ableitet, kennt die offenen Änderungen noch nicht. Gespeichert bleiben sie darin:
+   * Verschwänden sie hier, bis ein Fenster sie übernimmt, verlöre das Fenster, in dem gerade getippt wird, seine
+   * Buchstaben für einen Augenblick, und die nächsten kämen an die falsche Stelle.
+   */
+  within(id: string, text: RichText | undefined): RichText | undefined {
+    if (this.entries.size === 0) return text;
+    this.forgetPushed();
+    for (const e of this.entries.values()) if (e.id === id) text = withEdit(e, text);
+    return text;
   }
 
   /** Ein Fenster hat diese Blöcke eben aus dem Y.Doc überschrieben: Es ist verbunden und kann übernehmen. */
@@ -74,6 +124,7 @@ export class ApartText {
     const pushed = this.sync.pushed(), blocks = new Set(ids);
     const here = [...this.entries.values()].filter((e) => blocks.has(e.id));
     for (const e of here) if (!e.lost && e.seq > pushed) e.lost = e.taken ? true : this.orElseHere(e);
+    this.keepLost();
     this.ask(here.filter((e) => !e.taken));
   }
 
@@ -83,10 +134,12 @@ export class ApartText {
       if (this.store.isReadOnly) return void (e.lost = this.orElseHere(e));
       this.entries.delete(e.key);
       const now = this.store.blocks.get(e.id), text = withEdit(e, now?.text);
-      if (!now || sameText(text, now.text)) return;
-      this.store.transact("Edit", (tx) => tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }), { undoable: false });
+      if (!now) return this.keepLost();
+      // Steht sie noch im Record (`within`), kann er schon hinausgegangen sein, als der Server nur auf das Y.Doc hörte
+      this.store.transact("Edit", (tx) => { tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }); tx.restamp(`block:${e.id}` as RecordKeyString); }, { undoable: false });
       // Nicht gespeichert (Platte voll): Sie steht weiter nur hier
       if (this.store.isReadOnly) this.entries.set(e.key, Object.assign(e, { lost: this.orElseHere(e) }));
+      this.keepLost();
     }, APART_TAKE_MS);
   }
 
@@ -132,6 +185,7 @@ export class ApartText {
       this.entries.delete(key);
       blocks.add(e.id);
     }
+    this.keepLost();
     this.ask([...this.entries.values()].filter((e) => blocks.has(e.id) && !e.taken));
   }
 

@@ -7,10 +7,12 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import type { ProjectData, ProjectStatus, Rec } from "@based/brain";
 import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./home.css";
 import { useBackgroundWork } from "./BackgroundWork.js";
+import { keptForm } from "../shell/keptForm.js";
 import type { StoreClient } from "../worker/client.js";
+import { commandVisible } from "../shell/beta.js";
 import { changeProject } from "./projectChange.js";
 import { PROJECT_RULES, projectRuleError, toggleProjectRule } from "./projectPolicy.js";
 
@@ -26,7 +28,7 @@ export function parseBudget(text: string): number | null | undefined {
 }
 
 export const ProjectEditDialog = guarded("ProjectEditDialog", ProjectEditDialogContent);
-function ProjectEditDialogContent({ client, project, onClose }: { client: StoreClient; project: Rec<ProjectData>; onClose: () => void }) {
+function ProjectEditDialogContent({ client, project, onClose: closed }: { client: StoreClient; project: Rec<ProjectData>; onClose: () => void }) {
   const [initial] = useState(project);
   const initialRules = initial.data.permissions ?? "";
   const background = useBackgroundWork();
@@ -42,12 +44,18 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
     ? "The project rules changed elsewhere. Cancel and edit again to get the latest rules."
     : rulesChanged ? projectRuleError(rules) : undefined;
   const json = rules.trimStart().startsWith("{");
-  const [name, setName] = useState(project.name);
-  const [goal, setGoal] = useState(project.data.goal ?? "");
+  const [kept] = useState(() => keptForm("project:" + project.id, { name: project.name, goal: project.data.goal ?? "" }));
+  const [name, setName] = useState(kept.begun?.name ?? project.name);
+  const [goal, setGoal] = useState(kept.begun?.goal ?? project.data.goal ?? "");
+  useEffect(() => kept.keep({ name, goal }), [kept, name, goal]);
+  const onClose = () => { kept.drop(); closed(); };
   const [status, setStatus] = useState<ProjectStatus>(project.data.status);
   const initialBudget = String(initial.data.budgetEUR ?? "");
   const [budget, setBudget] = useState(initialBudget);
+  const [folder, setFolder] = useState(initial.data.codeFolder ?? "");
   const [error, setError] = useState<string>();
+  /** Speichern gescheitert. Nach einem Widerspruch gilt für den nächsten Versuch der Stand von jetzt: ersetzt wird erst mit dem zweiten „Save“. */
+  const [problem, setProblem] = useState<string>();
   const budgetValue = parseBudget(budget);
   const invalid = (backgroundChanged && backgroundTasks && !background.data?.enabled) || (budget !== initialBudget && budgetValue === undefined) || ruleError !== undefined;
   const save = () => {
@@ -59,14 +67,16 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
       ...(goal !== (initial.data.goal ?? "") ? { goal: goal.trim() } : {}),
       ...(status !== initial.data.status ? { status } : {}),
       ...(budget !== initialBudget && budgetValue !== undefined ? { budgetEUR: budgetValue } : {}),
+      ...(folder.trim() !== (initial.data.codeFolder ?? "") ? { codeFolder: folder.trim() } : {}),
       ...(backgroundChanged ? { backgroundTasks } : {}),
       ...(autoReview !== (initial.data.autoReview === true) ? { autoReview } : {}),
       ...(rulesChanged ? { permissions: rules } : {}),
     };
-    changeProject(client, initial, patch).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    setProblem(undefined);
+    changeProject(client, problem ? project : initial, patch).then(onClose, (e: unknown) => { setBusy(false); setProblem(e instanceof Error ? e.message : String(e)); });
   };
   return (
-    <BasedInlineForm onClose={onClose} title="Edit project" subtitle={project.name} busy={busy} onSubmit={save} testID="project-edit-dialog"
+    <BasedInlineForm onClose={onClose} title="Edit project" subtitle={project.name} busy={busy} onSubmit={save} testID="project-edit-dialog" restored={!!kept.begun}
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label="Save" variant="primary" keys="Mod+Enter" busy={busy} disabled={invalid} onClick={save} /></>}>
       <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} />
       <BasedTextArea label="Goal" value={goal} onChange={setGoal} rows={3} placeholder="What this project is for and when it's done" />
@@ -74,6 +84,8 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
       <BasedField label="Budget (€)" value={budget} onChange={setBudget} inputMode="decimal" placeholder="No limit"
         hint="Monthly limit for the main agent and all specialists in this project. Enter 0 to stop paid runs or leave blank for no project limit."
         {...(budget !== initialBudget && budgetValue === undefined ? { error: "Enter an amount like 20 or 12.50, or leave it empty." } : {})} />
+      {commandVisible("coding") ? <BasedField label="Code folder" value={folder} onChange={setFolder} placeholder="/home/me/code/project"
+        hint="Where the project's code is on the computer your coding agents run on. Tasks in this project then offer “Start coding”." /> : null}
       <section className="panel-box" aria-label="Background work">
         <BasedCheck label="Run project requests on the server" checked={backgroundTasks} disabled={!backgroundTasks && !background.data?.enabled} onChange={setBackgroundTasks} />
         <span className="t-desc">{background.data?.enabled ? "The server handles new requests while this app is closed. Switching this off pauses pending server work." :
@@ -97,6 +109,7 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
             {...(ruleError ? { error: ruleError } : {})} />
         ) : null}
       </section>
+      {problem ? <p role="alert" className="t-desc">{problem}</p> : null}
     </BasedInlineForm>
   );
 }

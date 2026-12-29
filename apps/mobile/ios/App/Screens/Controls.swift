@@ -50,6 +50,7 @@ struct ShowMenu: View {
     /// Only the sign, where a name stands beside it already.
     var small = false
     @Environment(\.seat) private var seat
+    @Environment(\.dynamicTypeSize) private var type
 
     private var view: ChoiceModel? { views.first { $0.on == true } }
     private var open: ChoiceModel? { tabs.first { $0.id == tab } ?? tabs.first }
@@ -74,10 +75,11 @@ struct ShowMenu: View {
             } label: {
                 if small { ControlSymbol(name: view?.symbol ?? "list.bullet") } else {
                     HStack(spacing: 7) {
-                        if let symbol = view?.symbol ?? open?.symbol { SignView(name: symbol, size: 18) }
+                        // Very large text needs the room: the word says it without its sign.
+                        if !type.isAccessibilitySize, let symbol = view?.symbol ?? open?.symbol { SignView(name: symbol, size: 18) }
                         // What is shown is read whole, on two lines if it must be.
-                        Text(label).lineLimit(2).multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
+                        Text(label).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }
                     .modifier(PillLook())
                 }

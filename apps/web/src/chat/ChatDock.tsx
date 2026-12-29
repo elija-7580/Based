@@ -1,14 +1,19 @@
 // BSD-159: ⌘J öffnet den Chat als rechtes Panel (Breite ziehbar, gemerkt) bzw. schließt es; „Open as page“ zeigt
 // ihn als Vollseite (Route #chat). Die Chat-Liste hält der Store-Worker aktuell (`chats`-Ereignis).
 import { guarded } from "../shell/ViewBoundary.js";
-import type { ChatInfo } from "@based/brain";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { MAIN_CONVERSATION, type ChatInfo } from "@based/brain";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { History, Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
+import { AgentButton } from "./AgentButton.js";
 import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
+import { mainInPanel, setMainInPanel } from "./panel.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
 import { openOverlay } from "@based/ui/native";
+import { useRetry } from "../components/LoadProblem.js";
+import { composing } from "../shell/composing.js";
+import type { ChatListState } from "./ChatView.js";
 // BSD-280: die Chat-Ansicht (Markdown, Code) erst laden, wenn der Chat aufgeht – nicht im Start-Bundle.
 const ChatView = lazy(() => import("./ChatView.js").then((m) => ({ default: m.ChatView })));
 
@@ -36,22 +41,33 @@ function write(key: string, v: string) {
 }
 
 
-function useChats(client: StoreClient): readonly ChatInfo[] {
+/** `list`: warum noch keine Chats dastehen. Ohne steht fest, welche es gibt. */
+function useChats(client: StoreClient): { chats: readonly ChatInfo[]; list: ChatListState | undefined } {
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry();
+  const missing = state.ready && !state.chats;
+  useEffect(() => { if (missing) restoreLastChat(chatController(client)); }, [client, missing]);
   useEffect(() => {
-    if (state.ready && !state.chats) {
-      void client.chatList().catch(() => undefined);
-      restoreLastChat(chatController(client));
-    }
-    if (state.chats) chatController(client).follow(state.chats);
-  }, [client, state.ready, state.chats]);
-  return state.chats ?? [];
+    if (!missing) return;
+    let live = true;
+    setFailed(false);
+    client.chatList().catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [client, missing, attempt]);
+  useEffect(() => { if (state.chats) chatController(client).follow(state.chats); }, [client, state.chats]);
+  return { chats: state.chats ?? NONE, list: state.chats ? undefined : { ...(failed ? { retry } : {}) } };
 }
+const NONE: readonly ChatInfo[] = [];
+
+const onMain = (r: Route) => r.name === "chat" && r.id === MAIN_CONVERSATION;
+/** Was das Panel zeigt, als ganze Seite. */
+const fullSize = (): Route => (mainInPanel() ? { name: "chat", id: MAIN_CONVERSATION } : { name: "chat" });
 
 export const ChatDock = guarded("ChatDock", ChatDockContent);
 function ChatDockContent({ client, history, route }: { client: StoreClient; history: History; route: Route }) {
   const controller = chatController(client);
-  const chats = useChats(client);
+  const { chats, list } = useChats(client);
   const [open, setOpen] = useState(() => readNumber(OPEN_KEY, 0) === 1);
   // Nur wer das Panel eben geöffnet hat, will dort tippen. Kommt es beim Bereichswechsel (Chat → Library) oder beim Start
   // von selbst wieder, bleibt der Fokus im Bereich – sonst landen dessen Listenkürzel im Eingabefeld.
@@ -97,8 +113,8 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
       if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
         // Das Panel kennt nur den allgemeinen Chat: aus dem Chat eines Projekts ginge sonst ein fremdes Gespräch auf.
-        if (onPage) { if (!(route.name === "chat" && route.projectID)) setOpenSaved(true); history.leaveArea("chat"); }
-        else { setOpenSaved(false); history.navigate({ name: "chat" }); }
+        if (onPage) { if (!(route.name === "chat" && route.projectID)) { setMainInPanel(onMain(route)); setOpenSaved(true); } history.leaveArea("chat"); }
+        else { setOpenSaved(false); history.navigate(fullSize()); }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -115,7 +131,7 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
       if (t?.closest(".chat-dock, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox]")) return;
       setOpenSaved(false);
     };
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !openOverlay(document, "[role=menu], [role=dialog]")) setOpenSaved(false); };
+    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !composing(e) && !openOverlay(document, "[role=menu], [role=dialog]")) setOpenSaved(false); };
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onEsc);
     return () => { document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("keydown", onEsc); };
@@ -130,7 +146,19 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     write(WIDTH_KEY, String(v));
   };
 
-  if (onPage || phone || !open) return null;
+  // Listen lassen am Ende Platz für den Knopf zum Hauptagenten (chat.css): Die letzte Zeile lässt sich darüber hinaus rollen.
+  // Der Platz bleibt auch neben dem offenen Chat. Ginge er in dem Moment weg, in dem das Panel aufgeht, spränge der Inhalt,
+  // und eine Tabelle würde zugleich höher und schmaler: Safari meldet dann „ResizeObserver loop“.
+  useLayoutEffect(() => {
+    if (onPage || phone) return;
+    const root = document.documentElement;
+    root.dataset.agentButton = "";
+    return () => { delete root.dataset.agentButton; };
+  }, [onPage, phone]);
+
+  if (onPage || phone) return null;
+  // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).
+  if (!open) return <AgentButton client={client} onOpen={() => { setMainInPanel(true); setOpenSaved(true); }} />;
   return (
     <aside className="chat-dock" style={{ width: shown }} data-testid="chat-dock" data-floating={floats || undefined}>
       <div
@@ -156,7 +184,7 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
         }}
       />
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate({ name: "chat" }); }} />
+        <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate(fullSize()); }} />
       </Suspense>
     </aside>
   );
@@ -167,11 +195,11 @@ export const ChatPage = guarded("ChatPage", ChatPageContent);
 function ChatPageContent({ client, history, route = history.route }: { client: StoreClient; history: History; route?: Route }) {
   const projectID = route.name === "chat" ? route.projectID : undefined;
   const controller = chatController(client);
-  const chats = useChats(client);
+  const { chats, list } = useChats(client);
   return (
     <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
       {projectID ? <ProjectChat key={projectID} client={client} history={history} projectID={projectID} /> :
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.leaveArea("chat"); }} />}
+        <ChatView client={client} controller={controller} chats={chats} list={list} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(onMain(route)); history.leaveArea("chat"); }} />}
     </Suspense>
   );
 }

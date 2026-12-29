@@ -52,12 +52,12 @@ export function noteForm(v: NoteView): NativeForm {
   const base = { title: "Inbox", half: true as const };
   switch (v.panel) {
     case "saving": return { ...base, id: "quick-note-saving", close: "Close", busy: true, sections: [...alarm, { id: "saving", items: [quiet("saving", "Saving…")] }] };
-    case "retry": return { ...base, id: "quick-note-retry", close: "Close", error: v.error, sections: [...alarm,
+    case "retry": return { ...base, title: "Not saved yet", id: "quick-note-retry", close: "Close", error: v.error, sections: [...alarm,
       { id: "retry", items: [{ kind: "button", id: "retry", label: "Retry", role: "primary", symbol: "arrow.clockwise" }] },
       { id: "more", items: [{ kind: "button", id: "copy", label: v.both ? "Download the file" : "Download a copy", symbol: "square.and.arrow.up" }, ...(v.both ? [{ kind: "button" as const, id: "copy-text", label: "Download the text", symbol: "doc.text" }] : []), { kind: "button", id: "discard", label: "Discard…", symbol: "trash", role: "danger" }] }] };
-    case "discard": return { ...base, id: "quick-note-discard", close: "Close", sections: [...alarm, { id: "what", items: [{ kind: "words", id: "what", label: "This removes the unsaved draft from this screen." }] },
+    case "discard": return { ...base, title: "Discard note", id: "quick-note-discard", close: "Close", sections: [...alarm, { id: "what", items: [{ kind: "words", id: "what", label: "This removes the unsaved draft from this screen." }] },
       { id: "choose", items: [{ kind: "button", id: "keep", label: "Keep", symbol: "arrow.uturn.backward" }, { kind: "button", id: "discard:yes", label: "Discard", symbol: "trash", role: "danger" }] }] };
-    case "error": return { ...base, id: "quick-note-error", close: "Done", error: v.error, sections: alarm };
+    case "error": return { ...base, title: "No recording", id: "quick-note-error", close: "Done", error: v.error, sections: alarm };
     case "saved": return { ...base, id: "quick-note-saved", close: "Done", sections: [...alarm, { id: "saved", items: [
       { kind: "words", id: "saved", label: v.temporary ? "Saved until Based reloads" : "Saved on this device" },
       ...(v.saved && v.sound && !isGeneratedVoiceTitle(v.saved.title) ? [{ kind: "words" as const, id: "heard", label: v.saved.title }] : []),

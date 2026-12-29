@@ -17,7 +17,7 @@ export function SyncDenied({ status, route, onNavigate }: { status: { state: str
   const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get)?.url;
   // Ein Gast hat keinen Server einzurichten: gilt sein Link nicht mehr, sagt das der Gast-Start (shell/GuestRevoked.tsx).
   const denied = !isGuest() && !!server && deviceDenied(status);
-  /** Hat der Server ein Konto? Dann meldet man sich neu an; sonst koppelt man neu. */
+  /** Hat der Server ein Konto? Dann meldet man sich neu an; sonst koppelt man neu. Vor der Antwort verspricht der Knopf keins von beiden (Astra, E16-021). */
   const [account, setAccount] = useState<boolean>();
   useEffect(() => {
     if (!denied || !server) return setAccount(undefined);
@@ -36,7 +36,7 @@ export function SyncDenied({ status, route, onNavigate }: { status: { state: str
       <span className="dot error-dot" aria-hidden="true" />
       <BasedInlineStatus
         message={TOKEN_REFUSED}
-        action={<BasedButton label={account === false ? "Reconnect…" : "Sign in again…"} variant="secondary" onClick={open} />} />
+        action={<BasedButton label={account === undefined ? "Sync settings…" : account ? "Sign in again…" : "Reconnect…"} variant="secondary" onClick={open} />} />
     </div>
   );
 }
