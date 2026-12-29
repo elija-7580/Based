@@ -5,6 +5,8 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { decisionRows } from "../inbox/forYouRows.js";
+import { commandVisible } from "../shell/beta.js";
 import { keptForm } from "../shell/keptForm.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { dateText } from "@based/core";
@@ -140,6 +142,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const now = useNow(60_000);
+  const notifications = snap?.notifications;
+  const waiting = useMemo(() => notifications ? decisionRows(notifications).length : 0, [notifications]);
   const agents = useMemo(() => (snap ? agentRows(snap, now) : []), [snap, now]);
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap && (tab === "squads" || tab === "routines") ? workRows(snap, 12, tab) : []), [snap, tab]);
@@ -181,7 +185,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
           : tab === "squads" ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
           : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
-          : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />}
+          : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined}>
+          {!form && waiting > 0 && (tab === "agents" || tab === "runs" || tab === "squads") && commandVisible("notifications")
+            ? <BasedButton label={"Needs you " + waiting} variant="ghost" onClick={() => onNavigate({ name: "notifications", at: "needsYou" })} /> : null}
+        </AreaActions>}
         {!snap || !form ? null
           : form.kind === "agent" ? <AgentForm key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} />
           : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onCreated={id => assign({ squadID: id }, "squads")} />
