@@ -160,3 +160,16 @@ describe("Von selbst nachsehen", () => {
     expect(t.agents.schedules()[0]!.data.conversation).toBeUndefined();
   });
 });
+
+it("checks a newly returned background result once, without reacting to its own silent checks", async () => {
+  const t = setup();
+  t.agents.setCheckIn({ enabled: true }, TZ);
+  await t.cycle();
+  t.agents.createRun({ kind: "subagent", agentID: "test", status: "done", title: "Check delivery", conversation: "main", result: "Waiting for a decision." });
+  t.pass(3 * HOUR);
+  await t.cycle();
+  expect(t.requests).toHaveLength(2);
+  t.pass(3 * HOUR);
+  await t.cycle();
+  expect(t.requests).toHaveLength(2);
+});

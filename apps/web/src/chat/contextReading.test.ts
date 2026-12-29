@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import { parseChatEvents, type StoredChatEvent } from "@based/brain";
-import { contextReading } from "./contextReading.js";
+import { contextHistory, contextReading } from "./contextReading.js";
 
 const usage = { type: "usage", model: "local/v1", inputTokens: 56, outputTokens: 4 } as const;
 const sample = { ...usage, context: { used: 60, size: 100, source: "budget" } } as const;
@@ -23,4 +23,16 @@ describe("Context ring", () => {
     expect(contextReading(parseChatEvents([{ ...sample, context: { ...sample.context, size: 0 } }]))).toBeUndefined();
     expect(contextReading([{ ...sample, context: { ...sample.context, used: 110 } }])?.part).toBe(1);
   });
+});
+
+it("keeps activity separate from measured history and resets at compaction and model changes", () => {
+  const next = { ...sample, context: { ...sample.context, used: 78 } };
+  const events = parseChatEvents([{ type: "userMessage", text: "Hello" }, sample,
+    { type: "toolResult", id: "a", output: "private", isError: false }, next]);
+  expect(contextHistory(events)).toMatchObject({ values: [60, 78], remaining: 22, messages: 1, tools: 1, call: { input: 56, output: 4 } });
+  expect(contextHistory([...events, { ...sample, model: "different" }]).values).toEqual([60]);
+  expect(contextHistory([...events, { type: "compacted", turns: 2, summary: "short" }, next]))
+    .toMatchObject({ values: [78], summarized: 2, messages: 0, tools: 0 });
+  expect(contextHistory([...events, { ...next, context: { ...next.context, source: "acp" } }])).toMatchObject({ values: [78], call: undefined });
+  expect(contextHistory(Array(15).fill(sample)).values).toHaveLength(12);
 });

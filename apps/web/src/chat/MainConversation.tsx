@@ -4,12 +4,14 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
-import { BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
+import { BasedMenu, BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TurnBrainExtras } from "../brain/BrainChatUI.js";
+import { BrainClient } from "../brain/client.js";
+import { memoryTitle, parseChatCommand } from "./commands.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
 import { ContextRing } from "./ContextRing.js";
@@ -131,8 +133,23 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     if (pasted) fillComposer(inputID, pasted.text.replace(pasted.found.value, () => `“${saved.label}”`));
     setPasted(undefined); setStoring(false);
   };
+  const [memoryNote, setMemoryNote] = useState<string>();
   const say = async (text: string) => {
+    setMemoryNote(undefined);
     setError(undefined);
+    const command = parseChatCommand(text);
+    if (command?.name === "memories" && !command.arg) {
+      onNavigate({ name: "team", tab: "memory" });
+      return true;
+    }
+    if (command?.name === "remember") {
+      const fact = command.arg;
+      if (!fact) throw new Error("Write what you want to remember after /remember.");
+      if (pastedSecret(fact)) throw new Error("Remove credentials before saving a memory.");
+      const saved = await new BrainClient(client).saveOwn({ title: memoryTitle(fact), kind: soundsDecisive(fact) ? "Decision" : "Notes", body: withChat(fact, "main") });
+      setMemoryNote(saved.duplicate ? "Already remembered." : "Saved for future chats.");
+      return true;
+    }
     const found = allowed.current === text ? undefined : pastedSecret(text);
     if (found) { setPasted({ text, found }); return false; }
     allowed.current = undefined; setPasted(undefined);
@@ -140,6 +157,19 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     await sendMainTurn(client, text, seen);
     return true;
   };
+  const activity = entries.flatMap(e => e.kind === "background" && !isRunFinished(e.run.data.status) ? [e.run] : []);
+  const checks = checkInSettings(snap?.checkIn);
+  const assistant = snap && !isGuest() ? <BasedMenu variant="ghost" align="end"
+    label={activity.length ? "Assistant · " + activity.length + " active" : "Assistant"}
+    items={[
+      { label: "Check-ins", description: checks.enabled ? "Every " + checks.everyHours + "h · Review hours and permissions" : "Off · Choose when to look for important updates",
+        onSelect: () => onNavigate({ name: "settings", page: "agent-work" }) },
+      ...(writable && !draft.trim() ? [{ label: "Remember something…", description: "Save a note for future chats", onSelect: () => fillComposer(inputID, "/remember ") }] : []),
+      { label: "Memory", description: "Review what your agents remember", onSelect: () => onNavigate({ name: "team", tab: "memory" }) },
+      { label: "Background work", description: "Open runs and results", onSelect: () => onNavigate({ name: "team", tab: "runs" }) },
+      ...activity.slice(-4).reverse().map(run => ({ label: run.data.title || run.name, description: WORD[run.data.status] ?? run.data.status,
+        onSelect: () => onNavigate({ name: "agent" as const, id: run.id }) })),
+    ]} /> : null;
   const latestTurn = turns.at(-1)?.id;
   const goOn = useCallback((names: readonly string[]) => { void client.agents({ op: "say", text: `${names.map((n) => `“${n}”`).join(" and ")} ${names.length === 1 ? "is" : "are"} saved. Go on.`, id: crypto.randomUUID() }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [client]);
   // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
@@ -161,7 +191,12 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
               latest={e.id === latestTurn} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
-          ? <Background key={e.id} team={e.team} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
+          ? <Background key={e.id} follow={writable && !draft.trim() && !answering ? () => {
+            const input = document.getElementById(inputID);
+            if (input instanceof HTMLTextAreaElement && !input.value.trim()) {
+              fillComposer(inputID, "Follow up on the result of run " + e.run.id + ". If the result is missing, ask me for it. Otherwise prepare the next step in the background and report back here. Ask before taking external action.");
+            }
+          } : undefined} team={e.team} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
@@ -176,6 +211,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         : <BasedIconButton label="Jump to latest" icon={<Icon name="down" size={16} />} onClick={latest} />}
     </aside> : null}
     <div className="chat-composer">
+      {memoryNote && <BasedInlineStatus message={memoryNote} action={<BasedButton label="Review memories" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "memory" })} />} />}
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
       {phone && model ? <div className="chat-contexts">{model}</div> : null}
       {held && !storing ? <div className="chat-elsewhere" role="alert"><BasedInlineStatus testID="chat-pasted" message={`This message contains ${held.found.kind === "API key" ? "an API key" : "a private key"}. The AI and the conversation would keep it.`} action={<span className="chat-pasted-actions">
@@ -186,7 +222,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
         notice={context} onDraftChange={setDraft} submitRequest={again}
-        modelPicker={phone ? null : model}
+        tools={assistant} modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>
   </>;
@@ -257,7 +293,7 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
   </div></AnswerHooksContext.Provider>;
 });
 
-const Background = memo(function Background(p: RunProps & { team?: ConversationTeam | undefined }) {
+const Background = memo(function Background(p: RunProps & { follow: (() => void) | undefined; team?: ConversationTeam | undefined }) {
   const { run, client, onNavigate } = p, d = run.data, finished = isRunFinished(d.status);
   const status = p.team?.status ?? d.status;
   return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={status}>
@@ -271,7 +307,9 @@ const Background = memo(function Background(p: RunProps & { team?: ConversationT
       {isRunFinished(part.data.status) && part.data.result && <p className="t-desc">{part.data.result}</p>}
     </div>)}
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}
-    {finished ? <div className="thread-actions"><WrittenPages client={client} run={run} skip={d.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /></div> : null}
+    {finished ? <div className="thread-actions">
+      {p.follow && d.status === "done" && d.result && !d.quiet ? <BasedButton label="Follow up" variant="ghost" onClick={p.follow} /> : null}
+      <WrittenPages client={client} run={run} skip={d.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /></div> : null}
   </section>;
 });
 

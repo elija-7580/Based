@@ -63,7 +63,7 @@
 .chat-step { display: flex; flex-direction: column; min-width: 0; }
 .chat-step-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); min-width: 0; user-select: none; }
 .chat-step-row > .status-circle { flex: none; }
-.chat-step-label { flex: none; color: var(--ink-2); font-size: var(--type-ui-size); }
+.chat-step-label { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); font-size: var(--type-ui-size); }
 .chat-step-target { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--type-ui-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-step-count { flex: none; color: var(--muted); }
 .chat-step-missed { flex: none; color: var(--muted); }
@@ -379,3 +379,10 @@ html:not([data-phone]) .chat-main > .chat-scroll:has(.based-empty) { display: fl
 .secret-vault .backlink-title { flex: 0 1 auto; }
 .chat-handing { padding: 0 var(--space-4) var(--space-3); overflow-y: auto; }
 .chat-pasted-actions { display: inline-flex; gap: var(--space-2); }
+
+.chat-usage { display: grid; gap: var(--space-2); padding: var(--space-3); overflow-wrap: anywhere; font-size: var(--type-ui-size); }
+.chat-usage :is(p, dl, dd) { margin: 0; }
+.chat-usage dl > div { display: flex; justify-content: space-between; gap: var(--space-2); }
+.chat-usage-history { display: flex; align-items: flex-end; gap: var(--space-1); height: var(--control-lg); border-bottom: 1px solid var(--line); }
+.chat-usage-history > span { flex: 1; background: var(--muted); }
+.chat-usage-history > span:last-child { background: var(--ink); }
