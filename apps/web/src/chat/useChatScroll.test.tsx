@@ -13,8 +13,8 @@ const VIEW = 400;
 const log = () => document.querySelector<HTMLElement>("[role=log]")!;
 const grow = () => { for (const run of [...resized]) run(); };
 
-function Log() {
-  const { messages, away } = useChatScroll("a", true, false, ITEMS, true);
+function Log({ owner, chat = "a" }: { owner?: object; chat?: string }) {
+  const { messages, away } = useChatScroll(chat, true, false, ITEMS, true, owner);
   return <section ref={messages} role="log" data-away={away || undefined}><p /></section>;
 }
 const ITEMS = [{ kind: "user" }];
@@ -48,4 +48,21 @@ test("wer selbst nach oben rollt, bleibt dort, auch wenn die Karte wächst", () 
   flushSync(grow);
   expect(top).toBe(300);
   expect(log().dataset.away).toBe("true");
+});
+
+test("docking restores the reading position after reflow, only in the same workspace and conversation", () => {
+  const owner = {};
+  flushSync(() => root.render(<Log key="panel" owner={owner} />));
+  top = 300;
+  flushSync(() => log().dispatchEvent(new Event("scroll")));
+  height = 1600;
+  flushSync(() => root.render(<Log key="page" owner={owner} />));
+  expect(top).toBe(600);
+  expect(log().dataset.away).toBe("true");
+  flushSync(() => root.render(<Log key="other" owner={owner} chat="b" />));
+  expect(top).toBe(1200);
+  flushSync(() => root.render(<Log key="back" owner={owner} />));
+  expect(top).toBe(600);
+  flushSync(() => root.render(<Log key="workspace" owner={{}} />));
+  expect(top).toBe(1200);
 });

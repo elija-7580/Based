@@ -4,7 +4,13 @@
 import { useRef, useSyncExternalStore, type ClipboardEvent } from "react";
 import { MAX_CHAT_IMAGES, MAX_CHAT_IMAGE_BYTES, validChatImages, type ChatImage } from "@based/brain";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import type { ModelChoice } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
+
+// Only held in memory with the picture batch. The chat itself is scoped by picturesFor.
+export function chatPictureRecipient(model: ModelChoice | undefined) {
+  return model && JSON.stringify([model.ref, model.account, model.source, model.program?.source]);
+}
 
 const limit = "Add up to four PNG or JPEG images, 6 MB total.";
 type PictureState = { images: readonly ChatImage[]; busy: boolean; rejected?: boolean; error?: string; caption?: string };

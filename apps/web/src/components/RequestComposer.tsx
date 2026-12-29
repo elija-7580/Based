@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { composerDraft } from "../shell/composerDraft.js";
 import { DocumentNotice, DocumentPicker, useDocumentDraft } from "./DocumentDraft.js";
 import { Composer, type ComposerProps } from "./Composer.js";
-import { agentPictureDraft, pictureTarget, sendAgentPictures } from "../chat/agentPictures.js";
+import { usePictures } from "./PictureDraft.js";
+import { agentPictureDraft, pictureTarget, pictureUnavailable, sendAgentPictures } from "../chat/agentPictures.js";
+import { serverRuntime } from "../chat/serverRuntime.js";
+import { syncConfig } from "../shell/storage.js";
 
 export const mainDraftKey = JSON.stringify(["main-conversation"]);
 
@@ -56,21 +59,30 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
   // Home and the panel share the same draft. Neither may send only its caption.
   const pictures = props.client && props.onSubmit && !followID && (draftKey === mainDraftKey || draftKey === JSON.stringify(["project-chat", projectID]))
     ? agentPictureDraft(props.client, draftKey) : undefined;
+  const runtime = serverRuntime();
+  useSyncExternalStore(runtime.subscribe, runtime.getState);
+  useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const attached = usePictures(pictures);
   const target = pictures && snap ? pictureTarget(snap, projectID, overrideModel) : undefined;
   const documents = draftKey === mainDraftKey && pictures ? props.client : undefined;
   const { draft, state } = useDocumentDraft(documents);
-  const info = documents ? <>{notice}<DocumentNotice state={state} draft={draft} /></> : notice;
+  const conflict = "Send pictures and documents separately.";
+  const issue = state.file && attached.images.length ? conflict
+    : state.file && state.file.recipient !== target?.key ? "Recipient or model changed. Switch back or reattach the document."
+      : attached.images.length && !attached.busy && pictures?.matches(target?.key) ? pictureUnavailable(target) : undefined;
+  const info = <>{notice}{documents && <DocumentNotice state={state} draft={draft} />}
+    {issue && <p className="t-desc" role="status">{issue}</p>}</>;
   const submit = (text: string) => {
     const doc = draft.snapshot();
     if (documents && (doc.busy || doc.error || doc.file)) {
-      if (pictures?.snapshot().images.length) throw new Error("Send pictures and documents separately.");
+      if (pictures?.snapshot().images.length) throw new Error(conflict);
       if (doc !== state || !props.onSubmit) return false;
-      return draft.send(text, target?.key, props.onSubmit);
+      return draft.send(text, pictureTarget(snap, projectID, overrideModel).key, props.onSubmit);
     }
     if (!pictures?.snapshot().images.length) return props.onSubmit?.(text);
     return sendAgentPictures(pictures, text, target, pictureContext?.());
   };
-  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled || !!state.busy || !!state.error}
+  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled || !!state.busy || !!state.error || !!issue}
     tools={<>{documents && target && <DocumentPicker draft={draft} recipient={target.key} disabled={!!props.disabled || !!state.file || !!state.busy} />}{props.tools}</>}
     notice={!changed ? info : <>{info}<div className="thread-actions" role="status">
       <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>

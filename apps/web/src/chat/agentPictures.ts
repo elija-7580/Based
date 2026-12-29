@@ -39,6 +39,20 @@ export function pictureTarget(snap: AgentSnapshot | undefined, projectID: string
 const attempts = new WeakMap<readonly ChatImage[], { key: string; text: string; context: string | undefined; id: string; accepted?: boolean }>();
 const uncertain = "Check the conversation before retrying. Pictures kept in this window.";
 
+/** Only reject known limitations. Model names alone don't tell us about image support. */
+export function pictureUnavailable(destination: ReturnType<typeof pictureTarget> | undefined) {
+  if (destination?.overrideModel) return "Choose the agent default to send pictures.";
+  if (isGuest()) return "Only workspace members can send pictures. Pictures kept.";
+  const server = syncConfig.get();
+  if (!server || session(server) !== destination?.login || !serverRuntime().owns())
+    return "Connect a server that runs your agents. Pictures kept.";
+  const model = destination?.target.model;
+  if (!model?.includes("/")) return "Choose an image model. Pictures kept.";
+  const provider = model.split("/")[0];
+  const providers = serverRuntime().providerList().filter(p => p.id === provider);
+  if (providers.length && !providers.some(p => p.ready)) return "Reconnect the selected provider. Pictures kept.";
+}
+
 // Never show a proxy response or provider text. It can contain private request data.
 async function pictureProblem(reply: Response, upload: boolean): Promise<string> {
   const phase = upload ? "Picture upload" : "Picture status check";
@@ -62,12 +76,12 @@ async function pictureProblem(reply: Response, upload: boolean): Promise<string>
 /** A lost response must not create a second run. A different batch has a different identity. */
 export async function sendAgentPictures(draft: PictureDraft, caption: string, destination: ReturnType<typeof pictureTarget> | undefined, context?: string) {
   if (!destination || !draft.matches(destination.key)) throw new Error("Recipient or model changed. Remove and paste the pictures again.");
-  if (destination.overrideModel) throw new Error("Choose the agent default to send pictures.");
+  const unavailable = pictureUnavailable(destination);
+  if (unavailable) throw new Error(unavailable);
   if (pastedSecret(caption) || caption.trimStart().startsWith("/")) throw new Error("Remove any keys and commands before sending pictures.");
   const server = syncConfig.get();
   const { target, key } = destination;
-  if (!server || session(server) !== destination.login || !target.model || !serverRuntime().owns() || isGuest())
-    throw new Error("Connect a server that runs your agents and choose an image model. Pictures kept.");
+  if (!server) throw new Error("Reconnect your server. Pictures kept.");
   const images = draft.snapshot().images;
   const text = caption.trim() || "Describe the attached images.";
   let attempt = attempts.get(images);

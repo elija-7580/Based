@@ -5,8 +5,8 @@ import { ProgressCircle } from "@based/ui";
 import { BasedPopover, BasedIconButton } from "@based/ui/astryx";
 import { contextHistory, contextReading } from "./contextReading.js";
 
-export function ContextRing({ events, selected }: { events: readonly StoredChatEvent[]; selected?: string | undefined }) {
-  const reading = contextReading(events, selected);
+export function ContextRing({ events, selected, recorded }: { events: readonly StoredChatEvent[]; selected?: string | undefined; recorded?: string | undefined }) {
+  const reading = contextReading(events, selected, recorded);
   if (!reading) return null;
   return <BasedPopover label={reading.label} align="end" width={304}
     trigger={<BasedIconButton label={reading.label} tooltip={reading.label + " · " + reading.detail} testID="chat-context-usage"
