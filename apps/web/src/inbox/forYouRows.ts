@@ -19,3 +19,14 @@ export function forYouRows(notifications: Parameters<typeof inboxRows>[0]) {
 }
 
 export const forYouCount = (notifications: Parameters<typeof inboxRows>[0]) => forYouRows(notifications).length;
+
+type Row = ReturnType<typeof inboxRows>[number];
+
+export function hasDecision(row: Row) {
+  return row.items.some(item => item.kind === "needsYou" || item.kind === "taskQuestion");
+}
+
+/** Match the personal inbox even when a later status update shares a question's source key. */
+export function decisionRows(notifications: Parameters<typeof inboxRows>[0]) {
+  return forYouRows(notifications).filter(hasDecision);
+}

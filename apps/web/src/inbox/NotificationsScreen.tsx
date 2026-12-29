@@ -44,7 +44,7 @@ import { ApprovalDialog } from "./ApprovalDialog.js";
 import { useFilingQueue } from "../phone/filingQueue.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
-import { forYouRows } from "./forYouRows.js";
+import { decisionRows, forYouRows, hasDecision } from "./forYouRows.js";
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
@@ -107,12 +107,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const notifications = snap?.notifications ?? [];
   const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
-  const all = useMemo(() => view === "forYou" ? forYouRows(notifications) : inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category, view]);
+  const decisions = useMemo(() => decisionRows(notifications), [notifications]);
+  const all = useMemo(() => view === "needsYou" ? decisions : view === "forYou" ? forYouRows(notifications)
+    : inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category, view, decisions]);
   const rows = useMemo(() => (unreadOnly ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, unreadOnly, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
-  const waiting = useMemo(() => inboxRows(notifications, { categories: ["approvals"] }).length, [notifications]);
+  const waiting = decisions.length;
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   // Die Nachricht nennt nur die Handlung („Wants to move a page to the Trash“); welche Seite, sagt der Lauf.
   const runs = useMemo(() => new Map(snap?.runs.map((r) => [r.id, r])), [snap?.runs]);
@@ -269,12 +271,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const clear = (scope: { sinceMs?: number }) => {
     if (view === "forYou") {
       // Only touch the visible snapshot. A new arrival or a hidden routine must survive Clear.
-      const ids = rows.filter(r => !waits(r) && r.head.kind !== "taskQuestion" && r.head.kind !== "needsYou")
+      const ids = rows.filter(r => !hasDecision(r))
         .flatMap(r => r.items.filter(item => item.atMs >= (scope.sinceMs ?? 0)).map(item => item.id));
       if (ids.length) void settle(() => client.agents<string[]>({ op: "inboxDone", ids }), n => n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`);
       return;
     }
-    const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}), keep: rows.filter(waits).flatMap((r) => r.ids) };
+    const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}), keep: rows.filter(hasDecision).flatMap((r) => r.ids) };
     void settle(() => client.agents<string[]>({ op: "inboxClear", scope: filter }), (n) => (n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`));
     setSelected(undefined);
   };
@@ -285,14 +287,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   useEffect(() => { setPicked((p) => (([...p].some((k) => !keys.includes(k))) ? new Set([...p].filter((k) => keys.includes(k))) : p)); }, [keys]);
   const doneMany = useCallback((pickedKeys: readonly string[]) => {
     if (!writable) { setToast({ text: "This workspace is read-only here." }); return; }
-    const chosen = rows.filter((r) => pickedKeys.includes(r.key)), free = chosen.filter((r) => !waits(r)), left = chosen.length - free.length;
+    const chosen = rows.filter((r) => pickedKeys.includes(r.key)), free = chosen.filter((r) => !hasDecision(r)), left = chosen.length - free.length;
     setPicked(new Set());
     if (!chosen.length) return;
     const rest = left ? ` ${left} still ${left === 1 ? "waits" : "wait"} for your answer.` : "";
-    if (!free.length) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
+    if (!free.length) { setToast({ text: "Review the pending questions and approvals first." }); return; }
     void settle(() => client.agents<string[]>({ op: "inboxDone", ids: free.flatMap((r) => r.ids) }), () => (free.length === 1 ? "Marked as done" : `Marked ${free.length} as done`) + (rest && "." + rest))
       .then((ok) => { if (!ok) setPicked(new Set(pickedKeys)); });
-  }, [client, rows, settle, waits, writable]);
+  }, [client, rows, settle, writable]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
@@ -399,7 +401,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
           // Vorschläge haben ihre eigene Liste: „Clear“ träfe hier die Meldungen, die man gerade nicht sieht.
-          ...(view === "suggestions" ? [] : [{ label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
+          ...(view === "suggestions" || view === "needsYou" ? [] : [{ label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
           { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
           {}]),
           { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },

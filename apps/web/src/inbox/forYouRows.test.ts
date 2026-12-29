@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { inboxRows } from "@based/brain/inbox";
 import { describe, expect, it } from "vitest";
-import { forYouCount, forYouRows } from "./forYouRows.js";
+import { decisionRows, forYouCount, forYouRows, hasDecision } from "./forYouRows.js";
 
 type Notice = Parameters<typeof inboxRows>[0][number];
 function note(kind: string, at: number, key = kind + at): Notice {
@@ -41,4 +41,17 @@ describe("For you without a model", () => {
     expect(forYouCount(list)).toBe(2);
     expect(inboxRows(list)[0]?.items).toHaveLength(2);
   });
+});
+
+it("keeps the same question and approval in Agents and Needs you after newer updates", () => {
+  const list = [note("taskQuestion", 1, "task:a"), note("needsYou", 2, "run:b"),
+    note("runFinished", 3, "task:a"), note("routineFinished", 4), note("mention", 5)];
+  list[0]!.data.state = "seen";
+  expect(decisionRows(list).map(r => r.head.id)).toEqual(["1", "2"]);
+  expect(decisionRows(list)[0]?.items.map(i => i.id)).toEqual(["1", "3"]);
+  expect(inboxRows(list).filter(hasDecision).map(r => r.key)).toEqual(["task:a", "run:b"]);
+  list[0]!.data.state = "done";
+  expect(decisionRows(list).map(r => r.head.id)).toEqual(["2"]);
+  list[1]!.data.state = "done";
+  expect(decisionRows(list)).toEqual([]);
 });
