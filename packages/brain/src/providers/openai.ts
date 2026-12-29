@@ -28,6 +28,7 @@ export interface OpenAIOptions {
 export const OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
 
 export class OpenAIProvider implements AIProvider {
+  readonly imageInput = true;
   readonly id: string;
   readonly displayName: string;
   readonly models: readonly string[];
@@ -84,7 +85,13 @@ export class OpenAIProvider implements AIProvider {
     for (const m of messages) {
       switch (m.role) {
         case "system": msgs.push({ role: "system", content: m.content }); break;
-        case "user": msgs.push({ role: "user", content: m.jpeg ? [{ type: "text", text: m.content }, { type: "image_url", image_url: { url: "data:image/jpeg;base64," + m.jpeg } }] : m.content }); break;
+        case "user": {
+          const images = m.images?.length ? m.images : m.jpeg ? [{ mimeType: "image/jpeg", data: m.jpeg }] : [];
+          const content: JSONValue[] = m.content ? [{ type: "text", text: m.content }] : [];
+          for (const image of images) content.push({ type: "image_url", image_url: { url: "data:" + image.mimeType + ";base64," + image.data } });
+          msgs.push({ role: "user", content: images.length ? content : m.content });
+          break;
+        }
         case "assistant": {
           const o: Obj = { role: "assistant", content: m.content ? m.content : null };
           if (m.toolCalls?.length) o.tool_calls = m.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.arguments) } }));

@@ -5,7 +5,7 @@
 import { canonicalStringify, type JSONValue } from "@based/core";
 import { compactionChanged, compactionNotice, ContextBudget } from "./context.js";
 import type { ChatEvent } from "./events.js";
-import { AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec } from "./messages.js";
+import { validChatImages, AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec } from "./messages.js";
 import { estimateCost } from "./pricing.js";
 import { alwaysAsks, mustAsk } from "./agents/permissions.js";
 import { companyCall, companyCheck, companyVerdict } from "./agents/companyPolicy.js";
@@ -15,6 +15,7 @@ import { unwrap } from "./tools/gateway.js";
 
 /** Alles, was eine Engine für einen Turn braucht. */
 export interface ChatRequest {
+  images?: ChatMessage["images"];
   /** Die Nachricht des Nutzers. */
   prompt: string;
   /** Frühere Turns (aus dem Transkript, siehe `historyFromEvents`). */
@@ -26,6 +27,7 @@ export interface ChatRequest {
 }
 
 export interface ChatEngine {
+  readonly imageInput?: boolean;
   readonly modelRef?: string;
   /** Kurzer Name für die Oberfläche („anthropic/claude-…“, „Scripted“). */
   readonly label: string;
@@ -319,6 +321,7 @@ async function runsAlongside(host: ToolHost, call: ToolCall, policy: ToolPolicy)
 }
 
 export class ModelEngine implements ChatEngine {
+  get imageInput() { return this.o.provider.imageInput === true; }
   readonly label: string;
   maxSteps: number;
   maxTokensPerReply: number;
@@ -332,7 +335,7 @@ export class ModelEngine implements ChatEngine {
   /** Eigene Instanz je Lauf. Die Hülle gilt auch für Fortsetzungen und Verdichtung, ohne das Original zu ändern. */
   withStream(wrap: (provider: AIProvider) => AIProvider["stream"]): ModelEngine {
     const p = this.o.provider;
-    const provider: AIProvider = { id: p.id, displayName: p.displayName, models: p.models, stream: wrap(p) };
+    const provider: AIProvider = { id: p.id, displayName: p.displayName, models: p.models, imageInput: p.imageInput === true, stream: wrap(p) };
     return this.withRuntime(o => ({ ...o, provider }));
   }
 
@@ -389,7 +392,7 @@ export class ModelEngine implements ChatEngine {
     let system = prefix;
     if (request.system) system += "\n\n# Agent instructions\n" + request.system;
     if (this.o.policy?.mode === "plan") system += "\n\n" + PLAN_MODE_PROMPT;
-    let messages: ChatMessage[] = [{ role: "system", content: system }, ...(request.history ?? []), { role: "user", content: request.prompt }];
+    let messages: ChatMessage[] = [{ role: "system", content: system }, ...(request.history ?? []), { role: "user", content: request.prompt, ...(request.images?.length ? { images: request.images } : {}) }];
     emit({ type: "started", model: this.label });
 
     // BSD-47: das Gespräch im Kontextfenster halten (Zusammenfassung statt „prompt too long“).
@@ -607,6 +610,12 @@ export async function* runTurn(engine: ChatEngine, request: ChatRequest, signal:
   let text = "";
   let ended = false;
   try {
+    if (request.images?.length && (!engine.imageInput || !validChatImages(request.images))) {
+      yield { type: "failed", message: !engine.imageInput
+        ? "This model or privacy mode cannot receive images. Choose an image-capable model or remove the pictures."
+        : "Attach up to four PNG or JPEG images, 6 MB total." };
+      return;
+    }
     for await (const e of engine.run(request, signal)) {
       if (signal.aborted) break;
       if (e.type === "text") text = text ? text + "\n\n" + e.text : e.text;
@@ -618,7 +627,10 @@ export async function* runTurn(engine: ChatEngine, request: ChatRequest, signal:
     }
   } catch (e) {
     if (!signal.aborted && !isAbort(e)) {
-      yield { type: "failed", message: e instanceof Error ? e.message : String(e) };
+      // Provider errors can echo arbitrary request data.
+      yield { type: "failed", message: request.images?.length
+        ? "Image request failed. Check image support and the conversation before retrying."
+        : e instanceof Error ? e.message : String(e) };
       return;
     }
   }

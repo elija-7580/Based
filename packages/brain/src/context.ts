@@ -72,7 +72,7 @@ export class ContextBudget {
   }
 
   static tokensOf(m: ChatMessage): number {
-    let n = 4 + ContextBudget.tokensOfText(m.content);
+    let n = 4 + ContextBudget.tokensOfText(m.content) + (m.images?.length ?? 0) * ContextBudget.imageTokens;
     for (const c of m.toolCalls ?? []) n += ContextBudget.tokensOfText(c.name) + ContextBudget.tokensOfText(JSON.stringify(c.arguments));
     if (Array.isArray(m.rawContent)) {
       // Thinking-Blöcke werden in einer Tool-Schleife mitgeschickt; Bilder zählen pauschal.

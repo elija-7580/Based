@@ -77,6 +77,7 @@ export interface AcpEngineOptions {
 }
 
 export class AcpEngine implements ChatEngine {
+  get imageInput() { return this.client?.imageInput === true; }
   private client: AcpClient | undefined;
   private handedOff = false;
   /** Laufende Sitzung (nach dem ersten Turn). */
@@ -123,6 +124,7 @@ export class AcpEngine implements ChatEngine {
     this.handedOff = true;
     if (request.system?.trim()) blocks.push({ type: "resource", uri: "based://instructions.md", text: request.system });
     blocks.push({ type: "text", text: request.prompt });
+    for (const image of request.images ?? []) blocks.push({ type: "image", mimeType: image.mimeType, data: image.data });
     for (const f of request.files ?? []) blocks.push({ type: "resource_link", uri: f.uri, name: f.name });
 
     // Der Agent schreibt zwischen seinen Schritten weiter. Jeder Abschnitt ist ein eigener Absatz: sonst klebt die

@@ -117,6 +117,7 @@ export function localPlanBackend(
     create: async (i) => coding.create({ account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(id, prompt),
+    promptImages: async (id, prompt, images) => coding.prompt(id, prompt, [], images),
     events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),
     inbox: (since, waitMs, signal) => coding.pendingPermissions(since, waitMs, signal),
     answer: async (itemId, optionId) => { coding.answer(itemId, optionId); },

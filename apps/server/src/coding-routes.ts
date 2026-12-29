@@ -1,7 +1,7 @@
 // BSD-223 Teil 2: Coding-Agent-Sitzungen über den Server (nur Owner). Die Logik liegt in `@based/brain`
 // (`CodingSessions`); hier nur HTTP. Ereignisse und Freigabe-Inbox per Long-Poll (wie /sync/pull), damit jedes Gerät
 // mitlesen und Freigaben beantworten kann. Aus, solange der Server ohne `--coding-root` startet.
-import { agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
+import { validChatImages, agentStatus, CodingError, isComputeLevel, rankFiles, unapprovedKeys, type CodexLogin, type CodingSessions } from "@based/brain";
 import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliTranscript, scanCliSessions, testAgent, which } from "@based/brain/acp-node";
 import type { WorkspaceStore } from "@based/core";
 import { stat } from "node:fs/promises";
@@ -114,6 +114,14 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     // Ein Chat braucht nur die Ereignisse. Die Sitzung trägt alle Befehle der CLI (viele KB) und ginge sonst mit jedem Wort mit.
     return json(url.searchParams.get("session") === "0" ? news : { ...news, session });
   }));
+
+  router.add("POST", "/coding/sessions/:id/prompt-images", ({ params, body }) => guarded(() => {
+    const { prompt, images } = parse(body);
+    if (typeof prompt !== "string" || !prompt.trim() || !validChatImages(images)) return error("Invalid image request", 400);
+    if (resets) resets.prompt(params.id!, prompt, [], images);
+    else coding.prompt(params.id!, prompt, [], images);
+    return json({ ok: true }, 202);
+  }), { bodyLimit: 9 * 1024 * 1024 });
 
   router.add("POST", "/coding/sessions/:id/prompt", ({ params, body }) => guarded(() => {
     const b = parse(body);

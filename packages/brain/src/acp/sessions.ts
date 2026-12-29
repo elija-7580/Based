@@ -4,6 +4,7 @@
 // gemeinsam, jede Änderung zählt `inboxVersion` hoch. Agentenwechsel = neue Sitzung mit `handoffFrom`: der Verlauf
 // der alten Sitzung geht als Transkript an den neuen Agenten.
 import type { ChatEvent, StoredChatEvent } from "../events.js";
+import { validChatImages, type ChatImage } from "../messages.js";
 import { runTurn } from "../engine.js";
 
 import { historyFromEvents } from "../history.js";
@@ -492,12 +493,13 @@ export class CodingSessions {
   }
 
   /** Turn starten; Ereignisse kommen über `events`. Läuft schon einer: 409. `files`: @Dateien relativ zum Arbeitsordner. */
-  prompt(id: string, text: string, files: readonly string[] = []): void {
+  prompt(id: string, text: string, files: readonly string[] = [], images?: readonly ChatImage[]): void {
     const s = this.require(id);
     const links = this.fileLinks(s.cwd, files);
     if (s.state === "running") throw new CodingError("a turn is already running", 409);
     if (s.state !== "idle" || !s.engine) throw new CodingError(`session is ${s.state}`, 409);
     const engine = s.engine;
+    if (images && (!engine.imageInput || !validChatImages(images))) throw new CodingError("This session cannot accept these pictures.", 400);
     const history = historyFromEvents(s.inherited.length ? [...s.inherited, ...s.events] : s.events);
     s.limit=undefined;
     const ctl = new AbortController();
@@ -512,7 +514,7 @@ export class CodingSessions {
     push({ type: "userMessage", text: links.length > 0 ? `${text}\n\n${links.map((l) => "@" + l.name).join(" ")}` : text, at: (this.o.now ?? Date.now)() });
     void (async () => {
       try {
-        for await (const e of runTurn(engine, { prompt: text, history, ...(links.length > 0 ? { files: links } : {}) }, ctl.signal)) push(e as ChatEvent);
+        for await (const e of runTurn(engine, { prompt: text, history, ...(images ? { images } : {}), ...(links.length > 0 ? { files: links } : {}) }, ctl.signal)) push(e as ChatEvent);
       } finally {
         s.turn = undefined;
         if (s.state === "running") s.state = s.agentProcess && !s.agentProcess.client.peer.closed ? "idle" : "failed";

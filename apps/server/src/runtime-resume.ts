@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { ensureRuntimeDir } from "./runtime-accounts.js";
-import { CodingError, parseChatEvents, type CodingSessions, type StoredChatEvent } from "@based/brain";
+import { CodingError, parseChatEvents, type ChatImage, type CodingSessions, type StoredChatEvent } from "@based/brain";
 
 type Job = { id: string; at: number; count: number; agentId: string; account?: string; model?: string; thinking?: string; cwd: string; events: StoredChatEvent[]; failed?: boolean };
 
@@ -108,12 +108,12 @@ export class ResetQueue {
     }
   }
 
-  prompt(id: string, text: string, files?: string[]) {
+  prompt(id: string, text: string, files?: string[], images?: readonly ChatImage[]) {
     this.checkAvailable(id);
     const job = this.jobs.find(j => j.id === id);
     this.stop(id);
     try {
-      this.coding.prompt(id, text, files);
+      this.coding.prompt(id, text, files, images);
     } catch (error) {
       // A refused prompt has not been dispatched. An unexpected error needs a manual retry.
       if (job) this.save([...this.jobs, error instanceof CodingError ? job : { ...job, failed: true }]);

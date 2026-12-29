@@ -43,6 +43,7 @@ export interface AcpCommand { name: string; description: string; hint?: string }
  * der Agent liest sie selbst – jeder ACP-Agent muss Text und `resource_link` im Prompt verstehen.
  */
 export type AcpPromptBlock =
+  | { type: "image"; mimeType: string; data: string }
   | { type: "text"; text: string }
   | { type: "resource"; uri: string; text: string; mimeType?: string }
   | { type: "resource_link"; uri: string; name: string; mimeType?: string };
@@ -220,6 +221,10 @@ export class AcpClient {
     peer.onRequest = (method, params) => this.handleRequest(method, params);
   }
 
+  get imageInput(): boolean {
+    return obj(obj(this.agentCapabilities)?.promptCapabilities)?.image === true;
+  }
+
   get loadSessionSupported(): boolean {
     return obj(this.agentCapabilities)?.loadSession === true;
   }
@@ -296,8 +301,10 @@ export class AcpClient {
   /** Ein Turn; Updates kommen über `onUpdate`. Kehrt zurück, wenn der Turn endet. */
   async prompt(blocks: readonly AcpPromptBlock[]): Promise<AcpStopReason> {
     if (!this.sessionId) throw RpcError.internal("No session");
+    if (!this.imageInput && blocks.some(b => b.type === "image")) throw new Error("Agent cannot receive images.");
     const prompt = blocks.map((b): JSONValue =>
       b.type === "text" ? { type: "text", text: b.text }
+      : b.type === "image" ? { type: "image", mimeType: b.mimeType, data: b.data }
       : b.type === "resource_link" ? { type: "resource_link", uri: b.uri, name: b.name, ...(b.mimeType ? { mimeType: b.mimeType } : {}) }
       : { type: "resource", resource: { uri: b.uri, mimeType: b.mimeType ?? "text/markdown", text: b.text } });
     const r = obj(await this.peer.request("session/prompt", { sessionId: this.sessionId, prompt }));

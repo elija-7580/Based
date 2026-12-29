@@ -9,7 +9,32 @@ export interface ToolCall {
   arguments: JSONValue;
 }
 
+/** Only on the active user turn. Never put image bytes in StoredChatEvent or search. */
+export interface ChatImage {
+  mimeType: "image/png" | "image/jpeg";
+  data: string;
+}
+
+export const MAX_CHAT_IMAGES = 4;
+export const MAX_CHAT_IMAGE_BYTES = 6 * 1024 * 1024;
+
+/** Check the transport envelope before forwarding. The model provider decodes the pixels. */
+export function validChatImages(input: unknown): input is ChatImage[] {
+  if (!Array.isArray(input) || !input.length || input.length > MAX_CHAT_IMAGES) return false;
+  let bytes = 0;
+  for (const image of input) {
+    if (!image || typeof image.data !== "string") return false;
+    const data: string = image.data;
+    bytes += data.length / 4 * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+    if (bytes > MAX_CHAT_IMAGE_BYTES || data.length < 16 || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return false;
+    if (image.mimeType === "image/jpeg" ? !data.startsWith("/9j/") :
+        image.mimeType !== "image/png" || !/^iVBORw0KGg[o-r]/.test(data)) return false;
+  }
+  return true;
+}
+
 export interface ChatMessage {
+  images?: readonly ChatImage[];
   jpeg?: string;
   role: ChatRole;
   content: string;
@@ -115,6 +140,7 @@ export const isAbort = (e: unknown): boolean => e instanceof AbortError || (e in
 
 /** Ein Modell-Anbieter. Implementierungen: Anthropic, OpenAI-kompatibel (auch Ollama). */
 export interface AIProvider {
+  readonly imageInput?: boolean;
   readonly id: string;
   readonly displayName: string;
   /** Vom Nutzer eingetragene Modelle (nichts fest verdrahtet). */
