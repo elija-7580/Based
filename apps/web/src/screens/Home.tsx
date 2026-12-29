@@ -402,7 +402,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     // Wartet ein Agent dieses Auftrags auf ein Ja, führt die Karte selbst dorthin, statt nur in seine Aufzeichnung.
     const waiting = snap && list.items.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
-      onAnswer: (o) => act(() => rt.runner.answer(taskID, o)), onConfirm: () => act(() => rt.runner.confirm(taskID)),
+      projects: snap?.projects,
+      onAnswer: (o, context) => context ? rt.runner.answer(taskID, o, context) : act(() => rt.runner.answer(taskID, o)),
+      onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
       onReview: waiting ? () => setSelectedKey(waiting.key) : undefined,
       retryBlocked: prior?.blocked,
