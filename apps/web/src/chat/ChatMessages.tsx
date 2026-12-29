@@ -21,11 +21,11 @@ import { BasedButton, BasedApproval, BasedIconButton, BasedToast } from "@based/
 import { copyText } from "../shell/copyText.js";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle, useSlices } from "@based/ui";
-import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, secretAskIDs, conversationSteps, type ConversationStep, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import { SecretAsks } from "../secrets/SecretAsks.js";
 import type { StoreClient } from "../worker/client.js";
-import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "./steps.js";
+import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, stepLabel } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -246,7 +246,7 @@ const StepTitles = createContext<(id: string) => string | undefined>(() => undef
  * Ergebnis klappt auf; Freigabe und „Undo“ stehen an ihrer Zeile. Ein gescheiterter Zwischenschritt bleibt ruhig: Der
  * Agent versucht es meist anders. Rot wird erst die ganze Antwort, wenn sie scheitert.
  */
-export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** Die Antwort brach ab: Was noch lief, läuft nicht mehr. */ cut?: boolean; group: StepGroup; approval: PendingApproval | undefined; onAnswer: (key: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
+export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** Die Antwort brach ab: Was noch lief, läuft nicht mehr. */ cut?: boolean; group: ConversationStep; approval: PendingApproval | undefined; onAnswer: (key: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
   const title = useContext(StepTitles);
   const part = group.parts[0]!;
@@ -254,7 +254,7 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
   const command = isCommand(part);
   const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
-  const target = targetName(many && !same ? "" : waitingTarget(part, approval), title);
+  const target = targetName(group.technical || (many && !same) ? "" : waitingTarget(part, approval), title);
   const unconfirmed = cut && group.parts.some(unfinished);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many || !part.undo ? undefined : undo?.results[part.undo];
@@ -263,7 +263,7 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
   const output = part.output ? plainOutput(part.output) : "";
   const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
   /** Befehle stehen einzeln in der aufgeklappten Zeile, jeder mit seiner Ausgabe. */
-  const nested = many && command;
+  const nested = many && (command || group.technical);
   // Was der Befehl selbst war, wenn die Zeile seinen Zweck nennt.
   const ran = command && !many && !approval && target !== part.toolName.trim() ? part.toolName.trim() : "";
   const details = [ran, output].filter(Boolean).join("\n\n");
@@ -283,7 +283,7 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
         {/* BSD-600: der Name bleibt ganz, nur das Ziel kürzt; ganz lesbar per Tooltip */}
         <span className="chat-step-label">{group.label}</span>
         {target ? <span className="chat-step-target" title={target}>{target}</span> : null}
-        {many ? <span className="chat-step-count t-meta">{group.parts.length} times</span> : null}
+        {many ? <span className="chat-step-count t-meta">{group.parts.length} {group.technical ? "completed" : "times"}</span> : null}
         {misses ? <span className="chat-step-missed t-meta">{many && !failed ? `${misses} didn’t work` : "Didn’t work"}</span> : null}
         {unconfirmed ? <span className="chat-step-missed t-meta">{NOT_CONFIRMED}</span> : null}
         <span className="chat-step-end">
@@ -297,7 +297,7 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
       </div>
       {failed && !command && !open && output ? <p className="t-desc chat-step-error">{output}</p> : null}
       {open && nested ? <div className="chat-step-nested" role="list" aria-label={group.label}>
-        {group.parts.map((p) => <StepRow key={p.id} group={{ id: p.id, label: group.label, parts: [p] }} approval={undefined} onAnswer={onAnswer} undo={undo} cut={cut} />)}
+        {group.parts.map((p) => <StepRow key={p.id} group={{ id: p.id, label: group.technical ? stepLabel(p.toolName, p.input) : group.label, parts: [p] }} approval={undefined} onAnswer={onAnswer} undo={undo} cut={cut} />)}
       </div> : null}
       {open && many && !nested ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
       {open && !nested && (!many || same) && details ? <div className="chat-step-output"><CodeBlock code={details} language="plaintext" hasLanguageLabel={false} /></div> : null}
@@ -380,7 +380,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
           {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage"><ModelLogo model={(viewing ?? turn).model} />{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
-              const rows = shownSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
+              const rows = conversationSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
               return rows.length ? <div key={block[0]!.id} className="chat-steps" role="list" aria-label="Steps">
                 {rows.map(g => <StepRow key={g.id} group={g} approval={approvals.find(a => a.call.id === g.parts[0]!.id)} onAnswer={onAnswer} undo={undo} cut={cut} />)}
               </div> : null;
