@@ -51,14 +51,30 @@ it("does not close a menu's parent or a replacement sheet", () => {
   expect(close).not.toHaveBeenCalled();
 });
 
+// jsdom does not lay out the sheet. Only a drawn dialog counts as opening,
+// so a hidden confirmation waiting in the DOM never captures Back.
+function drawnDialog() {
+  const dialog = document.querySelector("dialog")!;
+  dialog.setAttribute("aria-modal", "true");
+  Object.defineProperty(dialog, "getClientRects", { value: () => [new DOMRect(0, 0, 320, 480)] });
+  return dialog;
+}
+
+it("ignores an undrawn modal waiting in the DOM", () => {
+  setup();
+  const dialog = document.querySelector("dialog")!;
+  dialog.open = false;
+  dialog.setAttribute("aria-modal", "true");
+  expect(backSteps.covering()).toBeUndefined();
+});
+
 it("keeps Back on the opening empty note when the previous button consumes Escape", () => {
   vi.useFakeTimers();
   const { close } = setup();
   const button = document.querySelector("button")!;
   button.focus();
   button.onkeydown = e => e.preventDefault();
-  const dialog = document.querySelector("dialog")!;
-  dialog.setAttribute("aria-modal", "true");
+  const dialog = drawnDialog();
   dialog.open = false;
   backSteps.covering()!.close();
   expect(close).not.toHaveBeenCalled();
@@ -70,8 +86,7 @@ it("keeps Back on the opening empty note when the previous button consumes Escap
 it("does not dismiss a changed draft, a new menu or another sheet during opening", () => {
   vi.useFakeTimers();
   const { close, text } = setup();
-  const dialog = document.querySelector("dialog")!;
-  dialog.setAttribute("aria-modal", "true");
+  const dialog = drawnDialog();
   for (const change of ["draft", "menu", "sheet", "detached"]) {
     dialog.open = false;
     backSteps.covering()!.close();
