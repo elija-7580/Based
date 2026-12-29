@@ -44,6 +44,7 @@ import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from ".
 import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
+import { requestContext } from "../chat/requestContext.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
@@ -194,7 +195,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     changeProject(id);
   };
   const [savingModel, setSavingModel] = useState(false);
-  const available = !projectID || snap?.projects.some((p) => p.id === projectID && p.data.status === "active");
+  const destination = snap && requestContext(snap, projectID);
+  const available = !projectID || !!destination;
   const dismissed = useDismissed();
   const hidden = useDoneItems();
 
@@ -1044,7 +1046,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Kein Modell eingerichtet: steht die Karte der Anfrage schon da und sagt es, entfällt der Hinweis am Feld.
   const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
     .some(card => card?.phase === "received" && card.waiting === "no model set up");
-  const planner = (
+  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : (
     <PlannerControls ready={ui.ready} details={showDetails} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={!phone || waitingShown} />
   );
@@ -1054,7 +1056,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               {cardSlot}
               <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
-                {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
+                {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
               {phone && planner}
             </div>
   );
