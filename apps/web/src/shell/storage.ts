@@ -545,3 +545,10 @@ export const teamMoreOpen = {
   get: (): boolean => read<unknown>("based.team.more", false) === true,
   set: (on: boolean) => write("based.team.more", on || undefined),
 };
+
+const stringList = (v: unknown): v is string[] => Array.isArray(v) && v.every(id => typeof id === "string");
+export const hiddenSidebarApps = devicePref<string[]>("based.sidebar.hiddenApps", [], stringList);
+export function showSidebarApp(id: string, show: boolean) {
+  const others = hiddenSidebarApps.get().filter(other => other !== id);
+  hiddenSidebarApps.set(show ? others : [...others, id]);
+}

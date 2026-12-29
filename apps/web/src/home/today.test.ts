@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "vitest";
 import { homeListSummary, type HomeItem, type HomeList } from "@based/brain/home";
-import { MAIL_REVIEW, todayList } from "./today.js";
+import { MAIL_REVIEW, questionKey, todayList } from "./today.js";
 
 const now = 1_800_000_000_000;
 const item = (key: string, group: HomeItem["group"], more: Partial<HomeItem> = {}): HomeItem => ({ key, kind: "approval", group, atMs: now, title: key, canDone: false, ...more });
@@ -23,4 +23,16 @@ test("ohne Freigabe gibt es kein „Needs you“", () => {
   const list = todayList({ ...source, items: [idea], groups: [source.groups[2]!] }, notes, 0, new Map(), now);
   expect(list.groups.map((g) => g.id)).toEqual(["review"]);
   expect(list.waiting).toBe(0);
+});
+
+test("dismissal and snooze cover one question only, never an approval", () => {
+  const q = { ...ask, kind: "question", needs: { kind: "task", id: "q", taskID: "t", card: { phase: "question", question: { text: "Which file?", options: [] } } } } as unknown as HomeItem;
+  const next = { ...q, atMs: now + 1 };
+  const list = { ...source, groups: [{ ...source.groups[0]!, items: [ask, q, next] }] };
+  const key = questionKey(q)!;
+  expect(key).not.toContain("Which file");
+  expect(todayList(list, undefined, 0, new Map(), now, new Set([key])).items).toEqual([ask, next]);
+  const later = new Map([[key, now + 1]]);
+  expect(todayList(list, undefined, 0, later, now).waiting).toBe(2);
+  expect(todayList(list, undefined, 0, later, now + 1).waiting).toBe(3);
 });

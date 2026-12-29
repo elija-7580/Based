@@ -76,10 +76,12 @@ export class PictureDraft {
       intake.error = "Recipient changed. Remove the previous pictures before adding new ones.";
     } else if (!files) {
       intake.error = unreadable;
-    } else if (images.length + pending.length + files.length > MAX_CHAT_IMAGES ||
-        [...pending, ...files].reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES ||
-        files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
-      intake.error = limit;
+    } else if (files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
+      intake.error = "Unsupported picture type. Choose PNG or JPEG.";
+    } else if (images.length + pending.length + files.length > MAX_CHAT_IMAGES) {
+      intake.error = "Choose up to four pictures.";
+    } else if ([...pending, ...files].reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES) {
+      intake.error = "Pictures exceed 6 MB total. Choose smaller images.";
     } else {
       intake.batches.push(files);
     }

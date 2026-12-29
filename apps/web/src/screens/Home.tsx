@@ -13,7 +13,7 @@ import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
 import { reviewRun } from "../team/runReview.js";
 import { MAIL_TOOLS } from "../home/useMailEnvelope.js";
-import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
+import { MAIL_REVIEW, questionKey, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FirstDays } from "../home/FirstDaysList.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
@@ -320,8 +320,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
   const day = showAgenda && prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
-  const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
-    [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
+  const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now, hidden),
+    [allItems, phone, snap?.notifications, replies.count, snoozed, now, hidden]);
   const list = useMemo(() => schedule ? agendaList(today, day ?? dayStart(now), now)
     : workList(today, view, day), [today, view, day, schedule, now]);
   // Explicit actions in the centre can open a decision or a run outside today's agenda.
@@ -663,14 +663,28 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     });
   };
 
+  const dismissQuestion = (it: HomeItem) => {
+    const key = questionKey(it);
+    if (!key || phone) return;
+    const hide = async () => {
+      setSelectedKey(selectionAfterDone(list.items, it.key));
+      doneItems.add(key);
+    };
+    void hide();
+    say("Hidden from Home. The question is still open.", async () => {
+      doneItems.remove(key);
+      setSelectedKey(it.key);
+    }, hide);
+  };
   const snooze = (it: HomeItem) => {
-    if (phone || !it.canDone) return;
+    const key = questionKey(it) ?? (it.canDone ? it.key : undefined);
+    if (phone || !key) return;
     setSelectedKey(selectionAfterDone(list.items, it.key));
     const until = Date.now() + 3_600_000;
-    const hide = async () => updateSnoozed(current => setSnoozed(current, it.key, until));
+    const hide = async () => updateSnoozed(current => setSnoozed(current, key, until));
     void hide();
     say("Snoozed for 1 hour", async () => {
-      updateSnoozed(current => setSnoozed(current, it.key));
+      updateSnoozed(current => setSnoozed(current, key));
       setSelectedKey(it.key);
     }, hide);
   };
@@ -868,7 +882,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       } else if (e.key === "f" && k.startFollowUp && anywhere && !e.repeat) {
         e.preventDefault();
         k.startFollowUp();
-      } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
+      } else if (e.key === "h" && !k.phone && k.selected && (k.selected.canDone || questionKey(k.selected)) && !e.repeat) {
         e.preventDefault();
         k.snooze(k.selected);
       } else if (e.key === "Enter" && !k.selected && t?.closest('[data-testid="home-review-replies"][role="option"]')) {
@@ -967,6 +981,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               </p>;
   const openLayout = () => { showEvents(false); setFocusDay(undefined); customize(true); };
   // Wie in jedem Bereich: ein Knopf mit Text, der Rest unter „More“ in der Kopfzeile (docs/design/elements.md).
+  const hiddenQuestions = allItems.items.map(questionKey).filter((key): key is string => !!key && hidden.has(key));
   const headActions = phone ? null : <AreaActions main={canCapture ? { label: "New idea", keys: "Q", onClick: () => setCapture(true) } : undefined}
     more={[
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
@@ -974,6 +989,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       { label: "Completed work…", description: `Everything finished, beyond the last ${HOME_FINISHED_MS / 3_600_000} hours`, onSelect: () => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS)) },
       { label: daily ? "Use classic Home" : "Use Daily Home", description: daily ? "Show the project tree and work list" : "Focus on decisions, active projects and today's schedule",
         onSelect: () => { setSelectedKey(undefined); setAllWork(false); setFocusDay(undefined); updateLayout({ daily: !daily }); } },
+      ...(hiddenQuestions.length ? [{ label: "Restore hidden questions", description: "Show open questions on Home again", onSelect: () => hiddenQuestions.forEach(doneItems.remove) }] : []),
       { label: "Customize this page…", description: "What this page shows", onSelect: openLayout },
       // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
       ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
@@ -1177,7 +1193,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
   const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
-  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onDismiss={phone ? undefined : dismissQuestion} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
@@ -1200,7 +1216,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems}
+            <NeedsYouRows items={needsItems} onDismiss={phone ? undefined : dismissQuestion}
               onViewAll={daily && commandVisible("notifications") ? () => onNavigate({ name: "notifications", at: "needsYou" }) : undefined} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
               first={(it) => {
                 // Nur, was hier auch beantwortet werden kann: der Lauf wartet noch, und seine Angaben sind da.

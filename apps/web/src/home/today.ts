@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { derivedID } from "@based/core";
 import { HOME_GROUP_LABEL, type HomeItem, type HomeList } from "@based/brain/home";
 import type { AgentSnapshot } from "@based/brain";
 import { mailBriefLabel } from "./mailBrief.js";
@@ -24,13 +25,22 @@ export function setSnoozed(current: ReadonlyMap<string, number>, key: string, un
   return next;
 }
 
+// Hide only this version of a question. Never store its text in preferences.
+export function questionKey(item: HomeItem) {
+  const task = item.needs;
+  if (task?.kind !== "task" || task.card.phase !== "question" || task.card.reviewSteps) return undefined;
+  return "question:" + derivedID(item.key, String(item.atMs), JSON.stringify(task.card.question ?? item.title));
+}
+
 export function todayList(source: HomeList, notifications: AgentSnapshot["notifications"], replies: number,
-  snoozed: ReadonlyMap<string, number>, now: number): HomeList {
+  snoozed: ReadonlyMap<string, number>, now: number, hidden?: ReadonlySet<string>): HomeList {
   const ideas = new Map(notifications?.flatMap(n => n.data.captureIdea ? [[n.id, n.data.captureIdea] as const] : []));
   const review: HomeItem[] = [];
   let needs: HomeList["groups"][number] | undefined;
   const groups = source.groups.flatMap(group => {
     const items = group.items.filter(item => {
+      const key = questionKey(item);
+      if (key && (hidden?.has(key) || (snoozed.get(key) ?? 0) > now)) return false;
       if (item.canDone && (snoozed.get(item.key) ?? 0) > now) return false;
       if (item.kind !== "notification") return true;
       const idea = item.inboxIDs?.map(id => ideas.get(id)).find(Boolean);

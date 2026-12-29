@@ -492,3 +492,14 @@ describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+it("hiding a sidebar app only affects the selected ID and is reversible", async () => {
+  const { hiddenSidebarApps, showSidebarApp } = await import("./storage.js");
+  const original = hiddenSidebarApps.get();
+  try {
+    showSidebarApp("id-1", false);
+    showSidebarApp("id-2", false);
+    showSidebarApp("id-1", true);
+    expect(hiddenSidebarApps.get()).toEqual([...original, "id-2"]);
+  } finally { hiddenSidebarApps.set(original); }
+});

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { composerDraft } from "../shell/composerDraft.js";
+import { DocumentNotice, DocumentPicker, useDocumentDraft } from "./DocumentDraft.js";
 import { Composer, type ComposerProps } from "./Composer.js";
 import { agentPictureDraft, pictureTarget, sendAgentPictures } from "../chat/agentPictures.js";
 
@@ -56,12 +57,22 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
   const pictures = props.client && props.onSubmit && !followID && (draftKey === mainDraftKey || draftKey === JSON.stringify(["project-chat", projectID]))
     ? agentPictureDraft(props.client, draftKey) : undefined;
   const target = pictures && snap ? pictureTarget(snap, projectID, overrideModel) : undefined;
+  const documents = draftKey === mainDraftKey && pictures ? props.client : undefined;
+  const { draft, state } = useDocumentDraft(documents);
+  const info = documents ? <>{notice}<DocumentNotice state={state} draft={draft} /></> : notice;
   const submit = (text: string) => {
+    const doc = draft.snapshot();
+    if (documents && (doc.busy || doc.error || doc.file)) {
+      if (pictures?.snapshot().images.length) throw new Error("Send pictures and documents separately.");
+      if (doc !== state || !props.onSubmit) return false;
+      return draft.send(text, target?.key, props.onSubmit);
+    }
     if (!pictures?.snapshot().images.length) return props.onSubmit?.(text);
     return sendAgentPictures(pictures, text, target, pictureContext?.());
   };
-  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
-    notice={!changed ? notice : <>{notice}<div className="thread-actions" role="status">
+  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled || !!state.busy || !!state.error}
+    tools={<>{documents && target && <DocumentPicker draft={draft} recipient={target.key} disabled={!!props.disabled || !!state.file || !!state.busy} />}{props.tools}</>}
+    notice={!changed ? info : <>{info}<div className="thread-actions" role="status">
       <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>
       <BasedButton label={"Use " + label} disabled={!!props.disabled || (!followID && !!projectID && !name)}
         onClick={() => bind(recipient)} />

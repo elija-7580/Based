@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolState } from "./model.js";
+import { calendarConnection, serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -201,4 +201,13 @@ it("ein MCP-Fehler steht als Satz da, nicht als Rohmeldung des Transports", () =
   expect(toolProblem("Streamable HTTP error: The server is busy")).toBe("The server is busy");
   expect(toolProblem("Unknown connection.")).toBe("Unknown connection.");
   expect(toolState(true, { status: "failed", tools: 0 }, false).stateText).toBe("The server did not answer.");
+});
+
+it("keeps calendar accounts and the mail-only setup action without unrelated services", () => {
+  const account = item({ id: "m", name: "One", group: "accounts" });
+  expect(calendarConnection(account)).toBe(false);
+  expect(calendarConnection({ ...account, Finish: () => null })).toBe(true);
+  expect(calendarConnection({ ...account, serves: ["mail", "calendar"] })).toBe(true);
+  expect(calendarConnection({ ...account, icon: "calendar" })).toBe(true);
+  expect(calendarConnection({ ...account, group: "tools", icon: "calendar" })).toBe(false);
 });

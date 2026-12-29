@@ -10,7 +10,7 @@ import { BasedApproval, BasedApprovalText, BasedButton } from "@based/ui/astryx"
 import { markdownPlain } from "@based/core";
 import { objectAttr } from "../shell/objects.js";
 import { askedPage } from "./ApprovalDetails.js";
-import { MAIL_REVIEW } from "./today.js";
+import { MAIL_REVIEW, questionKey } from "./today.js";
 import { MAIL_TOOLS } from "./useMailEnvelope.js";
 
 /** So viele stehen gleich da; der Rest ist einen Klick entfernt. */
@@ -27,6 +27,7 @@ export interface NeedsYouProps {
   openKey?: string | undefined;
   detail?: ReactNode;
   onSelect: (key: string) => void;
+  onDismiss?: ((item: HomeItem) => void) | undefined;
   onOpen: (item: HomeItem) => void;
   onAnswer: (item: HomeItem, allow: boolean) => Promise<unknown>;
   onViewAll?: () => void;
@@ -59,7 +60,7 @@ export function bundleRequests(items: readonly HomeItem[], bundles: (item: HomeI
   });
 }
 
-export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, first, onViewAll }: NeedsYouProps) {
+export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, onDismiss, first, onViewAll }: NeedsYouProps) {
   const [all, setAll] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const openRow = useRef<HTMLLIElement>(null);
@@ -104,7 +105,9 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
         {item.needs?.kind === "approval" && writable && !request && !opened && !MAIL_TOOLS.has(item.needs.tool)
           ? <BasedApproval always={false} text={text} onAnswer={(choice) => onAnswer(item, choice !== "deny")} />
           : <BasedApproval text={text} onAnswer={() => undefined}
-              action={readable(entry) ? <BasedButton label="Review" ariaLabel={`Review: ${item.title}`} onClick={() => setChosen(item.key)} /> : <BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${title}`} onClick={request || mail ? () => onOpen(item) : show} />} />}
+              action={readable(entry) ? <BasedButton label="Review" ariaLabel={`Review: ${item.title}`} onClick={() => setChosen(item.key)} /> : <>
+                {onDismiss && questionKey(item) && <BasedButton label="Dismiss" variant="ghost" ariaLabel={`Dismiss from Home: ${title}`} onClick={() => onDismiss(item)} />}
+                <BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${title}`} onClick={request || mail ? () => onOpen(item) : show} /></>} />}
       </li>;
     })}</ul>
     {rest > 0 ? <span className="home-needs-more"><BasedButton label={`${rest} more`} ariaLabel={`Show ${rest} more that need you`} variant="ghost" onClick={() => setAll(true)} /></span> : null}

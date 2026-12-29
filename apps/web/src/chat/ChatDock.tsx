@@ -87,9 +87,18 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     write(OPEN_KEY, v ? "1" : "0");
   }, []);
 
+  // A floating panel from a previous page must not cover Home when leaving
+  // a full conversation. Keep intentional docking and wide split views.
+  const previous = useRef(route.name);
+  useLayoutEffect(() => {
+    if (previous.current === "chat" && route.name === "home" && floats && open && !asked) setOpenSaved(false);
+    previous.current = route.name;
+  }, [route.name, floats, open, asked, setOpenSaved]);
+
   const toChat = useCallback(() => {
     let left: () => void = () => undefined;
-    const go = () => { left(); const id = controller.getState().chatID; history.navigate({ name: "chat", ...(id ? { id } : {}) }); };
+    const start = history.route;
+    const go = () => { left(); if (history.route !== start) return; const id = controller.getState().chatID; history.navigate({ name: "chat", ...(id ? { id } : {}) }); };
     if (controller.getState().chatID) { go(); return; }
     // Eine Frage von woanders (`askBased`) legt ihren Chat eben erst an. Kommt keiner zustande, zeigt der Bereich, warum.
     const late = setTimeout(go, 1500), stop = controller.subscribe(() => { if (controller.getState().chatID) go(); });
