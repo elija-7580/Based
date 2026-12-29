@@ -173,3 +173,33 @@ it("checks a newly returned background result once, without reacting to its own 
   await t.cycle();
   expect(t.requests).toHaveLength(2);
 });
+
+it("keeps a team active after the lead finishes and checks its late result once", async () => {
+  const t = setup();
+  const lead = t.agents.createRun({ kind: "subagent", agentID: "lead", status: "done", title: "Check delivery", conversation: "main", squadID: "desk", result: "Delegated." });
+  const handoff = { kind: "subagent", agentID: "reviewer", title: "Check date", squadID: "desk", squadPart: true, parentID: lead.id } as const;
+  t.agents.setCheckIn({ enabled: true }, TZ);
+  await t.cycle();
+  expect(t.requests).toHaveLength(1);
+  t.agents.createRun({ ...handoff, projectID: "other", status: "done", result: "Unrelated." });
+  t.pass(3 * HOUR);
+  await t.cycle();
+  expect(t.requests).toHaveLength(1);
+  const part = t.agents.createRun({ ...handoff, status: "needsYou" });
+  const teamStatus = () => {
+    const entry = t.agents.conversation().find(e => e.id === lead.id);
+    return entry?.kind === "background" ? entry.team?.status : undefined;
+  };
+  expect(teamStatus()).toBe("needsYou");
+  t.agents.updateRun(part.id, { status: "running" });
+  expect(teamStatus()).toBe("running");
+  t.agents.updateRun(part.id, { status: "done", result: "Delivery rescheduled." });
+  expect(teamStatus()).toBe("done");
+  t.pass(3 * HOUR);
+  await t.cycle();
+  expect(t.requests).toHaveLength(2);
+  expect(JSON.stringify(t.requests[1]!.history)).toContain("Delivery rescheduled.");
+  t.pass(3 * HOUR);
+  await t.cycle();
+  expect(t.requests).toHaveLength(2);
+});

@@ -157,7 +157,11 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     await sendMainTurn(client, text, seen);
     return true;
   };
-  const activity = entries.flatMap(e => e.kind === "background" && !isRunFinished(e.run.data.status) ? [e.run] : []);
+  const activity = entries.flatMap(e => {
+    if (e.kind !== "background") return [];
+    const status = e.team?.status ?? e.run.data.status;
+    return isRunFinished(status) ? [] : [{ run: e.run, status }];
+  });
   const checks = checkInSettings(snap?.checkIn);
   const assistant = snap && !isGuest() ? <BasedMenu variant="ghost" align="end"
     label={activity.length ? "Assistant · " + activity.length + " active" : "Assistant"}
@@ -167,7 +171,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       ...(writable && !draft.trim() ? [{ label: "Remember something…", description: "Save a note for future chats", onSelect: () => fillComposer(inputID, "/remember ") }] : []),
       { label: "Memory", description: "Review what your agents remember", onSelect: () => onNavigate({ name: "team", tab: "memory" }) },
       { label: "Background work", description: "Open runs and results", onSelect: () => onNavigate({ name: "team", tab: "runs" }) },
-      ...activity.slice(-4).reverse().map(run => ({ label: run.data.title || run.name, description: WORD[run.data.status] ?? run.data.status,
+      ...activity.slice(-4).reverse().map(({ run, status }) => ({ label: run.data.title || run.name, description: WORD[status] ?? status,
         onSelect: () => onNavigate({ name: "agent" as const, id: run.id }) })),
     ]} /> : null;
   const latestTurn = turns.at(-1)?.id;
@@ -308,7 +312,8 @@ const Background = memo(function Background(p: RunProps & { follow: (() => void)
     </div>)}
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}
     {finished ? <div className="thread-actions">
-      {p.follow && d.status === "done" && d.result && !d.quiet ? <BasedButton label="Follow up" variant="ghost" onClick={p.follow} /> : null}
+      {p.follow && status === "done" && !d.quiet && (d.result?.trim() || p.team?.parts.some(part => part.data.result?.trim()))
+        ? <BasedButton label="Follow up" variant="ghost" onClick={p.follow} /> : null}
       <WrittenPages client={client} run={run} skip={d.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /></div> : null}
   </section>;
 });
