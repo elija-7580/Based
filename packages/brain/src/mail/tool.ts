@@ -231,19 +231,42 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
     ...(a.flagged === true ? { flagged: true } : {}),
     ...(before !== undefined ? { before, ...(str(a.beforeId) ? { beforeId: str(a.beforeId) } : {}) } : {}),
   };
-  const pages = await Promise.all((everywhere ? SEARCH_FOLDERS : [folder]).map((f) => searched(api, { ...query, folder: f })));
+  const folders = everywhere ? SEARCH_FOLDERS : [folder];
+  const reads = await Promise.all(folders.map(async (f) => {
+    try { return { ...await searched(api, { ...query, folder: f }), folder: f }; }
+    catch (error) {
+      // Only a folder-specific outage may yield partial results. Never soften an access denial or cancellation.
+      const e = error as { status?: number; name?: string } | null;
+      if (!everywhere || e?.name === "AbortError" || e?.status === undefined ||
+        !(e.status === 0 || e.status === 404 || e.status >= 500)) throw error;
+      return undefined;
+    }
+  }));
+  const pages = reads.filter(p => p !== undefined);
+  const missing = folders.filter((_, i) => !reads[i]);
+  const gap = missing.length ? `Incomplete mail search. Unavailable: ${missing.join(", ")}. Tell the user and retry the same filters before paging.\n` : "";
   // Dieselbe Unterhaltung kann in mehreren Ordnern liegen: sie steht einmal da, mit ihrer neuesten Mail.
   const found = new Map<string, (typeof pages)[number]["threads"][number]>();
   const when = (t: { sortAt?: number | undefined; date: number }) => t.sortAt ?? t.date;
-  for (const t of pages.flatMap((p) => p.threads)) { const old = found.get(t.id); if (!old || when(t) > when(old)) found.set(t.id, t); }
+  for (const page of pages) for (const t of page.threads) {
+    const key = JSON.stringify([t.accountId, t.id]);
+    const old = found.get(key);
+    if (!old || when(t) > when(old)) found.set(key, { ...t, origin: page.folder });
+  }
   // Eine Seite behält die Reihenfolge des Servers; nur mehrere Ordner werden zusammengeführt.
-  const all = everywhere ? [...found.values()].sort((x, y) => when(y) - when(x) || (x.id < y.id ? 1 : -1)) : pages[0]!.threads;
+  // Match the server cursor: at an equal timestamp the next page starts with thread_id > beforeId.
+  const all = everywhere ? [...found.values()].sort((x, y) => when(y) - when(x) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)) : pages[0]!.threads;
   const threads = all.slice(0, limit), more = all.length > limit || pages.some((p) => p.more);
   const searching = pages.some((p) => p.searching) ? "The mail server is still searching older mail. Call mail_list again with the same arguments before you say something was not found." : "";
-  const trouble = accountTrouble(account ? [account] : accounts);
-  const notes = [searching, trouble].filter(Boolean).map((n) => `\n\n${n}`).join("");
+  const selected = account ? [account] : accounts;
+  const trouble = accountTrouble(selected);
+  const sync = everywhere ? selected.filter(a => a.state === "connected").map(a =>
+    `${a.email}: ${a.syncedAt ? "last sync " + mailDateLabel(a.syncedAt, " ") : "last sync unknown"}`).join("\n") : "";
+  const notes = [searching, trouble, sync].filter(Boolean).map((n) => `\n\n${n}`).join("");
   const filters = [account ? account.email : accounts.length > 1 ? "all accounts" : accounts[0]!.email, a.unread === true ? "unread" : "", a.flagged === true ? "flagged" : "", str(a.query) ? `matching “${oneLine(str(a.query))}”` : ""].filter(Boolean).join(", ");
-  const scope = everywhere ? "inbox, archive and sent" : MAIL_ROLES.includes(folder as never) ? folder : "the selected folder";
+  if (gap && !threads.length) return fail(gap + "No reliable result for " + filters + "." + notes);
+  const scope = gap ? pages.map(p => p.folder).join(", ") :
+    everywhere ? "inbox, archive and sent" : MAIL_ROLES.includes(folder as never) ? folder : "the selected folder";
   if (!threads.length) {
     if (everywhere) return ok(`No matching conversations in ${scope} (${filters}). The user's own folders were not searched: list them with list_folders and search one with account and folder.${notes}`);
     if (str(a.query) || scope !== folder || notes) {
@@ -257,13 +280,13 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
   const lines = threads.map((t) => {
     const key = aside && t.messageIds.length ? t.messageIds.join(", ") : t.id;
     const who = t.participants.length > 3 ? `${t.participants.slice(0, 3).map(formatAddress).join(", ")} +${t.participants.length - 3}` : addresses(t.participants);
-    const marks = [t.unread ? "unread" : "", t.flagged ? "flagged" : "", t.hasAttachments ? "attachment" : "", t.count > 1 ? plural(t.count, "message") : ""].filter(Boolean).join(", ");
+    const marks = [everywhere ? t.origin : "", t.unread ? "unread" : "", t.flagged ? "flagged" : "", t.hasAttachments ? "attachment" : "", t.count > 1 ? plural(t.count, "message") : ""].filter(Boolean).join(", ");
     const owner = several ? ` · account ${accounts.find((x) => x.id === t.accountId)?.email ?? t.accountId}` : "";
     return `- [${key}] ${mailDateLabel(t.date, " ")} · ${oneLine(who) || "unknown sender"} · ${oneLine(t.subject) || "(no subject)"}${marks ? ` (${marks})` : ""}${owner}${t.snippet ? `\n  ${oneLine(t.snippet)}` : ""}`;
   });
   const last = threads[threads.length - 1]!;
-  const tail = more ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.sortAt ?? last.date).toISOString()}", beforeId: "${last.id}".` : "";
-  return ok(`${plural(threads.length, "conversation")} in ${scope} (${filters}), newest first, cached results only, as of ${mailDateLabel(now(), " ")}. ${aside ? "The ids in [brackets] are message ids: pass them one at a time to mail_read, or together to mail_mark and mail_move." : "The id in [brackets] is the thread id for mail_read, mail_mark and mail_move."}\n\n${untrusted(lines.join("\n"))}${tail}${notes}`);
+  const tail = more && !gap && !searching ? `\n\nMore conversations exist. For the next page call mail_list again with before: "${new Date(last.sortAt ?? last.date).toISOString()}", beforeId: "${last.id}".` : "";
+  return ok(`${gap}${plural(threads.length, "conversation")} in ${scope} (${filters}), newest first, cached results only, as of ${mailDateLabel(now(), " ")}. ${aside ? "The ids in [brackets] are message ids: pass them one at a time to mail_read, or together to mail_mark and mail_move." : "The id in [brackets] is the thread id for mail_read, mail_mark and mail_move."}\n\n${untrusted(lines.join("\n"))}${tail}${notes}`);
 }
 
 const bodyText = (m: MailMessage) => m.text.replace(/\r\n?/g, "\n").trim();

@@ -110,3 +110,63 @@ it("marks a message of which only the preview is available", async () => {
   const api = fakeMail([me], [message("m1", { text: "Preview only", previewOnly: true })]);
   expect((await mailToolHost(api).call("mail_read", { id: "t-m1" })).text).toContain("only the preview is available");
 });
+
+it("keeps read and sent matches on a folder outage, never advancing an incomplete cursor", async () => {
+  const other = account("a2", "work@example.org", { syncedAt: 12_000 });
+  const api = fakeMail([me, other], [
+    message("m1", { subject: "Offer received", unread: false, date: 3_000 }),
+    message("m2", { subject: "Offer accepted", folder: "sent", accountId: other.id, unread: false, date: 4_000 }),
+    message("m3", { subject: "Older offer", date: 2_000 }),
+  ]);
+  const threads = api.threads;
+  api.threads = async q => {
+    if (q?.folder === "archive") throw new MailError("PRIVATE DIAGNOSTIC", 503);
+    return threads(q);
+  };
+  const host = mailToolHost(api);
+  const partial = await host.call("mail_list", { query: "offer", limit: 2 });
+  expect(partial.isError).toBe(false);
+  expect(partial.text).toMatch(/^Incomplete mail search\. Unavailable: archive\./);
+  expect(partial.text).toContain("2 conversations in inbox, sent");
+  expect(partial.text).toContain("Offer received (inbox)");
+  expect(partial.text).toContain("Offer accepted (sent) · account work@example.org");
+  expect(partial.text).toContain("work@example.org: last sync ");
+  expect(partial.text).not.toMatch(/PRIVATE|beforeId|Older offer/);
+  const scoped = await host.call("mail_list", { account: me.id, query: "offer" });
+  expect(scoped.text).toContain("Offer received");
+  expect(scoped.text).not.toMatch(/work@example.org|Offer accepted/);
+  const empty = await host.call("mail_list", { query: "absent" });
+  expect(empty.isError).toBe(true);
+  expect(empty.text).toContain("Unavailable: archive");
+  expect(empty.text).not.toContain("No matching conversations");
+  expect((await host.call("mail_list", { query: "offer", folder: "archive" })).isError).toBe(true);
+  expect(api.log).toEqual([]);
+});
+
+it("retains failures when all folders are down or access is denied", async () => {
+  const api = fakeMail([me], [message("m1", { subject: "Workshop offer" })]);
+  const host = mailToolHost(api);
+  const threads = api.threads;
+  api.threads = async q => {
+    if (q?.folder === "sent") throw new MailError("Denied", 403);
+    return threads(q);
+  };
+  const denied = await host.call("mail_list", { query: "offer" });
+  expect(denied.isError).toBe(true);
+  expect(denied.text).not.toContain("Workshop offer");
+  api.threads = async () => { throw new MailError("Unavailable", 503); };
+  const failed = await host.call("mail_list", { query: "offer" });
+  expect(failed.isError).toBe(true);
+  expect(failed.text).toContain("Unavailable: inbox, archive, sent");
+});
+
+it("uses the server's ascending ID cursor across folders with identical timestamps", async () => {
+  const api = fakeMail([me], [
+    message("m2", { folder: "inbox", threadId: "t2", subject: "Offer two", date: 4_000 }),
+    message("m1", { folder: "sent", threadId: "t1", subject: "Offer one", date: 4_000 }),
+  ]);
+  const page = await mailToolHost(api).call("mail_list", { query: "offer", limit: 1 });
+  expect(page.text).toContain("[t1]");
+  expect(page.text).toContain('beforeId: "t1"');
+  expect(page.text).not.toContain("[t2]");
+});
