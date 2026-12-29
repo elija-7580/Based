@@ -76,6 +76,7 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
     if (t !== source.current || t !== text) typed.current++;
     setTextState(t);
     onDraftChange?.(t);
+    if (draftKey) delivery.changed(source, t);
   };
   // Das Feld zeigt eine Erwähnung als „@Titel“; Entwurf und Nachricht behalten den Link.
   const source = useRef(text);
@@ -102,14 +103,29 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
 
   const delivery = useMemo(() => draftDelivery(client ?? {}, draftKey || inputID), [client, draftKey, inputID]);
   const [sending, setSending] = useState(delivery.busy);
+  const reportDraft = useRef(onDraftChange);
+  reportDraft.current = onDraftChange;
   useEffect(() => {
     setSending(delivery.busy());
-    return delivery.subscribe(accepted => {
+    return delivery.subscribe((accepted, edit) => {
+      if (edit) {
+        if (edit.from === source || !draftKey || edit.text === source.current) return;
+        source.current = edit.text;
+        typed.current++;
+        setTextState(edit.text);
+        reportDraft.current?.(edit.text);
+        return;
+      }
       setSending(delivery.busy());
+      if (delivery.busy()) sentAt.current = typed.current;
       // „Weiter“ senden, ändern und wieder „Weiter“ schreiben ist die nächste Nachricht: Sie bleibt (Astra, E15-005).
-      if (accepted !== undefined && sentAt.current === typed.current) setTextState(now => now === accepted ? "" : now);
+      if (accepted !== undefined && sentAt.current === typed.current && source.current === accepted) {
+        source.current = "";
+        setTextState("");
+        reportDraft.current?.("");
+      }
     });
-  }, [delivery]);
+  }, [delivery, draftKey]);
   const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
   // The first send assigns a new chat ID and remounts this field during delivery.
   useEffect(() => {
@@ -125,9 +141,9 @@ function ComposerField({ client, pictures, modelPicker, permission, list, showDe
     const done = (ok: boolean | void) => {
       batch?.finish(ok !== false);
       if (ok === false) { delivery.finish(); return; }
+      // A field opened during delivery has no local edit history. The shared revision also covers retyped identical words.
+      if (draft.revision() !== at) { delivery.finish(); return; }
       draft.acknowledge(sent, at);
-      // Nur leeren, wenn inzwischen nichts Neues getippt wurde
-      setTextState((now) => { if (now === sent && sentAt.current === typed.current) { onDraftChange?.(""); return ""; } return now; });
       delivery.finish(sent);
       if (mayRefocus(field.current)) field.current?.focus();
     };
