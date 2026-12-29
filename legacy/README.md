@@ -12,8 +12,8 @@ MCP) shares. Synced through your own iCloud and/or your own server. Modeled on
 Notion's features and built clean-room from public documentation.
 
 > Prototype. 142 of 179 tracked features are implemented, 22 partially;
-> see [`replica/features.csv`](replica/features.csv) for the parity matrix and
-> [`replica/build-log.md`](replica/build-log.md) for progress.
+> see [`replica/features.csv`](../replica/features.csv) for the parity matrix and
+> [`replica/build-log.md`](../replica/build-log.md) for progress.
 > The core package is unit-tested on Linux. The SwiftUI app has been
 > type-checked against API stubs only — the first Xcode build may still need
 > small fixes (see *Status* below).
@@ -23,16 +23,16 @@ Notion's features and built clean-room from public documentation.
 **New (Pass 23):** **meeting notes** (`/meet`) — records microphone and system audio as separate tracks, transcribes
 on device (Parakeet v3, 25 languages incl. German) live and again in full after you stop, separates speakers, links
 every line and note to the audio, takes pages and notes as context, summarises with your configured AI engine and
-can recognise voices across meetings (opt-in, device-only) — see [`docs/meeting-notes.md`](docs/meeting-notes.md).
+can recognise voices across meetings (opt-in, device-only) — see [`docs/meeting-notes.md`](../docs/meeting-notes.md).
 **Sharing** through `based-server`: Full access / Can edit / Can comment / Can view on a page and everything inside
-it, access links, invites, publish to web, sync filtered by role — see [`docs/sharing.md`](docs/sharing.md).
+it, access links, invites, publish to web, sync filtered by role — see [`docs/sharing.md`](../docs/sharing.md).
 
 **New (Pass 20):** chat engine/model/effort/permission picker for Claude Code, Codex, Gemini CLI, OpenCode and API
 models, with live thinking, tool cards, inline diffs, approval prompts, a working folder, `@` mentions and `/` commands;
 inline AI ("space" on an empty line) and a floating formatting toolbar in the editor; syntax-highlighted code; Notion-
 style menus, drag handle and drop line; **Sync v2** (server-sequenced, paged, resumable, long poll; see
-[`docs/sync-protocol.md`](docs/sync-protocol.md)); faster open (−50 %) and less memory (−45 %); a lossless
-workspace archive; and a first **web client** at `based-server /app` ([`docs/platforms.md`](docs/platforms.md)).
+[`docs/sync-protocol.md`](../docs/sync-protocol.md)); faster open (−50 %) and less memory (−45 %); a lossless
+workspace archive; and a first **web client** at `based-server /app` ([`docs/platforms.md`](../docs/platforms.md)).
 
 - **Pages**: tree in sidebar, drag & drop, icons (emoji/image), covers, fonts,
   small text, full width, lock, duplicate, move, favorites, trash with restore,
@@ -54,7 +54,7 @@ workspace archive; and a first **web client** at `based-server /app` ([`docs/pla
 - **Sync**: your own Based server is the main channel (sync v2, change log,
   offline-first, HLC last-writer-wins per record, fractional-index ordering).
   iCloud (CloudKit `CKSyncEngine`, private DB) is experimental and off by
-  default; use one channel on all devices (see [sync channels](docs/sync-protocol.md#channels)).
+  default; use one channel on all devices (see [sync channels](../docs/sync-protocol.md#channels)).
 - **Import / export**: **1:1 import from Notion** — through the Notion API
   (paste page / database links or import everything shared with an
   integration: formatting, colors, toggles, callouts, columns, tables, synced
@@ -180,7 +180,7 @@ share extension, widgets, watchOS target.
 - `ci/github-actions-ci.yml` — CI template (copy to `.github/workflows/ci.yml`)
 - `replica/` — recon, architecture, parity matrix, build log
 - `docs/` — sync protocol, sharing, platforms; `docs/adr/` — architecture
-  decision records ([index](docs/adr/README.md))
+  decision records ([index](../docs/adr/README.md))
 
 ## Build
 
@@ -398,7 +398,7 @@ separate workflow, `.github/workflows/release.yml`. To turn CI on once: github.c
 file* → name `.github/workflows/ci.yml` → paste the file → *Commit* (the agent integration is not allowed to
 write workflow files).
 
-Honest status of every requirement: [`replica/backlog.md`](replica/backlog.md).
+Honest status of every requirement: [`replica/backlog.md`](../replica/backlog.md).
 
 Tests on Linux: `make test` → BasedCore 62, BasedBrain 51 (incl. diagnostic report rendering, Swift
 demangling, previous-run log tail, page-list caches, background backlink index, sub-agents end-to-end against a fake

@@ -3,23 +3,25 @@
 
 # Based · Architektur im Überblick
 
-Stand: 22. 12. 2026. Diese Seite sagt, welcher Teil wofür zuständig ist, was bei Störungen passiert und wo die Regeln im
-Einzelnen stehen. Wer etwas ändert, liest zuerst hier und dann das verlinkte Dokument.
+Die [Einrichtung](../../README.md#develop) und die [Arbeitsregeln](../../AGENTS.md) gelten für das ganze Repository.
+Diese Übersicht führt von der Aufgabe zur Implementierung. Die Fachtexte unten beschreiben die jeweiligen Verträge.
 
-## Teile
+## Einstiegspunkte
 
-| Teil | Aufgabe |
+| Aufgabe | Wo anfangen |
 |---|---|
-| `packages/core` | Datenmodell und `WorkspaceStore`: Seiten, Blöcke, Datenbanken, Ansichten. Kennt weder Netz noch Oberfläche |
-| `packages/sync` | Abgleich, Freigaben, SQLite-Treiber, Erholung nach Schreibfehlern |
-| `packages/brain` | Agenten, Läufe, Routinen, Aufgaben, Eingang, Werkzeuge. Läuft unverändert in App und Server |
-| `packages/editor`, `database-ui`, `ui`, `design-tokens` | Oberfläche, Bausteine, Werte |
-| `apps/web` | die App. Der Store lebt in einem Worker; Fenster und Tabs sprechen mit ihm über `StoreClient` |
-| `apps/desktop`, `apps/mobile`, `apps/watch` | Hüllen um dieselbe Web-App und die Uhr |
-| `apps/server` | Abgleich für alle Geräte, Mail, Kalender, Routinen und Läufe ohne offene App, MCP |
+| Records, Seiten, Datenbanken | `packages/core/src/store/store.ts` (`WorkspaceStore`), `database-ops.ts`. Import und Export unter `packages/core/src/interop/` |
+| Abgleich und Speicherung | `packages/sync/src/client.ts` (`SyncClient`), `writes.ts` für Schreibfehler. Zusammenführung unter `packages/core/src/store/merge-*.ts` |
+| Editor und Oberfläche | `packages/editor/src/blocks/BlockEditor.tsx`, `packages/editor/src/yjs/` für gemeinsamen Text, `packages/database-ui` für Ansichten. Gemeinsame Komponenten in `packages/ui`, Werte in `packages/design-tokens`. Es gilt das [Element-System](../design/elements.md) |
+| Web-App | `apps/web/src/App.tsx` und `shell/`. Unter `worker/` sendet `client.ts` Anfragen, `leader.ts` koordiniert Tabs und `host.ts` führt die Befehle auf dem Store aus |
+| Kommentare | `apps/web/src/components/PageDiscussion.tsx` für Seiten und markierte Textstellen. Berechtigungen bestimmen, wer bearbeiten, löschen und erledigen darf |
+| Geräte | [Mac](../desktop.md) unter `apps/desktop`. [iPhone und iPad](../mobile.md) in `apps/mobile/ios`, [Android](../../apps/android/README.md) in `apps/android`. Die nativen Ansichten nutzen die Brücke in `apps/web/src/mobile`. [Watch](../watch.md) in `apps/watch` |
+| Aufgaben, Läufe und Werkzeuge | `packages/brain/src/domain/`, `agents/`, `tools/`. Gemeinsame Logik für App und Server |
+| Server und Kommandozeile | `apps/server/src/main.ts` startet den Dienst, `app.ts` verbindet Routen, Sync und Dienste. `apps/cli/src/main.ts` ist der CLI-Einstieg |
 
-Abhängigkeiten zeigen nur nach unten: `apps` → `brain`, `sync`, `editor`, `database-ui` → `core`. `core` hängt von keinem
-anderen Paket ab, `brain` und `sync` kennen einander nicht.
+`packages/*` importiert keine App. `brain` und `sync` verwenden `core` unabhängig voneinander.
+Tests zu Core, Sync, Brain und Editor liegen jeweils unter `test/` im Paket, Web-Tests neben dem Code und Browserfälle
+in `apps/web/e2e/`. Für die Wahl des Prüflaufs siehe [AGENTS.md](../../AGENTS.md).
 
 ## Speichern
 
@@ -36,12 +38,14 @@ Das Format ist nur erweiterbar, nie umzudeuten: [data-format.md](../data-format.
 
 ## Abgleich
 
-Jeder Record trägt einen Zeitstempel; der jüngste gewinnt, Löschungen sind ebenfalls gestempelt. Jedes Gerät hat alles
-Eigene lokal und arbeitet offline weiter. Text in offenen Seiten geht zusätzlich in Echtzeit über `/collab`.
-Regeln: [sync-protocol.md](../sync-protocol.md), Befunde und Grenzen: [sync-integrity.md](../sync-integrity.md).
+Auf dem Server entscheidet der Stempel pro Record, auch bei Löschungen. Hat ein Gerät noch lokale Änderungen,
+kann der Client vor dem Senden beide Stände mit der gemeinsamen Ausgangsversion vergleichen. Er führt unter anderem
+Text, Blockeigenschaften und Einträge mehrwertiger Felder zusammen. Für offene Seiten gibt es zusätzlich `/collab`.
+Die genauen Regeln und Ausnahmen stehen im [Sync-Protokoll](../sync-protocol.md). [Sync-Integrität](../sync-integrity.md)
+dokumentiert Prüfungen und Grenzen.
 
-Geprüft am 22. 12. 2026 mit zwei Browsern, 2.000 Seiten und einem echten Server: ein Gerät offline, dann der Server mit
-`kill -9` beendet, auf beiden Geräten weitergeschrieben, Server neu gestartet. Danach hatten beide denselben Stand.
+Beim Test am 22. Dezember 2026 mit zwei Browsern und 2.000 Seiten hatten beide Geräte nach Offline-Änderungen,
+einem erzwungenen Serverstopp (`kill -9`) und dem Neustart wieder denselben Stand.
 
 ## Läufe von Agenten
 
@@ -72,16 +76,16 @@ Eine neue Funktion ist erst fertig, wenn man sie an ihrem Ort **und** mit ⌘K f
 - Etwas anlegen: Eintrag in `commands` (`App.tsx`). Er erscheint unter „Create“ und in ⌘K.
 - Neuer Reiter in einem Bereich: Zeile in `PLACES` (`apps/web/src/shell/quickCommands.ts`).
 - Neue Einstellung: `keywords` beim Abschnitt; was nur mit KI sichtbar ist, in `aiKeywords`.
-- Neuer Bereich: `shell/sidebarNav.ts`, Regeln in [ADR 0019](../adr/0019-workspace-navigation.md).
-
-Objekte und ihre Verbindungen: [object-relations.md](object-relations.md).
+- Neuer Bereich: `shell/sidebarNav.ts`, Hintergrund im Vorschlag [ADR 0019](../adr/0019-workspace-navigation.md).
 
 ## Bekannte Grenzen
 
 - Offene Risiken der Automationen stehen in [automation-reliability.md](automation-reliability.md#offene-risiken).
-- Seitenkommentare gehören zur ganzen Seite, nicht zu einer Textstelle. Bearbeiten, Löschen und Erledigen fehlen.
+- Bei einem Wechsel des Store-Tabs kann eine bereits ausgeführte Aktion erneut ankommen, falls ihre Antwort
+  verloren ging. `leader.ts` beschreibt den Unterschied zwischen wiederholbaren Editor-Updates und Befehlen wie dem Anlegen einer Seite.
 
-## Weitere Dokumente
+## Betrieb, Entscheidungen und Planung
 
-[target-structure.md](target-structure.md) (Bereiche), [task-project-migration.md](task-project-migration.md),
-[device-runtime.md](device-runtime.md), Entscheidungen in [docs/adr](../adr/README.md).
+- [Objekte und Verbindungen](object-relations.md) und [Ausführung auf Geräten](device-runtime.md) ergänzen die Implementierungsübersicht.
+- [ADRs](../adr/README.md) halten Entscheidungen und deren Status fest. Frühere Prüfberichte liegen in `docs/reviews/`.
+- [Zielstruktur](target-structure.md) und [Migrationsvorschlag](task-project-migration.md) enthalten auch geplante Schritte.

@@ -174,7 +174,7 @@ const KIT: Item[] = [
   { name: "Chip pressed", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Title only" }), states: ["rest", "hover"] },
   { name: "Chip disabled", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Shared only" }), states: ["disabled"] },
   { name: "Menu trigger", loc: (p) => p.getByTestId("astryx-kit").getByRole("button", { name: "Page menu" }), states: ["rest", "hover", "focus"] },
-  // Element-System v11 (BSD-525): Umschalter und Filter-Pille
+  // Element-System (BSD-525): Umschalter und Filter-Pille
   { name: "Switcher segment", loc: (p) => p.getByTestId("kit-switcher").getByRole("radio", { name: "Graph" }), states: ["rest", "hover", "focus"] },
   { name: "Switcher selected", loc: (p) => p.getByTestId("kit-switcher").getByRole("radio", { name: "Pages" }), states: ["rest", "hover"] },
   { name: "Picker", loc: (p) => p.getByTestId("kit-picker").getByRole("button"), states: ["rest", "hover", "focus"] },
@@ -648,7 +648,7 @@ test("Zustands-Galerie erkennt eine fremde Überfahren-Farbe", async ({ page }) 
   expect(bad).toContain("rgb(35, 131, 226)");
 });
 
-// BSD-525: die neuen Bausteine des Element-Systems (docs/design/elements.md, Abschnitt 4) im Design-Kit – Höhe md,
+// BSD-525: die neuen Bausteine des Element-Systems (docs/design/elements.md) im Design-Kit – Höhe md,
 // Filter-Pille mit Häkchen und aktivem Zustand, Seitenblatt rechts mit 480 px und Escape, Hinweis unten Mitte.
 for (const theme of ["light", "dark"] as const) {
   test(`Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (${theme})`, async ({ page }) => {

@@ -1,4 +1,4 @@
-/* Element-System v11 (docs/design/elements.md): Aussehen der neuen Bausteine, nur Tokens. */
+/* Element-System (docs/design/elements.md): Aussehen der neuen Bausteine, nur Tokens. */
 .based-switcher, .based-picker { display: inline-flex; }
 .based-switcher[data-fill] { display: flex; width: 100%; }
 .astryx-segmented-control { min-height: var(--control-md); }
