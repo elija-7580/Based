@@ -7,6 +7,15 @@ import { BasedButton } from "@based/ui/astryx";
 import { composerDraft } from "../shell/composerDraft.js";
 import { Composer, type ComposerProps } from "./Composer.js";
 
+export const mainDraftKey = JSON.stringify(["main-conversation"]);
+
+export function homeDraftKey(projectID: string, followID: string | undefined, legacy: boolean, converse: boolean) {
+  if (legacy) return "home";
+  if (followID) return JSON.stringify(["home-follow", followID]);
+  if (projectID) return JSON.stringify(["project-chat", projectID]);
+  return converse ? mainDraftKey : "home";
+}
+
 type Props = ComposerProps & { draftKey: string; snap: AgentSnapshot | undefined; projectID: string; followID?: string | undefined };
 
 /** Switching the recipient may keep the words, never the decision to send them. */
@@ -33,7 +42,7 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
   const changed = bound !== undefined && bound !== recipient;
   const onChange = (text: string) => {
     if (text.trim()) {
-      if (current.current === undefined) bind(recipient);
+      if (current.current === undefined) bind(binding.read() || recipient);
     } else if (current.current !== undefined) {
       // Composer also reports acknowledgements from a state updater.
       current.current = undefined;

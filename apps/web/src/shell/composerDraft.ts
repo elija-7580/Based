@@ -45,7 +45,7 @@ export function deviceDraft(scope: string, lasting = true) {
 
 // A route can unmount while its request is in flight. Only the same workspace
 // and draft share that delivery. Never keep draft contents in a global cache.
-type Listener = (accepted?: string) => void;
+type Listener = (accepted?: string, edit?: { from: object; text: string }) => void;
 const deliveries = new WeakMap<object, Map<string, { busy: boolean; listeners: Set<Listener> }>>();
 export function draftDelivery(client: object, key: string) {
   let scopes = deliveries.get(client);
@@ -64,6 +64,11 @@ export function draftDelivery(client: object, key: string) {
     subscribe(listener: Listener) {
       entry().listeners.add(listener);
       return () => { scopes.get(key)?.listeners.delete(listener); prune(); };
+    },
+    // Share live edits only with mounted views of this workspace and draft.
+    changed(from: object, text: string) {
+      const value = scopes.get(key);
+      if (value) for (const listener of value.listeners) listener(undefined, { from, text });
     },
     begin() {
       const value = entry();

@@ -13,7 +13,7 @@ import { TurnBrainExtras } from "../brain/BrainChatUI.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
 import { ContextRing } from "./ContextRing.js";
-import { Composer } from "../components/Composer.js";
+import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { RunApproval } from "../home/RunApproval.js";
@@ -182,7 +182,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         <BasedButton variant="ghost" label="Send anyway" onClick={() => { allowed.current = held.text; setAgain((n) => n + 1); }} />
         {secrets.available && secrets.manage && writable ? <BasedButton label="Store safely…" onClick={() => setStoring(true)} /> : null}</span>} /></div> : null}
       {storing && pasted ? <div className="chat-handing"><SecretForm value={pasted.found.value} onClose={() => setStoring(false)} onSaved={stored} /></div> : null}
-      <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["main-conversation"])} label="Message the main agent" showDetails={false}
+      <RequestComposer projectID="" snap={snap} client={client} inputID={inputID} draftKey={mainDraftKey} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
         notice={context} onDraftChange={setDraft} submitRequest={again}

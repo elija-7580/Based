@@ -7,7 +7,7 @@ import { AgentStore } from "@based/brain";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { RequestComposer } from "./RequestComposer.js";
+import { RequestComposer, homeDraftKey, mainDraftKey } from "./RequestComposer.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const close of cleanup.splice(0)) close(); sessionStorage.clear(); });
@@ -75,4 +75,53 @@ it("allows a new draft after explicitly clearing the previous one", () => {
   t.type("For the second project");
   t.submit();
   expect(t.send).toHaveBeenCalledExactlyOnceWith("For the second project");
+});
+
+it("keeps Home on the matching chat, separating older drafts, offline requests and specific follow-ups", () => {
+  expect(homeDraftKey("", undefined, false, true)).toBe(mainDraftKey);
+  expect(homeDraftKey("a", undefined, false, true)).toBe(JSON.stringify(["project-chat", "a"]));
+  expect(homeDraftKey("a", undefined, false, true)).not.toBe(homeDraftKey("b", undefined, false, true));
+  expect(homeDraftKey("a", "r", false, true)).not.toBe(homeDraftKey("a", "s", false, true));
+  expect(homeDraftKey("", undefined, false, false)).toBe("home");
+  expect(homeDraftKey("a", undefined, true, true)).toBe("home");
+});
+
+it("mirrors both open views of one conversation, clears on receipt and keeps edits across a late reply", async () => {
+  const store = new AgentStore(new WorkspaceStore({ node: "test", persistence: new MemoryPersistence() }));
+  const host = document.createElement("main");
+  document.body.append(host);
+  const root = createRoot(host);
+  cleanup.push(() => { root.unmount(); host.remove(); });
+  const client = {} as import("../worker/client.js").StoreClient;
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const send = vi.fn().mockImplementationOnce(() => true).mockReturnValueOnce(pending);
+  const view = (id: string, key: string) => <RequestComposer key={id} client={client} inputID={id}
+    snap={store.snapshot()} projectID="" draftKey={key} showDetails={false} onSubmit={send} />;
+  flushSync(() => root.render(<>{view("home", homeDraftKey("", undefined, false, true))}{view("panel", mainDraftKey)}
+    {view("other", "unrelated")}</>));
+  const [a, b, other] = Array.from(host.querySelectorAll("textarea")) as [HTMLTextAreaElement, HTMLTextAreaElement, HTMLTextAreaElement];
+  const type = (field: HTMLTextAreaElement, value: string) => flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const submit = (field: HTMLTextAreaElement) => flushSync(() => {
+    field.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  type(a, "Home");
+  expect(b.value).toBe("Home");
+  expect(other.value).toBe("");
+  submit(b);
+  expect(send).toHaveBeenCalledExactlyOnceWith("Home");
+  expect([a.value, b.value]).toEqual(["", ""]);
+  type(b, "Again");
+  submit(a);
+  submit(b);
+  expect(send).toHaveBeenCalledTimes(2);
+  type(b, "Changed");
+  type(a, "Again");
+  finish();
+  await pending;
+  await new Promise(r => setTimeout(r, 0));
+  expect([a.value, b.value, other.value]).toEqual(["Again", "Again", ""]);
 });
