@@ -5,7 +5,7 @@ import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type Compan
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
-import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
+import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
@@ -119,6 +119,7 @@ export interface AssignOptions {
   projectID?: string;
   parentID?: string;
   squadID?: string;
+  squadPart?: true;
   /** Aufgabe (Zeile eines Trackers), für die der Lauf arbeitet, und der Personen-Wert, über den er vergeben wurde. */
   taskRowID?: string;
   orderSource?: RunData["orderSource"];
@@ -832,7 +833,7 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID, ...(opts.squadPart && { squadPart: true as const }) } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
@@ -1922,7 +1923,14 @@ export class AgentStore {
     // Nachrichten an den Hauptagenten zählen für sich: ein langes Gespräch verdrängt keine Läufe aus der Übersicht.
     let turns = 0, others = 0;
     const turnChats = runs.flatMap((r) => (isConversationTurn(r.data) && r.data.chatID ? [r.data.chatID] : []));
-    const visible = runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id));
+    const show = new Set(runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id)).map(r => r.id));
+    // Never display a completed lead without its still-running parts at the snapshot boundary.
+    for (const [lead, parts] of conversationParts(runs)) {
+      if (!show.has(lead) && !parts.some(p => show.has(p.id) || !isRunFinished(p.data.status))) continue;
+      show.add(lead);
+      for (const part of parts) show.add(part.id);
+    }
+    const visible = runs.filter(r => show.has(r.id));
     const schedules = this.schedules(), checkIn = schedules.find((s) => s.id === CHECK_IN_ID);
     return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: checkIn ? schedules.filter((s) => s !== checkIn) : schedules, ...(checkIn ? { checkIn } : {}), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
   }

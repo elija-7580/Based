@@ -14,7 +14,7 @@ import type { DueItem } from "../home/due.js";
 import { fromMs, toMs } from "../agents/basics.js";
 import type { Rec, RunData } from "../agents/records.js";
 import { CHECK_IN_ROLE } from "../agents/checkIn.js";
-import { inConversation } from "../agents/conversation.js";
+import { conversationParts, inConversation } from "../agents/conversation.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
 import { waitsForUser } from "../agents/taskState.js";
@@ -131,9 +131,13 @@ export const externalTarget = (r: { id: string; data: RunData }): NotificationTa
 
 export function runNotifications(src: RunSource, nowMs: number): NotificationDraft[] {
   const out: NotificationDraft[] = [];
+  const decisions = new Set<string>();
+  for (const parts of conversationParts(src.runs).values()) {
+    for (const part of parts) if (part.data.status === "needsYou" && part.data.approval) decisions.add(part.id);
+  }
   for (const r of src.runs) {
     const d = r.data;
-    if (d.kind === "chat" || d.parentID || typeof d.purpose === "string") continue;
+    if (d.kind === "chat" || (d.parentID && !decisions.has(r.id)) || typeof d.purpose === "string") continue;
     // Eine Idee meldet sich über ihre Quittung im Eingang: Stand, Grund fürs Warten, „Filed“ mit Weg zur Notiz. Der
     // Lauf dahinter bleibt unter den Läufen sichtbar, meldet sich aber nur, wenn er scheitert. Sonst stehen je
     // Sprachnotiz zwei Einträge da, und „needs your approval“, solange bloß die Spracherkennung läuft.
