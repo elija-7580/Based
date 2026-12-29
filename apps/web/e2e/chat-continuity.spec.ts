@@ -5,10 +5,10 @@ import { expect, test } from "@playwright/test";
 
 type Hooks = {
   __based: { client: { agents<T>(action: unknown): Promise<T> } };
-  __basedTasks: { useTalkScript(answer: unknown[], background: unknown[], delay?: number): void };
+  __basedTasks: { useTalkScript(answer: unknown[], background: unknown[], delay?: number): void; useRunScript(script: unknown[], delay?: number): void };
 };
 
-test("@smoke Home, dock and full chat keep one main conversation", async ({ page }) => {
+test("@smoke Home, dock and full chat keep one main conversation", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.addInitScript(() => {
     localStorage.setItem("based.ai", "true");
@@ -23,10 +23,8 @@ test("@smoke Home, dock and full chat keep one main conversation", async ({ page
     return __based.client.agents<{ id: string }>({ op: "createProject", name: "Studio review" });
   });
   const sample = async (label: string) => {
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const data = await page.screenshot({ type: "jpeg", quality: 85, animations: "disabled" });
-    // Draft review only. Only a fresh synthetic test workspace is rendered here.
-    for (const part of data.toString("base64").match(/.{1,3000}/g) ?? []) console.log("CHAT_SAMPLE_" + label + " " + part);
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+      await page.screenshot({ path: `test-results/screens/web-chat-continuity-${label}-dark-1280.png`, animations: "disabled" });
   };
   const draft = "Which cover is ready?";
   await page.locator("#home-ask").fill(draft);
@@ -35,17 +33,46 @@ test("@smoke Home, dock and full chat keep one main conversation", async ({ page
   await expect(panel.getByRole("textbox", { name: "Message the main agent" })).toHaveValue(draft);
   await expect(page.locator("#home-ask")).toHaveCount(0);
   await sample("home");
+  const chooser = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: "Attach document" }).click();
+  await (await chooser).setFiles({ name: "review.txt", mimeType: "text/plain", buffer: Buffer.from("Cover review") });
+  await expect(panel).toContainText("review.txt");
   await page.goto("/#chat-project/" + project.id);
   await expect(page.getByTestId("project-thread")).toContainText("Studio review");
   await page.getByRole("textbox", { name: "Ask the main agent", exact: true }).fill("Review the first cover");
+  await expect(page.getByTestId("chat-page")).not.toContainText("review.txt");
   await sample("project");
   const field = page.getByRole("textbox", { name: "Ask the main agent", exact: true });
   await page.keyboard.press("ControlOrMeta+Shift+j");
   await expect(panel.getByTestId("project-thread")).toContainText("Studio review");
   await expect(field).toHaveValue("Review the first cover");
   await expect(page.locator("#home-ask")).toHaveValue(draft);
+  await expect(page.getByTestId("home")).toContainText("review.txt");
+  await expect(panel).not.toContainText("review.txt");
   await page.keyboard.press("ControlOrMeta+Shift+j");
   await expect(page).toHaveURL(new RegExp("#chat-project/" + project.id + "$"));
   await expect(panel).toHaveCount(0);
   await expect(field).toHaveValue("Review the first cover");
+});
+
+test("@smoke Phone web keeps an unsupported image and caption before sending", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#chat/main");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const field = page.getByRole("textbox", { name: "Message the main agent" });
+  await field.fill("Read the sample");
+  const form = page.locator("form").filter({ has: field });
+  const choose = page.waitForEvent("filechooser");
+  await form.getByRole("button", { name: "Add pictures" }).click();
+  await (await choose).setFiles({ name: "sample.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
+  await expect(form.getByAltText("Image 1")).toBeVisible();
+  await expect(form).toContainText("Pictures kept");
+  await expect(form.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await field.press("Enter");
+  await expect(field).toHaveValue("Read the sample");
+  await expect(form.getByAltText("Image 1")).toBeVisible();
+  await expect(page.getByTestId("chat-panel")).toHaveCount(0);
+  await expect(page.getByTestId("main-conversation").getByTestId("user-message")).toHaveCount(0);
 });
