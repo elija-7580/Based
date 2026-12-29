@@ -7,15 +7,15 @@ type Project = { id: string; data: { lead: { agentID: string } } };
 type Run = { id: string; data: { status: string; result?: string } };
 type Hooks = {
   __based: { client: { agents<T>(action: unknown): Promise<T> } };
-  __basedTasks: { useRunScript(script: unknown[]): void; runtime: { agents: { approve(id: string, call: string, ok: boolean): Promise<boolean> } } };
+  __basedTasks: { useRunScript(script: unknown[]): void };
 };
 const question = "Which venue would you choose for the workshop? Check the capacity and explain your recommendation.";
 const result = "I recommend the studio. Its 32 seats leave four places for guests. The smaller room only seats 24.";
 
-test("@smoke Project chat keeps the lead’s decision and result on the original request", async ({ page }) => {
+for (const theme of ["light", "dark"] as const) test(`@smoke The project lead’s question, decision and result stay in one entry · ${theme}`, async ({ page, browserName }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 820 });
-  await page.addInitScript(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "light" })));
+  await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.waitForFunction(() => "__basedTasks" in globalThis);
@@ -31,28 +31,42 @@ test("@smoke Project chat keeps the lead’s decision and result on the original
     { tool: "create_page", input: { title: "Workshop venues" } }, { text },
   ]), result);
   const run = await act<Run>({ op: "messageProject", id: a.id, expected: a.data.lead, text: question });
-  const current = () => act<Run & { data: { approval?: { callID: string } } }>({ op: "run", id: run.id });
-  const status = async () => (await current()).data.status;
+  const status = async () => (await act<Run>({ op: "run", id: run.id })).data.status;
   const entry = thread.locator("article.thread-entry");
   const evidence = async (label: string) => {
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const data = await entry.screenshot({ type: "jpeg", quality: 87, animations: "disabled" });
-    // Draft review only. The new browser profile contains just these synthetic test records.
-    for (const part of data.toString("base64").match(/.{1,3000}/g) ?? []) console.log("PROJECT_SAMPLE_" + label + " " + part);
+    for (const [width, height] of [[900, 600], [1728, 1000], [1280, 820]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => thread.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      if (width === 1280 || (label === "done" && theme === "dark")) {
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const data = await entry.screenshot({ type: "jpeg", quality: 87, animations: "disabled" });
+        // Draft review only. The new browser profile contains just these synthetic test records.
+        for (const part of data.toString("base64").match(/.{1,3000}/g) ?? []) console.log("PROJECT_SAMPLE_" + label + "_" + theme + "_" + width + " " + part);
+      }
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+        await page.screenshot({ path: `test-results/screens/project-results-${theme}-${width}-${label}.png`, animations: "disabled" });
+    }
   };
   await expect.poll(status, { timeout: 20_000 }).toBe("needsYou");
   await expect(entry).toHaveCount(1);
   await expect(thread).not.toContainText("Other venue");
-  await expect(entry).toContainText("Which venue");
+  await expect(entry).toHaveAttribute("data-object", "run:" + run.id);
+  await expect(entry.locator(".thread-input")).toContainText(question);
+  const review = entry.getByTestId("run-approval");
+  await expect(review).toHaveCount(1);
   await evidence("waiting");
-  const callID = (await current()).data.approval!.callID;
-  await page.evaluate(({ id, call }) => (globalThis as unknown as Hooks).__basedTasks.runtime.agents.approve(id, call, true), { id: run.id, call: callID });
+  await review.getByRole("button", { name: /^Allow( A| once)?$/ }).click();
   await expect.poll(status, { timeout: 20_000 }).toBe("done");
-  await expect(entry).not.toHaveAttribute("data-needs", "true");
+  await expect(review).toHaveCount(0);
+  await expect(entry).toHaveAttribute("data-object", "run:" + run.id);
+  await expect(entry.locator(".thread-result")).toContainText(result);
   await expect(entry).toHaveCount(1);
   await evidence("done");
-  expect((await current()).data.result).toContain(result);
+  expect(await act<unknown[]>({ op: "tasks" })).toHaveLength(0);
   await page.goto("/#chat-project/" + b.id);
   await expect(thread).toContainText("Other venue");
   await expect(thread).not.toContainText("Which venue");
+  await page.goto("/#chat-project/" + a.id);
+  await expect(entry.locator(".thread-result")).toContainText(result);
+  await expect(review).toHaveCount(0);
 });

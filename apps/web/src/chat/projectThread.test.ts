@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import type { AgentSnapshot, ChatInfo } from "@based/brain";
+import { MAIN_AGENT_ID, type AgentSnapshot, type ChatInfo } from "@based/brain";
 import { routeFromHash, routeToHash } from "../shell/router.js";
-import { groupChats, isTalk, projectThread } from "./projectThread.js";
+import { groupChats, isTalk, projectFollowUp, projectThread } from "./projectThread.js";
 
 type Run = AgentSnapshot["runs"][number];
 const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0, estimated: false };
@@ -36,6 +36,34 @@ describe("project conversations", () => {
     expect(entries[0]?.runs.map((r) => r.id)).toEqual(["images"]);
     expect(entries[0]?.needsYou).toBe(true);
   });
+  it("groups only matching parallel parts under the lead, even when a part arrives first", () => {
+    const part = { parentID: "lead", squadID: "s", squadPart: true as const };
+    const entries = projectThread({ tasks: [], runs: [
+      run("review", { ...part, status: "needsYou" }),
+      run("elsewhere", { ...part, projectID: "two" }), run("wrong team", { ...part, squadID: "q" }),
+      run("lead", { squadID: "s", result: "Draft" }), run("other device", { ...part, deviceID: "laptop" }),
+      run("research", part), run("reply", { parentID: "lead", squadID: "s", via: "project-reply" }),
+    ] }, "one");
+    expect(entries[0]).toMatchObject({ key: "run:lead", status: "needsYou", needsYou: true });
+    expect(entries[0]?.runs.map(r => r.id)).toEqual(["lead", "review", "research"]);
+    expect(entries.slice(1).map(e => e.key).sort()).toEqual(["run:other device", "run:reply", "run:wrong team"]);
+    expect(projectFollowUp(entries, "one")).toBeUndefined();
+  });
+
+  it("selects only a completed project turn by its start, never by a delayed update or an ambiguous tie", () => {
+    const late = { ...run("old", { result: "Older" }), updatedAt: 20 };
+    const fresh = run("new", { startedAt: 5, result: "Current", squadID: "s" });
+    const target = (...runs: Run[]) => projectFollowUp(projectThread({ tasks: [], runs: [late, fresh, ...runs] }, "one"), "one");
+    expect(target(run("other", { projectID: "two", startedAt: 6 }))).toEqual({ replyTo: "new", title: "new", agentID: "a", squadID: "s" });
+    expect(target(run("same time", { startedAt: 5, result: "Also current" }))).toBeUndefined();
+    expect(target(run("pending", { startedAt: 6, status: "running" }))).toBeUndefined();
+    const request = task("request", "one");
+    Object.assign(request.data, { answer: "Ready", runID: "mirror" });
+    const entries = projectThread({ tasks: [request], runs: [] }, "one");
+    expect(projectFollowUp(entries, "one")).toEqual({ replyTo: "mirror", agentID: MAIN_AGENT_ID, title: "request" });
+    expect(projectFollowUp(entries, "two")).toBeUndefined();
+  });
+
   it("keeps own, pinned and current conversations visible while reducing run transcript clutter", () => {
     const chats = [chat("own"), chat("pinned", true), chat("current"), chat("transcript")];
     const runs = chats.map(({ id }) => run(id, { chatID: id, kind: id === "own" ? "chat" : "subagent" }));

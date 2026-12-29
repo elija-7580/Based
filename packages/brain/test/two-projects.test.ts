@@ -55,7 +55,17 @@ it("persists one decision between two same-named projects and resumes the approv
   void before.start(draft.id);
   await vi.waitFor(() => expect(first.agents.run(draft.id)?.data.approval?.name).toBe("create_page"));
   const approval = first.agents.run(draft.id)!.data.approval!;
-  first.agents.updateRun(late.id, { status: "done", result: "Schedule checked." });
+  // While the first project waits, stop the other one and retry exactly that run.
+  expect(first.agents.stopRun(late.id)?.data.status).toBe("cancelled");
+  const stopped = first.store.allRecords();
+  expect(first.agents.restartRun(late.id, 0).id).toBe(late.id);
+  expect(() => first.agents.restartRun(late.id, 0)).toThrow(/changed/);
+  const schedule = new ScriptedEngine({ script: [{ text: "Schedule checked." }] });
+  const retry = new AgentRunner({ backend: backend(first.agents, first.store), now: () => clock, engine: () => schedule });
+  await retry.start(late.id);
+  await retry.shutdown();
+  expect(schedule.requests).toHaveLength(1);
+  expect(first.agents.run(late.id)?.data).toMatchObject({ status: "done", retryCount: 1, result: "Schedule checked." });
   expect(first.decisions().map(i => i.id)).toEqual(["approval:" + draft.id + ":" + approval.callID]);
   const synced = first.store.allRecords();
   await before.shutdown();
@@ -79,6 +89,7 @@ it("persists one decision between two same-named projects and resumes the approv
   const back = open("mac");
   back.store.applyRemote(next.store.allRecords());
   back.store.applyRemote(synced); // old delivery must not revive the question
+  back.store.applyRemote(stopped); // nor roll the second project back to cancelled
   const entries = conversationEntries(back.agents.runs()).filter(e => e.kind === "background");
   expect(entries).toHaveLength(2);
   expect(entries.map(e => [e.run.data.projectID, e.run.data.result])).toEqual(expect.arrayContaining([
