@@ -1,61 +1,61 @@
-failure f3fe876761fe0df4c836449da4469c8961e96600
-  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  257 [webkit] › e2e/polish.spec.ts:1324:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (2.8s)
-  ✓  301 [webkit] › e2e/polish.spec.ts:1354:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (2.1s)
-  ✓  302 [webkit] › e2e/polish.spec.ts:1387:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (2.1s)
-  ✓  303 [webkit] › e2e/polish.spec.ts:1411:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (1.8s)
-  ✓  304 [webkit] › e2e/polish.spec.ts:1445:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (6.0s)
-  ✓  305 [webkit] › e2e/polish.spec.ts:1469:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (1.9s)
-  ✓  306 [webkit] › e2e/polish.spec.ts:1486:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.0s)
-  ✓  307 [webkit] › e2e/polish.spec.ts:1498:1 › Tasks: the switcher stays on a phone screen (1.2s)
-  ✓  308 [webkit] › e2e/polish.spec.ts:1511:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.4s)
-  ✓  309 [webkit] › e2e/polish.spec.ts:1538:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (1.9s)
+success 598ed6f01fc448792046fb487456555fb78e9d67
+  ✓  254 [webkit] › e2e/polish.spec.ts:1281:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.5s)
+  ✓  256 [webkit] › e2e/polish.spec.ts:1293:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.8s)
+  ✓  255 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.3s)
+  ✓  257 [webkit] › e2e/polish.spec.ts:1324:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.4s)
+  ✓  258 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.4s)
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  259 [webkit] › e2e/polish.spec.ts:1354:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (2.8s)
+  ✓  303 [webkit] › e2e/polish.spec.ts:1387:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (1.7s)
+  ✓  304 [webkit] › e2e/polish.spec.ts:1411:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.3s)
+  ✓  305 [webkit] › e2e/polish.spec.ts:1445:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (6.3s)
+  ✓  306 [webkit] › e2e/polish.spec.ts:1469:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.0s)
+  ✓  307 [webkit] › e2e/polish.spec.ts:1486:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.1s)
+  ✓  308 [webkit] › e2e/polish.spec.ts:1498:1 › Tasks: the switcher stays on a phone screen (1.3s)
+  ✓  309 [webkit] › e2e/polish.spec.ts:1511:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.0s)
+  ✓  310 [webkit] › e2e/polish.spec.ts:1538:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (1.9s)
 
-
-  1) [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      77 |   await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Based" }).click();
-      78 |   await expect(page.locator("html")).toHaveAttribute("data-typeface", "based");
-    > 79 |   expect(await page.evaluate(() => (window as unknown as { __fontAtSwitch?: boolean }).__fontAtSwitch)).toBe(true);
-         |                                                                                                         ^
-      80 | });
-      81 |
-      82 | test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/font-consistency.spec.ts:79:105
-
-    Error Context: test-results/font-consistency-Font-umsc-03a0b-ung-über-die-Ersatzschrift--webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      77 |   await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Based" }).click();
-      78 |   await expect(page.locator("html")).toHaveAttribute("data-typeface", "based");
-    > 79 |   expect(await page.evaluate(() => (window as unknown as { __fontAtSwitch?: boolean }).__fontAtSwitch)).toBe(true);
-         |                                                                                                         ^
-      80 | });
-      81 |
-      82 | test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/font-consistency.spec.ts:79:105
-
-    Error Context: test-results/font-consistency-Font-umsc-03a0b-ung-über-die-Ersatzschrift--webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
   56 skipped
-  251 passed (9.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/polish\.spec\.ts$ /e2e/drive\.spec\.ts$ /e2e/kit-states\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/phone-panel\.spec\.ts$ /e2e/own-services\.spec\.ts$ /e2e/phone-writing\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/database-order\.spec\.ts$ /e2e/calendar-busycal\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/project-page\.spec\.ts$ /e2e/preview-match\.spec\.ts$ /e2e/clean-text\.spec\.ts$ /e2e/notion-hybrid\.spec\.ts$ /e2e/feedback-1111\.spec\.ts$ /e2e/agent-browser\.spec\.ts$ /e2e/check-in\.spec\.ts$ /e2e/home-calendar-open\.spec\.ts$ /e2e/phone-room\.spec\.ts$ /e2e/sweep\.spec\.ts$ /e2e/phone-shortcut\.spec\.ts$ /e2e/project-one\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/mail-saved\.spec\.ts$ /e2e/notion-api\.spec\.ts$ /e2e/graph-drag\.spec\.ts$ /e2e/ui-finish-list\.spec\.ts$ /e2e/routine-result-page\.spec\.ts$ /e2e/task-tracker\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/editor-corpus\.spec\.ts$ /e2e/calendar-busycal-caldav\.spec\.ts$ /e2e/library-types\.spec\.ts$ /e2e/github-review\.spec\.ts$ /e2e/old-webkit-esc\.spec\.ts$ /e2e/web-app\.spec\.ts$
+  254 passed (9.6m)
