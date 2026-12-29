@@ -59,7 +59,7 @@ struct DictatedText: Equatable {
     /// `words` holds what `part` held, and perhaps more.
     private static func goesOn(_ words: String, from part: String) -> Bool {
         let new = plain(words), old = plain(part)
-        return !old.isEmpty && new.count >= old.count && new.prefix(2) == old.prefix(2)
+        return !old.isEmpty && new.count >= old.count && new.starts(with: old.prefix(2))
     }
 
     /// Far fewer words than before, and they begin differently: that is no correction.
