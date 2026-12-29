@@ -44,6 +44,7 @@ import { ApprovalDialog } from "./ApprovalDialog.js";
 import { useFilingQueue } from "../phone/filingQueue.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
+import { forYouRows } from "./forYouRows.js";
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
@@ -57,7 +58,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 const ALL = "all";
 const UNREAD = "unread";
 /** Elijá, 22. 12. 2026: Eingang wie bei Linear. Needs you und Ideas sind Ansichten, der Rest steht im Filter. */
-const VIEWS: readonly { id: InboxView; label: string }[] = [{ id: "all", label: "All" }, { id: "needsYou", label: "Needs you" }, { id: "ideas", label: "Ideas" }];
+const VIEWS: readonly { id: InboxView; label: string }[] = [{ id: "forYou", label: "For you" }, { id: "all", label: "All" }, { id: "needsYou", label: "Needs you" }, { id: "ideas", label: "Ideas" }];
 /** Codex-Review F21: Vorschläge aus For you als letzte Ansicht des Eingangs (nur mit KI). */
 const SUGGESTIONS: { id: InboxView; label: string } = { id: "suggestions", label: "Suggestions" };
 const VIEW_CATEGORY: Partial<Record<InboxView, InboxCategory>> = { needsYou: "approvals", ideas: "captures" };
@@ -69,8 +70,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const now = useNow(30_000);
   // Die Ansicht steht in der Adresse: Zurück geht durch sie.
   const place = useAreaView();
-  const view = [...VIEWS, ...(showSuggestions ? [SUGGESTIONS] : [])].find((v) => v.id === place.at)?.id ?? "all";
-  const setView = (v: InboxView) => { if (v !== view) place.go(v === "all" ? undefined : v); };
+  const view = [...VIEWS, ...(showSuggestions ? [SUGGESTIONS] : [])].find((v) => v.id === place.at)?.id ?? "forYou";
+  const setView = (v: InboxView) => { if (v !== view) place.go(v === "forYou" ? undefined : v); };
   const [filter, setFilter] = useState<string>(ALL);
   // Der Filter steht nur unter „All“; anderswo verschwiege er, was im Zähler steht.
   const unreadOnly = view === "all" && filter === UNREAD;
@@ -106,7 +107,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const notifications = snap?.notifications ?? [];
   const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
-  const all = useMemo(() => inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category]);
+  const all = useMemo(() => view === "forYou" ? forYouRows(notifications) : inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category, view]);
   const rows = useMemo(() => (unreadOnly ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, unreadOnly, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
@@ -266,6 +267,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const undo = useCallback(() => { last.current?.(); last.current = undefined; }, []);
 
   const clear = (scope: { sinceMs?: number }) => {
+    if (view === "forYou") {
+      // Only touch the visible snapshot. A new arrival or a hidden routine must survive Clear.
+      const ids = rows.filter(r => !waits(r) && r.head.kind !== "taskQuestion" && r.head.kind !== "needsYou")
+        .flatMap(r => r.items.filter(item => item.atMs >= (scope.sinceMs ?? 0)).map(item => item.id));
+      if (ids.length) void settle(() => client.agents<string[]>({ op: "inboxDone", ids }), n => n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`);
+      return;
+    }
     const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}), keep: rows.filter(waits).flatMap((r) => r.ids) };
     void settle(() => client.agents<string[]>({ op: "inboxClear", scope: filter }), (n) => (n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`));
     setSelected(undefined);
@@ -342,9 +350,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   };
 
   const views = [...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])];
-  const suffix = unreadOnly ? " unread" : category ? " shown" : "";
+  const suffix = unreadOnly ? " unread" : category || view === "forYou" ? " shown" : "";
   const empty = total === 0
     ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
+    : view === "forYou" ? { title: "You’re caught up", text: "Open All to see routine updates." }
     : view === "needsYou" ? { title: "Nothing needs you", text: "Approvals and questions from agents appear here." }
     : view === "ideas" ? { title: "No ideas waiting", text: "Press Q to write one down, or record it on your phone." }
     : unreadOnly
@@ -382,10 +391,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
       <AreaSidebar label="Inbox" sub={<>
           <BasedNavRow label="Notifications" current {...(unread ? { count: unread } : {})} onClick={() => undefined} testID="inbox-nav-notifications" />
-          {showSuggestions ? <BasedNavRow label="For you" onClick={() => onNavigate({ name: "foryou" })} testID="inbox-nav-foryou" /> : null}
+          {showSuggestions ? <BasedNavRow label="Suggestion lists" onClick={() => onNavigate({ name: "foryou", at: "today" })} testID="inbox-nav-foryou" /> : null}
           {showSuggestions ? <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} /> : null}
       </>} />
-      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? inboxCountLabel(total, unread) : ""}</p>}
+      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? view === "forYou" ? inboxCountLabel(rows.length, rows.filter(r => r.unseen).length) : inboxCountLabel(total, unread) : ""}</p>}
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
@@ -396,7 +405,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
           { label: "Notification settings…", onSelect: () => setSettings(true) },
         ]}>
-        {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
+        {showSuggestions && !sideShown ? <BasedButton label="Suggestion lists" variant="ghost" onClick={() => onNavigate({ name: "foryou", at: "today" })} /> : null}
       </AreaActions>
       {capture ? <CaptureDialog key={capture.seq ?? 0} client={client} initial={capture} inline={!phone} onClose={(page, next) => {
         // Eine Datei, die beim Speichern dazukam, ist die nächste Idee.
@@ -449,7 +458,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </>
         )}
       </div>}
-      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
+      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "0 – 4" : "0 – 3", label: "switch view" }]} /> : null}
       </div>
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} {...(toast?.undo ? { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => toast.undo!()} /> } : {})} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {

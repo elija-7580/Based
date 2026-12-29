@@ -49,7 +49,7 @@ async function seed(page: Page) {
 
 for (const theme of ["light", "dark"] as const) {
   test(`Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen (${theme})`, async ({ page, browserName }) => {
-    await open(page, "notifications", theme);
+    await open(page, "notifications~all", theme);
     const screen = page.getByTestId("notifications-screen");
     await expect(screen.getByTestId("notifications-empty")).toContainText("You're all caught up");
     const railBtn = page.getByTestId("rail").getByRole("button", { name: /^Inbox/ });
@@ -62,7 +62,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(5);
     const n = await rows.count();
     // die Leiste zählt die ungelesenen, der Kopf auch
-    await expect(railBtn).toHaveAttribute("aria-label", /^Inbox, \d+ unread$/);
+    await expect(railBtn).toHaveAttribute("aria-label", /^Inbox, \d+ for you$/);
     await expect(page.getByTestId("notifications-count")).toContainText("unread");
     // die zwei Läufe der Routine stehen in einer Zeile
     await expect(list.getByRole("button", { name: "Show 1 earlier notification" })).toBeVisible();
@@ -119,7 +119,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list.locator("[role=option]:not([data-unread])").first()).toBeVisible();
     await page.goto("/#home");
     await expect(screen).toHaveCount(0);
-    await page.goto("/#notifications");
+    await page.goto("/#notifications~all");
     await expect(rows.first()).toBeVisible();
     await filter("Unread only");
     await expect(list.locator("[role=option]:not([data-unread])")).toHaveCount(0);
@@ -160,7 +160,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 
   test(`For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten (${theme})`, async ({ page, browserName }) => {
-    await open(page, "foryou", theme);
+    await open(page, "foryou~today", theme);
     const screen = page.getByTestId("foryou-screen");
     await expect(screen).toBeVisible();
     await seed(page);
@@ -199,7 +199,7 @@ for (const theme of ["light", "dark"] as const) {
     // Nur mit Tasten: J geht zur ersten Zeile, D verwirft, U holt zurück, ↵ öffnet, Esc schließt, 3 und 1 wechseln die Liste
     await page.goto("/#home");
     await expect(screen).toHaveCount(0);
-    await page.goto("/#foryou");
+    await page.goto("/#foryou~today");
     await expect(screen).toBeFocused();
     await expect(screen.locator(".foryou-row").first()).toBeVisible();
     await page.keyboard.press("j");
@@ -236,7 +236,7 @@ for (const theme of ["light", "dark"] as const) {
 // Dialog ist die Freigabe: Zeitplan in Worten, der ganze Auftrag, die Rechte. Verwerfen merkt sich das Nein.
 for (const theme of ["light", "dark"] as const) {
   test(`For you: gefundene Automation zeigt Zeitplan, Auftrag und Rechte, läuft erst nach Turn on (${theme})`, async ({ page, browserName }) => {
-    await open(page, "foryou", theme);
+    await open(page, "foryou~today", theme);
     const suggest = (title: string, prompt: string) => page.evaluate(async ([title, prompt]) => {
       type Client = { chatTool: (name: string, input: unknown) => Promise<{ text: string; isError: boolean }> };
       const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
@@ -318,6 +318,7 @@ test("Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar", async 
   await rail.getByRole("button", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/#notifications/);
   await expect(page.getByTestId("notifications-screen")).toBeVisible();
+  await expect(page.getByTestId("notifications-views").getByRole("radio", { name: "For you" })).toBeChecked();
   // eine Leiste für den ganzen Bereich Inbox (13.12.2026): For you steht dort, nicht als Knopf im Kopf
   await page.getByTestId("inbox-nav-foryou").click();
   await expect(page).toHaveURL(/#foryou/);
@@ -408,7 +409,7 @@ test("Inbox reviews MCP details before a one-time decision, even after clearing 
 });
 
 for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, ${theme})`, async ({ page, browserName }) => {
-  await open(page, "notifications", theme);
+  await open(page, "notifications~all", theme);
   await seed(page);
   const list = page.getByTestId("notifications-list");
   const rows = list.getByRole("option");
@@ -446,7 +447,7 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
 });
 
 test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu allen, E und Z gelten auch im schmalen Fenster", async ({ page }) => {
-  await open(page, "notifications", "light");
+  await open(page, "notifications~all", "light");
   await seed(page);
   const rows = page.getByTestId("notifications-list").getByRole("option");
   await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(5);
@@ -457,7 +458,7 @@ test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu alle
   });
   await page.goto("/#home");
   await expect(page.getByTestId("notifications-screen")).toHaveCount(0);
-  await page.goto("/#notifications");
+  await page.goto("/#notifications~all");
   await expect(rows.first()).toBeVisible();
   const n = await rows.count();
   await page.keyboard.press("3");
@@ -474,4 +475,19 @@ test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu alle
   await expect(all).toHaveCount(n - 1);
   await page.keyboard.press("z");
   await expect(all).toHaveCount(n);
+});
+
+test("Legacy For you opens the personal inbox and keeps routine status in All", async ({ page }) => {
+  await open(page, "foryou", "light");
+  await seed(page);
+  const views = page.getByTestId("notifications-views");
+  await expect(views.getByRole("radio", { name: "For you" })).toBeChecked();
+  const list = page.getByTestId("notifications-list");
+  await expect(list).toContainText("Clean up the wiki");
+  await expect(list).not.toContainText("Morning briefing");
+  await views.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page).toHaveURL(/#notifications~all$/);
+  await expect(list).toContainText("Morning briefing");
+  await page.keyboard.press("0");
+  await expect(views.getByRole("radio", { name: "For you" })).toBeChecked();
 });
