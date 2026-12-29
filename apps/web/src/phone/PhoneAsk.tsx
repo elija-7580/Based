@@ -124,7 +124,7 @@ export function PhoneAsk(props: PhoneAskProps) {
   const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, withPage, setWithPage, error, save, chat } = usePhoneAsk(props);
   return <BasedDialog open title={card ? card.input : "Ask Based"} onClose={onClose} testID="phone-ask-sheet">
     {card ? <TaskCard card={card} projectName={projectName} answerView={card.answer === undefined ? undefined : <AnswerMarkdown text={card.answer} streaming={false} />}
-      onAnswer={(o) => act(() => rt.runner.answer(card.id, o))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
+      projects={client.getState().agents?.projects} onAnswer={(o, context) => act(() => context ? rt.runner.answer(card.id, o, context) : rt.runner.answer(card.id, o))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
       onUndo={() => act(() => rt.runner.undo(card.id))} onRetry={() => act(() => rt.runner.retry(card.id))}
       onClose={() => { dismissedCards.add(card.id); onClose(); }} onOpenPage={(id) => leave({ name: "page", id })}
       onSaveAsPage={save}

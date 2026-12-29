@@ -3,6 +3,7 @@
 //
 // Auftrag an den Hauptagenten, der auf dich wartet (Rückfrage oder Plan) oder noch keinen Lauf hat. Steht in der
 // Vorschau unter Agents, bis 21.12.2026 in einem Dialog.
+import { QuestionChoices } from "../components/QuestionChoices.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
@@ -45,9 +46,10 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
       {said && !question?.text.includes(said) ? <AgentText text={said} /> : null}
       {readOnly ? <p className="t-desc">Read-only workspace</p> : null}
       {error ? <p role="alert">{error}</p> : null}
+      {!readOnly && question && <QuestionChoices key={JSON.stringify([task.id, question])} question={question} projects={snap.projects} disabled={busy}
+        onAnswer={(o, context) => decide(() => context ? runner.answer(task.id, o, context) : runner.answer(task.id, o))} />}
       <div className="agent-request-actions">
         {!readOnly && proposal && card.canConfirm ? <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "primary"} disabled={busy} onClick={() => void decide(() => runner.confirm(task.id))} /> : null}
-        {!readOnly && question ? question.options.filter((o) => o !== "File as note").map((o) => <BasedButton key={o} label={o} disabled={busy} onClick={() => void decide(() => runner.answer(task.id, o))} />) : null}
         {card.waiting === "no model set up" || (proposal && card.aboutBudget) ? <BasedButton label="AI settings" onClick={onSettings} /> : null}
         {!readOnly && (proposal || question) ? <BasedButton label={card.dismissLabel} variant="ghost" disabled={busy} onClick={() => void decide(() => runner.dismiss(task.id))} /> : null}
       </div>

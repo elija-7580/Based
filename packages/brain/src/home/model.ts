@@ -58,7 +58,7 @@ export interface TaskCardView {
   head: string;
   /** Plan als Aktions-Kacheln (ohne ask/answer). `graph`: Schritte eines plan_graph nach Wellen. */
   plan: { id: string; label: string; applied: boolean; needsOK: boolean; blocked: boolean; graph?: { wave: number; steps: GraphStepView[] }[] }[];
-  question?: { text: string; options: string[] };
+  question?: { text: string; options: string[]; clarification?: { questionAt: number; multiple: boolean; allowProject: boolean } };
   /** Gründe des Vorschlags (Budget, Regel …). */
   reasons: string[];
   /** Vorschlag lässt sich bestätigen (nicht alles blockiert). */
@@ -134,7 +134,13 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
     canUndo: d.state === "done" && (d.undo?.length ?? 0) > 0,
     flight: phase === "handedOff" ? "ring" : actions.some((a) => a.type === "schedule") && phase === "done" ? "planned" : phase === "done" || phase === "fallback" || phase === "answered" ? "done" : "none",
   };
-  if (d.state === "question" && d.question) view.question = { text: d.question.text, options: d.question.options };
+  if (d.state === "question" && d.question) {
+    const ask = actions.find(a => a.id === d.question?.actionID);
+    view.question = { text: d.question.text, options: d.question.options };
+    if (ask?.type === "ask" && !d.githubIssue && !d.delegatedRunIDs?.length) {
+      view.question.clarification = { questionAt: d.updatedAt, multiple: ask.multiple === true, allowProject: !d.projectID };
+    }
+  }
   if (d.answer !== undefined) view.answer = d.answer;
   if (d.result) view.result = d.result;
   if (d.error && (d.state === "failed" || d.state === "filed")) view.error = d.error;

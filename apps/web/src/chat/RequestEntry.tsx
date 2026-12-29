@@ -6,6 +6,7 @@
 import { isRunFinished, type TaskRunner } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
+import { QuestionChoices } from "../components/QuestionChoices.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { WrittenPages } from "../home/WrittenPages.js";
@@ -48,9 +49,10 @@ export function RequestEntry({ entry: { request, runs, updatedAt, needsYou }, cl
         : said && !(card.phase === "question" && card.question?.text.includes(said)) && <AgentText text={said} className="thread-result" />}
       {request?.data.goalReview?.state === "complete" && <AgentText text={request.data.goalReview.text} className="thread-result" />}
       {card.question && card.phase === "question" && <AgentQuestion text={card.question.text} />}
+      {writable && card.phase === "question" && card.question && <QuestionChoices key={JSON.stringify([card.id, card.question])} question={card.question}
+        projects={card.question.clarification?.allowProject ? client.getState().agents?.projects : undefined} disabled={disabled}
+        onAnswer={(o, context) => act(card.id, () => context ? runner.answer(card.id, o, context) : runner.answer(card.id, o))} />}
       {writable && <div className="thread-actions">
-        {card.phase === "question" && card.question?.options.filter((o) => o !== "File as note").map((o) =>
-          <BasedButton key={o} label={o} disabled={disabled} onClick={() => act(card.id, () => runner.answer(card.id, o))} />)}
         {card.phase === "proposal" && card.canConfirm && <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "secondary"} disabled={disabled} onClick={() => act(card.id, () => runner.confirm(card.id))} />}
         {deciding && <BasedButton label={card.dismissLabel} variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.dismiss(card.id))} />}
         {request?.data.state === "failed" && <BasedButton label="Retry" disabled={disabled} onClick={() => act(card.id, () => runner.retry(card.id))} />}

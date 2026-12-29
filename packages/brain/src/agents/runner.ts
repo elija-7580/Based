@@ -211,11 +211,17 @@ export class TaskRunner {
   // MARK: Knöpfe der Karte
 
   /** Antwort auf eine Rückfrage. */
-  async answer(id: string, option: string): Promise<void> {
+  async answer(id: string, option: string, clarification?: { questionAt: number; projectID?: string }): Promise<void> {
     const t = await this.o.backend.task(id);
     const q = t.data.question;
     if (t.data.state !== "question" || !q) return;
     const askAction = t.data.plan?.actions.find((a) => a.id === q.actionID);
+    if (clarification) {
+      if (askAction?.type !== "ask" || t.data.updatedAt !== clarification.questionAt || t.data.delegatedRunIDs?.length || t.data.githubIssue) {
+        throw new Error("This question changed. Review it again.");
+      }
+      if (!option.trim() || option.length > 1000 || option.trim() === NOTE_OPTION) throw new Error("Choose an answer or use File as note separately.");
+    }
     if (option === NOTE_OPTION) {
       await this.o.backend.fileNote(id, "the user chose to file it", true);
       return;
@@ -227,9 +233,9 @@ export class TaskRunner {
       const r = assess(plan, taskSafety(ctx, t.data.projectID, this.o.minConfidence));
       await this.o.backend.apply(id, { type: "planned", plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
     } else {
-      await this.o.backend.apply(id, { type: "answer", option });
+      await this.o.backend.apply(id, { type: "answer", option, ...(clarification ? { questionAt: clarification.questionAt } : {}), ...(clarification?.projectID ? { projectID: clarification.projectID } : {}) });
       // Korrektur merken: „diese Eingabe gehört zu <Antwort>“ (ADR 0013 §5)
-      if (askAction?.type === "ask") await this.o.backend.addExample({ input: t.data.input.slice(0, 200), correction: `${q.text} → ${option}` }).catch(() => undefined);
+      if (askAction?.type === "ask" && !clarification?.projectID && (!clarification || q.options.includes(option))) await this.o.backend.addExample({ input: t.data.input.slice(0, 200), correction: `${q.text} → ${option}` }).catch(() => undefined);
     }
     await this.carryOn(id);
   }

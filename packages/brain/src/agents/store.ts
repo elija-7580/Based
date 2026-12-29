@@ -435,6 +435,10 @@ export class AgentStore {
         return this.task(id);
       }
     }
+    if (event.type === "answer" && event.projectID !== undefined
+      && getRecord<ProjectData>(this.store, PROJECT_TYPE, event.projectID)?.data.status !== "active") {
+      throw new Error("That project is no longer available. Choose another project.");
+    }
     const next = transition(t.data, event, this.store.now());
     if (event.type === "retry" && next.serverRequest) next.serverRequest = makeRecordID();
     // Nur bei der Delegation aktivieren. Bereits fertige Aufträge lösen beim Einschalten keine Kosten aus.

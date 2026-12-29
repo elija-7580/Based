@@ -58,7 +58,7 @@ Rules:
 - CURRENT PROJECT is where the user is writing. "the project", "this project" or "it" means that one: use its id and never ask which project is meant.
 - Never answer that you can't do something in Based. Renaming, moving, editing or deleting existing pages, databases and tasks is not in the list above, so hand it to an agent with "spawn_agent": agents have Based's tools and ask the user where an approval is needed. Put the exact names and the project into the instructions.
 - When the user names a skill to use, hand the order to an agent with "spawn_agent" and name the skill in the instructions: only agents can load skills. Never answer it yourself.
-- With "ask", put the most likely answer first. Never offer "Cancel".
+- With "ask", use neutral alternatives. Offer "A project" when the user needs to select an existing project. Use multiple only for compatible choices. Never offer "Cancel".
 - Keep the input's language for titles and notes.`;
 
 export interface PlanAttempt {
