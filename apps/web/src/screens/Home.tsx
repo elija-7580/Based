@@ -1135,7 +1135,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         }}
         disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
         {...(answering ? { busy: true, onStop: () => stopRun(answering.id) } : {})}
-        placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : canChat ? "Continue in main chat…" : "Ask Based to do something…"}
+        placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : canChat ? "Ask Based in main chat…" : "Ask Based to do something…"}
         modelPicker={phone ? null : planner}
         notice={<>
           {projectDelivery?.notice}
