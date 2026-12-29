@@ -122,6 +122,10 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
     );
   }
   const p = d.project;
+  const lead = p.data.lead;
+  const agent = lead && snap.agents?.find(a => a.id === lead.agentID);
+  const team = lead?.squadID && snap.squads?.find(q => q.id === lead.squadID && q.data.leaderID === lead.agentID);
+  const recipient = !lead ? "Main agent" : !agent || (lead.squadID && !team) ? "Choose agent" : team ? team.name + " · " + agent.name : agent.name;
   const canAssign = writable && p.data.status === "active";
   const fmtDay = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   const option = tasks?.linked[0];
@@ -218,6 +222,20 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
           </header>
 
           <section className="project-page-props" aria-label="Properties" data-testid="project-properties">
+            <BasedPropertyRow label="Project agent">
+              {writable ? <BasedMenu variant="ghost" label={recipient} items={[
+                { label: "Main agent", disabled: !lead, onSelect: () => void update({ lead: null }).catch(say) },
+                ...(snap.agents ?? []).map(a => ({ label: a.name, description: a.data.model || a.data.role || "Default model",
+                  onSelect: () => void update({ lead: { agentID: a.id } }).catch(say) })),
+                ...(snap.squads ?? []).flatMap(q => {
+                  const leader = snap.agents?.find(a => a.id === q.data.leaderID);
+                  return leader ? [{ label: q.name + " · " + leader.name, description: "Lead and team",
+                    onSelect: () => void update({ lead: { agentID: leader.id, squadID: q.id } }).catch(say) }] : [];
+                }),
+                { label: "Manage agents", onSelect: () => onNavigate({ name: "team" }) },
+              ]} /> : <span>{recipient}</span>}
+              <BasedButton variant="ghost" label="Open chat" onClick={() => onNavigate({ name: "chat", projectID: p.id })} />
+            </BasedPropertyRow>
             <BasedPropertyRow label="Status">
               {writable
                 ? <BasedMenu label={STATUS[p.data.status]} variant="ghost" items={(Object.keys(STATUS) as ProjectStatus[]).map((id) => ({ label: STATUS[id], disabled: id === p.data.status, onSelect: () => void update({ status: id }).catch(say) }))} />
@@ -309,7 +327,10 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />
             : canAssign
             ? <Composer client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
-                onSubmit={async (text) => { await rt.submit(text, { projectID: p.id }); }} />
+                onSubmit={async (text) => {
+                  if (lead) await client.agents({ op: "messageProject", id: p.id, text, expected: lead });
+                  else await rt.submit(text, { projectID: p.id });
+                }} />
             : writable ? <p className="project-page-closed t-desc">
                 <span>{p.data.status === "paused" ? `${p.name} is paused.` : `${p.name} is done.`}</span>
                 <BasedButton label="Reopen" onClick={() => void update({ status: "active" }).catch(say)} />

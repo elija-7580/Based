@@ -36,8 +36,13 @@ export function startBackgroundTask(store: WorkspaceStore, turnID: string, a: Re
     const s = new AgentStore(store);
     const agent = optStr(a, "agent"), squad = optStr(a, "squad");
     if (agent !== undefined && squad !== undefined) throw new ToolError("Pass either agent or squad.");
-    const q = squad === undefined ? undefined : squadByRef(s, squad), who = q ? undefined : agentByRef(s, agent ?? "main");
-    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"), optStr(a, "project_id"));
+    const projectID = optStr(a, "project_id");
+    const recipient = projectID ? s.projectRecipient(projectID) : undefined;
+    const auto = agent === undefined && squad === undefined ? recipient : undefined;
+    const team = squad ?? (auto && "squadID" in auto ? auto.squadID : undefined);
+    const q = team === undefined ? undefined : squadByRef(s, team);
+    const who = q ? undefined : agentByRef(s, agent ?? (auto && "agentID" in auto ? auto.agentID : "main"));
+    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"), projectID);
     return `Started “${run.data.title}” in the background with ${q ? `the squad ${q.name}` : who!.name} (run id: ${run.id}). Its result appears in this conversation when it is done.`;
   });
 }
@@ -62,6 +67,9 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
         for (const q of squads) {
           const members = q.data.memberIDs.filter((m) => m !== q.data.leaderID).map((m) => s.agentName(m));
           lines.push(`- ${q.name} (id: ${q.id}) · lead: ${s.agentName(q.data.leaderID)} · members: ${members.join(", ") || "none"}`);
+        }
+        for (const p of s.projects()) {
+          if (p.data.status === "active" && p.data.lead) lines.push(`Project ${p.name} (project_id: ${p.id}) · lead: ${s.agentName(p.data.lead.agentID)}`);
         }
         for (const { data } of s.devices()) lines.push(`- device_id: ${data.deviceID} · last seen ${new Date(data.seenAt).toISOString()}`);
         return lines.join("\n");
@@ -103,7 +111,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: START_BACKGROUND_TASK,
         description: "In the conversation with the user: hand over work that takes long or can run on its own. It runs beside the conversation, cannot see it, and its result appears there when done.",
-        inputSchema: obj({ task: TASK, title: str("Short title the user sees"), agent: str("Agent name or id (default: the main agent)"), squad: str("Squad name or id, instead of agent"), project_id: str("Project id the work belongs to, for example the project the user has open") }, ["task"]),
+        inputSchema: obj({ task: TASK, title: str("Short title the user sees"), agent: str("Optional override. Omit agent and squad to use the project lead or, without one, the main agent"), squad: str("Squad name or id, instead of agent"), project_id: str("Project id the work belongs to, for example the project the user has open") }, ["task"]),
       },
       run: () => { throw new ToolError("Background tasks start only from the conversation with the user in Based. Use assign_task instead."); },
     },

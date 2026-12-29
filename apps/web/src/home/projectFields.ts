@@ -13,6 +13,7 @@ export function projectBefore(p: Rec<ProjectData>, patch: ProjectPatch): Project
   const d = p.data;
   return {
     ...(patch.name !== undefined ? { name: p.name } : {}),
+    ...(patch.lead !== undefined ? { lead: d.lead ?? null } : {}),
     ...(patch.goal !== undefined ? { goal: d.goal ?? "" } : {}),
     ...(patch.status !== undefined ? { status: d.status } : {}),
     ...(patch.autoReview !== undefined ? { autoReview: d.autoReview ?? false } : {}),
@@ -34,7 +35,7 @@ export function untouched(now: Rec<ProjectData>, from: ProjectPatch, to: Project
 }
 
 const WORD: Record<keyof ProjectPatch, string> = {
-  name: "name", goal: "goal", status: "status", permissions: "rules", autoReview: "review setting",
+  lead: "project agent", name: "name", goal: "goal", status: "status", permissions: "rules", autoReview: "review setting",
   backgroundTasks: "background work setting", budgetEUR: "budget", codeFolder: "code folder", contextPages: "pages",
 };
 

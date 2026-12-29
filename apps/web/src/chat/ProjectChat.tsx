@@ -4,7 +4,8 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isGuest } from "../shell/guest.js";
 import { ChatSchedule, useScheduleForm } from "./ChatSchedule.js";
-import { BasedButton, BasedEmpty, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
+import { serverRuntime } from "./serverRuntime.js";
+import { BasedButton, BasedEmpty, BasedPicker, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
 import { Composer } from "../components/Composer.js";
 import { RestoreProject } from "../home/deleteProject.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -44,6 +45,15 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const inputID = useId();
   const thread = useRef<HTMLDivElement>(null);
   const project = snap?.projects.find((p) => p.id === projectID);
+  const lead = project?.data.lead;
+  const server = serverRuntime();
+  const runtime = useSyncExternalStore(server.subscribe, server.getState);
+  const openCodeReady = runtime.executes && runtime.reachable && server.providerList().some(p => p.id === "opencode" && p.ready);
+  const [override, setOverride] = useState<string>();
+  const scope = JSON.stringify([projectID, lead?.agentID, lead?.squadID]);
+  const useOpenCode = !!lead && override === scope;
+  const recipient = lead && snap?.agents?.find(a => a.id === lead.agentID);
+  const leadName = lead ? recipient?.name ?? "Unavailable project agent" : "Main agent";
   const writable = state.ready && state.status.state !== "readonly" && !isGuest() && project?.data.status === "active";
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
   const sources = useMemo(() => entries.flatMap(({ request }) =>
@@ -69,7 +79,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   return <ArtifactWorkspace project history={history} inputID={writable && !disabled ? inputID : undefined}
     markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={projectID} sources={settings ? [] : sources}>
   {native ? <NativeProjectChat snap={snap} projectID={projectID} entries={entries} status={status} history={history} choose={choose} /> :
-  <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label="Main agent">
+  <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label={leadName}>
     {project && <span hidden data-native-title={project.name} />}
     <AreaSidebar label="Main agent">
       <BasedNavRow label="General chat" icon={<Icon name="chat" />} onClick={() => choose("")} />
@@ -85,7 +95,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
     </header> : <header className="chat-head">
       {document.documentElement.hasAttribute("data-phone") ? null : <span className="chat-history-buttons"><HistoryButtons history={history} /></span>}
       <ChatMark />
-      <span className="chat-title t-section">Main agent</span>
+      <span className="chat-title t-section">{leadName}</span>
       <ArtifactMenu />
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
@@ -109,7 +119,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             {state.status.state !== "readonly" && !isGuest() && <div className="thread-actions"><RestoreProject client={client} project={trashed} /></div>}
           </div> : loadError ?? (status && <p className="t-desc" role="status">{status}</p>)}
           {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?"
-            description="Give the main agent a task. Questions, delegated steps and results will appear here." />}
+            description={lead ? "Send work to " + leadName + ". Follow progress and results here." : "Give the main agent a task. Questions, delegated steps and results will appear here."} />}
           <BasedShowMore items={entries} limit={8} noun="requests">
             {(shown) => shown.map((entry) => <RequestEntry key={entry.key} entry={entry} client={client} runner={rt.runner} projectName={projectName} writable={writable}
               disabled={disabled} busy={pending === entry.request?.id && !!pending} act={(id, action) => void act(id, action)} onNavigate={(r) => history.navigate(r)} />)}
@@ -121,17 +131,22 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
             {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />}
-            {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
+            {writable && lead && (openCodeReady || useOpenCode) && <BasedPicker label="Run with" value={useOpenCode ? "opencode" : "default"}
+              options={[{ id: "default", label: "Agent default" }, { id: "opencode", label: openCodeReady ? "OpenCode" : "OpenCode unavailable" }]}
+              onChange={value => setOverride(value === "opencode" ? scope : undefined)} />}
+            {writable && !lead && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
-          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
+          {writable && <p className="t-meta thread-hint">{lead ? leadName + " · " + (useOpenCode ? "OpenCode · " + (project?.data.codeFolder || "Set a code folder") : recipient?.data.model || "Default model") : ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
-            label="Ask the main agent" onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
-            placeholder="Give the main agent a task"
+            label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
+            placeholder={lead ? "Message " + leadName + "…" : "Give the main agent a task"}
             onSubmit={async (text) => {
               if (!writable || disabled) return false;
               setError(undefined);
-              await rt.submit(text, { projectID });
+              if (useOpenCode && !openCodeReady) throw new Error("Reconnect OpenCode or choose the agent default.");
+              if (lead) await client.agents({ op: "messageProject", id: projectID, text, expected: lead, useOpenCode });
+              else await rt.submit(text, { projectID });
               setSettings(false);
               if (thread.current) thread.current.scrollTop = 0;
             }} />

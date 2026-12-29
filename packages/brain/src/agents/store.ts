@@ -1261,10 +1261,48 @@ export class AgentStore {
     return listRecords<ProjectData>(this.store, PROJECT_TYPE).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  createProject(name: string, opts: { goal?: string; id?: string } = {}): Rec<ProjectData> {
+  createProject(name: string, opts: { goal?: string; id?: string; createLead?: boolean } = {}): Rec<ProjectData> {
     const id = opts.id ?? makeRecordID();
-    this.store.transact("New project", (tx) => putRecord(this.store, tx, PROJECT_TYPE, id, name.trim() || "Untitled project", { v: 1, status: "active", createdAt: this.store.now(), ...(opts.goal ? { goal: opts.goal } : {}) } satisfies ProjectData), { undoable: false });
+    const title = name.trim() || "Untitled project";
+    const agentID = opts.createLead ? makeRecordID() : undefined;
+    const mode = agentID ? this.main().permissions.mode : undefined;
+    this.store.transact("New project", (tx) => {
+      if (agentID && mode) {
+        putRecord(this.store, tx, AGENT_TYPE, agentID, title.slice(0, AGENT_NAME_MAX), {
+          v: 1, kind: "agent", role: "Project lead", permissions: { mode, rules: "" },
+        } satisfies AgentData);
+      }
+      putRecord(this.store, tx, PROJECT_TYPE, id, title, {
+        v: 1, status: "active", createdAt: this.store.now(), ...(opts.goal ? { goal: opts.goal } : {}),
+        ...(agentID ? { lead: { agentID } } : {}),
+      } satisfies ProjectData);
+    }, { undoable: false });
     return getRecord<ProjectData>(this.store, PROJECT_TYPE, id)!;
+  }
+
+  private checkedLead(lead: NonNullable<ProjectData["lead"]>): Assignee {
+    if (!this.agents().some(a => a.id === lead.agentID)) throw new Error("Select an available project agent.");
+    if (lead.squadID === undefined) return { agentID: lead.agentID };
+    if (!this.squads().some(q => q.id === lead.squadID && q.data.leaderID === lead.agentID))
+      throw new Error("The project team changed. Select a team again.");
+    return { squadID: lead.squadID };
+  }
+
+  projectRecipient(id: string, expected?: NonNullable<ProjectData["lead"]>): Assignee | undefined {
+    const project = getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data;
+    if (project?.status !== "active") throw new Error("Choose an active project.");
+    const lead = project.lead;
+    if (expected && (expected.agentID !== lead?.agentID || expected.squadID !== lead?.squadID))
+      throw new Error("The project lead changed. Review the recipient and send again.");
+    return lead ? this.checkedLead(lead) : undefined;
+  }
+
+  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]>, useOpenCode = false) {
+    const to = this.projectRecipient(id, expected);
+    if (!to) throw new Error("Choose a project agent first.");
+    if (useOpenCode && !getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data.codeFolder?.trim())
+      throw new Error("Set a code folder in project settings before using OpenCode.");
+    return this.assign(to, text, { projectID: id, ...(useOpenCode ? { selection: { model: "opencode/auto" } } : {}) });
   }
 
   /**
@@ -1285,9 +1323,12 @@ export class AgentStore {
     return pageID;
   }
 
-  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string }) {
+  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
+    if (patch.lead) this.checkedLead(patch.lead);
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
+      if (patch.lead === null) delete d.lead;
+      else if (patch.lead) d.lead = { agentID: patch.lead.agentID, ...(patch.lead.squadID ? { squadID: patch.lead.squadID } : {}) };
       if (patch.contextPages === null) delete d.contextPages;
       else if (patch.contextPages !== undefined) {
         const ids = [...new Set(patch.contextPages.filter((x) => typeof x === "string" && x.trim()))].slice(0, CONTEXT_PAGES_MAX);

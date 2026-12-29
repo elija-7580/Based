@@ -324,6 +324,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return false;
     setError(undefined);
     const follow = followTarget.current;
+    const lead = projectID && snap?.projects.find(p => p.id === projectID)?.data.lead;
+    if (!follow && lead) {
+      if (!available || savingModel || isGuest()) return false;
+      await client.agents({ op: "messageProject", id: projectID, text, expected: lead });
+      if (homeRef.current?.isConnected && !followTarget.current) onNavigate({ name: "chat", projectID });
+      return true;
+    }
     if (follow) {
       // Folgeauftrag an den Agenten des gewählten Laufs; der neue Lauf steht danach gewählt in der Liste.
       const next = await client.agents<{ id: string }>({ op: "followUp", id: follow, text });
