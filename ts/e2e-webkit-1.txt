@@ -1,61 +1,61 @@
-success 343858f22ed17f07c30fc8efec8e62037cb4cd75
-  ✓  211 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (5.4s)
-  ✓  212 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (13.4s)
-  ✓  213 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (11.5s)
-{"t":"2026-12-29T21:28:55.283Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  214 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.8s)
-  ✓  215 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (5.9s)
-  ✓  216 [webkit] › e2e/workspace-overview.spec.ts:62:1 › Personal Home and agent overview remain separate (4.9s)
-  ✓  218 [webkit] › e2e/workspace-overview.spec.ts:80:1 › People opens from More, and calls and meetings share the calendar header (6.4s)
-  ✓  217 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (11.8s)
-  ✓  219 [webkit] › e2e/workspace-overview.spec.ts:99:1 › The overview header fits a small laptop without a separate menu row (3.2s)
-  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:111:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.0s)
-  ✓  221 [webkit] › e2e/workspace-overview.spec.ts:152:1 › A phone keeps the squad lead readable and the run accessible without hover (3.7s)
+success a91a1b0ec107f2b9679a806bcf24bb7e09777152
+  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:99:1 › The overview header fits a small laptop without a separate menu row (2.3s)
+  ✓  221 [webkit] › e2e/workspace-overview.spec.ts:111:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.6s)
+  ✓  222 [webkit] › e2e/workspace-overview.spec.ts:152:1 › A phone keeps the squad lead readable and the run accessible without hover (3.0s)
 
 
-  1) [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits 
+  1) [webkit] › e2e/chat-context.spec.ts:30:1 › der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abwählen und kommt beim Wechsel zurück 
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error: expect(locator).toHaveAccessibleName(expected) failed
 
-    Expected: true
-    Received: false
+    Locator: getByTestId('chat-panel').getByTestId('chat-context-chip')
+    Expected: "Calendar"
+    Timeout: 5000ms
+    Error: element(s) not found
 
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
+    Call log:
+      - Expect "toHaveAccessibleName" getByTestId('chat-panel').getByTestId('chat-context-chip') with timeout 5000ms
+      - waiting for getByTestId('chat-panel').getByTestId('chat-context-chip')
 
-      58 |       const point = (node as unknown as { __basedGraph: { position: (id: string) => { x: number; y: number } | undefined } }).__basedGraph.position(key);
-      59 |       return !!point && Math.abs(point.x - node.clientWidth / 2) < 2 && Math.abs(point.y - node.clientHeight / 2) < 2;
-    > 60 |     }, id)).toBe(true);
-         |             ^
-      61 |   }
-      62 |   const detail = graph.getByRole("radiogroup", { name: "Graph detail" });
-      63 |   await detail.getByRole("radio", { name: "All pages" }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/graph-overview.spec.ts:60:13
 
-    Error Context: test-results/graph-overview-Large-graph-a6bb6-ves-and-reveals-search-hits-webkit/error-context.md
+      31 |   await open(page, "calendar");
+      32 |   await page.keyboard.press(`${mod}+j`);
+    > 33 |   await expect(chip(page)).toHaveAccessibleName("Calendar");
+         |                            ^
+      34 |   await expect(chip(page)).toHaveAttribute("aria-pressed", "true");
+      35 |   await page.waitForFunction(() => "__basedChat" in globalThis);
+      36 |   expect(await system(page)).toContain("looking at their calendar");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-context.spec.ts:33:28
 
-  2) [webkit] › e2e/mail-marks.spec.ts:228:1 › Mail: umleiten an der Stelle der Unterhaltung, Quelltext ansehen 
+    Error Context: test-results/chat-context-der-Chat-kenn-6f061-d-kommt-beim-Wechsel-zurück-webkit/error-context.md
 
-    Error: expect(received).toBe(expected) // Object.is equality
+  2) [webkit] › e2e/chat-context.spec.ts:65:1 › the open chat follows Projects, Agents and a project through Back and Forward 
 
-    Expected: 319.5625
-    Received: 319.6650085449219
+    Error: expect(locator).toBeVisible() failed
 
-      258 |   // Beide Knöpfe stehen auf einer Linie
-      259 |   const top = async (name: string) => (await last.getByRole("button", { name }).boundingBox())!.y;
-    > 260 |   expect(await top("Hide source")).toBe(await top("Download .eml"));
-          |                                    ^
-      261 |   await last.getByRole("button", { name: "Hide source" }).click();
-      262 |   await expect(page.getByTestId("mail-source")).toHaveCount(0);
-      263 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-marks.spec.ts:260:36
+    Locator: getByTestId('chat-panel').getByTestId('chat-context-chip')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
 
-    Error Context: test-results/mail-marks-Mail-umleiten-a-1ed8f-erhaltung-Quelltext-ansehen-webkit/error-context.md
+    Call log:
+      - Expect "toBeVisible" getByTestId('chat-panel').getByTestId('chat-context-chip') with timeout 5000ms
+      - waiting for getByTestId('chat-panel').getByTestId('chat-context-chip')
 
-  Slow test file: [webkit] › e2e/mail.spec.ts (5.8m)
-  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+
+      71 |   });
+      72 |   await page.keyboard.press(`${mod}+j`);
+    > 73 |   await expect(chip(page)).toBeVisible();
+         |                            ^
+      74 |   await page.waitForFunction(() => "__basedChat" in globalThis);
+      75 |
+      76 |   const top = page.getByTestId("area-topbar");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-context.spec.ts:73:28
+
+    Error Context: test-results/chat-context-the-open-chat-31b67-ct-through-Back-and-Forward-webkit/error-context.md
+
   2 flaky
-    [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits 
-    [webkit] › e2e/mail-marks.spec.ts:228:1 › Mail: umleiten an der Stelle der Unterhaltung, Quelltext ansehen 
+    [webkit] › e2e/chat-context.spec.ts:30:1 › der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abwählen und kommt beim Wechsel zurück 
+    [webkit] › e2e/chat-context.spec.ts:65:1 › the open chat follows Projects, Agents and a project through Back and Forward 
   6 skipped
-  211 passed (15.3m)
+  212 passed (13.3m)
