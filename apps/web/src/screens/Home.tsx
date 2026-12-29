@@ -1135,11 +1135,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         }}
         disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
         {...(answering ? { busy: true, onStop: () => stopRun(answering.id) } : {})}
-        placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
+        placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : canChat ? "Continue in main chat…" : "Ask Based to do something…"}
         modelPicker={phone ? null : planner}
         notice={<>
           {projectDelivery?.notice}
-          {!phone && !projectID && !following && canChat && <span className="t-meta request-context">{answering ? "Main chat · Queue after this reply" : "Continue in main chat"}</span>}
+          {!phone && answering && <span className="t-meta request-context">Main chat · Queue after this reply</span>}
           {!phone && !waitingShown && !following && !fixedModel && !destination?.agent && <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} />}
         </>} />}
       {phone && planner}

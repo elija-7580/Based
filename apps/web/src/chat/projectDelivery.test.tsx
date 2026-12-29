@@ -21,7 +21,7 @@ function project(lead = true) {
   const run = (id: string, startedAt: number, patch: Partial<Run["data"]> = {}): Run => ({
     id, name: "Cover", createdAt: startedAt, updatedAt: startedAt,
     data: { v: 1, projectID, kind: "subagent", agentID, status: "done", startedAt, title: "Cover", costEUR: 0,
-      usage: { inputTokens: 0, outputTokens: 0, costUSD: 0, estimated: false }, result: "Draft 2", ...patch },
+      usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, result: "Draft 2", ...patch },
   });
   const agents = vi.fn(async ({ runID, text, expected }: { runID: string; text: string; expected: { replyTo: string } }) => run(runID, 4, {
     parentID: expected.replyTo, via: "project-reply", instructions: text,
@@ -79,4 +79,20 @@ it("blocks ambiguous, unavailable and reassigned replies without creating a new 
   await expect(first.send("Which font?")).rejects.toThrow("Check");
   expect(render([]).composer.sendDisabled).toBe(true);
   expect(agents).not.toHaveBeenCalled();
+});
+
+it("keeps an explicit delete command on the planner confirmation path and restores the reply when edited", () => {
+  const { render, projectID } = project(false);
+  const task: AgentSnapshot["tasks"][number] = { id: "task", title: "Cover", data: {
+    v: 1, input: "Review", state: "done", log: [], attempts: 0, createdAt: 1, updatedAt: 2,
+    projectID, runID: "result", answer: "Draft 2",
+  } };
+  const initial = render([], [task]);
+  flushSync(() => initial.composer.onDraftChange("Delete the project."));
+  const command = render([], [task]);
+  expect(command.replyModel).toBeUndefined();
+  expect(command.composer.sendDisabled).toBe(false);
+  expect(view.host.textContent).toContain("Confirmation required");
+  flushSync(() => command.composer.onDraftChange("How does the cover look?"));
+  expect(render([], [task]).replyModel).toBeDefined();
 });

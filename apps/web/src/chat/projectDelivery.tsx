@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MAIN_AGENT_ID, isProjectTurn, type AgentSnapshot } from "@based/brain";
+import { MAIN_AGENT_ID, directPlan, isProjectTurn, type AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
 import { useMemo, useSyncExternalStore } from "react";
 import { usePictures } from "../components/PictureDraft.js";
@@ -17,7 +17,7 @@ import { serverRuntime } from "./serverRuntime.js";
 
 // Home and ProjectChat may mount in the same frame. Keep the choice with this
 // workspace and project, including while its field is moving between views.
-type Selection = { target?: string | undefined; openCode?: string | undefined };
+type Selection = { confirmation?: boolean; target?: string | undefined; openCode?: string | undefined };
 const choices = new WeakMap<StoreClient, Map<string, ReturnType<typeof selection>>>();
 function selection(projectID: string) {
   const draft = composerDraft(JSON.stringify(["project-chat", projectID]));
@@ -31,8 +31,9 @@ function selection(projectID: string) {
     draftChanged(text: string, id: string) {
       const wasWriting = writing;
       writing = !!text.trim();
-      if (writing && value.target === undefined) this.update({ target: id });
-      else if (wasWriting && !writing && value.target !== undefined) this.update({ target: undefined });
+      const confirmation = !!directPlan(text, projectID);
+      const target = writing ? value.target ?? id : wasWriting ? undefined : value.target;
+      if (target !== value.target || confirmation !== !!value.confirmation) this.update({ target, confirmation });
     },
     update(change: Selection) {
       value = { ...value, ...change };
@@ -78,21 +79,25 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
   const { replies, target } = useMemo(() => projectTargets(entries, projectID, lead), [entries, projectID, lead]);
   const id = selected.target ?? target;
-  const reply = replies.find(r => r.key === id);
+  // A direct planner command still goes through its existing confirmation card.
+  // Never interpret that command as a reply or infer approval from a repeated message.
+  const confirmation = !lead && !!selected.confirmation;
+  const reply = confirmation ? undefined : replies.find(r => r.key === id);
   const openCode = !!lead && id === "new" && selected.openCode === scope;
   const previous = reply && snap?.runs.find(r => r.id === reply.replyTo)?.data;
   const replyModel = reply ? previous?.modelRef ?? previous?.model ?? "Original model" : undefined;
-  const waiting = !reply && entries.some(e => e.key === id && (e.status === "running" || e.status === "queued" || e.needsYou || (e.request && e.request.data.state !== "done")));
-  const changed = !reply && id !== "new" && !waiting;
+  const waiting = !confirmation && !reply && entries.some(e => e.key === id && (e.status === "running" || e.status === "queued" || e.needsYou || (e.request && e.request.data.state !== "done")));
+  const changed = !confirmation && !reply && id !== "new" && !waiting;
   const reason = changed ? "Choose a result to reply to or start a new request."
     : waiting ? "Wait for the result or choose New request."
+    : confirmation && pictures.images.length ? "Remove the pictures before requesting confirmation."
     : reply && pictures.images.length ? "Remove the pictures or choose New request to send them."
     : reply && previous?.projectFolderAtDispatch !== undefined && previous.projectFolderAtDispatch !== (project?.data.codeFolder ?? null) ? "Project folder changed. Review it before starting a new request."
     : openCode && !available ? "Reconnect OpenCode or choose the agent default."
     : openCode && !project?.data.codeFolder?.trim() ? "Open the project and set a code folder for OpenCode."
     : undefined;
   const notice = project && <div className="thread-actions">
-    {entries.length || changed || waiting ? <BasedPicker label="Send as" value={id} testID="project-delivery"
+    {confirmation ? <span className="t-meta">Project deletion · Confirmation required</span> : entries.length || changed || waiting ? <BasedPicker label="Send as" value={id} testID="project-delivery"
       options={[
         ...(waiting || changed ? [{ id, label: waiting ? "Waiting for a result" : "Choose a request" }] : []),
         ...replies.map(r => ({ id: r.key, label: "Reply to “" + r.title + "”" })),
@@ -111,7 +116,7 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
     const destination = active && requestContext(active, projectID);
     const currentLead = active?.projects.find(p => p.id === projectID)?.data.lead;
     if (!project || !active || !destination || !current.ready || current.status.state === "readonly" || isGuest() ||
-      (choice.read().target ?? target) !== id || currentLead?.agentID !== lead?.agentID ||
+      (!lead && !!directPlan(text, projectID) !== confirmation) || (choice.read().target ?? target) !== id || currentLead?.agentID !== lead?.agentID ||
       currentLead?.squadID !== lead?.squadID || (id === "new" && choice.read().openCode === scope) !== openCode)
       throw new Error("Check the project and recipient before sending.");
     if (reason) throw new Error(reason);
