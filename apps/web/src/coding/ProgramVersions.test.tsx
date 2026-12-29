@@ -13,10 +13,11 @@ it("keeps version results bound to the requested computer, even when the first r
   const local = { url: "local", token: "a", source: "local" as const };
   const server = { url: "remote", token: "b", source: "server" as const };
   const report = (installed: string) => ({ checkedAt: 1234, programs: [{ name: "Codex", installed, latest: "2.0.0", status: "available" }] });
-  request.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(report("1.5.0")).mockRejectedValueOnce({ status: 403 });
+  const manual = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValueOnce(report("1.5.0")).mockRejectedValueOnce({ status: 403 });
+  request.mockReset().mockImplementation((_, path) => path === "program-check" ? Promise.resolve({ enabled: false }) : manual());
   const view = mount(<VersionCheck target={local} />);
   try {
-    expect(request).not.toHaveBeenCalled();
+    expect(manual).not.toHaveBeenCalled();
     view.press("Check versions · This Mac");
     expect(request).toHaveBeenCalledWith(local, "program-versions", {});
     view.render(<VersionCheck target={server} />);
@@ -31,5 +32,39 @@ it("keeps version results bound to the requested computer, even when the first r
     view.press("Check versions · Sync server");
     await settle();
     expect(view.text()).toContain("Only the owner");
+  } finally { view.unmount(); }
+});
+
+it("enables checks only for the chosen host and ignores stale opt-in responses", async () => {
+  const local = { url: "local", token: "a", source: "local" as const };
+  const server = { url: "remote", token: "b", source: "server" as const };
+  const slow = later<unknown>();
+  request.mockReset().mockResolvedValueOnce({ enabled: false })
+    .mockReturnValueOnce(slow.promise)
+    .mockResolvedValueOnce({ enabled: false })
+    .mockResolvedValueOnce({ enabled: true, next: 1234 })
+    .mockRejectedValueOnce({ status: 409 })
+    .mockResolvedValueOnce({ enabled: true, next: 1234 });
+  const view = mount(<VersionCheck target={local} />);
+  try {
+    await settle();
+    expect(request).toHaveBeenCalledWith(local, "program-check", undefined);
+    view.press("Enable daily checks · This Mac");
+    expect(request).toHaveBeenCalledWith(local, "program-check", { enabled: true });
+    view.render(<VersionCheck target={server} />);
+    await settle();
+    slow.resolve({ enabled: true, next: 5678 });
+    await settle();
+    expect(view.text()).not.toContain("Next check");
+    view.press("Enable daily checks · Sync server");
+    await settle();
+    expect(view.text()).toContain("Next check");
+    view.press("Stop daily checks · Sync server");
+    expect(request).toHaveBeenCalledWith(server, "program-check", { enabled: false });
+    await settle();
+    expect(view.text()).toContain("private program settings");
+    view.press("Reload schedule · Sync server");
+    await settle();
+    expect(view.text()).toContain("Stop daily checks · Sync server");
   } finally { view.unmount(); }
 });

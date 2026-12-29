@@ -70,7 +70,7 @@ function waitParam(url: URL, max: number): number {
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore) {
   const profiles=host && registerAccounts(router,coding,host);
   registerSessionGit(router,coding);
-  if(profiles && host)registerPrograms(router,coding,host,profiles.root);
+  const stopChecks = profiles && host && registerPrograms(router, coding, host, profiles.root);
   const place = workPlace(profiles?.root);
   const untrack = store && trackCodingWork(coding, store, place, log);
   const hosts = profiles && new AgentHosts(coding, profiles, [new Herdr(coding, profiles), new T3Code(coding, profiles), new Orca(coding, profiles)], log);
@@ -244,5 +244,5 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     log.info("coding agent test", { agent: agent.id, ok: r.ok });
     return json(r);
   });
-  return () => { untrackHosts?.(); hosts?.dispose(); untrack?.(); resets?.dispose(); };
+  return () => { stopChecks?.(); untrackHosts?.(); hosts?.dispose(); untrack?.(); resets?.dispose(); };
 }
