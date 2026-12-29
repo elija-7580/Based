@@ -2,6 +2,7 @@
 // Die Schritte laufen der Reihe nach; Änderungen am Store passieren hier (jeder Schritt ein eigener Undo-Schritt),
 // was die Oberfläche tun muss (öffnen, Link, Schreibmarke), kommt als Effekt zurück. Ein `confirm`-Schritt hält an.
 import type { Block, BlockProps } from "../model/records.js";
+import { contentBlocks } from "../query/engine.js";
 import { plainText } from "../richtext.js";
 import { addRow } from "./database-ops.js";
 import { copyTree, sortKeys } from "./pages.js";
@@ -153,9 +154,7 @@ export function runButton(store: WorkspaceStore, id: string, opts: RunButtonOpti
 }
 
 /** Die Vorlage eines Buttons: seine Kinder ohne Papierkorb (Swift `contentBlocks`). */
-export function contentBlocks(store: WorkspaceStore, id: string): Block[] {
-  return store.children("b:" + id).map((k) => store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
-}
+export { contentBlocks };
 
 /** Beschriftung und Schritte setzen (ein Undo-Schritt; Tippen in der Beschriftung fasst `coalesce` zusammen). */
 export function setButton(store: WorkspaceStore, id: string, patch: { label?: string; actions?: ButtonAction[] }, coalesce?: string) {

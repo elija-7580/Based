@@ -2,13 +2,12 @@
 // Store/RelationIntegrity.swift (BSD-31) und Model/Chart.swift (DashboardConfig). Jede Operation ist genau
 // eine Store-Transaktion (ein Undo-Schritt); Reparaturen (Spiegel, Rollups, Ansichten) laufen in derselben.
 import { ZERO_STAMP, type Stamp } from "../hlc.js";
-import type { Block, Database, DatabaseView, FilterGroup, FilterItem, PropertySchema, PropertyValue, RichText } from "../model/records.js";
+import type { Block, Database, DatabaseView, FilterGroup, FilterItem, PropertySchema, PropertyValue, RichText, WireRecord } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
-import { databaseOfRow, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
+import { databaseOfRow, enumCase, propertyByName, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
 import { mirrorOf } from "./relations.js";
 import { afterRemoteMerge, keyOf, type Tx, type WorkspaceStore } from "./store.js";
-import type { WireRecord } from "../model/records.js";
 
 export type ViewType = DatabaseView["type"];
 export type GroupRule = NonNullable<DatabaseView["groupBy"]>;
@@ -32,19 +31,12 @@ export const defaultViewName = (type: string) => DEFAULT_VIEW_NAMES[type] ?? typ
 // MARK: Werte
 
 type Case = [string, unknown];
-function caseOf(v: unknown): Case | undefined {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  const keys = Object.keys(v);
-  if (keys.length !== 1) return undefined;
-  const inner = (v as Record<string, unknown>)[keys[0]!];
-  return [keys[0]!, inner && typeof inner === "object" && "_0" in inner ? (inner as { _0: unknown })._0 : undefined];
-}
 /** Gespeicherter Wert im Swift-Enum-Format: `pv("number", 5)` → `{ "number": { "_0": 5 } }`. */
 export const pv = (kind: string, value: unknown): PropertyValue => ({ [kind]: { _0: value } }) as PropertyValue;
 /** `[fall, wert]` eines gespeicherten Werts (oder `undefined`). */
-export const valueCase = (v: PropertyValue | undefined): Case | undefined => caseOf(v);
+export const valueCase = (v: PropertyValue | undefined): Case | undefined => enumCase(v);
 const relationIDs = (v: PropertyValue | undefined): string[] => {
-  const c = caseOf(v);
+  const c = enumCase(v);
   return c?.[0] === "relation" && Array.isArray(c[1]) ? (c[1] as string[]) : [];
 };
 
@@ -60,10 +52,7 @@ function setRowValue(b: Block, propertyID: string, value: PropertyValue | null |
 
 export const propertyOf = (db: Database, id: string): PropertySchema | undefined =>
   db.properties.find((p) => p.id === id) ?? (id === TITLE_PROPERTY_ID ? titleProperty(db) : undefined);
-export const propertyNamed = (db: Database, name: string) => {
-  const l = name.toLocaleLowerCase();
-  return db.properties.find((p) => p.name.toLocaleLowerCase() === l);
-};
+export const propertyNamed = propertyByName;
 
 /** Ansichten (Tabs) eines Datenbank-Blocks nach (sortKey, id); Dashboard-Widgets zählen nicht. */
 export function viewsForBlock(store: WorkspaceStore, blockID: string): DatabaseView[] {
@@ -489,7 +478,7 @@ const repeatNamed = (name: string | undefined): TaskRepeat | undefined => TASK_R
 /** Wie sich die Zeile wiederholt (nach dem Namen der gewählten Option; andere Namen zählen nicht). */
 export function taskRepeat(row: Block, db: Database): TaskRepeat | undefined {
   const p = repeatProperty(db);
-  const c = p ? caseOf(row.values?.[p.id]) : undefined;
+  const c = p ? enumCase(row.values?.[p.id]) : undefined;
   return c?.[0] === "select" ? repeatNamed(p!.options?.find((o) => o.id === c[1])?.name) : undefined;
 }
 
@@ -910,13 +899,13 @@ export function setValue(store: WorkspaceStore, rowID: string, propertyID: strin
   if (!b) return;
   const db = databaseOfRow(store, rowID);
   if (propertyID === TITLE_PROPERTY_ID || db?.properties.find((p) => p.id === propertyID)?.type === "title") {
-    const c = caseOf(value);
+    const c = enumCase(value);
     store.setText(rowID, c?.[0] === "text" ? (c[1] as RichText) : "");
     return;
   }
   const old = b.values?.[propertyID];
   if (JSON.stringify(old ?? null) === JSON.stringify(value ?? null)) return;
-  const kind = caseOf(value)?.[0];
+  const kind = enumCase(value)?.[0];
   const coalesce = kind && COALESCED_KINDS.has(kind) ? `value:${rowID}:${propertyID}` : undefined;
   store.transact("Edit property", (tx) => tx.update(rowID, (x) => setRowValue(x, propertyID, value)), coalesce ? { coalesce } : {});
 }
@@ -928,7 +917,7 @@ export function setValues(store: WorkspaceStore, edits: readonly { rowID: string
     if (!b) return false;
     const db = databaseOfRow(store, e.rowID);
     if (e.propertyID === TITLE_PROPERTY_ID || db?.properties.find((p) => p.id === e.propertyID)?.type === "title") {
-      const c = caseOf(e.value);
+      const c = enumCase(e.value);
       return JSON.stringify(b.text ?? "") !== JSON.stringify(c?.[0] === "text" ? (c[1] as RichText) : "");
     }
     return JSON.stringify(b.values?.[e.propertyID] ?? null) !== JSON.stringify(e.value ?? null);
@@ -938,7 +927,7 @@ export function setValues(store: WorkspaceStore, edits: readonly { rowID: string
     for (const e of live) {
       const db = databaseOfRow(store, e.rowID);
       if (e.propertyID === TITLE_PROPERTY_ID || db?.properties.find((p) => p.id === e.propertyID)?.type === "title") {
-        const c = caseOf(e.value);
+        const c = enumCase(e.value);
         const text = c?.[0] === "text" ? (c[1] as RichText) : "";
         tx.update(e.rowID, (x) => { if (text === "" || (Array.isArray(text) && text.length === 0)) delete x.text; else x.text = text; });
       } else tx.update(e.rowID, (x) => setRowValue(x, e.propertyID, e.value));
@@ -1002,14 +991,14 @@ export function valueForGroup(row: Block, p: PropertySchema, fromGroup: string |
   switch (p.type) {
     case "select": case "status": return toGroup === "" ? null : pv(p.type, toGroup);
     case "multiSelect": {
-      const ids = (() => { const c = caseOf(row.values?.[p.id]); return c?.[0] === "multiSelect" ? (c[1] as string[]) : []; })();
+      const ids = (() => { const c = enumCase(row.values?.[p.id]); return c?.[0] === "multiSelect" ? (c[1] as string[]) : []; })();
       const rest = ids.filter((x) => x !== fromGroup && x !== toGroup);
       const next = toGroup === "" ? rest : [...rest, toGroup];
       return next.length ? pv("multiSelect", next) : null;
     }
     case "checkbox": return pv("checkbox", toGroup === "true");
     case "person": {
-      const ids = (() => { const c = caseOf(row.values?.[p.id]); return c?.[0] === "person" ? (c[1] as string[]) : []; })();
+      const ids = (() => { const c = enumCase(row.values?.[p.id]); return c?.[0] === "person" ? (c[1] as string[]) : []; })();
       const rest = ids.filter((x) => x !== fromGroup && x !== toGroup);
       const next = toGroup === "" ? rest : [...rest, toGroup];
       return next.length ? pv("person", next) : null;
@@ -1037,7 +1026,7 @@ export function moveRowToGroup(store: WorkspaceStore, rowID: string, propertyID:
   if (fromGroup !== toGroup && value === undefined) return false;
   store.transact("Move card", (tx) => {
     if (value !== undefined) {
-      if (p.type === "title") tx.update(rowID, (b) => { if (value === null) delete b.text; else b.text = caseOf(value)?.[1] as string; });
+      if (p.type === "title") tx.update(rowID, (b) => { if (value === null) delete b.text; else b.text = enumCase(value)?.[1] as string; });
       else tx.update(rowID, (b) => setRowValue(b, propertyID, value));
     }
     if (position) applyMove(store, tx, store.blocks.get(rowID)!, position);
@@ -1189,7 +1178,7 @@ export function renameProperty(store: WorkspaceStore, databaseID: string, proper
 export function filterRemovingProperty(g: FilterGroup, propertyID: string): FilterGroup {
   const items: FilterItem[] = [];
   for (const item of g.items) {
-    const c = caseOf(item);
+    const c = enumCase(item);
     if (c?.[0] === "condition") {
       if ((c[1] as { propertyID: string }).propertyID !== propertyID) items.push(item);
     } else if (c?.[0] === "group") {
@@ -1204,11 +1193,11 @@ export function filterRemovingOption(g: FilterGroup, optionID: string, propertyI
   return {
     ...g,
     items: g.items.map((item) => {
-      const c = caseOf(item);
+      const c = enumCase(item);
       if (c?.[0] === "group") return { group: { ...(item as { group: object }).group, _0: filterRemovingOption(c[1] as FilterGroup, optionID, propertyID) } } as FilterItem;
       if (c?.[0] !== "condition") return item;
       const cond = c[1] as { propertyID: string; value?: unknown };
-      const opts = caseOf(cond.value);
+      const opts = enumCase(cond.value);
       if (cond.propertyID !== propertyID || opts?.[0] !== "options" || !(opts[1] as string[]).includes(optionID)) return item;
       const rest = (opts[1] as string[]).filter((x) => x !== optionID);
       const next = { ...cond } as Record<string, unknown>;
@@ -1231,7 +1220,7 @@ export function forgetProperty(view: DatabaseView, propertyID: string) {
   if (view.filter) view.filter = filterRemovingProperty(view.filter, propertyID);
   if (view.chart?.xPropertyID === propertyID) delete view.chart.xPropertyID;
   if (view.chart?.yPropertyID === propertyID) delete view.chart.yPropertyID;
-  const cover = caseOf(view.cardCover);
+  const cover = enumCase(view.cardCover);
   if (cover?.[0] === "property" && cover[1] === propertyID) delete view.cardCover;
 }
 
@@ -1380,7 +1369,7 @@ export function filledCellCount(store: WorkspaceStore, databaseID: string, prope
     const r = store.blocks.get(id);
     const v = r?.values?.[propertyID];
     if (!r || r.trashedAt !== undefined || v === undefined) continue;
-    if (caseOf(v)?.[0] === "checkbox" || plainString(v, p) !== "") n += 1;
+    if (enumCase(v)?.[0] === "checkbox" || plainString(v, p) !== "") n += 1;
   }
   return n;
 }
@@ -1504,7 +1493,7 @@ export function deleteOption(store: WorkspaceStore, databaseID: string, property
       for (const g of p.statusGroups ?? []) g.optionIDs = g.optionIDs.filter((x) => x !== optionID);
     });
     for (const r of allRows(store, databaseID)) {
-      const c = caseOf(r.values?.[propertyID]);
+      const c = enumCase(r.values?.[propertyID]);
       if ((c?.[0] === "select" || c?.[0] === "status") && c[1] === optionID) tx.update(r.id, (b) => setRowValue(b, propertyID, null));
       else if (c?.[0] === "multiSelect" && (c[1] as string[]).includes(optionID)) {
         const rest = (c[1] as string[]).filter((x) => x !== optionID);

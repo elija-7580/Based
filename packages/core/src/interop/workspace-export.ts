@@ -6,7 +6,7 @@
 // einem Asset-Lesezugriff in ein ZIP und meldet jede Datei, die fehlt. Dateinamen sind je Ordner eindeutig
 // („Notes.md“, „Notes (2).md“, ohne Groß/klein wie APFS), Links relativ und prozentkodiert.
 import type { Block, BlockProps } from "../model/records.js";
-import { titleOf } from "../query/engine.js";
+import { contentBlocks, titleOf } from "../query/engine.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { HTMLExporter } from "./export.js";
 import { exportHTMLPage } from "./html-document.js";
@@ -57,8 +57,6 @@ export function uniqueExportName(stem: string, used: Set<string>, ext = ""): str
 
 const isPageLike = (b: Block) => b.type === "page" || b.type === "databasePage";
 const ownsDatabase = (store: WorkspaceStore, b: Block) => b.props?.databaseID !== undefined && store.databases.get(b.props.databaseID)?.blockID === b.id;
-const contentBlocks = (store: WorkspaceStore, id: string) =>
-  store.children("b:" + id).map((k) => store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
 
 /** Seiten und Datenbanken im Inhalt einer Seite (beliebig tief, nicht in andere Seiten hinein). */
 export function subpages(store: WorkspaceStore, id: string): Block[] {

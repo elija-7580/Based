@@ -57,7 +57,7 @@ const KNOWN_FILTER_OPS = new Set(["equals", "notEquals", "contains", "notContain
   "greater", "less", "greaterOrEqual", "lessOrEqual", "before", "after", "onOrBefore", "onOrAfter", "within"]);
 
 /** Ein-Schlüssel-Enum `{"fall":{"_0":wert}}` → [fall, wert]. */
-function enumCase(v: unknown): [string, unknown] | undefined {
+export function enumCase(v: unknown): [string, unknown] | undefined {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
   const keys = Object.keys(v);
   if (keys.length !== 1) return undefined;
@@ -113,6 +113,11 @@ export function plainTextResolvingMentions(store: WorkspaceStore, t: RichText | 
 }
 
 export const liveRelationTargets = (store: WorkspaceStore, ids: string[]) => ids.filter((id) => store.blocks.has(id) && !isTrashed(store, id));
+
+/** Direkte Kinder in Dokumentreihenfolge, ohne Einträge im Papierkorb. */
+export function contentBlocks(store: WorkspaceStore, id: string): Block[] {
+  return store.children("b:" + id).map((k) => store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
+}
 
 /** Sichtbare Zeilen einer Datenbank (ohne Papierkorb). */
 export function rowsOf(store: WorkspaceStore, databaseID: string): Block[] {

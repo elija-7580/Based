@@ -1,7 +1,7 @@
 // BSD-155: Daten für Diagramm-Ansichten, portiert aus BasedCore Model/Chart.swift (`ChartData`).
 // Rein (liest nur Store und Engine), damit es ohne UI getestet wird.
 import type { Block, Database, DatabaseView, PropertySchema } from "../model/records.js";
-import { cellText, type QueryEngine } from "./engine.js";
+import { cellText, enumCase, type QueryEngine } from "./engine.js";
 import { formatNumber } from "./display.js";
 import { addCalendar, formatICU, fromJSDate, localizedStandardCompare, startOfDay, toJSDate } from "./value.js";
 
@@ -19,14 +19,6 @@ export interface ChartPoint {
 }
 
 interface Bucket { key: string; label: string; color: string | null; date?: number }
-
-function caseOf(v: unknown): [string, unknown] | undefined {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  const keys = Object.keys(v);
-  if (keys.length !== 1) return undefined;
-  const inner = (v as Record<string, unknown>)[keys[0]!];
-  return [keys[0]!, inner && typeof inner === "object" && "_0" in inner ? (inner as { _0: unknown })._0 : undefined];
-}
 
 /** Datums-Bucket: Anfang (Swift-Datum) und Beschriftung. */
 export function chartDateBucket(d: number, bucket: string, weekStart = 1): [number, string] {
@@ -70,7 +62,7 @@ function bucketKeys(engine: QueryEngine, row: Block, p: PropertySchema | undefin
     const o = p.options?.find((x) => x.id === id);
     return { key: id, label: o?.name ?? id, color: o?.color ?? null };
   });
-  const stored = caseOf(row.values?.[p.id]);
+  const stored = enumCase(row.values?.[p.id]);
   switch (p.type) {
     case "select": case "status": case "multiSelect":
       if (stored?.[0] === "select" || stored?.[0] === "status") return options([stored[1] as string]);

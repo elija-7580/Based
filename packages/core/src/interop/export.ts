@@ -1,9 +1,9 @@
 // Blöcke → HTML (Swift BasedCore Interop/HTMLExport.swift, `HTMLExporter.blocks`/`block`/`inline`).
 // Für die Zwischenablage (headingOffset 0) und als Grundlage des Seitenexports.
-import type { Block, BlockProps, RichText } from "../model/records.js";
-import { cellText, QueryEngine, rowsOf, titleOf } from "../query/engine.js";
+import type { Block, BlockProps, Database, PropertySchema, RichText } from "../model/records.js";
+import { speakerName, timecode, transcriptParagraphs } from "../model/meeting.js";
+import { cellText, contentBlocks, QueryEngine, rowsOf, titleOf } from "../query/engine.js";
 import { isEmptyValue, type Value } from "../query/value.js";
-import type { Database, PropertySchema } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { sanitizeURL } from "./html.js";
 import { plain, runsOf } from "./runs.js";
@@ -44,13 +44,6 @@ const emojiOf = (icon: BlockProps["icon"]): string | undefined =>
   typeof icon === "string" ? iconAsText(icon) : icon && typeof icon === "object" && typeof icon.emoji === "string" ? icon.emoji : undefined;
 
 const LIST_TYPES = new Set(["bulletedList", "numberedList", "todo"]);
-
-function timecode(seconds: number): string {
-  const t = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const p2 = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${p2(m)}:${p2(s)}` : `${m}:${p2(s)}`;
-}
 
 export class HTMLExporter {
   readonly pageLink: (id: string) => { title: string; url: string } | undefined;
@@ -109,7 +102,7 @@ export class HTMLExporter {
 
   /** Sichtbare Kinder (Swift `contentBlocks(of:)`). */
   contentBlocks(id: string): Block[] {
-    return this.store.children("b:" + id).map((k) => this.store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
+    return contentBlocks(this.store, id);
   }
 
   blocks(list: Block[]): string {
@@ -319,26 +312,13 @@ export class HTMLExporter {
       if (!sec || this.contentBlocks(sec.id).length === 0) continue;
       html += `<h3>${kind === "summary" ? "Summary" : "Notes"}</h3>\n` + this.children(sec);
     }
-    const segs = content.filter((c) => c.type === "transcript").flatMap((c) => c.props?.segments ?? []).filter((s) => s.p !== true)
-      .sort((x, y) => (x.s !== y.s ? x.s - y.s : x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    const segs = content.filter((c) => c.type === "transcript").flatMap((c) => c.props?.segments ?? []).filter((s) => s.p !== true);
     if (segs.length > 0) {
       html += "<details class=\"transcript\"><summary>Transcript</summary>\n";
-      const paragraphs: { speaker: string | undefined; segs: typeof segs }[] = [];
-      for (const s of segs) {
-        const last = paragraphs[paragraphs.length - 1];
-        if (last && last.speaker === s.sp && s.s - last.segs[last.segs.length - 1]!.e <= 8) last.segs.push(s);
-        else paragraphs.push({ speaker: s.sp, segs: [s] });
-      }
       const info = b.props?.meeting;
-      const speakerName = (id: string | undefined) => {
-        if (!info) return "Unknown";
-        if (id === undefined) return "Unknown";
-        const sp = info.speakers?.find((x) => x.id === id);
-        if (sp) return sp.name;
-        return id === "me" ? "Me" : id === "others" ? "Others" : id;
-      };
-      for (const para of paragraphs) {
-        html += `<p><strong>${escapeText(speakerName(para.speaker))}</strong> <span class="time">${timecode(para.segs[0]!.s)}</span><br>${escapeText(para.segs.map((s) => s.t).join(" "))}</p>\n`;
+      for (const para of transcriptParagraphs(segs)) {
+        const name = info ? speakerName(info, para.speaker) : "Unknown";
+        html += `<p><strong>${escapeText(name)}</strong> <span class="time">${timecode(para.start)}</span><br>${escapeText(para.text)}</p>\n`;
       }
       html += "</details>\n";
     }

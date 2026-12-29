@@ -7,7 +7,7 @@ import {
   calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, dependencyProperty, ensureWorkspaceTasks, subtasksProperty, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardMove, dashboardRemove, dashboardSetWidth, databaseDependencies, deleteOption, deleteProperty, deleteView, duplicateProperty,
   duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView, placeProperty,
-  pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
+  propertyNamed, pv, removeDashboardWidget, renameProperty, renamingFormulaReferences, renamingRelatedReferences, setCalculation, setColumnWidth, setColumnWidths,
   setFilter, setPropertyVisible, setRelationTarget, setSorts, setValue, setViewType, valueCase, viewsForBlock, visiblePropertyIDs,
   completionOf, isCompleted, setCompleted, sortByHand, watchDatabase, wouldCreateRollupCycle, type StoreChange, type WireRecord,
 } from "../src/index.js";
@@ -637,4 +637,14 @@ describe("Erledigen und von Hand sortieren (Telefon, 22.12.2026)", () => {
     expect(s.children("d:db")).toEqual(["r1", "r2", "r3"]);
     expect(s.views.get("v1")!.sorts).toEqual(before);
   });
+});
+
+it("liest auch unbekannte Fälle und behält false, die Zahl 0 und leeren Text", () => {
+  expect(valueCase(pv("future", false))).toEqual(["future", false]);
+  expect(valueCase(pv("number", 0))).toEqual(["number", 0]);
+  expect(valueCase(pv("text", ""))).toEqual(["text", ""]);
+  expect(valueCase(undefined)).toBeUndefined();
+  expect(valueCase({ ...pv("number", 1), ...pv("text", "z") })).toBeUndefined();
+  const store = fixture();
+  expect(propertyNamed(store.databases.get("db")!, "eSTIMATE")?.id).toBe("est");
 });

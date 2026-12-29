@@ -7,6 +7,7 @@
 // - Tabellen (erste Zeile als Kopf), Bilder eingebettet (word/media), wenn `assetBytes` sie liefert, sonst ihr Name
 // - Unterseiten und Datenbanken als Titelzeile (nicht ausgeklappt), Toggle/Callout als Absatz mit Inhalt darunter
 import type { Block, BlockProps } from "../model/records.js";
+import { contentBlocks } from "../query/engine.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { markdownFileName } from "./markdown-export.js";
 import { plain, runsOf, type Run } from "./runs.js";
@@ -136,7 +137,7 @@ class DocxWriter {
   }
 
   private table(b: Block) {
-    const rows = this.kids(b.id).filter((r) => r.type === "tableRow");
+    const rows = contentBlocks(this.store, b.id).filter((r) => r.type === "tableRow");
     if (rows.length === 0) return;
     const cols = Math.max(1, b.props?.tableColumns ?? 0, ...rows.map((r) => (r.props?.cells as unknown[] | undefined)?.length ?? 0));
     const header = b.props?.tableHeaderRow === true;
@@ -157,12 +158,8 @@ class DocxWriter {
     this.body.push("<w:p/>"); // Word braucht nach einer Tabelle einen Absatz
   }
 
-  private kids(id: string): Block[] {
-    return this.store.children("b:" + id).map((k) => this.store.blocks.get(k)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
-  }
-
   blocks(parent: string, level: number) {
-    for (const b of this.kids(parent)) {
+    for (const b of contentBlocks(this.store, parent)) {
       const runs = runsOf(b.text);
       const lvl = Math.min(level, MAX_LEVEL);
       switch (b.type) {
@@ -198,7 +195,7 @@ class DocxWriter {
           continue; // nicht ausklappen
         case "tableOfContents": case "breadcrumb": case "button": continue;
         default:
-          if (runs.length > 0 || this.kids(b.id).length === 0) this.para(runs, level > 0 ? [`<w:ind w:left="${360 * level}"/>`] : []);
+          if (runs.length > 0 || contentBlocks(this.store, b.id).length === 0) this.para(runs, level > 0 ? [`<w:ind w:left="${360 * level}"/>`] : []);
       }
       // Inhalt unter Toggle, Callout, To-do … eingerückt
       this.blocks(b.id, level + 1);

@@ -37,7 +37,6 @@ class World {
   constructor(readonly r: Random) {}
 
   text(max = 9): string { return Array.from({ length: this.r.int(max) }, () => this.r.pick(WORDS)).join(this.r.pick([" ", " ", " ", ", ", "-"])); }
-  private pages() { return [...this.blocks.values()].filter((b) => b.type === "page" || b.type === "databasePage"); }
   private any() { return this.r.pick([...this.blocks.values()]); }
   private parent(): string {
     if (this.blocks.size === 0 || this.r.chance(15)) return "w";
