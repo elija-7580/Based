@@ -31,7 +31,11 @@ export const chatEvent = z.union([
   ev("permissionRequest", { id: z.string(), name: z.string() }),
   ev("toolResult", { id: z.string(), output: z.string(), isError: z.boolean(), undo: z.string().optional() }),
   /** Verbrauch eines Modellaufrufs; `costUSD` ist geschätzt, wenn der Anbieter nichts meldet (`estimated`). */
-  ev("usage", { inputTokens: z.number(), outputTokens: z.number(), costUSD: z.number().optional(), estimated: z.boolean().optional(), model: z.string().optional() }),
+  ev("usage", {
+    inputTokens: z.number(), outputTokens: z.number(), costUSD: z.number().optional(), estimated: z.boolean().optional(), model: z.string().optional(),
+    // Momentaufnahme, kein addierbarer Verbrauch. Alte Sitzungen enthalten sie nicht.
+    context: z.object({ used: z.number().int().nonnegative(), size: z.number().int().positive(), source: z.enum(["acp", "budget"]) }).optional().catch(undefined),
+  }),
   /** Hinweis, der nicht Teil der Antwort ist („continuing a cut-off answer…“). */
   ev("notice", { text: z.string() }),
   /** Der Turn endete mit einem Fehler oder wurde gestoppt. */
