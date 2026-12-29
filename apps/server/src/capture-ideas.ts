@@ -36,7 +36,7 @@ type Rule = { parentID: string; voiceParentID?: string; voiceSince?: number; mod
 type Receipt = NonNullable<NotificationData["captureIdea"]>;
 type Options = {
   assets: AssetStore;
-  voice?: Pick<ReturnType<typeof registerVoiceTranscripts>, "failure" | "retry">;
+  voice?: Pick<ReturnType<typeof registerVoiceTranscripts>, "failure" | "retry" | "onFailure">;
   transcribe: ReturnType<typeof registerTranscribeRoutes> | undefined;
   defaultPlan?: () => Promise<{ ref?: string; fix?: string }>;
   db: SqlDatabase; store: WorkspaceStore; ledger: EffectLedger; now: () => number;
@@ -393,6 +393,11 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       if (data) updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => { d.captureIdea = { status: "failed", runID, reason, ...(d.captureIdea?.stage ? { stage: d.captureIdea.stage } : {}) }; });
     }, { undoable: false });
   }
+  const detachVoice = opts.voice?.onFailure((meeting, asset) => {
+    const page = store.containingPage(meeting);
+    const id = page && waiting.get(page);
+    if (id && getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)?.data.captureFile?.id === asset) enqueue(id);
+  });
   const detach = store.observe(change => {
     if (!rule || !opts.background) return;
     for (const key of change.keys) {
@@ -529,6 +534,6 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     onAsset(hash: string) {
       for (const [id, expected] of pendingAudio) if (hash === expected) enqueue(id);
     },
-    stop() { stopped = true; active?.abort(); detach(); clearTimeout(midnight); clearTimeout(modelCheck); },
+    stop() { stopped = true; active?.abort(); detachVoice?.(); detach(); clearTimeout(midnight); clearTimeout(modelCheck); },
   };
 }
