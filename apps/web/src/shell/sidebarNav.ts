@@ -333,3 +333,12 @@ export function matchCommands(query: string, opts: { ai?: boolean; channel?: Cha
  */
 let dynamicCommands: ((query: string) => NavCommand[]) | undefined;
 export function setDynamicCommands(fn: ((query: string) => NavCommand[]) | undefined) { dynamicCommands = fn; }
+
+/** A deliberate choice for existing installations with a long list of old pins.
+ * Preserve hidden destinations and footer placement. Secondary areas stay in More or their parent. */
+export function dailyNavigation(prefs: NavPrefs): NavPrefs {
+  const daily: NavID[] = ["home", "notifications", "chat", "tasks", "projects", "calendar", "mail", "library"];
+  const pinned = prefs.pinned.filter(id => id === "search" || id === "trash" || id === "settings");
+  const lowered = [...new Set([...(prefs.lowered ?? []), "team"])];
+  return cleanNavPrefs({ ...prefs, order: daily, pinned, lowered });
+}

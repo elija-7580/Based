@@ -2,7 +2,7 @@
 // Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 22.12.2026 (eine beschriftete Leiste): oben Home, Inbox,
 // Chat, Projects, Tasks, Calendar, Mail, Library, Agents; unten Trash, Settings; Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
-import { areaParent, cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
+import { dailyNavigation, areaParent, cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
@@ -212,4 +212,12 @@ it("Library steht ohne Seitenbaum immer bei den Bereichen, egal was gespeichert 
     expect(own.top).not.toContain("library");
     expect(own.libraryFixed).toBe(false);
   }
+});
+
+it("offers a daily layout to existing profiles without losing hidden areas or moving settings", () => {
+  const before = cleanNavPrefs({ order: ["customers", "tasks"], pinned: ["drive", "graph", "connections"], hidden: ["mail"] });
+  const daily = dailyNavigation(before);
+  expect(navLayout(daily, basic)).toEqual({ top: ["home","notifications","chat","tasks","projects","calendar","library"], footer: ["team","search","trash","settings"] });
+  expect(dailyNavigation(daily)).toEqual(daily);
+  expect(before.pinned).toContain("drive");
 });

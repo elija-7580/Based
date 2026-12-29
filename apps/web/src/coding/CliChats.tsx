@@ -1,4 +1,4 @@
-import { BasedButton,BasedLinkRow,BasedEmpty } from "@based/ui/astryx";
+import { BasedButton,BasedLinkRow,BasedEmpty,BasedNavRow,BasedField } from "@based/ui/astryx";
 // BSD-251: Gespräche aus Claude Code und Codex im Chat von Based – als eigene Gruppe unter den Chats, zum Lesen und
 // Fortsetzen. Quelle ist der CLI-Verlauf des Servers (`/coding/history`); in der Desktop-App der lokale Server.
 import { ModelLogo } from "../connections/ConnectionIcon.js";
@@ -61,6 +61,8 @@ export function cliTitle(x: Pick<CliSession, "title" | "tool" | "startedAt" | "u
 /** Gruppe „Claude Code & Codex“ in der Chat-Liste. Ohne Verbindung: in der Desktop-App ein Knopf, sonst nichts. */
 export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
   const { connection, local, pending, turnOnLocal, failed, retry, list } = useCliChats();
+  const [expanded, setExpanded] = useState(false);
+  const [search, setSearch] = useState("");
   if (!connection) {
     if (local.status === "unavailable" || pending) return null;
     return (
@@ -73,16 +75,23 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
   }
   if (failed) return <LoadProblem what="CLI chats" retry={retry} />;
   if (!list || list.length === 0) return null;
+  const query = search.trim().toLowerCase();
+  const matches = !query ? list : list.filter(x => [cliTitle(x), TOOL[x.tool], projectOf(x.cwd)].some(v => v.toLowerCase().includes(query)));
   return (
     <div data-testid="cli-chats">
-      <span className="t-meta">Claude Code &amp; Codex</span><ul className="group lines">
-        {list.slice(0, SHOWN).map((x) => (
+      <BasedNavRow label="Claude Code &amp; Codex" expanded={expanded} onClick={() => setExpanded(!expanded)} />
+      {expanded && <>
+      <BasedField type="search" label="Find coding sessions" labelHidden placeholder="Search sessions or projects" value={search} onChange={setSearch} />
+      {!matches.length && <p className="t-desc">No matching sessions.</p>}
+      <ul className="group lines">
+        {matches.slice(0, SHOWN).map((x) => (
           <li key={cliKey(x)} aria-current={current===cliKey(x)?"true":undefined}>
             <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
           </li>
         ))}
       </ul>
-      {list.length > SHOWN ? <p className="t-meta chat-cli-more">{list.length - SHOWN} older ones are in <a href="#coding">Coding → CLI history</a>.</p> : null}
+      {matches.length > SHOWN ? <p className="t-meta chat-cli-more">{matches.length - SHOWN} more · <a href="#coding">All sessions</a></p> : null}
+      </>}
     </div>
   );
 }
