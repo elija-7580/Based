@@ -1,11 +1,84 @@
 // Swift `AnthropicStreamingTests` / `OpenAIStreamingTests` (APIStreamingTests.swift): Event-Parser gegen die
 // SSE-Fixtures der Swift-Testsuite, Retry vor dem ersten Token, kein Retry danach.
 import { describe, expect, it } from "vitest";
-import { AIError, AnthropicProvider, OpenAIProvider, type ProviderEvent } from "../src/index.js";
-import { bytes, chunks, fakeFetch, fixture, instant, type Reply } from "./helpers.js";
+import { AIError, AnthropicProvider, ModelEngine, OpenAIProvider, runTurn, type ProviderEvent } from "../src/index.js";
+import { bytes, chunks, collect, fakeFetch, fixture, instant, type Reply } from "./helpers.js";
 
 const ok = (name: string, size?: number): Reply => ({ status: 200, parts: size ? chunks(fixture(name), size) : [fixture(name)] });
 const user = [{ role: "user" as const, content: "hi" }];
+
+describe.each([
+  {
+    name: "openai", Provider: OpenAIProvider,
+    start: { choices: [{ delta: { role: "assistant" } }] },
+    text: { choices: [{ delta: { content: "partial" } }] },
+    call: [{ choices: [{ delta: { tool_calls: [{ index: 0, id: "c", function: { name: "search", arguments: '{"q":' } }] } }] }],
+    finish: { choices: [{ delta: {}, finish_reason: "stop" }] }, end: "[DONE]",
+  },
+  {
+    name: "anthropic", Provider: AnthropicProvider,
+    start: { type: "message_start", message: { content: [] } },
+    text: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "partial" } },
+    call: [
+      { type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "c", name: "search", input: {} } },
+      { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"q":' } },
+    ],
+    finish: { type: "message_delta", delta: { stop_reason: "end_turn" } }, end: { type: "message_stop" },
+  },
+])("$name stream completion", ({ name, Provider, start, text, call, finish, end }) => {
+  function stream(...frames: unknown[]) {
+    const data = [start, ...frames].map(v => "data: " + (typeof v === "string" ? v : JSON.stringify(v)));
+    const f = fakeFetch([{ status: 200, parts: [bytes(data.join("\n\n"))] }, ok(name + "-stream.sse")]);
+    return { provider: new Provider({ apiKey: "k", fetch: f.fetch, retry: instant() }), requests: f.requests };
+  }
+  const opts = { model: "m", tools: [], maxTokens: 100 };
+
+  it("retries a clean disconnect before any visible output", async () => {
+    const { provider, requests } = stream();
+    expect((await provider.stream(user, opts)).message.toolCalls).toHaveLength(1);
+    expect(requests).toHaveLength(2);
+  });
+
+  const content = name === "anthropic" ? [{ type: "content_block_start", index: 0, content_block: { type: "text" } }, text] : [text];
+
+  it("accepts either a finish reason or a final marker on its own", async () => {
+    for (const last of [finish, end]) {
+      const { provider, requests } = stream(...content, last);
+      expect((await provider.stream(user, opts)).message.content).toBe("partial");
+      expect(requests).toHaveLength(1);
+    }
+  });
+
+  it("does not deliver partial text or replay it after the stream ends", async () => {
+    const { provider, requests } = stream(...content);
+    await expect(provider.stream(user, opts)).rejects.toMatchObject({ kind: "network" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("does not execute a token-limited call even when its arguments parse", async () => {
+    const tail = name === "anthropic"
+      ? [{ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "1}" } },
+        { type: "message_delta", delta: { stop_reason: "max_tokens" } }]
+      : [{ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: "1}" } }] }, finish_reason: "length" }] }];
+    const { provider, requests } = stream(...call, ...tail, end);
+    await expect(provider.stream(user, opts)).rejects.toMatchObject({ kind: "badResponse" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([false, true])("never dispatches incomplete tool arguments or replays output (end marker: %s)", async marker => {
+    const { provider, requests } = stream(...call, ...(marker ? [end] : []));
+    const calls: string[] = [];
+    const engine = new ModelEngine({ provider, model: "m", tools: {
+      specs: [{ name: "search", description: "read", inputSchema: {} }], isWrite: () => false,
+      call: async name => { calls.push(name); return { text: "read", isError: false }; },
+    } });
+    const events = await collect(runTurn(engine, { prompt: "hi" }, new AbortController().signal));
+    expect(events.some(e => e.type === "toolInputDelta")).toBe(true);
+    expect(calls).toEqual([]);
+    expect(requests).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({ type: "failed", message: expect.stringMatching(marker ? /tool arguments/i : /connection closed/i) });
+  });
+});
 
 describe("AnthropicProvider", () => {
   const provider = (replies: Reply[], slept: number[] = []) => {
