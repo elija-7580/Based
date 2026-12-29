@@ -5,9 +5,7 @@ import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { copyText } from "../shell/copyText.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { CLI_UNTITLED, cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { appearanceStore } from "../appearance.js";
-import { navAvailable } from "../shell/sidebarNav.js";
+import { useEffect, useRef, useState } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { relative } from "../shell/format.js";
 import { codingModelFor, useCodingConnection, type CodingConnection } from "./connection.js";
@@ -60,14 +58,8 @@ export function cliTitle(x: Pick<CliSession, "title" | "tool" | "startedAt" | "u
   return "Started " + new Date(x.startedAt ?? x.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Steht Coding als eigener Bereich in der Leiste, gehören die Gespräche dorthin und nicht noch einmal unter die Chats. */
-export function CliChatList(props: Parameters<typeof CliChatGroup>[0]) {
-  const { agentDetails } = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get, appearanceStore.get);
-  return navAvailable("coding", { advanced: agentDetails }) ? null : <CliChatGroup {...props} />;
-}
-
 /** Gruppe „Claude Code & Codex“ in der Chat-Liste. Ohne Verbindung: in der Desktop-App ein Knopf, sonst nichts. */
-function CliChatGroup({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
+export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
   const { connection, local, pending, turnOnLocal, failed, retry, list } = useCliChats();
   if (!connection) {
     if (local.status === "unavailable" || pending) return null;

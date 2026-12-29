@@ -562,7 +562,9 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   ];
   // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
   const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
-  const openTop = openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
+  // Chat owns its history. The projects index already fills the content pane.
+  const separate = openChild?.id === "chat" || openChild?.id === "projects";
+  const openTop = separate ? openChild.id : openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
     // In den Einstellungen ausgeblendet: Die Spalte nennt trotzdem den Bereich.
     ?? (entries.coding.active ? "coding" : undefined);
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
@@ -817,6 +819,12 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </AreaFamily>
       ) : null}
       {openTop ? <AreaName name={entries[openTop].name} /> : null}
+      {familyMode && openChild?.id === "chat" && !direct("chat") ? <AreaFamily label="Chat">{plainRow(openChild)}</AreaFamily> : null}
+      {familyMode && openChild?.id === "projects" && route.name === "project" ? <AreaFamily label="Projects">
+        <BasedNavRow label="All projects" icon={<Icon name="folder" size={16} />} onClick={openChild.go} testID="family-projects" />
+        <LiveState client={client}>{({ agents }) => <>{agents?.projects.filter(p => p.data.status === "active" || p.id === route.id).map(p =>
+          <BasedNavRow key={p.id} label={p.name} current={p.id === route.id} onClick={() => onNavigate({ name: "project", id: p.id })} />)}</>}</LiveState>
+      </AreaFamily> : null}
       {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} lead={familyRows.filter((n) => n.id === "chat").map(plainRow)} />}</LiveState>
         : familyOf?.parent === "tasks" ? <LiveState key="tasks" client={client}>{({ agents }) => <TasksPlaces snap={agents} route={route} onNavigate={onNavigate} ai={ai} />}</LiveState>
         : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}

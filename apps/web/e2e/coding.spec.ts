@@ -128,7 +128,7 @@ test("Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert", asyn
 });
 
 // Elijá 28.12.2026: „bei Coding draufgegangen, aber dann öffnet sich der Agents-Tab“
-test("Coding ist ein eigener Bereich: eigene Spalte mit Sitzungen und Gesprächen, nicht die von Agents", async ({ page, browserName }) => {
+test("Bestehende Coding-Links öffnen weiterhin Sitzungen, die Hauptleiste bleibt aufgeräumt", async ({ page, browserName }) => {
   test.setTimeout(90_000);
   // Ein Gespräch ohne erkennbaren Inhalt und die Mitschrift eines Unteragenten
   const dir = join(home, ".claude", "projects", "-p-web");
@@ -154,7 +154,8 @@ test("Coding ist ein eigener Bereich: eigene Spalte mit Sitzungen und Gespräche
     await column.getByTestId("team-more").click();
     await expect(column.getByText("Coding", { exact: true })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Coding", exact: true }).click();
+    await expect(page.getByTestId("rail").getByRole("button", { name: "Coding", exact: true })).toHaveCount(0);
+    await page.evaluate(() => { location.hash = "#coding"; });
     await expect(page.getByTestId("area-column-head")).toHaveText("Coding");
     await expect(column.getByTestId("team-tab-agents")).toHaveCount(0);
     const history = column.getByTestId("coding-history");
@@ -198,10 +199,10 @@ test("Coding ist ein eigener Bereich: eigene Spalte mit Sitzungen und Gespräche
     await expect(page.getByTestId("coding-start")).toBeVisible();
     await shot("new");
 
-    // Dieselben Gespräche stehen dann nicht noch einmal unter den Chats
+    // Der Chat zeigt den CLI-Verlauf auch bei erreichbarer alter Coding-Ansicht.
     await page.evaluate(() => { location.hash = "#chat"; });
     await expect(page.getByTestId("chat-page")).toBeVisible();
-    await expect(page.getByTestId("cli-chats")).toHaveCount(0);
+    await expect(page.getByTestId("cli-chats").getByText("Fix the login bug")).toBeVisible();
   } finally {
     rmSync(join(dir, "bare-1.jsonl")); rmSync(join(dir, "agent-9.jsonl"));
   }
