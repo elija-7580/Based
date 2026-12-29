@@ -38,6 +38,7 @@ agents-skills: 67/67 grün
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss StoreReadOnlyError: read-only: write failed
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
+[22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 The above error occurred in the <Panel> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 [2m      Tests [22m [1m[32m11299 passed[39m[22m[2m | [22m[33m23 skipped[39m[90m (11322)[39m

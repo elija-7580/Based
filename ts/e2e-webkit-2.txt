@@ -1,61 +1,61 @@
-success e6bbc871206d46a09b520c551ddbfd566412f1c2
-  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  263 [webkit] › e2e/polish.spec.ts:1411:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.5s)
-  ✓  307 [webkit] › e2e/polish.spec.ts:1445:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (6.1s)
-  ✓  308 [webkit] › e2e/polish.spec.ts:1469:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.0s)
-  ✓  309 [webkit] › e2e/polish.spec.ts:1486:1 › Sidebar labels keep their descenders, and route headings show no focus ring (986ms)
-  ✓  310 [webkit] › e2e/polish.spec.ts:1498:1 › Tasks: the switcher stays on a phone screen (1.2s)
-  ✓  311 [webkit] › e2e/polish.spec.ts:1511:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (3.9s)
-  ✓  312 [webkit] › e2e/polish.spec.ts:1538:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (1.8s)
+success 0059c6374a12691b153673549cf60c8d6faded63
+  ✓  256 [webkit] › e2e/polish.spec.ts:1254:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (4.4s)
+  ✓  255 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (5.1s)
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  257 [webkit] › e2e/polish.spec.ts:1281:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.7s)
+  ✓  301 [webkit] › e2e/polish.spec.ts:1293:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.0s)
+  ✓  302 [webkit] › e2e/polish.spec.ts:1324:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.4s)
+  ✓  303 [webkit] › e2e/polish.spec.ts:1354:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.0s)
+  ✓  304 [webkit] › e2e/polish.spec.ts:1387:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.4s)
+  ✓  305 [webkit] › e2e/polish.spec.ts:1411:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.4s)
+  ✓  306 [webkit] › e2e/polish.spec.ts:1445:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (7.5s)
+  ✓  307 [webkit] › e2e/polish.spec.ts:1469:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.6s)
+  ✓  308 [webkit] › e2e/polish.spec.ts:1486:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.8s)
+  ✓  309 [webkit] › e2e/polish.spec.ts:1498:1 › Tasks: the switcher stays on a phone screen (1.6s)
+  ✓  310 [webkit] › e2e/polish.spec.ts:1511:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.8s)
+  ✓  311 [webkit] › e2e/polish.spec.ts:1538:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (2.5s)
 
-
-  1) [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      77 |   await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Based" }).click();
-      78 |   await expect(page.locator("html")).toHaveAttribute("data-typeface", "based");
-    > 79 |   expect(await page.evaluate(() => (window as unknown as { __fontAtSwitch?: boolean }).__fontAtSwitch)).toBe(true);
-         |                                                                                                         ^
-      80 | });
-      81 |
-      82 | test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/font-consistency.spec.ts:79:105
-
-    Error Context: test-results/font-consistency-Font-umsc-03a0b-ung-über-die-Ersatzschrift--webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
   56 skipped
-  254 passed (9.7m)
+  255 passed (14.0m)
