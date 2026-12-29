@@ -94,7 +94,7 @@ export function DocumentPicker({ draft, recipient, disabled }: { draft: Document
 export function DocumentNotice({ state, draft }: { state: State; draft: DocumentDraft }) {
   if (state === empty) return null;
   return <div className="thread-actions" role="status">
-    <span className="t-desc">{state.file ? state.file.name + " · Sends text only · " + state.file.text.length.toLocaleString() + " characters" : state.error ?? "Reading document…"}</span>
+    <span className="t-desc">{state.file ? state.file.name + " · Sends text only · " + state.file.text.length.toLocaleString() + " characters · Include a message to send" : state.error ?? "Reading document…"}</span>
     <BasedButton label={state.busy ? "Cancel" : state.error ? "Dismiss" : "Remove document"} variant="ghost" onClick={draft.clear} />
   </div>;
 }

@@ -29,7 +29,7 @@ export function setSnoozed(current: ReadonlyMap<string, number>, key: string, un
 export function questionKey(item: HomeItem) {
   const task = item.needs;
   if (task?.kind !== "task" || task.card.phase !== "question" || task.card.reviewSteps) return undefined;
-  return "question:" + derivedID(item.key, String(item.atMs), JSON.stringify(task.card.question ?? item.title));
+  return "question:" + derivedID(item.key, task.taskID, JSON.stringify(task.card.question ?? item.title));
 }
 
 export function todayList(source: HomeList, notifications: AgentSnapshot["notifications"], replies: number,

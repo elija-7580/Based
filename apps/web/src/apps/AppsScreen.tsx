@@ -73,7 +73,7 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
         {apps.length ? <ul className="apps-rows" aria-label="Your apps" data-testid="apps-list">
           {apps.map((a, i) => (
             <li key={a.id} onContextMenu={event => {
-              if (readOnly || renaming === a.id) return;
+              if (renaming === a.id) return;
               const trigger = event.currentTarget.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]");
               if (!trigger) return;
               event.preventDefault();
@@ -84,15 +84,16 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
               {renaming === a.id ? <BasedInlineName label="App name" value={a.name} onClose={() => setRenaming(undefined)}
                 onSave={async (name) => { await run({ op: "edit", id: a.id, edits: [{ do: "rename", name }] }); }} />
               : <BasedLinkRow label={a.name} snippet={a.pages.map((p) => p.name).join(", ")} icon={<Icon name={appIcon(a.icon)} size={16} />} onClick={() => onNavigate({ name: "app", id: a.id })}
-                {...(readOnly ? {} : { action: <BasedMenu label="Actions" ariaLabel={`Actions for ${a.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
-                  { label: "Rename", onSelect: () => setRenaming(a.id) },
+                action={<BasedMenu label="Actions" ariaLabel={`Actions for ${a.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
                   { label: hidden.includes(a.id) ? "Show in sidebar" : "Remove from sidebar", onSelect: () => showSidebarApp(a.id, hidden.includes(a.id)) },
+                  ...(readOnly ? [] : [
+                  { label: "Rename", onSelect: () => setRenaming(a.id) },
                   { label: "Duplicate", onSelect: () => void run({ op: "duplicate", id: a.id, newID: newID() }, "App duplicated") },
                   ...(i > 0 ? [{ label: "Move up", onSelect: () => void run({ op: "move", id: a.id, before: apps[i - 1]!.id }) }] : []),
                   ...(i < apps.length - 1 ? [{ label: "Move down", onSelect: () => void run({ op: "move", id: a.id, ...(apps[i + 2] ? { before: apps[i + 2]!.id } : {}) }) }] : []),
                   {},
                   { label: "Delete", description: "Your databases stay", danger: true, onSelect: () => void run({ op: "remove", id: a.id }, "App deleted") },
-                ]} /> })} />}
+                ])]} />} />}
             </li>
           ))}
         </ul> : null}

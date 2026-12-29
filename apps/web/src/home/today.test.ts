@@ -27,7 +27,11 @@ test("ohne Freigabe gibt es kein „Needs you“", () => {
 
 test("dismissal and snooze cover one question only, never an approval", () => {
   const q = { ...ask, kind: "question", needs: { kind: "task", id: "q", taskID: "t", card: { phase: "question", question: { text: "Which file?", options: [] } } } } as unknown as HomeItem;
-  const next = { ...q, atMs: now + 1 };
+  // Home rebuilds a pending row with the current clock on every tick.
+  expect(questionKey({ ...q, atMs: now + 15000 })).toBe(questionKey(q));
+  const next = structuredClone(q);
+  if (next.needs?.kind !== "task" || !next.needs.card.question) throw new Error("Missing question");
+  next.needs.card.question.text = "Which project?";
   const list = { ...source, groups: [{ ...source.groups[0]!, items: [ask, q, next] }] };
   const key = questionKey(q)!;
   expect(key).not.toContain("Which file");

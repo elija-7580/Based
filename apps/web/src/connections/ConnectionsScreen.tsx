@@ -106,7 +106,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     i.id === editing || (calendarOnly ? calendarConnection(i) : !mcp || i.id.startsWith("tool:")));
   // „All connections“: Googles Werkzeuge als ein Eintrag; „MCP servers“: die einzelnen Server.
   const catalog = mcp ? withoutBundles(offers.filter((o) => o.id.startsWith("tool:") && o !== custom)) : withoutBundled(offers);
-  const googleActions = !mcp && category === "all" ? catalog.flatMap(offer => {
+  const googleActions = !mcp && category === "all" ? grouped(catalog, view).flatMap(group => group.items).flatMap(offer => {
     if (offer.provider !== "google" || offer.id.startsWith("calendar:")) return [];
     return [{ label: offer.name, description: offer.worksIn ?? offer.purpose, onSelect: () => setOpen({ kind: "add" as const, offer }) }];
   }) : [];
