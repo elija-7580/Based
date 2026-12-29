@@ -5,6 +5,7 @@ import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { mayRefocus, useDictation } from "./useDictation.js";
+import { DraftPages } from "./DraftPages.js";
 import { useComposeMention } from "./useComposeMention.js";
 import { useComposeCommands, type ComposeCommand } from "./useComposeCommands.js";
 import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
@@ -210,6 +211,7 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
       {slash.list}
       {list}
       {dictation.status}
+      {live && client && text.includes("based://page/") ? <DraftPages client={client} text={text} field={field} /> : null}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
         {notice}
