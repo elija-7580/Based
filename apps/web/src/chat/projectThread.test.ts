@@ -41,13 +41,22 @@ describe("project conversations", () => {
     const entries = projectThread({ tasks: [], runs: [
       run("review", { ...part, status: "needsYou" }),
       run("elsewhere", { ...part, projectID: "two" }), run("wrong team", { ...part, squadID: "q" }),
-      run("lead", { squadID: "s", result: "Draft" }), run("other device", { ...part, deviceID: "laptop" }),
-      run("research", part), run("reply", { parentID: "lead", squadID: "s", via: "project-reply" }),
+      run("lead", { squadID: "s", result: "Draft", startedAt: 4 }), run("other device", { ...part, deviceID: "laptop" }),
+      run("research", { ...part, startedAt: 2 }), run("reply", { parentID: "lead", squadID: "s", via: "project-reply" }),
     ] }, "one");
     expect(entries[0]).toMatchObject({ key: "run:lead", status: "needsYou", needsYou: true });
     expect(entries[0]?.runs.map(r => r.id)).toEqual(["lead", "review", "research"]);
     expect(entries.slice(1).map(e => e.key).sort()).toEqual(["run:other device", "run:reply", "run:wrong team"]);
     expect(projectFollowUp(entries, "one")).toBeUndefined();
+  });
+
+  it("preserves the position of a lead through a decision and a late completion", () => {
+    const current = run("new", { startedAt: 5, result: "Current" });
+    for (const status of ["running", "needsYou", "done"] as const) {
+      const earlier = { ...run("old", { status }), updatedAt: 12 };
+      const entries = projectThread({ tasks: [], runs: [earlier, current] }, "one");
+      expect(entries.map(entry => entry.key)).toEqual(["run:new", "run:old"]);
+    }
   });
 
   it("selects only a completed project turn by its start, never by a delayed update or an ambiguous tie", () => {

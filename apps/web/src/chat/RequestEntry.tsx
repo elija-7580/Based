@@ -5,7 +5,7 @@
 // Hauptagenten (MainConversation.tsx) dieselben Entscheidungen wie auf Home.
 import { Fragment, useState } from "react";
 import { AcceptanceChecks } from "../team/AcceptanceChecks.js";
-import { CONVERSATION_RESULT_CHARS, isRunFinished, runAnswer, type TaskRunner } from "@based/brain";
+import { CONVERSATION_RESULT_CHARS, isProjectTurn, isRunFinished, runAnswer, type TaskRunner } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 import { canonicalEqual } from "@based/core";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -24,7 +24,7 @@ import { statusLabel } from "../team/model.js";
 import { reviewRun } from "../team/runReview.js";
 import type { StoreClient } from "../worker/client.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
-import { isProjectTurn, type projectThread } from "./projectThread.js";
+import type { projectThread } from "./projectThread.js";
 
 type Entry = ReturnType<typeof projectThread>[number];
 type Run = Entry["runs"][number];
@@ -65,8 +65,8 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
   const card = request && taskCard(request, runs, projectName);
   const said = card && (card.answer || card.result || card.error);
   const deciding = card?.phase === "question" || card?.phase === "proposal";
-  const lead = !request && runs[0] && isProjectTurn(runs[0]) ? runs[0] : undefined;
-  const input = card?.input ?? lead?.data.instructions;
+  const lead = !request && runs[0] && isProjectTurn(runs[0].data) ? runs[0] : undefined;
+  const input = card?.input ?? (lead && (lead.data.instructions || lead.data.title || lead.name));
   const snap = lead && client.getState().agents;
   const retry = lead && writable ? reviewRun(snap, lead.id) : undefined;
   return <article className="thread-entry" data-object={request ? "task:" + request.id : key} data-status={status ?? request?.data.state ?? runs[0]?.data.status} data-needs={needsYou || undefined} aria-busy={busy}>

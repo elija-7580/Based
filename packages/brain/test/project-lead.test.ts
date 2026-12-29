@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { expect, it } from "vitest";
-import { AgentStore, MAIN_AGENT_ID, parsePlan, WorkspaceTools } from "../src/index.js";
+import { AgentStore, localBackend, MAIN_AGENT_ID, parsePlan, ScriptedEngine, TaskRunner, WorkspaceTools } from "../src/index.js";
 import { startBackgroundTask } from "../src/tools/team-tools.js";
 
 function setup() {
@@ -141,9 +141,34 @@ it("uses the actual answer of a planner task without making a second task or wri
   const follow = agents.messageProject(p.id, "Und warum?", { agentID: MAIN_AGENT_ID, replyTo: done.data.runID! });
   expect(follow.data.parentID).toBe(done.data.runID);
   expect(agents.contextPack(follow.id)).toContain("Full explanation");
+  agents.updateRun(done.data.runID!, { model: "Display/label" });
+  agents.saveMain(d => { d.model = "claude/auto"; d.account = "10000000-0000-4000-8000-000000000001"; });
+  expect(() => agents.messageProject(p.id, "Again?", { agentID: MAIN_AGENT_ID, replyTo: done.data.runID! })).toThrow(/original account/);
   expect(agents.tasks()).toHaveLength(1);
   agents.projectUpdate(p.id, "No automatic page", follow.id);
   expect(agents.projects().find(x => x.id === p.id)?.data.pageID).toBeUndefined();
+});
+
+it("pins the verified planner model and account without inheriting a permission or a one-time grant", async () => {
+  const { agents } = setup();
+  const project = agents.createProject("Example");
+  const account = "10000000-0000-4000-8000-000000000001";
+  const model = "claude/auto";
+  const engine = Object.assign(new ScriptedEngine({
+    label: "Display/label", script: [{ text: JSON.stringify({ actions: [{ type: "answer", text: "Reason", confidence: 1 }] }) }],
+  }), { modelRef: model, plannerSelection: { model, account } });
+  const runner = new TaskRunner({ backend: localBackend(agents), engine: () => engine });
+  const task = await runner.submit("What was decided?", { projectID: project.id });
+  await runner.idle();
+  const done = agents.task(task.id).data;
+  expect(done.state).toBe("done");
+  expect(agents.run(done.runID!)?.data).toMatchObject({ modelRef: model, account });
+  agents.saveMain(d => { d.model = model; d.account = "10000000-0000-4000-8000-000000000002"; });
+  const reply = agents.messageProject(project.id, "Und warum?", { agentID: MAIN_AGENT_ID, replyTo: done.runID! });
+  expect(reply.data).toMatchObject({ model, account, role: "advisor" });
+  expect(reply.data.grantedCall).toBeUndefined();
+  expect(reply.data.approval).toBeUndefined();
+  expect(agents.tasks()).toHaveLength(1);
 });
 
 it("asks for the lead ID when two projects have the same name and keeps independent handoffs separate", async () => {
@@ -166,5 +191,11 @@ it("asks for the lead ID when two projects have the same name and keeps independ
   expect(() => startBackgroundTask(agents.store, turn.id, { squad: "Review", task: "Check" })).toThrow(/by ID/);
   const parts = await Promise.all([a!, b!].map(id => tools.host(id).call("delegate_task", args)));
   expect(parts.every(part => !part.isError)).toBe(true);
+  agents.updateRun(a!, { status: "done", result: "Draft" });
+  const reply = () => agents.messageProject(project.id, "Und warum?", { ...agents.projects().find(p => p.id === project.id)!.data.lead!, replyTo: a! });
+  expect(() => reply()).toThrow(/completed answer/);
+  const review = agents.runs().find(r => r.data.parentID === a)!;
+  agents.updateRun(review.id, { status: "done", result: "Verified" });
+  expect(reply().data.parentID).toBe(a);
   expect(agents.runs().filter(r => r.data.agentID === reviewer.id).map(r => r.data.projectID).sort()).toEqual([project.id, duplicate.id].sort());
 });

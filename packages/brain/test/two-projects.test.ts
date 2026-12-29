@@ -15,7 +15,8 @@ function backend(agents: AgentStore, store: WorkspaceStore): AgentRunBackend {
     runs: () => a(() => agents.runs()), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
     createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), projects: () => a(() => agents.projects()), schedules: () => a(() => agents.schedules()),
     claimSchedule: (id, n) => a(() => agents.claimSchedule(id, n)), chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
-    projectUpdate: (id, md) => a(() => agents.projectUpdate(id, md)),
+    projectUpdate: (id, md, run) => a(() => agents.projectUpdate(id, md, run)),
+    contextPack: id => a(() => agents.contextPack(id)),
     chatLoad: (id) => a(() => chats.load(id)),
   };
 }
@@ -96,6 +97,20 @@ it("persists one decision between two same-named projects and resumes the approv
     [p.id, "Draft filed."], [q.id, "Schedule checked."],
   ]));
   expect(back.decisions()).toHaveLength(0);
+  const target = { ...p.data.lead!, replyTo: draft.id }, id = crypto.randomUUID();
+  const ask = (agents: AgentStore) => agents.messageProject(p.id, "Und warum?", target, false, id);
+  expect(ask(back.agents).data.parentID).toBe(draft.id);
+  const again = open("mac");
+  const reply = ask(again.agents);
+  const reason = new ScriptedEngine({ script: [{ text: "Because the draft was reviewed." }] });
+  const reader = new AgentRunner({ backend: backend(again.agents, again.store), now: () => clock, engine: () => reason });
+  await reader.start(reply.id);
+  await reader.shutdown();
+  expect(reason.requests).toHaveLength(1);
+  expect(reason.requests[0]?.system).toContain("Draft filed.");
+  expect(reason.requests[0]?.system).not.toContain("Schedule checked.");
+  expect(again.agents.runs().filter(r => r.data.parentID === draft.id)).toHaveLength(1);
+  expect(again.agents.run(id)?.data.result).toBe("Because the draft was reviewed.");
   expect(open("mac").decisions()).toHaveLength(0);
   await runner.shutdown();
 });

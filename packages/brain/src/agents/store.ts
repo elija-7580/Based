@@ -5,7 +5,7 @@ import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type Compan
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
-import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
+import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, isProjectTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
 import { runStep, type AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
@@ -253,6 +253,8 @@ export interface RunPatch {
   quiet?: true;
   durationMs?: number;
   modelRef?: string;
+  /** Tatsächliche Auswahl des Planers, nur am Hauptlauf eines Projektauftrags. */
+  plannerSelection?: AssignOptions["selection"];
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
   expectedApproval?: RunData["approval"];
   /** Eine verspätete Rückmeldung der Reservierung gilt nur für den noch wartenden Schritt. */
@@ -1037,6 +1039,10 @@ export class AgentStore {
       if (patch.chatID) d.chatID = patch.chatID;
       if (patch.model) d.model = patch.model;
       if (patch.modelRef) d.modelRef = patch.modelRef;
+      if (patch.plannerSelection && d.kind === "main" && d.taskID && d.projectID && !d.modelRef) {
+        d.modelRef = patch.plannerSelection.model;
+        if (patch.plannerSelection.account) d.account = patch.plannerSelection.account;
+      }
       if (patch.durationMs !== undefined) d.durationMs = patch.durationMs;
       if (patch.writeTracking) d.writeTracking = true;
       if (patch.foreign) d.foreign = true;
@@ -1363,7 +1369,7 @@ export class AgentStore {
   }
 
   private followUpModel(source: RunData): Pick<AssignOptions, "selection"> {
-    const model = source.modelRef ?? (source.model?.includes("/") ? source.model : undefined);
+    const model = source.modelRef ?? (source.kind !== "main" && source.model?.includes("/") ? source.model : undefined);
     if (!model) {
       const current = source.agentID === MAIN_AGENT_ID ? this.main() : getRecord<AgentData>(this.store, AGENT_TYPE, source.agentID)?.data;
       if (source.account || current?.account) throw new Error("Review the original account and model before following up.");
@@ -1384,9 +1390,9 @@ export class AgentStore {
       if (task?.state === "done" && !task.githubIssue && task.runID === id && task.projectID === projectID && (task.answer || task.result))
         return { source: d, question: task.input, answer: task.answer || task.result! };
     }
-    if (d.kind === "subagent" && !d.taskID && d.result && (!d.parentID || d.via === "project-reply" || d.conversation === MAIN_CONVERSATION))
-      return { source: d, question: d.instructions || d.title, answer: d.result };
-    return;
+    if (!isProjectTurn(d) || !d.result) return;
+    if (d.squadID && conversationParts(this.runs()).get(id)?.some(part => part.data.status !== "done")) return;
+    return { source: d, question: d.instructions || d.title, answer: d.result };
   }
 
   messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]> & { replyTo?: string }, useOpenCode = false, runID?: string) {

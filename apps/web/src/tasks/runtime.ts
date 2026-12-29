@@ -395,7 +395,9 @@ export class TasksRuntime {
     if (!choice) return undefined;
     // BSD-257: ChatGPT (Codex) läuft als Sitzung auf dem Server; API-Modelle als ModelEngine.
     const engine = await this.config.engine(choice, { ...(extra ? { tools: extra.tools, policy: extra.policy } : {}), maxTokensPerReply: maxTokens });
-    return Object.assign(engine, { modelRef: choice.ref });
+    const plannerSelection = !extra && (!ref || ref === choice.ref) && (!account || account === choice.account)
+      ? { model: choice.ref, ...(choice.account ? { account: choice.account } : {}) } : undefined;
+    return Object.assign(engine, { modelRef: choice.ref, ...(plannerSelection && { plannerSelection }) });
   }
 
   // MARK: Tests/E2E

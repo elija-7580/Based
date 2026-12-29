@@ -261,6 +261,9 @@
   "Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, {theme})",
   "Projektseite: eine Spalte, nichts läuft heraus (900 × 600, {theme})"
  ],
+ "project-results.spec.ts": [
+  "The project lead’s question, decision and result stay in one entry · {theme}"
+ ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",
   "⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext ({theme})"
