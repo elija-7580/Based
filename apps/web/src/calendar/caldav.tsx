@@ -13,7 +13,7 @@ import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { routeToHash } from "../shell/router.js";
 import { serverLabel, serverPlace } from "../connections/model.js";
-import { ConnectionForm } from "../connections/ConnectionForm.js";
+import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
 import { serverAccess } from "../mail/store.js";
 import { addGoogleCalendar, GoogleCalendarForm } from "./googleCalendar.js";
