@@ -16,6 +16,13 @@ async function open(page: Page, hash: string) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
 }
 
+// The dock and its keyboard handler load separately from the workspace.
+async function openPanel(page: Page) {
+  await expect(page.getByTestId("agent-button")).toBeVisible();
+  await page.keyboard.press(`${mod}+j`);
+  await expect(panel(page)).toBeVisible();
+}
+
 /** Der Zusatz fürs System-Prompt, den der Chat der nächsten Nachricht mitgibt. */
 const system = (page: Page) => page.evaluate(async () => {
   const c = (globalThis as unknown as { __basedChat: { controller: { hooks: { about(): unknown; prepare(text: string, ctx: unknown): Promise<{ system?: string }> } } } }).__basedChat.controller;
@@ -29,7 +36,8 @@ test.beforeEach(async ({ page }) => {
 
 test("der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abwählen und kommt beim Wechsel zurück", async ({ page }) => {
   await open(page, "calendar");
-  await page.keyboard.press(`${mod}+j`);
+  await expect(page.getByTestId("calendar-screen")).toBeVisible();
+  await openPanel(page);
   await expect(chip(page)).toHaveAccessibleName("Calendar");
   await expect(chip(page)).toHaveAttribute("aria-pressed", "true");
   await page.waitForFunction(() => "__basedChat" in globalThis);
@@ -62,13 +70,48 @@ test("der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abw
   }
 });
 
+test("the open chat follows Projects, Agents and a project through Back and Forward", async ({ page }) => {
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await open(page, "team-projects");
+  const project = await page.evaluate(() => {
+    const { client } = (globalThis as unknown as { __based: { client: { agents(action: unknown): Promise<{ id: string }> } } }).__based;
+    return client.agents({ op: "createProject", name: "Atlas" });
+  });
+  await openPanel(page);
+  await expect(chip(page)).toBeVisible();
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+
+  const top = page.getByTestId("area-topbar");
+  const rail = page.getByTestId("rail");
+  const check = async (area: "Projects" | "Agents", label: string, hint: string) => {
+    await expect(rail.locator('[aria-current="page"]')).toHaveAccessibleName(area);
+    if (label === area) await expect(top.getByRole("heading", { level: 1 })).toHaveText(area);
+    else await expect(page.getByTestId("project-name-text")).toContainText("Atlas");
+    await expect(chip(page)).toHaveAccessibleName(label);
+    await expect(chip(page)).toHaveAttribute("aria-pressed", "true");
+    expect(await system(page)).toContain(hint);
+  };
+  await check("Projects", "Projects", "list_projects");
+  await rail.getByRole("button", { name: "Agents", exact: true }).click();
+  await check("Agents", "Agents", "list_team");
+  await page.evaluate((id) => { location.hash = "project-" + id; }, project.id);
+  await check("Projects", "Project “Atlas”", `project id: ${project.id}`);
+  const back = top.getByRole("button", { name: "Back", exact: true });
+  await back.click();
+  await check("Agents", "Agents", "list_team");
+  await back.click();
+  await check("Projects", "Projects", "list_projects");
+  await top.getByRole("button", { name: "Forward", exact: true }).click();
+  await check("Agents", "Agents", "list_team");
+});
+
 test("auf einer Seite nennt die Pille den Titel, und das Modell bekommt die ID der Seite", async ({ page }) => {
   await open(page, "home");
   await page.keyboard.press(`${mod}+Alt+n`);
   await page.keyboard.type("Roadmap");
   await expect(page).toHaveURL(/#page-/);
   const id = decodeURIComponent(new URL(page.url()).hash.replace(/^#page-/, "").split("/")[0]!);
-  await page.keyboard.press(`${mod}+j`);
+  await openPanel(page);
   await expect(chip(page)).toHaveAccessibleName("Page “Roadmap”");
   await page.waitForFunction(() => "__basedChat" in globalThis);
   const s = await system(page);
@@ -89,7 +132,8 @@ test("bei einer offenen Mail bekommt das Modell deren Kennung zum Lesen, nicht d
   await open(page, "mail/t-numbers");
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.keyboard.press(`${mod}+j`);
+  await expect(page.getByTestId("mail-reader").getByRole("heading", { name: "Quarterly numbers are in" })).toBeVisible();
+  await openPanel(page);
   await expect(chip(page)).toHaveAccessibleName("Mail “Quarterly numbers are in”");
   await page.waitForFunction(() => "__basedChat" in globalThis);
   const s = await system(page);

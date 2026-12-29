@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { prepareSpeech } from "./dictationAudio.js";
 import { isGuest } from "../shell/guest.js";
 import { syncConfig } from "../shell/storage.js";
 import { transcriptionServers, type TranscriptionServer } from "../meeting/servers.js";
@@ -41,7 +42,8 @@ export async function readyServer(signal: AbortSignal, only?: TranscriptionServe
   }
 }
 
-type Events = { preview(text: string): void; finish(text: string, error?: string): void };
+export const maxDictationSeconds = 15 * 60;
+type Events = { preview(text: string, stream?: MediaStream): void; transcribing?(): void; finish(text: string, error?: string): void };
 const changed = "Your Based server changed. Start dictation again.";
 const failed = "Based could not transcribe this recording. Check the connection and voice model.";
 
@@ -83,16 +85,23 @@ export function recordDictation(server: TranscriptionServer, language: string, e
     release();
     if (!stopping || !chunks.length) return finish("", "No complete recording. Try again.");
     if (!current()) return finish("", changed);
-    events.preview("Transcribing…");
-    timer = setTimeout(() => finish("", "The Based server took too long. Try again."), 180_000);
+    events.transcribing?.();
+    timer = setTimeout(() => finish("", "The Based server took too long. Try again."), 540_000);
     try {
-      const { serverWhisper } = await import("../meeting/whisper.js");
+      const { serverWhisper, decodeInBrowser } = await import("../meeting/whisper.js");
       if (signal.aborted) return;
-      const whisper = serverWhisper(server, { fetcher: (url, init) => {
-        signal.throwIfAborted();
-        if (!current()) throw new Error(changed);
-        return fetch(url, { ...init, signal, redirect: "error" });
-      } });
+      const whisper = serverWhisper(server, {
+        async decode(data) {
+          const { channels, sampleRate } = await decodeInBrowser(data);
+          signal.throwIfAborted();
+          return prepareSpeech(channels, sampleRate);
+        },
+        fetcher: (url, init) => {
+          signal.throwIfAborted();
+          if (!current()) throw new Error(changed);
+          return fetch(url, { ...init, signal, redirect: "error" });
+        },
+      });
       const data = new Blob(chunks, { type: recorder?.mimeType || chunks[0]?.type });
       chunks.length = 0;
       const { segments } = await whisper.final([{ role: "microphone", index: 0, offset: 0, data }],
@@ -114,16 +123,16 @@ export function recordDictation(server: TranscriptionServer, language: string, e
   const start = async () => {
     if (!current()) return finish("", changed);
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
       if (signal.aborted) return release();
       if (!current()) return finish("", changed);
       recorder = new MediaRecorder(stream);
       recorder.ondataavailable = e => { if (!signal.aborted && e.data.size) chunks.push(e.data); };
       recorder.onstop = () => { void transcribe(); };
       recorder.onerror = () => finish("", "Recording stopped unexpectedly. Try again.");
-      recorder.start();
-      events.preview("Listening…");
-      timer = setTimeout(stop, 300_000);
+      recorder.start(1000);
+      events.preview("Listening…", stream);
+      timer = setTimeout(stop, maxDictationSeconds * 1000);
     } catch (e) {
       finish("", e instanceof Error && e.name === "NotAllowedError"
         ? "Allow microphone access to dictate." : "Could not start the microphone. Check the audio input.");

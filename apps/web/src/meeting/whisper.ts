@@ -24,7 +24,7 @@ export async function whisperReady(cfg: ServerAccess | undefined, fetcher: typeo
 }
 
 /** Blob → PCM in 16 kHz (der Browser resampelt beim Dekodieren). */
-async function decodeInBrowser(data: unknown): Promise<{ channels: Float32Array[]; sampleRate: number }> {
+export async function decodeInBrowser(data: unknown): Promise<{ channels: Float32Array[]; sampleRate: number }> {
   const bytes = data instanceof Blob ? await data.arrayBuffer() : (data as ArrayBuffer);
   const ctx = new OfflineAudioContext(1, 1, localModels.WHISPER_RATE);
   const audio = await ctx.decodeAudioData(bytes);

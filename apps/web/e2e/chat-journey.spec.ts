@@ -71,6 +71,9 @@ for (const [width, height] of sizes) {
         const projects = page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Projects", exact: true });
         await projects.press("Enter");
         await expect(projects).toHaveAttribute("aria-current", "page");
+        const chip = panel.getByTestId("chat-context-chip");
+        await expect(chip).toHaveAccessibleName("Projects");
+        await expect(chip).toHaveAttribute("aria-pressed", "true");
         await expect(main).toHaveValue(draft);
       }
       const more = page.getByTestId("projects").getByRole("button", { name: "More for Studio review" });

@@ -33,7 +33,7 @@ describe("dictation", () => {
     const api = fakeInput(), callbacks = events();
     const session = listen(api, "de-AT", callbacks);
     expect(api.lang).toBe("de-AT");
-    expect(api.continuous).toBe(false);
+    expect(api.continuous).toBe(true);
     api.onresult?.({ results: [result("Termin", true), result("am Mo", false)] });
     expect(callbacks.preview).toHaveBeenLastCalledWith("Termin am Mo");
     session.stop();
@@ -63,4 +63,45 @@ describe("dictation", () => {
     api.onerror?.({ error: "not-allowed" });
     expect(callbacks.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("Allow microphone"));
   });
+});
+
+it("continues beyond a minute and keeps only confirmed words through pauses", () => {
+  vi.useFakeTimers();
+  try {
+    const api = fakeInput(), callbacks = events();
+    const run = listen(api, "de-AT", callbacks);
+    vi.advanceTimersByTime(65_000);
+    expect(api.stop).not.toHaveBeenCalled();
+    api.onresult!({ results: [result("Guten Morgen.", true), result("Rest", false)] });
+    api.onend!();
+    vi.advanceTimersByTime(200);
+    expect(api.start).toHaveBeenCalledTimes(2);
+    api.onerror!({ error: "no-speech" });
+    api.onend!();
+    vi.advanceTimersByTime(200);
+    expect(api.start).toHaveBeenCalledTimes(3);
+    api.onresult!({ results: [result("Call Anna.", true)] });
+    expect(callbacks.preview).toHaveBeenLastCalledWith("Guten Morgen. Call Anna.");
+    api.onend!();
+    run.stop();
+    vi.runAllTimers();
+    expect(api.start).toHaveBeenCalledTimes(3);
+    expect(callbacks.finish).toHaveBeenCalledExactlyOnceWith("Guten Morgen. Call Anna.", undefined);
+  } finally { vi.useRealTimers(); }
+});
+
+it("cancels a scheduled restart and bounds immediate empty exits", () => {
+  vi.useFakeTimers();
+  try {
+    const api = fakeInput(), callbacks = events();
+    const run = listen(api, "de", callbacks);
+    api.onend!();
+    run.abort();
+    vi.runAllTimers();
+    expect(api.start).toHaveBeenCalledOnce();
+    expect(callbacks.finish).not.toHaveBeenCalled();
+    listen(api, "de", callbacks);
+    for (let i = 0; i < 3; i++) { api.onend!(); vi.advanceTimersByTime(200); }
+    expect(callbacks.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("stopped"));
+  } finally { vi.useRealTimers(); }
 });

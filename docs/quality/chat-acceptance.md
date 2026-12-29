@@ -13,8 +13,10 @@ BASED_E2E_PORT=48492 ci/typecheck/run-ts.sh --fast --e2e-area chat-journey
 BASED_SCREENSHOTS=1 BASED_E2E_PORT=48492 pnpm --filter @based/web exec playwright test chat-journey --trace off --output="test-results/$(git rev-parse --short HEAD)"
 ```
 
-Die Spec aus diesem PR in beiden Prüfständen verwenden. Die Bilder aus dem ersten Lauf vor dem nächsten
-Lauf außerhalb des Checkouts sichern. Gleiche Fenstergröße, Zoom, Fokus, Scrollposition und Darstellung
+Der [Vorher-Lauf](https://github.com/elija-7580/Based/actions/runs/52612220959) auf `43084c6b`
+prüft denselben Weg mit denselben Beispieldaten ohne die neue Erwartung an den Kontextchip aus #861.
+Ab `a91a1b0e` muss der offene Chat in der Projektübersicht „Projects“ als aktiven Kontext anzeigen.
+Die Bilder aus dem ersten Lauf vor dem nächsten Lauf außerhalb des Checkouts sichern. Gleiche Fenstergröße, Zoom, Fokus, Scrollposition und Darstellung
 vergleichen. Bilder entstehen nur auf Wunsch in Chromium. Vor dem Teilen einzeln auf fremde Inhalte prüfen.
 
 | Webansicht | Eingabe | Prüfpunkte |
