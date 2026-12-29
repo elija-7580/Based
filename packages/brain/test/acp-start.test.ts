@@ -1,16 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Start der Abo-CLIs: bereite CLI, hängende CLI, Stopp während des Starts, lange Zeilen auf stdio.
-import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AcpClient, CodexChatEngine, CodingSessions, JsonRpcPeer, runTurn, type AgentDefinition, type ChatEvent, type CodexChatBackend, type CodingSessionView, type Permissions } from "../src/index.js";
-import { codexLoginState, spawnAgent, testAgent, toolVersion } from "../src/acp/stdio.js";
+import { codexLoginState, spawnAgent, testAgent, toolVersion, which } from "../src/acp/stdio.js";
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url));
 const fake: AgentDefinition = { id: "codex", name: "Codex", command: process.execPath, args: [FAKE], env: {}, icon: "", enabled: true, note: "" };
+it.skipIf(process.platform === "win32")("prefers a configured OpenCode CLI over the desktop bundle", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "opencode-path-"));
+  try {
+    const path = join(dir, "opencode");
+    writeFileSync(path, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    expect(await which("opencode", { PATH: dir })).toBe(path);
+    const bundled = "/Applications/OpenCode.app/Contents/Resources/opencode-cli";
+    const fallback = process.platform === "darwin" && existsSync(bundled) ? bundled : undefined;
+    expect(await which("opencode", { PATH: "" })).toBe(fallback);
+    expect(await which("another-cli", { PATH: "" })).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const c of cleanup.splice(0)) c(); });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

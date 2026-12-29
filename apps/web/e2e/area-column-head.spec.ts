@@ -43,8 +43,11 @@ for (const theme of ["light", "dark"] as const) test(`Mac: Leiste eine Farbe bis
   await expect(page.getByTestId("area-column-head")).toHaveText("Tasks");
 });
 
-test("Agents: Orte bleiben zwischen Chat und Agents an derselben Stelle, der Pfad nennt den Bereich nicht doppelt", async ({ page }) => {
+test("Chat und Agents zeigen jeweils ihre eigenen Orte, der Pfad nennt den Bereich nicht doppelt", async ({ page }) => {
   await open(page, "#chat");
+  await expect(page.getByTestId("area-column-head")).toHaveText("Chat");
+  await expect(page.getByTestId("team-tab-runs")).toHaveCount(0);
+  await page.getByTestId("rail").getByRole("button", { name: "Agents", exact: true }).click();
   await expect(page.getByTestId("area-column-head")).toHaveText("Agents");
   const at = () => page.getByTestId("team-tab-runs").boundingBox();
   const back = () => page.getByRole("button", { name: "Back", exact: true }).first().boundingBox();

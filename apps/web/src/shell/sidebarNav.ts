@@ -1,6 +1,6 @@
 // BSD-281 (entschieden von Elija am 11.11.), Aufbau seit 11.12.2026: Einträge der Leiste ganz links. Oben eine
 // Zeile je Bereich (Liste `order` in navLayout), unten Trash und Settings; Seltenes (Meetings, People, Drive, Graph,
-// Connections) steht unter „More“, Coding nur im erweiterten Agenten-Modus = „Show agent details“. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
+// Connections) steht unter „More“, CLI-Sitzungen stehen im Chat. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
 // zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
 import { TODAY_NAME } from "./names";
@@ -51,9 +51,8 @@ export const NAV: readonly NavDef[] = [
   { id: "apps", name: "Apps", home: "none" },
   { id: "graph", name: "Graph", home: "none", jump: "g" },
   { id: "templates", name: "Templates", home: "none" },
-  // Ein eigener Bereich, sobald der erweiterte Agenten-Modus an ist (Elijá 28.12.2026: „bei Coding draufgegangen, aber
-  // dann öffnet sich der Agents-Tab“). Vorher stand er in der Spalte von Agents.
-  { id: "coding", name: "Coding", home: "top", jump: "k" },
+  // Existing CLI sessions remain reachable from Chat, saved links and the keyboard.
+  { id: "coding", name: "Coding", home: "none", jump: "k" },
 ];
 
 /**
@@ -125,11 +124,11 @@ export interface NavOpts { workspace?: boolean; advanced: boolean; ai?: boolean;
 export const AI_NAV: ReadonlySet<NavID> = new Set<NavID>(["chat", "team", "projects", "coding", "foryou"]);
 
 /**
- * Darf der Eintrag überhaupt erscheinen? Coding nur im erweiterten Agenten-Modus; Chat, Tasks, Coding nur mit AI.
+ * Darf der Eintrag überhaupt erscheinen? CLI-Gespräche gehören in Chat, auch im erweiterten Modus.
  * Ein Gast hat keine Bereiche (shell/guestScope.ts).
  */
 export const navAvailable = (id: NavID, opts: NavOpts) =>
-  guestAllowsCommand(id, opts.guest) && (opts.ai !== false || !AI_NAV.has(id)) && (id !== "coding" || opts.advanced) && commandVisible(id, opts.channel ?? CHANNEL);
+  guestAllowsCommand(id, opts.guest) && (opts.ai !== false || !AI_NAV.has(id)) && id !== "coding" && commandVisible(id, opts.channel ?? CHANNEL);
 
 export interface NavLayout {
   top: NavID[];
