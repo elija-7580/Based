@@ -554,8 +554,14 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     ? { ...entries.calls, active: entries.calls.active || route.name === "meetings" } : undefined;
   // Mit Spalte steht unter „More“ nur, wessen Bereich selbst nicht in der Leiste steht (ausgeblendet, auf diesem Kanal nicht da).
   const orphan = (id: NavID) => !familyMode || !direct(areaParent(id));
+  // Chat and Projects have their own views. Keep the current destination visible
+  // without moving the other rows or changing the user's saved pins.
+  const independent = (["projects", "chat"] as const).filter(listed);
+  const current = independent.find((id) => entries[id].active);
+  const paired = familyMode && current && layout.top.includes(areaParent(current)) ? current : undefined;
+  const railTop = rail && current ? [...layout.top, current] : layout.top;
   const secondary: NavEntry[] = [
-    ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...independent.filter((id) => id !== paired && (rail ? id !== current : orphan(id) || id === current)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
     ...(["customers", "drive", "apps", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
@@ -577,8 +583,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
-    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
+    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"],
+    ["calls", "calendar"], ["foryou", "notifications"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
   }
@@ -724,11 +730,11 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // nichts hinter „More“ verschwindet, nur weil die Namen Platz brauchen.
   const railRoom = railHeight === undefined ? Infinity : railHeight - 24 - 52 - (railOnly ? RAIL_PITCH : 0) - layout.footer.length * RAIL_PITCH;
   // In der schmalen Höhe 44 statt 52 für die sieben Bereiche, auch mit der zusätzlichen Taste zum Aufklappen.
-  const compactNames = options.railLabels && !tiny && (layout.top.length <= 7 || layout.footer.length < 3) && railRoom < layout.top.length * RAIL_PITCH_NAMED && railRoom >= layout.top.length * (RAIL_PITCH + 4);
-  const labelled = options.railLabels && (compactNames || railRoom >= layout.top.length * RAIL_PITCH_NAMED);
+  const compactNames = options.railLabels && !tiny && (railTop.length <= 7 || layout.footer.length < 3) && railRoom < railTop.length * RAIL_PITCH_NAMED && railRoom >= railTop.length * (RAIL_PITCH + 4);
+  const labelled = options.railLabels && (compactNames || railRoom >= railTop.length * RAIL_PITCH_NAMED);
   const railFit = railRoom === Infinity ? Infinity : Math.floor(railRoom / (compactNames ? RAIL_PITCH + 4 : labelled ? RAIL_PITCH_NAMED : RAIL_PITCH));
-  const activeNav = layout.top.find((id) => entries[id].active);
-  const fold = foldRail(layout.top, rail ? railFit : Infinity, activeNav, secondary.length > 0);
+  const activeNav = railTop.find((id) => entries[id].active);
+  const fold = foldRail(railTop, rail ? railFit : Infinity, activeNav, secondary.length > 0);
   const showButton = (className: string) => (
     <button type="button" className={className} aria-label="Show sidebar" title={`Show sidebar (${keyLabel("\\")})`} data-testid="sidebar-show"
       aria-expanded={narrow ? pinned : undefined}
@@ -768,9 +774,9 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       </div>
   ) : (
       <div className="workspace-nav" role="group" aria-label="Areas" data-testid="rail" ref={railRef}>
-        {areaRows.map((n) => (
-          <Fragment key={n.name}>{railButton(n, "top")}</Fragment>
-        ))}
+        {areaRows.map((n) => paired && areaParent(paired) === n.id ? (
+          <span className="rail-pair" key={n.name}>{railButton(n, "top")}{railButton(entries[paired], "top")}</span>
+        ) : <Fragment key={n.name}>{railButton(n, "top")}</Fragment>)}
         {inMore.length ? (
           <span className={"rail-more" + (openMore ? " rail-more-open" : "")}>
             {openMore ? railButton(openMore, "top") : null}

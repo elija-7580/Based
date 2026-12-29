@@ -5,6 +5,7 @@ import { Profiler } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Sidebar } from "./Sidebar.js";
 
@@ -38,4 +39,43 @@ it("Titel anderer Seiten und „Rückgängig möglich“ zeichnen die Leiste nic
     expect(draws).toBe(1);
     expect(host.textContent).toContain("Peonies");
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
+});
+
+it.each(["wide", "folded", "pinned", "lowered", "hidden", "no AI"])("highlights Chat and Projects independently of their launchers (%s)", (mode) => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(min-width: 70rem)", addEventListener() {}, removeEventListener() {} }));
+  const key = "based.sidebar.nav.v2";
+  const children = ["chat", "projects"];
+  const prefs = JSON.stringify({ pinned: mode === "pinned" ? children : [], hidden: mode === "hidden" ? children : [], lowered: mode === "lowered" ? ["tasks", "team"] : [] });
+  localStorage.setItem(key, prefs);
+  localStorage.setItem("based.sidebarHidden", mode === "folded" ? "1" : "0");
+  const state = { ready: true, outline: { workspaceName: "Garden", sections: [], children: {}, nodes: {}, favorites: [], trash: [] },
+    titles: new Map(), status: { state: "local" } };
+  const nothing = () => undefined;
+  const client = { subscribe: () => nothing, getState: () => state } as unknown as StoreClient;
+  const host = document.createElement("div"), root = createRoot(host);
+  document.body.append(host);
+  const show = (route: Route, expected: string) => {
+    flushSync(() => root.render(<Sidebar split={false} client={client} route={route} ai={mode !== "no AI"} onNavigate={nothing} onOpenPage={nothing} onNewPage={async () => undefined} onQuickFind={nothing} onCreate={nothing} />));
+    expect(!!host.querySelector(".rail")).toBe(mode === "folded");
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>("button[data-nav-id]")];
+    expect(buttons.filter(b => b.getAttribute("aria-current") === "page").map(b => b.dataset.navId)).toEqual(expected ? [expected] : []);
+    for (const child of children) expect(buttons.filter(b => b.dataset.navId === child)).toHaveLength(mode === "pinned" || expected === child ? 1 : 0);
+    expect(localStorage.getItem(key)).toBe(prefs);
+  };
+  try {
+    if (mode === "no AI") {
+      show({ name: "chat" }, "");
+      show({ name: "project", id: "p" }, "");
+      show({ name: "tasks" }, "tasks");
+      return;
+    }
+    show({ name: "chat", id: "a" }, mode === "hidden" ? "" : "chat");
+    show({ name: "team" }, "team");
+    show({ name: "team", tab: "projects" }, mode === "hidden" ? "" : "projects");
+    show({ name: "project", id: "p" }, mode === "hidden" ? "" : "projects");
+    show({ name: "tasks" }, "tasks");
+  } finally {
+    root.unmount(); host.remove(); localStorage.removeItem(key); localStorage.removeItem("based.sidebarHidden"); vi.unstubAllGlobals();
+  }
 });
