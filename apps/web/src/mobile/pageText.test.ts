@@ -24,7 +24,6 @@ class Field {
   suggest: PageSuggestion[] = [];
   rev = 0;
   private seq = 0;
-  private ack = 0;
   private feed = "";
   inbox: PagePatch[] = [];
   outbox: (() => void)[] = [];
@@ -35,7 +34,6 @@ class Field {
       if (p.first) { this.lines = []; this.feed = p.feed; }
       this.lines.splice(p.at, p.gone, ...p.lines);
       if (p.suggest) this.suggest = p.suggest;
-      this.ack = p.ack;
       if (p.ack < this.seq) continue;
       this.text = this.lines.map(words).join("");
       this.rev = p.rev;

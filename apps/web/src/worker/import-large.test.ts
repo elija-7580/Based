@@ -4,8 +4,8 @@
 // der bisherige Weg (ganzer Puffer).
 import { readFileSync } from "node:fs";
 import { crc32, MemoryAssetSink, writeZip, type ByteSource } from "@based/core";
-import { describe, expect, it } from "vitest";
-import { drainDeferred, prepareFiles, StreamingAssetSink, type StreamedAsset } from "./importer.js";
+import { describe, expect, it, vi } from "vitest";
+import { blobSource, drainDeferred, prepareFiles, StreamingAssetSink, type StreamedAsset } from "./importer.js";
 
 const enc = new TextEncoder();
 
@@ -138,4 +138,22 @@ describe("BSD-254: große Exporte", () => {
     expect(maxQueued).toBeLessThanOrEqual(4); // 32 MiB Fenster / 10 MiB je Bild
     expect(peak).toBeLessThan(200 << 20);
   }, 120_000);
+});
+
+it("liest im Worker nur den angeforderten Bereich und weist Überläufe vor dem Lesen ab", () => {
+  const read = vi.fn((part: Blob) => new ArrayBuffer(part.size));
+  vi.stubGlobal("FileReaderSync", class { readAsArrayBuffer = read; });
+  try {
+    const file = new Blob(["12345"]);
+    const slice = vi.spyOn(file, "slice");
+    const src = blobSource(file);
+    expect(src.size).toBe(5);
+    expect(src.read(2, 3)).toEqual(new Uint8Array(3));
+    expect(slice).toHaveBeenCalledWith(2, 5);
+    expect(() => src.read(-1, 1)).toThrow(RangeError);
+    expect(() => src.read(4, 2)).toThrow(RangeError);
+    expect(read).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

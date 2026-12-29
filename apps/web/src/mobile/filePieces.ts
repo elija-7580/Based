@@ -27,3 +27,13 @@ export class FilePieces {
     return new File(now.parts, now.name, { type: now.type });
   }
 }
+
+/** Bytes für die Hülle, die sie als Datei öffnet. */
+export function base64(blob: Blob): Promise<string> {
+  return new Promise((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => fail(reader.error ?? new Error("The file could not be read."));
+    reader.readAsDataURL(blob);
+  });
+}

@@ -11,7 +11,7 @@ import {
 } from "@based/core";
 import { ASSET_URL_PREFIX, blockTypeLabel, uploadedProps, type MeetingHost } from "@based/editor";
 import type { SystemConfirm } from "@based/ui/native";
-import { FilePieces } from "./filePieces.js";
+import { base64, FilePieces } from "./filePieces.js";
 import { diagramSource, mathSource, painted, type Drawn } from "./nativePaint.js";
 import type { NativeAction, NativeLead } from "./nativeScreens.js";
 import { PageMeetings, type NativeMeeting } from "./pageMeeting.js";
@@ -434,14 +434,6 @@ type FirstRows = typeof import("@based/database-ui").firstRows;
 const decode = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 export const boardLead = (b: Block | undefined, lead: NativeLead): NativeLead => (b && isBoardPage(b) && !("emoji" in lead) ? { symbol: "scribble.variable" } : lead);
 
-function base64(blob: Blob): Promise<string> {
-  return new Promise((done, fail) => {
-    const reader = new FileReader();
-    reader.onload = () => done(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => fail(reader.error ?? new Error("The file could not be read."));
-    reader.readAsDataURL(blob);
-  });
-}
 /** Zeichen einer Datei nach ihrer Art, wie bei den Anhängen einer Mail. */
 function symbolOf(name: string, type: string): string {
   if (/pdf/i.test(type) || /\.pdf$/i.test(name)) return "doc.richtext";
