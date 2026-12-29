@@ -80,6 +80,7 @@ import { canEdit, ShareService } from "./share.js";
 import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
+import { PictureTurns } from "./picture-turns.js";
 import { routineJournal } from "./routine-journal.js";
 import { registerMailTasks } from "./mail/tasks.js";
 import { registerCaptureIdeas } from "./capture-ideas.js";
@@ -294,7 +295,8 @@ export function createApp(opts: AppOptions): App {
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
-  const scheduler = new Scheduler(sync.store, { owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const pictures = new PictureTurns(sync.store);
+  const scheduler = new Scheduler(sync.store, { takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.mail === false ? {} : { outside: () => mail.newest() }),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(triage ?? (engine ? { engine } : {})) });
@@ -768,6 +770,10 @@ export function createApp(opts: AppOptions): App {
     const answer = claims.claim(parseJSON(body));
     return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
   }));
+  pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
+    const choice = resolveServerModel(await providerStatus());
+    return choice.ready ? choice.ref : undefined;
+  });
   if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
@@ -1148,6 +1154,7 @@ export function createApp(opts: AppOptions): App {
       if (gc) clearInterval(gc);
       if (firstGC) clearTimeout(firstGC);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
+      pictures.clear();
       await scheduler.stop();
       await agentBrowser.close().catch(() => undefined);
       // BSD-274: beim Beenden noch einmal sichern (nur bei Änderungen)

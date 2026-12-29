@@ -15,6 +15,7 @@ export function retryBlock(d: RunData, task?: TaskData): string | undefined {
     const blocked = taskRetryBlock(task);
     if (blocked) return blocked;
   }
+  if (d.pictureCount) return "Review the result, then paste the pictures in a new message.";
   if (d.writeAttempt) return `“${d.writeAttempt}” was already started. Check what it changed, then start a new task if needed.`;
   if (d.external || d.kind === "request" || (d.kind === "chat" && !isConversationTurn(d)) || d.captureIdea) return "Check this where it was started.";
   if (d.loopGuard || d.result?.startsWith("Skipped:")) return "This run was skipped. Check its trigger.";

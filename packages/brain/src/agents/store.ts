@@ -111,6 +111,7 @@ export interface TeamInput {
 export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
 
 export interface AssignOptions {
+  pictureCount?: number;
   /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
   foreign?: boolean;
   /** An explicit choice for just this assignment. Never change the agent or its routines. */
@@ -810,7 +811,7 @@ export class AgentStore {
     if (!text) throw new Error("Say what should be done.");
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
-    const graph = { ...graphFields(opts), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
+    const graph = { ...graphFields(opts), ...(opts.pictureCount ? { pictureCount: opts.pictureCount } : {}), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
     const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.conversation ? { conversation: opts.conversation } : {}), ...graph };
     const modelFor = (data?: AgentData) => {
       const choice = opts.selection ?? data;
@@ -914,7 +915,7 @@ export class AgentStore {
    * oder App) mit dem bisherigen Gespräch ausführt. `context`: was der Nutzer gerade offen hat, für das Modell.
    * `keepDecisions`: danach merken, was der Nutzer entschieden hat. `id` vergibt der Aufrufer, wenn ein Wiederholen nichts verdoppeln darf.
    */
-  say(text: string, opts: { id?: string; context?: string; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
+  say(text: string, opts: { pictures?: { count: number; model: string }; id?: string; context?: string; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
     const said = text.trim();
     if (!said) throw new Error("Write a message first.");
     const known = opts.id && this.run(opts.id);
@@ -922,7 +923,7 @@ export class AgentStore {
     const context = opts.context?.trim();
     // Auf einem anderen Gerät oder nach einem Neustart gilt die Auswahl beim Senden.
     const { model, account } = this.main();
-    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION,
+    return this.createRun({ kind: "chat", ...(opts.pictures ? { pictureCount: opts.pictures.count, model: opts.pictures.model } : {}), status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION,
       ...(model ? { model, ...(account && { account }) } : {}), ...(opts.keepDecisions ? { keepDecisions: true } : {}), ...(context ? { system: context.slice(0, 4000) } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
   }
 
