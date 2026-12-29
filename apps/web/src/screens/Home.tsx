@@ -69,6 +69,8 @@ import { assignables } from "../tasks/assignees.js";
 import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
+import { pastedSecret } from "@based/brain/secrets";
+import { sendMainTurn } from "../chat/sendMainTurn.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -332,6 +334,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       return true;
     }
     if (!available || savingModel) return false;
+    // Selected runs and explicit project assignments keep their own destination.
+    // Without a model the existing task flow still offers setup and a retry.
+    if (!projectID && aiSetting.get() && !isGuest() && rt.canConverse()) {
+      if (pastedSecret(text)) throw new Error("Remove the key first, or use the main chat to store it safely.");
+      const home = homeRef.current;
+      await sendMainTurn(client, text);
+      if (home?.isConnected && home === homeRef.current && !followTarget.current) onNavigate({ name: "chat", id: "main" });
+      return true;
+    }
     await rt.submit(text, projectID ? { projectID } : {});
     if (!phone) setSelectedKey(undefined);
     return true;
