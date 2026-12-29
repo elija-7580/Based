@@ -1,61 +1,61 @@
-success 53684b44cafbf1c6bc5816de4e05241875d87b32
-  ✓  196 [webkit] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (8.8s)
-  ✓  198 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (4.2s)
-  ✓  199 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (4.3s)
-  ✓  197 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (15.4s)
-  ✓  200 [webkit] › e2e/settings-search.spec.ts:17:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (5.6s)
-  ✓  202 [webkit] › e2e/settings-search.spec.ts:42:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (2.5s)
-  ✓  203 [webkit] › e2e/settings-search.spec.ts:50:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (5.1s)
-  ✓  204 [webkit] › e2e/settings-search.spec.ts:105:1 › Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist (3.4s)
-  ✓  201 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (16.3s)
-  ✓  205 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (2.6s)
-  ✓  207 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (4.6s)
-  ✓  208 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (3.1s)
-  ✓  209 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (6.2s)
-  ✓  206 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (16.0s)
-  ✓  211 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (4.1s)
-  ✓  210 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (6.7s)
-  ✓  212 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.7s)
-  ✓  213 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (8.4s)
-  ✓  214 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (10.0s)
-  ✓  215 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (8.1s)
-  ✓  217 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (4.3s)
-  ✓  216 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (9.7s)
-  ✓  218 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (4.7s)
-  ✓  219 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (7.0s)
-  ✓  220 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.1s)
-  ✓  221 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.8s)
+success 2abe59d27e633f4c04381082e10de08f11523332
+  ✓  167 [webkit] › e2e/phone-sheets.spec.ts:90:1 › View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück (2.5s)
+  ✓  169 [webkit] › e2e/phone-sheets.spec.ts:115:1 › View settings: Eigenschaft anlegen, benennen, umbenennen und löschen (3.6s)
+  ✓  170 [webkit] › e2e/phone-sheets.spec.ts:153:1 › Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu verlassen (2.5s)
+  ✓  168 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (7.1s)
+  ✓  171 [webkit] › e2e/phone-sheets.spec.ts:173:1 › Versionsverlauf: erst die Versionen, dann was dastand, dann Restore (2.3s)
+  ✓  173 [webkit] › e2e/phone-sheets.spec.ts:192:1 › Agenda von Home: Tage als Reiter, Gruppen, und zurück (2.7s)
+  ✓  172 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (6.0s)
+  ✓  174 [webkit] › e2e/phone-sheets.spec.ts:213:1 › Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt (2.6s)
+  ✓  175 [webkit] › e2e/phone-lookup.spec.ts:177:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (2.9s)
+  ✓  176 [webkit] › e2e/phone-sheets.spec.ts:248:1 › Was auf die Ablage wartet, ist eine Zeile der Inbox (2.2s)
+  ✓  178 [webkit] › e2e/phone-sheets.spec.ts:264:1 › Workflow der Aufgaben ist ein Blatt über der Liste und speichert (2.6s)
+  ✓  177 [webkit] › e2e/phone-lookup.spec.ts:201:1 › Pull to search respects the editor, scroll position, other gestures and overlays (4.6s)
+  -  180 [webkit] › e2e/phone-voice-server.spec.ts:127:3 › Sprachnotiz am Handy mit echtem Server › Aufnahme bekommt ihren Text, heißt nach dem Gesagten und bleibt abspielbar
+  -  181 [webkit] › e2e/phone-voice-server.spec.ts:152:3 › Sprachnotiz am Handy mit echtem Server › ohne Netz: gespeichert und abspielbar, vorgemerkt, der Text kommt nach
+  -  182 [webkit] › e2e/phone-voice-server.spec.ts:178:3 › Sprachnotiz am Handy mit echtem Server › Spracherkennung scheitert: eine Meldung mit „Try again“, die Aufnahme bleibt
+  -  183 [webkit] › e2e/phone-voice-server.spec.ts:205:3 › Sprachnotiz am Handy mit echtem Server › App wird mitten in der Aufnahme beendet: die Aufnahme ist beim nächsten Start da
+  -  184 [webkit] › e2e/phone-voice-server.spec.ts:239:3 › Sprachnotiz am Handy mit echtem Server › die alte Seite hängt beim nächsten Start noch nach: die Aufnahme kommt trotzdem
+  -  185 [webkit] › e2e/phone-voice-server.spec.ts:264:3 › Sprachnotiz am Handy mit echtem Server › Aufnahme läuft nebenher: Ort wechseln, Notiz tippen, App verstecken; danach Text und Eingang von selbst
+  -  186 [webkit] › e2e/phone-voice-server.spec.ts:303:3 › Sprachnotiz am Handy mit echtem Server › die App transkribiert nicht: der Server gibt der Notiz Text und Titel, sie liegt in „Voice notes“
+  ✓  179 [webkit] › e2e/phone-sheets.spec.ts:283:1 › Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite (1.9s)
+  ✓  188 [webkit] › e2e/phone-sheets.spec.ts:303:1 › Open run zeigt den Lauf mit seinen Schritten (3.1s)
+  ✓  187 [webkit] › e2e/review-library.spec.ts:24:1 › Library: Suche, Filter und Sortierung bleiben beim Öffnen und Zurück; gleiche Titel zählen in der Liste, die man sieht (3.4s)
+  ✓  189 [webkit] › e2e/phone-sheets.spec.ts:318:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.0s)
+  ✓  190 [webkit] › e2e/review-library.spec.ts:42:1 › Library: die Meldung im Kopf verschwindet, wenn man den Schritt zurücknimmt (2.8s)
+  ✓  192 [webkit] › e2e/review-library.spec.ts:56:1 › Library: ohne Spalte „Location“ steht die Herkunft am Namen, und die Leiste braucht höchstens zwei Zeilen (2.8s)
+  ✓  193 [webkit] › e2e/review-library.spec.ts:73:1 › People: der Zähler folgt dem Archiv, der Name wird nicht gekürzt, solange Platz ist (3.3s)
+  ✓  191 [webkit] › e2e/run-written.spec.ts:40:49 › Ein Lauf zeigt die Seite, die er angelegt hat: Lauf-Seite, Home, Agents · light (8.8s)
+  ✓  194 [webkit] › e2e/review-library.spec.ts:96:1 › Neue Seite: unberührt verlassen räumt sie weg, Zurück holt sie wieder; mit Titel bleibt sie (5.2s)
+  ✓  196 [webkit] › e2e/review-library.spec.ts:122:1 › Papierkorb: „Empty Trash“ sieht aus wie in den Einstellungen (2.4s)
+  ✓  195 [webkit] › e2e/run-written.spec.ts:40:49 › Ein Lauf zeigt die Seite, die er angelegt hat: Lauf-Seite, Home, Agents · dark (7.8s)
+  ✓  197 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (2.6s)
+  ✓  199 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (2.3s)
+  ✓  198 [webkit] › e2e/run-written.spec.ts:108:1 › Kündigt ein Lauf nur an und liefert nichts, steht er unter Failed mit Grund (4.4s)
+  ✓  200 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (4.2s)
+  ✓  201 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.0s)
+  ✓  202 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (2.4s)
+  ✓  203 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (4.7s)
+  ✓  204 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.0s)
+  ✓  205 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (4.3s)
+  ✓  206 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (4.8s)
+  ✓  207 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (1.7s)
+(node:22706) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  208 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (6.1s)
+  ✓  210 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.4s)
+  ✓  211 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.9s)
+  ✓  212 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.9s)
+  ✓  213 [webkit] › e2e/templates.spec.ts:36:1 › Vorlage ansehen und anlegen: Vorschau zeigt den Inhalt, „Use template“ öffnet die neue Seite (1.5s)
+  ✓  209 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (18.3s)
+  ✓  214 [webkit] › e2e/templates.spec.ts:48:1 › Suche und Gruppen: nichts gefunden nennt den Text, „Clear search“ bringt alles zurück (1.9s)
+  ✓  215 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.3s)
+  ✓  216 [webkit] › e2e/templates.spec.ts:63:1 › Tastatur: Pfeile gehen über das Raster, Enter öffnet, Esc führt zur Karte zurück (2.2s)
+  ✓  217 [webkit] › e2e/templates.spec.ts:82:1 › Eigene Seite als Vorlage: speichern, umbenennen, benutzen, löschen und zurückholen (3.7s)
+  ✓  218 [webkit] › e2e/templates.spec.ts:114:1 › Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinzufügen (4.1s)
+  ✓  219 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, light (5.3s)
+  ✓  220 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, dark (5.2s)
+  ✓  221 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (1.3s)
 
-
-  1) [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
-
-    Error: expect(locator).toBeFocused() failed
-
-    Locator:  getByTestId('board').and(getByRole('application'))
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeFocused" getByTestId('board').and(getByRole('application')) with timeout 5000ms
-      - waiting for getByTestId('board').and(getByRole('application'))
-        13 × locator resolved to <div tabindex="0" class="wb-root" data-objects="0" data-selected="0" role="application" aria-label="Board" data-tool="select" data-testid="board" aria-roledescription="whiteboard">…</div>
-           - unexpected value "inactive"
-
-
-       9 |     await page.keyboard.press(back ? "Shift+Tab" : "Tab");
-      10 |   }
-    > 11 |   await expect(target).toBeFocused();
-         |                        ^
-      12 | }
-      13 | async function library(page: Page) {
-      14 |   await page.goto("/#library");
-        at tabTo (/home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:11:24)
-        at /home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:151:3
-
-    Error Context: test-results/area-keys-Whiteboard-tool--598bc-t-sheet-and-the-tool-badges-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
-  2 skipped
-  217 passed (13.7m)
+  8 skipped
+  213 passed (10.0m)
