@@ -1,88 +1,59 @@
-<a href="https://basednotes.app">
+<p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
-    <img alt="Based Notes. Your data. Based. Notes and databases on your own Mac. Open source, built in Europe." src="docs/readme/banner-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/design/logo/based-icon-dark.svg">
+    <img src="docs/design/logo/based-icon-light.svg" width="80" height="80" alt="">
   </picture>
-</a>
+</p>
+
+<h1 align="center">Based</h1>
 
 <p align="center">
-  <a href="https://basednotes.app"><b>Website</b></a> ·
-  <a href="https://basednotes.app/#waitlist"><b>Join the beta</b></a> ·
-  <a href="https://basednotes.app/roadmap">Roadmap</a> ·
-  <a href="https://basednotes.app/leaving-notion">Coming from Notion?</a> ·
-  <a href="https://basednotes.app/faq">FAQ</a> ·
-  <a href="https://github.com/sponsors/elija-7580"><b>Sponsor</b></a>
+  <strong>A local-first workspace for notes, databases and projects.</strong><br>
+  Work offline on your Mac. Share pages with your team on a server you run.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-1F1F1D?style=flat-square"></a>
-  <img alt="Mac beta" src="https://img.shields.io/badge/Mac-beta-E7CE6A?style=flat-square&labelColor=1F1F1D">
-  <img alt="Built in Austria" src="https://img.shields.io/badge/built%20in-Austria-F1F1EE?style=flat-square&labelColor=1F1F1D">
-  <img alt="Local first" src="https://img.shields.io/badge/local-first-F1F1EE?style=flat-square&labelColor=1F1F1D">
-  <a href="https://github.com/sponsors/elija-7580"><img alt="Sponsor Based" src="https://img.shields.io/badge/sponsor-%E2%99%A5%20%243%20a%20month-E7CE6A?style=flat-square&labelColor=1F1F1D"></a>
+  <a href="https://basednotes.app/#waitlist"><strong>Join the Mac beta</strong></a> &nbsp;·&nbsp;
+  <a href="#get-started">Try Based Next</a> &nbsp;·&nbsp;
+  <a href="deploy/README.md">Self-host</a> &nbsp;·&nbsp;
+  <a href="https://basednotes.app/roadmap">Roadmap</a> &nbsp;·&nbsp;
+  <a href="https://basednotes.app">Website</a>
 </p>
-
-**Based** is a fast, private home for your notes and databases. Pages, blocks and databases with tables, boards,
-timelines and calendars, all stored on your own Mac. No account, no cloud you didn't pick, and big databases stay
-instant. Bring your whole Notion workspace, databases included.
-
-It's open source, built in Austria by one person and a night shift of agents, and shaped by the people testing it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/app-board-dark.png">
   <img alt="Based Notes Beta on the Mac: the Tasks database as a board" src="docs/readme/app-board-light.png">
 </picture>
-<p align="center"><sub>Based Notes Beta on the Mac. A database as a board, pages in the sidebar.</sub></p>
+<p align="center"><sub>Mac beta · Tasks grouped by status in a board view</sub></p>
 
-## Why Based
+## From a note to a project
 
-- **Your data stays yours.** Everything lives on your Mac and works offline. Every version of every page is kept,
-  backups go to a folder you can see, and you can leave any time with a lossless archive or Markdown with real file names.
-- **Databases at the heart of it.** Tables, boards, timelines and calendars over the same rows, with filters, relations,
-  rollups, formulas and a full page inside every row. Local, so a large database opens as fast as a small one.
-- **Bring your Notion.** Drop in your Notion export and pages, databases, relations and nesting come back on your Mac.
-- **Open and European.** AGPL-licensed, built in Austria. If you want sync through a server, you run your own.
-- **Built with the people who use it.** The [roadmap](https://basednotes.app/roadmap) is public and comes straight from
-  the backlog. What testers run into decides the order.
+Every database row opens as a page. For a client project, put the brief and meeting notes inside that page,
+then add a deadline and a status. Move the project across a board or check the deadline on a calendar.
+Both views use the same record.
 
-## Support Based
+- **Write and find.** Use `/` to insert blocks and <kbd>⌘</kbd> <kbd>K</kbd> to jump between pages.
+- **Organize your work.** Link clients to projects with relations, summarize values with rollups and switch between table, board, calendar, timeline, list and gallery views.
+- **Keep a copy.** [Import a Notion export](https://basednotes.app/leaving-notion), restore earlier page versions and back up to a local folder. Export Markdown for reading elsewhere or a lossless archive for a full backup.
 
-Based has no investors and sells no ads. During the beta every feature is free for everyone, and donations pay for
-the servers. **$3 a month is enough.** It's a donation: you get nothing extra for it, just a notes app that stays yours.
+## Get started
 
-**The app stays free for everyone.** Companies will be able to pay for support and for a license other than the AGPL.
-Prices are not set yet.
+| Edition | What you can do | Access |
+| --- | --- | --- |
+| **Mac beta** | Write pages, build databases and preview sync between Macs via iCloud Drive. | [Join the waitlist](https://basednotes.app/#waitlist) · [Tester guide](docs/beta/README.md) |
+| **Based Next** | Work with tasks, projects, mail, calendar, contacts, files and optional AI agents. | [Download the development build](https://github.com/elija-7580/Based/releases/download/next-latest/Based-Next.dmg) |
+| **Self-hosted server** | Sync devices, add team accounts, share pages and run agents while your Mac is off. | [Deployment guide](deploy/README.md) |
 
-<p>
-  <a href="https://github.com/sponsors/elija-7580"><img alt="Sponsor Based on GitHub" src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%99%A5-E7CE6A?style=for-the-badge&labelColor=1F1F1D"></a>
-  &nbsp;
-  <a href="https://github.com/sponsors/elija-7580?frequency=one-time"><img alt="Give once" src="https://img.shields.io/badge/Give%20once-1F1F1D?style=for-the-badge"></a>
-</p>
+> [!IMPORTANT]
+> **Based Next is experimental.** Builds change frequently and can break. Back up your workspace before testing.
+> On macOS 13 or later (Apple silicon or Intel), open the DMG and drag **Based Next** into Applications.
+> See [first launch and updates](docs/desktop.md).
 
-## What works today, and what comes next
+### Where your data lives
 
-**In the Mac beta for testers:** pages and the block editor with slash menu and ⌘K search, databases in table, board,
-timeline, calendar, list and gallery views, Notion import, Markdown export and a lossless archive, version history,
-backups to a folder on your Mac, and sync between your Macs through iCloud Drive (preview).
-
-**In the development build, Based Next, also:** tasks and projects, calendar and mail, meeting notes, contacts and files.
-Agents that work inside your pages and mark every line they write, using the AI you already have, with a switch that
-turns AI off everywhere. New builds come out several times a day and can break.
-
-**With your own server** ([`deploy/`](deploy/README.md)): sync between devices, sharing pages, accounts for other people,
-mail and calendar for every device, and agents that run while your computer is off.
-
-**Next:** Based Notes for everyone, with tested versions of the Mac app and a ready-made server image, then the iPhone app.
-Windows, Linux and Android come later. There is no Based Cloud: your data stays on your devices, or on a server you run.
-
-## Download
-
-**Beta testers:** the Mac beta is invite-only. Your invitation has a personal download link.
-Join the waitlist on [basednotes.app](https://basednotes.app) to get one. Tester guide: [`docs/beta/README.md`](docs/beta/README.md).
-
-**Development build:** [Based-Next.dmg](https://github.com/elija-7580/Based/releases/download/next-latest/Based-Next.dmg).
-Open it and drag *Based Next* into Applications. macOS 13 or later, Apple silicon and Intel. First launch and updates:
-[`docs/desktop.md`](docs/desktop.md).
+You can use the local workspace without an account. For team access, you run the [server](docs/server.md) yourself.
+Based has no hosted cloud service. In Based Next, you can turn AI off across the workspace.
+If you connect an external AI provider, requests can send content to that provider.
 
 ## Feedback
 
@@ -129,6 +100,13 @@ Before an E2E run: `pnpm --filter @based/web exec playwright install --with-deps
 Packages never import from `apps/*` (lint rule). Logic lives in `packages/*`, views stay thin.
 
 </details>
+
+## Support Based
+
+Based is open source, built in Austria and free to use. Donations help cover server costs.
+Companies will be able to pay for support and alternative licensing. Pricing is still open.
+
+[Become a sponsor](https://github.com/sponsors/elija-7580) · [Give once](https://github.com/sponsors/elija-7580?frequency=one-time)
 
 ## License
 
