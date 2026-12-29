@@ -82,6 +82,14 @@
  "chat-compare.spec.ts": [
   "Compare models and keep one answer ({theme})"
  ],
+ "chat-journey.spec.ts": [
+  "Chat journey 390 · {theme}",
+  "Chat journey 900 · {theme}",
+  "Chat journey 1119 · {theme}",
+  "Chat journey 1120 · {theme}",
+  "Chat journey 1280 · {theme}",
+  "Chat journey 1728 · {theme}"
+ ],
  "chat-mail-approval.spec.ts": [
   "Empfänger, Text und neue Empfänger stehen auf der Karte (1280, {theme})",
   "Empfänger, Text und neue Empfänger stehen auf der Karte (1728, {theme})",
