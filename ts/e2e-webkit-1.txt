@@ -1,61 +1,61 @@
-success 3504e5120551fd02f1e71f092c3bd58915cc9656
-  ✓  178 [webkit] › e2e/mail.spec.ts:1984:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (4.3s)
-  ✓  180 [webkit] › e2e/mail.spec.ts:2021:1 › Eine Antwort als Entwurf: steht nicht in der Unterhaltung und lässt sich aus Drafts fortsetzen (4.3s)
-  ✓  179 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · light (9.0s)
-  ✓  181 [webkit] › e2e/mail.spec.ts:2040:3 › Entwurf unter anderer eigener Adresse: „Edit draft“ steht oben, Doppelklick und Enter öffnen ihn auch (light) (4.6s)
-  ✓  183 [webkit] › e2e/mail.spec.ts:2040:3 › Entwurf unter anderer eigener Adresse: „Edit draft“ steht oben, Doppelklick und Enter öffnen ihn auch (dark) (4.7s)
-  ✓  182 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark (8.9s)
-  ✓  184 [webkit] › e2e/mail.spec.ts:2084:1 › Entwurf mit unfertiger Adresse: sagt, warum er sich nicht bearbeiten lässt (2.8s)
-  ✓  186 [webkit] › e2e/mail.spec.ts:2093:3 › Rechtsklick auf eine Mail: antworten, verschieben, markieren, Junk; auf einer Auswahl für alle (light) (7.7s)
-  ✓  185 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · light (12.1s)
-  ✓  187 [webkit] › e2e/mail.spec.ts:2093:3 › Rechtsklick auf eine Mail: antworten, verschieben, markieren, Junk; auf einer Auswahl für alle (dark) (6.9s)
-  ✓  189 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.8s)
-  ✓  188 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (8.6s)
-  ✓  190 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (4.9s)
-(node:22853) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 498dcb9f191a64bf75dc700539ca445bf0f84d44
+  ✓  179 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · light (11.8s)
+  ✓  181 [webkit] › e2e/mail.spec.ts:2040:3 › Entwurf unter anderer eigener Adresse: „Edit draft“ steht oben, Doppelklick und Enter öffnen ihn auch (light) (5.2s)
+  ✓  183 [webkit] › e2e/mail.spec.ts:2040:3 › Entwurf unter anderer eigener Adresse: „Edit draft“ steht oben, Doppelklick und Enter öffnen ihn auch (dark) (5.6s)
+  ✓  182 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark (10.4s)
+  ✓  184 [webkit] › e2e/mail.spec.ts:2084:1 › Entwurf mit unfertiger Adresse: sagt, warum er sich nicht bearbeiten lässt (3.4s)
+  ✓  186 [webkit] › e2e/mail.spec.ts:2093:3 › Rechtsklick auf eine Mail: antworten, verschieben, markieren, Junk; auf einer Auswahl für alle (light) (8.5s)
+  ✓  185 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · light (14.5s)
+  ✓  187 [webkit] › e2e/mail.spec.ts:2093:3 › Rechtsklick auf eine Mail: antworten, verschieben, markieren, Junk; auf einer Auswahl für alle (dark) (7.6s)
+  ✓  189 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (4.7s)
+  ✓  188 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (10.4s)
+  ✓  190 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (4.8s)
+(node:22943) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  191 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (11.3s)
-  ✓  193 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (11.5s)
-(node:23312) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  191 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (13.3s)
+  ✓  193 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (11.7s)
+  ✓  192 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Voreinstellung) (24.7s)
+(node:23410) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  192 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Voreinstellung) (21.9s)
-(node:23381) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:23430) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  194 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (12.7s)
-  ✓  195 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Echtzeit-Text aus) (21.0s)
-  ✓  196 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (15.7s)
-  ✓  197 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (8.1s)
-(node:24083) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  194 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (14.6s)
+  ✓  195 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Echtzeit-Text aus) (24.3s)
+  ✓  196 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (17.4s)
+  ✓  197 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (9.7s)
+(node:24178) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  199 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.7s)
-  ✓  200 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.0s)
-{"t":"2026-12-29T05:57:34.217Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  198 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (7.6s)
-  ✓  202 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (5.4s)
-  ✓  201 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (8.4s)
-  ✓  203 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (5.5s)
-  ✓  204 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (9.3s)
-  ✓  206 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.8s)
-  ✓  205 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (13.5s)
-  ✓  207 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.9s)
-(node:25363) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  199 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (5.1s)
+  ✓  200 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.5s)
+{"t":"2026-12-29T08:44:05.170Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  198 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (8.2s)
+  ✓  202 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (6.2s)
+  ✓  201 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (9.9s)
+  ✓  203 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (5.7s)
+  ✓  204 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (10.6s)
+  ✓  206 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (6.6s)
+  ✓  205 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (14.8s)
+  ✓  207 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (5.5s)
+(node:25474) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  208 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (13.2s)
-  ✓  210 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.3s)
-{"t":"2026-12-29T05:58:18.773Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  211 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (3.0s)
-{"t":"2026-12-29T05:58:20.184Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  209 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (16.6s)
-  ✓  212 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (11.1s)
-  ✓  213 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (12.1s)
-  ✓  214 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (4.0s)
-{"t":"2026-12-29T05:58:37.333Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  216 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (4.9s)
-  ✓  215 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.9s)
-  ✓  217 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.7s)
+  ✓  208 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (14.6s)
+  ✓  210 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.5s)
+  ✓  211 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.7s)
+{"t":"2026-12-29T08:44:57.745Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+{"t":"2026-12-29T08:44:59.366Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  209 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (20.1s)
+  ✓  212 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (12.8s)
+  ✓  214 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (5.4s)
+  ✓  213 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (13.3s)
+  ✓  215 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (4.9s)
+{"t":"2026-12-29T08:45:18.181Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  216 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.7s)
+  ✓  217 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (5.8s)
   ✓  218 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.4s)
-  ✓  219 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.8s)
-  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (3.0s)
+  ✓  219 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.0s)
+  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (3.2s)
 
+  Slow test file: [webkit] › e2e/mail.spec.ts (5.7m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
   4 skipped
-  216 passed (12.8m)
+  216 passed (14.6m)
