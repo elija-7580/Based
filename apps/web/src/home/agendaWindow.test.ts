@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { type HomeItem, type HomeList } from "@based/brain/home";
-import { workList } from "./overview.js";
+import { calendarNotice, workList } from "./overview.js";
 import { agendaWindow, onAgendaDay } from "./agendaWindow.js";
 
 const day = +new Date(2026, 2, 29);
@@ -45,4 +45,18 @@ describe("Agenda by local date", () => {
     expect(visible.groups).toHaveLength(2);
     expect(all.items).toHaveLength(4);
   });
+});
+
+it("distinguishes an empty day from loading, paused, disconnected and partial calendar data", () => {
+  const links = { loaded: true, loading: false, calendars: [] };
+  const dav = { loaded: true, accounts: [], problems: [] };
+  expect(calendarNotice(links, dav)).toBe("No calendar connected");
+  expect(calendarNotice({ ...links, calendars: [{ paused: true }] }, dav)).toBe("Calendars paused");
+  expect(calendarNotice({ ...links, loaded: false }, dav)).toBe("Loading calendars…");
+  expect(calendarNotice(links, { ...dav, syncing: true, accounts: [{}] })).toBe("Loading calendars…");
+  expect(calendarNotice(links, { ...dav, problems: [{ pending: true }] })).toBe("Loading calendars…");
+  expect(calendarNotice(links, { ...dav, failed: true })).toBe("Calendar sync incomplete");
+  expect(calendarNotice({ ...links, calendars: [{ error: "private link" }, {}] }, dav)).toBe("Calendar sync incomplete");
+  expect(calendarNotice({ ...links, calendars: [{}] }, dav)).toBeUndefined();
+  expect(calendarNotice(links, { ...dav, accounts: [{}] })).toBeUndefined();
 });
