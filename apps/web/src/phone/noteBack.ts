@@ -19,15 +19,20 @@ export function emptyNoteBack(close: () => void) {
 }
 
 export function noteBackStep(overlay: Element) {
-  if (!dismiss.has(overlay) || hasMenu() || document.querySelectorAll("dialog[open]").length !== 1) return;
-  return {
-    close() {
-      // Do not close a replacement, a draft edited during traversal or a dialog under a new menu.
-      if (!overlay.isConnected || !overlay.matches("dialog[open]")) return;
-      if (document.querySelectorAll("dialog[open]").length !== 1) return;
-      if (overlay.querySelector("textarea")?.value !== "") return;
-      if (hasMenu()) return;
-      dismiss.get(overlay)?.();
-    },
+  if (!dismiss.has(overlay) || hasMenu()) return;
+  const opening = !overlay.matches("dialog[open]");
+  if (document.querySelectorAll("dialog[open]").length !== (opening ? 0 : 1)) return;
+  // A visible dialog may still be waiting for showModal(). Sending Escape to
+  // the old trigger in this window can consume Back before the note gets focus.
+  const closeWhenOpen = (tries: number) => {
+    if (!overlay.isConnected || !dismiss.has(overlay) || hasMenu()) return;
+    const count = document.querySelectorAll("dialog[open]").length;
+    if (!overlay.matches("dialog[open]")) {
+      if (count === 0 && tries > 0) setTimeout(() => closeWhenOpen(tries - 1), 60);
+      return;
+    }
+    if (count !== 1 || overlay.querySelector("textarea")?.value !== "") return;
+    dismiss.get(overlay)?.();
   };
+  return { close: () => closeWhenOpen(opening ? 4 : 0) };
 }
