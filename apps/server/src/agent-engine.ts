@@ -290,7 +290,7 @@ export class ServerAgents {
       const plan = this.plan;
       // Einmal je Lauf: dieselbe Angabe bekommt darin überall denselben Platzhalter.
       const mask = isLocalModel(choice.kind) ? undefined : this.c.redaction?.redactor();
-      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host); return mask ? this.c.redaction!.backend(b, mask) : b; };
+      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host, this.store, req, talk?.projectID); return mask ? this.c.redaction!.backend(b, mask) : b; };
       const masked = (engine: ChatEngine): ChatEngine => (mask ? new RedactingEngine(engine, mask) : engine);
       // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
       // und läuft ohne sie.
