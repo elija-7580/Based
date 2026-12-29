@@ -116,7 +116,7 @@ export type AgentAction =
   | { op: "deletePlan"; id: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string; createLead?: boolean }
-  | { op: "messageProject"; id: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string } }
+  | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string } }
   | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string };
     /** Stand der geänderten Felder, den der Mensch vor sich hatte; weicht er ab, wird nichts geschrieben. */ expected?: Extract<AgentAction, { op: "updateProject" }>["patch"] }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
@@ -450,7 +450,7 @@ export class AgentHost {
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, { ...(a.goal ? { goal: a.goal } : {}), createLead: a.createLead === true }));
-      case "messageProject": return this.checked(() => s.messageProject(a.id, a.text, a.expected, a.useOpenCode === true));
+      case "messageProject": return this.checked(() => s.messageProject(a.id, a.text, a.expected, a.useOpenCode === true, a.runID));
       case "updateProject": return this.checked(() => {
         const now = a.expected && s.projects().find((p) => p.id === a.id);
         const conflict = now && projectConflict(now, a.expected!, a.patch);

@@ -1301,12 +1301,20 @@ export class AgentStore {
     return lead ? this.checkedLead(lead) : undefined;
   }
 
-  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]>, useOpenCode = false) {
+  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]>, useOpenCode = false, runID?: string) {
     const to = this.projectRecipient(id, expected);
     if (!to) throw new Error("Choose a project agent first.");
     if (useOpenCode && !getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data.codeFolder?.trim())
       throw new Error("Set a code folder in project settings before using OpenCode.");
-    return this.assign(to, text, { projectID: id, ...(useOpenCode ? { selection: { model: "opencode/auto" } } : {}) });
+    if (runID !== undefined) {
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runID)) throw new Error("Invalid message ID.");
+      const existing = this.run(runID);
+      if (existing && existing.data.kind === "subagent" && existing.data.projectID === id && !existing.data.parentID
+        && existing.data.agentID === expected.agentID && existing.data.squadID === expected.squadID
+        && existing.data.instructions === text.trim()) return existing;
+      if (existing || this.store.blocks.has(runID)) throw new Error("This ID already belongs to another message.");
+    }
+    return this.assign(to, text, { projectID: id, ...(runID ? { id: runID } : {}), ...(useOpenCode ? { selection: { model: "opencode/auto" } } : {}) });
   }
 
   /**

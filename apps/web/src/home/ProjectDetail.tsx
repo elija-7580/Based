@@ -3,6 +3,7 @@
 // und schreiben), darunter Eigenschaften (Stand, Fortschritt, Budget, Prüfung) zum Ändern an der Stelle, „Now“ (was
 // läuft oder wartet), der Text der Projektseite zum Schreiben, Aufgaben, Meilensteine, Verbundenes und der Verlauf.
 // Das Eingabefeld an den Hauptagenten steht unten fest wie auf Home. Leere Abschnitte erklären sich nicht, sie fehlen.
+import { sendProjectTurn } from "../chat/sendMainTurn.js";
 import { dateText } from "@based/core";
 import { guarded } from "../shell/ViewBoundary.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -328,7 +329,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             : canAssign
             ? <Composer client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => {
-                  if (lead) await client.agents({ op: "messageProject", id: p.id, text, expected: lead });
+                  if (lead) await sendProjectTurn(client, p.id, text, lead);
                   else await rt.submit(text, { projectID: p.id });
                 }} />
             : writable ? <p className="project-page-closed t-desc">

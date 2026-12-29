@@ -70,7 +70,7 @@ import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
 import { pastedSecret } from "@based/brain/secrets";
-import { sendMainTurn } from "../chat/sendMainTurn.js";
+import { sendMainTurn, sendProjectTurn } from "../chat/sendMainTurn.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -329,7 +329,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const lead = projectID && snap?.projects.find(p => p.id === projectID)?.data.lead;
     if (!follow && lead) {
       if (!available || savingModel || isGuest()) return false;
-      await client.agents({ op: "messageProject", id: projectID, text, expected: lead });
+      await sendProjectTurn(client, projectID, text, lead);
       if (homeRef.current?.isConnected && !followTarget.current) onNavigate({ name: "chat", projectID });
       return true;
     }

@@ -79,3 +79,18 @@ it("binds the OpenCode override to this assignment without changing the agent or
   expect(run.data.account).toBeUndefined();
   expect(agents.messageProject(project.id, "Next", lead).data.model).toBe("claude/auto");
 });
+
+it("never overwrites an existing run or page on redelivery and rechecks the lead", () => {
+  const { agents, project, lead, turn } = setup();
+  const id = crypto.randomUUID();
+  const submit = (text: string, key: string = id) => agents.messageProject(project.id, text, lead, false, key);
+  const first = submit("Test");
+  agents.updateRun(first.id, { status: "done", result: "Ready" });
+  expect(submit("Test").data.result).toBe("Ready");
+  expect(() => submit("Changed")).toThrow();
+  expect(() => submit("Test", turn.id)).toThrow();
+  expect(() => submit("Test", project.id)).toThrow();
+  expect(agents.run(first.id)?.data.instructions).toBe("Test");
+  agents.updateProject(project.id, { lead: null });
+  expect(() => submit("Test")).toThrow("lead changed");
+});
