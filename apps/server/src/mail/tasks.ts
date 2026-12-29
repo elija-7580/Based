@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { z } from "zod";
 import { isTrashed, type WorkspaceStore } from "@based/core";
-import { mailSourceID } from "@based/brain/mail";
+import { mailSourceID, mailTaskSet } from "@based/brain/mail";
 import { AgentStore, createTask, delegateTask, domain, getRecord, putRecord } from "@based/brain";
 import { error, json, type Router } from "../router.js";
 import type { MailService } from "./service.js";
@@ -119,7 +119,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
   });
   // Aufgabe aus einer Mail: derselbe Weg wie überall (`createTask`), ohne Agentenlauf. Den Titel tippt oder bestätigt
   // der Mensch; vom Inhalt der Mail gelangt sonst nichts in den Workspace.
-  router.add("POST", "/mail/v1/task", ({ body }) => {
+  router.add("POST", "/mail/v1/task", ({ body, url }) => {
     const input = parse(thread.extend({ title: z.string().trim().min(1).max(500), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), body);
     if (!input) return error("Give the task a title.", 400);
     if (!exists(input.accountID, input.threadID)) return error("Thread not found.", 404);
@@ -127,6 +127,20 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
     const rejected = new Error(reason);
     try {
       return store.atomic("Task from mail", () => {
+        // Two tabs may have reviewed the same empty list. Compare against the live object links,
+        // including tasks attached by hand or by an agent. Older clients omit the precondition.
+        const reviewed = url.searchParams.get("taskSet");
+        if (reviewed !== null) {
+          const source = key(input.accountID, input.threadID);
+          const tasks = domain.objectLinks(store).flatMap(({ data: { a, b } }) => {
+            const target = a.id === source ? b : b.id === source ? a : undefined;
+            return target && domain.objectRefOf(store, target.id)?.type === "task" ? [target.id] : [];
+          });
+          if (mailTaskSet(source, tasks) !== reviewed) {
+            reason = "The linked tasks changed. Sync and check this conversation before creating another task.";
+            throw rejected;
+          }
+        }
         const made = createTask(store, { title: input.title, ...(input.due ? { due: input.due } : {}) });
         if (!made.ok) { reason = made.message; throw rejected; }
         const { sourceID } = linkMailObject(mail, store, input.accountID, input.threadID, { type: "task", id: made.rowID });

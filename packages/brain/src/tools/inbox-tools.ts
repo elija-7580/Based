@@ -9,10 +9,11 @@ import { InboxStore } from "../inbox/store.js";
 import { parseSchedule } from "../agents/schedule.js";
 import { declinedRoutines, isWaiting, scheduleInWords } from "../inbox/suggestions.js";
 import { inboxRows } from "../inbox/notifications.js";
+import { dailyOverview } from "./dailyOverview.js";
 import { dueItems } from "../home/due.js";
 import { dayStart } from "../home/brief.js";
 import { RUN_TYPE, listRecords, toMs, type RunData } from "../agents/records.js";
-import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
+import { bool, needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
 export function inboxTools(ctx: ToolCtx): ToolDef[] {
@@ -36,10 +37,17 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "overview",
         description: "Everything that is going on for the user, across all areas of Based, in one call: what is overdue and due soon, agent runs that wait for them, unread notifications, open “For you” suggestions and what agents finished recently. Start here for a briefing, a daily or weekly summary, or “what's on my plate?”.",
-        inputSchema: obj({ days: { type: "integer", minimum: 1, maximum: 31, description: "How many days ahead to look for due items (default 7)" } }),
+        inputSchema: obj({
+          days: { type: "integer", minimum: 1, maximum: 31, description: "How many days ahead to look for due items (default 7)" },
+          home: bool("Use the Daily Home view for today's tasks, pending decisions, active work and undated tasks. Omit days."),
+        }),
       },
       run: (a) => {
         const now = Date.now();
+        if (a.home === true) {
+          if (a.days !== undefined) throw new ToolError("For Daily Home omit days.");
+          return dailyOverview(store, now);
+        }
         const days = typeof a.days === "number" ? a.days : 7;
         const today = dayStart(now), tomorrow = dayStart(now, 1);
         const due = dueItems(store, today - 365 * 86_400_000, dayStart(now, days + 1) - 1);

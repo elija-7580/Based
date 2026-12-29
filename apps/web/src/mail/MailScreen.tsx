@@ -1096,7 +1096,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   const canLink = !!client && !!thread && !isGuest() && client.getState().status.state !== "readonly";
   const via = useMemo(() => (thread ? {
     link: async (targetID: string) => { const r = await store.linkThread(thread.accountId, thread.id, targetID); return { ok: true as const, existed: r.existed }; },
-    task: (title: string) => store.taskFromThread(thread.accountId, thread.id, title),
+    task: (title: string, taskSet: string) => store.taskFromThread(thread.accountId, thread.id, title, taskSet),
     taskTitle: thread.subject.trim().replace(/^((re|aw|fwd?|wg):\s*)+/i, ""),
   } : undefined), [store, thread?.accountId, thread?.id, thread?.subject]);
   // Der Chat nennt die offene Mail beim Betreff („Looking at“), nicht nur „Mail conversation“.
@@ -1134,7 +1134,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
           { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply all", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
-      {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
+      {canLink && client && via && thread ? <Connected key={mailSourceID(thread.accountId, thread.id)} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
       {client && thread && assigning === id ? <BasedDialog open onClose={() => setAssigning(undefined)} title="Assign to agent">
         <AssignForm client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} close={() => setAssigning(undefined)} />
       </BasedDialog> : null}
@@ -1204,7 +1204,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
               )}
               {canLink && client && via ? (
                 <div className="mail-connected" data-testid="mail-connected">
-                  <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} ask={ask}
+                  <Connected key={mailSourceID(thread.accountId, thread.id)} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} ask={ask}
                     quiet />
                 </div>
               ) : null}

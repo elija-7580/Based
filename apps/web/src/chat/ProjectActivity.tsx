@@ -6,7 +6,7 @@ import { BasedButton, BasedIconButton, BasedLinkRow, BasedSwitcher } from "@base
 import type { AgentSnapshot } from "@based/brain";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
-import { call } from "../shell/account.js";
+import { profileKey } from "../shell/profileKey.js";
 import { isGuest } from "../shell/guest.js";
 import type { History } from "../shell/router.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
@@ -18,23 +18,6 @@ import "./projectActivity.css";
 
 type View = ReturnType<typeof liveActivity>[number]["id"];
 type Selection = { server?: SyncConfig; device: string; project: string; key: string; pinned?: View; view: View; shown: boolean; failed?: boolean };
-
-/** A device owns one local workspace. On a shared server a device alone does not identify a person.
- * Keep just the view id locally, never the login, token, project contents or a second queue. */
-async function activityKey(device: string, project: string, server?: SyncConfig) {
-  let identity: string[] = ["local"];
-  if (server) {
-    const response = await call(server.url, "/members/v1/me", { token: server.token });
-    if (!response.ok) return;
-    const { role, login } = await response.json() as { role?: unknown; login?: unknown };
-    if (role !== "owner" && role !== "admin") return;
-    if (role === "admin" && (typeof login !== "string" || !login.trim())) return;
-    identity = [server.url.replace(/\/+$/, ""), role, typeof login === "string" ? login : ""];
-  }
-  const bytes = new TextEncoder().encode(JSON.stringify([device, project, ...identity]));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return "based.projectActivity." + [...digest].map(b => b.toString(16).padStart(2, "0")).join("");
-}
 
 const isView = (value: string | null): value is View => value === "needsYou" || value === "running" || value === "queued";
 
@@ -49,9 +32,10 @@ export function useProjectActivity(state: ShellState, project: string, enabled: 
     let generation = 0;
     const load = async () => {
       const current = ++generation;
-      const key = await activityKey(device, project, server).catch(() => undefined);
+      const id = await profileKey(device, project, server).catch(() => undefined);
       if (current !== generation) return;
-      if (!key) { setPicked(undefined); return; }
+      if (!id) { setPicked(undefined); return; }
+      const key = "based.projectActivity." + id;
       let pinned: View | undefined;
       try {
         const value = localStorage.getItem(key);

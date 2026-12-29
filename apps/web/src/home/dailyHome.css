@@ -11,3 +11,9 @@ html:not([data-phone]) .home[data-daily] {
   .home-request .stage-title { font-size: var(--type-heading-size); line-height: var(--type-heading-leading); }
 }
 .home .daily-needs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.home .daily-layout { width: 100%; gap: var(--space-2); }
+.home .daily-layout > strong { margin-block-start: var(--space-2); }
+.home .daily-layout ol { width: 100%; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.home .daily-layout li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.home .daily-layout li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.home .daily-layout li + li { border-block-start: 1px solid var(--line); }

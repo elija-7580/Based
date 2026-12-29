@@ -140,7 +140,7 @@ it("E14-030: lÃ¤dt eine Abfrage nicht, steht der Rest da und oben, was fehlt; â€
   expect(document.querySelector("[data-testid=home-empty]")).toBeNull();
 });
 
-it("Daily Home restores a pending question in Needs you, keeps it actionable and omits undated tasks", async () => {
+it("Daily Home keeps decisions actionable and undated tasks separate from the agenda", async () => {
   const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
   const original = currentLayout();
   updateLayout({ daily: true });
@@ -150,6 +150,8 @@ it("Daily Home restores a pending question in Needs you, keeps it actionable and
     await show({ ...snap, tasks: [task] } as unknown as AgentSnapshot);
     expect(view.host.querySelector("[data-testid=home-request-section]")).toBeNull();
     expect(rowOf("Angebot")).toBeUndefined();
+    expect(view.host.querySelector("[data-testid=home-undated]")?.textContent).toContain("Angebot schreiben");
+    expect(view.host.querySelector("[data-testid=home-sources]")).not.toBeNull();
     expect(rowOf("Which project?")?.textContent).not.toContain("**");
     expect(view.host.querySelector("[data-testid=daily-summary]")?.textContent).toContain("1 decision");
     view.press("Answer: Which project?");
@@ -157,5 +159,27 @@ it("Daily Home restores a pending question in Needs you, keeps it actionable and
     flushSync(() => updateLayout({ daily: false }));
     await settle();
     expect(rowOf("Angebot")).toBeDefined();
+    expect(view.host.querySelector("[data-testid=home-undated]")).toBeNull();
+    expect(view.host.querySelector("[data-testid=home-sources]")).toBeNull();
+  } finally { flushSync(() => updateLayout(original)); }
+});
+
+it("keeps all work reachable when classic Home filters tasks or the Daily calendar is hidden", async () => {
+  const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
+  const original = currentLayout();
+  updateLayout({ daily: true, view: "agents" });
+  open.push(row("r4", "Offer to review"));
+  try {
+    await show();
+    expect(rowOf("Offer")).toBeUndefined();
+    view.press("View all tasks without a date");
+    expect(rowOf("Offer")).toBeDefined();
+    expect(view.host.querySelector("[data-testid=home-undated]")).toBeNull();
+    expect(placeholder()).toContain("Ask Based");
+    flushSync(() => updateLayout({ calendar: false }));
+    await settle();
+    expect(rowOf("Angebot")).toBeDefined();
+    flushSync(() => updateLayout({ daily: false }));
+    expect(rowOf("Angebot")).toBeUndefined();
   } finally { flushSync(() => updateLayout(original)); }
 });

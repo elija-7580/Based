@@ -406,8 +406,8 @@ export class MailStore {
     return this.taskLink<{ sourceID: string; existed: boolean }>("link", { accountID, threadID, targetID });
   }
   /** Aufgabe aus einer Mail, ohne Agent: eine Zeile im Tracker (`createTask`), verbunden mit der Unterhaltung. */
-  async taskFromThread(accountID: string, threadID: string, title: string): Promise<string> {
-    return (await this.taskLink<{ rowID: string }>("task", { accountID, threadID, title })).rowID;
+  async taskFromThread(accountID: string, threadID: string, title: string, taskSet: string): Promise<string> {
+    return (await this.taskLink<{ rowID: string }>("task?taskSet=" + encodeURIComponent(taskSet), { accountID, threadID, title })).rowID;
   }
 
   async resolveSource(sourceID: string) {
