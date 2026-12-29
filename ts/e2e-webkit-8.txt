@@ -1,13 +1,43 @@
-success 9eda6473268334e04b8bd63b418a53370defb094
-  ✓  243 [webkit] › e2e/storage-loss.spec.ts:110:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (4.7s)
-  ✓  244 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.5s)
-  ✓  246 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (4.6s)
-  ✓  247 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.0s)
-  ✓  245 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.5s)
-  ✓  248 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (5.7s)
+success e6bbc871206d46a09b520c551ddbfd566412f1c2
+  -  216 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (dark)
+  -  217 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (light)
+  -  218 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (dark)
+  -  219 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (light)
+  -  220 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  214 [webkit] › e2e/phone-swiftui.spec.ts:176:1 › „Open in Chat“ führt in den Bereich Chat, und von dort kommt man wieder heraus (3.7s)
+(node:22645) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  222 [webkit] › e2e/phone-swiftui.spec.ts:209:1 › „Ask Based“ bei einem Kunden öffnet sein neues Gespräch im Bereich Chat (2.5s)
+  ✓  221 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (4.0s)
+  ✓  223 [webkit] › e2e/phone-swiftui.spec.ts:222:1 › Suche ist ein eigener Tab und führt zurück (2.4s)
+  ✓  225 [webkit] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (3.1s)
+  ✓  224 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (4.3s)
+  ✓  226 [webkit] › e2e/shortcuts.spec.ts:41:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (3.3s)
+  ✓  227 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (3.2s)
+  ✓  229 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (3.5s)
+  ✓  228 [webkit] › e2e/shortcuts.spec.ts:70:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (4.4s)
+  -  230 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
+  ✓  231 [webkit] › e2e/shortcuts.spec.ts:93:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (3.6s)
+  ✓  232 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (4.9s)
+  ✓  233 [webkit] › e2e/shortcuts.spec.ts:127:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (3.3s)
+  ✓  235 [webkit] › e2e/shortcuts.spec.ts:150:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (5.0s)
+  ✓  236 [webkit] › e2e/shortcuts.spec.ts:198:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.4s)
+  ✓  234 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (11.7s)
+  ✓  237 [webkit] › e2e/shortcuts.spec.ts:228:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.8s)
+  ✓  238 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (3.7s)
+  ✓  239 [webkit] › e2e/shortcuts.spec.ts:248:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.5s)
+  ✓  240 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (2.7s)
+  -  242 [webkit] › e2e/storage-loss.spec.ts:96:1 › Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“
+  ✓  241 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.8s)
+  ✓  243 [webkit] › e2e/storage-loss.spec.ts:110:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (5.5s)
+  ✓  244 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (3.7s)
+  ✓  246 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.8s)
+  ✓  247 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (5.5s)
+  ✓  245 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.3s)
+  ✓  248 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.4s)
   ✓  249 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (4.0s)
-  ✓  251 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.7s)
-  ✓  250 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.9s)
+  ✓  250 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.9s)
+  ✓  251 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.8s)
   -  253 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
   -  254 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
   -  255 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
@@ -15,47 +45,17 @@ success 9eda6473268334e04b8bd63b418a53370defb094
   -  257 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
   -  258 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
   -  259 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  252 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.0s)
-  ✓  260 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.1s)
+  ✓  252 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.2s)
+  ✓  260 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.3s)
   ✓  262 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.3s)
-  ✓  261 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (5.0s)
-  ✓  263 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.2s)
-  ✓  264 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.9s)
-  ✓  265 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.5s)
-  ✓  266 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.3s)
-  ✓  267 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.3s)
-  ✓  268 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.8s)
-  ✓  269 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (1.6s)
-  ✓  270 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (1.6s)
+  ✓  261 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (4.4s)
+  ✓  263 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.5s)
+  ✓  264 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.8s)
+  ✓  265 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.4s)
+  ✓  266 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.4s)
+  ✓  268 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (3.0s)
+  ✓  267 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.7s)
+  ✓  269 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (1.9s)
 
-
-  1) [webkit] › e2e/anywhere.spec.ts:43:3 › write anywhere: ask, see the result, insert (dark) ─────
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 3
-    + Received  + 1
-
-    - Array [
-    -   "Friday at 10 works for me. See you then!",
-    - ]
-    + Array []
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      62 |     // Enter fügt ein.
-      63 |     await page.keyboard.press("Enter");
-    > 64 |     await expect.poll(async () => (await calls(page)).inserted).toEqual(["Friday at 10 works for me. See you then!"]);
-         |                                                                 ^
-      65 |   });
-      66 | }
-      67 |
-        at /home/runner/work/Based/Based/apps/web/e2e/anywhere.spec.ts:64:65
-
-    Error Context: test-results/anywhere-write-anywhere-ask-see-the-result-insert-dark--webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/anywhere.spec.ts:43:3 › write anywhere: ask, see the result, insert (dark) ──────
   15 skipped
-  253 passed (10.1m)
+  254 passed (10.4m)
