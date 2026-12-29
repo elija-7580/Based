@@ -1,4 +1,26 @@
-success 2abe59d27e633f4c04381082e10de08f11523332
+success 3504e5120551fd02f1e71f092c3bd58915cc9656
+  ✓  251 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (5.7s)
+  ✓  253 [webkit] › e2e/polish.spec.ts:1281:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.0s)
+  ✓  254 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.5s)
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  ✓  255 [webkit] › e2e/polish.spec.ts:1293:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (2.7s)
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
   -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
   -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
   -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
@@ -22,40 +44,18 @@ success 2abe59d27e633f4c04381082e10de08f11523332
   -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
   -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
   -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  ✓  256 [webkit] › e2e/polish.spec.ts:1293:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (2.8s)
   -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  299 [webkit] › e2e/polish.spec.ts:1324:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (2.0s)
-  ✓  301 [webkit] › e2e/polish.spec.ts:1354:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (2.2s)
-  ✓  302 [webkit] › e2e/polish.spec.ts:1387:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (1.7s)
-  ✓  303 [webkit] › e2e/polish.spec.ts:1411:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.7s)
-  ✓  304 [webkit] › e2e/polish.spec.ts:1445:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (6.2s)
-  ✓  305 [webkit] › e2e/polish.spec.ts:1469:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (1.8s)
-  ✓  306 [webkit] › e2e/polish.spec.ts:1486:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.0s)
-  ✓  307 [webkit] › e2e/polish.spec.ts:1498:1 › Tasks: the switcher stays on a phone screen (1.2s)
-  ✓  308 [webkit] › e2e/polish.spec.ts:1511:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.2s)
-  ✓  309 [webkit] › e2e/polish.spec.ts:1538:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (1.9s)
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  265 [webkit] › e2e/polish.spec.ts:1324:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (2.4s)
+  ✓  300 [webkit] › e2e/polish.spec.ts:1354:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (2.2s)
+  ✓  301 [webkit] › e2e/polish.spec.ts:1387:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (2.5s)
+  ✓  302 [webkit] › e2e/polish.spec.ts:1411:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.5s)
+  ✓  303 [webkit] › e2e/polish.spec.ts:1445:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (6.2s)
+  ✓  304 [webkit] › e2e/polish.spec.ts:1469:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.2s)
+  ✓  305 [webkit] › e2e/polish.spec.ts:1486:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.0s)
+  ✓  306 [webkit] › e2e/polish.spec.ts:1498:1 › Tasks: the switcher stays on a phone screen (1.6s)
+  ✓  307 [webkit] › e2e/polish.spec.ts:1511:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.2s)
+  ✓  308 [webkit] › e2e/polish.spec.ts:1538:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (1.9s)
 
-
-  1) [webkit] › e2e/polish.spec.ts:1254:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an 
-
-    Error: expect(received).toBeLessThan(expected)
-
-    Expected: < 2
-    Received:   8
-
-      1271 |   const [q, l] = [(await page.locator(".cust-search").boundingBox())!, (await page.locator(".cust-bar").boundingBox())!];
-      1272 |   expect(Math.abs(q.x - l.x)).toBeLessThan(2);
-    > 1273 |   expect(Math.abs(q.width - l.width)).toBeLessThan(2);
-           |                                       ^
-      1274 |
-      1275 |   await page.goto("/#drive");
-      1276 |   await expect(page.getByTestId("drive-nav-google")).toHaveText("Google Drive");
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1273:39
-
-    Error Context: test-results/polish-900-×-600-Chat-Eing-4a1e4-ve-bietet-„Google-Drive“-an-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/polish.spec.ts:1254:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an 
   56 skipped
-  251 passed (9.3m)
+  252 passed (9.7m)
