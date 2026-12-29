@@ -88,3 +88,86 @@ it("persists one decision between two same-named projects and resumes the approv
   expect(open("mac").decisions()).toHaveLength(0);
   await runner.shutdown();
 });
+
+it("keeps a direct project reply and its follow-up beyond the activity preview across a restart", async () => {
+  const persistence = new MemoryPersistence();
+  const store = new WorkspaceStore({ node: "mac", persistence });
+  const agents = new AgentStore(store);
+  const project = agents.createProject("Atlas", { createLead: true });
+  const answer = "Findings. ".repeat(50) + "Final recommendation.";
+  const engine = new ScriptedEngine({ script: [{ text: answer }] });
+  const runner = new AgentRunner({ backend: backend(agents, store), engine: () => engine });
+  const question = agents.messageProject(project.id, "Review the figures", project.data.lead!);
+  await runner.start(question.id);
+  const follow = agents.followUp(question.id, "Und warum?");
+  await runner.start(follow.id);
+  await runner.shutdown();
+
+  const reopened = new AgentStore(new WorkspaceStore({ node: "mac", persistence }));
+  expect(reopened.tasks()).toHaveLength(0);
+  expect(reopened.runs()).toHaveLength(2);
+  for (const { id } of [question, follow]) {
+    expect(reopened.run(id)?.data).toMatchObject({ status: "done", projectID: project.id, result: answer });
+  }
+  expect(reopened.run(follow.id)?.data.parentID).toBe(question.id);
+  expect(engine.requests[1]!.prompt).toContain(answer);
+});
+
+it.each(["cancel", "retry", "done", "unchanged"])("late approval status after %s affects only its own attempt", async state => {
+  const store = new WorkspaceStore({ node: "mac", persistence: new MemoryPersistence() });
+  const agents = new AgentStore(store);
+  const project = agents.createProject("Atlas", { createLead: true });
+  const run = agents.messageProject(project.id, "Prepare a draft", project.data.lead!);
+  const resume = { callID: "one", name: "create_page", arguments: { title: "Reviewed draft" }, ok: true };
+  agents.updateRun(run.id, { resume });
+  const engine = vi.fn();
+  const runner = new AgentRunner({
+    backend: backend(agents, store), engine,
+    reserve: async () => {
+      // A newer state reaches this device before the old reservation response.
+      if (state === "done") agents.updateRun(run.id, { status: "done", result: "Draft filed.", resume: null });
+      if (state === "cancel" || state === "retry") agents.stopRun(run.id);
+      if (state === "retry") agents.restartRun(run.id, 0);
+      return "uncertain";
+    },
+  });
+  await runner.start(run.id);
+  expect(engine).not.toHaveBeenCalled();
+  expect(agents.runs()).toHaveLength(1);
+  const data = agents.run(run.id)!.data;
+  expect(data.resume).toBeUndefined();
+  if (state === "done") expect(data).toMatchObject({ status: "done", result: "Draft filed." });
+  if (state === "cancel") expect(data.status).toBe("cancelled");
+  if (state === "retry") expect(data).toMatchObject({ status: "queued", retryCount: 1 });
+  if (state === "unchanged") expect(data).toMatchObject({ status: "failed", result: expect.stringContaining("no confirmed result") });
+});
+
+it("shows project progress before completion, then stops the same run and resumes it once", async () => {
+  const store = new WorkspaceStore({ node: "mac", persistence: new MemoryPersistence() });
+  const agents = new AgentStore(store);
+  const project = agents.createProject("Atlas", { createLead: true });
+  const run = agents.messageProject(project.id, "Review the figures", project.data.lead!);
+  const paused = new ScriptedEngine({ script: [{ text: "First section checked." }, { hold: true }] });
+  const before = new AgentRunner({ backend: backend(agents, store), engine: () => paused });
+  const work = before.start(run.id);
+  try {
+    await vi.waitFor(() => {
+      const current = agents.run(run.id)!.data;
+      expect(current.status).toBe("running");
+      expect(new ChatStore(store).load(current.chatID!)).toContainEqual(expect.objectContaining({ type: "text", text: "First section checked." }));
+    });
+  } finally {
+    agents.stopRun(run.id);
+    before.cancel(run.id);
+    await work;
+  }
+  expect(agents.run(run.id)?.data.status).toBe("cancelled");
+  agents.restartRun(run.id, 0);
+  expect(() => agents.restartRun(run.id, 0)).toThrow(/changed/);
+  const engine = new ScriptedEngine({ script: [{ text: "Everything checked." }] });
+  const after = new AgentRunner({ backend: backend(agents, store), engine: () => engine });
+  await Promise.all([after.start(run.id), after.start(run.id)]);
+  expect(engine.requests).toHaveLength(1);
+  expect(agents.runs()).toHaveLength(1);
+  expect(agents.run(run.id)?.data).toMatchObject({ status: "done", retryCount: 1, result: "Everything checked." });
+});

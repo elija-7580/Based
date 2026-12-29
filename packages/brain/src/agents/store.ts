@@ -7,7 +7,7 @@ import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
-import type { AutoRetry } from "./recovery.js";
+import { runStep, type AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
 import { AgentBrain } from "../agentbrain/store.js";
@@ -253,6 +253,8 @@ export interface RunPatch {
   modelRef?: string;
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
   expectedApproval?: RunData["approval"];
+  /** Eine verspätete Rückmeldung der Reservierung gilt nur für den noch wartenden Schritt. */
+  expectedQueuedStep?: string;
   expectedReview?: { owner: string; key: string };
   /** Preis der nächsten Anfrage vor dem Start reservieren, null gibt frei. */
   reserveUSD?: number | "remaining" | null;
@@ -984,6 +986,7 @@ export class AgentStore {
       if (patch.requireOwner !== undefined && (!live || lease?.owner !== patch.requireOwner)) return undefined;
     }
     if (patch.expectedApproval && (current.data.status !== "needsYou" || !canonicalEqual(current.data.approval, patch.expectedApproval))) return undefined;
+    if (patch.expectedQueuedStep !== undefined && (current.data.status !== "queued" || runStep(current.data) !== patch.expectedQueuedStep)) return undefined;
     const rate = this.main();
     const now = this.store.now();
     let hold: RunData["budgetHold"];
