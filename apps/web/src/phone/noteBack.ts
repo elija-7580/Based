@@ -18,7 +18,7 @@ export function emptyNoteBack(close: () => void) {
   };
 }
 
-export function noteBackStep(overlay: Element) {
+export function noteBackStep(overlay: Element, later: (fn: () => void) => void) {
   if (!dismiss.has(overlay) || hasMenu()) return;
   const opening = !overlay.matches("dialog[open]");
   if (document.querySelectorAll("dialog[open]").length !== (opening ? 0 : 1)) return;
@@ -28,7 +28,7 @@ export function noteBackStep(overlay: Element) {
     if (!overlay.isConnected || !dismiss.has(overlay) || hasMenu()) return;
     const count = document.querySelectorAll("dialog[open]").length;
     if (!overlay.matches("dialog[open]")) {
-      if (count === 0 && tries > 0) setTimeout(() => closeWhenOpen(tries - 1), 60);
+      if (count === 0 && tries > 0) later(() => closeWhenOpen(tries - 1));
       return;
     }
     if (count !== 1 || overlay.querySelector("textarea")?.value !== "") return;

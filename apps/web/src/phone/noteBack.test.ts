@@ -16,7 +16,7 @@ function setup() {
   const dispose = emptyNoteBack(close)(document.querySelector("span"));
   const remove = installPhoneBack({ keepOneBehind: vi.fn() } as unknown as History);
   release = () => { dispose?.(); remove(); };
-  return { close, dispose, text: document.querySelector("textarea")! };
+  return { close, dispose, remove, text: document.querySelector("textarea")! };
 }
 
 it("closes the empty note even if the old menu button kept focus and consumes Escape", () => {
@@ -102,4 +102,31 @@ it("does not dismiss a changed draft, a new menu or another sheet during opening
     extra.remove();
     text.value = "";
   }
+});
+
+it.each(["menu", "opening note"])("cancels pending Back retries on teardown of a %s", (kind) => {
+  vi.useFakeTimers();
+  const { close, remove } = setup();
+  const menu = document.createElement("div");
+  menu.setAttribute("role", "menu");
+  const escape = vi.fn();
+  let dialog: HTMLDialogElement | undefined;
+  if (kind === "menu") {
+    document.body.append(menu);
+    document.addEventListener("keydown", escape);
+  } else {
+    dialog = drawnDialog();
+    dialog.open = false;
+  }
+  try {
+    const step = backSteps.covering()!;
+    step.close();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    remove();
+    if (dialog) dialog.open = true;
+    vi.advanceTimersByTime(500);
+    expect(escape).toHaveBeenCalledTimes(kind === "menu" ? 1 : 0);
+    expect(close).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { document.removeEventListener("keydown", escape); }
 });
