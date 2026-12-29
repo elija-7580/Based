@@ -20,6 +20,7 @@ import { filing, waiting } from "./filing.js";
 import { dropFile, keepFile, keptFile, noteDraft } from "./noteDraft.js";
 import { copied, noteForm, SAVED } from "./noteForm.js";
 import { useNotePlayer } from "./notePlayer.js";
+import { emptyNoteBack } from "./noteBack.js";
 import { QUICK_NOTE } from "./phoneEvents.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
@@ -457,6 +458,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
           </>
         : !busy ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
       {temporary && panel !== "text" ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}
+      {panel === "text" && !text && !picked && !fetching ? <span hidden ref={emptyNoteBack(close)} /> : null}
       {panel === "text" ? <BasedTextArea label="Note" value={text} onChange={edit} autoFocus /> : null}
       {panel === "saving" ? <span role="status">Saving…</span> : null}
       {panel === "error" || panel === "retry" ? <span role="alert">{error}</span> : null}

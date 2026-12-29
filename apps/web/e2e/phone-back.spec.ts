@@ -43,12 +43,14 @@ test("Search, Ask, Menü und Quick note: Zurück schließt sie, die Seite bleibt
   await expect(menu).toBeHidden();
   await home();
 
-  await createNew(page, "Quick note");
   const note = page.getByTestId("phone-note");
-  await expect(note).toBeVisible();
-  await page.goBack();
-  await expect(note).toBeHidden();
-  await home();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await createNew(page, "Quick note");
+    await expect(note).toBeVisible();
+    await page.goBack();
+    await expect(note).toBeHidden();
+    await home();
+  }
 
   // Nichts mehr offen: Zurück geht wie immer eine Ansicht zurück.
   await page.goBack();
