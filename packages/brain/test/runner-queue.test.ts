@@ -4,7 +4,7 @@
 // eines Workspaces nicht je Schritt neu lesen und je Modellanfrage nur schreiben, was nötig ist.
 import { expect, it } from "vitest";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, ModelEngine, planBudgets, WorkspaceTools, type AgentPlanData, type AgentRunBackend, type ChatEngine, type Rec, type RunData } from "../src/index.js";
+import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, ModelEngine, planBudgets, ScriptedEngine, WorkspaceTools, type AgentPlanData, type AgentRunBackend, type ChatEngine, type Rec, type RunData } from "../src/index.js";
 import { ScriptedProvider } from "./helpers.js";
 
 function setup() {
@@ -38,6 +38,57 @@ function heldEngine() {
   };
   return { engine, begun, release };
 }
+
+it("ein zweiter Takt unterbricht keine schon gespeicherte, noch unbestätigte Übernahme", async () => {
+  const s = setup(), id = s.queue("Briefing");
+  const engine = new ScriptedEngine({ script: [{ text: "Ready." }] });
+  const runner = new AgentRunner({ backend: s.backend, engine: () => engine, autoRetry: true });
+  const claim = s.backend.claimRun;
+  s.backend.claimRun = async (key, owner) => {
+    const saved = await claim(key, owner);
+    await runner.tick(false); // Die Änderung erreicht den nächsten Takt vor der Antwort auf die Übernahme.
+    return saved;
+  };
+  await runner.start(id);
+  expect(s.agents.run(id)?.data).toMatchObject({ status: "done", result: "Ready." });
+  expect(s.agents.run(id)?.data.autoRetries).toBeUndefined();
+  expect(engine.requests.map(request => request.prompt)).toEqual(["Briefing"]);
+});
+
+it.each(["read", "claim"])("beim Beenden während %s übernimmt erst der nächste Runner die Arbeit", async (phase) => {
+  const s = setup(), id = s.queue("Briefing");
+  const engine = new ScriptedEngine({ script: [{ text: "Ready." }] });
+  let release!: () => void, entered!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const pending = new Promise<void>(resolve => { entered = resolve; });
+  const backend: AgentRunBackend = {
+    ...s.backend,
+    run: async key => {
+      if (phase === "read") { entered(); await gate; }
+      return s.backend.run!(key);
+    },
+    claimRun: async (key, owner) => {
+      const saved = await s.backend.claimRun(key, owner);
+      if (phase === "claim") { entered(); await gate; }
+      return saved;
+    },
+  };
+  const old = new AgentRunner({ backend, engine: () => engine, canStart: () => true, autoRetry: true });
+  const starting = old.start(id);
+  await pending;
+  const stopping = old.shutdown();
+  release();
+  await Promise.all([starting, stopping]);
+  expect(engine.requests).toHaveLength(0);
+  expect(old.activeRuns).toEqual([]);
+  expect(s.agents.run(id)?.data.status).toBe("queued");
+  expect(s.agents.run(id)?.data.lease).toBeUndefined();
+  expect(s.agents.run(id)?.data.autoRetries).toBeUndefined();
+  const next = new AgentRunner({ backend: s.backend, engine: () => engine });
+  await next.start(id);
+  expect(s.agents.run(id)?.data).toMatchObject({ status: "done", result: "Ready." });
+  expect(engine.requests.map(request => request.prompt)).toEqual(["Briefing"]);
+});
 
 it("ein Lauf, den niemand übernehmen darf, hält die dahinter nicht auf; die Grenze der Plätze bleibt", async () => {
   const s = setup(), held = heldEngine();
