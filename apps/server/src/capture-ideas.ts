@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { ASSET_HASH, type AssetStore } from "./assets.js";
 import { TRANSCRIBE_BODY_LIMIT, type registerTranscribeRoutes } from "./transcribe.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   blockCommands, createPage, derivedID, dropRepeatedTranscript, isTrashed, meetingInfo, meetingTranscript, plainText, replaceTranscript, transcriptText, type WorkspaceStore,
 } from "@based/core";
@@ -133,6 +133,15 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     return;
   }
 
+  function transcriptVersion(id: string, data: NotificationData, setting: Rule, text: string) {
+    if (setting.voiceParentID || !data.captureFile?.mime?.startsWith("audio/") || text.length <= 6000 || text.length > VOICE_LIMIT) return;
+    return createHash("sha256").update(JSON.stringify([id, data.captureFile.id, setting.parentID, setting.model, setting.since, text])).digest("hex");
+  }
+  function forgetRetry(id: string) {
+    db.run("DELETE FROM server_capture_retry WHERE receipt=?", [id]);
+    retry.delete(id);
+  }
+
   // Never overwrite a manual or partial transcript, even if it arrived while Whisper was running.
   function recording(page: string, hash: string) {
     if (!validParent(page)) return;
@@ -175,11 +184,12 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       if (store.persistence?.tombstone(`block:${runID}`) || (current && (current.status === "cancelled" || current.status === "done"))) return false;
       return current ? current.captureIdea?.receiptID === id && current.external === true : !store.blocks.has(runID);
     };
-    const record = (status: Receipt["status"], reason?: string, answer?: string) => {
+    const record = (status: Receipt["status"], reason?: string, answer?: string, confirmation?: string) => {
       if (!sameRule()) return;
-      const info: Receipt = { status, stage, runID, ...(reason ? { reason } : {}), ...(answer ? { pageID } : {}) };
+      const version = status === "failed" && audio ? transcriptVersion(id, data, setting, content(page, data) ?? "") : confirmation;
+      const info: Receipt = { status, stage, runID, ...(version && { transcriptVersion: version }), ...(reason ? { reason } : {}), ...(answer ? { pageID } : {}) };
       const previous = getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)?.data.captureIdea;
-      if (status === "waiting" && prior && previous?.reason === reason && previous?.status === status && previous.stage === stage) return;
+      if (status === "waiting" && prior && previous?.reason === reason && previous?.status === status && previous.stage === stage && previous.transcriptVersion === info.transcriptVersion) return;
       const finished = status === "filed" || status === "failed";
       const run: RunData = {
         v: 1, kind: "subagent", external: true, title: "Develop idea · " + data.title.slice(0, 120), agentID: MAIN_AGENT_ID,
@@ -253,8 +263,13 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
     }
     if (!text) return record("waiting", data.captureFile ? "Waiting for the recording transcript." : "Waiting for the original note.");
     if (audio && text.length > VOICE_LIMIT) return record("failed", "This transcript exceeds 80,000 characters. The full recording and transcript are saved. Split the note before filing.");
-    if (audio && text.length > 6000 && !setting.voiceParentID && !manual) {
-      return record("waiting", "Long voice note. Retry to send the full transcript to your subscription, or choose a Voice page for future recordings.");
+    // An already queued confirmation (including one saved across a restart) applies to one version only.
+    const version = transcriptVersion(id, data, setting, text);
+    const confirmed = manual?.split(":")[1];
+    if (version !== confirmed) {
+      if (manual) forgetRetry(id);
+      return record("waiting", version ? "Long voice note. Confirm before sending the full transcript to your subscription."
+        : "Recording changed. Review the updated note.", undefined, version);
     }
     if (!validParent(destination)) return record("waiting", "Restore the destination page.");
     if (!engine) return record("waiting", "Connect the selected subscription on the server.");
@@ -296,10 +311,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       return record("waiting", "Daily idea limit reached. Resumes at midnight UTC.");
     }
     const key = "capture-idea:" + id + (manual ? ":" + manual : "");
-    if (manual) {
-      db.run("DELETE FROM server_capture_retry WHERE receipt=?", [id]);
-      retry.delete(id);
-    }
+    if (manual) forgetRetry(id);
     if (!ledger.beginOnce(key, "capture-idea")) return record("failed", "Previous attempt interrupted. Check the original and retry.");
     activeID = id;
     const controller = active = new AbortController();
@@ -428,15 +440,28 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
   const status = () => ({ enabled: !!rule, available: !!engine && opts.background, ...rule });
   router.add("GET", ROUTE, () => json(status()));
   router.add("POST", ROUTE, ({ body }) => {
-    let input: Partial<Rule> & { enabled?: boolean; retry?: string };
+    let input: Partial<Rule> & { enabled?: boolean; retry?: string; transcriptVersion?: string };
     try { input = JSON.parse(body.toString("utf8")); } catch { return error("Invalid settings", 400); }
     if (!input || store.isReadOnly) return error("Workspace unavailable", 409);
     if (typeof input.retry === "string") {
-      if (!rule || !receipt(input.retry, rule, true)) return error("Unknown capture", 404);
+      const item = rule && receipt(input.retry, rule, true);
+      if (!rule || !item) return error("Unknown capture", 404);
       const run = getRecord<RunData>(store, RUN_TYPE, derivedID("capture-idea-run", input.retry));
       if (run && !["failed", "needsYou"].includes(run.data.status)) return error("Check the current run", 409);
+      const version = transcriptVersion(input.retry, item.data, rule, content(item.page, item.data) ?? "");
+      if (version !== input.transcriptVersion) {
+        // Failed captures are never automatically reprocessed, even when their source changes.
+        const id = input.retry;
+        if (item.data.captureIdea?.status === "failed") {
+          store.transact("Refresh recording confirmation", tx => updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, d => {
+            if (d.captureIdea && version) d.captureIdea.transcriptVersion = version;
+            else if (d.captureIdea) delete d.captureIdea.transcriptVersion;
+          }), { undoable: false });
+        } else enqueue(id);
+        return error("Review the current recording before sending.", 409);
+      }
       if (!retry.has(input.retry)) {
-        const attempt = randomUUID();
+        const attempt = randomUUID() + (version ? ":" + version : "");
         db.run("INSERT OR REPLACE INTO server_capture_retry VALUES (?,?)", [input.retry, attempt]);
         retry.set(input.retry, attempt);
       }
