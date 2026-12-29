@@ -72,7 +72,9 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "home": return { key: "home", label: "Home", prompt: "The user is on Home, the list of what is due and what needs them. The tools overview and calendar_events show the same things." };
     case "calendar": return { key: "calendar", label: "Calendar", prompt: "The user is looking at their calendar. Read connected calendars with calendar_events. For Based calendar events, use more_tools with query workspace_calendar to find events, suggest times, or make changes. Check all connected calendars before booking." };
     case "tasks": return { key: "tasks", label: "Tasks", prompt: "The user is looking at their tasks. The tool overview shows what is due and what waits for them." };
-    case "team": return { key: "team", label: "Agents", prompt: "The user is looking at their agents, squads and routines. list_team shows the agents and squads." };
+    case "team": return route.tab === "projects" && !route.plan
+      ? { key: "projects", label: "Projects", prompt: "The user is looking at the Projects overview. list_projects shows each project's goal and status." }
+      : { key: "team", label: "Agents", prompt: "The user is looking at their agents, squads and routines. list_team shows the agents and squads." };
     case "library": return { key: "library", label: "Library", prompt: "The user is looking at the library, the list of all their pages. list_pages and search show them." };
     case "meetings": return { key: "meetings", label: "Meetings", prompt: "The user is looking at their meeting notes. list_meetings and read_meeting show them." };
     case "graph": return { key: "graph", label: "Graph", prompt: "The user is looking at the graph of links between their pages. backlinks and related show the links of a page." };
@@ -92,8 +94,10 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "mail": return route.thread
       ? { key: `mail:${route.thread}`, label: "Mail conversation", prompt: openMailPrompt(route.thread) }
       : { key: "mail", label: "Mail", prompt: "The user is looking at their mail, with no conversation open. mail_list shows the inbox and mail_read reads a message. Never send mail without asking. " + NO_MAIL_TOOLS };
-    case "foryou": return { key: "foryou", label: "For you", prompt: "The user is looking at “For you”, the list of suggestions. list_suggestions shows them; add_suggestion adds one." };
-    case "notifications": return { key: "notifications", label: "Notifications", prompt: "The user is looking at their notifications. The tool overview lists the unread ones." };
+    case "notifications":
+    case "foryou": return route.name === "foryou" && route.at
+      ? { key: "foryou", label: "Suggestion lists", prompt: "The user is looking at their suggestion lists. list_suggestions shows open suggestions; add_suggestion adds one." }
+      : { key: "notifications", label: "Notifications", prompt: "The user is looking at notifications in their Based Inbox. The tool overview lists the unread ones." };
     case "connections": return { key: "connections", label: "Connections", prompt: "The user is looking at their connections: calendars, mail accounts, agent tools and AI providers." };
     case "drive":
       // Folder names can contain private or untrusted data. Only mention the provider.

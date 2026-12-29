@@ -26,8 +26,9 @@ import { CALENDAR_PLACES, calendarPlace } from "./areaPlaces.js";
 export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprachnotiz (calls/kind.ts). */ voice = false): { area: string; root: Route; mid?: { label: string; route: Route }; place?: string } | undefined {
   const name = (id: string) => NAV.find((n) => n.id === id)?.name ?? id;
   switch (route.name) {
-    case "notifications": return { area: name("notifications"), root: { name: "notifications" }, place: "Notifications" };
-    case "foryou": return { area: name("notifications"), root: { name: "notifications" }, place: "For you" };
+    case "notifications":
+    case "foryou": return { area: name("notifications"), root: { name: "notifications" },
+      place: route.name === "foryou" && route.at ? "Suggestion lists" : "Notifications" };
     case "home": return { area: name("home"), root: { name: "home" } };
     case "library": return { area: name("library"), root: { name: "library" } };
     case "templates": return { area: name("library"), root: { name: "library" }, place: "Templates" };
@@ -109,7 +110,8 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   const crumbs = areaCrumbs(route, voice);
   if (!crumbs) return null;
   // Am Telefon heißt der Eingang im Kopf wie in der Leiste darunter.
-  const raw: typeof crumbs = phone && route.name === "notifications" ? { area: crumbs.area, root: crumbs.root } : crumbs;
+  const inbox = route.name === "notifications" || (route.name === "foryou" && !route.at);
+  const raw: typeof crumbs = phone && inbox ? { area: crumbs.area, root: crumbs.root } : crumbs;
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
   const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
   const go = (event: MouseEvent<HTMLAnchorElement>, target: Route) => {

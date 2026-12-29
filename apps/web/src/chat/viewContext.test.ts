@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { beforeEach, describe, expect, it } from "vitest";
+import { routeFromHash } from "../shell/router.js";
 import { routeOfView, viewContextAbout, contextOfRoute, markedContext, dismissViewContext, pastViewPrompt, resetViewContext, restoreViewContext, setRouteContext, setViewDetail, subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
 const titles = new Map([["p1", "Roadmap"]]);
@@ -18,6 +19,29 @@ describe("viewContext", () => {
   it("has no context on the chat page and in settings", () => {
     expect(contextOfRoute({ name: "chat" }, titles)).toBeUndefined();
     expect(contextOfRoute({ name: "settings" }, titles)).toBeUndefined();
+  });
+
+  it("keeps the Projects overview separate from Agents and the selected project", () => {
+    setRouteContext(contextOfRoute(routeFromHash("#team-projects"), titles));
+    expect(viewContextState().context?.label).toBe("Projects");
+    expect(viewContextAbout()).toMatchObject({ key: "projects", label: "Projects", prompt: expect.stringContaining("list_projects") });
+    expect(viewContextPrompt()).not.toMatch(/list_team|get_project|project id:/);
+
+    dismissViewContext();
+    setRouteContext(contextOfRoute(routeFromHash("#team"), titles));
+    expect(viewContextAbout()).toMatchObject({ key: "team", label: "Agents", prompt: expect.stringContaining("list_team") });
+
+    setRouteContext(contextOfRoute(routeFromHash("#project-alpha"), titles, () => "Atlas"));
+    expect(viewContextAbout()).toMatchObject({ key: "project:alpha", label: "Project “Atlas”", prompt: expect.stringContaining("project id: alpha") });
+    expect(viewContextPrompt()).toContain("get_project");
+  });
+
+  it("keeps the legacy For you link in Inbox and names suggestion lists and Tasks separately", () => {
+    const inbox = contextOfRoute(routeFromHash("#notifications"), titles);
+    expect(contextOfRoute(routeFromHash("#foryou"), titles)).toEqual(inbox);
+    expect(inbox).toMatchObject({ key: "notifications", label: "Notifications", prompt: expect.stringContaining("Inbox") });
+    expect(contextOfRoute(routeFromHash("#foryou~today"), titles)).toMatchObject({ label: "Suggestion lists", prompt: expect.stringContaining("list_suggestions") });
+    expect(contextOfRoute(routeFromHash("#tasks"), titles)).toMatchObject({ key: "tasks", label: "Tasks", prompt: expect.stringMatching(/tasks/i) });
   });
 
   it("names the tools of the newer areas", () => {
