@@ -125,11 +125,15 @@ it("mirrors both open views of one conversation, clears on receipt and keeps edi
     {view("other", "unrelated")}{view("full", mainDraftKey)}</>));
   const full = host.querySelector<HTMLTextAreaElement>("#full")!;
   expect(full.value).toBe("Again");
+  const sendButtons = [a, b, full].map(field => field.form!.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+  expect(sendButtons.map(button => button.disabled)).toEqual([true, true, true]);
   finish();
   await pending;
-  await new Promise(r => setTimeout(r, 0));
+  // Promise settlement does not guarantee that React has committed the receipt to all three views.
+  await vi.waitFor(() => expect(sendButtons.map(button => button.disabled)).toEqual([false, false, false]));
   expect([a.value, b.value, other.value, full.value]).toEqual(["Again", "Again", "", "Again"]);
   submit(full);
   expect(send).toHaveBeenCalledTimes(3);
+  expect(send).toHaveBeenLastCalledWith("Again");
   expect([a.value, b.value, full.value]).toEqual(["", "", ""]);
 });
