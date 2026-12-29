@@ -36,7 +36,7 @@ export function pictureTarget(snap: AgentSnapshot | undefined, projectID: string
   return { key: JSON.stringify([session(server), target]), target, login: session(server), overrideModel };
 }
 
-const attempts = new WeakMap<readonly ChatImage[], { key: string; id: string }>();
+const attempts = new WeakMap<readonly ChatImage[], { key: string; text: string; context: string | undefined; id: string }>();
 const uncertain = "Check the conversation before retrying. Pictures kept in this window.";
 
 /** A lost response must not create a second run. A different batch has a different identity. */
@@ -50,12 +50,11 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
     throw new Error("Connect a server that runs your agents and choose an image model. Pictures kept.");
   const images = draft.snapshot().images;
   const text = caption.trim() || "Describe the attached images.";
-  const identity = JSON.stringify([key, text, context]);
   let attempt = attempts.get(images);
   const retry = !!attempt;
-  if (attempt && attempt.key !== identity) throw new Error(uncertain);
+  if (attempt && (attempt.key !== key || attempt.text !== text)) throw new Error(uncertain);
   if (!attempt) {
-    attempt = { key: identity, id: crypto.randomUUID() };
+    attempt = { key, text, context, id: crypto.randomUUID() };
     attempts.set(images, attempt);
   }
   const { id } = attempt;
@@ -66,7 +65,8 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
     // Check a lost receipt before re-uploading. A retry always keeps the original run ID.
     let reply = retry ? await status() : undefined;
     if (!reply || reply.status === 404) {
-      if (syncConfig.get() !== server) throw new Error(uncertain);
+      // A different view can recover the receipt, never resubmit with a different context.
+      if (syncConfig.get() !== server || attempt.context !== context) throw new Error(uncertain);
       reply = await fetch(endpoint, { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({ ...target, images, text, id, context, keepDecisions: brainSettings().getState().memories.decide !== false }) });
     }
