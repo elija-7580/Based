@@ -47,7 +47,7 @@ export function approvedValues(host: CodingHost, agentId: string): Record<string
 /** Zustand „ChatGPT über Codex“ (`GET /coding/chatgpt`). `overview`: nicht auf eine CLI warten, die gerade hängt. */
 export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost, overview = false): Promise<ChatGPTStatus> {
   const path = await which("codex", host.env), checks = CliChecks.of(host);
-  const [version, login] = path ? await Promise.all([checks.version(path), checks.codex(path, overview)]) : [undefined, "none" as CodexLogin];
+  const [version, login] = path ? await checks.codexStatus(path, overview) : [undefined, "none" as CodexLogin];
   const install = toolCatalog(process.platform).find((t) => t.id === "codex")?.install ?? "npm install -g @openai/codex";
   const status = chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install });
   const approved = approvedValues(host, "codex");

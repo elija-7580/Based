@@ -136,10 +136,10 @@ test("Zurück geht genau einen Schritt: durch Reiter, Requests, Projects und ein
   const rail = page.getByTestId("rail"), at = () => new URL(page.url()).hash;
   const column = page.getByTestId("area-column");
   await column.getByTestId("tasks-nav-requests").click();
-  await column.getByTestId("family-projects").click();
+  await rail.getByRole("button", { name: "Projects", exact: true }).click();
   await rail.getByRole("button", { name: /^Agents/ }).click();
   await column.getByTestId("team-tab-runs").click();
-  await column.getByTestId("family-chat").click();
+  await rail.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(page.locator(".chat-view")).toBeVisible();
   await rail.getByRole("button", { name: /^Tasks/ }).click();
   await expect.poll(at).toBe("#tasks");
@@ -178,7 +178,7 @@ test("Zurück und Vor gehen auch durch geöffnete Chats", async ({ page }) => {
   await expect(answer).toHaveText(/Answer one/);
   await forward.click();
   await expect(answer).toHaveText(/Answer two/);
-  // „Chat“ in der Spalte lässt den offenen Chat stehen
-  await page.getByTestId("family-chat").click();
+  // „Chat“ in der Leiste lässt den offenen Chat stehen
+  await page.getByTestId("rail").getByRole("button", { name: "Chat", exact: true }).click();
   await expect(answer).toHaveText(/Answer two/);
 });

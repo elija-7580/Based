@@ -30,6 +30,7 @@ export * from "./runOutcome.js";
 export { delegateTask, splitTaskText, taskAssignees, unassignTask, undoAssign, type AssignBack, type DelegateInput, type DelegateResult, type TaskAssignees } from "./delegate.js";
 export { checkTodo, createTask, githubIssueRowID, mirrorIssueTask, todoToTask, writableTracker, type IssueMirror, type NewTaskInput, type NewTaskResult } from "./taskCreate.js";
 export * from "./graph.js";
+export * from "./workflows.js";
 export { repeatSuccessorID, repeatTask, type RepeatResult } from "./taskRepeat.js";
 export * from "./taskComments.js";
 export * from "./githubMirror.js";

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { causeOf, isAutomaticRun, type AgentStore, type Rec, type RunData } from "@based/brain";
+import type { UsageWindow } from "./plan-usage.js";
+
+export interface PlanReport {
+  model: string;
+  account?: string;
+  checkedAt: number;
+  windows: readonly UsageWindow[];
+}
+
+export type RoutineUsage = (model: string | undefined, account: string | undefined) => Promise<PlanReport | undefined>;
+
+const FRESH_MS = 120_000;
+const WAIT = "Waiting for subscription capacity.";
+const plan = /^(claude|chatgpt)\/.+/;
+type Check = { state: "unknown" | "available"; until: number } | { state: "exhausted"; until: number; reason: string };
+
+export function checkQuota(report: PlanReport | undefined, now: number): Check {
+  const unknown: Check = { state: "unknown", until: now + 30_000 };
+  if (!report || !Number.isFinite(report.checkedAt) || report.checkedAt > now || report.checkedAt + FRESH_MS <= now) return unknown;
+  // A scoped weekly limit (e.g. Opus) is not evidence that the whole account is exhausted.
+  const shared = report.windows.filter(w => /^(Session|5 hours|Week)$/.test(w.label));
+  const windows = shared.filter(w => Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100
+    && (w.resetsAt === undefined || (Number.isFinite(w.resetsAt) && w.resetsAt > now)));
+  if (!windows.length) return unknown;
+  const full = windows.filter(w => w.usedPercent === 100);
+  if (!full.length && windows.length !== shared.length) return unknown;
+  if (!full.length) return { state: "available", until: Math.min(now + 15_000, report.checkedAt + FRESH_MS) };
+  // Recheck, never assume that reaching a reset timestamp grants new capacity.
+  const until = Math.min(report.checkedAt + FRESH_MS, ...full.map(w => w.resetsAt ?? Infinity));
+  const provider = report.model.startsWith("claude/") ? "Claude" : "ChatGPT";
+  const limits = [...new Set(full.map(w => w.label === "Week" ? "weekly" : w.label === "Session" ? "session" : "5-hour"))];
+  return { state: "exhausted", until, reason: `${provider} reached the ${limits.join(" and ")} ${limits.length > 1 ? "limits" : "limit"}.` };
+}
+
+/** A slow account check must not hold an execution slot or delay interactive work.
+ * The callback only wakes the existing scheduler. Claiming and executing remain the runner's job. */
+export class RoutineQuota {
+  private readonly checks = new Map<string, { started: number; value?: Check; model?: string }>();
+  constructor(private readonly agents: AgentStore, private readonly inspect: RoutineUsage,
+    private readonly now: () => number, private readonly wake: () => void,
+    private readonly recheckAt?: (at: number) => void) {}
+
+  ready({ id, data }: Rec<RunData>): boolean {
+    if (data.status !== "queued" || !isAutomaticRun(data) || data.external || data.chatID || data.writeAttempt
+      || data.autoRetries || causeOf(data)?.mailTriage) return true;
+    const model = data.modelRef ?? data.model;
+    if (model && !plan.test(model)) return true;
+    const key = JSON.stringify([model, data.account]);
+    const now = this.now();
+    const check = this.checks.get(key);
+    if (!check || now < check.started || now >= (check.value?.until ?? check.started + FRESH_MS)) {
+      for (const [k, old] of this.checks) if (now >= (old.value?.until ?? old.started + FRESH_MS)) this.checks.delete(k);
+      const entry = { started: now };
+      this.checks.set(key, entry);
+      void this.inspect(model, data.account).catch(() => undefined).then(report => {
+        if (this.checks.get(key) !== entry) return;
+        const matching = report && plan.test(report.model) && (!model || model === report.model)
+          && data.account === report.account ? report : undefined;
+        const complete = { ...entry, value: checkQuota(matching, this.now()), ...(matching && { model: matching.model }) };
+        this.checks.set(key, complete);
+        // An automatic default that hits a limit stays on that subscription after a restart.
+        if (!model && matching && complete.value.state === "exhausted") {
+          const bound = JSON.stringify([matching.model, data.account]);
+          if (!this.checks.has(bound)) this.checks.set(bound, complete);
+        }
+        this.wake();
+      });
+      return false;
+    }
+    if (!check.value) return false;
+    const waiting = data.result?.startsWith(WAIT);
+    if (waiting || check.value.state === "exhausted") {
+      // Runner selection can use a snapshot from before a cancellation or reassignment.
+      const current = this.agents.run(id)?.data;
+      if (this.agents.store.isReadOnly || current?.status !== "queued" || current.deviceID !== data.deviceID
+        || current.account !== data.account || (current.modelRef ?? current.model) !== model
+        || current.result !== data.result || !isAutomaticRun(current)) return false;
+    }
+    if (check.value.state === "exhausted" || (waiting && check.value.state === "unknown")) {
+      const reason = check.value.state === "exhausted" ? check.value.reason : "The latest usage is unavailable.";
+      const next = new Date(check.value.until).toISOString().slice(0, 19).replace("T", " ");
+      const result = `${WAIT} ${reason} Next check at ${next} UTC.`;
+      if (data.result !== result) this.agents.updateRun(id, { result, ...(!model && check.model ? { modelRef: check.model } : {}) });
+      this.recheckAt?.(check.value.until);
+      return false;
+    }
+    // A provider that never reports limits keeps its previous selection and normal eligibility checks.
+    if (waiting) this.agents.updateRun(id, { result: "" });
+    return true;
+  }
+}

@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { AgentSnapshot } from "@based/brain";
+import { AreaViewContext } from "../shell/areaView.js";
+import type { ShellState, StoreClient } from "../worker/client.js";
+import { NotificationsScreen } from "./NotificationsScreen.js";
+import { ALL_PROJECTS, decisionDeck } from "./decisionDeck.js";
+import { pendingReviews } from "./approval.js";
+
+const runtime = vi.hoisted(() => ({ answer: vi.fn(), approve: vi.fn(), ui: { approvals: [] } }));
+vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: () => ({
+  getState: () => runtime.ui, subscribe: () => () => undefined, runner: { answer: runtime.answer },
+  agents: { approve: runtime.approve, pendingApprovals: [] },
+}) }));
+vi.mock("./ticker.js", () => ({ inboxTicker: () => ({ tick: async () => undefined }) }));
+
+function questions(): AgentSnapshot {
+  const tasks = Array.from({ length: 12 }, (_, i) => ({
+    id: "t" + i, title: "Request " + i,
+    data: { input: "Request " + i, updatedAt: 100 - i, projectID: "p" + i % 3, state: "question",
+      plan: { actions: [{ type: "ask", id: "q" }] }, question: { actionID: "q", text: "Question " + i + "?", options: ["First", "Second"] } },
+  }));
+  return {
+    tasks, projects: [0, 1, 2].map(i => ({ id: "p" + i, name: "Project " + i, data: { status: "active" } })), runs: [],
+    notifications: tasks.map(t => ({ id: "n" + t.id, updatedAt: t.data.updatedAt, data: {
+      v: 1, kind: "taskQuestion", state: "seen", at: t.data.updatedAt, key: "task:" + t.id,
+      title: "Main agent needs your answer", subject: t.title, body: t.data.question.text, target: { type: "task", id: t.id },
+    } })),
+  } as unknown as AgentSnapshot;
+}
+
+const proto = HTMLDialogElement.prototype;
+const { showModal, close } = proto;
+let root: Root, host: HTMLElement, snap: AgentSnapshot;
+const agents = vi.fn(), syncNow = vi.fn();
+const state = () => ({ agents: snap, ready: true, titles: new Map(), status: { state: "local" } }) as unknown as ShellState;
+const client = { getState: state, agentSnapshot: async () => snap, syncNow, agents, subscribe: () => () => undefined } as unknown as StoreClient;
+const render = () => flushSync(() => root.render(<AreaViewContext.Provider value={{ at: "needsYou", go: vi.fn() }}>
+  <NotificationsScreen client={client} state={state()} onNavigate={vi.fn()} showSuggestions={false} />
+</AreaViewContext.Provider>));
+const button = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent?.trim().startsWith(label));
+const click = (label: string) => flushSync(() => button(label)!.click());
+const dialog = () => document.querySelector<HTMLElement>("[data-testid=decision-review]")!;
+const arm = () => flushSync(() => vi.advanceTimersByTime(501));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  proto.showModal = function () { this.open = true; };
+  proto.close = function () { this.open = false; };
+  host = document.createElement("main");
+  document.body.append(host);
+  root = createRoot(host);
+  snap = questions();
+  vi.resetAllMocks();
+});
+afterEach(() => {
+  root.unmount(); host.remove();
+  Object.assign(proto, { showModal, close });
+  vi.unstubAllGlobals(); vi.useRealTimers();
+});
+
+test("project scope survives grouped status updates and does not widen after its last decision", () => {
+  const original = snap.notifications![0]!;
+  snap.notifications!.push({ ...original, id: "status", data: { ...original.data, kind: "runFinished", at: 150 } });
+  const deck = decisionDeck(snap, "project:p0");
+  expect(deck.count).toBe(12);
+  expect(deck.cards.map(c => c.row.head.id)).toEqual(["nt0", "nt3", "nt6", "nt9"]);
+  snap.notifications = snap.notifications!.filter(n => !deck.cards.some(c => c.row.ids.includes(n.id)));
+  expect(decisionDeck(snap, "project:p0").cards).toEqual([]);
+  expect(decisionDeck(snap, ALL_PROJECTS).count).toBe(8);
+});
+
+test("skip and arrows navigate without writing, new priorities keep the question, edits invalidate drafts, back restores list", () => {
+  render();
+  const list = host.querySelector<HTMLElement>("[data-testid=notifications-list]")!;
+  list.scrollTop = 90;
+  click("Review one by one");
+  expect(dialog().textContent).toContain("1 of 12");
+  click("Next");
+  expect(dialog().textContent).toContain("Question 1?");
+  click("Previous"); click("Skip");
+  expect(dialog().textContent).toContain("Question 1?");
+  flushSync(() => dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+  expect(dialog().textContent).toContain("Question 0?");
+  click("First");
+  const old = button("Confirm answer")!;
+  snap = structuredClone(snap);
+  snap.notifications![8]!.data.at = 180;
+  render();
+  expect(dialog().textContent).toContain("Question 0?");
+  expect(button("Confirm answer")).toBe(old);
+  snap = structuredClone(snap);
+  snap.tasks[0]!.data.question!.text = "Changed question?";
+  render();
+  expect(dialog().textContent).toContain("Changed question?");
+  expect(button("Confirm answer")).toBeUndefined();
+  old.click();
+  click("Review update");
+  click("Back to list");
+  expect(list.scrollTop).toBe(90);
+  expect(runtime.answer).not.toHaveBeenCalled();
+  expect(runtime.approve).not.toHaveBeenCalled();
+});
+
+test("an explicit answer is bound to questionAt, parallel replies discard the old button and the end stays empty", async () => {
+  snap.notifications = snap.notifications!.slice(0, 3);
+  render(); click("Review one by one"); arm();
+  runtime.answer.mockImplementation(async () => { snap = { ...snap, notifications: snap.notifications!.slice(1) }; });
+  click("First");
+  expect(runtime.answer).not.toHaveBeenCalled();
+  click("Confirm answer");
+  await vi.waitFor(() => expect(dialog().textContent).toContain("Question 1?"));
+  expect(runtime.answer).toHaveBeenCalledWith("t0", "First", { questionAt: 100 });
+  arm(); click("Second");
+  const old = button("Confirm answer")!;
+  snap = { ...snap, notifications: snap.notifications!.slice(1) };
+  render();
+  expect(dialog().textContent).toContain("Question 2?");
+  old.click();
+  const held = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat: true });
+  button("First")!.dispatchEvent(held);
+  expect(held.defaultPrevented).toBe(true);
+  expect(runtime.answer).toHaveBeenCalledTimes(1);
+  snap = { ...snap, notifications: [] };
+  render();
+  expect(dialog().textContent).toContain("No more decisions");
+});
+
+test("a parallel update cannot arm the next decision while the previous reply is pending", async () => {
+  let finish!: () => void;
+  runtime.answer.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  render(); click("Review one by one"); arm(); click("First"); click("Confirm answer");
+  snap = { ...snap, notifications: snap.notifications!.slice(1) };
+  render(); arm();
+  expect(dialog().textContent).toContain("Question 1?");
+  expect(button("First")?.disabled).toBe(true);
+  finish();
+  await vi.waitFor(() => expect(button("First")?.disabled).toBe(false));
+  click("First"); click("Confirm answer");
+  expect(runtime.answer).toHaveBeenCalledTimes(1);
+  arm();
+  expect(button("Confirm answer")?.disabled).toBe(false);
+});
+
+test("lost response checks status without retrying the write", async () => {
+  runtime.answer.mockRejectedValue(new Error("offline"));
+  syncNow.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  render(); click("Review one by one"); arm(); click("First"); click("Confirm answer");
+  await vi.waitFor(() => expect(button("Check status")).toBeTruthy());
+  click("Check status");
+  await vi.waitFor(() => expect(button("Check status")?.disabled).toBe(false));
+  expect(button("First")).toBeUndefined();
+  click("Check status");
+  await vi.waitFor(() => expect(button("Check status")).toBeUndefined());
+  click("Confirm answer");
+  expect(runtime.answer).toHaveBeenCalledTimes(1);
+  arm();
+  expect(button("Confirm answer")?.disabled).toBe(false);
+});
+
+test("the tool request uses the revision read and a changed call restarts the touch guard", async () => {
+  const call = { name: "create_page", callID: "a", arguments: { title: "before" } };
+  snap.runs = [{ id: "r", updatedAt: 110, data: { kind: "request", title: "Add page?", status: "needsYou", startedAt: 100, approval: call } }] as unknown as AgentSnapshot["runs"];
+  const first = snap.notifications![0]!;
+  snap.notifications = [{ ...first, data: { ...first.data, key: "run:r", kind: "needsYou", target: { type: "run", id: "r" } } }];
+  agents.mockResolvedValue("queued");
+  render(); click("Review one by one"); arm();
+  const old = button("Allow")!;
+  snap = structuredClone(snap);
+  snap.runs[0]!.data.approval!.arguments = { title: "after" };
+  render(); old.click();
+  // Time spent reading the change notice must not arm the new decision behind it.
+  arm(); click("Review update"); click("Allow");
+  expect(agents).not.toHaveBeenCalled();
+  arm(); click("Allow");
+  await vi.waitFor(() => expect(dialog().textContent).toContain("No more decisions"));
+  expect(agents).toHaveBeenCalledWith({ op: "reviewRequest", id: "r", revision: pendingReviews(snap.runs)[0]!.revision, ok: true });
+  expect(agents).toHaveBeenCalledTimes(1);
+});

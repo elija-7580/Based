@@ -84,11 +84,34 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   // Zwei Dateien: Mal passt in die eine noch etwas, mal in die andere
   const disks: [{ full: boolean }, { full: boolean }] = [{ full: false }, { full: false }];
   const files = [openNodeDatabase(), openNodeDatabase()] as const;
+  // Nur im synthetischen Test. Beim ersten doppelten Auftreten den Schreibweg festhalten, auch wenn erst
+  // viele weitere Übertragungen später klar wird, dass das Zeichen am Ende wirklich doppelt bleibt.
+  const firstDouble = new Map<string, string>();
+  const seen = new Uint32Array(0x9f00 - 0x4e00);
+  let step = 0;
+  const follow = (store: WorkspaceStore, replica: string) => {
+    store.observe((change) => {
+      for (const key of change.keys) {
+        if (key !== "block:line1" && key !== "block:line2") continue;
+        const text = plainText(store.blocks.get(key.slice(6))?.text);
+        step++;
+        for (let i = 0; i < text.length; i++) {
+          const index = text.charCodeAt(i) - 0x4e00;
+          if (index < 0 || index >= seen.length) continue;
+          if (seen[index] === step && !firstDouble.has(text[i]!)) {
+            firstDouble.set(text[i]!, `${step} ${replica} ${key} ${change.origin} ${change.name ?? ""}`);
+          }
+          seen[index] = step;
+        }
+      }
+    });
+  };
   let ahead = 0;
   const boot = async () => {
     const by = { gone: false };
     const server = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200, collabRetryMs: 500, firstPull: FIRST, db: onDisk(files[0], disks[0], by), collabDb: onDisk(files[1], disks[1], by) });
     const { first } = server.sync;
+    follow(server.sync.store, "server");
     server.sync.first = (page) => { if (page) ahead++; return first.call(server.sync, page); };
     return { server, port: (await server.listen(0, "127.0.0.1")).port, kill: async () => { by.gone = true; await server.close().catch(() => undefined); } };
   };
@@ -125,7 +148,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
     const toHost = new Set<(e: { data: RequestMessage }) => void>(), toClient = new Set<(e: { data: Event }) => void>();
     const host = new StoreHost({
       post: (e) => { const copy = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: copy }))); },
-      open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; return { ...ws, persistent: true }; },
+      open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; follow(worker, name + "/worker"); return { ...ws, persistent: true }; },
       syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300, ...(FIRST && { firstMissing: 0 }) },
       migrateDelayMs: 600_000,
     });
@@ -164,6 +187,8 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
       });
       client.onLiveText = (discard, at) => { const left = LIVE_TEXT_WAIT_MS - 1000 - (Date.now() - at); void binder.settle(discard || left <= 0, left); };
       const view = await client.openPage(page), store = view.store;
+      const replica = name + "/window" + nr;
+      follow(store, replica);
       let edits = 0;
       store.observe((c) => { if (c.origin === "local") edits++; });
 
@@ -197,7 +222,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
           chars.splice(chars.indexOf(c), 1);
         } else {
           const c = String.fromCharCode(next++);
-          typed.set(c, name);
+          typed.set(c, at === store ? replica + (session ? "/live" : "/record") : name + "/worker");
           chars.splice(Math.floor(rnd() * (chars.length + 1)), 0, c, ...(rnd() < 0.3 ? [" "] : []));
         }
         at.transact("Typing", (tx) => tx.update(id, (b) => { b.text = chars.join(""); }));
@@ -245,6 +270,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
+  if (doubled.length) process.stderr.write(`live-text-soak: seed ${SEED}, guests ${guests}, windows ${two ? 2 : 1}, first duplicates ${JSON.stringify(doubled.slice(0, 10).map((c) => ({ c, typed: typed.get(c), first: firstDouble.get(c) })))}\n`);
   process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${kills} restarts on one, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
   if (FIRST) expect(ahead).toBeGreaterThan(0);
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });

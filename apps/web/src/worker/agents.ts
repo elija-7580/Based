@@ -11,7 +11,7 @@ import { withAllowed } from "../home/projectPolicy.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
@@ -98,6 +98,7 @@ export type AgentAction =
   | { op: "say"; text: string; id?: string; context?: string; keepDecisions?: boolean; via?: string }
   | { op: "conversation" }
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
+  | { op: "projectWorkflow"; action: ProjectWorkflowAction }
   | { op: "createPlan"; input: PlanInput; id?: string }
   | { op: "startPlan" | "cancelPlan"; id: string }
   | { op: "runActivity"; id: string }
@@ -419,6 +420,7 @@ export class AgentHost {
       case "say": return this.checked(() => s.say(a.text, { ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: a.context } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
       case "conversation": return s.conversation();
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
+      case "projectWorkflow": return this.checked(() => changeProjectWorkflow(s, a.action));
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
       case "cancelPlan": return this.checked(() => s.cancelPlan(a.id));

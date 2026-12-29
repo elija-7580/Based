@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { BasedButton, BasedDialog, BasedField, BasedLinkRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import type { StoreClient } from "../worker/client.js";
+import "./acceptanceChecks.css";
+import { manualChecks, validCheck, type Criterion, type ManualCheck } from "./acceptanceEvidence.js";
+
+const labels = { unchecked: "Unchecked", stale: "Outdated", confirmed: "Manually confirmed", failed: "Manual check failed" };
+const artifacts = [
+  { id: "result", label: "Run output" },
+  { id: "commit", label: "Git commit" },
+  { id: "document", label: "Document revision" },
+];
+
+function ManualReview({ item, close, record }: {
+  item: Criterion;
+  close: () => void;
+  record: (item: Criterion, check: ManualCheck) => boolean;
+}) {
+  const [note, setNote] = useState("");
+  const [artifact, setArtifact] = useState<ManualCheck["artifact"]>("result");
+  const [revision, setRevision] = useState("");
+  const [changed, setChanged] = useState(false);
+  const check: ManualCheck = { source: "manual", verdict: "confirmed", artifact, note, revision };
+  const submit = (verdict: ManualCheck["verdict"]) => {
+    if (record(item, { ...check, verdict })) close();
+    else setChanged(true);
+  };
+  const proof = item.receipt;
+  const disabled = changed || !validCheck(check);
+  return <BasedDialog open form title={item.title} subtitle={item.step} onClose={close}
+    actions={<>
+      <BasedButton label="Back" variant="ghost" onClick={close} />
+      {item.version && <>
+        <BasedButton label="Mark failed" disabled={disabled} onClick={() => submit("failed")} />
+        <BasedButton label="Confirm manually" variant="primary" disabled={disabled} onClick={() => submit("confirmed")} />
+      </>}
+    </>}>
+    <section className="manual-check-detail">
+      <p className="t-desc">Personal review in this tab only. Reloading clears it. No automated test runs and no approval is granted.</p>
+      {proof && <section aria-label="Review note">
+        <strong>{item.status === "stale" ? "Previous version · " : ""}{labels[proof.verdict]}</strong>
+        <p className="t-desc">{new Date(proof.checkedAt).toLocaleString()} · Run {proof.runID} · Output {proof.version}</p>
+        {proof.revision && <p className="t-desc">{proof.artifact === "commit" ? "Commit" : "Document"} · {proof.revision}</p>}
+        <p>{proof.note}</p>
+      </section>}
+      {item.version ? <>
+        <p className="t-desc">Current output · {item.version}</p>
+        <p>{item.result}</p>
+        <BasedPicker label="Reviewed" value={artifact} options={artifacts}
+          onChange={id => { setArtifact(id as ManualCheck["artifact"]); setRevision(""); }} />
+        {artifact !== "result" && <BasedField label={artifact === "commit" ? "Full Git commit ID" : "Document and revision ID"}
+          value={revision} onChange={setRevision} hint="Entered manually. Based cannot detect external changes." />}
+        <BasedTextArea label={proof ? "New observation" : "What did you check?"} value={note} onChange={setNote}
+          placeholder="Describe what you observed yourself." maxLength={2000} rows={3} />
+      </> : <p className="t-desc">Waiting for the completed run and its output.</p>}
+      {changed && <p role="alert">This result or your access changed. Reopen the check.</p>}
+    </section>
+  </BasedDialog>;
+}
+
+export function AcceptanceChecks({ client, planID, runID }: { client: StoreClient; planID: string; runID?: string }) {
+  const book = manualChecks(client);
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const revision = useSyncExternalStore(book.subscribe, book.revision);
+  const items = useMemo(() => book.read(planID, runID), [book, planID, runID, state, revision]);
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<Criterion>();
+  if (!items.length) return null;
+  const current = shown && items.find(c => c.id === shown.id);
+  const summary = (["confirmed", "failed", "stale", "unchecked"] as const).flatMap(status => {
+    const count = items.filter(c => c.status === status).length;
+    return count ? [count + " " + ({ confirmed: "confirmed", failed: "failed", stale: "outdated", unchecked: "unchecked" })[status]] : [];
+  }).join(" · ");
+  return <section className="manual-checks" aria-label="Manual checks" data-testid="manual-checks">
+    <BasedLinkRow label="Manual checks · this tab" meta={summary} expanded={open} onClick={() => setOpen(!open)} />
+    {open && items.map(item => <BasedLinkRow key={item.id} label={item.title} snippet={runID ? undefined : item.step}
+      meta={labels[item.status]} onClick={() => setShown(item)} />)}
+    {current && shown && (current.version !== shown.version || current.receipt !== shown.receipt ?
+      <BasedDialog open title="Review changed" onClose={() => setShown(undefined)}>
+        <p>Reopen this criterion to check the latest result.</p>
+      </BasedDialog> :
+      <ManualReview item={shown} close={() => setShown(undefined)} record={book.record} />)}
+  </section>;
+}

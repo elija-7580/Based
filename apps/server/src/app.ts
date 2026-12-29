@@ -79,6 +79,7 @@ import type { SandboxManager } from "./sandbox.js";
 import { canEdit, ShareService } from "./share.js";
 import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
+import { routineUsage } from "./runtime-account-routes.js";
 import { Scheduler } from "./scheduler.js";
 import { PictureTurns } from "./picture-turns.js";
 import { routineJournal } from "./routine-journal.js";
@@ -299,6 +300,10 @@ export function createApp(opts: AppOptions): App {
   const scheduler = new Scheduler(sync.store, { takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     ...(opts.mail === false ? {} : { outside: () => mail.newest() }),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
+    ...(opts.coding && opts.agentModels ? { routineUsage: routineUsage(opts.coding, async () => {
+      const choice = resolveServerModel(await providerStatus());
+      return choice.ready && choice.source === "plan" ? choice.ref : undefined;
+    }, opts.nowMillis) } : {}),
     ...(triage ?? (engine ? { engine } : {})) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
   const models = opts.agentModels?.(sync.store);

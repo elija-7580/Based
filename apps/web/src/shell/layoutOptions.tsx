@@ -8,6 +8,8 @@ export interface LayoutOptions {
   create: boolean;
   railLabels: boolean;
   calendar: boolean;
+  /** Opt-in desktop overview. Keep existing workspaces and phone layouts intact. */
+  daily: boolean;
   briefing: boolean;
   progress: boolean;
   /** „Jump back in“ auf Home. Hieß bis 25. 12. 2026 `notes` und war von selbst aus. */
@@ -29,7 +31,7 @@ declare const __BASED_PAGE_TREE_DEFAULT__: boolean | undefined;
 const PAGE_TREE_DEFAULT: boolean = typeof __BASED_PAGE_TREE_DEFAULT__ === "boolean" ? __BASED_PAGE_TREE_DEFAULT__ : false;
 
 const defaults: LayoutOptions = {
-  actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: false,
+  actions: "regular", create: true, railLabels: false, calendar: true, daily: false, briefing: true, progress: false,
   recent: true, lastMeeting: false, projects: true, pageTree: PAGE_TREE_DEFAULT, view: "all", stage: "overview",
 };
 
@@ -39,7 +41,7 @@ export function readLayout(raw: unknown): LayoutOptions {
   if (o?.actions === "large" || o?.actions === "compact") result.actions = o.actions;
   if (o?.stage === "timeline") result.stage = o.stage;
   if (o?.view === "agents" || o?.view === "tasks") result.view = o.view;
-  for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "recent", "lastMeeting", "projects", "pageTree"] as const) {
+  for (const key of ["create", "railLabels", "calendar", "daily", "briefing", "progress", "recent", "lastMeeting", "projects", "pageTree"] as const) {
     if (typeof o?.[key] === "boolean") result[key] = o[key];
   }
   return result;
@@ -81,9 +83,10 @@ export const workViews = [{ id: "all", label: "All" }, { id: "agents", label: "A
 /** „Customize this page“ auf Today. In den Einstellungen stehen dieselben Angaben als Schalter (screens/settings/sections.tsx). */
 export function LayoutOptionsPanel() {
   const prefs = useLayoutOptions();
-  const check = (id: "calendar" | "progress" | "briefing" | "recent" | "lastMeeting" | "projects", label: string) =>
+  const check = (id: "daily" | "calendar" | "progress" | "briefing" | "recent" | "lastMeeting" | "projects", label: string) =>
     <BasedCheck label={label} checked={prefs[id]} onChange={on => updateLayout({ [id]: on })} />;
   return <section className="layout-options" data-testid="overview-layout">
+    {check("daily", "Daily Home on desktop")}
     <strong className="t-label">Work list</strong>
     <BasedSwitcher label="Default work view" items={workViews} value={prefs.view}
       onChange={v => updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" })} />

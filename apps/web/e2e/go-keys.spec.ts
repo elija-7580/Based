@@ -20,13 +20,11 @@ async function ready(page: Page) {
 
 test("g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche", { tag: "@smoke" }, async ({ page }) => {
   await ready(page);
-  for (const [key, name, hash] of [["t", "Tasks", /#tasks$/], ["d", "Calendar", /#calendar$/], ["a", "Agents", /#team$/], ["l", "Library", /#library$/], ["x", "Trash", /#trash$/], ["c", "Chat", /#chat$/]] as const) {
+  for (const [key, name, hash] of [["t", "Tasks", /#tasks$/], ["r", "Projects", /#team-projects$/], ["d", "Calendar", /#calendar$/], ["a", "Agents", /#team$/], ["l", "Library", /#library$/], ["x", "Trash", /#trash$/], ["c", "Chat", /#chat$/]] as const) {
     await page.keyboard.press("g");
     await page.keyboard.press(key);
     await expect(page, name).toHaveURL(hash);
-    // Chat hat seit den sieben Bereichen (eb3aa4f) keinen Platz in der Leiste mehr; g c führt trotzdem hin
-    // Der gleichnamige Reiter im Bereich Agents ist keine globale Navigation.
-    if (name !== "Chat") await expect(page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name }).and(page.locator("[data-nav-id]")), name).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name }).and(page.locator("[data-nav-id]")), name).toHaveAttribute("aria-current", "page");
     // im Chat hat das Eingabefeld den Fokus: dort heraus, bevor die nächste Taste kommt
     if (name === "Chat") await page.keyboard.press("Escape");
   }

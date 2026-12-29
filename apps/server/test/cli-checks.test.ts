@@ -4,7 +4,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CodingSessions, DEFAULT_AGENTS, type CodexChatEngine } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents } from "../src/agent-engine.js";
@@ -87,6 +87,47 @@ describe("Abfragen der Abo-CLIs", () => {
     expect((await claudeStatusOf(m.coding, m.host)).version).toBe("2.1.0 (Claude Code)");
     m.put("claude", "echo '2.2.0 (Claude Code)'");
     expect((await claudeStatusOf(m.coding, m.host)).version).toBe("2.2.0 (Claude Code)");
+  });
+
+  it.each(["forget", "changed"] as const)("verwirft eine überholte positive Antwort (%s)", async mode => {
+    const m = machine(), ready = join(m.dir, "ready"), resume = join(m.dir, "resume");
+    const checks = CliChecks.of(m.host);
+    m.put("codex", `if [ "$1" = "login" ]; then
+      echo "Logged in using ChatGPT"
+      touch "${ready}"
+      while [ ! -f "${resume}" ]; do sleep 0.02; done
+    else echo "codex-cli 1"; fi`);
+    const first = chatgptStatusOf(m.coding, m.host);
+    try {
+      await vi.waitFor(() => expect(readFileSync(ready, "utf8")).toBe(""), { timeout: 2000, interval: 15 });
+      if (mode === "forget") checks.forget();
+      else appendFileSync(m.auth, " ");
+    } finally { writeFileSync(resume, ""); }
+    expect(await first).toMatchObject({ login: "unknown", ready: false });
+    m.calls();
+    expect(await chatgptStatusOf(m.coding, m.host)).toMatchObject({ ready: true });
+    expect(m.calls()).toEqual(["codex login status"]);
+    rmSync(m.dir, { recursive: true, force: true });
+  });
+
+  it.each(["forget", "changed"] as const)("verwirft den zuvor erhaltenen Login bei Änderungen während der Versionsabfrage (%s)", async mode => {
+    const m = machine(), checks = CliChecks.of(m.host);
+    let resume!: (v: string) => void;
+    vi.spyOn(checks, "version").mockReturnValue(new Promise<string>(resolve => { resume = resolve; }));
+    const login = vi.spyOn(checks, "codex");
+    const status = chatgptStatusOf(m.coding, m.host);
+    try {
+      await vi.waitFor(() => expect(login).toHaveBeenCalledOnce());
+      expect(await login.mock.results[0]!.value).toBe("chatgpt");
+      if (mode === "forget") checks.forget();
+      else rmSync(m.auth);
+      resume("codex-cli 1");
+      expect(await status).toMatchObject({ login: "unknown", ready: false });
+    } finally {
+      resume("codex-cli 1");
+      vi.restoreAllMocks();
+      rmSync(m.dir, { recursive: true, force: true });
+    }
   });
 
   it("hängt Codex, wartet die Übersicht nur einmal; ein Lauf fragt weiter nach", async () => {

@@ -51,7 +51,7 @@ test("Home and Chat both expose model search and setup", async ({ page }) => {
   await expect(page.getByTestId("chat-setup").getByRole("button", { name: "Ollama" })).toBeVisible();
   await expect(page.getByTestId("rail").getByRole("button", { name: "Agents", exact: true })).not.toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("rail").getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("family-chat")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("family-chat")).toHaveCount(0);
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
   await page.getByTestId("chat-model").getByRole("button").click();
   await expect(picker.getByRole("combobox")).toBeFocused();

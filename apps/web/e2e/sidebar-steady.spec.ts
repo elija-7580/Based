@@ -107,8 +107,8 @@ test("Jeder Eintrag bleibt in jedem Bereich an seinem Platz", async ({ page }) =
   await ready(page, "#home");
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
   const home = await places(page);
-  // Sieben Bereiche, kein „More“: was dazugehört, steht in der Spalte daneben
-  expect(Object.keys(home).slice(0, 8)).toEqual(["Create", "Home", "Inbox", "Tasks", "Calendar", "Mail", "Agents", "Library"]);
+  // Neun Bereiche, kein „More“: was dazugehört, steht in der Spalte daneben
+  expect(Object.keys(home).slice(0, 10)).toEqual(["Create", "Home", "Inbox", "Chat", "Projects", "Tasks", "Calendar", "Mail", "Library", "Agents"]);
   for (const hash of ["#notifications", "#foryou", "#tasks", "#team", "#team-projects", "#calendar", "#mail", "#chat", "#library", "#customers", "#drive", "#calls", "#graph"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await expect(page.locator(".panel :is(h1, h2, [role=heading])").first()).toBeVisible();
@@ -160,7 +160,7 @@ test("Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in d
   const tasks = page.locator(".workspace-tools").getByRole("button", { name: /^Tasks/ });
   const column = page.getByTestId("area-column");
   await expect(tasks).toHaveAttribute("aria-current", "page");
-  await expect(column.getByTestId("family-projects")).toBeVisible();
+  await expect(column.getByTestId("tasks-nav-tasks")).toBeVisible();
   await tasks.focus();
   await page.keyboard.press("ArrowRight");
   await expect(column.locator(":focus")).toHaveCount(1);
@@ -215,13 +215,15 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await ready(page, "#team");
     const column = page.getByTestId("area-column");
-    const agents = "[data-testid^=team-tab-], [data-testid=family-chat]";
+    const rail = page.getByTestId("rail");
+    const agents = "[data-testid^=team-tab-]";
+    await expect(column.getByTestId("family-chat")).toHaveCount(0);
     await expect(column.getByTestId("team-tab-memory")).toBeVisible();
     const team = await columnPlaces(page, agents);
     expect(team.length).toBeGreaterThan(5);
-    await column.getByTestId("family-chat").click();
+    await rail.getByRole("button", { name: "Chat", exact: true }).click();
     await expect(page.locator(".chat-view")).toBeVisible();
-    await expect(column.getByTestId("family-chat")).toHaveAttribute("aria-current", /.+/);
+    await expect(rail.getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(column.getByTestId("team-tab-runs")).toHaveCount(0);
     await expect(page.getByTestId("area-column-head")).toHaveText("Chat");
     await page.getByTestId("rail").getByRole("button", { name: "Agents", exact: true }).click();
@@ -231,11 +233,12 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     expect(await columnPlaces(page, agents)).toEqual(team);
 
     await page.evaluate(() => { location.hash = "tasks"; });
-    const tasks = "[data-testid^=tasks-nav-]:not([data-testid^=tasks-nav-project]), [data-testid=family-projects]";
+    const tasks = "[data-testid^=tasks-nav-]:not([data-testid^=tasks-nav-project])";
     await expect(column.getByTestId("tasks-nav-requests")).toBeVisible();
     const list = await columnPlaces(page, tasks);
-    expect(list).toHaveLength(3);
-    await column.getByTestId("family-projects").click();
+    expect(list).toHaveLength(2);
+    await expect(column.getByTestId("family-projects")).toHaveCount(0);
+    await rail.getByRole("button", { name: "Projects", exact: true }).click();
     await expect(page).toHaveURL(/#team-projects$/);
     await expect(page.getByRole("button", { name: "New project" }).first()).toBeVisible();
     await expect(column.getByTestId("tasks-nav-requests")).toHaveCount(0);

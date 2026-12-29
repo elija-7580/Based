@@ -3,6 +3,8 @@
 //
 // Ein Auftrag an den Hauptagenten mit Rückfrage, Vorschlag und Ergebnis: im Chat eines Projekts und im Gespräch mit dem
 // Hauptagenten (MainConversation.tsx) dieselben Entscheidungen wie auf Home.
+import { Fragment } from "react";
+import { AcceptanceChecks } from "../team/AcceptanceChecks.js";
 import { isRunFinished, type TaskRunner } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
@@ -36,10 +38,13 @@ export function RequestEntry({ entry: { request, runs, updatedAt, needsYou }, cl
         {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}
       {card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>)}
     </>}
-    {runs.map(({ id, name, data }) => <BasedLinkRow key={id} label={data.title || name}
-      meta={data.status === "needsYou" ? "Review" : data.status}
-      icon={<Icon name={data.status === "needsYou" ? "back" : "forward"} size={16} />}
-      onClick={() => onNavigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />)}
+    {runs.map(({ id, name, data }) => <Fragment key={id}>
+      <BasedLinkRow label={data.title || name}
+        meta={data.status === "needsYou" ? "Review" : data.status}
+        icon={<Icon name={data.status === "needsYou" ? "back" : "forward"} size={16} />}
+        onClick={() => onNavigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />
+      {writable && data.planID && <AcceptanceChecks client={client} planID={data.planID} runID={id} />}
+    </Fragment>)}
     <div className="thread-actions">
       {runs.map((run) => isRunFinished(run.data.status) ? <WrittenPages key={run.id} client={client} run={run} skip={run.data.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null)}
     </div>

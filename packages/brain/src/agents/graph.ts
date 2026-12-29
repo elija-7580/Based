@@ -41,6 +41,7 @@ export interface PlanNode {
 export type StoredPlanStatus = "draft" | "started" | "cancelled";
 
 export interface AgentPlanData {
+  workflow?: import("./workflows.js").ProjectWorkflowRef;
   v: 1;
   status: StoredPlanStatus;
   goal?: string;
@@ -329,10 +330,14 @@ export function planProgress(plan: AgentPlanData, runs: readonly Rec<RunData>[])
   if (plan.status === "draft") return { ...base, status: "draft" };
   if (plan.status === "cancelled") return { ...base, status: "cancelled" };
   if (done === total) return { ...base, status: "done" };
-  const active = nodeRuns.some((x) => x.r && (x.r.data.status === "running" || (x.r.data.status === "queued" && dependencyState(x.r.data, byID) !== "blocked")));
-  const stop = plan.budgetEUR !== undefined && plan.budgetEUR > 0 && costEUR >= plan.budgetEUR && nodeRuns.some((x) => x.r?.data.status === "queued");
-  if (stop && !nodeRuns.some((x) => x.r?.data.status === "running")) return { ...base, status: "needsYou", budgetStop: true };
-  if (needsYou.length && !active) return { ...base, status: nodeRuns.some((x) => x.r?.data.status === "needsYou") ? "needsYou" : "failed" };
+  // A queued grandchild of a blocked step is waiting, but cannot make progress on its own.
+  const running = nodeRuns.some(({ r }) => r?.data.status === "running");
+  const ready = nodeRuns.some(({ r }) => r?.data.status === "queued" && dependencyState(r.data, byID) === "ready");
+  if (!running && ready && plan.budgetEUR !== undefined && plan.budgetEUR > 0 && costEUR >= plan.budgetEUR) {
+    return { ...base, status: "needsYou", budgetStop: true };
+  }
+  if (!running && !ready && !nodeRuns.some(({ r }) => r?.data.status === "needsYou")
+    && (needsYou.length || nodeRuns.some(({ r }) => r && failedLike(r.data.status)))) return { ...base, status: "failed" };
   if (needsYou.length) return { ...base, status: "needsYou" };
   return { ...base, status: "running" };
 }

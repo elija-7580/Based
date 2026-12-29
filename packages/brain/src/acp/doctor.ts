@@ -72,6 +72,9 @@ export function agentStatus(def: AgentDefinition, tools: readonly DoctorTool[], 
     }
     const cli = tool(def.id);
     if (cli && !cli.path) return { ...base, state: "missing", summary: `The ${cli.name} CLI is not installed – the ACP adapter needs it and its login.`, fix: cli.install, driver: "ACP adapter" };
+    if (def.id === "codex" && ctx.codexLogin === "unknown") {
+      return { ...base, state: "unknown", summary: "Codex is installed. Its sign-in check was inconclusive.", fix: undefined, driver: "ACP adapter" };
+    }
     if (def.id === "codex" && ctx.codexLogin === "none") {
       const key = ctx.unapprovedKeys("codex")[0];
       if (key) return { ...base, state: "needsLogin", summary: `Codex found. ${key} is set but not passed to Codex – allow it for this agent, or run \`codex login\` and sign in with ChatGPT.`, fix: ctx.approveHint("codex", [key]), driver: "ACP adapter" };

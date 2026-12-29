@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import type { AgentSnapshot } from "@based/brain";
+import type { HomeItem, HomeList } from "@based/brain/home";
+import { expect, it, vi } from "vitest";
+import { mount } from "../shell/testDom.js";
+import { ActiveProjects } from "./ActiveProjects.js";
+import type { ProjectsWork } from "./mapSteps.js";
+
+const snap: AgentSnapshot = {
+  tasks: [], schedules: [], runs: [], spentEUR: 0,
+  main: { v: 1, kind: "main", permissions: { mode: "askEdits", rules: "" } },
+  projects: ["a", "b", "c", "d", "paused", "done"].map(id => ({
+    id, name: "Same name", createdAt: 0, updatedAt: 0,
+    data: { v: 1, status: id === "done" ? "done" : id === "paused" ? "paused" : "active", createdAt: 0 },
+  })),
+};
+const item = (projectID: string, title: string, kind: "running" | "question" | "finished" = "running"): HomeItem =>
+  ({ projectID, key: projectID + kind, kind, group: kind === "question" ? "needs" : kind, title, atMs: 1, canDone: false });
+const list = (...items: HomeItem[]): HomeList => ({ items, waiting: 0, groups: [] });
+const work: ProjectsWork = {
+  a: { open: [{ id: "t", title: "Check release", phase: "open", assignees: [], runIDs: [], updatedAtMs: 1 }], doneIDs: ["closed"] },
+};
+
+it("omits inactive, unassigned, unknown and completed-only work, even with a late update", () => {
+  const view = mount(<ActiveProjects snap={snap} list={list(item("done", "stale"), item("paused", "late"), item("", "orphan"),
+    item("missing", "unknown"), item("a", "result", "finished"))} onNavigate={vi.fn()} />);
+  try {
+    expect(view.host.innerHTML).toBe("");
+  } finally { view.unmount(); }
+});
+
+it("shows three actionable projects in priority order, strips formatting and uses IDs even for identical names", () => {
+  const go = vi.fn();
+  const view = mount(<ActiveProjects snap={snap} list={list(item("a", "Compile"), item("b", "Build"),
+    item("b", "**Review**", "question"), item("c", "Test"), item("d", "Package"))} onNavigate={go} work={work} />);
+  try {
+    const rows = view.host.querySelectorAll<HTMLButtonElement>("li button");
+    expect(rows.length).toBe(3);
+    expect(rows[0]!.textContent).toContain("Needs you · Review");
+    expect(rows[0]!.textContent).not.toContain("done");
+    expect(rows[1]!.textContent).toContain("1 of 2 done");
+    expect(rows[1]!.querySelector("[data-part]")?.getAttribute("data-part")).toBe("0.50");
+    rows[0]!.click();
+    expect(go).toHaveBeenLastCalledWith({ name: "project", id: "b" });
+    view.press("View all projects");
+    expect(go).toHaveBeenLastCalledWith({ name: "team", tab: "projects" });
+  } finally { view.unmount(); }
+});
+
+it("shows an open tracker task without an agent, then removes the section when it closes", () => {
+  const go = vi.fn();
+  const view = mount(<ActiveProjects snap={snap} list={list()} work={work} onNavigate={go} />);
+  try {
+    expect(view.text()).toContain("Next · Check release");
+    view.render(<ActiveProjects snap={snap} list={list()} work={{ a: { open: [], doneIDs: ["closed", "t"] } }} onNavigate={go} />);
+    expect(view.host.innerHTML).toBe("");
+  } finally { view.unmount(); }
+});

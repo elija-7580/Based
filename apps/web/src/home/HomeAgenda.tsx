@@ -12,8 +12,10 @@ import { commandVisible } from "../shell/beta.js";
 import type { Route } from "../shell/router.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import "./desktopAgenda.css";
 
-export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay, all, now, events, notice }: {
+export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay, all, now, events, notice, desktop, allWork, onAllWork }: {
+  desktop?: boolean; allWork?: boolean; onAllWork?: () => void;
   lastMeeting: boolean; client: StoreClient; state: ShellState; onNavigate: (route: Route) => void;
   notice?: string | undefined;
   events: readonly CalendarEvent[]; day: number | undefined; onDay: (day: number | undefined) => void; all: HomeList; now: number;
@@ -30,37 +32,42 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
     }, () => { if (live) setRecent(undefined); });
     return () => { live = false; };
   }, [lastMeeting, client, state.ready, state.outline, state.titles]);
-  return <section className="home-agenda" aria-label="Agenda" data-testid="home-agenda">
+  const selected = desktop ? (allWork ? undefined : day ?? dayStart(now)) : day;
+  const heading = desktop && selected === dayStart(now) ? "Today" : "Agenda";
+  const days = Array.from({ length: 7 }, (_, i) => dayStart(now, i));
+  return <section className="home-agenda" data-agenda-view={desktop ? (allWork ? "work" : "day") : undefined} aria-label="Agenda" data-testid="home-agenda">
     <header className="home-agenda-head">
-      <h2 className="t-heading">Agenda</h2>
+      <h2 className="t-heading">{heading}</h2>
       <nav aria-label="Agenda shortcuts">
         {commandVisible("calendar") ? <BasedButton label="Calendar" variant="ghost" onClick={() => onNavigate({ name: "calendar" })} /> : null}
-        {day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} />
+        {!desktop && day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} />
           : commandVisible("calls") ? <BasedButton label="Meetings" variant="ghost" onClick={() => onNavigate({ name: "meetings" })} /> : null}
       </nav>
     </header>
     <div className="agenda-date t-meta">
-      <span>{dates.format(day ?? now)}</span>
+      <span>{dates.format(selected ?? now)}</span>
+      {desktop && onAllWork && <BasedButton label={allWork ? "Today" : "All work"} variant="ghost"
+        onClick={allWork ? () => onDay(undefined) : onAllWork} />}
       {notice && <span role="status">{notice}</span>}
     </div>
-    <ol className="agenda-strip" aria-label="Next seven days" data-chosen={Array.from({ length: 7 }, (_, i) => dayStart(now, i)).includes(day ?? NaN) ? "" : undefined}>
-      {Array.from({ length: 7 }, (_, i) => {
-        const at = dayStart(now, i);
+    <ol className="agenda-strip" aria-label="Next seven days" data-chosen={days.includes(selected ?? NaN) ? "" : undefined}>
+      {days.map((at, i) => {
         const date = new Date(at);
         const label = dayText(at, "long");
-        const appointments = daySchedule(events, at).length;
-        const tasks = all.items.filter(item => item.kind === "due" && onAgendaDay(item, at)).length;
-        const count = tasks + appointments;
-        const active = at === day;
+        // Desktop counts just what can be opened here, excluding elapsed or snoozed appointments.
+        const count = desktop ? all.items.filter(item => onAgendaDay(item, at)).length
+          : daySchedule(events, at).length + all.items.filter(item => item.kind === "due" && onAgendaDay(item, at)).length;
+        const active = at === selected;
+        const action = !active ? "Show " : !desktop ? "Show all days, selected " : i === 0 ? "Selected " : "Show today, selected ";
         return <li key={at} data-today={i === 0 ? "" : undefined} data-active={active ? "" : undefined}>
           <span className="t-meta" aria-hidden="true" data-short={weekdays.format(date).slice(0, 2)}>{i === 0 ? "Today" : weekdays.format(date)}</span>
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
-            ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + (all.groups.some(g => g.cut?.includes(at)) ? "+" : "") + " scheduled"}
-            onClick={() => onDay(active ? undefined : at)} />
+            ariaLabel={action + label + ", " + count + (all.groups.some(g => g.cut?.includes(at)) ? "+" : "") + " scheduled"}
+            onClick={() => onDay(active || (desktop && i === 0) ? undefined : at)} />
         </li>;
       })}
     </ol>
-    {lastMeeting && recent && day === undefined ? <BasedLinkRow label={recent.title} meta="Last meeting" icon={<Icon name="phone" size={16} />} testID="home-last-meeting"
+    {lastMeeting && recent && day === undefined && (!desktop || allWork) ? <BasedLinkRow label={recent.title} meta="Last meeting" icon={<Icon name="phone" size={16} />} testID="home-last-meeting"
       onClick={() => onNavigate({ name: "call", id: recent.id })} /> : null}
   </section>;
 }

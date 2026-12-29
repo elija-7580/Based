@@ -129,6 +129,7 @@ export interface RunData {
   /** Plan (`agentPlan`) und Knoten, aus dem der Lauf entstand. */
   planID?: string;
   planNodeID?: string;
+  workflow?: import("./workflows.js").ProjectWorkflowRef;
   /**
    * Lauf eines Agenten außerhalb von Based (Claude Code, Codex …), der sich über MCP selbst eingetragen hat
    * (`create_run` mit `external: true`). Based führt ihn nie aus und meldet ihn ohne Lease nicht als unterbrochen;
@@ -173,6 +174,7 @@ export interface RunApproval {
 export type ProjectStatus = "active" | "paused" | "done";
 
 export interface ProjectData {
+  workflows?: import("./workflows.js").ProjectWorkflow[];
   v: 1;
   status: ProjectStatus;
   goal?: string;

@@ -18,7 +18,7 @@
 //
 // Das alte Seiten-Y.Doc (`page:<id>`, y-prosemirror) gibt es nicht mehr (BSD-407 Teil 4c): sein Inhalt stand immer in
 // den Records, aus denen dieses Dokument gefüllt wird.
-import { arrivedText, blockCommands, isPageLike, mergeConcurrentText, plainText, runsOf, textDistance, toRichText, type Block, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { alignTextUnits, arrivedText, blockCommands, isPageLike, mergeConcurrentText, plainText, runsOf, textDistance, toRichText, type Block, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import * as Y from "yjs";
 
 /** Y.Map mit den Texten im Dokument. */
@@ -117,9 +117,8 @@ function piecesOfY(ytext: Y.Text): Piece[] {
 const samePiece = (a: Piece, b: Piece) => a.t === b.t && a.key === b.key;
 
 /**
- * Y.Text auf den Stand der Läufe bringen, mit möglichst kleiner Änderung: gleicher Anfang und gleiches Ende bleiben,
- * dazwischen wird gelöscht und eingefügt; ist nur die Formatierung anders, wird umformatiert (gleichzeitiges Tippen
- * eines anderen in diesem Bereich bleibt erhalten).
+ * Gleiche Teile behalten ihre Yjs-IDs, auch zwischen zwei Änderungen in einem Record. Sonst könnten zwei
+ * getrennte Fenster denselben unveränderten Text löschen und beim Abgleich zwei neue Kopien einfügen (Issue 781).
  */
 export function writeRuns(ytext: Y.Text, text: RichText | undefined): boolean {
   const target = piecesOfRuns(runsFrom(text));
@@ -147,6 +146,36 @@ export function writeRuns(ytext: Y.Text, text: RichText | undefined): boolean {
     }
     return true;
   }
+  if (oldMid.length && newMid.length) {
+    const unit = (q: Piece) => ({ ...q.run, t: q.t });
+    const at = alignTextUnits(oldMid.map(unit), newMid.map(unit));
+    let start = 0, next = 0, pos = from;
+    for (let i = 0; i < oldMid.length; i++) {
+      const j = at[i]!;
+      if (j < 0) continue;
+      if (start < i || next < j) replacePieces(ytext, pos, oldMid.slice(start, i), newMid.slice(next, j));
+      while (next < j) pos += newMid[next++]!.t.length;
+      // Auch bei gleichzeitigem Einfügen und Formatieren bleiben die ursprünglichen Zeichen erhalten.
+      const before = oldMid[i]!, after = newMid[next++]!;
+      let len = after.t.length;
+      if (before.key !== after.key) {
+        if (after.run.mention === undefined && after.run.eq === undefined) {
+          while (i + 1 < at.length && at[i + 1] === next && newMid[next]!.key === after.key && oldMid[i + 1]!.key !== after.key) {
+            len += newMid[next++]!.t.length;
+            i++;
+          }
+        }
+        ytext.format(pos, len, attrsOf(after.run, before.atom));
+      }
+      pos += len;
+      start = i + 1;
+    }
+    replacePieces(ytext, pos, oldMid.slice(start), newMid.slice(next));
+  } else replacePieces(ytext, from, oldMid, newMid);
+  return true;
+}
+
+function replacePieces(ytext: Y.Text, from: number, oldMid: Piece[], newMid: Piece[]) {
   const delLen = oldMid.reduce((x, q) => x + q.t.length, 0);
   if (delLen > 0) ytext.delete(from, delLen);
   let pos = from;
@@ -165,7 +194,6 @@ export function writeRuns(ytext: Y.Text, text: RichText | undefined): boolean {
     pos += str.length;
     i = j;
   }
-  return true;
 }
 
 /** Was davon aus Records kam: Das schreibt nur, wer das Y.Text angelegt hat, der Server. Der Rest ist live getippt. */

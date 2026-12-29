@@ -44,6 +44,8 @@ import { ApprovalDialog } from "./ApprovalDialog.js";
 import { useFilingQueue } from "../phone/filingQueue.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
+import { ALL_PROJECTS, decisionDeck } from "./decisionDeck.js";
+import { DecisionReview } from "./DecisionReview.js";
 import { decisionRows, forYouRows, hasDecision } from "./forYouRows.js";
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
@@ -107,14 +109,18 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const notifications = snap?.notifications ?? [];
   const captures = useMemo(() => new Map(notifications.filter(n => n.data.kind === "capture").map(n => [n.id, n])), [notifications]);
-  const decisions = useMemo(() => decisionRows(notifications), [notifications]);
+  const [project, setProject] = useState(ALL_PROJECTS);
+  const [reviewKey, setReviewKey] = useState<string>();
+  const waitingRows = useMemo(() => decisionRows(notifications), [notifications]);
+  const deck = useMemo(() => snap && view === "needsYou" ? decisionDeck(snap, project, waitingRows) : undefined, [snap, project, waitingRows, view]);
+  const decisions = useMemo(() => deck?.cards.map(c => c.row) ?? [], [deck]);
   const all = useMemo(() => view === "needsYou" ? decisions : view === "forYou" ? forYouRows(notifications)
     : inboxRows(notifications, category ? { categories: [category] } : {}), [notifications, category, view, decisions]);
   const rows = useMemo(() => (unreadOnly ? all.filter((r) => r.unseen || held.has(r.key)) : all), [all, unreadOnly, held]);
   const lines = useMemo(() => inboxLines(rows, now), [rows, now]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
-  const waiting = decisions.length;
+  const waiting = waitingRows.length;
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   // Die Nachricht nennt nur die Handlung („Wants to move a page to the Trash“); welche Seite, sagt der Lauf.
   const runs = useMemo(() => new Map(snap?.runs.map((r) => [r.id, r])), [snap?.runs]);
@@ -356,6 +362,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const empty = total === 0
     ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
     : view === "forYou" ? { title: "You’re caught up", text: "Open All to see routine updates." }
+    : view === "needsYou" && project !== ALL_PROJECTS ? { title: "No decisions in this project", text: "Choose All projects to see other decisions." }
     : view === "needsYou" ? { title: "Nothing needs you", text: "Approvals and questions from agents appear here." }
     : view === "ideas" ? { title: "No ideas waiting", text: "Press Q to write one down, or record it on your phone." }
     : unreadOnly
@@ -367,13 +374,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const nativeList = nativeRows(), queue = useFilingQueue();
   const filed: NativeSection[] = queue ? [{ id: "filing", title: "Quick notes", rows: [nativeList.row({ id: "filing-queue", title: queue.title, lead: symbolLead("inbox"), ...(queue.count ? { end: String(queue.count) } : {}) }, () => queue.open())] }] : [];
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
-    title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
+    title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter }
+      : deck && (waiting || project !== ALL_PROJECTS) ? { filters: deck.options, filter: project } : {}),
     sections: [...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })), ...filed],
     ...(rows.length || filed.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
-  }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: setFilter, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
+  }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: id => { if (deck?.options.some(p => p.id === id)) setProject(id); else if (view === "all" && FILTERS.some(f => f.id === id)) setFilter(id); }, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
 
   return (
     <div className="inbox" {...(listed ? { "data-native-page": "inbox" } : {})} onPaste={(e) => {
@@ -419,6 +427,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v as InboxView)} testID="notifications-views"
           items={views} />
+        {view === "needsYou" && !drawn && deck && (waiting || project !== ALL_PROJECTS) ? <>
+          <BasedPicker label="Project" options={deck.options} value={project} onChange={setProject} defaultValue={ALL_PROJECTS} testID="notifications-project" />
+          <BasedButton label="Review one by one" disabled={!rows.length} onClick={() => setReviewKey(current?.key ?? rows[0]?.key)} />
+        </> : null}
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
       {picked.size > 0 && view !== "suggestions" ? (
@@ -463,6 +475,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "0 – 4" : "0 – 3", label: "switch view" }]} /> : null}
       </div>
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} {...(toast?.undo ? { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => toast.undo!()} /> } : {})} testID="notifications-toast">{toast?.text}</BasedToast>
+      {reviewKey && view === "needsYou" && !drawn && deck && snap ? <DecisionReview client={client} snap={snap} cards={deck.cards} initial={reviewKey}
+        writable={writable} onClose={() => setReviewKey(undefined)} onNavigate={onNavigate} /> : null}
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
         if (request) onNavigate({ name: "notifications" });

@@ -59,7 +59,10 @@ import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
 import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from "../shell/layoutOptions.js";
 import { WorkProgress } from "../home/WorkSummary.js";
-import { calendarNotice, workList } from "../home/overview.js";
+import { ActiveProjects } from "../home/ActiveProjects.js";
+import { continuingPages, dailySummary } from "../home/dailyHome.js";
+import "../home/dailyHome.css";
+import { agendaList, calendarNotice, workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
@@ -150,6 +153,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   }, [media]), () => media.matches);
   const replies = useHomeMail(client, state.ready, phone);
   const prefs = useLayoutOptions();
+  const daily = !phone && prefs.daily;
+  const [allWork, setAllWork] = useState(false);
+  useEffect(() => { if (!daily || !prefs.calendar) setAllWork(false); }, [daily, prefs.calendar]);
+  const schedule = daily && prefs.calendar && !allWork;
+  const [localRequest, setLocalRequest] = useState<string>();
   const [customizing, customize] = useState(false);
   const [event, editEvent] = useState<CalendarEvent>();
   const [eventsOnly, showEvents] = useState(false);
@@ -171,17 +179,18 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     window.addEventListener(PHONE_SECTION, go);
     return () => window.removeEventListener(PHONE_SECTION, go);
   }, [phone]);
-  const { recent, favorites } = useMemo(() => {
+  const { recent, favorites, continuing } = useMemo(() => {
     const o = state.outline;
-    if (!o) return { recent: [], favorites: [] };
+    if (!o) return { recent: [], favorites: [], continuing: [] };
     const trashed = new Set(o.trash.map((t) => t.id));
     const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
     const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
+      continuing: daily ? continuingPages(recentList, id => show(id) ? state.titles.get(id) : undefined) : [],
       recent: resumePages(recentList).filter(r => show(r.id) && state.titles.get(r.id)?.trim()).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
     };
-  }, [phone, recentList, state.outline, state.titles]);
+  }, [daily, phone, recentList, state.outline, state.titles]);
   const resume = recent.find(page => page.title !== WELCOME_TITLE);
   const otherPages = phone ? recent.filter(r => !favorites.some(f => f.id === r.id)) : recent;
   const showAgenda = !phone || section === "agenda";
@@ -276,7 +285,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     ? cal.events.filter(e => !e.calendarID || !excluded.includes(derivedID("visible-calendar", e.calendarID))) : [], [cal.loaded, cal.events, excluded, prefs.calendar]);
 
   // Am Telefon gibt es keine Karte am Eingabefeld: der eigene Auftrag steht wie jeder andere in der Liste.
-  const composer = useMemo((): ReturnType<typeof composerTask> => (snap && !phone ? composerTask(snap.tasks, snap.runs, now, dismissed) : {}), [snap, now, dismissed, phone]);
+  const composer = useMemo((): ReturnType<typeof composerTask> => {
+    if (!snap || phone) return {};
+    const card = composerTask(snap.tasks, snap.runs, now, dismissed);
+    // Restored questions belong in Needs you. Only a request made here owns the large view.
+    return daily && card.id !== localRequest ? {} : card;
+  }, [snap, now, dismissed, phone, daily, localRequest]);
   const composerView = composer.id && snap ? taskCard(snap.tasks.find((t) => t.id === composer.id)!, snap.runs, projectName) : undefined;
   // `due` nur für den Satz der Begrüßung („Due today: …“); in der Liste stehen die Zeilen aus `briefDue` selbst
   const dueToday = useMemo(() => briefDue.items.filter((d) => d.dueMs >= dayStart(Date.now()) && d.dueMs < dayStart(Date.now(), 1)), [briefDue, hour]);
@@ -302,10 +316,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
-  const day = showAgenda && prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
+  const day = showAgenda && prefs.calendar && (daily || view !== "agents") && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
   const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
     [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
-  const list = useMemo(() => workList(today, view, day), [today, view, day]);
+  const list = useMemo(() => schedule ? agendaList(today, day ?? dayStart(now), now)
+    : workList(today, daily && allWork ? "all" : view, day), [today, view, day, schedule, now, daily, allWork]);
+  // Explicit actions in the centre can open a decision or a run outside today's agenda.
+  // Keyboard selection and batch operations must still only traverse visible calendar rows.
+  const detailItems = schedule ? today.items : list.items;
 
   // Erledigte Karte nach der Haltezeit pünktlich wegschicken
   const [, tick] = useState(0);
@@ -352,7 +370,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       if (home?.isConnected && home === homeRef.current && !followTarget.current) onNavigate({ name: "chat", id: "main" });
       return true;
     }
-    await rt.submit(text, projectID ? { projectID } : {});
+    const submitted = await rt.submit(text, projectID ? { projectID } : {});
+    if (!phone) setLocalRequest(submitted.id);
     if (!phone) setSelectedKey(undefined);
     return true;
   };
@@ -402,7 +421,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const card = t && snap ? taskCard(t, snap.runs, projectName) : undefined;
     const prior = reviewRun(snap, t?.data.runID);
     // Wartet ein Agent dieses Auftrags auf ein Ja, führt die Karte selbst dorthin, statt nur in seine Aufzeichnung.
-    const waiting = snap && list.items.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
+    const waiting = snap && detailItems.find((it) => it.needs && it.runID && snap.runs.some((r) => r.id === it.runID && r.data.taskID === taskID));
     return {
       projects: snap?.projects,
       onAnswer: (o, context) => context ? rt.runner.answer(taskID, o, context) : act(() => rt.runner.answer(taskID, o)),
@@ -442,7 +461,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Eine Seite, die in der Vorschau offen ist, bleibt offen, auch wenn ihr Eintrag die Liste verlässt (z. B. weil
   // man das Kästchen in der Seite selbst abhakt): sonst schlösse sich die Seite mitten im Schreiben.
   const lastSelected = useRef<HomeItem | undefined>(undefined);
-  const atKey = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
+  const atKey = selectedKey ? detailItems.find((it) => it.key === selectedKey) : undefined;
   // Die Zeile „… more to-dos in pages“ lässt sich mit J/K erreichen, hat aber keine Vorschau: Enter klappt auf.
   const moreKey = atKey?.kind === "more" ? atKey.key : undefined;
   const inList = moreKey ? undefined : atKey;
@@ -475,11 +494,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const answer = selectedTask && snap ? taskCard(selectedTask, snap.runs, projectName).answer : undefined;
   useEffect(() => {
     if (!wantRun) return;
-    const it = list.items.find(x => x.runID === wantRun);
+    const it = detailItems.find(x => x.runID === wantRun);
     if (!it) return;
     if (it.key !== selectedKey) { setStep(undefined); selectKey(it.key); }
     if (it.kind === "finished") setWantRun(undefined);
-  }, [wantRun, list, selectedKey]);
+  }, [wantRun, detailItems, selectedKey]);
   const selectedRun = selected?.kind === "finished" && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined;
   // Dieselbe Regel wie auf der Lauf-Seite: Folgeaufträge für beendete Läufe eines Agenten oder einer Routine.
   const followable = selectedRun && state.status.state !== "readonly" && isRunFinished(selectedRun.data.status)
@@ -913,6 +932,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);
+  const dailyLine = daily && snap && !loadError ? dailySummary(today, now) : "";
   // Only the list knows about mail and unfiled ideas. Do not repeat a narrower count in the agent update.
   const agentOnly = model && needs !== model.needsYou.length;
   const segments = model && (!agentOnly || model.done.length || model.running.length || model.queued?.length || model.planned.length)
@@ -925,8 +945,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
-  const agenda = prefs.calendar && <HomeAgenda notice={notice} lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
-          onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
+  const agenda = prefs.calendar && <HomeAgenda notice={notice} lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={daily ? today : allItems} day={day} desktop={daily} allWork={allWork}
+          onAllWork={() => { setAllWork(true); setFocusDay(undefined); setSelectedKey(undefined); }}
+          onDay={(value) => { if (!daily && prefs.view === "agents") showEvents(true); setAllWork(false); setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
     { keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
     ...(request && !isRequest(request.runID) ? [{ keys: ACTION_KEYS.allow, label: "allow" }, { keys: ACTION_KEYS.deny, label: "deny" }] : []),
@@ -947,6 +968,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
       // Elija 24.12.2026: Auf die Begrüßung folgt, was einen braucht. Älteres Fertiges steht hier statt im Kopf.
       { label: "Completed work…", description: `Everything finished, beyond the last ${HOME_FINISHED_MS / 3_600_000} hours`, onSelect: () => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS)) },
+      { label: daily ? "Use classic Home" : "Use Daily Home", description: daily ? "Show the project tree and work list" : "Focus on decisions, active projects and today's schedule",
+        onSelect: () => { setSelectedKey(undefined); setAllWork(false); setFocusDay(undefined); updateLayout({ daily: !daily }); } },
       { label: "Customize this page…", description: "What this page shows", onSelect: openLayout },
       // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
       ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
@@ -959,9 +982,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             {briefExport}
           </div>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null
-            : <span className={prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
+            : <span className={daily || (prefs.briefing && segments.length) ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
           {sentence}
-          {limited && <BasedLinkRow label="Older results" meta="Inbox"
+          {dailyLine && <p className="home-daily-summary t-desc" data-testid="daily-summary">{dailyLine}</p>}
+          {!daily && limited && <BasedLinkRow label="Older results" meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
             onOpen={item => { setHistoryStart(undefined); open(item); }} />}
@@ -997,29 +1021,30 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const card = taskCard(newest, snap!.runs, projectName);
     return card.phase === "handedOff" ? card : undefined;
   }, [snap, composer.id, dismissed]);
-  const requested = composerView ?? handed;
+  const requested = composerView ?? (daily && handed?.id !== localRequest ? undefined : handed);
   // Wer der Anfrage zusieht, sieht auch ihr Ergebnis: ist sie fertig, geht an derselben Stelle ihr Eintrag auf.
   const watched = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (daily && watched.current !== localRequest && !requested) { watched.current = undefined; return; }
     if (requested) { watched.current = requested.id; return; }
     const id = watched.current;
     if (!id || phone) return;
     if (dismissed.has(id)) { watched.current = undefined; return; }
     const settled = snap?.tasks.find((t) => t.id === id)?.data.state !== "delegated";
-    const item = list.items.find((it) => it.taskID === id && (it.kind === "question" || it.kind === "approval" || (settled && it.kind === "finished")));
+    const item = detailItems.find((it) => it.taskID === id && (it.kind === "question" || it.kind === "approval" || (settled && it.kind === "finished")));
     if (!item) return;
     watched.current = undefined;
     if (!selectedKey && !step) selectKey(item.key);
-  }, [requested?.id, list, phone]);
+  }, [requested?.id, detailItems, phone, daily, localRequest]);
   const openStep = (next: MapStep) => {
     // Eine Aufgabe ohne Lauf: ihre Zeile in der Liste zeigt die Vorschau (abhaken, „Open task“); sonst öffnet sie sich selbst.
     if (next.rowID && !next.runID) {
-      const row = list.items.find((it) => it.due?.rowID === next.rowID);
+      const row = detailItems.find((it) => it.due?.rowID === next.rowID);
       if (row) setSelectedKey(row.key);
       else onOpenPage(next.rowID);
       return;
     }
-    const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
+    const item = detailItems.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
     // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
     if (item && (next.state === "needs" || !next.runID)) setSelectedKey(item.key);
     // Elija 24.12.2026: ein fertiger Schritt ersetzt nicht mehr die Übersicht, er öffnet seinen Lauf (Zurück führt hierher).
@@ -1107,7 +1132,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       </div>}
       {!phone && <h2 className="sr-only">Work list</h2>}
       {loadError}
-      {empty && loadError ? null : empty && !phone ? (
+      {empty && loadError ? null : empty && schedule ? (
+        <section className="home-empty" data-testid="home-empty">
+          <p className="t-desc">{notice ? "No dated items to show." : "Nothing scheduled for this day."}</p>
+        </section>
+      ) : empty && !phone ? (
         <section className="home-empty" data-testid="home-empty">
           <BasedEmpty title={day !== undefined ? emptyDay : composerView ? "Current request" : view === "tasks" ? "No open tasks" : view === "events" ? "No upcoming events" : view === "agents" ? "No agent activity" : "No open decisions"}
             description={day !== undefined ? dayInfo : composerView ? composerView.input : "Your tasks, ideas and requests will appear here."}
@@ -1156,7 +1185,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
+            <NeedsYouRows items={needsItems}
+              onViewAll={daily && commandVisible("notifications") ? () => onNavigate({ name: "notifications", at: "needsYou" }) : undefined} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
               first={(it) => {
                 // Nur, was hier auch beantwortet werden kann: der Lauf wartet noch, und seine Angaben sind da.
                 // Eine Mail geht nach außen: sie wird ganz gelesen, mit allen Empfängern, bevor Allow dasteht (Review).
@@ -1171,20 +1201,26 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
                 doneMany([it]);
                 return streak.current?.work;
               }} />}
-            {prefs.recent && !phone ? recentCards : null}
+            {prefs.recent && !phone && !daily ? recentCards : null}
             {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
               {requestCard}
             </section> : null}
-            {projects && <header className="home-section-head">
+            {daily && !allWork && projects && snap && <ActiveProjects snap={snap} list={today} work={projectWork} onNavigate={onNavigate} />}
+            {daily && prefs.recent && continuing.length > 0 && <section className="home-continue" data-testid="home-continue">
+              <h2 className="t-heading">Continue working</h2>
+              {continuing.map(r => <BasedLinkRow key={r.id} label={r.title} meta={ago(r.editedAt, now)}
+                icon={<Icon name="page" size={16} />} onClick={() => onOpenPage(r.id)} />)}
+            </section>}
+            {projects && (!daily || allWork) && <header className="home-section-head">
               <h2 className="t-heading">Projects</h2>
               <BasedSwitcher label="Home view" value={stage} onChange={(id) => {
                 setStage(id as StageView);
                 updateLayout({ stage: id as StageView });
               }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }]} />
             </header>}
-            {projects}
-            {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
+            {(!daily || allWork) && projects}
+            {prefs.progress && <WorkProgress list={schedule ? today : list} onSelect={setSelectedKey} />}
             {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} cutDays={briefDue.cutDays} chart />}
 
           </section>
@@ -1208,7 +1244,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}
   </aside>;
   return (
-    <div className="home" data-testid="home" ref={homeRef} data-section={phone ? section : undefined} data-selected={selected && !inline ? "" : undefined}
+    <div className="home" data-daily={daily ? "" : undefined} data-testid="home" ref={homeRef} data-section={phone ? section : undefined} data-selected={selected && !inline ? "" : undefined}
       onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)} onScrollCapture={(e) => markRolling(e.target)}>
      <div className="home-inner">
       {headActions}

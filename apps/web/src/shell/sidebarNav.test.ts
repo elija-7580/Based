@@ -1,13 +1,13 @@
-// BSD-281: Einträge der Seitenleiste – Stammplätze, Coding nur im erweiterten Modus, anpinnen/lösen/ausblenden pro
+// BSD-281: Einträge der Seitenleiste – Stammplätze, Coding im Chat, anpinnen/lösen/ausblenden pro
 // Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 22.12.2026 (eine beschriftete Leiste): oben Home, Inbox,
-// Tasks, Projects, Calendar, Mail, Chat, Agents, Library, mit „Erweitert“ auch Coding; unten Trash, Settings; Graph ohne Stammplatz.
+// Chat, Projects, Tasks, Calendar, Mail, Library, Agents; unten Trash, Settings; Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
 import { areaParent, cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
 // 22.12.2026: eine beschriftete Leiste mit neun Bereichen, auch Projects und Chat.
-const TOP = ["home", "notifications", "tasks", "calendar", "mail", "team", "library"];
+const TOP = ["home", "notifications", "chat", "projects", "tasks", "calendar", "mail", "library", "team"];
 const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
@@ -16,6 +16,16 @@ describe("Seitenleiste: Einträge", () => {
     for (const prefs of [EMPTY_NAV_PREFS, custom]) {
       expect(navLayout(prefs, { ...basic, workspace: true }).top).toEqual(navLayout(prefs, basic).top);
     }
+  });
+  it("keeps personal links, order and hidden targets when Chat and Projects become primary", () => {
+    const saved = cleanNavPrefs({ order: ["mail", "chat", "home"], pinned: ["drive", "chat"], hidden: ["projects"] });
+    expect(navLayout(saved, basic).top).toEqual(["mail", "chat", "home", "notifications", "tasks", "calendar", "library", "team", "drive"]);
+    const moved = moveNav(saved, "chat", "footer", "settings", basic);
+    expect(navPlace("chat", moved, basic)).toBe("footer");
+    expect(navPlace("projects", moved, basic)).toBe("none");
+    expect(navLayout(moved, { ...basic, ai: false }).footer).not.toContain("chat");
+    expect(areaParent("chat")).toBe("chat");
+    expect(areaParent("projects")).toBe("projects");
   });
   it("keeps legacy coding pins out of navigation in both modes", () => {
     expect(navLayout(EMPTY_NAV_PREFS, basic)).toEqual({ top: TOP, footer: FOOT });
@@ -85,7 +95,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
     p = moveNav(p, "chat", "top", undefined, basic);
     expect(navLayout(p, basic).top).toEqual([...TOP.filter(id => id !== "chat"), "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "tasks", "mail", "team", "library", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "projects", "tasks", "mail", "library", "team", "chat"]);
   });
 
   it("moves between groups and restores hidden or pinned shortcuts", () => {
