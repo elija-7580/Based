@@ -1033,6 +1033,11 @@ export class AgentStore {
       else if (patch.approval) d.approval = patch.approval;
       if (patch.resume === null) delete d.resume;
       else if (patch.resume) d.resume = patch.resume;
+      // A stopped attempt cannot keep either a pending question or permission to resume it.
+      if (patch.status === "cancelled") {
+        delete d.approval;
+        delete d.resume;
+      }
       if (patch.grantedCall) d.grantedCall = patch.grantedCall;
       else if (patch.status) delete d.grantedCall;
       if (patch.addUsage) {

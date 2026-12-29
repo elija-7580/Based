@@ -112,6 +112,20 @@ describe("Auftrag zuerst speichern", () => {
     expect(agents.runs().find((x) => x.data.taskID === t.id)?.data).toMatchObject({ kind: "main", status: "done" });
   });
 
+  it("stopping between approval and execution drops the saved permission before retry", () => {
+    const { agents } = setup();
+    const agent = agents.createAgent({ name: "Triage" });
+    const run = agents.createRun({ kind: "subagent", status: "queued", agentID: agent.id, title: "Review", instructions: "Check the issue",
+      resume: { callID: "comment", name: "github_comment", arguments: { issue: "studio/site#1", body: "Reviewed." }, server: "server-decision", ok: true } });
+    expect(agents.run(run.id)?.data.resume?.ok).toBe(true);
+    const stopped = agents.stopRun(run.id);
+    expect(stopped?.data.status).toBe("cancelled");
+    expect(stopped?.data.resume).toBeUndefined();
+    const retried = agents.restartRun(run.id, 0);
+    expect(retried.data.status).toBe("queued");
+    expect(retried.data.resume).toBeUndefined();
+  });
+
   it("„Stop“ während der Planung: nichts wird angelegt, der Lauf ist abgebrochen und bleibt es, die Eingabe steht im Eingang", async () => {
     const { agents, backend, store } = setup();
     const r = runner(backend, new RulesPlannerEngine({ delayMs: 60 }));
