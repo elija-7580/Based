@@ -2,9 +2,9 @@
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
     "px": 112,
-    "button": 218,
+    "button": 216,
     "astryx": 120,
-    "popup": 48
+    "popup": 46
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -290,8 +290,8 @@
       "popup": 1
     },
     "packages/editor/src/ui/MovePicker.tsx": {
-      "button": 3,
-      "popup": 3
+      "button": 1,
+      "popup": 1
     },
     "packages/editor/src/ui/Outline.tsx": {
       "button": 1
