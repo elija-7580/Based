@@ -1,61 +1,61 @@
-success f7ecf9ca9f78c606f1d052940e9b1cceca76e556
-  ✓  217 [webkit] › e2e/settings.spec.ts:343:1 › About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete (3.9s)
-  ✓  219 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (light) (6.2s)
-  ✓  220 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (dark) (6.1s)
-  ✓  218 [webkit] › e2e/shared-accounts.spec.ts:64:3 › Werkzeug: am ersten Gerät verbunden, am zweiten sofort da, Token nur am Server (dark) (15.8s)
-(node:22991) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 11efcf29420a0dd34a71ba39e6ad750fa0d0aeca
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  221 [webkit] › e2e/settings.spec.ts:409:1 › Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite (3.2s)
-  ✓  223 [webkit] › e2e/settings.spec.ts:438:1 › Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin (2.4s)
-  ✓  224 [webkit] › e2e/settings.spec.ts:449:1 › Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen (2.2s)
-  ✓  222 [webkit] › e2e/shared-accounts.spec.ts:109:1 › ohne Häkchen bleibt es am Gerät und lässt sich später freigeben (7.0s)
-(node:23229) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  219 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (light) (8.5s)
+  ✓  220 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (dark) (7.8s)
+  ✓  218 [webkit] › e2e/shared-accounts.spec.ts:64:3 › Werkzeug: am ersten Gerät verbunden, am zweiten sofort da, Token nur am Server (dark) (22.7s)
+  ✓  221 [webkit] › e2e/settings.spec.ts:409:1 › Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite (4.7s)
+(node:22752) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  225 [webkit] › e2e/settings.spec.ts:468:1 › Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner (2.6s)
-  ✓  227 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (9.1s)
-  ✓  226 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (11.9s)
-(node:23505) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  223 [webkit] › e2e/settings.spec.ts:438:1 › Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin (2.7s)
+  ✓  224 [webkit] › e2e/settings.spec.ts:449:1 › Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen (3.3s)
+  ✓  225 [webkit] › e2e/settings.spec.ts:468:1 › Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner (3.7s)
+  ✓  222 [webkit] › e2e/shared-accounts.spec.ts:109:1 › ohne Häkchen bleibt es am Gerät und lässt sich später freigeben (10.9s)
+(node:23061) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  228 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (7.8s)
-  ✓  230 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (3.9s)
-  ✓  229 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (12.2s)
-(node:23778) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  226 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (12.3s)
+  ✓  227 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (16.2s)
+(node:23280) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  231 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (3.1s)
-  ✓  233 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (4.1s)
-  ✓  232 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (11.0s)
-(node:24050) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (10.3s)
+  ✓  230 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (5.5s)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (4.7s)
+  ✓  229 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (16.7s)
+(node:23595) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  234 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (6.6s)
-  ✓  236 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (6.9s)
-  ✓  235 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (11.0s)
-(node:24317) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  232 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (4.0s)
+  ✓  234 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (9.8s)
+  ✓  233 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (15.1s)
+(node:23872) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  237 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (3.9s)
-  ✓  239 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (5.5s)
-  ✓  238 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (11.0s)
-  ✓  240 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.9s)
-(node:24581) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  235 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (7.2s)
+  ✓  237 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (7.6s)
+  ✓  236 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (15.3s)
+(node:24145) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  242 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.6s)
-  ✓  243 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.6s)
-  ✓  241 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (10.7s)
-(node:24909) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  238 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (5.2s)
+  ✓  240 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (8.9s)
+  ✓  239 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (15.8s)
+(node:24414) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  244 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.0s)
-  ✓  246 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.0s)
-  ✓  247 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.5s)
-  ✓  245 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.0s)
-(node:25234) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  241 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (7.3s)
+  ✓  243 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (3.7s)
+  ✓  244 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (4.9s)
+  ✓  242 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (17.5s)
+  ✓  245 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (6.7s)
+(node:24745) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  248 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.0s)
-  ✓  249 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.3s)
-  ✓  250 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (4.0s)
-  ✓  251 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.5s)
-  ✓  253 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.2s)
-  ✓  252 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (7.0s)
-  ✓  254 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (5.1s)
-  ✓  255 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (3.9s)
+  ✓  247 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (5.0s)
+  ✓  248 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (6.0s)
+  ✓  246 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (16.9s)
+  ✓  249 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (5.6s)
+(node:25084) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  250 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (8.8s)
+  ✓  251 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (8.8s)
+  ✓  252 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.4s)
+  ✓  254 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (4.6s)
+  ✓  253 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (9.0s)
+  ✓  255 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (5.9s)
 
   21 skipped
-  234 passed (9.3m)
+  234 passed (13.3m)
