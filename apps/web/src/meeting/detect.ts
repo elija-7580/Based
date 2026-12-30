@@ -35,7 +35,7 @@ const KNOWN: readonly (readonly [string, string])[] = [
 /** Legacy marker from older macOS shells. Unknown microphone owners are intentionally ignored by detection. */
 export const ANY_APP = "*";
 
-/** Name der ersten erkannten Meeting-App, `ANY_APP` ohne App-Angabe, sonst `undefined`. */
+/** Name der ersten bekannten Meeting-App; unknown microphone owners return `undefined`. */
 export function meetingApp(bundleIDs: readonly string[]): string | undefined {
   for (const id of bundleIDs) {
     const low = id.toLowerCase();
