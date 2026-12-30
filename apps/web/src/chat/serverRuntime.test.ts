@@ -109,3 +109,41 @@ it("leaves queued work with the device when an older server answers without sayi
   expect(rt.getState()).toMatchObject({ reachable: true, executes: false });
   expect(rt.reservesQueue()).toBe(false);
 });
+
+it("does not apply readiness from another login while the current server is being checked", async () => {
+  let server = { url: "https://s", token: "first" };
+  const runtime = new ServerRuntime({ server: () => server, fetch: reply({ executes: true, providers: [{ ready: true }] }) });
+  await runtime.refresh();
+  expect(runtime.owns()).toBe(true);
+  server = { ...server, token: "second" };
+  expect(runtime.serverModel()).toEqual({ checking: true });
+  expect(runtime.owns()).toBe(false);
+  expect(runtime.reservesQueue()).toBe(true);
+  await runtime.refresh();
+  expect(runtime.owns()).toBe(true);
+});
+
+it.each([
+  { body: null },
+  { body: { error: "restarting" } },
+  { body: { executes: "yes", providers: [{ ready: true }] } },
+])("keeps the queue reserved and retries promptly after invalid provider status %#", async ({ body }) => {
+  vi.useFakeTimers();
+  try {
+    let calls = 0;
+    const runtime = new ServerRuntime({
+      server: () => ({ url: "https://s", token: "t" }),
+      fetch: async () => Response.json(++calls === 1 ? body : { executes: true, providers: [{ ready: true }] }),
+    });
+    runtime.start();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(runtime.getState().reachable).toBe(false);
+    expect(runtime.reservesQueue()).toBe(true);
+    expect(runtime.owns()).toBe(false);
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(calls).toBe(2);
+    expect(runtime.owns()).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toBe(2);
+  } finally { vi.useRealTimers(); }
+});
