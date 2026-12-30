@@ -1,61 +1,61 @@
-success 11efcf29420a0dd34a71ba39e6ad750fa0d0aeca
-    expect(received).toEqual(expected) // deep equality
+success 51a8faab61ea853478f202468fbb61a012501bed
+  ✓  296 [chromium] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (7.3s)
+(node:17194) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  297 [chromium] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.3s)
+  ✓  295 [chromium] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (19.0s)
+  ✓  298 [chromium] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (8.1s)
+  ✓  283 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.0m)
+  ✓  300 [chromium] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (6.0s)
+  ✓  302 [chromium] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.5s)
+  ✓  303 [chromium] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (4.5s)
+  ✓  304 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (5.1s)
+  ✓  299 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (18.2s)
+  ✓  301 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (13.0s)
+  ✓  305 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (4.7s)
+  ✓  306 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (8.3s)
+  ✓  308 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (6.4s)
+  ✓  307 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.7s)
+  ✓  310 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (4.6s)
+  ✓  311 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (10.4s)
+  ✓  312 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (7.4s)
+  ✓  313 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (10.2s)
+  ✓  314 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (8.7s)
+  ✓  309 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (26.0s)
+  ✓  315 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (8.8s)
+  ✓  317 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (7.3s)
+  ✓  316 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.9s)
+  ✓  318 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.7s)
+  ✓  320 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.3s)
+  ✓  319 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (6.1s)
+  ✓  322 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.6s)
+  ✓  323 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.1s)
+  ✓  321 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.4s)
+  ✓  324 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.5s)
+  ✓  325 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.5s)
+  ✓  327 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (4.2s)
+  ✓  326 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.5s)
+  ✓  328 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (5.2s)
+  ✓  330 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.8s)
+  ✓  329 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.5s)
+  ✓  332 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.2s)
+  ✓  331 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.4s)
+  ✓  333 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.1s)
+  ✓  335 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.5s)
+  ✓  334 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (10.5s)
+  ✓  336 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.5s)
+  ✓  337 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.7s)
+  ✓  338 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (6.3s)
+  ✓  339 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.8s)
+  ✓  342 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.3s)
+  ✓  340 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.7s)
+  ✓  341 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (11.6s)
+  ✓  343 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (9.0s)
+  ✓  345 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.6s)
+  ✓  344 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.8s)
+  ✓  346 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.9s)
+  ✓  348 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.7s)
+  ✓  347 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (7.7s)
 
-    - Expected  -  1
-    + Received  + 12
-
-    - Array []
-    + Array [
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Repair the red bicycle 5“ (62 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Return the library books“ (62 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Water the plants on the balcony 4“ (62 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Paint the kitchen shelf before the weeke“ (65 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Plan the garden party: guest list, music“ (65 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Clean the old aquarium and find a new pl“ (65 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Tune the piano 3“ (62 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Plan the garden party: guest list, music“ (62 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Sort the photo boxes: summer, winter, mo“ (62 px)",
-    +   "nach „Show Wednesday 30 December, 6 scheduled“: auf fast nichts gekürzt: span.based-row-title „Ask the neighbours for the long ladder 2“ (62 px)",
-    + ]
-
-      114 |     const system = page.getByTestId("settings-page").getByRole("radio", { name: "System" }).first();
-      115 |     if (await system.isVisible()) await system.click();
-    > 116 |     expect.soft(found, "Überlauf oder Überlappung").toEqual([]);
-          |                                                     ^
-      117 |     expect.soft(dead, "tote Knöpfe").toEqual([]);
-      118 |     expect.soft(errors, "Konsolenfehler").toEqual([]);
-      119 |   });
-        at /home/runner/work/Based/Based/apps/web/e2e/sweep.spec.ts:116:53
-
-    Error Context: test-results/sweep-Durchlauf-Home-chromium/error-context.md
-
-  2) [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library ───────────────────────────────────────
-
-    Error: tote Knöpfe
-
-    expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "Library: „New page“ #0",
-    + ]
-
-      115 |     if (await system.isVisible()) await system.click();
-      116 |     expect.soft(found, "Überlauf oder Überlappung").toEqual([]);
-    > 117 |     expect.soft(dead, "tote Knöpfe").toEqual([]);
-          |                                      ^
-      118 |     expect.soft(errors, "Konsolenfehler").toEqual([]);
-      119 |   });
-      120 | }
-        at /home/runner/work/Based/Based/apps/web/e2e/sweep.spec.ts:117:38
-
-    Error Context: test-results/sweep-Durchlauf-Library-chromium/error-context.md
-
-  2 flaky
-    [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home ───────────────────────────────────────────
-    [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library ────────────────────────────────────────
   1 skipped
-  345 passed (11.5m)
+  347 passed (12.0m)
