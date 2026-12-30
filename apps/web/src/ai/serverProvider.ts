@@ -36,21 +36,45 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
         if (!response.ok || !response.body) throw new Error("Model request failed (HTTP " + response.status + ").");
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
+        const interrupted = () => {
+          const message = "Model response interrupted. Try again.";
+          return ++cuts > 2 ? new Error(message) : gone(message);
+        };
+        const invalid = () => new Error("Invalid model response. Try again.");
         let pending = "";
         try {
           for (;;) {
             // Bricht der Strom immer wieder mitten drin ab (sauber zu Ende oder als Netzfehler), ist es kein Neustart:
             // nicht weiter Tokens verbrauchen.
-            const { value, done } = await reader.read().catch((e: unknown) => { if (signal?.aborted) throw e; return { value: undefined, done: true as const }; });
-            if (done) throw ++cuts > 2 ? new Error("Model response interrupted. Try again.") : gone("Model response interrupted. Try again.");
-            const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
+            const { value, done } = await reader.read().catch((e: unknown) => {
+              if (signal?.aborted) throw e;
+              throw interrupted();
+            });
+            const lines = (pending + decoder.decode(value, { stream: !done })).split("\n");
             pending = lines.pop()!;
+            // A clean EOF can delimit a complete final frame. A partial frame still needs recovery.
+            if (done && pending) lines.push(pending);
             for (const line of lines) {
-              const frame = JSON.parse(line) as { event?: ProviderEvent; result?: AIResponse; error?: string };
-              if (frame.error) throw new Error(frame.error);
-              if (frame.event) emit(frame.event);
-              if (frame.result) return frame.result;
+              if (!line.trim()) continue;
+              let frame: { event?: ProviderEvent; result?: AIResponse; error?: string };
+              try { frame = JSON.parse(line); }
+              catch { throw done ? interrupted() : invalid(); }
+              if (!frame || typeof frame !== "object" || Array.isArray(frame)) throw invalid();
+              if (frame.error !== undefined) {
+                if (typeof frame.error !== "string" || !frame.error) throw invalid();
+                throw new Error(frame.error);
+              }
+              if (frame.event !== undefined) {
+                if (typeof frame.event?.type !== "string") throw invalid();
+                emit(frame.event);
+              }
+              if (frame.result !== undefined) {
+                if (!frame.result || typeof frame.result !== "object" || Array.isArray(frame.result)) throw invalid();
+                return frame.result;
+              }
+              if (!frame.event) throw invalid();
             }
+            if (done) throw interrupted();
           }
         } finally {
           await reader.cancel().catch(() => undefined);
