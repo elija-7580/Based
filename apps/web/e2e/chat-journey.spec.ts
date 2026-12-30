@@ -84,7 +84,11 @@ for (const [width, height] of sizes) {
         await expect(panel).toHaveCount(0);
       }
       await more.press("Enter");
-      await page.getByRole("menuitem", { name: "Open chat", exact: true }).press("Enter");
+      // Let the menu focus its first item before moving to the chat action.
+      await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(page.getByRole("menuitem", { name: "Open chat", exact: true })).toBeFocused();
+      await page.keyboard.press("Enter");
       await expect(page).toHaveURL(new RegExp(`#chat-project/${id}$`));
       const thread = page.getByTestId("project-thread");
       await expect(thread).toContainText("Studio review");
