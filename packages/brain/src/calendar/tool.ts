@@ -32,7 +32,8 @@ export const CALENDAR_TOOL_SPECS: ToolSpec[] = [{
 export interface CalendarSource {
   /** Namen der verbundenen Kalender (leer: keiner verbunden). */
   calendars(): Promise<readonly string[]>;
-  events(fromMs: number, toMs: number): Promise<readonly CalendarEvent[]>;
+  /** A partial read supplies only current events and the names of unavailable sources, never URLs or fetch errors. */
+  events(fromMs: number, toMs: number): Promise<readonly CalendarEvent[] | { events: readonly CalendarEvent[]; unavailable: readonly string[] }>;
 }
 
 const DAY_MS = 86_400_000;
@@ -82,9 +83,14 @@ export function calendarToolHost(source: CalendarSource, now: () => number = Dat
       try {
         const names = await source.calendars();
         if (!names.length) return { text: "No calendar is connected. The user can connect one in Connections.", isError: false };
-        const events = await source.events(fromMs, startOf(fromMs, days, zone));
-        const text = formatEvents(events, fromMs, days, zone);
+        const result = await source.events(fromMs, startOf(fromMs, days, zone));
+        const text = formatEvents("events" in result ? result.events : result, fromMs, days, zone);
         const range = `${dayLabel(fromMs, zone)}${days > 1 ? ` to ${dayLabel(startOf(fromMs, days - 1, zone), zone)}` : ""}${zone ? ` (times in ${zone})` : ""}`;
+        if ("unavailable" in result && result.unavailable.length) {
+          const missing = "Unavailable calendars: " + result.unavailable.map(calendarLine).join(", ");
+          const warning = `Incomplete calendar coverage for ${range}. Report the gap and do not infer free time.`;
+          return { text: warning + "\n\n" + untrustedCalendar(text ? missing + "\n\n" + text : missing), isError: !text };
+        }
         return { text: text ? `Calendars: ${names.join(", ")}\n${range}\n\n${untrustedCalendar(text)}` : `No events from ${range} (calendars: ${names.join(", ")}).`, isError: false };
       } catch (e) {
         return { text: `The calendars could not be read: ${e instanceof Error ? e.message : String(e)}`, isError: true };
