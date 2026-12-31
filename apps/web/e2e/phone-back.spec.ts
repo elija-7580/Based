@@ -21,7 +21,7 @@ async function wayTo(page: Page, ...places: string[]) {
 
 test("Search, Ask, Menü und Quick note: Zurück schließt sie, die Seite bleibt", async ({ page }) => {
   await wayTo(page, "tasks", "home");
-  const home = async () => { expect(await hash(page)).toBe("#home"); await expect(page.getByTestId("phone-today")).toBeVisible(); };
+  const home = async () => { await expect.poll(() => hash(page)).toBe("#home"); await expect(page.getByTestId("phone-today")).toBeVisible(); };
 
   await page.getByTestId("phone-search").tap();
   const search = page.getByRole("combobox", { name: "Search pages" });
@@ -71,6 +71,31 @@ test("Search, Ask, Menü und Quick note: Zurück schließt sie, die Seite bleibt
   // Nichts mehr offen: Zurück geht wie immer eine Ansicht zurück.
   await page.goBack();
   await expect.poll(() => hash(page)).toBe("#tasks");
+});
+
+test("Ask: Zurück schließt zuerst die Erwähnungen, ein Ortswechsel schließt das Blatt", async ({ page }) => {
+  await wayTo(page, "tasks", "home");
+  await page.getByTestId("phone-ask").tap();
+  const sheet = page.getByTestId("phone-ask-sheet");
+  await expect(sheet).toBeVisible();
+  const field = sheet.locator("#phone-ask-input");
+  await field.fill("Unsent question");
+  await sheet.getByRole("button", { name: /^Mention/ }).tap();
+  const list = sheet.locator(".composer [role=listbox]");
+  await expect(list).toBeVisible();
+  await page.goBack();
+  await expect(list).toHaveCount(0);
+  await expect.poll(() => hash(page)).toBe("#home");
+  await expect(sheet).toBeVisible();
+  await expect(field).toHaveValue("Unsent question");
+
+  // A real navigation, unlike the temporary traversal for Back, leaves the sheet.
+  await page.evaluate(() => { location.hash = "tasks"; });
+  await expect.poll(() => hash(page)).toBe("#tasks");
+  await expect(sheet).toBeHidden();
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe("#home");
+  await expect(sheet).toBeHidden();
 });
 
 test("Chat: Zurück schließt die Listen am Schreibfeld, der Chat bleibt", async ({ page }) => {

@@ -5,7 +5,7 @@
 // Tastatur, drei Vorschläge, und nach dem Senden steht die Antwort an derselben Stelle. Der Auftrag gehört dem
 // Hauptagenten: Schließt man das Blatt oder legt das Telefon weg, läuft er weiter, die Antwort steht dann auf Home.
 import { useNativeDictation } from "../mobile/nativeDictation.js";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { citationTarget, type SkillRecord } from "@based/brain";
 import { taskCard, type TaskCardView } from "@based/brain/home";
 import { BrainClient } from "../brain/client.js";
@@ -92,13 +92,6 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
   }, [client]);
   // Ein Befehl führt woanders hin: das Blatt schließt vorher.
   const commands = homeCommands((create ?? []).map((c) => ({ ...c, run: () => { onClose(); c.run(); } })), skills);
-  // Auch ein Link im Text der Antwort führt weg: das Blatt gibt den Schirm dann frei.
-  const close = useEffectEvent(onClose);
-  useEffect(() => {
-    const gone = () => close();
-    window.addEventListener("hashchange", gone);
-    return () => window.removeEventListener("hashchange", gone);
-  }, []);
   // Kam die Antwort, während das Blatt offen ist, spürt man es, auch ohne hinzusehen.
   const answered = card ? card.answer !== undefined : undefined, before = useRef(answered);
   useEffect(() => { if (before.current === false && answered) feel("light"); before.current = answered; }, [answered]);
