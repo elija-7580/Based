@@ -326,6 +326,7 @@ export interface TurnHooks {
 }
 
 export interface ChatControllerOptions {
+  syncPages?: (key: string | undefined, text: string, signal: AbortSignal) => Promise<void>;
   backend: ChatBackend;
   config?: AiConfig | undefined;
   /** Gespeichert wird höchstens so oft (ms) während eines Turns; das Ende immer sofort. */
@@ -1635,6 +1636,10 @@ export class ChatController {
     let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
     if (!turn.some((e) => e.type === "failed")) try {
       checkRecipient();
+      if (routed?.choice?.kind === "chatgpt" || routed?.choice?.kind === "claude") {
+        await this.o.syncPages?.(req.about?.key, text, signal);
+        checkRecipient();
+      }
       // Rebuild a subscription session with the guarded policy and its saved transcript.
       // A running CLI may still have the chat's previous, more permissive mode.
       if (document && routed?.choice && viaSession(routed.choice.kind)) this.o.config?.resetSessions(id);

@@ -1,7 +1,7 @@
 // BSD-159: ChatController gegen den echten ChatHost auf einem In-Memory-Store (ohne Worker, ohne DOM).
 import { MemoryPersistence, WorkspaceStore, attachSearchIndex, plainText, type JSONValue } from "@based/core";
 import { ScriptedEngine, type ChatMeta, type ScriptStep, type StoredChatEvent } from "@based/brain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
 import { AiConfig } from "./aiConfig.js";
 import { ChatController, cleanTitle, type ChatBackend } from "./controller.js";
@@ -37,6 +37,21 @@ const until = async (ok: () => boolean) => {
 };
 
 describe("ChatController", () => {
+  it("stops a subscription turn before engine creation if the page cannot be confirmed", async () => {
+    const { backend } = setup([]);
+    const config = new AiConfig({ storage: { getItem: () => null, setItem: () => undefined },
+      secrets: () => new SecretStore(memoryKV()), server: () => ({ url: "http://127.0.0.1:1", token: "test" }) });
+    config.setChatGPT(true);
+    const engine = vi.spyOn(config, "engine").mockRejectedValue(new Error("Unexpected request"));
+    const syncPages = vi.fn(async () => { throw new Error("Page not synced"); });
+    const chat = new ChatController({ backend, config, syncPages, saveEveryMs: 1 });
+    chat.hooks = { about: () => ({ key: "page:new", label: "Same title" }) };
+    chat.send("Read this page");
+    await until(() => chat.getState().events.some(e => e.type === "failed"));
+    expect(syncPages).toHaveBeenCalledWith("page:new", "Read this page", expect.any(AbortSignal));
+    expect(engine).not.toHaveBeenCalled();
+  });
+
   it("Retry schreibt den gescheiterten Versuch an derselben Stelle neu, statt die Frage zu verdoppeln", async () => {
     const { host, c, idle } = setup([[{ text: "One." }], [{ fail: "Failed to fetch" }], [{ text: "Two." }]]);
     c.send("first");
