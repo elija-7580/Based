@@ -58,3 +58,49 @@ it("does not retry an image prompt as plain text on an older server", async () =
   })).rejects.toThrow("404");
   expect(request.mock.calls).toEqual([["https://s/agents/v1/model-images", expect.anything()]]);
 });
+
+// A complete last frame can arrive before the newline if the server closes the stream.
+describe("server model response boundaries", () => {
+  it("uses a final result without a newline once, including a split UTF-8 character", async () => {
+    const final = { message: { role: "assistant", content: "Grüße" }, usage: { inputTokens: 2, outputTokens: 1 }, thinking: "" };
+    const bytes = new TextEncoder().encode(JSON.stringify(text("Gr")) + "\n" + JSON.stringify({ result: final }));
+    const split = bytes.indexOf(0xc3) + 1;
+    const r = await run([() => new Response(new ReadableStream({
+      start(c) { c.enqueue(bytes.slice(0, split)); c.enqueue(bytes.slice(split)); c.close(); },
+    })), () => lines(result)]);
+    expect(r).toMatchObject({ calls: 1, value: final, events: [text("Gr").event], waiting: [] });
+  });
+
+  it("does not repeat a terminal error without a newline", async () => {
+    const r = await run([() => new Response(JSON.stringify({ error: "No credit" })), () => lines(result)]);
+    expect(r).toMatchObject({ calls: 1, error: expect.objectContaining({ message: "No credit" }), waiting: [] });
+  });
+
+  it("does not replay a tool start in a final unterminated line", async () => {
+    const event = { type: "toolStart", id: "1", name: "create_page" };
+    const r = await run([() => new Response(JSON.stringify({ event })), () => lines(result)]);
+    expect(r).toMatchObject({ calls: 1, events: [event], error: expect.objectContaining({ message: expect.stringContaining("interrupted") }) });
+  });
+
+  it("reconnects after a genuinely truncated result without showing partial text twice", async () => {
+    const r = await run([() => new Response(JSON.stringify(text("Hello ")) + '\n{"result":'), () => lines(text("Hello "), result)]);
+    expect(r).toMatchObject({ calls: 2, events: [text("Hello ").event], value: result.result, waiting: [true, false] });
+  });
+
+  it("does not treat a failed read as a clean end of stream", async () => {
+    let sent = false;
+    const r = await run([() => new Response(new ReadableStream({
+      pull(c) {
+        if (sent) return c.error(new TypeError("network error"));
+        sent = true;
+        c.enqueue(new TextEncoder().encode(JSON.stringify({ result: { text: "unconfirmed" } })));
+      },
+    })), () => lines(result)]);
+    expect(r).toMatchObject({ calls: 2, value: result.result, waiting: [true, false] });
+  });
+
+  it.each(["null", "<html>private diagnostic</html>", '{"result":true}', '{"event":{}}'])("rejects malformed complete lines without exposing a response or retrying %s", async line => {
+    const r = await run([() => new Response(line + "\n"), () => lines(result)]);
+    expect(r).toMatchObject({ calls: 1, waiting: [], error: expect.objectContaining({ message: "Invalid model response. Try again." }) });
+  });
+});
