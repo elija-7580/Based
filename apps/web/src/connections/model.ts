@@ -340,3 +340,9 @@ export function serverPlace(url?: string): string {
   const label = serverLabel(url);
   return label === "This computer" ? "this computer" : label === "No server" ? "no server" : label === "Unknown server" ? "an unknown server" : label;
 }
+
+/** A provider may offer several products. Filter installed services by the
+ * actual account, retaining mail-only accounts with a direct calendar action. */
+export function calendarConnection(item: ConnectionItem): boolean {
+  return item.group === "accounts" && (item.icon === "calendar" || !!item.serves?.includes("calendar") || !!item.Finish);
+}

@@ -9,7 +9,15 @@ import { insertSpeech, listen, speechInput } from "./dictation.js";
 import type { TranscriptionServer } from "../meeting/servers.js";
 import { alternativeServer, dictationLanguage, languages, readyServer, recordDictation, rememberLanguage } from "./serverDictation.js";
 import { draftDictation, type DictationReceiver } from "./draftDictation.js";
+import { DictationMeter } from "./DictationMeter.js";
+import { syncConfig } from "../shell/storage.js";
 import "./dictation.css";
+
+// Only in memory, scoped to this workspace and login. Re-check the exact
+// endpoint on every start. A different destination always needs a new choice.
+type Choice = { server: TranscriptionServer | undefined; recognition: ReturnType<typeof speechInput> };
+let choices = new WeakMap<object, Choice>();
+syncConfig.subscribe(() => { choices = new WeakMap(); });
 
 /** Darf das Feld den Fokus zurückholen? Nur, wenn er noch im Eingabebereich steht oder nirgends: wer schon anderswo tippt, schreibt dort weiter. */
 export function mayRefocus(el: HTMLElement | null): boolean {
@@ -23,6 +31,8 @@ const DENIED: Partial<Record<MacAccessKind, string>> = {
 };
 
 export function useDictation(field: RefObject<HTMLTextAreaElement | null>, update: (text: string) => void, disabled: boolean, scope?: string, client?: object, recipient?: string) {
+  const workspace = useRef({});
+  const key = client ?? workspace.current;
   const probe = useRef<AbortController | undefined>(undefined);
   const [server, setServer] = useState<TranscriptionServer>();
   const [mac, setMac] = useState<TranscriptionServer>();
@@ -58,7 +68,10 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
       probe.current?.abort();
     };
   }, [session]);
-  useEffect(() => { reset(); }, [disabled, session]);
+  useEffect(() => {
+    reset();
+    return syncConfig.subscribe(reset);
+  }, [disabled, session]);
   useEffect(() => {
     if (!progress) return;
     probe.current?.abort();
@@ -119,55 +132,81 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     const element = field.current;
     if (!disabled) return () => session.detach(receiver, !!element?.isConnected);
   }, [disabled, session, receiver]);
-  const start = (begin = false) => {
+  const begin = (target: TranscriptionServer | undefined, selected: string) => {
     const el = field.current;
-    if (!el || disabled || session.snapshot()) return;
+    if (!el || disabled || session.snapshot() || document.hidden) return;
     const Recognition = speechInput(window);
-    if (!begin) {
-      setMac(undefined);
-      setDenied(undefined);
-      setServer(undefined);
-      if (typeof navigator.mediaDevices?.getUserMedia === "function" && typeof MediaRecorder !== "undefined" && typeof OfflineAudioContext !== "undefined") {
-        probe.current?.abort();
-        const check = probe.current = new AbortController();
-        setState("checking");
-        void readyServer(check.signal).catch(() => undefined).then(found => {
-          if (check.signal.aborted) return;
-          probe.current = undefined;
-          if (!found && !Recognition) return help("Set up a voice model on your Based server.");
-          if (found?.local) setMac(found);
-          setServer(found);
-          setState("explain");
-        });
-        return;
-      }
+    if (!target && !Recognition) return help("This browser cannot start dictation.");
+    session.start(receiver, { text: el.value, start: el.selectionStart, end: el.selectionEnd }, events => {
+      choices.set(key, { server: target, recognition: Recognition });
+      return target ? recordDictation(target, selected, events)
+        : listen(new Recognition!(), selected === "auto" ? navigator.language : selected, events);
+    });
+  };
+  const start = (configure = false) => {
+    if (!field.current || disabled || session.snapshot() || probe.current) return;
+    const Recognition = speechInput(window);
+    const previous = configure ? undefined : choices.get(key);
+    const selected = dictationLanguage();
+    setLanguage(selected);
+    setMac(undefined);
+    setDenied(undefined);
+    setServer(undefined);
+    const offer = (found?: TranscriptionServer) => {
+      if (!found && !Recognition) return help("Set up a voice model on your Based server.");
+      if (found?.local) setMac(found);
+      setServer(found);
+      const last = previous?.server;
+      const approved = found
+        ? last && last.url === found.url && last.local === found.local && last.token === found.token
+        : previous && !last && previous.recognition === Recognition;
+      if (approved && choices.get(key) === previous) begin(found, selected);
+      else setState("explain");
+    };
+    if (typeof navigator.mediaDevices?.getUserMedia !== "function" || typeof MediaRecorder === "undefined" || typeof OfflineAudioContext === "undefined") {
       if (!Recognition) return help("This browser cannot start dictation.");
-      return setState("explain");
+      return offer();
     }
-    if (!server && !Recognition) return help("This browser cannot start dictation.");
-    session.start(receiver, { text: el.value, start: el.selectionStart, end: el.selectionEnd }, events =>
-      server ? recordDictation(server, language, events)
-        : listen(new Recognition!(), language === "auto" ? navigator.language : language, events));
+    const check = probe.current = new AbortController();
+    setState("checking");
+    void readyServer(check.signal, previous?.server).catch(() => undefined).then(found => {
+      if (check.signal.aborted) return;
+      probe.current = undefined;
+      if (!found && previous?.server) {
+        choices.delete(key);
+        return help("Voice model unavailable. Click Dictate to choose again.");
+      }
+      offer(found);
+    });
+  };
+  const configure = () => {
+    if (state !== "idle" && state !== "help") return;
+    start(true);
   };
   return {
     active,
     pending: session.snapshot,
     cancel,
-    button: <BasedIconButton label={active ? "Finish dictation" : "Dictate"} tooltip={active ? "Finish dictation" : "Dictate"}
+    button: <span className="dictation-trigger"
+      onContextMenu={e => { e.preventDefault(); configure(); }}
+      onClickCapture={e => { if (e.shiftKey && !active) { e.stopPropagation(); configure(); } }}>
+      <BasedIconButton label={active ? "Finish dictation" : "Dictate"} tooltip={active ? "Finish dictation" : "Dictate · Shift-click for language and voice settings"}
       icon={<Icon name={active ? "stop" : "mic"} size={18} />} disabled={disabled || state === "stopping" || state === "checking" || state === "explain"} testID="dictate"
-      onClick={() => { if (active) session.stop(); else start(); }} />,
+      onClick={() => { if (active) session.stop(); else start(); }} />
+    </span>,
     status: state !== "idle" ? <div className="dictation-status" data-testid="dictation-status">
+      {progress?.since !== undefined && <DictationMeter since={progress.since} stream={progress.stream} />}
       <span className="t-desc" role="status">
         {state === "checking" ? "Checking voice models…"
-          : state === "explain" && server ? (server.local ? "Whisper on this Mac." : "Audio goes to your Based server at " + new URL(server.url, window.location.href).host + ".") + " Review the draft before sending."
-          : state === "explain" ? (isTauri() ? "Apple may process what you say to turn it into text." : "Your browser may send audio to its speech service.") + " Review the text before sending."
+          : state === "explain" && server ? (server.local ? "Whisper on this Mac." : "Audio goes to your Based server at " + new URL(server.url, window.location.href).host + ".") + " Based remembers this choice for this session."
+          : state === "explain" ? (isTauri() ? "Apple may process what you say to turn it into text." : "Your browser may send audio to its speech service.") + " Based remembers this choice for this session."
           : state === "help" && denied ? DENIED[denied]
           : state === "help" && server ? message
           : state === "help" ? message + " Use the microphone on your keyboard or your device’s dictation shortcut."
-          : state === "stopping" ? "Finishing dictation…" : progress?.message ?? message}
+          : state === "stopping" ? progress?.message || "Finishing dictation…" : progress?.message ?? message}
       </span>
       {state === "explain" && <>
-        <BasedButton label="Start dictation" onClick={() => start(true)} />
+        <BasedButton label="Start dictation" onClick={() => begin(server, language)} />
         <BasedPicker label="Language" brief value={language}
           options={server ? languages : languages.map(l => l.id === "auto" ? { ...l, label: "Device language" } : l)}
           onChange={value => { rememberLanguage(value); setLanguage(value); }} />

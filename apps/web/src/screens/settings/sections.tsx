@@ -67,8 +67,9 @@ import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
 import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from "../../shell/layoutOptions.js";
+import { offerUndo } from "../../shell/pageUndo.js";
 import { resetSidebar } from "../../shell/resetSidebar.js";
-import { NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
+import { dailyNavigation, NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
 type ChoiceKey = "font" | "style" | "marker" | "density";
 interface Choice { key: ChoiceKey; label: string; hint?: string; options: { value: string; label: string; swatch?: string }[] }
@@ -966,6 +967,15 @@ function AreasSection({ appearance }: SettingsSectionProps) {
   const custom = shortcuts.railLabels || !shortcuts.create || shortcuts.actions !== "regular" || prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
   return (
     <Group>
+      <Row label="Daily sidebar" hint="Move Agents to the bottom and unpin secondary areas. Hidden areas stay hidden.">
+        <BasedButton label="Use daily sidebar" onClick={() => {
+          const next = dailyNavigation(prefs);
+          sidebarNavPrefs.set(next);
+          offerUndo("Daily sidebar applied", async () => sidebarNavPrefs.set(prefs), {
+            valid: () => JSON.stringify(sidebarNavPrefs.get()) === JSON.stringify(next),
+          });
+        }} />
+      </Row>
       {NAV.filter((n) => n.id !== "settings" && !(n.id === "library" && layout.libraryFixed) && navAvailable(n.id, opts)).map((n) => (
         <Switch key={n.id} label={n.name} description={AREA_HINTS[n.id]} value={shown.has(n.id)} data-testid={`area-switch-${n.id}`}
           onChange={(on) => sidebarNavPrefs.set(on ? showNav(prefs, n.id) : hideNav(prefs, n.id))}

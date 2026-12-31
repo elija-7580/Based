@@ -4,6 +4,7 @@ import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import type { AgentSnapshot } from "@based/brain";
 import { expect, it } from "vitest";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
+import { projectFollowUp, projectThread } from "./projectThread.js";
 import { sendMainTurn, sendProjectTurn } from "./sendMainTurn.js";
 
 it("queues Home and panel follow-ups in the same conversation without opening planner tasks", async () => {
@@ -130,5 +131,36 @@ it("retains the selected project recipient until the worker receives the assignm
     const next = sendProjectTurn(client, project.id, "Review", selection);
     selection.agentID = "another-lead";
     expect((await next).data.agentID).toBe(project.data.lead.agentID);
+  } finally { host.dispose(); }
+});
+
+it("recovers a lost project reply by delivery ID without merging equal questions about different answers", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "replies", persistence: new MemoryPersistence() }));
+  let offline = false;
+  const client = { agents: async <T>(a: AgentAction) => {
+    const result = await host.handle(a);
+    if (offline && (a.op === "messageProject" || a.op === "run")) throw new Error("offline");
+    return result as T;
+  } };
+  try {
+    const p = await client.agents<{ id: string; data: { lead: { agentID: string } } }>({ op: "createProject", name: "Atlas", createLead: true });
+    const submit = async (label: string) => {
+      const job = await sendProjectTurn(client, p.id, label, p.data.lead);
+      await client.agents({ op: "updateRun", id: job.id, patch: { status: "done", result: label + " ready" } });
+      const entries = projectThread(await client.agents<AgentSnapshot>({ op: "snapshot" }), p.id);
+      return projectFollowUp(entries.filter(e => e.key === "run:" + job.id), p.id)!;
+    };
+    const a = await submit("Design"), b = await submit("Copy");
+    const ask = (target: typeof a) => sendProjectTurn(client, p.id, "Und warum?", target);
+    offline = true;
+    await expect(ask(a)).rejects.toThrow("offline");
+    offline = false;
+    const [one, two, repeated] = await Promise.all([ask(a), ask(b), ask(a)]);
+    expect(one.id).toBe(repeated.id);
+    expect(one.data.parentID).toBe(a.replyTo);
+    expect(two.data.parentID).toBe(b.replyTo);
+    const snap = await client.agents<AgentSnapshot>({ op: "snapshot" });
+    expect(snap.tasks).toHaveLength(0);
+    expect(snap.runs).toHaveLength(4);
   } finally { host.dispose(); }
 });

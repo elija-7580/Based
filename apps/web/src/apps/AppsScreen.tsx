@@ -6,7 +6,8 @@
 import type { AppPreset, AppsOverview } from "@based/brain/apps";
 import type { AppInfo } from "@based/brain/apps/model";
 import { BasedConfirm, BasedEmpty, BasedInlineName, BasedLinkRow, BasedMenu } from "@based/ui/astryx";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { hiddenSidebarApps, showSidebarApp } from "../shell/storage.js";
+import { useSyncExternalStore, useCallback, useEffect, useRef, useState } from "react";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { Icon } from "../icons.js";
@@ -24,6 +25,7 @@ import "./apps.css";
 
 export const AppsScreen = guarded("Apps", Apps);
 function Apps({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: Navigate }) {
+  const hidden = useSyncExternalStore(hiddenSidebarApps.subscribe, hiddenSidebarApps.get);
   const readOnly = state.status.state === "readonly";
   const [data, setData] = useState<AppsOverview>();
   const { failed, setFailed, retry, attempt } = useRetry();
@@ -70,18 +72,28 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
         </> : null}
         {apps.length ? <ul className="apps-rows" aria-label="Your apps" data-testid="apps-list">
           {apps.map((a, i) => (
-            <li key={a.id}>
+            <li key={a.id} onContextMenu={event => {
+              if (renaming === a.id) return;
+              const trigger = event.currentTarget.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]");
+              if (!trigger) return;
+              event.preventDefault();
+              event.stopPropagation();
+              trigger.focus();
+              if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+            }}>
               {renaming === a.id ? <BasedInlineName label="App name" value={a.name} onClose={() => setRenaming(undefined)}
                 onSave={async (name) => { await run({ op: "edit", id: a.id, edits: [{ do: "rename", name }] }); }} />
               : <BasedLinkRow label={a.name} snippet={a.pages.map((p) => p.name).join(", ")} icon={<Icon name={appIcon(a.icon)} size={16} />} onClick={() => onNavigate({ name: "app", id: a.id })}
-                {...(readOnly ? {} : { action: <BasedMenu label="Actions" ariaLabel={`Actions for ${a.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
+                action={<BasedMenu label="Actions" ariaLabel={`Actions for ${a.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
+                  { label: hidden.includes(a.id) ? "Show in sidebar" : "Remove from sidebar", onSelect: () => showSidebarApp(a.id, hidden.includes(a.id)) },
+                  ...(readOnly ? [] : [
                   { label: "Rename", onSelect: () => setRenaming(a.id) },
                   { label: "Duplicate", onSelect: () => void run({ op: "duplicate", id: a.id, newID: newID() }, "App duplicated") },
                   ...(i > 0 ? [{ label: "Move up", onSelect: () => void run({ op: "move", id: a.id, before: apps[i - 1]!.id }) }] : []),
                   ...(i < apps.length - 1 ? [{ label: "Move down", onSelect: () => void run({ op: "move", id: a.id, ...(apps[i + 2] ? { before: apps[i + 2]!.id } : {}) }) }] : []),
                   {},
                   { label: "Delete", description: "Your databases stay", danger: true, onSelect: () => void run({ op: "remove", id: a.id }, "App deleted") },
-                ]} /> })} />}
+                ])]} />} />}
             </li>
           ))}
         </ul> : null}

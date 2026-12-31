@@ -10,6 +10,7 @@ import { derivedID, type WorkspaceStore } from "@based/core";
 import { workspaceEvents } from "../calendar/workspace.js";
 import { dayStart } from "../home/brief.js";
 import { dueItems } from "../home/due.js";
+import { conversationParts, inConversation } from "./conversation.js";
 import { isTimeZone } from "./schedule.js";
 import { listRecords, RUN_TYPE, toMs, type RunData, type ScheduleData } from "./records.js";
 import { waitsForUser, TASK_TYPE, type TaskData } from "./task.js";
@@ -36,6 +37,7 @@ export const saysNothing = (answer: string): boolean => /^[\s"'“”*_`.]*nothi
 export const CHECK_IN_PROMPT = [
   "Nobody asked you anything: you are looking around on your own, to see whether something needs the user now.",
   "Call overview first. Then look at today's and tomorrow's events (workspace_calendar_find, calendar_events) and at unread mail (mail_list), as far as you have these tools. Open a mail or page only if its subject suggests that it matters.",
+  "Check unfinished commitments in the conversation and the latest background results. Compare with the last update. A resolved item needs no reminder. For a changed blocker, include the project or source and what changed. Do not infer completion from an absent result.",
   "Write only if something needs them soon: a person waits for an answer, a deadline is at risk, an appointment clashes or needs preparation, or an agent is stuck. Newsletters, plain reminders and things they already know do not count. Never repeat what you or they already said in this conversation, unless it became more urgent.",
   "If something needs them: say what and why in one to three short sentences, most important first, and offer the next step you could take. No greeting, no heading, no list of everything you checked. Write in the language of this conversation.",
   `If nothing does, answer with the single word ${NOTHING}. That is the usual case.`,
@@ -82,11 +84,19 @@ export function waitingNow(store: WorkspaceStore, nowMs: number, outside = ""): 
   const today = dayStart(nowMs), parts: string[] = [`day ${today}`, `outside ${outside}`];
   for (const d of dueItems(store, today - 30 * 24 * HOUR_MS, dayStart(nowMs, 2) - 1, 200)) parts.push(`due ${d.rowID} ${d.dueMs} ${d.title}`);
   for (const e of workspaceEvents(store, { fromMs: nowMs, toMs: dayStart(nowMs, 2) })) if (e.startMs > nowMs) parts.push(`event ${e.id} ${e.startMs} ${e.title}`);
-  for (const r of listRecords<RunData>(store, RUN_TYPE)) {
+  const runs = listRecords<RunData>(store, RUN_TYPE);
+  // Only include direct handoffs that also appear in this conversation.
+  const members = new Set([...conversationParts(runs).values()].flat());
+  for (const r of runs) {
     const d = r.data;
     if (isCheckIn(d)) continue;
+    // A new delegated result can unblock a decision without any new mail.
+    if ((inConversation(d) || members.has(r)) && d.kind === "subagent" && d.status === "done" && !d.quiet &&
+        d.result?.trim() && toMs(d.endedAt ?? d.startedAt) > nowMs - 24 * HOUR_MS) {
+      parts.push(`result ${r.id} ${d.endedAt ?? d.startedAt}`);
+    }
     if (d.status === "needsYou" || (d.status === "failed" && toMs(d.endedAt ?? d.startedAt) > nowMs - 24 * HOUR_MS)) parts.push(`run ${r.id} ${d.status}`);
   }
-  for (const t of listRecords<TaskData>(store, TASK_TYPE)) if (waitsForUser(t.data)) parts.push(`task ${t.id} ${t.data.state}`);
+  for (const t of listRecords<TaskData>(store, TASK_TYPE)) if (waitsForUser(t.data)) parts.push(`task ${t.id} ${t.data.state} ${t.data.updatedAt}`);
   return parts.slice(0, SEEN_MAX).map((p) => derivedID("checkIn", p).slice(0, 8));
 }

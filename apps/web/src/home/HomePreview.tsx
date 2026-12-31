@@ -19,7 +19,7 @@ import type { PageReplica, StoreClient } from "../worker/client.js";
 import { clock } from "./hooks.js";
 import { askedPage } from "./ApprovalDetails.js";
 import { ApprovalRequest } from "./ApprovalRequest.js";
-import { MAIL_REVIEW } from "./today.js";
+import { MAIL_REVIEW, questionKey } from "./today.js";
 import { KIND_LABEL } from "./HomeList.js";
 import { RunResultPage } from "./RunResultPage.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
@@ -90,6 +90,7 @@ export interface PreviewHandlers {
   /** Aufgeklappt in der eigenen Zeile von „Needs you“, statt die Fläche zu ersetzen (Elijá 26.12.2026). */
   inline?: boolean;
   onClose: () => void;
+  onDismiss?: ((item: HomeItem) => void) | undefined;
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
   /** Den Termin im Kalender zeigen; Enter und Doppelklick öffnen dagegen seine Notizen. */
@@ -168,7 +169,8 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
               <BasedButton label={item.kind === "due" ? "Mark done" : item.kind === "event" ? "Hide" : "Done"} {...(item.kind === "event" ? { ariaLabel: "Hide from Home" } : {})} icon={<Icon name="check" size={16} />} keys={ACTION_KEYS.done} onClick={() => h.onDone(item)} />
             </span>
           ) : null}
-          {item.canDone && h.onSnooze ? <BasedButton label="Snooze 1h" variant="ghost" keys="H" onClick={() => h.onSnooze?.(item)} /> : null}
+          {h.onDismiss && questionKey(item) && <BasedButton label="Dismiss" variant="ghost" onClick={() => h.onDismiss?.(item)} />}
+          {(item.canDone || questionKey(item)) && h.onSnooze ? <BasedButton label="Snooze 1h" variant="ghost" keys="H" onClick={() => h.onSnooze?.(item)} /> : null}
           {openable ? <BasedButton label={mail ? "Review replies" : item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
           {h.inline && project && item.taskID ? <BasedButton label={project} ariaLabel={`Open project ${project}`} variant="ghost" onClick={() => h.taskHandlers(item.taskID!).onOpenProject(item.projectID!)} /> : null}
           <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" keys="Esc" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />

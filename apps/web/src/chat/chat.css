@@ -64,6 +64,9 @@
 .chat-step-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); min-width: 0; user-select: none; }
 .chat-step-row > .status-circle { flex: none; }
 .chat-step-label { flex: none; color: var(--ink-2); font-size: var(--type-ui-size); }
+/* A standalone query may wrap. With a target, only the target shrinks so
+   action names and undo controls stay aligned across adjacent rows. */
+.chat-step-row:not(:has(.chat-step-target)) .chat-step-label { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .chat-step-target { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--type-ui-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-step-count { flex: none; color: var(--muted); }
 .chat-step-missed { flex: none; color: var(--muted); }
@@ -331,7 +334,10 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
 /* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
-html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
+.project-chat .chat-contexts { flex-wrap: wrap; }
+.project-chat .request-context, .composer-field .thread-actions { overflow-wrap: anywhere; }
+.composer-field .thread-actions :is(.based-picker, button) { max-width: 100%; min-width: 0; }
+.composer-field .thread-actions .based-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
 .chat-contexts > .chat-context + * { margin-inline-start: auto; }
 
@@ -379,3 +385,10 @@ html:not([data-phone]) .chat-main > .chat-scroll:has(.based-empty) { display: fl
 .secret-vault .backlink-title { flex: 0 1 auto; }
 .chat-handing { padding: 0 var(--space-4) var(--space-3); overflow-y: auto; }
 .chat-pasted-actions { display: inline-flex; gap: var(--space-2); }
+
+.chat-usage { display: grid; gap: var(--space-2); padding: var(--space-3); overflow-wrap: anywhere; font-size: var(--type-ui-size); }
+.chat-usage :is(p, dl, dd) { margin: 0; }
+.chat-usage dl > div { display: flex; justify-content: space-between; gap: var(--space-2); }
+.chat-usage-history { display: flex; align-items: flex-end; gap: var(--space-1); height: var(--control-lg); border-bottom: 1px solid var(--line); }
+.chat-usage-history > span { flex: 1; background: var(--muted); }
+.chat-usage-history > span:last-child { background: var(--ink); }

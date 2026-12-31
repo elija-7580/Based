@@ -16,7 +16,7 @@ import type { WorkspaceStore } from "@based/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { KEY_NEEDS_HTTPS, addConnection, AgentStore, answerToolRequest, MAIN_AGENT_ID, PROJECT_TYPE, removeConnection, updateConnection, updateRecord, type ProjectData, AGENT_TYPE, type AgentData } from "@based/brain";
-import { ServerAgents } from "../src/agent-engine.js";
+import { resolveServerModel, ServerAgents } from "../src/agent-engine.js";
 import { SharedAccounts, sharedAccountFiles } from "../src/shared-accounts.js";
 import { runScope } from "../src/shared-tools.js";
 import { withOperation } from "@based/brain/mail";
@@ -348,6 +348,21 @@ describe("API-Schlüssel und Kalender-Links", () => {
     expect((await chat("openai/gpt-other")).status).toBe(409);
     expect((await del(`${at}/openai`)).status).toBe(200);
     expect((await chat("openai/gpt-x")).status).toBe(409);
+  });
+
+  it("keeps explicit shared chats available without guessing a default for scheduled work", async () => {
+    const shared = new SharedAccounts();
+    shared.putModel("openai", { key: "test", models: ["example", "other"] });
+    const make = (model: string) => new ServerAgents(undefined as never, {
+      env: { BASED_AGENT_PROVIDER: "openai", BASED_AGENT_MODEL: model }, shared,
+    });
+    const unspecified = make("");
+    const status = await unspecified.status();
+    expect(status.find(p => p.isDefault)).toMatchObject({ id: "openai", ready: true, shared: true });
+    expect(resolveServerModel(status)).toMatchObject({ ready: false, fix: expect.stringContaining("BASED_AGENT_MODEL=openai/<model>") });
+    expect(await unspecified.chatProvider("openai/example")).toMatchObject({ model: "example" });
+    expect(await unspecified.chatProvider("openai/unknown")).toBeUndefined();
+    expect(resolveServerModel(await make("openai/other").status())).toMatchObject({ ready: true, ref: "openai/other" });
   });
 
   it("ein Schlüssel in der Umgebung des Servers geht vor", () => {

@@ -64,6 +64,7 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
   const tab: Tab = !ai || (picked === "issues" && !hasIssues) ? "tasks" : picked;
   const [count, setCount] = useState<string>();
   const [nav, setNav] = useState<TrackerNav>();
+  const [showIssues, setShowIssues] = useState(false);
   const [workflow, setWorkflow] = useState(false);
   // W öffnet den Workflow (wer bei welchem Status an der Aufgabe arbeitet)
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
@@ -87,7 +88,7 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
   const known = nav?.projects.some((p) => p.id === project) ? project : undefined;
   // Mit gewähltem Projekt zählt der Kopf nur dessen offene Aufgaben.
   const chosen = nav?.projects.find((p) => p.id === known);
-  const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : count;
+  const shownCount = chosen ? (chosen.open ? `${chosen.open} open` : undefined) : hasIssues ? [showIssues ? "All tasks" : "Personal", count].filter(Boolean).join(" · ") : count;
   const scope = useMemo(() => (known && nav?.projectProperty ? projectScope(nav.projectProperty, known) : undefined), [known, nav?.projectProperty]);
   // Ein Projekt (22.12.2026): eine Option, die zu einem Agenten-Projekt gehört (ausdrücklich oder über den eindeutigen
   // Namen), ist dasselbe Projekt wie auf Home – sie trägt dessen Zeichen und führt über „More“ dorthin.
@@ -150,6 +151,7 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
             // Wie in jedem Bereich steht „Neu“ im Kopf (14.12.2026); legt an wie ⌘N → New task. Die Taste N gehört der Tabelle (TaskTracker).
             main={tab === "tasks" && state.status.state !== "readonly" ? { label: "New task", onClick: () => { holdTyping(); requestCreate("task"); } } : undefined}
             more={tab === "tasks" ? [
+              ...(hasIssues && !known ? [{ label: showIssues ? "Show personal tasks" : "Include all GitHub issues", description: "Personal tasks include assigned issues and those you add from Issues", onSelect: () => setShowIssues(!showIssues) }] : []),
               ...(chosenProject ? [{ label: "Open project", description: `Goal, roadmap and agents of ${chosenProject.name}`, onSelect: () => onOpenProject?.(chosenProject.id) }] : []),
               ...(ai ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : []),
             ] : undefined}>
@@ -158,7 +160,7 @@ export function TasksScreen({ request, client, state, onReview, onOpenProject }:
           {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
           <ActivePane.Provider value={paneActive && !workflow}><div className="form-behind" hidden={workflow}>
           {tab === "tasks"
-            ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} native={native} />
+            ? <TaskTracker showIssues={showIssues} creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} native={native} />
             : tab === "issues" && state.agents
             ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
             : <div className="tasks-requests"><Requests target={request} client={client} state={state} onReview={onReview} /></div>}

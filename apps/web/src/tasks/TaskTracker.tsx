@@ -6,6 +6,7 @@
 // gezeigt mit denselben Ansichten wie jede Datenbankseite (Liste, Board, Gantt, nach Projekt, Kalender). Angelegt wird
 // er beim ersten Öffnen des Bereichs; er steht auch als Seite „Tasks“ im Seitenbaum. Trägt man in „Assignee“ einen
 // Agenten oder Squad ein, übernimmt der die Aufgabe (packages/brain agents/taskRows.ts).
+import { useProjectOnlyRows } from "./personalIssues.js";
 import { assignWithUndo } from "../team/unassign.js";
 import { isTaskTracker, personRef, pv, setValue, valueCase, type FilterGroup, type WorkspaceStore } from "@based/core";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -29,7 +30,7 @@ import { assignables } from "./assignees.js";
 const noop = () => () => undefined;
 
 /** „4 open · 1 in review“ für den Kopf; leer ohne Aufgaben. */
-export function taskCount(store: WorkspaceStore, databaseID: string): string {
+export function taskCount(store: WorkspaceStore, databaseID: string, excludeRows?: ReadonlySet<string>): string {
   const db = store.databases.get(databaseID);
   const status = db?.properties.find((p) => p.type === "status");
   if (!db) return "";
@@ -38,7 +39,7 @@ export function taskCount(store: WorkspaceStore, databaseID: string): string {
   let open = 0, inReview = 0;
   for (const id of store.children("d:" + databaseID)) {
     const row = store.blocks.get(id);
-    if (!row || row.trashedAt !== undefined || row.props?.isTemplate === true) continue;
+    if (excludeRows?.has(id) || !row || row.trashedAt !== undefined || row.props?.isTemplate === true) continue;
     const v = status ? valueCase(row.values?.[status.id])?.[1] : undefined;
     if (status && typeof v === "string" && last >= 0 && status.statusGroups![last]!.optionIDs.includes(v)) continue;
     open += 1;
@@ -266,7 +267,7 @@ export function projectScope(propertyID: string, optionID: string): FilterGroup 
   return { combinator: "and", items: [{ condition: { _0: { id: "tasks-project", propertyID, op: "equals", value: { options: { _0: [optionID] } } } } }] };
 }
 
-export function TaskTracker({ client, state, onCount, onNav, scope, creating, onCreated, native }: { native?: NativeListFrame | undefined; creating: boolean; onCreated: () => void; client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
+export function TaskTracker({ client, state, onCount, onNav, scope, showIssues, creating, onCreated, native }: { showIssues?: boolean; native?: NativeListFrame | undefined; creating: boolean; onCreated: () => void; client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
   const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
@@ -295,7 +296,9 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
   const revision = useSyncExternalStore(store ? (fn) => store.observe(() => fn()) : noop, () => store?.revision ?? -1);
   const block = store && blockID ? store.blocks.get(blockID) : undefined;
   const databaseID = isTaskTracker(block) && typeof block?.props?.databaseID === "string" ? block.props.databaseID : undefined;
-  const count = useMemo(() => (store && databaseID ? taskCount(store, databaseID) : ""), [store, databaseID, revision]);
+  const backlog = useProjectOnlyRows(state.agents);
+  const excludeRows = scope || showIssues || !backlog.size ? undefined : backlog;
+  const count = useMemo(() => (store && databaseID ? taskCount(store, databaseID, excludeRows) : ""), [store, databaseID, revision, excludeRows]);
   useEffect(() => { onCount(count || undefined); return () => onCount(undefined); }, [count, onCount]);
 
   // Beim Öffnen des Bereichs steht der Fokus in der Ansicht (wenn er sonst nirgends ist): j/k und die Pfeile gelten sofort.
@@ -398,8 +401,8 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
   // Die Ansicht zeichnet nur mit den Aufgaben neu, nicht mit jedem Schritt eines Agenten oder jeder Minute der Uhr.
   const View = slots.DatabaseView, frame = nativeScreens() ? native : undefined;
   const view = useMemo(() => (store && blockID && databaseID && View
-    ? <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} native={frame} />
-    : undefined), [View, store, blockID, databaseID, readOnly, scope, frame, revision]);
+    ? <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} excludeRows={excludeRows} native={frame} />
+    : undefined), [View, store, blockID, databaseID, readOnly, scope, excludeRows, frame, revision]);
 
   if (failed) return <p className="t-desc" role="alert">Couldn't open your tasks: {failed}</p>;
   if (tracker === null) return <p className="t-desc">Tasks can't be set up in this workspace.</p>;

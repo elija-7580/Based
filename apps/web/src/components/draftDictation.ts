@@ -7,8 +7,8 @@ type Anchor = { text: string; start: number; end: number };
 type Recorder = { stop(): void; abort(): void };
 type Result = (anchor: Anchor, words: string, error?: string) => void;
 export type DictationReceiver = { current: Result | undefined; recipient: string | undefined };
-type Events = { preview(text: string): void; finish(words: string, error?: string): void };
-type Progress = { phase: "active" | "stopping"; message: string };
+type Events = { preview(text: string, stream?: MediaStream): void; transcribing(): void; finish(words: string, error?: string): void };
+type Progress = { phase: "active" | "stopping"; message: string; since?: number; stream?: MediaStream };
 type Run = { recorder?: Recorder; unsubscribe(): void };
 
 const drafts = new WeakMap<object, Map<string, DraftDictation>>();
@@ -90,9 +90,17 @@ class DraftDictation {
       receiver?.current?.(anchor, words, error);
     };
     try {
-      run.recorder = capture({ finish, preview: text => {
-        if (this.running === run && this.progress?.phase === "active") this.publish({ phase: "active", message: text || "Listening…" });
-      } });
+      run.recorder = capture({
+        finish,
+        transcribing: () => {
+          if (this.running === run) this.publish({ phase: "stopping", message: "Transcribing…" });
+        },
+        preview: (text, stream) => {
+          if (this.running !== run || this.progress?.phase !== "active") return;
+          this.publish({ phase: "active", message: text || "Listening…",
+            since: this.progress.since ?? Date.now(), ...(stream ? { stream } : {}) });
+        },
+      });
     } catch { finish("", "This device could not start dictation."); }
   }
 }

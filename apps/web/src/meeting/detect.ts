@@ -32,13 +32,12 @@ const KNOWN: readonly (readonly [string, string])[] = [
   ["com.operasoftware", "Opera"],
 ];
 
-/** Unbekannt, welche App (macOS vor 14.2): die Hülle meldet nur „Mikrofon läuft“. */
+/** Legacy marker from older macOS shells. Unknown microphone owners are intentionally ignored by detection. */
 export const ANY_APP = "*";
 
-/** Name der ersten erkannten Meeting-App, `ANY_APP` ohne App-Angabe, sonst `undefined`. */
+/** Name der ersten bekannten Meeting-App; unknown microphone owners return `undefined`. */
 export function meetingApp(bundleIDs: readonly string[]): string | undefined {
   for (const id of bundleIDs) {
-    if (id === ANY_APP) return ANY_APP;
     const low = id.toLowerCase();
     const hit = KNOWN.find(([prefix]) => low.startsWith(prefix));
     if (hit) return hit[1];

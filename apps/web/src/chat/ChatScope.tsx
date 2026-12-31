@@ -12,8 +12,8 @@ export function ChatMark() {
   return <span className="chat-mark"><img src={light} alt="" /><img src={dark} alt="" /></span>;
 }
 
-export function ChatScope({ snap, history, projectID = "" }: {
-  snap: AgentSnapshot | undefined; history: History; projectID?: string;
+export function ChatScope({ snap, history, projectID = "", onChoose }: {
+  snap: AgentSnapshot | undefined; history: History; projectID?: string; onChoose?: ((id: string) => void) | undefined;
 }) {
   const projects = snap?.projects.filter((p) => p.data.status === "active" || p.id === projectID) ?? [];
   if (!projects.length && !projectID) return null;
@@ -24,5 +24,5 @@ export function ChatScope({ snap, history, projectID = "" }: {
       ...projects.map((p) => ({ id: p.id, label: p.name, description: p.data.status === "active" ? ((snap && requestContext(snap, p.id)?.name) || "Unavailable agent") + " · Project requests" : "Project history" })),
       ...(missing ? [{ id: projectID, label: snap ? "Unavailable" : "Loading…" }] : []),
     ]}
-    onChange={(id) => history.navigate(id ? { name: "chat", projectID: id } : { name: "chat" })} />;
+    onChange={onChoose ?? ((id) => history.navigate(id ? { name: "chat", projectID: id } : { name: "chat" }))} />;
 }

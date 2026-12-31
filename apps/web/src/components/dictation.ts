@@ -42,52 +42,72 @@ interface DictationEvents {
   finish: (text: string, problem?: string) => void;
 }
 
-/** A browser can emit the same final result more than once alongside a revised interim
- *  result. Retain a snapshot, then insert the confirmed text once when the session ends. */
+/** Browser results are cumulative within one recognition cycle, but start at zero
+ * again after a pause. Keep only confirmed words across cycles. */
 export function listen(input: SpeechInput, language: string, events: DictationEvents) {
-  let final = "";
-  let ended = false;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let committed = "", current = "";
+  let ended = false, stopping = false, waiting = false, emptyStarts = 0;
+  let startedAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const text = (tail: string) => [committed, tail].filter(Boolean).join(" ");
   const cleanup = () => {
     ended = true;
-    clearTimeout(timeout);
+    clearTimeout(timer);
     input.onstart = input.onresult = input.onerror = input.onend = null;
-  };
-  const finish = (problem?: string) => {
-    if (ended) return;
-    cleanup();
-    events.finish(final, problem);
   };
   const abort = () => {
     if (ended) return;
     cleanup();
     try { input.abort(); } catch { /* Already inactive. */ }
   };
+  const finish = (problem?: string, force = false) => {
+    if (ended) return;
+    const words = text(current);
+    if (force) abort();
+    else cleanup();
+    events.finish(words, problem ?? (words ? undefined : speechProblem("no-speech")));
+  };
+  const start = () => {
+    if (ended || stopping) return;
+    waiting = false;
+    startedAt = Date.now();
+    try { input.start(); }
+    catch { finish(speechProblem("not-allowed"), true); }
+  };
   input.lang = language;
-  input.continuous = false;
+  input.continuous = true;
   input.interimResults = true;
-  input.onstart = () => { if (!ended) events.preview(""); };
+  input.onstart = () => { if (!ended && !waiting) events.preview(committed); };
   input.onresult = ({ results }) => {
-    if (ended) return;
+    if (ended || waiting) return;
     const parts = Array.from(results);
-    const join = (items: SpeechResult[]) => items.map((r) => r[0]?.transcript.trim()).filter(Boolean).join(" ");
-    final = join(parts.filter((r) => r.isFinal));
-    events.preview(join(parts));
+    const join = (items: SpeechResult[]) => items.map(r => r[0]?.transcript.trim()).filter(Boolean).join(" ");
+    current = join(parts.filter(r => r.isFinal));
+    events.preview(text(join(parts)));
   };
-  input.onerror = ({ error }) => finish(speechProblem(error));
-  input.onend = () => finish(final ? undefined : speechProblem("no-speech"));
+  input.onerror = ({ error }) => {
+    // no-speech is followed by end. Never retry a permission or service error.
+    if (error !== "no-speech") finish(speechProblem(error));
+  };
+  input.onend = () => {
+    if (ended || waiting) return;
+    if (stopping) return finish();
+    // Bound a broken engine that immediately closes repeatedly, without a speech deadline.
+    emptyStarts = !current && Date.now() - startedAt < 1000 ? emptyStarts + 1 : 0;
+    if (emptyStarts >= 3) return finish("Speech recognition stopped. Check your microphone and try again.");
+    committed = text(current);
+    current = "";
+    waiting = true;
+    events.preview(committed);
+    timer = setTimeout(start, 150);
+  };
   const stop = () => {
-    if (ended) return;
-    clearTimeout(timeout);
-    timeout = setTimeout(() => {
-      if (ended) return;
-      abort();
-      events.finish(final, final ? undefined : speechProblem("no-speech"));
-    }, 4000);
-    try { input.stop(); } catch { abort(); events.finish(final, speechProblem("aborted")); }
+    if (ended || stopping) return;
+    stopping = true;
+    if (waiting) return finish();
+    timer = setTimeout(() => finish(undefined, true), 4000);
+    try { input.stop(); } catch { finish(undefined, true); }
   };
-  timeout = setTimeout(stop, 60_000);
-  try { input.start(); }
-  catch { abort(); events.finish("", speechProblem("not-allowed")); }
+  start();
   return { stop, abort };
 }

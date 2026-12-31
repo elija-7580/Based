@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CodexChatEngine, runTurn, SERVER_RESTARTED, waitForServer, type ChatEvent, type CodexChatBackend, type CodingSessionView, type StoredChatEvent } from "../src/index.js";
 
 const down = () => Promise.reject(new TypeError("Failed to fetch"));
@@ -85,6 +85,26 @@ describe("Antwort bei einem Neustart des Servers", () => {
     const { b } = backend(Array.from({ length: 50 }, () => down));
     const ev = await run(b, { reconnect: { delays: [10_000] }, onReconnect: (w) => { if (w) stop.abort(); } }, stop.signal);
     expect(ev.at(-1)).toMatchObject({ type: "failed", stopped: true });
+  });
+
+  it.each(["chatgpt", "events"] as const)("Stop beendet den Turn auch bei hängender Abfrage (%s)", async stage => {
+    vi.useFakeTimers();
+    try {
+      const { b } = backend([]);
+      const stop = new AbortController();
+      const pending = vi.fn(() => new Promise<never>(() => {}));
+      b[stage] = pending;
+      const turn = run(b, {}, stop.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pending).toHaveBeenCalledOnce();
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      const events = await Promise.race([turn, Promise.resolve([])]);
+      expect(events.at(-1)).toMatchObject({ type: "failed", stopped: true });
+      expect(pending).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gibt nach der Frist auf und wiederholt andere Fehler nicht", async () => {

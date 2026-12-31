@@ -79,7 +79,10 @@ export class ServerRuntime {
   getState = (): ServerRuntimeState => this.state;
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   /** Gehören Hintergrund-Läufe gerade dem Server? */
-  owns = (): boolean => runsOnServer(this.state);
+  owns = (): boolean => {
+    const model = this.serverModel();
+    return !!model && !model.checking && runsOnServer(this.state);
+  };
 
   /** Only a known, non-executing server releases work to the device. A failed probe or the answer of a previous server cannot transfer ownership. */
   reservesQueue = (): boolean => !!this.o.server() && (!!this.serverModel()?.checking || !this.state.reachable || this.state.executes);
@@ -91,7 +94,8 @@ export class ServerRuntime {
       const target = this.o.server();
       if (!target || source.url !== target.url || source.token !== target.token) return;
     }
-    if (body && !Array.isArray(body.providers)) body = undefined;
+    // Older servers omit executes. Invalid JSON shapes must not hand the queue to this device.
+    if (!Array.isArray(body?.providers) || (body?.executes !== undefined && typeof body.executes !== "boolean")) body = undefined;
     const model = resolveResponse(body);
     const previous = this.serverModel();
     this.checked = this.o.server();
@@ -138,10 +142,11 @@ export class ServerRuntime {
         headers: { Authorization: `Bearer ${s.token}` }, signal: AbortSignal.timeout(10_000),
       });
       if (reply.ok) body = await reply.json() as Providers;
-    } catch { /* Unreachable or invalid response. Keep the local runtime available. */ }
+    } catch { /* Keep the queue reserved until the sync server answers. */ }
     if (mine !== this.asked) return;
     this.note(body, s);
-    this.watch(body !== undefined);
+    // A JSON error page can still arrive with HTTP 200. Retry on the validated state.
+    this.watch(this.state.reachable);
   }
 
   /**

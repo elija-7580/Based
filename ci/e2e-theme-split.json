@@ -82,6 +82,14 @@
  "chat-compare.spec.ts": [
   "Compare models and keep one answer ({theme})"
  ],
+ "chat-journey.spec.ts": [
+  "Chat journey 390 · {theme}",
+  "Chat journey 900 · {theme}",
+  "Chat journey 1119 · {theme}",
+  "Chat journey 1120 · {theme}",
+  "Chat journey 1280 · {theme}",
+  "Chat journey 1728 · {theme}"
+ ],
  "chat-mail-approval.spec.ts": [
   "Empfänger, Text und neue Empfänger stehen auf der Karte (1280, {theme})",
   "Empfänger, Text und neue Empfänger stehen auf der Karte (1728, {theme})",
@@ -260,6 +268,9 @@
   "Projektseite: eine Spalte, nichts läuft heraus (1280 × 820, {theme})",
   "Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, {theme})",
   "Projektseite: eine Spalte, nichts läuft heraus (900 × 600, {theme})"
+ ],
+ "project-results.spec.ts": [
+  "The project lead’s question, decision and result stay in one entry · {theme}"
  ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",
