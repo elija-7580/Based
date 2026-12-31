@@ -355,6 +355,10 @@ function refuse(res, status, text) {
 }
 
 function download(req, res, url, ip) {
+  // Invitations are preserved during internal testing. Never consume a use while distribution is paused.
+  if (process.env.BETA_DOWNLOADS_ENABLED !== "1") {
+    return refuse(res, 403, 'Downloads are paused. <a href="/beta/">Join the waitlist</a> to hear when testing opens.');
+  }
   if (limited(ip, dlHits, MAX_DL_HITS)) return refuse(res, 429, "Too many tries. Please wait a few minutes.");
   const token = url.searchParams.get("i") || "";
   const row = TOKEN.test(token) ? findInvite.get(token) : undefined;
