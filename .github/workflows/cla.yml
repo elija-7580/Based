@@ -1,15 +1,22 @@
 # CLA für externe Beiträge (CLA.md). Unterschriften liegen im Branch cla-signatures (signatures/v1/cla.json).
 # Wer im Pull Request „I have read the CLA Document and I hereby sign the CLA“ kommentiert, ist eingetragen.
+# GitHub blockiert pull_request_target in öffentlichen Repositories. Nur vertrauenswürdige Default-Branch-Kontexte.
 name: CLA
 
 on:
   issue_comment:
     types: [created]
-  pull_request_target:
-    types: [opened, closed, synchronize]
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'PR-Nummer, leer = alle offenen PRs'
+        type: string
+        required: false
 
 permissions:
-  actions: write
   contents: write
   pull-requests: write
   statuses: write
@@ -17,20 +24,129 @@ permissions:
 jobs:
   cla:
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request_target' || (github.event.issue.pull_request && (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') || (github.event.issue.pull_request && (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA')))
     steps:
-      - uses: contributor-assistant/github-action@v2.6.1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # No checkout, no PR code/artifacts, no PAT. Event values are handled as data.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
-          path-to-signatures: signatures/v1/cla.json
-          path-to-document: https://github.com/elija-7580/Based/blob/main/CLA.md
-          branch: cla-signatures
-          allowlist: elija-7580,dependabot[bot],github-actions[bot],claude[bot],claude
-          custom-notsigned-prcomment: >-
-            Thanks for your contribution! Before we can merge it, please read the
-            [Contributor License Agreement](https://github.com/elija-7580/Based/blob/main/CLA.md)
-            and sign it by posting the comment below. You keep the copyright of your work.
-          custom-pr-sign-comment: I have read the CLA Document and I hereby sign the CLA
-          custom-allsigned-prcomment: All contributors have signed the CLA. Thank you!
-          lock-pullrequest-aftermerge: false
+          script: |
+            const SIGN = 'I have read the CLA Document and I hereby sign the CLA';
+            const allow = new Set(['elija-7580','dependabot[bot]','github-actions[bot]','claude[bot]','claude']);
+            const base = context.repo;
+            const store = {...base, path:'signatures/v1/cla.json'};
+            const marker = '<!-- based-cla-v1 -->';
+            const payload = context.payload;
+            const event = context.eventName;
+            const listed = () => github.paginate(github.rest.pulls.list, {...base,state:'open',per_page:100});
+            const get = async n => (await github.rest.pulls.get({...base,pull_number:n})).data;
+            let candidates;
+            if (event === 'issue_comment') {
+              if (!payload.issue?.pull_request || !['recheck',SIGN].includes(payload.comment?.body)) return;
+              candidates = [await get(payload.issue.number)];
+            } else if (event === 'workflow_run') {
+              const run = payload.workflow_run;
+              if (run.event !== 'pull_request') return;
+              // Do not trust branch names or consume artifacts from the triggering run.
+              // GitHub omits pull_requests for some fork runs, so match live metadata.
+              candidates = (await listed()).filter(pr => pr.head.sha === run.head_sha &&
+                pr.head.repo?.id === run.head_repository?.id);
+            } else if (event === 'workflow_dispatch') {
+              const n = payload.inputs?.pr || '';
+              if (n && !/^[1-9]\d*$/.test(n)) throw new Error('Invalid pull request number');
+              candidates = n ? [await get(Number(n))] : await listed();
+            } else throw new Error('Unsupported CLA event');
+
+            let failed = false;
+            for (const candidate of candidates) {
+              const n = candidate.number;
+              const pr = await get(n);
+              if (pr.state !== 'open' || pr.head.sha !== candidate.head.sha) continue;
+              const sha = pr.head.sha;
+              const link = context.serverUrl+'/'+base.owner+'/'+base.repo+'/actions/runs/'+context.runId;
+              const status = (state,description) => github.rest.repos.createCommitStatus({...base,sha,state,context:'cla/pr-'+n,description,target_url:link});
+              const unchanged = async () => {
+                const current = await get(n);
+                return current.state === 'open' && current.head.sha === sha && current.base.sha === pr.base.sha;
+              };
+              try {
+                await status('pending','Checking Based CLA signatures');
+                const users = new Map();
+                let unknown = false, cursor = null, count = 0, expectedCount;
+                const add = u => {
+                  if (!u || !Number.isSafeInteger(u.databaseId) || !u.login) unknown = true;
+                  else users.set(u.databaseId,u.login);
+                };
+                add({databaseId:pr.user?.id,login:pr.user?.login});
+                do {
+                  const result = await github.graphql(
+                    'query($owner:String!,$repo:String!,$n:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){headRefOid commits(first:50,after:$cursor){totalCount pageInfo{hasNextPage endCursor} nodes{commit{authors(first:100){pageInfo{hasNextPage} nodes{user{databaseId login}}}}}}}}}',
+                    {...base,n,cursor});
+                  const p = result.repository.pullRequest;
+                  if (p.headRefOid !== sha) throw new Error('PR head changed; recheck current head');
+                  const c = p.commits;
+                  expectedCount = c.totalCount;
+                  for (const {commit} of c.nodes) {
+                    count++;
+                    if (commit.authors.pageInfo.hasNextPage || !commit.authors.nodes.length) unknown = true;
+                    for (const a of commit.authors.nodes) add(a.user);
+                  }
+                  cursor = c.pageInfo.hasNextPage ? c.pageInfo.endCursor : null;
+                  if (c.pageInfo.hasNextPage && !cursor) throw new Error('Incomplete commit pagination');
+                } while (cursor);
+                if (!count || count !== expectedCount) throw new Error('Incomplete commit list');
+                const required = new Map([...users].filter(([,login]) => !allow.has(login.toLowerCase())));
+                const comments = await github.paginate(github.rest.issues.listComments,{...base,issue_number:n,per_page:100});
+                let missing;
+                // Serialize updates optimistically via the file blob SHA; concurrent writes retry.
+                for (let attempt=0;attempt<5;attempt++) {
+                  const file = (await github.rest.repos.getContent({...store,ref:'cla-signatures'})).data;
+                  const doc = JSON.parse(Buffer.from(file.content,'base64').toString('utf8'));
+                  if (!Array.isArray(doc.signedContributors) || !doc.signedContributors.every(s=>Number.isSafeInteger(s.id))) throw new Error('Invalid CLA signature data');
+                  const signed = new Set(doc.signedContributors.map(s=>s.id));
+                  const newRecords = [];
+                  for (const c of comments) {
+                    const id = c.user?.id;
+                    if (!required.has(id) || signed.has(id) || c.user?.type !== 'User' ||
+                      c.body !== SIGN) continue;
+                    signed.add(id);
+                    newRecords.push({name:c.user.login,id,comment_id:c.id,created_at:c.created_at,repoId:payload.repository.id,pullRequestNo:n});
+                  }
+                  if (!await unchanged()) throw new Error('PR head or base changed; recheck');
+                  if (newRecords.length) {
+                    try {
+                      doc.signedContributors.push(...newRecords);
+                      await github.rest.repos.createOrUpdateFileContents({...store,branch:'cla-signatures',sha:file.sha,
+                        message:'Record verified CLA signatures for PR #'+n,
+                        content:Buffer.from(JSON.stringify(doc,null,2)+'\n').toString('base64')});
+                    } catch(e) {
+                      if (e.status===409 && attempt<4) continue;
+                      throw e;
+                    }
+                  }
+                  missing=[...required.keys()].filter(id=>!signed.has(id));
+                  break;
+                }
+                if (!missing) throw new Error('CLA storage could not be updated');
+                if (!await unchanged()) throw new Error('PR head or base changed; recheck');
+                const passed = missing.length===0 && !unknown;
+                const body = passed
+                  ? marker+'\nAll contributors have signed the CLA. Thank you!'
+                  : marker+'\nBefore merging, all contributors must read the [CLA](https://github.com/'+base.owner+'/'+base.repo+'/blob/main/CLA.md) and post this comment:\n\n> '+SIGN+
+                    (unknown ? '\n\nSome authors cannot be matched to GitHub accounts; resolve their attribution and recheck.' : '')+
+                    (missing.length ? '\n\nUnsigned: '+missing.map(id=>'@'+required.get(id)).join(', ') : '');
+                const prior = comments.find(c=>c.user?.login==='github-actions[bot]' && (c.body?.includes(marker) || c.body?.includes('CLA Assistant Lite bot')));
+                if (prior && prior.body !== body) await github.rest.issues.updateComment({...base,comment_id:prior.id,body});
+                else if (!prior && !passed) await github.rest.issues.createComment({...base,issue_number:n,body});
+                if (!await unchanged()) throw new Error('PR head or base changed; recheck');
+                await status(passed?'success':'failure',passed?'All contributors have signed or are allowlisted':'CLA signature or author attribution missing');
+                core.info('PR #'+n+' head '+sha+': '+(passed?'CLA verified':'CLA not verified'));
+                if (!passed) failed = true;
+              } catch(e) {
+                // Mark only our captured head; newer commits will require their own evaluation.
+                await status('error','CLA verification incomplete; recheck');
+                core.warning('PR #'+n+' CLA check incomplete: '+e.message);
+                failed = true;
+              }
+            }
+            if (failed) core.setFailed('One or more CLA evaluations did not pass');
