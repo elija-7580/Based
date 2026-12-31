@@ -191,7 +191,7 @@ export class AgentRunner {
   private stopped = false;
   private running = new Map<string, AbortController>();
   /** Läufe, deren Übernahme gerade läuft: sie zählen schon als belegter Platz. */
-  private claiming = new Set<string>();
+  private claiming = new Map<string, Promise<boolean> | undefined>();
   /** Erlaubte Aufrufe, die dieser Runner schon begonnen hat (`runStep`). */
   private resumed = new Set<string>();
   /** Beim letzten Takt blieben wartende Läufe liegen (`onFree`). */
@@ -285,6 +285,13 @@ export class AgentRunner {
   async shutdown(): Promise<void> {
     this.stopped = true;
     this.ended.abort();
+    // Nur auf bereits angestoßene lokale Lease-Schreibvorgänge warten, nicht auf Netz oder Modellprüfung.
+    // Bis zur Bestätigung ist noch kein Werkzeug gelaufen. Die Aufgabe bleibt im selben Versuch.
+    if (this.claiming.size) await Promise.all([...this.claiming].map(async ([id, claim]) => {
+      if (claim && await claim.catch(() => false)) {
+        await this.o.backend.updateRun(id, { requireOwner: this.owner, status: "queued", lease: null });
+      }
+    }));
     const runs = this.running.size ? await this.o.backend.runs() : [];
     for (const id of [...this.running.keys()]) {
       const run = runs.find((r) => r.id === id);
@@ -303,8 +310,10 @@ export class AgentRunner {
 
   /** Fällige Zeitpläne als Läufe anlegen, dann wartende Läufe starten. Aufruf z. B. alle 30 s. */
   async tick(checkSchedules = true): Promise<void> {
+    if (this.stopped) return;
     if (checkSchedules) await this.fireSchedules();
     const runs = await this.o.backend.runs();
+    if (this.stopped) return;
     // abgebrochen/weg: laufende Engines stoppen
     for (const id of this.running.keys()) {
       const r = runs.find((x) => x.id === id);
@@ -313,7 +322,8 @@ export class AgentRunner {
     // Läufe, deren Prozess weg ist (App geschlossen/neu geladen): nicht blind wiederholen (Werkzeuge sind nicht
     // idempotent), sondern als unterbrochen melden.
     for (const r of runs) {
-      if ((r.data.status !== "running" && r.data.status !== "needsYou") || this.running.has(r.id)) continue;
+      // Beim Worker kann die neue Lease vor der Antwort auf claimRun sichtbar sein.
+      if ((r.data.status !== "running" && r.data.status !== "needsYou") || this.running.has(r.id) || this.claiming.has(r.id)) continue;
       // Externe Läufe (Claude Code, Codex über MCP) haben nie eine Lease: ihr Prozess läuft außerhalb von Based.
       // Die Spiegelung des Hauptauftrags folgt dem TaskRunner, auch während die delegierten Läufe arbeiten.
       if (r.data.external === true || r.data.kind === "main" || !onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly)) continue;
@@ -440,10 +450,10 @@ export class AgentRunner {
   /** Lauf übernehmen und seinen Platz belegen. Gibt die Arbeit zurück; `undefined`: nicht zu haben. */
   private async take(runID: string): Promise<(() => Promise<void>) | undefined> {
     if (this.stopped || this.running.has(runID) || this.claiming.has(runID)) return undefined;
-    this.claiming.add(runID);
+    this.claiming.set(runID, undefined);
     try {
       const run = this.o.reserve || this.o.canStart ? await this.run(runID) : undefined;
-      if (run && this.o.canStart?.(run) === false) return undefined;
+      if (this.stopped || (run && this.o.canStart?.(run) === false)) return undefined;
       let approved: string | undefined;
       if (this.o.reserve) {
         if (run?.data.status !== "queued" && run?.data.status !== "running") return undefined;
@@ -458,7 +468,9 @@ export class AgentRunner {
         if (granted === "uncertain") await this.o.backend.updateRun(runID, { expectedQueuedStep: step, status: "failed", result: APPROVED_UNCONFIRMED, lease: null, resume: null });
         if (granted !== true) return undefined;
       }
-      if (!(await this.o.backend.claimRun(runID, this.owner))) return undefined;
+      const claim = this.o.backend.claimRun(runID, this.owner);
+      this.claiming.set(runID, claim);
+      if (!await claim || this.stopped) return undefined;
       if (approved !== undefined) this.resumed.add(approved);
       const abort = new AbortController();
       this.running.set(runID, abort);
