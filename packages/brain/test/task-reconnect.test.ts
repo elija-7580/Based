@@ -95,3 +95,45 @@ it.each([["confirm"], ["answer"]] as const)("carries on when %s arrives during r
   expect(execute.mock.calls.length).toBeLessThanOrEqual(1);
   if (button === "confirm") expect(execute).toHaveBeenCalledTimes(1);
 });
+
+it("discards a delayed plan at commit time if a different runner has taken over", async () => {
+  const store = new WorkspaceStore({ node: "handover", persistence: new MemoryPersistence() });
+  const agents = new AgentStore(store);
+  const backend = localBackend(agents);
+  const runner = new TaskRunner({ owner: "first", engine: () => new RulesPlannerEngine(),
+    backend: { ...backend, apply: async (id, event) => {
+      if (event.type === "planned") {
+        agents.release(id, "first");
+        expect(agents.claim(id, "second")).toBe(true);
+      }
+      return backend.apply(id, event);
+    } },
+  });
+  const { id } = await runner.submit("Buy milk tomorrow");
+  await runner.idle();
+  expect(agents.task(id).data).toMatchObject({ state: "understanding", lease: { owner: "second" } });
+  expect(agents.task(id).data.plan).toBeUndefined();
+  agents.release(id, "second");
+  await new TaskRunner({ backend, engine: () => new RulesPlannerEngine() }).resume();
+  expect(agents.task(id).data.state).toBe("done");
+});
+
+it("respects a model limit across planner restarts and keeps the original run ID", async () => {
+  const store = new WorkspaceStore({ node: "limits", persistence: new MemoryPersistence() });
+  const backend = localBackend(new AgentStore(store));
+  let time = Date.UTC(2026, 11, 28);
+  const now = () => time;
+  const old = new TaskRunner({ backend, now, engine: () => ({ label: "plan", run: () => { throw new Error("Weekly limit reached"); } }) });
+  const { id } = await old.submit("Buy milk tomorrow");
+  await old.idle();
+  const task = await backend.task(id);
+  expect(task.data.waiting).toBe("plan limit reached");
+  const engine = vi.fn(() => new RulesPlannerEngine());
+  const next = new TaskRunner({ backend, now, engine });
+  await next.resume();
+  expect(engine).not.toHaveBeenCalled();
+  time += 1_800_001;
+  await next.resume();
+  expect((await backend.task(id)).data).toMatchObject({ state: "done", runID: task.data.runID });
+  expect((await backend.task(id)).data.planRetry).toBeUndefined();
+});

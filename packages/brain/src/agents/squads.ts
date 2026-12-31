@@ -56,9 +56,10 @@ export function squadLeadSystem(o: { squad: string; instructions?: string | unde
   return [
     o.lead,
     `You lead the squad “${o.squad}”. Split the task below into parts and hand each part to the member whose role fits best with the tool delegate_task (if it is not in your tool list, call it through run_tool with name delegate_task; agent: the member's name, task: everything they need to know, parent_run: ${o.runID}). Members work in parallel and cannot see this conversation, so each task must stand on its own. Do a part yourself only if no member fits.`,
+    "Hand out independent parts in parallel. For a dependent step pass depends_on with the earlier run IDs from delegate_task. It will wait for their findings. Never use runs from another assignment.",
     o.members.length ? `Members:\n${roster}` : "This squad has no other members yet: do the task yourself.",
     o.instructions?.trim() ? `How this squad works:\n${o.instructions.trim()}` : "",
-    "When everything is handed out, reply with one line per part: who does what.",
+    "Report any findings of your own and who is covering each outstanding part. Do not claim completion at handoff. Based will attach each returned finding to this assignment with a link to the run.",
   ].filter(Boolean).join("\n\n");
 }
 

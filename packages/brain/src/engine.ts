@@ -106,7 +106,11 @@ export type RuleEffect = "allow" | "ask" | "deny";
 export interface ToolPolicy {
   mode: PermissionMode;
   /** Fragt den Nutzer (Karte im Chat). Fehlt sie, werden fragepflichtige Aufrufe abgelehnt. `ended`: niemand wartet mehr. */
-  approve?: ((call: ToolCall, ended?: AbortSignal) => Promise<boolean>) | undefined;
+  approve?: ((call: ToolCall, ended?: AbortSignal, write?: boolean) => Promise<boolean>) | undefined;
+  /** Eine andere Wirkung oder ein anderer schreibender Aufruf braucht eine eigene Entscheidung. */
+  confirmWrite?: (name: string) => boolean;
+  /** A verified pending call keeps its original ID. The normal host and policy checks still apply. */
+  resumeCall?: () => ToolCall | undefined;
   /**
    * Ein fortgesetzter Lauf: Eingabe des Aufrufs, den der Nutzer schon erlaubt hat. Ein Modell schreibt lange Texte beim
    * Wiederholen nie Zeichen für Zeichen gleich; ausgeführt wird deshalb genau das Erlaubte, statt erneut zu fragen.
@@ -185,7 +189,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   const always = verdict === undefined && policy.mode === "free" && host.isWrite(call.name) && alwaysAsks({ tool: call.name }) !== undefined;
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
   const standing = host.preapproved?.(call.name, call.arguments as JSONValue) === true;
-  const needsAsk = (always && !standing) || company !== undefined || mustAsk(call.name) !== undefined || (host.asks?.(call.name) === true && !standing) || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name) && !standing)));
+  const needsAsk = (host.isWrite(call.name) && policy.confirmWrite?.(call.name)) || (always && !standing) || company !== undefined || mustAsk(call.name) !== undefined || (host.asks?.(call.name) === true && !standing) || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name) && !standing)));
   if (needsAsk) {
     // Auch ein schon erlaubter Aufruf geht hier durch: Ist er inzwischen etwas anderes, wird neu gefragt.
     if (host.settle) {
@@ -202,8 +206,10 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     if (held !== undefined) return { text: held, isError: false };
     if (!policy.approve) return { text: "This action needs the user's approval, and nobody can be asked right now.", isError: true };
     emit({ type: "permissionRequest", id: call.id, name: call.name });
-    const ok = await raceAbort(policy.approve(call), signal);
+    const write = host.isWrite(call.name);
+    const ok = await raceAbort(policy.approve(call, undefined, write), signal);
     if (!ok) return { text: "The user declined this action.", isError: true };
+    if (write !== host.isWrite(call.name)) throw new Error("The action changed. Review it again before continuing.");
     // Zwischen Frage und Antwort können Stunden liegen: eine Sperre von inzwischen zählt mehr als die Zustimmung.
     if (await policy.rules?.(call) === "deny") return { text: "A permission rule blocks this action.", isError: true };
     checked = await check();
@@ -211,7 +217,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   }
   try {
     if (signal.aborted) throw new AbortError();
-    if (host.isWrite(call.name) && !host.recordsWrites?.(call.name) && policy.beforeWrite) await policy.beforeWrite(call);
+    if (host.isWrite(call.name) && (!host.recordsWrites?.(call.name) || policy.confirmWrite?.(call.name))) await policy.beforeWrite?.(call);
     if (signal.aborted) throw new AbortError();
     // Letzter Blick direkt vor der Ausführung: gerade eben gesetzte Regeln gelten schon für diesen Aufruf.
     const last = companyVerdict(checked?.call ?? companyCall(call.name, call.arguments), host.isWrite(call.name));
@@ -416,6 +422,22 @@ export class ModelEngine implements ChatEngine {
       return out;
     };
 
+    // Execute the stored call through the regular dispatch path. A model-generated
+    // replacement would have a different ID and would require another decision.
+    const pending = policy.resumeCall?.();
+    if (pending) {
+      if (!host) throw new Error("The approved tool is unavailable. Review this run.");
+      emit({ type: "toolUse", id: pending.id, name: pending.name, input: pending.arguments });
+      const result = await this.dispatch(host, pending, policy, signal, emit);
+      emit({ type: "toolResult", id: pending.id, output: clip(result.text, TOOL_OUTPUT_EVENT_LIMIT), isError: result.isError,
+        ...(result.undo ? { undo: result.undo } : {}) });
+      if (signal.aborted) throw new AbortError();
+      if (result.isError) throw new Error("The approved step did not finish. Check its result before continuing.");
+      messages.push({ role: "assistant", content: "", toolCalls: [pending] },
+        { role: "tool", content: clip(result.text, TOOL_OUTPUT_MODEL_LIMIT), toolCallID: pending.id },
+        { role: "user", content: "Report the result of that step. Do not repeat it." });
+    }
+
     // Some local models replay an identical call with a fresh id instead of answering.
     // Track adjacent calls within this turn only, including calls inside a single batch.
     const local = provider.id === "ollama";
@@ -438,7 +460,7 @@ export class ModelEngine implements ChatEngine {
         emit({ type: "notice", text: "The answer hit the length limit and was continued." });
         const more: ChatMessage[] = [r.message, { role: "user", content: CONTINUE_PROMPT }];
         const r2 = await this.step([...messages, ...more], specs, prefix, signal, emit, false);
-        if (isTruncated(r2)) emit({ type: "notice", text: "The answer was cut off at the length limit." });
+        if (isTruncated(r2)) emit({ type: "notice", text: "The answer was cut off at the length limit.", incomplete: true });
         messages.push(...more);
         reply = r2.message;
         r = { ...r2, message: { ...r2.message, content: r.message.content + r2.message.content }, thinking: r.thinking };
@@ -500,7 +522,7 @@ export class ModelEngine implements ChatEngine {
     }
     if (local) throw new Error("The local model reached its step limit without a final answer. Review completed actions before retrying.");
     // BSD-47: das Schrittlimit endet nicht mehr still.
-    emit({ type: "notice", text: `Stopped after ${this.maxSteps} steps (step limit). Reply “continue” to keep going.` });
+    emit({ type: "notice", text: `Stopped after ${this.maxSteps} steps (step limit). Reply “continue” to keep going.`, incomplete: true });
   }
 }
 

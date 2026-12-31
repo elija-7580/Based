@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
@@ -28,6 +28,9 @@ export interface SchedulerOptions {
   now?: () => number;
   log?: Logger;
   ledger?: EffectLedger;
+  /** Aktuell aufgelöstes Ziel und aktuelle Berechtigung der zustimmenden Person. */
+  effectInput?: (name: string, input: unknown) => unknown;
+  approverValid?: (runID: string) => boolean;
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
@@ -38,21 +41,25 @@ export interface SchedulerOptions {
   deadOwner?: AgentRunnerOptions["deadOwner"];
   /** Was außerhalb des Workspaces dazukam (neueste Mail), als kurze Kennung: entscheidet mit, ob der Hauptagent nachsieht. */
   outside?: (() => string) | undefined;
+  pollBriefing?: () => boolean;
   routineUsage?: RoutineUsage;
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
 }
 
 // Keine Rohdaten im Journal. Eine alte Freigabe darf weder für einen anderen Lauf noch geänderte Eingaben gelten.
-function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["approvalGate"]> {
-  const scope = (r: Rec<RunData>, q: RunApproval) => [r.id, r.data.agentID, r.data.projectID, r.data.chatID, q.callID, q.arguments, ...(r.data.deviceID ? [r.data.deviceID] : [])];
+function approvalGate(ledger: EffectLedger, { effectInput, approverValid }: SchedulerOptions): NonNullable<AgentRunnerOptions["approvalGate"]> {
+  const scope = (r: Rec<RunData>, q: RunApproval) => [r.id, r.data.agentID, r.data.projectID, r.data.chatID, q.callID,
+    q.scope && effectInput ? effectInput(q.name, q.arguments) : q.arguments,
+    ...(r.data.deviceID ? [r.data.deviceID] : []), ...(q.scope ? [q.scope] : [])];
   return {
     register(run, question) {
       const id = "run:" + randomUUID();
       ledger.record(id, undefined, question.name, scope(run, question));
       return id;
     },
-    claim: (r, q) => !!q.server && ledger.claim(q.server, q.name, scope(r, q)),
+    claim: (r, q) => !!q.server && approverValid?.(r.id) !== false && ledger.claim(q.server, q.name, scope(r, q)),
+    cancel: id => ledger.cancel(id),
     finish: (id, outcome) => ledger.finish(id, outcome),
   };
 }
@@ -62,17 +69,18 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
   const a = <T>(f: () => T) => Promise.resolve().then(f);
   const brain = new AgentBrain(agents.store);
   return {
-    runs: () => a(() => agents.runs()), run: (id) => a(() => agents.run(id)), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
+    runs: () => a(() => agents.runs()), run: (id) => a(() => agents.run(id)), claimRun: (id, o, step) => a(() => agents.claimRun(id, o, undefined, step)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
     createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), agents: () => a(() => agents.agents()), projects: () => a(() => agents.projects()),
     schedules: () => a(() => agents.schedules()), claimSchedule: (id, n) => a(() => agents.claimSchedule(id, n)),
     fireDueSchedule: (id, n) => a(() => agents.fireDueSchedule(id, n)),
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
+    briefing: (id, now) => readBriefing(agents.store, id, now),
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
     conversation: () => a(() => agents.conversation()),
-    memories: () => a(() => brain.memories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
+    memories: () => a(() => brain.activeMemories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
   };
 }
 
@@ -118,6 +126,7 @@ export class Scheduler {
     this.owner = opts.owner ?? "server:" + randomUUID();
     this.agents = new AgentStore(store, this.now, opts.deviceID, opts.pinnedOnly);
     this.agents.outside = opts.outside;
+    this.agents.pollBriefing = opts.pollBriefing;
     this.runRows = new RunRows(store, this.agents, { onError: () => opts.log?.warning("scheduler: run row failed") });
     this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
@@ -131,7 +140,7 @@ export class Scheduler {
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run)
           && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)) && (!quota || quota.ready(run)),
-        approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger, opts) } : {}),
       })
       : undefined;
     this.home = this.runner && !opts.pinnedOnly && opts.modelReady ? new HomeWatch(this.agents, () => { void this.adoptHome(); }) : undefined;
@@ -195,7 +204,10 @@ export class Scheduler {
       tasks.noteChange(c);
       for (const key of c.keys) {
         const { kind, id } = parseKey(key);
-        if (kind !== "block" || this.store.blocks.get(id)?.type !== RUN_TYPE) continue;
+        if (kind !== "block") continue;
+        const type = this.store.blocks.get(id)?.type;
+        if (type === PROJECT_TYPE || type === PLAN_TYPE || type === AGENT_TYPE) this.wakeRunner();
+        if (type !== RUN_TYPE) continue;
         const run = this.agents.run(id);
         if (run && run.data.status !== "running" && !run.data.external && run.data.kind !== "main") this.wakeRunner();
       }

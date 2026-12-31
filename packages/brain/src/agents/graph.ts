@@ -156,12 +156,13 @@ export function blockingRuns(run: RunData, byID: ReadonlyMap<string, Rec<RunData
 
 export const runsByID = (runs: readonly Rec<RunData>[]) => new Map(runs.map((r) => [r.id, r]));
 
-/** Wartende Läufe, die jetzt starten dürfen, ältester zuerst (ohne Rückfragen von Werkzeugen und externe Läufe). */
+/** Bei gleicher Priorität zuerst den ältesten Lauf. Unbekannte Prioritäten behandeln wir wie die Vorgabe. */
 export function startableRuns(runs: readonly Rec<RunData>[]): Rec<RunData>[] {
   const byID = runsByID(runs);
+  const rank = ({ data }: Rec<RunData>) => data.priority === "high" ? 0 : data.priority === "low" ? 2 : 1;
   return runs
-    .filter((r) => r.data.status === "queued" && (r.data.kind as string) !== "request" && r.data.external !== true && dependencyState(r.data, byID) === "ready")
-    .sort((a, b) => a.data.startedAt - b.data.startedAt);
+    .filter((r) => r.data.status === "queued" && !r.data.paused && (r.data.kind as string) !== "request" && r.data.external !== true && dependencyState(r.data, byID) === "ready")
+    .sort((a, b) => rank(a) - rank(b) || a.data.startedAt - b.data.startedAt);
 }
 
 /** Ergebnisse der Abhängigkeiten als Text für den Lauf (leer, wenn er keine hat). */

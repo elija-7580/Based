@@ -34,7 +34,8 @@ let ops: Record<string, (c: Record<string, unknown>) => unknown>, open: object[]
 const state = (agents = snap) => ({ ready: true, status: { state: "local" }, titles: new Map(), agents, outline: { workspaceName: "W", sections: [], nodes: {}, trash: [], favorites: [] } }) as unknown as ShellState;
 const load = (name: string, value: () => unknown) => vi.fn(async () => { if (fails.has(name)) throw new Error("offline"); return value(); });
 const client = () => ({
-  getState: () => state(), subscribe: () => () => undefined, request: async () => [], dueItems: load("due", () => []), openTasks: load("tasks", () => open), openTodos: load("todos", () => ({ items: [], total: 0 })),
+  objectRevision: 0, subscribeObjects: () => () => undefined,
+  getState: () => state(), subscribe: () => () => undefined, request: async () => [], openTodos: load("todos", () => ({ items: [], total: 0 })),
   completeDue: async () => true, completeTodo: async () => true, calls: async () => undefined, agentSnapshot: async () => ({}),
   agents: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c), command: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c),
 }) as unknown as StoreClient;
@@ -52,7 +53,12 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   open = [row("r1", "Angebot schreiben"), row("r2", "Reise buchen"), row("r3", "Rechnung prüfen")];
   fails = new Set();
-  ops = { taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
+  ops = {
+    homePriorities: () => {
+      if (fails.has("tasks") || fails.has("due")) throw new Error("offline");
+      return { due: [], open, projects: [] };
+    },
+    taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
 });
 afterEach(() => { view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
 
@@ -169,7 +175,7 @@ it("keeps today's priority, project progress and the original question together 
   const original = currentLayout(), now = Date.now(), c = client();
   const mail = mailStore();
   const offline = vi.spyOn(mail, "getState").mockReturnValue({ ...mail.getState(), offline: true });
-  c.dueItems = async () => [{ ...row("proof", "Review the cover"), dueMs: now, allDay: false, databaseTitle: "Studio" }];
+  ops["homePriorities"] = () => ({ due: [{ ...row("proof", "Review the cover"), dueMs: now, allDay: false, databaseTitle: "Studio" }], open, projects: [] });
   ops["projectsWork"] = () => ({ studio: {
     doneIDs: ["draft"], open: [{ id: "proof", title: "Review the cover", phase: "open", assignees: [], runIDs: [], updatedAtMs: now }],
   } });

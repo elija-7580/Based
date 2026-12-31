@@ -167,7 +167,7 @@ describe("Google Calendar über die Google-Anmeldung des Servers", () => {
     expect(mixed.status).toBe(200);
     expect(mixed.body.problems).toHaveLength(1);
     expect(mixed.body.problems![0]).toMatchObject({ signIn: true });
-    expect(mixed.body.calendars).toEqual([{ id: "https://caldav.icloud.com/h/home/", name: "Home", readOnly: false }]);
+    expect(mixed.body.calendars).toEqual([{ id: "https://caldav.icloud.com/h/home/", account: app.caldav.accounts()[0]!.id, name: "Home", readOnly: false }]);
     // Die Werkzeuge der Ansicht gehen für das gesunde Konto weiter.
     expect(await tool("calendar_create_event", { title: "Still works", start: iso(now + HOUR) })).toMatchObject({ isError: false, text: expect.stringMatching(/^Created "Still works" in Home\./) });
     await expect(app.caldav.events(now, now + HOUR, undefined, { strict: true })).rejects.toThrow(/Sign in again/);

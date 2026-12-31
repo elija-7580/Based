@@ -70,3 +70,17 @@ it("respects Home pins and hides by project ID without altering project data", (
     expect(work.a?.open).toHaveLength(1);
   } finally { view.unmount(); projectHomeHidden.set([]); projectHomePins.set([]); }
 });
+
+it("shows milestone progress without a task and separates a neglected goal from a colleague’s backlog", () => {
+  const recent = { projectID: "b", name: "Same name", goal: "Publish", next: "Review", lastMs: +new Date(2026, 11, 31), neglected: false };
+  const go = vi.fn();
+  const view = mount(<ActiveProjects snap={snap} list={list()} work={work} onNavigate={go}
+    priorities={[{ ...recent, progress: "Completed · Proofs" }, { ...recent, projectID: "a", lastMs: +new Date(2026, 10, 4), neglected: true }]} />);
+  try {
+    expect(view.text()).toContain("Update · Completed · Proofs");
+    expect(view.text()).toContain("Last active");
+    expect(view.text()).not.toContain("Check release");
+    [...view.host.querySelectorAll("button")].find(b => b.textContent?.includes("Proofs"))!.click();
+    expect(go).toHaveBeenCalledExactlyOnceWith({ name: "project", id: "b" });
+  } finally { view.unmount(); }
+});

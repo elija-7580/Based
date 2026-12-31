@@ -63,6 +63,19 @@ describe("dictation", () => {
     api.onerror?.({ error: "not-allowed" });
     expect(callbacks.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("Allow microphone"));
   });
+
+  it("stops a pending microphone setup without accepting a late start or result", () => {
+    const api = fakeInput(), callbacks = events();
+    const session = listen(api, "en", callbacks);
+    const lateStart = api.onstart!, lateResult = api.onresult!, lateEnd = api.onend!;
+    session.stop();
+    lateStart();
+    lateResult({ results: [result("late", true)] });
+    lateEnd();
+    expect(api.abort).toHaveBeenCalledOnce();
+    expect(callbacks.preview).not.toHaveBeenCalled();
+    expect(callbacks.finish).toHaveBeenCalledExactlyOnceWith("");
+  });
 });
 
 it("continues beyond a minute and keeps only confirmed words through pauses", () => {
@@ -102,6 +115,7 @@ it("cancels a scheduled restart and bounds immediate empty exits", () => {
     expect(callbacks.finish).not.toHaveBeenCalled();
     listen(api, "de", callbacks);
     for (let i = 0; i < 3; i++) { api.onend!(); vi.advanceTimersByTime(200); }
+    expect(callbacks.preview).not.toHaveBeenCalled();
     expect(callbacks.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("stopped"));
   } finally { vi.useRealTimers(); }
 });

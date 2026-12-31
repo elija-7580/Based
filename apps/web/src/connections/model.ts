@@ -173,7 +173,9 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
   for (const i of items) {
     // Mail vor Kalender, gleich in welcher Reihenfolge die Quellen sich angemeldet haben.
     const parts = i.group === "accounts" && i.account ? [...byKey.get(i.account)!].sort((a, b) => Number(a.icon === "calendar") - Number(b.icon === "calendar")) : undefined;
-    if (!parts || parts.length < 2 || parts.filter((p) => p.icon !== "calendar").length > 1) { out.push(i); continue; }
+    // A provider with a missing calendar can have the same login as a different CalDAV server.
+    // Never let that hide the setup action or make Remove operate on unrelated accounts.
+    if (!parts || parts.length !== 2 || parts[0]!.icon !== "mail" || parts[1]!.icon !== "calendar" || parts[0]!.Finish) { out.push(i); continue; }
     if (done.has(i.account!)) continue;
     done.add(i.account!);
     const state = parts.map((p) => p.state).sort((a, b) => worst[a] - worst[b])[0]!;
@@ -190,6 +192,8 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
       ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
       id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
       detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state, serves: parts.map((p) => (p.icon === "calendar" ? "calendar" : "mail")),
+      serviceStates: { mail: parts[0]!.state, calendar: parts[1]!.state },
+      ...(parts[1]!.calendarRead ? { calendarRead: parts[1]!.calendarRead } : {}),
       ...(text.length ? { stateText: text.join(" · ") } : {}),
       actions: [
         ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),

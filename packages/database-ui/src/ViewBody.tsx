@@ -9,7 +9,7 @@ import { CalendarLayout } from "./layouts/Calendar.js";
 import { ChartLayout } from "./layouts/Chart.js";
 import { DashboardLayout } from "./layouts/Dashboard.js";
 import { GalleryLayout, ListLayout } from "./layouts/List.js";
-import { EmptyState } from "./layouts/shared.js";
+import { EmptyState, NoRows } from "./layouts/shared.js";
 import { TableLayout } from "./layouts/Table.js";
 import { MapLayout } from "./layouts/Map.js";
 import { TimelineLayout } from "./layouts/Timeline.js";
@@ -25,15 +25,18 @@ export const ViewBody = memo(function ViewBody({ view, search, compact, requestE
   const result = useQuery(view, search);
   const { renderForm } = useContext(ShellSlots);
   const { store, db, locked } = useDB();
+  // Board und Kalender bleiben bei der Suche stehen. Das erhält auch den gewählten Monat.
+  const filtered = !!view.filter?.items.length;
+  const noMatches = !result.rows.length && (search.trim() || filtered) ? <NoRows search={search} filtered={filtered} /> : null;
   switch (view.type) {
     case "form": return renderForm ? <>{renderForm({ store, db, view, locked, responses: result.rows.length })}</> : <EmptyState>Forms open in the Based app ({result.rows.length} pages).</EmptyState>;
     case "table": return <TableLayout view={view} search={search} result={result} requestEdit={requestEdit} />;
-    case "board": return <BoardLayout view={view} result={result} />;
+    case "board": return <>{noMatches}<BoardLayout view={view} result={result} /></>;
     case "list": return <ListLayout view={view} search={search} result={result} />;
     case "gallery": return <GalleryLayout view={view} search={search} result={result} />;
     case "chart": return <ChartLayout view={view} result={result} {...(compact ? { height: 240 } : {})} />;
     case "dashboard": return <DashboardLayout view={view} Body={ViewBody} />;
-    case "calendar": return <CalendarLayout view={view} result={result} />;
+    case "calendar": return <>{noMatches}<CalendarLayout view={view} result={result} /></>;
     case "timeline": return <TimelineLayout view={view} result={result} />;
     case "map": return <MapLayout view={view} result={result} />;
     default:

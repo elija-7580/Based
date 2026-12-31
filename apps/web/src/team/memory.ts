@@ -4,15 +4,15 @@
 // Etappe 7 (Plan „Based benutzbar machen“, 12.12.2026): Gedächtnis je Agent. Memories liegen weiter in der einen
 // Datenbank „Memories“ im Agent Brain; ein Agenten-Lauf schreibt „Saved by:“ dazu (brain memory/attribution.ts).
 // Hier nur die reine Gruppierung für den Reiter „Memory“: je Agent seine Memories, neueste zuerst, mit Quelle.
-import { MAIN_AGENT_ID, type AgentSnapshot, type MemoryRecord } from "@based/brain";
+import { MAIN_AGENT_ID, type AgentSnapshot, type MemoryEdit, type MemoryRecord } from "@based/brain";
 
 import { parseObjectLink } from "@based/core";
 
-export type Entry = MemoryRecord & { createdAt?: number | undefined; pinned?: boolean };
+export type Entry = MemoryRecord & { createdAt?: number | undefined; pinned?: boolean; edit?: MemoryEdit };
 
 export function origins(body: string) {
   return body.split("\n").flatMap(line => {
-    const match = /^(?:Source|Chat|Run):\s*\[([^\]]*)\]\((based:\/\/[^)\s]+)\)/.exec(line.trim());
+    const match = /^(?:Source|Learned from|Chat|Run):\s*\[([^\]]*)\]\((based:\/\/[^)\s]+)\)/.exec(line.trim());
     const ref = match && parseObjectLink(match[2]!);
     return ref ? [{ ...ref, title: match[1] || ref.type }] : [];
   });
@@ -57,14 +57,17 @@ export function sourceOf(body: string): MemoryRow["source"] {
 }
 
 /** Je Agent und je verbundener App (Hauptagent zuerst, dann nach Name) die Memories, die sie gemerkt haben; `only`: nur dieser Agent. */
-export function memoryGroups(memories: readonly Entry[], snap: AgentSnapshot | undefined, only?: string): MemoryGroup[] {
+export function memoryGroups(memories: readonly Entry[], snap: AgentSnapshot | undefined, only?: string, includeShared = false): MemoryGroup[] {
   const names = new Map<string, string>([[MAIN_AGENT_ID, "Main agent"], ...(snap?.agents ?? []).map((a) => [a.id, a.name] as [string, string])]);
   const by = new Map<string, MemoryRow[]>();
   // `memories()` liefert schon die neuesten zuerst
   for (const m of memories) {
-    const author = m.by ?? (m.app ? "app:" + m.app : origins(m.body).some(l => l.type === "chat") ? "chat" : undefined);
+    const author = m.by ?? (m.app ? "app:" + m.app : origins(m.body).some(l => l.type === "chat") ? "chat"
+      : includeShared ? (m.own ? "user" : "shared") : undefined);
     if (!author || (only && author !== only)) continue;
-    if (author === "chat") names.set(author, "Chat");
+    if (author === "user") names.set(author, "You");
+    else if (author === "shared") names.set(author, "Workspace");
+    else if (author === "chat") names.set(author, "Chat");
     else if (!m.by && m.app) names.set(author, m.app);
     const source = sourceOf(m.body);
     const row: MemoryRow = { entry: m, id: m.id, title: m.title || "Untitled", kind: m.kind, status: m.status ?? "Active", ...(source ? { source } : {}) };

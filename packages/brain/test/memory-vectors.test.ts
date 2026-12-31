@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { describe, expect, it, vi } from "vitest";
-import { renamePage, trashPages } from "@based/core";
-import { AgentBrain, BrainTools, LocalSemanticIndex, localModels, type TextEmbedder } from "../src/index.js";
+import { createPage, renamePage, trashPages } from "@based/core";
+import { AgentBrain, AgentStore, BrainTools, LocalSemanticIndex, localModels, type TextEmbedder } from "../src/index.js";
 import { memoryStore } from "./helpers.js";
 
 function fixture(disk = new localModels.MemoryLocalModelStore()) {
@@ -101,6 +101,23 @@ describe("local memory vector file", () => {
       await vi.runAllTimersAsync();
       expect(f.disk.files.size).toBe(0);
     } finally { vi.useRealTimers(); }
+  });
+
+  it.each(["deny", "trash"])("prunes an indexed memory when source access changes by %s, even without another query", async action => {
+    const f = fixture(), tools = f.start();
+    const source = createPage(f.store, { title: "Garden plan" });
+    const { id } = f.brain.remember({ fact: "Water the garden", source });
+    await f.recall(tools);
+    expect(f.bytes()).toContain(id);
+    vi.useFakeTimers();
+    const stop = f.store.observe(change => tools.memoryVectors.noteChange(change));
+    try {
+      if (action === "deny") new AgentStore(f.store).saveMain(d => { d.permissions.rules = "deny based.read_page(" + source + ")"; });
+      else trashPages(f.store, [source]);
+      await vi.runAllTimersAsync();
+      expect(f.disk.files.size).toBe(0);
+      expect(await f.recall(tools)).not.toContain("Water");
+    } finally { stop(); vi.useRealTimers(); }
   });
 
   it("does not store private text after review or permission changes during inference", async () => {

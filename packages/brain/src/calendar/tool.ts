@@ -5,9 +5,10 @@
 // kann ein Agent den Tag zusammenfassen oder ein Meeting vorbereiten. Die Kalender selbst hält die App (das Gerät),
 // hier steht nur die Form des Werkzeugs und die Ausgabe als Text.
 import type { ToolHost, ToolResult } from "../engine.js";
-import type { JSONValue } from "@based/core";
+import { objectLink, type JSONValue } from "@based/core";
 import type { ToolSpec } from "../messages.js";
 import { dayStart } from "../home/brief.js";
+import type { BriefingSource } from "../home/sourceState.js";
 import { fromWall, wallAt, type CalendarEvent } from "./ics.js";
 import { calendarLine, untrustedCalendar } from "./untrusted.js";
 
@@ -39,6 +40,23 @@ export interface CalendarSource {
 const DAY_MS = 86_400_000;
 /** Beginn des Tages in `zone`; ohne Zone gilt die des Geräts. */
 const startOf = (ms: number, offset: number, zone?: string) => (zone ? fromWall(Math.floor(wallAt(ms, zone) / DAY_MS + offset) * DAY_MS, zone) : dayStart(ms, offset));
+export const briefingCalendarWindow = (nowMs: number, zone?: string) =>
+  ({ fromMs: startOf(nowMs, 0, zone), toMs: startOf(nowMs, 2, zone) });
+
+/** Project only display fields. Calendar URLs, private notes and attendee lists stay out of the briefing. */
+export function calendarBriefing(account: string, label: string, events: readonly CalendarEvent[] | undefined,
+  nowMs: number, zone?: string, fetchedMs = nowMs): BriefingSource {
+  const { fromMs, toMs } = briefingCalendarWindow(nowMs, zone);
+  return {
+    source: "calendar", account, label, fromMs, toMs, observedMs: nowMs,
+    ...(events ? { fetchedMs } : { gap: "Calendar unavailable. Availability is unknown." }),
+    items: (events ?? []).flatMap(e => e.startMs < toMs && e.endMs >= fromMs ? [{
+      id: e.id, title: e.title, atMs: e.startMs, href: objectLink({ type: "event", id: e.id }),
+      detail: e.allDay ? "All day" : "Until " + new Date(e.endMs).toISOString(),
+      ...(e.taskID ? { taskRowID: e.taskID } : {}),
+    }] : []),
+  };
+}
 const at = (zone?: string) => (zone ? { timeZone: zone } : {});
 const clockIn = (ms: number, zone?: string) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...at(zone) });
 const dayLabel = (ms: number, zone?: string) => `${new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", ...at(zone) })} ${new Date(ms).toLocaleDateString("en-GB", { year: "numeric", ...at(zone) })}`;
@@ -82,7 +100,7 @@ export function calendarToolHost(source: CalendarSource, now: () => number = Dat
       const days = typeof a.days === "number" && Number.isFinite(a.days) ? Math.min(CALENDAR_TOOL_MAX_DAYS, Math.max(1, Math.floor(a.days))) : 7;
       try {
         const names = await source.calendars();
-        if (!names.length) return { text: "No calendar is connected. The user can connect one in Connections.", isError: false };
+        if (!names.length) return { text: "No calendar is connected. Availability is unknown. The user can connect one in Connections.", isError: false };
         const result = await source.events(fromMs, startOf(fromMs, days, zone));
         const text = formatEvents("events" in result ? result.events : result, fromMs, days, zone);
         const range = `${dayLabel(fromMs, zone)}${days > 1 ? ` to ${dayLabel(startOf(fromMs, days - 1, zone), zone)}` : ""}${zone ? ` (times in ${zone})` : ""}`;

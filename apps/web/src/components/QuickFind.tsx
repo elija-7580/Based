@@ -99,10 +99,14 @@ export function namesFirst<T extends { title: string }>(q: string, pages: readon
 }
 
 /** Das Ding hinter einem Treffer (Seiten und Zeilen sind Seiten; Befehle haben keins). */
+function pageRef(hit: QuickFindHit): ObjectRef {
+  return { type: "page", id: hit.pageID, ...(hit.blockID ? { block: hit.blockID } : {}) };
+}
+
 export function refOfItem(it: Item): ObjectRef | undefined {
   if ("command" in it) return undefined;
   if ("object" in it) return parseObjectLink(it.object.link);
-  return { type: "page", id: it.pageID };
+  return pageRef(it);
 }
 
 export const QuickFind = guarded("QuickFind", QuickFindContent);
@@ -304,10 +308,15 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const settled = learned && learnedAt < 0 ? 0 : items.findIndex((it) => !("command" in it));
   const sure = settled < 0 ? items.length : settled;
   const resolving = (it?: Item) => !!(hits && result?.resolving && it && "kind" in it && it.kind === "row");
+  // Die vorige Liste verhindert Flackern. Erst die Antwort der jeweiligen Quelle gibt ihre Ziele frei.
+  const heldPages = current ? undefined : new Set(pageItems);
+  const heldObjects = found?.q === q ? undefined : new Set(directoryHits);
+  const stale = (it?: Item) => !!it && (heldPages?.has(it) || ("object" in it && heldObjects?.has(it.object)));
+  const actionable = (it?: Item) => !!it && !("command" in it) && !stale(it) && !resolving(it);
   const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
   const select = (i: number) => {
     if (pendingEnter.current?.i !== i) pendingEnter.current = undefined;
-    if (items[i]) setSelected(identity(items[i]));
+    if (items[i] && !stale(items[i])) setSelected(identity(items[i]));
   };
   // Die Auswahl bleibt sichtbar, wenn man mit den Pfeiltasten über den Rand der Liste hinausgeht.
   useEffect(() => {
@@ -323,9 +332,15 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     change(next);
     input.current?.focus(); // nach „Clear filters“ weitertippen können
   };
+  const changeQuery = (value: string) => {
+    pendingEnter.current = undefined;
+    setQuery(value);
+    setSelected(undefined);
+    setActions(undefined);
+  };
   const open = (i: number, how?: "tab" | "split") => {
     const it = items[i];
-    if (!it) return;
+    if (!it || stale(it)) return;
     if (resolving(it)) {
       pendingEnter.current = { i, how, id: identity(it) };
       return;
@@ -334,10 +349,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     if (learning && q) recordPick(q, identity(it));
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
-    const block = "pageID" in it ? it.blockID : undefined;
-    const route = ref && routeOfObject(block ? { ...ref, block } : ref);
+    const route = ref && routeOfObject(ref);
     if (objects && route && (how || "object" in it)) { onClose(); objects.open(route, how); return; }
-    if (!("object" in it)) onOpen(it.pageID, block);
+    if (!("object" in it)) onOpen(it.pageID, it.blockID);
   };
   /** → : Aktionen des Treffers (wie im Rechtsklick), Enter führt aus, ← oder Esc zurück zur Liste. */
   const showActions = (i: number) => {
@@ -345,7 +359,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const it = items[i];
     const ref = it && refOfItem(it);
     const el = list.current?.querySelector<HTMLElement>(`#${CSS.escape(`${listID}-${i}`)}`);
-    if (!objects || !it || !ref || !el || resolving(it)) return false;
+    if (!objects || !it || !ref || !el || !actionable(it)) return false;
     pendingEnter.current = undefined;
     const entries = objectMenu(ref, el, objects);
     select(i);
@@ -369,20 +383,20 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     return { ...a, at };
   });
   const enter = (how?: "tab" | "split") => {
-    if ((!items.length && waiting) || (!selected && enterWaits(cur, sure, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
+    if ((!items.length && waiting) || (!selected && (enterWaits(cur, sure, current) || stale(items[cur])))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
     else open(cur, how);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
   useEffect(() => {
     const p = pendingEnter.current;
     const i = p?.id === undefined ? p?.i ?? 0 : items.findIndex(it => identity(it) === p.id);
-    if (p === undefined || !current || resolving(items[i]) || (!items.length && waiting)) return;
+    if (p === undefined || !current || resolving(items[i]) || (waiting && (!items.length || stale(items[i])))) return;
     pendingEnter.current = undefined;
     const it = items[i];
     if (!opensLate(it)) return;
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
     open(i, p.how && it && refOfItem(it) ? p.how : undefined);
-  }, [hits, result?.resolving, searchKey, waiting, items.length]);
+  }, [hits, result?.resolving, searchKey, waiting, items.length, found]);
 
   const hint = (i: number, active = cur) => {
     if (!desktop || !showKeys) return null;
@@ -393,8 +407,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // place and put one real button next to the list, aligned with the selection.
   const moreButton = useRef<HTMLSpanElement>(null);
   const active = items[cur];
-  const canAct = !actions && desktop && !!objects && !!active && !("command" in active) && !resolving(active);
-  const more = (i: number) => desktop && objects && !resolving(items[i]) && (
+  const canAct = !actions && desktop && !!objects && actionable(active);
+  const more = (i: number) => desktop && objects && actionable(items[i]) && (
     <span className="qf-more-slot" aria-hidden="true">
       {showKeys && cur === i && <BasedKeys keys="ArrowRight" />}
       <span className="qf-more-anchor" />
@@ -456,7 +470,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
     ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
     ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.` } : {}),
-  }, { ...nativeList.on, close: onClose, retry, query: (value: string) => { setQuery(value); setSelected(undefined); pendingEnter.current = undefined; }, go: () => enter(),
+  }, { ...nativeList.on, close: onClose, retry, query: changeQuery, go: () => enter(),
     chip: (id: string) => change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
   if (native) return <div data-native-page="search" hidden />;
   return (
@@ -486,7 +500,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             aria-label={desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
             placeholder={objects ? "Search workspace…" : "Search pages…"}
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setSelected(undefined); setActions(undefined); pendingEnter.current = undefined; }}
+            onChange={(e) => changeQuery(e.target.value)}
             onKeyDown={(e) => {
               if (composing(e)) return;
               if (desktop && !actions && !e.altKey && !e.metaKey && e.ctrlKey && e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
@@ -579,7 +593,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
                 {hint(i)}
               </li>
             ) : "object" in h ? (
-              <li id={`${listID}-${i}`} role="option" aria-selected={i === cur} className="qf-item" data-testid="qf-object" data-object={h.object.link}
+              <li id={`${listID}-${i}`} role="option" aria-selected={i === cur} aria-disabled={stale(h) || undefined} className="qf-item" data-testid="qf-object" data-object={stale(h) ? undefined : h.object.link}
                 onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }} onClick={() => open(i)}>
                 <span className="tile"><Icon name={OBJECT_ICON[parseObjectLink(h.object.link)?.type ?? ""] ?? "right"} size={18} /></span>
                 <span className="grow" title={h.object.title}>
@@ -591,9 +605,10 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
               </li>
             ) : (
               <li
-                data-object={objects ? objectAttr("page", h.pageID) : undefined}
+                data-object={objects && actionable(h) ? h.blockID ? linkOf(pageRef(h)) : objectAttr("page", h.pageID) : undefined}
                 id={`${listID}-${i}`}
                 role="option"
+                aria-disabled={stale(h) || undefined}
                 aria-selected={i === cur}
                 className="qf-item"
                 onPointerMove={e => { if (!pendingEnter.current && (e.movementX || e.movementY)) select(i); }}
@@ -614,7 +629,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
               <span className="t-desc">{narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
-              {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ titleOnly: false, inPage: false, date: "any" })} /> : null}
+              {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ titleOnly: false, inPage: false, date: "any" })} />
+                : <BasedButton label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }} />}
             </li>
           ) : null}
         </ul>

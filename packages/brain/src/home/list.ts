@@ -305,7 +305,8 @@ export function homeList(i: HomeListInput): HomeList {
     if (!items.length) continue;
     // ganztägig zuerst, dann nach Uhrzeit; Fertiges neueste zuerst
     if (id === "finished" || id === "earlier") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
-    else if (id !== "needs" && id !== "open") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
+    else if (id !== "needs" && id !== "open") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0)
+      || a.atMs - b.atMs || (a.due?.priority && b.due?.priority ? 0 : a.key < b.key ? -1 : 1));
     const cut = i.cutDays?.filter((at) => dayGroup(at, nowMs) === id);
     groups.push({ id, label: HOME_GROUP_LABEL[id], items, ...(cut?.length ? { cut } : {}) });
   }

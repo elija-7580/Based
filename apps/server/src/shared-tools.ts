@@ -4,7 +4,7 @@
 // Die Verbindungen des Servers (shared-accounts.ts) als Werkzeuge für Agenten und Abo-Chats. Namen wie in der App
 // (`mcp__<verbindung>__<werkzeug>`), damit Regeln überall gleich greifen. Wer was darf, wird bei jedem Aufruf neu
 // geprüft: Schalter „Let agents use it“, Liste des Agenten, Liste des Projekts.
-import { addressOf, AgentStore, companyCall, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, pagePathCandidates, Permissions, readsForeign, returnsForeign, startsForeign, touchedPages, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult, isCheckIn } from "@based/brain";
+import { addressOf, answerOnly, AgentStore, companyCall, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, pagePathCandidates, Permissions, readsForeign, returnsForeign, startsForeign, touchedPages, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult, isCheckIn } from "@based/brain";
 import { httpTransport, McpConnection, McpToolHost } from "@based/brain/mcp";
 import { trashedPages, type JSONValue, type WorkspaceStore } from "@based/core";
 import { drivePermits, driveReads } from "./google-drive.js";
@@ -70,13 +70,17 @@ export class RunRules {
   /** Der Hauptagent sieht von selbst nach (checkIn.ts): Ein solcher Lauf ändert nichts und fragt niemanden. */
   lookOnly(runID: string, writes: boolean): string | undefined {
     const run = writes ? new AgentStore(this.store).run(runID)?.data : undefined;
-    return run && isCheckIn(run) ? "Not allowed: this run only looks around and changes nothing." : undefined;
+    return run && (isCheckIn(run) || answerOnly(run)) ? "Not allowed: this run only looks around and changes nothing." : undefined;
   }
 
   /** Die Regeln des letzten Laufs, bis sich im Workspace etwas ändert: eine Seitenliste fragt sie für jede Seite. */
   private last: { runID: string; revision: number; layers: readonly (string | undefined)[] } | undefined;
 
   refusal(runID: string, tool: string, asks: boolean, input: unknown): string | undefined {
+    if (tool === "delegate_task" || tool === "start_background_task") {
+      const blocked = this.lookOnly(runID, true);
+      if (blocked) return blocked;
+    }
     const { revision } = this.store;
     if (this.last?.runID !== runID || this.last.revision !== revision) this.last = { runID, revision, layers: this.layers(runID) };
     return rulesRefusal(this.store, this.last.layers, tool, asks, input);

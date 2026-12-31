@@ -17,8 +17,8 @@ function setup() {
   const render = (recipient: string, disabled = false) => flushSync(() => root.render(
     <Composer showDetails={false} onSubmit={send} pictures={pictures} pictureRecipient={recipient} disabled={disabled} />));
   render("first");
-  const button = () => host.querySelector<HTMLButtonElement>('button[aria-label="Add pictures"]')!;
-  const input = () => host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const button = () => host.querySelector<HTMLButtonElement>('button[aria-label="Attach"]')!;
+  const input = () => host.querySelector<HTMLInputElement>('.composer-bar input[accept*="image/png,image/jpeg"]')!;
   const choose = (files: File[], field = input()) => {
     Object.defineProperty(field, "files", { configurable: true, value: files });
     flushSync(() => { field.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -30,7 +30,8 @@ it("lets a picture-only message start with a file selection, no automatic send o
   const ui = setup();
   try {
     expect(ui.button()).toBeTruthy();
-    expect(ui.input().accept).toBe("image/png,image/jpeg");
+    expect(ui.input().accept).toContain("image/png,image/jpeg");
+    expect(ui.input().accept).toContain(".pdf");
     expect(ui.input().multiple).toBe(true);
     const open = vi.spyOn(ui.input(), "click").mockImplementation(() => {});
     ui.button().click();

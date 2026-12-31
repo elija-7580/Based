@@ -18,6 +18,9 @@ struct WatchInbox: Decodable {
     let total: Int?
     let pending: Int?
 
+    var showsInbox: Bool { status == "ok" || status == "preview" }
+    var caughtUp: Bool { status == "ok" && total == 0 && pending == 0 }
+
     static func decode(_ payload: String) -> WatchInbox? {
         guard payload.utf8.count <= 48 * 1024,
               let result = try? JSONDecoder().decode(Self.self, from: Data(payload.utf8)) else { return nil }
@@ -26,6 +29,9 @@ struct WatchInbox: Decodable {
 
     var message: String {
         switch status {
+        case "ok": return ""
+        case "preview": return "Last saved on iPhone. Refresh after sync to review requests."
+        case "sync": return "No decision saved. Check sync on your iPhone, then refresh."
         case "queued": return "Allowed once. Waiting for the server."
         case "done": return "Request completed."
         case "cancelled": return "Request declined."

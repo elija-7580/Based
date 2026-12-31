@@ -178,7 +178,7 @@ describe("Aufträge über den Store-Worker", () => {
     server.note({ executes: true, providers: [{ ready: true }] });
     const runtime = new TasksRuntime(client, new AiConfig(), () => server);
     await runtime.agentsTick();
-    expect(runtime.getState().approvals).toEqual([{ runID: run.id, callID: pending.callID, name: pending.name, input: pending.arguments }]);
+    expect(runtime.getState().approvals).toEqual([{ runID: run.id, callID: pending.callID, name: pending.name, input: pending.arguments, expected: pending }]);
     runtime.agents.approve(run.id, pending.callID, true);
     await expect.poll(async () => (await clientRunBackend(client).runs())[0]?.data.status).toBe("queued");
     server.note(undefined);

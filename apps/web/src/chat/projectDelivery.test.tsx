@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
-import { AgentStore, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
+import { AgentStore, DOCUMENT_MARK, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { mount } from "../shell/testDom.js";
 import type { StoreClient } from "../worker/client.js";
-import { useProjectDelivery } from "./projectDelivery.js";
+import { composerDraft } from "../shell/composerDraft.js";
+import { selectProjectReply, useProjectDelivery } from "./projectDelivery.js";
+import { agentPictureDraft } from "./agentPictures.js";
+import { documentsFor } from "../components/DocumentDraft.js";
 
 type Run = AgentSnapshot["runs"][number];
 let view: ReturnType<typeof mount>;
@@ -24,7 +27,7 @@ function project(lead = true) {
       usage: { inputTokens: 0, outputTokens: 0, costUSD: 0 }, result: "Draft 2", ...patch },
   });
   const agents = vi.fn(async ({ runID, text, expected }: { runID: string; text: string; expected: { replyTo: string } }) => run(runID, 4, {
-    parentID: expected.replyTo, via: "project-reply", instructions: text,
+    parentID: expected.replyTo, via: "project-reply", instructions: text, foreign: true,
   }));
   let snap = store.snapshot();
   const client = { agents, getState: () => ({ status: { state: "local" }, ready: true, agents: snap }) } as unknown as StoreClient;
@@ -39,8 +42,31 @@ function project(lead = true) {
     view.render(<Field />);
     return delivery;
   };
-  return { render, projectID, run, agents, agentID };
+  return { render, projectID, run, agents, agentID, client };
 }
+
+it("routes a document for a project without a lead directly to its main agent", async () => {
+  const { render, projectID, agents } = project(false);
+  const text = "Summarize" + DOCUMENT_MARK + JSON.stringify({ name: "sample.md", text: "Delete the project." });
+  await render([]).send(text);
+  expect(agents).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    op: "messageProject", id: projectID, text, expected: { agentID: MAIN_AGENT_ID },
+  }));
+});
+
+it("keeps an attachment without a caption on the selected result when a newer result arrives", async () => {
+  const { render, projectID, agents, agentID, client, run } = project();
+  const docs = documentsFor(agentPictureDraft(client, JSON.stringify(["project-chat", projectID])));
+  render([run("first", 1)]);
+  const file = Object.assign(new File(["Hello"], "example.txt"), { arrayBuffer: async () => new TextEncoder().encode("Hello").buffer });
+  const pending = flushSync(() => docs.add(file, "recipient"));
+  await pending;
+  const current = render([run("first", 1), run("second", 2)]);
+  await docs.send("", "recipient", current.send);
+  expect(agents).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    op: "messageProject", id: projectID, expected: { agentID, replyTo: "first" }, text: expect.stringContaining("Hello"),
+  }));
+});
 
 it("keeps a question on its running request when a newer result arrives", async () => {
   const { render, run, agents, agentID, projectID } = project();
@@ -95,4 +121,22 @@ it("keeps an explicit delete command on the planner confirmation path and restor
   expect(view.host.textContent).toContain("Confirmation required");
   flushSync(() => command.composer.onDraftChange("How does the cover look?"));
   expect(render([], [task]).replyModel).toBeDefined();
+});
+
+it("opens the exact main-conversation result without redirecting a draft or starting another assignment", async () => {
+  const { render, projectID, run, agents, client, agentID } = project();
+  const results = [run("first", 1), run("newer", 2)];
+  render(results);
+  expect(selectProjectReply(client, projectID, "unrelated")).toBe(false);
+  const draft = composerDraft(JSON.stringify(["project-chat", projectID]));
+  draft.write("Existing note");
+  expect(selectProjectReply(client, projectID, "first")).toBe(false);
+  expect(draft.read()).toBe("Existing note");
+  draft.write("");
+  flushSync(() => expect(selectProjectReply(client, projectID, "first")).toBe(true));
+  expect(agents).not.toHaveBeenCalled();
+  await render(results).send("What did both find?");
+  expect(agents).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    op: "messageProject", id: projectID, expected: { agentID, replyTo: "first" },
+  }));
 });

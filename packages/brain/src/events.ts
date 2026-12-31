@@ -37,7 +37,7 @@ export const chatEvent = z.union([
     context: z.object({ used: z.number().int().nonnegative(), size: z.number().int().positive(), source: z.enum(["acp", "budget"]) }).optional().catch(undefined),
   }),
   /** Hinweis, der nicht Teil der Antwort ist („continuing a cut-off answer…“). */
-  ev("notice", { text: z.string() }),
+  ev("notice", { text: z.string(), incomplete: z.boolean().optional().catch(undefined) }),
   /** Der Turn endete mit einem Fehler oder wurde gestoppt. */
   ev("failed", { message: z.string(), stopped: z.boolean().optional() }),
   /** Turn-Ende. */

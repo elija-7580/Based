@@ -24,8 +24,8 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import {
-  BRIEF_DAYS, HOME_DUE_LIMIT, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, homeDuePage, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
-  type DueItem, type HomeItem, type NeedsYou,
+  HOME_FINISHED_MAX, HOME_FINISHED_MS, homeDuePage, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  type DueItem, type HomeItem, type NeedsYou, type PersonalPriorities,
 } from "@based/brain/home";
 import { agentName, githubIssueRowID, inboxRows, isConversationTurn, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
@@ -60,12 +60,14 @@ import { derivedID, outlineNode, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
 import { useProjectOnlyRows } from "../tasks/personalIssues.js";
-import { hiddenCalendarIDs } from "../shell/storage.js";
+import { hiddenCalendarIDs, personalIssueIDs } from "../shell/storage.js";
+import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from "../shell/layoutOptions.js";
 import { WorkProgress } from "../home/WorkSummary.js";
 import { DailyLayoutPanel, UndatedTasks, useDailyLayout } from "../home/DailyLayout.js";
 import { SourceStatus } from "../home/SourceStatus.js";
 import { ActiveProjects } from "../home/ActiveProjects.js";
+import { DailyBriefLink } from "../home/DailyBriefLink.js";
 import { continuingPages, dailySummary } from "../home/dailyHome.js";
 import "../home/dailyHome.css";
 import { agendaList, calendarNotice, workList } from "../home/overview.js";
@@ -228,8 +230,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
   const titleOf = (id: string) => state.titles.get(id);
 
-  // Fällige Zeilen: überfällig (90 Tage zurück), heute, sieben Tage voraus. Zwei Abfragen, weil jede höchstens 50
-  // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
+  // Ein Stand für fällige und undatierte Aufgaben, Quellen und Projektfortschritt. Auch Änderungen
+  // ohne Titeländerung (z.B. eine korrigierte Frist) sollen sofort auf Home ankommen.
+  const revision = useObjectRevision(client);
+  const [priorities, setPriorities] = useState<PersonalPriorities["projects"]>();
   const [rawDue, setBriefDue] = useState<{ items: readonly DueItem[]; cutDays: readonly number[] }>({ items: [], cutDays: [] });
   const [dueRev, setDueRev] = useState(0);
   const loadError = agentsError || workMissing ? <>{agentsError}{workMissing ? <LoadFailure label={workMissing} retry={() => setDueRev((n) => n + 1)} /> : null}</> : null;
@@ -261,26 +265,27 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    const w = briefWindow(Date.now()), days = Array.from({ length: BRIEF_DAYS }, (_, i) => dayStart(w.todayMs, i));
+    const nowMs = Date.now();
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
     // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
     void Promise.all([
-      client.dueItems(w.fromMs, w.toMs, HOME_DUE_LIMIT + 1, days, backlog).catch(() => undefined),
-      client.openTasks(backlog).catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
-    ]).then(async ([due, o, t]) => {
+      client.agents<PersonalPriorities>({ op: "homePriorities", nowMs, personal: personalIssueIDs.get() }).catch(() => undefined),
+      client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
+    ]).then(async ([tasks, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
       if (x) setProjectWork((was) => reuse(was, x));
-      if (due) {
-        const result = homeDuePage(due, w.todayMs);
+      if (tasks) {
+        const result = homeDuePage(tasks.due, nowMs);
         setBriefDue((was) => reuse(was, result));
+        setOpenTasks((was) => reuse(was, tasks.open));
+        setPriorities((was) => reuse(was, tasks.projects));
       }
-      if (o) setOpenTasks((was) => reuse(was, o));
       if (t) setOpenTodos((was) => reuse(was, t));
-      setWorkMissing(due && o ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
+      setWorkMissing(tasks ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
     });
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen, backlog]);
+  }, [state.ready, client, minute, state.titles, state.outline, revision, dueRev, agentChanges, todosOpen, backlog]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
@@ -1022,6 +1027,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             : <span className={daily || (prefs.briefing && segments.length) ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
           {sentence}
           {dailyLine && <p className="home-daily-summary t-desc" data-testid="daily-summary">{dailyLine}</p>}
+          {prefs.briefing && canChat && snap && !isGuest() && <DailyBriefLink runs={snap.runs} nowMs={now} onNavigate={onNavigate} />}
           {daily && <SourceStatus cal={cal} accounts={accounts} showCalendar={prefs.calendar} onNavigate={onNavigate} now={now} />}
           {!daily && limited && <BasedLinkRow label="Older results" meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
@@ -1236,7 +1242,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
             onPageEdited={() => setDueRev((n) => n + 1)} />;
   const dailySections = daily && {
-    projects: !allWork && projects && snap && <ActiveProjects key="projects" snap={snap} list={today} work={projectWork} onNavigate={onNavigate} />,
+    projects: !allWork && projects && snap && <ActiveProjects key="projects" snap={snap} list={today} work={projectWork} priorities={priorities} onNavigate={onNavigate} />,
     undated: schedule && <UndatedTasks key="undated" list={today} onSelect={setSelectedKey} onAll={showAllWork} />,
     recent: continuing.length > 0 && <section key="recent" className="home-continue" data-testid="home-continue">
       <h2 className="t-heading">Continue working</h2>

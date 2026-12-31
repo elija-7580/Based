@@ -11,7 +11,7 @@ import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, isTrashPlan, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs } from "../agents/basics.js";
-import type { AgentData, ProjectData, Rec, RunData, ScheduleData } from "../agents/records.js";
+import type { AgentData, ProjectData, Rec, RunApproval, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
 import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
@@ -239,7 +239,7 @@ export interface RingCard {
 }
 
 export type NeedsYou =
-  | { kind: "approval"; id: string; runID: string; callID: string; title: string; tool: string; args?: unknown; projectID?: string; taskID?: string }
+  | { kind: "approval"; id: string; runID: string; callID: string; title: string; tool: string; args?: unknown; expected?: RunApproval; projectID?: string; taskID?: string }
   | { kind: "task"; id: string; taskID: string; card: TaskCardView; projectName?: string }
   | { kind: "stale"; id: string; runID: string; title: string; taskID?: string };
 
@@ -247,6 +247,7 @@ export interface Approval {
   runID: string;
   callID: string;
   name: string;
+  expected?: RunApproval;
   /** Eingabe des Aufrufs, wenn der Host sie kennt (für „Wants to save 3 memories“). */
   input?: unknown;
 }
@@ -358,6 +359,7 @@ export function homeModel(i: HomeInput): HomeModel {
   for (const a of i.approvals) {
     const r = s.runs.find((x) => x.id === a.runID);
     const n: NeedsYou = { kind: "approval", id: `approval:${a.runID}:${a.callID}`, runID: a.runID, callID: a.callID, title: r?.data.title ?? r?.name ?? "An agent", tool: a.name, ...(a.input !== undefined ? { args: a.input } : {}) };
+    if (a.expected) n.expected = a.expected;
     if (r?.data.projectID) n.projectID = r.data.projectID;
     if (r?.data.taskID) n.taskID = r.data.taskID;
     needsYou.push(n);

@@ -251,7 +251,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, tool, ok) => settleApproval(client, rt.agents, { runID: run, callID: call, tool }, ok ? "allow" : "deny")}
+        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(a, ok) => settleApproval(client, rt.agents, { ...a, tool: a.name, args: a.input }, ok ? "allow" : "deny")}
           onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "squad", id })} /> : null}
         {tab === "squads" && snap && !readOnly ? <SquadSuggestions client={client} snap={snap} onReview={(preset) => setEditing({ kind: "squad", preset })} /> : null}
 

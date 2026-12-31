@@ -5,6 +5,7 @@
 // an Ort und Stelle tun kann: eine fällige Zeile lesen und abhaken, einem Agenten antworten oder etwas erlauben,
 // einen Lauf anhalten, ein Ergebnis öffnen. Ohne Auswahl steht hier der Composer (Home.tsx).
 import { IssueReview } from "./IssueReview.js";
+import { TaskContext } from "./TaskContext.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
 import { dateText, markdownPlain } from "@based/core";
@@ -155,7 +156,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   const title = <h2 tabIndex={-1} className={h.inline ? "t-label home-preview-title" : "t-section home-preview-title"}>{heading}</h2>;
   const approval = (ask: Extract<NeedsYou, { kind: "approval" }>) => <div className="home-preview-approval" data-testid="home-approval">
     {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
-      : <ApprovalRequest key={ask.callID} tool={ask.tool} input={h.approvalInput ?? ask.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", ask.tool, ask.args, askedPage(h.approvalInput ?? ask.args))}
+      : <ApprovalRequest key={JSON.stringify([ask.runID, ask.callID, ask.expected])} tool={ask.tool} input={h.approvalInput ?? ask.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", ask.tool, ask.args, askedPage(h.approvalInput ?? ask.args))}
         onAnswer={(c) => h.onApprove(ask, c === "deny" ? "no" : c)} />}
   </div>;
   return (
@@ -181,6 +182,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {h.sourceTask?.data.githubIssue && <IssueReview task={h.sourceTask} writable={!!h.writable} />}
       {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
       {h.answer === undefined && subtitle && !(h.inline && n?.kind === "approval") ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
+      {item.due?.priority && <TaskContext key={item.due.rowID} priority={item.due.priority} />}
       {h.assign?.assigned.length ? (
         <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
       ) : null}

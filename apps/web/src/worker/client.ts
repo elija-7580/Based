@@ -66,12 +66,12 @@ const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarCha
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
 const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "runBrainSpecs", "calendarRange", "calendarTasks", "calendarIndex", "taskEvents", "calendarEvent",
   "tasks", "task", "planningContext", "runs", "run", "taskAssignees", "searchTasks", "searchRuns", "pendingReviews", "requests", "main", "agents", "company", "runActivity", "scheduleActivity",
-  "conversation", "runOfRow", "rowOfRun", "runWritten", "projects", "projectTasks", "projectsWork", "projectViews", "projectLinks", "projectRoadmap", "contextPack", "plans", "schedules", "taskActivity", "codingTask", "codingBrief", "workflow",
-  "taskSubtasks", "callTasks", "databaseProperties", "connections",
+  "conversation", "runOfRow", "rowOfRun", "runWritten", "projects", "projectTasks", "projectsWork", "projectViews", "projectLinks", "projectRoadmap", "briefingScope", "readBriefing", "contextPack", "plans", "schedules", "taskActivity", "codingTask", "codingBrief", "workflow",
+  "taskSubtasks", "callTasks", "databaseProperties", "connections", "homePriorities",
   // Läuft von selbst alle paar Minuten und kommt beim nächsten Start wieder.
   "inboxSync", "routinesFlush", "reconcileDelegations", "suggestionsRefresh"]);
 const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy", "tool"]);
-const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned", "importMemories", "ensure", "tool"]);
+const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "correctMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned", "importMemories", "ensure", "tool"]);
 function isWrite(req: Request): boolean {
   if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
   if (req.type === "chat") return req.action.op === "human" ? !req.action.preview : CHAT_WRITES.has(req.action.op);

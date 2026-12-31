@@ -112,6 +112,9 @@ export interface OfferStatus {
   broken: number;
   /** Alle angehalten: verbunden, aber es läuft nichts. */
   paused?: boolean;
+  mailOnly?: boolean;
+  connecting?: boolean;
+  empty?: boolean;
   /** „ann@example.org“ oder „3 of 7 tools“: woran man die Verbindung erkennt. */
   detail: string;
 }
@@ -122,16 +125,25 @@ const first = (i: ConnectionItem) => (i.account ?? i.detail?.split(" · ")[0] ??
  * Was von einem Angebot schon verbunden ist (K3: an der Stelle sagen, dass die Verbindung besteht). Zeilen tragen die
  * Kennung ihres Angebots (`offerID`); beim Sammelangebot zählen die Verbindungen seiner Teile.
  */
-export function offerStatus(offer: Pick<ConnectionOffer, "id">, offers: readonly Pick<ConnectionOffer, "id" | "bundle">[], items: readonly ConnectionItem[]): OfferStatus | undefined {
+export function offerStatus(offer: Pick<ConnectionOffer, "id">, offers: readonly Pick<ConnectionOffer, "id" | "bundle">[], items: readonly ConnectionItem[], calendarOnly = false): OfferStatus | undefined {
   const parts = offers.filter((o) => o.bundle === offer.id).map((o) => o.id);
   const ids = new Set([offer.id, ...parts]);
   const mine = items.filter((i) => (i.offerIDs ?? (i.offerID === undefined ? [] : [i.offerID])).some((id) => ids.has(id)) && i.state !== "unavailable");
   if (!mine.length) return undefined;
-  const broken = mine.filter((i) => i.state === "reconnect").length;
+  const mail = offer.id === "mail" || offer.id.startsWith("mail:");
+  const calendar = offer.id.startsWith("caldav:") || (calendarOnly && offer.id.startsWith("account:"));
+  const states = mine.map(i => mail ? i.serviceStates?.mail ?? i.state : calendar ? i.serviceStates?.calendar ?? i.state : i.state);
+  const broken = states.filter(s => s === "reconnect").length;
   const tools = new Set(mine.map((i) => i.offerID).filter((id) => id !== undefined && parts.includes(id))).size;
   const names = [...new Set(mine.map(first))];
   const detail = parts.length ? `${tools} of ${parts.length} tools` : names.length > 2 ? `${names.length} accounts` : names.join(", ");
-  return { connected: mine.length, broken, ...(mine.every((i) => i.state === "paused") ? { paused: true } : {}), detail };
+  return {
+    connected: mine.length, broken, detail,
+    ...(states.every(s => s === "paused") ? { paused: true } : {}),
+    ...(states.includes("connecting") ? { connecting: true } : {}),
+    ...(offer.id.startsWith("account:") && mine.every(i => i.finishInEdit) ? { mailOnly: true } : {}),
+    ...(!mail && mine.every(i => i.calendarRead?.empty) ? { empty: true } : {}),
+  };
 }
 
 /**
@@ -147,8 +159,9 @@ export function newRow(want: { id?: string | undefined; offer: Pick<ConnectionOf
 }
 
 /** Wo eine neue Verbindung jetzt wirkt und wo man sie wieder trennt: nach dem Verbinden, für jedes Angebot gleich. */
-export function afterConnect(offer: Pick<ConnectionOffer, "worksIn"> & { id?: string }, added?: Pick<ConnectionItem, "state">): string {
+export function afterConnect(offer: Pick<ConnectionOffer, "worksIn"> & { id?: string }, added?: Pick<ConnectionItem, "state" | "finishInEdit" | "calendarRead">): string {
   // Adressbücher beginnen angehalten; ihre Meldung nennt den nächsten Schritt schon (E8-032)
   if (added?.state === "paused" || (!added && offer.id?.startsWith("contacts:"))) return "";
+  if ((added?.finishInEdit && offer.id?.startsWith("account:")) || added?.calendarRead?.empty || added?.state === "connecting") return "";
   return `${offer.worksIn ? `It now works in ${offer.worksIn}. ` : ""}Manage or remove it in its row.`;
 }

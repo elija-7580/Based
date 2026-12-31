@@ -18,5 +18,5 @@ const app = createApp({
   agentEngine: () => () => new ScriptedEngine({ script: [{ text: "Finished on the server" }] }),
 });
 process.once("SIGTERM", () => { void app.close().finally(() => process.exit()); });
-await app.listen(Number(port), "127.0.0.1");
-process.send?.("ready");
+const address = await app.listen(Number(port), "127.0.0.1");
+process.send?.(address.port);

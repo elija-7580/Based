@@ -20,11 +20,14 @@ import { calendarStore, type CalendarState } from "./store.js";
 import { rememberCalendars } from "./known.js";
 
 type Server = { url: string; token: string };
+type RemoteCalendar = CalendarState["writable"][number] & { account?: string };
 interface State {
   syncing?: boolean;
   failed?: boolean; /** Warum die Liste der Konten fehlt: sie ist dann unbekannt, nicht leer. */ unread?: string | undefined; server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean;
   /** Konten, deren Kalender der Server gerade nicht lesen kann, mit dem Grund (die anderen Konten zeigen ihre Termine). */
   problems: readonly CalDavProblem[];
+  /** Latest successful agenda response. Older servers omit the account on calendars. */
+  read?: { at: number; calendars: RemoteCalendar[] } | undefined;
 }
 const NONE: readonly CalDavProblem[] = [];
 /** So bald wird nach einem Konto, das nur langsam antwortet, noch einmal gefragt – und höchstens so oft nacheinander. */
@@ -79,9 +82,16 @@ class CalDavStore {
     const running = this.asking.get(path) as Promise<T> | undefined;
     if (running) return running;
     const generation = this.generation;
+    // When every account is pending the server returns the same problem list with HTTP 502.
+    const retryPending = (result: unknown) => {
+      if (generation === this.generation && problemsOf(result).some(p => p.pending === true)) this.askAgain();
+    };
     const asked = this.call<T>("GET", path).then((r) => {
-      if (generation === this.generation && r.problems?.some((p) => p?.pending)) this.askAgain();
+      retryPending(r);
       return r;
+    }, (e: unknown) => {
+      retryPending(e);
+      throw e;
     }).finally(() => { if (this.asking.get(path) === asked) this.asking.delete(path); });
     this.asking.set(path, asked);
     return asked;
@@ -94,26 +104,36 @@ class CalDavStore {
     this.late = setTimeout(() => { this.late = undefined; void this.loadEvents(); }, PENDING_MS);
   }
 
+  /** After the last automatic retry, a manual retry must be available instead of an endless spinner. */
+  private agendaProblems(result: unknown): readonly CalDavProblem[] {
+    const problems = problemsOf(result);
+    if (this.late !== undefined || this.tries < PENDING_TRIES) return problems;
+    return problems.map(p => p.pending === true ? { account: p.account, message: "The calendar server is taking too long. Try again." } : p);
+  }
+
   /** Konten vom Server holen (einmal; `force` erneut). Ohne Server bleibt die Liste leer. */
   load(force = false): Promise<void> {
     if (this.loading && !force) return this.loading;
     const generation = ++this.generation;
     this.asking.clear();
+    clearTimeout(this.late);
+    this.late = undefined;
     this.tries = 0;
     this.loading = (async () => {
       this.set({ syncing: true });
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
-      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, syncing: false, failed: false, unread: undefined, problems: NONE }); return; }
+      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, syncing: false, failed: false, unread: undefined, problems: NONE, read: undefined }); return; }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
         calendarStore().setWritable([], []);
         // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
         if (this.state.server && server.url !== this.state.server.url) knownCalendars.set([]);
-        this.set({ server, accounts: [], loaded: false, failed: false, problems: NONE });
+        this.set({ server, accounts: [], loaded: false, failed: false, problems: NONE, read: undefined });
       }
       try {
         const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
         if (generation !== this.generation) return;
+        if (!Array.isArray(accounts)) throw new Error("Could not read your calendar accounts. Try again.");
         this.set({ accounts, loaded: true, failed: false, unread: undefined });
       } catch (e) {
         // Ein älterer Server oder ein Zugang ohne Konten antwortet mit 4xx: dann gibt es hier keine.
@@ -129,23 +149,24 @@ class CalDavStore {
   /** Termine der nächsten Tage in die Kalender-Ansicht und auf Home legen (über calendarStore). */
   async loadEvents(): Promise<void> {
     const round = ++this.round;
-    if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length || this.state.syncing) this.set({ problems: NONE, syncing: false }); return; }
+    if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length || this.state.syncing || this.state.read) this.set({ problems: NONE, syncing: false, read: undefined }); return; }
     const generation = this.generation;
     const { fromMs, toMs } = agendaWindow(Date.now());
     this.set({ syncing: true });
     const old = () => generation !== this.generation || round !== this.round;
     try {
-      const r = await this.events<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
+      const r = await this.events<{ calendars: RemoteCalendar[]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
       if (old()) return;
-      this.set({ failed: false, problems: problemsOf(r) });
+      if (!Array.isArray(r.calendars) || !Array.isArray(r.events)) throw new Error("Could not refresh calendars.");
       const calendars = [...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly));
+      this.set({ failed: false, problems: this.agendaProblems(r), read: { at: Date.now(), calendars } });
       knownCalendars.set(rememberCalendars(knownCalendars.get(), calendars, this.state.problems.length > 0));
       calendarStore().setWritable(calendars, r.events);
     } catch (e) {
       if (old()) return;
       // Antwortet kein Konto, nennt der Server trotzdem je Konto den Grund. Termine eines Kontos, dessen Anmeldung
       // nicht mehr gilt, bleiben nicht stehen (sie ließen sich weder prüfen noch ändern).
-      const problems = problemsOf(e);
+      const problems = this.agendaProblems(e);
       if (problems.length) calendarStore().setWritable([], []);
       this.set({ failed: true, problems });
     } finally {
@@ -195,7 +216,7 @@ class CalDavStore {
 
   async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
     const r = await this.write<{ account: CalDavAccountInfo; calendars: number }>("/calendar/v1/accounts", input);
-    void this.changed([...this.state.accounts.filter((a) => a.id !== r.account.id), r.account]);
+    await this.changed([...this.state.accounts.filter((a) => a.id !== r.account.id), r.account]);
     return r;
   }
 
@@ -219,7 +240,10 @@ class CalDavStore {
     this.asking.clear();
     // Wurde die Liste noch geholt, ist sie hier nicht vollständig.
     if (!this.state.loaded) return this.load(true);
-    this.set({ accounts });
+    clearTimeout(this.late);
+    this.late = undefined;
+    this.tries = 0;
+    this.set({ accounts, read: undefined, problems: NONE, failed: false, syncing: true });
     return this.loadEvents();
   }
 

@@ -47,3 +47,17 @@ it("dieselbe Kennung mit anderen Angaben ist eine andere Anfrage", async () => {
   await settleApproval(s.client, s.agents, { ...asked, args: {} }, "allow");
   expect(s.log).toEqual(["allow"]);
 });
+
+it("binds the gesture to the displayed approval even when the tool, target and call ID are reused", async () => {
+  const { client } = setup(true);
+  const old = { callID: "c1", name: "create_page", arguments: {}, server: "first" };
+  const current = { ...old, server: "second" };
+  const approve = vi.fn(async () => true);
+  const agents = { pendingApprovals: [{ runID: "r1", call: { id: "c1", name: old.name, arguments: {} }, approval: current }], approve };
+  await expect(settleApproval(client, agents, { ...asked, expected: old }, "always")).rejects.toThrow("has changed");
+  await expect(settleApproval(client, agents, asked, "allow")).rejects.toThrow("has changed");
+  await expect(settleApproval(client, setup(true).agents, { ...asked, expected: old }, "allow")).rejects.toThrow("has changed");
+  expect(approve).not.toHaveBeenCalled();
+  await settleApproval(client, agents, { ...asked, expected: current }, "deny");
+  expect(approve).toHaveBeenCalledExactlyOnceWith("r1", "c1", false, current);
+});

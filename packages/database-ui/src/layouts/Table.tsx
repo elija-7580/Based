@@ -174,9 +174,11 @@ export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[
   };
   return (
     <div className="dbui-selection-bar" role="toolbar" aria-label="Selected pages" data-testid="selection-bar">
-      <span className="dbui-data">{n} selected</span>
+      <span className="dbui-data" role="status">{n} selected</span>
       {!locked && onDone && checkable(store, db) ? <span data-mark-done=""><BasedButton label="Mark done" size="sm" keys="E" onClick={() => onDone(ids)} /></span> : null}
-      {bulk.map((p) => <BasedMenu key={p.id} label={p.name} size="sm" variant="ghost" items={itemsFor(p)} />)}
+      {bulk.map((p) => <span key={p.id} className="dbui-bulk-field" data-tip={p.name}>
+        <BasedMenu label={p.name} title={<span className="dbui-clip">{p.name}</span>} size="sm" variant="ghost" items={itemsFor(p)} />
+      </span>)}
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
       {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); onClear(); }}>Duplicate</button>}
@@ -233,7 +235,7 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
     <div role="columnheader" className="dbui-th" style={{ width }} data-column={p.id} data-drop={drag.marker(p.id)}
       {...drag.column(p.id, p.type !== "title", () => start.current !== null)}>
       <button type="button" className="dbui-th-btn" style={compact ? { paddingInline: "var(--space-1)", justifyContent: task ? "center" : undefined } : undefined}
-        onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
+        onClick={(e) => setAnchor(e.currentTarget)} aria-description={p.description} data-tip={p.description ? `${p.name} · ${p.description}` : p.name}>
         <span className="dbui-clip">{p.name}</span>
         {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
       </button>
@@ -588,7 +590,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (tool === "duplicate") { if (appRows) return; withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); return; }
     // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
     if (active && ids.includes(active.rowID)) {
-      const order = visibleOrder.filter((id) => !ids.includes(id) || id === active.rowID);
+      const deleting = new Set(ids);
+      const order = visibleOrder.filter((id) => !deleting.has(id) || id === active.rowID);
       const k = order.indexOf(active.rowID);
       const next = order[k + 1] ?? order[k - 1];
       setActive(next && next !== active.rowID ? { rowID: next, col: active.col } : null);
@@ -1114,9 +1117,26 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return k >= rect.r0 && k <= rect.r1 ? `${rect.c0}:${rect.c1}` : "";
   };
 
+  // Beim ersten Häkchen nimmt die Leiste dem Raster etwas Höhe. Die betroffene Zeile bleibt
+  // vor dem Fuß sichtbar, ohne die horizontale Position oder ein eingebettetes Dokument zu bewegen.
+  const selecting = selected.size > 0;
+  useLayoutEffect(() => {
+    const spot = selectAnchor.current, scroll = scrollRef.current;
+    if (!selecting || !spot || inline || !scroll) return;
+    const cell = cellEl(spot.id, 0, spot.group);
+    if (!cell) return;
+    const below = cell.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom + rowHeight;
+    if (below > 0) scroll.scrollTop += below;
+  }, [selecting]);
+
+  const clearSelection = () => {
+    setSelected(new Set());
+    gridRef.current?.focus({ preventScroll: true });
+  };
   return (
-    <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined} onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
-      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} onDone={markDone} /> : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
+    <div className="dbui-table-wrap" onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) clearSelection(); }}>
+      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={clearSelection} onDeleted={setDeleted} onDone={markDone} /> : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
+      <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined}>
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
@@ -1215,6 +1235,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       {stage && stageRow && status && <StatusMenu row={stageRow} prop={status} anchor={stage.anchor} onClose={() => { setStage(null); gridRef.current?.focus({ preventScroll: true }); }} />}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {addProp && <AddPropertyMenu view={view} anchor={addProp} onClose={() => { setAddProp(null); gridRef.current?.focus({ preventScroll: true }); }} />}
+      </div>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { changeProject, type ProjectPatch } from "./projectChange.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { toMs, untouchedIssue, type domain, type ProjectStatus } from "@based/brain";
+import { hasAttachedDocument, MAIN_AGENT_ID, toMs, untouchedIssue, type domain, type ProjectStatus } from "@based/brain";
 import { projectDetail, taskCard } from "@based/brain/home";
 import { ProgressCircle, StatusCircle, circleOf, type CircleState } from "@based/ui";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -328,7 +328,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             : canAssign
             ? <RequestComposer snap={snap} projectID={p.id} client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => {
-                  if (lead) await sendProjectTurn(client, p.id, text, lead);
+                  if (lead || hasAttachedDocument(text)) await sendProjectTurn(client, p.id, text, lead ?? { agentID: MAIN_AGENT_ID });
                   else await rt.submit(text, { projectID: p.id });
                 }} />
             : writable ? <p className="project-page-closed t-desc">

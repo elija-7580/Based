@@ -178,6 +178,21 @@ describe("Tabelle: bis das Feld der neuen Zeile offen ist", () => {
 
 describe("Tabelle: Auswahl", () => {
   const check = (title: string, n = 0, mods: MouseEventInit = {}) => click(all(`[aria-label="Select ${title}"]`)[n]!, mods);
+  it("auch am Ende einer langen Tabelle stehen die Aktionen außerhalb der rollenden Zeilen", () => {
+    const m = make("table", Array.from({ length: 1000 }, (_, i) => "Page " + i));
+    show(m);
+    check("all");
+    const bar = host.querySelector("[data-testid=selection-bar]")!;
+    expect(picked()).toBe("1000 selected");
+    expect(all("[data-row-id]").length).toBeLessThan(100);
+    expect(bar.closest(".dbui-scroll")).toBeNull();
+    expect(bar.querySelector('[role="status"]')?.textContent).toBe("1000 selected");
+    const clear = button("Clear selection", bar);
+    clear.focus();
+    press(clear, "Escape");
+    expect(picked()).toBeUndefined();
+    expect(document.activeElement).toBe(grid());
+  });
   it("⇧ nimmt nur, was zwischen beiden Kästchen zu sehen ist", () => {
     const m = make("table", ["R", "X", "Y"]);
     setGroupBy(m.store, m.viewID, { propertyID: "tags" });
@@ -538,5 +553,112 @@ describe("Kalender, Karte, Diagramm", () => {
     expect(host.querySelector("[data-testid=chart-rows]")).toBeTruthy();
     press(mark, "Escape");
     expect(host.querySelector("[data-testid=chart-rows]")).toBeNull();
+  });
+});
+
+describe("Datenbankansichten bedienen", () => {
+  const change = (field: HTMLInputElement, text: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  it.each(["board", "calendar"])("%s nennt eine erfolglose Suche, lässt sie löschen und behält die Ansicht", (type) => {
+    const m = make(type, ["London"], { datePropertyID: "from" } as Partial<View>);
+    setGroupBy(m.store, m.viewID, { propertyID: "s" });
+    show(m);
+    const before = host.querySelector(type === "board" ? ".dbui-board" : "[data-testid=calendar-title]");
+    expect(before).toBeTruthy();
+    click(button("Search", host));
+    const query = host.querySelector<HTMLInputElement>(".dbui-search")!;
+    change(query, "Brighton");
+    expect(all('[role="status"]').some(el => el.textContent === "No pages match “Brighton”.")).toBe(true);
+    click(button("Clear search", host));
+    expect(document.activeElement).toBe(query);
+    expect(query.value).toBe("");
+    expect(host.contains(before)).toBe(true);
+    expect(host.textContent).not.toContain("Brighton");
+  });
+  it("Kalender nennt und fokussiert auch in der Liste ohne Datum die Aktion zum Öffnen", () => {
+    const m = make("calendar", ["London", "Berlin"], { datePropertyID: "from" } as Partial<View>);
+    const open = vi.fn();
+    show(m, { onOpenPage: open });
+    click(button(/^No date/, host));
+    settle();
+    const item = document.querySelector<HTMLElement>(".dbui-cal-poplist [role=listitem]")!;
+    const action = item.querySelector("button");
+    expect(action?.textContent).toContain("London");
+    expect(item.getAttribute("aria-setsize")).toBe("2");
+    expect(document.activeElement).toBe(action);
+    click(action!);
+    expect(open).toHaveBeenCalledWith(m.id.London);
+  });
+  it("Liste erlaubt das Ändern und Rückgängigmachen eines Kästchens, außer bei Leserechten", () => {
+    const m = make("list", ["Alpha"]);
+    const done = { id: "flag", name: "Reviewed", type: "checkbox" } as PropertySchema;
+    const db = structuredClone(m.store.databases.get(m.dbID)!);
+    db.properties.push(done);
+    m.store.transact("field", tx => tx.put({ kind: "database", data: db }), { undoable: false });
+    setView(m, { properties: [{ id: "flag", visible: true }] });
+    const check = () => host.querySelector<HTMLButtonElement>(".dbui-list-row [role=checkbox]")!;
+    show(m);
+    expect(check().disabled).toBe(false);
+    expect(check().getAttribute("aria-label")).toBe("Reviewed · Alpha");
+    click(check());
+    expect(value(m, m.id.Alpha!, "flag")).toBe(true);
+    show(m, { readOnly: true });
+    expect(check().disabled).toBe(true);
+    expect(check().getAttribute("aria-checked")).toBe("true");
+    act(() => m.store.undo());
+    expect(check().getAttribute("aria-checked")).toBe("false");
+  });
+  it("Enter auf einer verknüpften Seite gehört dem Link und nicht dem Editor der Relation", () => {
+    const m = make("list", ["Origin", "Target"]);
+    setValue(m.store, m.id.Origin!, "waits", pv("relation", [m.id.Target!]));
+    const open = vi.fn();
+    show(m, { onOpenPage: open });
+    const link = host.querySelector<HTMLElement>(".dbui-relation")!;
+    const key = new KeyboardEvent("keydown", { key: "Enter", cancelable: true, bubbles: true });
+    act(() => { link.focus(); link.dispatchEvent(key); });
+    expect(key.defaultPrevented).toBe(false);
+    click(link);
+    expect(open).toHaveBeenCalledWith(m.id.Target);
+    expect(document.querySelector(".dbui-popover")).toBeNull();
+  });
+  it("Ein breites Textfeld bleibt beim Verkleinern des Fensters erreichbar", () => {
+    const m = make("table", ["London"]);
+    vi.stubGlobal("innerWidth", 1728);
+    show(m);
+    activate(m.id.London!, 0);
+    press(grid(), "Enter");
+    settle();
+    const editor = document.querySelector<HTMLElement>(".dbui-cell-editor")!;
+    expect(parseFloat(editor.style.minWidth)).toBe(1400);
+    vi.stubGlobal("innerWidth", 375);
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(parseFloat(editor.style.minWidth) + parseFloat(editor.style.left)).toBeLessThan(375);
+    expect(editor.contains(document.activeElement)).toBe(true);
+  });
+  it.each(["Filter", "Sort"])("%s übernimmt keine unbestätigte Texteingabe und springt bei null Treffern nicht zur nächsten Aktion", (label) => {
+    const m = make("table", []);
+    show(m);
+    click(button(label, host));
+    const query = document.querySelector<HTMLInputElement>('[aria-label="Search properties"]')!;
+    change(query, "Alpha");
+    press(query, "Enter", { isComposing: true });
+    expect(document.activeElement === query).toBe(true);
+    change(query, "zzz");
+    press(query, "ArrowDown");
+    expect(document.activeElement === query).toBe(true);
+    expect(document.querySelector(".dbui-menu-scroll [role=status]")?.textContent).toBe("No property found");
+    change(query, "Alpha");
+    press(query, "Enter");
+    expect(document.querySelector(".dbui-filter-row")).toBeTruthy();
+    click(button(label === "Sort" ? "Add sort" : "Add filter rule"));
+    click(button("Number", document.querySelector(".dbui-menu-scroll")!));
+    const target = () => document.querySelector<HTMLSelectElement>(label === "Sort" ? '[aria-label="Sort property"]' : '[aria-label="Property"]')!;
+    const remove = button("Remove " + label.toLowerCase());
+    remove.focus();
+    click(remove);
+    expect(target().value).toBe("n");
+    expect(document.activeElement === target()).toBe(true);
   });
 });

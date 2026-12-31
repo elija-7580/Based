@@ -105,11 +105,12 @@ it("keeps dictated documents in Main and project pictures with their original le
   });
   try {
     type("Read");
-    attach("Attach document", 'input[accept*=".pdf"]', brief());
+    attach("Attach", 'input[accept*=".pdf"]', brief());
     await vi.waitFor(() => expect(view.text()).toContain("brief.pdf"), { timeout: 5000 });
     view.press("Dictate");
     view.press("Start dictation");
-    view.press("Stop microphone setup");
+    flushSync(() => speech.at(-1)!.onstart!());
+    view.press("Finish dictation");
     view.render(<Field key="panel" />);
     finish("the brief");
     expect(field().value).toBe("Read the brief");
@@ -119,13 +120,15 @@ it("keeps dictated documents in Main and project pictures with their original le
     view.render(<Field id={selected.id} />);
     expect(field().value).toBe("");
     expect(view.text()).not.toContain("brief.pdf");
-    expect(view.button("Attach document")).toBeUndefined();
+    expect(view.button("Attach")).toBeTruthy();
+    expect(view.host.querySelector('input[accept*=".pdf"][accept*="image/png"]')).toBeTruthy();
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
-    attach("Add pictures", 'input[accept*="image/png"]', new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "cover.png", { type: "image/png" }));
+    attach("Attach", 'input[accept*="image/png"]', new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], "cover.png", { type: "image/png" }));
     await vi.waitFor(() => expect(view.host.querySelector("img")).toBeTruthy());
     type("Check");
     view.press("Dictate");
-    view.press("Stop microphone setup");
+    flushSync(() => speech.at(-1)!.onstart!());
+    view.press("Finish dictation");
     finish("this cover");
     expect(field().value).toBe("Check this cover");
     expect(upload).not.toHaveBeenCalled();

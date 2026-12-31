@@ -168,6 +168,7 @@ const MUST_ASK: ReadonlyMap<string, string> = new Map([["desktop_control", "cont
   ["github_comment", "posts a comment on GitHub"], ["github_set_labels", "changes labels on GitHub"], ["github_close_issue", "closes an issue on GitHub"]]);
 
 const LOCAL_APPROVALS: ReadonlyMap<string, string> = new Map([
+  ["manage_commitment", "changes a deadline decision or follow-up"],
   ["python", "uses the local Python sandbox or program library"],
   ["local_app_control", "interacts with a local application"],
   ["browser_open", "opens a site in the agent browser"],

@@ -13,8 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://basednotes.app/#waitlist"><strong>Join the Mac beta</strong></a> &nbsp;·&nbsp;
-  <a href="#get-started">Try Based Next</a> &nbsp;·&nbsp;
+  <a href="https://basednotes.app/#waitlist"><strong>Join the waitlist</strong></a> &nbsp;·&nbsp;
   <a href="deploy/README.md">Self-host</a> &nbsp;·&nbsp;
   <a href="https://basednotes.app/roadmap">Roadmap</a> &nbsp;·&nbsp;
   <a href="https://basednotes.app">Website</a>
@@ -35,13 +34,10 @@ Both views use the same record.
 | Edition | What you can do | Access |
 | --- | --- | --- |
 | **Mac beta** | Write pages, build databases and preview sync between Macs via iCloud Drive. | [Join the waitlist](https://basednotes.app/#waitlist) · [Tester guide](docs/beta/README.md) |
-| **Based Next** | Work with tasks, projects, mail, calendar, contacts, files and optional AI agents. | [Download the development build](https://github.com/elija-7580/Based/releases/download/next-latest/Based-Next.dmg) |
+| **Based Next** | Work with tasks, projects, mail, calendar, contacts, files and optional AI agents. | In development. No public downloads. |
 | **Self-hosted server** | Sync devices, add team accounts, share pages and run agents while your Mac is off. | [Deployment guide](deploy/README.md) |
 
-> [!IMPORTANT]
-> **Based Next is experimental.** Builds change frequently and can break. Back up your workspace before testing.
-> On macOS 13 or later (Apple silicon or Intel), open the DMG and drag **Based Next** into Applications.
-> See [first launch and updates](docs/desktop.md).
+> The app is in internal testing. [Join the waitlist](https://basednotes.app/beta/) to hear when the beta opens.
 
 ### Where your data lives
 

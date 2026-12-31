@@ -1,19 +1,21 @@
-/* BSD-195/196/160: Auftragsliste (#tasks). Den Stand nennt der Text; „Needs you“ = dunkler Rahmen, erledigt = leiser. Nur Tokens (ADR 0009). */
+/* BSD-195/196/160: Auftragsliste (#tasks). Den Stand nennt der Text; Entscheidungen bleiben sichtbar, Erledigtes tritt zurück. Nur Tokens (ADR 0009). */
 .task-list { list-style: none; margin: 0; padding: 0; }
-.task-card { position: relative; list-style: none; border-radius: var(--radius-lg); }
-.task-card[data-state="question"] > *, .task-card[data-state="proposal"] > * { box-shadow: 0 0 0 1.5px var(--ink); border-radius: var(--radius-lg); }
+.task-card { position: relative; list-style: none; min-width: 0; overflow-wrap: anywhere; border-radius: var(--radius-lg); }
+.task-ask { padding-block-start: var(--space-2); border-top: 1px solid var(--line); }
 .task-card[data-state="done"] .task-input, .task-card[data-state="undone"] .task-input, .task-card[data-state="filed"] .task-input { color: var(--muted); }
 /* Ziel einer Meldung („Open task“) */
 .task-card[data-target] > * { background: var(--selected); }
 .task-input { white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-plan { list-style: none; margin: 0; padding: 0; }
 .task-answer {
-  overflow-wrap: anywhere; padding: var(--space-3); border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--marker) 22%, transparent);
+  overflow-wrap: anywhere; padding-block-start: var(--space-2);
+  border-top: 1px solid var(--line);
 }
 .task-error { color: var(--danger); }
 /* Bereich „Tasks“ (11.12.2026): Kopf mit Umschalter über dem Aufgaben-Tracker; die Auftragsliste in Lesebreite. */
 .tasks-screen .page { padding-block-start: var(--space-6); }
+.tasks-places { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-end: var(--space-2); }
+.tasks-places > * { min-width: 0; max-width: 100%; }
 [data-density="compact"] .tasks-screen .page { padding-block-start: var(--space-4); }
 /* „New task“ steht im Kopf; in der Werkzeugzeile bleibt nur das Menü mit Vorlagen (21.12.2026). */
 .tasks-screen .dbui-root .dbui-split > [aria-label="New page templates"] { border-radius: var(--radius-control); background: none; color: var(--muted); box-shadow: none; }

@@ -22,7 +22,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, onNavigate, onEdit }: {
   client: StoreClient; snap: AgentSnapshot; now: number; readOnly: boolean; approvals: TasksUiState["approvals"];
-  decide: (run: string, call: string, tool: string, ok: boolean) => Promise<unknown>; onNavigate: (r: Route) => void; onEdit: (id: string) => void;
+  decide: (approval: TasksUiState["approvals"][number], ok: boolean) => Promise<unknown>; onNavigate: (r: Route) => void; onEdit: (id: string) => void;
 }) {
   const people = useMemo(() => agentRows(snap, now), [snap, now]);
   const [error, setError] = useState<string>();

@@ -9,6 +9,8 @@ import { AgentBrain, AgentRunner, AgentStore, CHECK_IN_ID, ChatStore, fromMs, ME
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { Scheduler, storeRunBackend } from "../src/scheduler.js";
+import { mcpToolHandlers } from "../src/mcp.js";
+import { Pages } from "../src/pages.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -28,7 +30,12 @@ it("eine Antwort startet einen Auftrag daneben; andere Läufe und Apps können e
   const app = await startApp({ scheduleEvery: false });
   cleanup.push(() => app.close());
   const agents = new AgentStore(app.sync.store);
-  const turn = agents.say("Which one is the cheapest?");
+  const question = agents.say("Which one is the cheapest?");
+  agents.updateRun(question.id, { status: "running" });
+  expect((await (await client(`${app.url}/mcp?tools=all&run=${question.id}`)).start()).isError).toBe(true);
+  expect(agents.runs().some(r => r.data.parentID === question.id)).toBe(false);
+  agents.updateRun(question.id, { status: "done", result: "Offer A." });
+  const turn = agents.say("Compare prices in the background.");
   agents.updateRun(turn.id, { status: "running" });
   const inTurn = await client(`${app.url}/mcp?tools=all&run=${turn.id}`);
   expect(await inTurn.names()).toContain("start_background_task");
@@ -93,4 +100,32 @@ it("eine Entscheidung im Gespräch landet am Server im Gedächtnis und in der Mi
   await runner.tick(false);
   await vi.waitFor(() => expect(memorySuggestionsOf(chats.load(agents.run(run.id)!.data.chatID!))).toMatchObject([{ state: "saved", auto: true }]), { timeout: 5000 });
   expect(new AgentBrain(store).memories()).toMatchObject([{ title: "Server provider", kind: "Decision", own: true }]);
+});
+
+it("binds a subscription handoff to the actual project lead and never to a supplied parent", async () => {
+  const store = new WorkspaceStore({ node: "team", persistence: new MemoryPersistence() });
+  const pages = new Pages(store);
+  cleanup.push(() => pages.dispose());
+  const agents = new AgentStore(store);
+  const project = agents.createProject("Workshop", { createLead: true });
+  const other = agents.createProject("Workshop", { createLead: true });
+  const member = agents.createAgent({ name: "Analyst" });
+  const team = agents.createSquad({ name: "Studio", leaderID: project.data.lead!.agentID, memberIDs: [member.id] });
+  const target = { ...project.data.lead!, squadID: team.id };
+  agents.updateProject(project.id, { lead: target });
+  const wrong = agents.messageProject(other.id, "Review", other.data.lead!);
+  const call = (text: string) => {
+    const run = agents.messageProject(project.id, text, target);
+    expect(agents.claimRun(run.id, "server")).toBe(true);
+    const api = mcpToolHandlers(pages, { runID: run.id, toolList: "all" });
+    return { run, response: api.call("delegate_task", { agent: member.id, parent_run: wrong.id, task: "Count seats" }) };
+  };
+  const ask = call("What changed?");
+  expect((await ask.response).isError).toBe(true);
+  expect(agents.runs().filter(r => r.data.squadPart)).toHaveLength(0);
+  const job = call("Check the venue");
+  expect((await job.response).isError).toBeFalsy();
+  const parts = agents.runs().filter(r => r.data.squadPart);
+  expect(parts).toHaveLength(1);
+  expect(parts[0]!.data).toMatchObject({ parentID: job.run.id, projectID: project.id, agentID: member.id });
 });

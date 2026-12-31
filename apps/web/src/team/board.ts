@@ -8,7 +8,8 @@
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
-import { resultLine, retryText, retryWaits, runActivity, waitsForUser, openToolRequests, agentName, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { dateAndTime } from "../shell/format.js";
+import { CHECK_IN_ROLE, resultLine, retryText, retryWaits, runActivity, waitsForUser, openToolRequests, agentName, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -87,7 +88,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments, askedPage(d.approval.arguments))
     : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || (d.external && d.status === "needsYou") || retryWaits(d, nowMs)) && d.result ? resultLine(d.result)
     : resultLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
-  const title = d.title || r.name || "Task";
+  const title = d.role === CHECK_IN_ROLE ? "Check-in · " + dateAndTime(ended ?? started, nowMs) : d.title || r.name || "Task";
   // Der Auftrag ist oft nur der Titel noch einmal: dann keine Vorschau
   const same = (a: string, b: string) => a.toLowerCase().replace(/[.…\s]+$/, "") === b.toLowerCase().replace(/[.…\s]+$/, "");
   return {

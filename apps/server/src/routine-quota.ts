@@ -17,6 +17,9 @@ const FRESH_MS = 120_000;
 const WAIT = "Waiting for subscription capacity.";
 const plan = /^(claude|chatgpt)\/.+/;
 type Check = { state: "unknown" | "available"; until: number } | { state: "exhausted"; until: number; reason: string };
+const checksPlan = (run: RunData) => !run.paused && !run.external && !run.writeAttempt && !run.resume && !run.approval &&
+  ((run.kind === "subagent" && !!run.projectID && (!run.chatID || !!run.modelRef)) ||
+   (isAutomaticRun(run) && !run.chatID && !run.autoRetries && !causeOf(run)?.mailTriage));
 
 export function checkQuota(report: PlanReport | undefined, now: number): Check {
   const unknown: Check = { state: "unknown", until: now + 30_000 };
@@ -45,8 +48,7 @@ export class RoutineQuota {
     private readonly recheckAt?: (at: number) => void) {}
 
   ready({ id, data }: Rec<RunData>): boolean {
-    if (data.status !== "queued" || !isAutomaticRun(data) || data.external || data.chatID || data.writeAttempt
-      || data.autoRetries || causeOf(data)?.mailTriage) return true;
+    if (data.status !== "queued" || !checksPlan(data)) return true;
     const model = data.modelRef ?? data.model;
     if (model && !plan.test(model)) return true;
     const key = JSON.stringify([model, data.account]);
@@ -78,7 +80,8 @@ export class RoutineQuota {
       const current = this.agents.run(id)?.data;
       if (this.agents.store.isReadOnly || current?.status !== "queued" || current.deviceID !== data.deviceID
         || current.account !== data.account || (current.modelRef ?? current.model) !== model
-        || current.result !== data.result || !isAutomaticRun(current)) return false;
+        || current.result !== data.result || !checksPlan(current) || current.retryCount !== data.retryCount
+        || current.autoRetries !== data.autoRetries || current.projectID !== data.projectID) return false;
     }
     if (check.value.state === "exhausted" || (waiting && check.value.state === "unknown")) {
       const reason = check.value.state === "exhausted" ? check.value.reason : "The latest usage is unavailable.";

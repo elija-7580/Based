@@ -3,6 +3,7 @@ export * from "./activity.js";
 export * from "./recovery.js";
 export * from "./checkIn.js";
 export * from "./conversation.js";
+export * from "./inquiry.js";
 export * from "./task.js";
 export * from "./plan.js";
 export * from "./safety.js";

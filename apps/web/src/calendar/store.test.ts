@@ -81,6 +81,10 @@ describe("CalendarStore", () => {
     t.pages[b] = new Error("PRIVATE DIAGNOSTIC");
     await store.refresh(true);
     const partial = await host.call("calendar_events", { days: 1 });
+    const sources = await store.briefing(NOW);
+    expect(sources.find(c => c.label === "One")?.items.map(i => i.title)).toEqual(["Live"]);
+    expect(sources.find(c => c.label === "Two")).toMatchObject({ items: [], gap: expect.stringContaining("unknown") });
+    expect(JSON.stringify(sources)).not.toMatch(/Old|PRIVATE|\.ics/);
     expect(partial.isError).toBe(false);
     expect(partial.text).toContain("Incomplete calendar coverage");
     expect(partial.text).toContain("Unavailable calendars: Two");
@@ -93,6 +97,7 @@ describe("CalendarStore", () => {
     t.pages[b] = ics("Updated", 12);
     await store.refresh(true);
     const fresh = await host.call("calendar_events", { days: 1 });
+    expect((await store.briefing(NOW)).find(c => c.label === "Two")?.items[0]?.title).toBe("Updated");
     expect(fresh.text).toContain("Updated");
     expect(fresh.text).not.toContain("Incomplete");
   });

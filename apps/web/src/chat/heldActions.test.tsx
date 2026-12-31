@@ -14,6 +14,7 @@ import { AiConfig } from "./aiConfig.js";
 import { ChatController, type ChatBackend } from "./controller.js";
 import { ChatView } from "./ChatView.js";
 import { picturesFor } from "../components/PictureDraft.js";
+import { documentsFor } from "../components/DocumentDraft.js";
 
 let view: ReturnType<typeof mountView> | undefined;
 beforeEach(() => {
@@ -224,7 +225,31 @@ it("iPhone-App: scheitert das Bearbeiten, kommt der Text nur in ein leeres Feld 
   } finally { view?.close(); view = undefined; delete shell.basedShell; delete shell.webkit; }
 });
 
-it("iPhone-App: Das reine Textfeld sendet weder unsichtbare Bilder noch ihre Bildunterschrift", async () => {
+it("keeps a pasted document on its chat across navigation and sends its last row only on request", async () => {
+  const { controller, field, idle, go, ids: [a, b], type } = await open();
+  const request = new ScriptedEngine({ script: req => [{ text: req.prompt.includes("marker-F234") ? "found" : "missing" }] });
+  controller.setEngineFactory(() => request);
+  const csv = "row,value\n".repeat(3299) + "marker-F234";
+  const file = Object.assign(new File([csv], "list.csv"), { arrayBuffer: async () => new TextEncoder().encode(csv).buffer });
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { files: [file] } });
+  type("Check the last row");
+  flushSync(() => { field().dispatchEvent(event); });
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Sends text only"));
+  await go(a!);
+  expect(document.body.textContent).not.toContain("list.csv");
+  await go(b!);
+  expect(document.body.textContent).toContain("list.csv");
+  expect(request.requests).toHaveLength(0);
+  submit(field());
+  await vi.waitFor(() => expect(request.requests).toHaveLength(1));
+  await idle();
+  expect(request.requests[0]?.prompt).toContain("marker-F234");
+  expect(document.body.textContent).not.toContain("marker-F234");
+  expect(field().value).toBe("");
+});
+
+it("iPhone-App: Das reine Textfeld sendet weder unsichtbare Anhänge noch ihren Begleittext", async () => {
   const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...v: unknown[]): unknown } };
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
   shell.basedShell = { screens: true };
@@ -248,6 +273,12 @@ it("iPhone-App: Das reine Textfeld sendet weder unsichtbare Bilder noch ihre Bil
     expect(text).not.toHaveBeenCalled();
     expect(field().value).toBe("Caption");
     draft.dismissRejected();
+    const docs = documentsFor(draft);
+    await docs.add(Object.assign(new File(["Hello"], "example.txt"), { arrayBuffer: async () => new TextEncoder().encode("Hello").buffer }), undefined);
+    send();
+    expect(text).not.toHaveBeenCalled();
+    expect(field().value).toBe("Caption");
+    docs.clear();
     send();
     expect(text).toHaveBeenCalledTimes(1);
     expect(field().value).toBe("");

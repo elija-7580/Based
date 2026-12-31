@@ -133,7 +133,7 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
       if(open===0 || own) show();
     });
     return ()=>{active=false;};
-  },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,range,key]);
+  },[client,store,dav,remote.accounts,remote.read,s.events,fromMs,toMs,zone,range,key]);
   const current=result?.key===key?result:undefined;
   const broken=!current?.done || current.failed || current.problems.length>0 || !!s.unreadable || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
     s.calendars.some(c=>!c.paused && (!!c.error || !c.fetchedAt));
@@ -783,7 +783,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   },[paneActive,dialog,panel,sel,group]);
   // Ohne verbundenen Kalender führt „Connect a calendar“ direkt zu dem, was einen Kalender verbindet (Abnahme K2,
   // 22.12.2026), nicht zur ganzen Liste der Verbindungen.
-  const settings=()=>{ if(external===0) connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
+  const settings=()=>{ connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
   const calendarColor=(id:string|undefined)=>id?.startsWith(PAGE_CALENDAR) ? (choices.length+Math.max(0,pageSources.indexOf(id.slice(PAGE_CALENDAR.length))))%5 : Math.max(0,choices.findIndex(c=>c.id===id))%5;
   const freeLabel=nextSlot&&"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs);
   const signIn=()=>{setSignInError(undefined);void addGoogleCalendar(mailbox!).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});};
@@ -793,6 +793,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const unchecked=problem?.message??(halted?halted.names+" paused.":"Some calendars could not be checked.");
   const actions=<AreaActions main={canWrite ? { label: "New event", onClick: () => create() } : undefined}
     more={[
+      { label: "Connect a calendar", description: "Add a calendar or manage your accounts", onSelect: settings },
       { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
       { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
     ]} />;
@@ -837,13 +838,16 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   }
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
+  const connect=<BasedNavRow label="Connect a calendar" icon={<Icon name="plus" size={16} />} onClick={settings} />;
   return <div className="content cal-planner" data-testid="calendar-screen">
     <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview||shiftAll?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(current||currentTask||many.length?[{keys:ACTION_KEYS.select,label:"select"}]:[]),...(taskRows.length&&!current&&!many.length&&!readOnly?[{keys:ACTION_KEYS.selectAll,label:"all tasks"}]:[]),...((currentTask||manyTasks.length)&&!readOnly?[{keys:ACTION_KEYS.done,label:"mark done"}]:[]),...(many.length?[{keys:"Shift+Arrows",label:"move all"}]:canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge||many.length?[{keys:"Mod+D",label:"duplicate"}]:[]),...(nudges(view,rolling,span)?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
           <BasedNavRow label="All calendars" icon={<Icon name="calendar" size={16} />} current={included.length === choices.length} onClick={() => hiddenCalendarIDs.set([])} testID="calendar-all" />
+          {external ? connect : null}
           {choices.map((c) => <div key={c.id} className="calendar-source"><BasedCheck label={c.name} checked={included.includes(c)} onChange={() => toggle(c.id)} /></div>)}
+          {!external ? connect : null}
         </AreaSection>
         {choices.length>1 ? <AreaSection label="Sets">
           {sets.map(x=><BasedNavRow key={x.name} label={x.name} icon={<Icon name="calendar" size={16} />} current={sameSet(x.hidden)}
@@ -855,9 +859,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <BasedNavRow label="Remove this set" icon={<Icon name="close" size={16} />} onClick={()=>calendarSets.set(sets.filter(x=>!sameSet(x.hidden)))} testID="calendar-set-remove" /> :
             sets.length<9 ? <BasedNavRow label="Save selection as set" icon={<Icon name="plus" size={16} />} onClick={()=>setNaming("")} testID="calendar-set-save" /> : null}
         </AreaSection> : null}
-        <AreaSection label="Accounts">
-          <BasedNavRow label={external === 0 ? "Connect a calendar" : "Manage calendars"} icon={<Icon name={count === 0 ? "plus" : "settings"} size={16} />} onClick={settings} />
-        </AreaSection>
       </AreaSidebar>
     <div className="cal-workbench" ref={workbench}>
       {actions}
@@ -929,6 +930,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         {panel==="filters"?<BasedInlineForm title="Calendars" onClose={()=>setPanel(undefined)}
           actions={<><BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/><BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
           <div className="calendar-transfer">
+            <BasedButton label="Connect a calendar" onClick={()=>{setPanel(undefined);settings();}}/>
             <p className="t-desc">Hidden calendars still count toward availability.</p>
             {choices.map(c=><BasedCheck key={c.id} label={c.name+(s.writable.some(w=>w.id===c.id&&!w.readOnly)?"":" · Read only")} checked={included.includes(c)} onChange={()=>toggle(c.id)}/>)}
             <BasedCheck label="Start the week on the selected day" checked={rolling} onChange={v=>calendarRolling.set(v)}/>
@@ -947,7 +949,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
               onChange={id=>{calendarRemind.set(+id); if(+id>=0 && typeof Notification!=="undefined" && Notification.permission==="default") void Notification.requestPermission().catch(()=>undefined);}} />
             <BasedPicker label="Second time zone" value={zone||"off"} options={[{id:"off",label:"Off"},...zoneChoices.map(id=>({id,label:id.replaceAll("_"," ")}))]} onChange={id=>calendarExtraZone.set(id==="off"?"":id)} />
             <BasedButton label="Import & export" onClick={()=>setPanel("files")} />
-            <BasedButton label={external?"Manage calendars":"Connect a calendar"} onClick={()=>{setPanel(undefined);settings();}}/>
             {commandVisible("calls")?<BasedButton label="Meetings" variant="ghost" onClick={()=>onNavigate({name:"meetings"})} />:null}
           </div>
         </BasedInlineForm>:null}

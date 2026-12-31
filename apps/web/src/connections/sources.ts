@@ -63,6 +63,9 @@ export interface ConnectionItem {
   Edit?: ComponentType<{ onDone(message?: string): void }>;
   /** Zusammengelegte Zeile: was sie alles verbindet. Die geführte Einrichtung zeigt sie in jedem dieser Schritte. */
   serves?: readonly ConnectionPart[];
+  /** Status of each service stays available after combining the two account rows. */
+  serviceStates?: { mail: ConnectionState; calendar: ConnectionState };
+  calendarRead?: { detail: string; empty: boolean };
   /** Gestört ist der Teil, den man in „Edit“ behebt (neues Passwort), nicht der mit der Aktion „reconnect“. */
   fixInEdit?: boolean;
   /** Ein Teil des Kontos fehlt noch und lässt sich in „Edit“ verbinden: Beschriftung des Knopfs („Connect calendar“). */

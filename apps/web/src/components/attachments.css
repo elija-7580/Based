@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+.composer-attachments {
+  width: 100%;
+  min-width: 0;
+  max-height: min(16rem, 26dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--space-2);
+}
+/* Home can put the field and toolbar on the same line. Keep each file
+   legible and the send button reachable in narrow layouts. */
+html[data-phone] .home .home-dock .composer-field:has(> .composer-attachments) {
+  flex-direction: column;
+  align-items: stretch;
+}
+html[data-phone] .home .home-dock .composer-attachments ~ .composer-input { flex: none; }
+html[data-phone] .home .home-dock .composer-attachments ~ .composer-bar { flex-wrap: wrap; }
+.attachment-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding-block: var(--space-1);
+}
+.attachment-info {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-ui-size);
+}
+.attachment-info .t-desc { display: block; }
+.attachment-info[role="alert"] .t-desc { color: var(--danger); }
+.attachment-thumbnail {
+  width: var(--control-lg);
+  height: var(--control-lg);
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.attachment-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  padding: var(--space-2);
+  background: var(--surface-soft);
+  border-radius: var(--radius-md);
+}

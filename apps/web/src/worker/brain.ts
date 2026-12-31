@@ -5,7 +5,7 @@ import { isPageLike, isTrashed, parseKey, plainText, runAtOnce, titleOf, type St
 import {
   AgentBrain, BrainTools, CHAT_TYPE, chatMemories, chunkTexts, deletableIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
   E5_CALIBRATION, STYLE_SAMPLE_CHARS,
-  type localModels, type Citation, type MemoryKind, type MemoryRecord, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
+  type localModels, type Citation, type MemoryEdit, type MemoryKind, type MemoryRecord, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import { nextMessage } from "./nextMessage.js";
@@ -22,7 +22,8 @@ export type BrainAction =
   | { op: "exportSkills"; ids?: string[] }
   | { op: "route"; query: string; corrections?: SkillCorrection[] }
   | { op: "skillsByID"; ids: string[] }
-  | { op: "memories" }
+  | { op: "memories"; activeOnly?: boolean }
+  | { op: "correctMemory"; before: MemoryEdit; next: MemoryEdit }
   | { op: "saveMemory"; title: string; kind: MemoryKind; body: string; updates?: string; replaces?: string }
   /** Eigenes, eindeutiges Wort des Nutzers ohne Nachfrage merken, und das zurücknehmen. */
   | { op: "saveOwn"; title: string; kind: MemoryKind; body: string; replaces?: string }
@@ -154,9 +155,10 @@ export class BrainHost {
       }
       case "route": return this.route(a.query, a.corrections ?? []) satisfies SkillRouting;
       case "skillsByID": return b.skills().filter((s) => a.ids.includes(s.id));
-      case "memories": return (b.memories() satisfies MemoryRecord[]).map(m => ({
-        ...m, createdAt: this.store.blocks.get(m.id)?.createdAt, pinned: this.store.workspace.favorites.includes(m.id),
+      case "memories": return a.activeOnly ? b.activeMemories() : b.memories().map(m => ({
+        ...m, createdAt: this.store.blocks.get(m.id)?.createdAt, pinned: this.store.workspace.favorites.includes(m.id), edit: b.memoryEdit(m.id),
       }));
+      case "correctMemory": return b.correctMemory(a.before, a.next);
       case "saveMemory": return b.saveMemory({ title: a.title, kind: a.kind, body: a.body, updates: a.updates, replaces: a.replaces });
       case "saveOwn": return b.saveOwn({ title: a.title, kind: a.kind, body: a.body, replaces: a.replaces });
       case "undoOwn": return b.undoOwn(a.id, a.replacedID);

@@ -236,13 +236,14 @@ final class WatchCaptureModel: NSObject, ObservableObject, AVAudioRecorderDelega
 final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     let outbox: WatchOutbox
     @MainActor var onDelivered: (() -> Void)?
+    @MainActor private var retryRequested = false
 
     init(outbox: WatchOutbox) {
         self.outbox = outbox
         super.init()
     }
 
-    func activate() {
+    @MainActor func activate() {
         guard WCSession.isSupported() else { return }
         let s = WCSession.default
         if s.delegate == nil { s.delegate = self }
@@ -250,12 +251,15 @@ final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     /// Starts a transfer for every note that isn't on its way yet.
-    func flush() {
+    @MainActor func flush(manual: Bool = false) {
         guard WCSession.isSupported() else { return }
         let s = WCSession.default
+        if manual { retryRequested = true }
         guard s.activationState == .activated else { activate(); return }
         let inFlight = Set(s.outstandingFileTransfers.compactMap { $0.file.metadata?["id"] as? String })
-        for item in outbox.toSend(inFlight: inFlight) {
+        let items = outbox.toSend(inFlight: inFlight, manual: retryRequested)
+        retryRequested = false
+        for item in items {
             s.transferFile(outbox.url(of: item), metadata: item.meta.dictionary)
             outbox.markStarted(item.meta.id)
         }
@@ -263,15 +267,18 @@ final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         guard activationState == .activated else { return }
-        flush()
+        Task { @MainActor in self.flush() }
     }
 
-    func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
-        guard let id = fileTransfer.file.metadata?["id"] as? String else { return }
-        if error == nil {
-            outbox.markDelivered(id)
-            Task { @MainActor in self.onDelivered?() }
-        }
-        // On error the item stays in the outbox and goes again with the next flush (next note or launch).
+    // A failed transfer remains in the outbox. When the phone returns, retry under the same limit
+    // as on activation, without starting a second copy of an outstanding transfer.
+    func sessionReachabilityDidChange(_ session: WCSession) {
+        guard session.isReachable else { return }
+        Task { @MainActor in self.flush() }
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        guard outbox.acknowledge(userInfo) else { return }
+        Task { @MainActor in self.onDelivered?() }
     }
 }

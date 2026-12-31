@@ -41,13 +41,13 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
         guard let capture = Capture(watch: file.metadata ?? [:]) else { return }
         do {
             let queue = try CaptureQueue.shared()
-            let batch = try CaptureQueue.Batch(in: queue)
-            try batch.append(capture, data: Data(contentsOf: file.fileURL, options: .mappedIfSafe))
-            try batch.commit()
+            let receipt = try queue.receiveWatch(capture, file: file.fileURL)
+            // This also works when the watch is no longer reachable. A lost reply leads to a safe replay.
+            if session.activationState == .activated { session.transferUserInfo(receipt) }
             DispatchQueue.main.async { NotificationCenter.default.post(name: Self.received, object: nil) }
         } catch {
             NSLog("Based could not store a Watch delivery.")
-            // The watch deletes its own copy once this delivery ends. Keep the note until the queue can take it.
+            // Older watches release the file on transport success. Keep their notes here for the next import.
             do {
                 guard let folder = CaptureQueue.watchFolder else { throw CaptureError.unavailable }
                 try CaptureQueue.keep(watch: file.metadata ?? [:], file: file.fileURL, in: folder)

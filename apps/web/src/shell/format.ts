@@ -17,6 +17,13 @@ export function relative(when: Date, now = new Date()): string {
   return dateText(when, { day: "numeric", month: "short", ...(when.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
 }
 
+/** Wiederkehrende Einträge auch bei gleichem Wochentag und gleicher Uhrzeit unterscheiden. */
+export function dateAndTime(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  return dateText(d, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+    ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }) });
+}
+
 export const longDate = (d: Date) => dateText(d, { day: "numeric", month: "short", year: "numeric" });
 
 /** Markdown als eine Zeile Text, für die Vorschau in einer Liste. */

@@ -76,7 +76,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
   switch (prop.type) {
     case "title": {
       const t = rowTitle(row, "");
-      return t ? <span className={cls}>{t}</span> : blankEmptyTitle ? null : <span className="dbui-muted">{rowTitle(row)}</span>;
+      return t ? <span className={cls} data-tip={wrap ? undefined : t}>{t}</span> : blankEmptyTitle ? null : <span className="dbui-muted">{rowTitle(row)}</span>;
     }
     case "select": case "status": {
       const id = valueCase(row.values?.[prop.id]);
@@ -90,7 +90,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
     }
     case "checkbox": {
       const c = valueCase(row.values?.[prop.id]);
-      return <Check checked={c?.[0] === "checkbox" && c[1] === true} onToggle={locked ? undefined : onToggleCheckbox} />;
+      return <Check label={`${prop.name} · ${rowTitle(row)}`} checked={c?.[0] === "checkbox" && c[1] === true} onToggle={locked ? undefined : onToggleCheckbox} />;
     }
     case "number": {
       const c = valueCase(row.values?.[prop.id]);
@@ -137,7 +137,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
       if (!parts.some((p) => p.link !== undefined)) {
         const v = engine.value(row, prop, db);
         const t = v.t === "empty" ? "" : cellText(store, v);
-        return t ? <span className={cls}>{t}</span> : null;
+        return t ? <span className={cls} data-tip={wrap ? undefined : t}>{t}</span> : null;
       }
       return (
         <span className={cls}>
@@ -182,7 +182,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
     default: {
       const v = engine.value(row, prop, db);
       const t = v.t === "empty" ? "" : cellText(store, v);
-      return t ? <span className={cls}>{t}</span> : null;
+      return t ? <span className={cls} data-tip={wrap ? undefined : t}>{t}</span> : null;
     }
   }
 }

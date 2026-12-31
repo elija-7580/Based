@@ -5,7 +5,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { composerDraft } from "../shell/composerDraft.js";
-import { DocumentNotice, DocumentPicker, useDocumentDraft } from "./DocumentDraft.js";
+import { documentsFor } from "./DocumentDraft.js";
 import { Composer, type ComposerProps } from "./Composer.js";
 import { usePictures } from "./PictureDraft.js";
 import { agentPictureDraft, pictureTarget, pictureUnavailable, sendAgentPictures } from "../chat/agentPictures.js";
@@ -57,34 +57,26 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
     onDraftChange?.(text);
   };
   // Home and the panel share the same draft. Neither may send only its caption.
-  const pictures = props.client && props.onSubmit && !followID && (draftKey === mainDraftKey || draftKey === JSON.stringify(["project-chat", projectID]))
+  const pictures = props.client && props.onSubmit && !followID && (draftKey === mainDraftKey || draftKey === JSON.stringify(["project-chat", projectID]) || (projectID && draftKey === "project-ask-" + projectID))
     ? agentPictureDraft(props.client, draftKey) : undefined;
   const runtime = serverRuntime();
   useSyncExternalStore(runtime.subscribe, runtime.getState);
   useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const attached = usePictures(pictures);
   const target = pictures && snap ? pictureTarget(snap, projectID, overrideModel) : undefined;
-  const documents = draftKey === mainDraftKey && pictures ? props.client : undefined;
-  const { draft, state } = useDocumentDraft(documents);
-  const conflict = "Send pictures and documents separately.";
-  const issue = state.file && attached.images.length ? conflict
-    : state.file && state.file.recipient !== target?.key ? "Recipient or model changed. Switch back or reattach the document."
-      : attached.images.length && !attached.busy && pictures?.matches(target?.key) ? pictureUnavailable(target) : undefined;
-  const info = <>{notice}{documents && <DocumentNotice state={state} draft={draft} />}
-    {issue && <p className="t-desc" role="status">{issue}</p>}</>;
+  const issue = attached.images.length && !attached.busy ? pictureUnavailable(target) : undefined;
   const submit = (text: string) => {
-    const doc = draft.snapshot();
-    if (documents && (doc.busy || doc.error || doc.file)) {
-      if (pictures?.snapshot().images.length) throw new Error(conflict);
-      if (doc !== state || !props.onSubmit) return false;
-      return draft.send(text, pictureTarget(snap, projectID, overrideModel).key, props.onSubmit);
+    if (pictures && documentsFor(pictures).snapshot().files.length) {
+      // Enter can arrive before an account or project change re-renders the field.
+      const current = props.client?.getState?.().agents ?? snap;
+      if (!target || target.key !== pictureTarget(current, projectID, overrideModel).key)
+        throw new Error("Recipient or model changed. Check your attachments and try again.");
     }
     if (!pictures?.snapshot().images.length) return props.onSubmit?.(text);
     return sendAgentPictures(pictures, text, target, pictureContext?.());
   };
-  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled || !!state.busy || !!state.error || !!issue}
-    tools={<>{documents && target && <DocumentPicker draft={draft} recipient={target.key} disabled={!!props.disabled || !!state.file || !!state.busy} />}{props.tools}</>}
-    notice={!changed ? info : <>{info}<div className="thread-actions" role="status">
+  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} pictureIssue={issue} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
+    notice={!changed ? notice : <>{notice}<div className="thread-actions" role="status">
       <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>
       <BasedButton label={"Use " + label} disabled={!!props.disabled || (!followID && !!projectID && !name)}
         onClick={() => bind(recipient)} />

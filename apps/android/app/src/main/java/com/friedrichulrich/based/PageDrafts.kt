@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.friedrichulrich.based.model.Reader
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.Serializable
@@ -103,12 +102,13 @@ class PageDrafts(private val page: String = "", private val files: DraftFiles? =
  */
 class DraftFiles(private val root: File, private val work: (Long, () -> Unit) -> Unit) {
     /** Not written yet. Of what is typed quickly only the last counts. */
-    private val due = ConcurrentHashMap<String, KeptDrafts>()
+    private class Pending(var latest: KeptDrafts)
+    private val due = HashMap<String, Pending>()
     /** The id of a page becomes a path, so only letters, digits and dashes may stand in it. */
     private fun fileOf(page: String): File? = if (page.length in 1..120 && page.all { it == '-' || it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' }) File(root, "$page.json") else null
 
     /** True when another workspace was here before: its drafts are gone then. */
-    fun enter(room: String): Boolean {
+    @Synchronized fun enter(room: String): Boolean {
         val sign = File(root, "room")
         val before = runCatching { sign.readText() }.getOrNull()
         if (before == room) return false
@@ -117,25 +117,47 @@ class DraftFiles(private val root: File, private val work: (Long, () -> Unit) ->
         return before != null
     }
 
-    fun read(page: String): KeptDrafts? = due[page] ?: fileOf(page)?.takeIf { it.exists() }?.let { file -> runCatching { Reader.decodeFromString<KeptDrafts>(file.readText()) }.getOrNull() }
+    @Synchronized fun read(page: String): KeptDrafts? = due[page]?.latest ?: fileOf(page)?.takeIf { it.exists() }?.let { file -> runCatching { Reader.decodeFromString<KeptDrafts>(file.readText()) }.getOrNull() }
 
-    fun write(page: String, kept: KeptDrafts) { if (fileOf(page) != null && due.put(page, kept) == null) settle(page) }
+    @Synchronized fun write(page: String, kept: KeptDrafts) {
+        if (fileOf(page) == null) return
+        val pending = due[page]
+        if (pending == null) schedule(page, kept, 200) else pending.latest = kept
+    }
 
-    private fun settle(page: String): Unit = work(200) {
-        val file = fileOf(page)
-        val now = due[page]
-        if (file != null && now != null) {
-            // Whole or not at all: the name comes last. No room on the disk: they still wait in memory.
-            runCatching {
-                if (now.isEmpty) file.delete() else {
-                    root.mkdirs()
-                    val made = File(root, "$page.new")
-                    made.writeText(Reader.encodeToString(now))
-                    made.renameTo(file)
+    /** Android may reclaim a background process. Skip the typing delay without doing I/O on the UI thread. */
+    @Synchronized fun flush() {
+        due.toMap().forEach { (page, pending) -> schedule(page, pending.latest, 0) }
+    }
+
+    /** Only the current job can publish. An older one may still be writing when the workspace changes. */
+    private fun schedule(page: String, kept: KeptDrafts, after: Long) {
+        val pending = Pending(kept)
+        due[page] = pending
+        work(after) {
+            val now = synchronized(this) { if (due[page] !== pending) return@work else pending.latest }
+            val file = fileOf(page) ?: return@work
+            val made = File(root, "$page.new")
+            // Write the whole file off the lock. Only the rename (or removal) must agree with enter().
+            val ready = now.isEmpty || runCatching {
+                root.mkdirs()
+                made.writeText(Reader.encodeToString(now))
+            }.isSuccess
+            synchronized(this) {
+                if (due[page] !== pending) {
+                    if (!now.isEmpty && made.isFile) made.delete()
+                    return@work
+                }
+                val saved = ready && runCatching {
+                    if (now.isEmpty) !file.exists() || file.delete() else made.renameTo(file)
+                }.getOrDefault(false)
+                if (!saved && !now.isEmpty && made.isFile) made.delete()
+                when {
+                    pending.latest !== now -> schedule(page, pending.latest, 200)
+                    saved -> due.remove(page)
+                    else -> schedule(page, now, (after * 5).coerceIn(1000, 30_000))
                 }
             }
-            // Something else was written meanwhile.
-            if (!due.remove(page, now)) settle(page)
         }
     }
 

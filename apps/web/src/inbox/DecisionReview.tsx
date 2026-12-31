@@ -172,7 +172,7 @@ function DecisionBody({ card, client, snap, writable, busy, submit }: Pick<Props
       <ApprovalRequest tool={call.name} input={call.arguments} text={approvalText(call.name, call.arguments, askedPage(call.arguments))}
         always={false} hold={busy || !armed || !writable} onAnswer={choice => submit(async () => {
           if (choice === "always") throw new Error("Only a one-time approval is available.");
-          if (!request) return settleApproval(client, tasksRuntime(client).agents, { runID: run.id, callID: call.callID, tool: call.name, args: call.arguments }, choice);
+          if (!request) return settleApproval(client, tasksRuntime(client).agents, { runID: run.id, callID: call.callID, tool: call.name, args: call.arguments, expected: call }, choice);
           const ok = choice === "allow";
           const status = await client.agents<string>({ op: "reviewRequest", id: request.id, revision: request.revision, ok });
           if (!(ok ? ["done", "queued", "running"] : ["cancelled"]).includes(status)) throw new Error("Unconfirmed decision");

@@ -4,6 +4,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
 import { requestContext } from "./requestContext.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { History } from "../shell/router.js";
 import light from "../../../../docs/design/logo/based-still.svg?url";
 import dark from "../../../../docs/design/logo/based-still-on-dark.svg?url";
@@ -16,7 +17,8 @@ export function ChatScope({ snap, history, projectID = "", onChoose }: {
   snap: AgentSnapshot | undefined; history: History; projectID?: string; onChoose?: ((id: string) => void) | undefined;
 }) {
   const projects = snap?.projects.filter((p) => p.data.status === "active" || p.id === projectID) ?? [];
-  if (!projects.length && !projectID) return null;
+  const phone = useIsPhone();
+  if (!projects.length && !projectID) return !phone && snap ? <span className="t-meta request-context">General chat</span> : null;
   const missing = projectID && !projects.some((p) => p.id === projectID);
   return <BasedPicker label="Context" testID="chat-scope" value={projectID} defaultValue=""
     options={[

@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
+  canonicalEqual,
   isPageLike,
   recordKey,
   StoreReadOnlyError,
@@ -496,8 +497,14 @@ export class SyncService {
       // An offline reply to a server approval can have a newer stamp than the finished run.
       // Apply it only to the matching pending question, also for chat and project runs.
       const serverReply = (prev.kind === "chat" || prev.kind === "subagent") &&
-        ((next?.status === "queued" && next.resume?.server) || (next?.status === "failed" && next.declinedApprovalID));
-      if (!prev.deviceID && !prev.captureIdea && (prev.external || (!prev.taskRowID && !prev.scheduleID && !serverReply))) return false;
+        (prev.approval?.server || prev.resume?.server || prev.declinedApprovalID || prev.pendingEffect ||
+          next?.approval?.server || next?.resume?.server || next?.declinedApprovalID ||
+          (next?.status === "needsYou" && (prev.status === "cancelled" || prev.status === "failed" || prev.status === "done")));
+      // An offline copy of the queue can arrive after this worker has already started or finished.
+      const queued = (prev.kind === "subagent" || prev.kind === "chat") &&
+        (prev.squadQuestion || prev.queueRevision || next?.status === "queued" || next?.status === "cancelled" ||
+          prev.projectID);
+      if (!prev.deviceID && !prev.captureIdea && (prev.external || (!prev.taskRowID && !prev.scheduleID && !serverReply && !queued))) return false;
       protectedIDs.add(id);
       return true;
     };
@@ -525,12 +532,43 @@ export class SyncService {
       if (!seen.has(key)) restamped.push(key);
     }
     return () => {
+      // Apply only the two queue preferences to the current step. The device never supplies a lease,
+      // budget, transcript, permission or a new task through a queue change.
+      const preferences = (id: string, next: RunData) => {
+        const run = agents.run(id)?.data;
+        if (!run || run.status !== "queued" || run.external || run.captureIdea || (run.kind !== "subagent" && run.kind !== "schedule")
+          || (next.retryCount ?? 0) !== (run.retryCount ?? 0) || (next.autoRetries ?? 0) !== (run.autoRetries ?? 0)
+          || !canonicalEqual(run.resume ?? null, next.resume ?? null) || next.approval || !Number.isSafeInteger(next.queueRevision)
+          || (next.queueRevision ?? 0) <= (run.queueRevision ?? 0) || (next.paused !== undefined && typeof next.paused !== "boolean")
+          || (next.priority !== undefined && !["low", "normal", "high"].includes(next.priority))) return;
+        agents.setRunQueue(id, next, run.retryCount, run.queueRevision, next.queueRevision);
+      };
       for (const [id, next] of actions) {
         const prev = agents.run(id)?.data;
         if (!prev || prev.captureIdea || prev.taskRowID !== next.taskRowID || prev.deviceID !== next.deviceID) continue;
-        if ((prev.status === "failed" || prev.status === "cancelled") && next.status === "queued" && next.retryCount === (prev.retryCount ?? 0) + 1) {
-          agents.retryRun(id);
-          continue;
+        if (next.status === "queued") {
+          if (prev.kind !== next.kind || prev.projectID !== next.projectID || prev.agentID !== next.agentID
+            || prev.account !== next.account || prev.parentID !== next.parentID || prev.squadID !== next.squadID) continue;
+          if (next.retryCount === (prev.retryCount ?? 0) + 1) {
+            if ((prev.status === "failed" || prev.status === "cancelled") && !next.approval && !next.resume
+              && canonicalEqual(prev.squadQuestion ?? null, next.squadQuestion ?? null)) agents.retryRun(id);
+            else if (prev.status === "needsYou" && prev.squadQuestion && prev.projectID && prev.parentID && !prev.approval
+              && next.squadQuestion?.id === prev.squadQuestion.id && next.squadQuestion?.text === prev.squadQuestion.text
+              && typeof next.squadQuestion?.answer === "string" && !next.approval && !next.resume) {
+              try {
+                agents.answerTeamQuestion(prev.projectID, prev.parentID, id, prev.squadQuestion.id, next.squadQuestion.answer);
+              } catch (error) {
+                // A stale project or team no longer accepts this answer. Return the authoritative question.
+                if (error instanceof StoreReadOnlyError) throw error;
+              }
+            }
+            preferences(id, next);
+            continue;
+          }
+          if (prev.status === "queued") {
+            preferences(id, next);
+            continue;
+          }
         }
         if ((prev.retryCount ?? 0) !== (next.retryCount ?? 0)) continue;
         if (next.status === "cancelled" && (prev.status === "queued" || prev.status === "needsYou" || prev.status === "running")) {
@@ -538,7 +576,8 @@ export class SyncService {
           continue;
         }
         const approval = prev.approval;
-        if (prev.status !== "needsYou" || !approval?.server) continue;
+        if (prev.status !== "needsYou" || !approval?.server || next.kind !== prev.kind || next.projectID !== prev.projectID
+          || next.agentID !== prev.agentID || next.account !== prev.account || (next.autoRetries ?? 0) !== (prev.autoRetries ?? 0)) continue;
         const answer = { expectedApproval: approval, approval: null, lease: null };
         // Gesammelte Merksätze abgelehnt: die Arbeit des Laufs ist getan, er endet mit seinem Ergebnis.
         const memories = approval.name === "remember" && approval.callID.startsWith(MEMORIES_CALL);
@@ -546,8 +585,9 @@ export class SyncService {
           agents.updateRun(id, { ...answer, status: "done", resume: null });
         } else if (next.status === "failed" && next.declinedApprovalID === approval.server) {
           agents.updateRun(id, { ...answer, status: "failed", result: `Stopped: you declined ${approval.name}.`, resume: null });
-        } else if (next.status === "queued" && next.resume?.ok && next.resume.callID === approval.callID && next.resume.server === approval.server) {
+        } else if (next.status === "queued" && !next.approval && next.resume?.ok && canonicalEqual(next.resume, { ...approval, ok: true })) {
           agents.updateRun(id, { ...answer, status: "queued", resume: { ...approval, ok: true } });
+          preferences(id, next);
         }
       }
     };

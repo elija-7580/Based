@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MAIN_AGENT_ID, directPlan, isProjectTurn, type AgentSnapshot } from "@based/brain";
+import { MAIN_AGENT_ID, directPlan, hasAttachedDocument, isProjectTurn, type AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
-import { useMemo, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { usePictures } from "../components/PictureDraft.js";
+import { useDocumentDraft } from "../components/DocumentDraft.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { isGuest } from "../shell/guest.js";
 import { tasksRuntime } from "../tasks/runtime.js";
@@ -22,17 +23,18 @@ const choices = new WeakMap<StoreClient, Map<string, ReturnType<typeof selection
 function selection(projectID: string) {
   const draft = composerDraft(JSON.stringify(["project-chat", projectID]));
   // A restored draft has no reliable reply ID. Never attach it to the latest result by accident.
-  let writing = !!draft.read().trim();
-  let value: Selection = writing ? { target: "review" } : {};
+  let hasText = !!draft.read().trim(), hasFiles = false;
+  let value: Selection = hasText ? { target: "review" } : {};
   const listeners = new Set<() => void>();
   return {
     read: () => value,
     listen(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    draftChanged(text: string, id: string) {
-      const wasWriting = writing;
-      writing = !!text.trim();
-      const confirmation = !!directPlan(text, projectID);
-      const target = writing ? value.target ?? id : wasWriting ? undefined : value.target;
+    draftChanged(text: string | undefined, id: string, files = hasFiles) {
+      const wasWriting = hasText || hasFiles;
+      hasFiles = files;
+      if (text !== undefined) hasText = !!text.trim();
+      const confirmation = text === undefined ? !!value.confirmation : !!directPlan(text, projectID);
+      const target = hasText || hasFiles ? value.target ?? id : wasWriting ? undefined : value.target;
       if (target !== value.target || confirmation !== !!value.confirmation) this.update({ target, confirmation });
     },
     update(change: Selection) {
@@ -66,6 +68,19 @@ function projectTargets(entries: ReturnType<typeof projectThread>, projectID: st
   return { replies, target };
 }
 
+/** Select the exact lead from the main conversation. An unsent project draft keeps its recipient. */
+export function selectProjectReply(client: StoreClient, projectID: string, runID: string) {
+  const snap = client.getState().agents;
+  const project = snap?.projects.find(p => p.id === projectID);
+  if (!snap || !project || !requestContext(snap, projectID)) return false;
+  const target = projectTargets(projectThread(snap, projectID), projectID, project.data.lead).replies.find(r => r.replyTo === runID);
+  const key = JSON.stringify(["project-chat", projectID]);
+  const pictures = agentPictureDraft(client, key).snapshot();
+  if (!target || composerDraft(key).read().trim() || pictures.images.length || pictures.busy) return false;
+  choiceFor(client, projectID).update({ target: target.key });
+  return true;
+}
+
 export function useProjectDelivery(client: StoreClient, projectID: string, snap: AgentSnapshot | undefined) {
   const project = projectID ? snap?.projects.find(p => p.id === projectID) : undefined;
   const lead = project?.data.lead;
@@ -75,10 +90,15 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
   const server = serverRuntime();
   const runtime = useSyncExternalStore(server.subscribe, server.getState);
   const available = !!lead && runtime.executes && runtime.reachable && server.providerList().some(p => p.id === "opencode" && p.ready);
-  const pictures = usePictures(projectID ? agentPictureDraft(client, JSON.stringify(["project-chat", projectID])) : undefined);
+  const attachments = projectID ? agentPictureDraft(client, JSON.stringify(["project-chat", projectID])) : undefined;
+  const pictures = usePictures(attachments);
+  const documents = useDocumentDraft(attachments).state;
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
   const { replies, target } = useMemo(() => projectTargets(entries, projectID, lead), [entries, projectID, lead]);
   const id = selected.target ?? target;
+  // A file can be the first part of the draft. Keep its reply target even without a caption.
+  const hasFiles = !!(pictures.images.length || pictures.busy || pictures.rejected || documents.files.length);
+  useLayoutEffect(() => { if (projectID) choice.draftChanged(undefined, id, hasFiles); }, [projectID, choice, id, hasFiles]);
   // A direct planner command still goes through its existing confirmation card.
   // Never interpret that command as a reply or infer approval from a repeated message.
   const confirmation = !lead && !!selected.confirmation;
@@ -90,7 +110,7 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
   const changed = !confirmation && !reply && id !== "new" && !waiting;
   const reason = changed ? "Choose a result to reply to or start a new request."
     : waiting ? "Wait for the result or choose New request."
-    : confirmation && pictures.images.length ? "Remove the pictures before requesting confirmation."
+    : confirmation && (pictures.images.length || documents.files.length) ? "Remove the attachments before requesting confirmation."
     : reply && pictures.images.length ? "Remove the pictures or choose New request to send them."
     : reply && previous?.projectFolderAtDispatch !== undefined && previous.projectFolderAtDispatch !== (project?.data.codeFolder ?? null) ? "Project folder changed. Review it before starting a new request."
     : openCode && !available ? "Reconnect OpenCode or choose the agent default."
@@ -126,7 +146,7 @@ export function useProjectDelivery(client: StoreClient, projectID: string, snap:
     const recipient = reply
       ? { agentID: reply.agentID, ...(reply.squadID ? { squadID: reply.squadID } : {}), replyTo: reply.replyTo }
       : lead;
-    if (recipient) await sendProjectTurn(client, projectID, text, recipient, openCode);
+    if (recipient || hasAttachedDocument(text)) await sendProjectTurn(client, projectID, text, recipient ?? { agentID: MAIN_AGENT_ID }, openCode);
     else await tasksRuntime(client).submit(text, { projectID });
   };
   return { entries, openCode, replyModel, send, composer: { notice, overrideModel: openCode ? "opencode/auto" : undefined, sendDisabled: !!reason, onDraftChange } };

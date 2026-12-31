@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MAIN_AGENT_ID, type AgentSnapshot, type ChatImage } from "@based/brain";
+import { hasAttachedDocument, MAIN_AGENT_ID, type AgentSnapshot, type ChatImage } from "@based/brain";
 import { pastedSecret } from "@based/brain/secrets";
 import { brainSettings } from "../brain/settings.js";
 import { PictureDraft } from "../components/PictureDraft.js";
 import { isGuest } from "../shell/guest.js";
 import { syncConfig } from "../shell/storage.js";
+import { attachmentLogin } from "./attachmentTarget.js";
 import { serverRuntime } from "./serverRuntime.js";
 
 const byWorkspace = new WeakMap<object, Map<string, PictureDraft>>();
@@ -18,22 +19,14 @@ export function agentPictureDraft(client: object, key: string) {
   return draft;
 }
 
-// A server login can change even when the URL stays the same. Keep its token out of the key.
-const sessions = new WeakMap<object, number>();
-let sessionID = 0;
-function session(server: object | undefined) {
-  if (!server) return;
-  if (!sessions.has(server)) sessions.set(server, ++sessionID);
-  return sessions.get(server);
-}
-
 export function pictureTarget(snap: AgentSnapshot | undefined, projectID: string, overrideModel?: string) {
   const lead = projectID ? snap?.projects.find(p => p.id === projectID)?.data.lead : undefined;
   const profile = lead ? snap?.agents?.find(a => a.id === lead.agentID)?.data : snap?.main;
   const server = syncConfig.get();
   const target = { projectID, agentID: lead?.agentID ?? MAIN_AGENT_ID, squadID: lead?.squadID,
     model: overrideModel ?? (profile?.model || (server && serverRuntime().serverModel()?.ref)), account: profile?.account };
-  return { key: JSON.stringify([session(server), target]), target, login: session(server), overrideModel };
+  const login = attachmentLogin(server);
+  return { key: JSON.stringify([login, target]), target, login, overrideModel };
 }
 
 const attempts = new WeakMap<readonly ChatImage[], { key: string; text: string; context: string | undefined; id: string; accepted?: boolean }>();
@@ -44,7 +37,7 @@ export function pictureUnavailable(destination: ReturnType<typeof pictureTarget>
   if (destination?.overrideModel) return "Choose the agent default to send pictures.";
   if (isGuest()) return "Only workspace members can send pictures. Pictures kept.";
   const server = syncConfig.get();
-  if (!server || session(server) !== destination?.login || !serverRuntime().owns())
+  if (!server || attachmentLogin(server) !== destination?.login || !serverRuntime().owns())
     return "Connect a server that runs your agents. Pictures kept.";
   const model = destination?.target.model;
   if (!model?.includes("/")) return "Choose an image model. Pictures kept.";
@@ -84,6 +77,7 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
   if (!server) throw new Error("Reconnect your server. Pictures kept.");
   const images = draft.snapshot().images;
   const text = caption.trim() || "Describe the attached images.";
+  const document = hasAttachedDocument(text);
   let attempt = attempts.get(images);
   const retry = !!attempt;
   if (attempt && (attempt.key !== key || attempt.text !== text)) throw new Error(uncertain);
@@ -105,7 +99,8 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
       if (syncConfig.get() !== server || attempt.context !== context) throw new Error(uncertain);
       upload = true;
       reply = await fetch(endpoint, { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(30_000),
-        body: JSON.stringify({ ...target, images, text, id, context, keepDecisions: brainSettings().getState().memories.decide !== false }) });
+        body: JSON.stringify({ ...target, images, text, id, context,
+          keepDecisions: !document && brainSettings().getState().memories.decide !== false }) });
     }
     for (let i = 0; i < 960; i++) {
       if (!reply.ok) {

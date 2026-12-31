@@ -15,7 +15,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedSwitcher, BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { afterConnect, newRow, offerStatus, withoutBundled, withoutBundles } from "./providers.js";
+import { afterConnect, newRow, offerStatus, withoutBundled, withoutBundles, type OfferStatus } from "./providers.js";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey, useContext } from "react";
@@ -40,6 +40,34 @@ import { ConnectionIcon } from "./ConnectionIcon.js";
 import "./connections.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function offerBadge(status: OfferStatus) {
+  if (status.broken) return { state: "reconnect", label: "Needs attention" };
+  if (status.paused) return { state: "paused", label: "Paused" };
+  if (status.mailOnly) return { state: "configured", label: "Mail only" };
+  if (status.connecting) return { state: "connecting", label: "Connecting…" };
+  if (status.empty) return { state: "configured", label: "No calendars found" };
+  return { state: "connected", label: "Connected" };
+}
+
+function connectionStatus(item: ConnectionItem, calendarOnly: boolean) {
+  const { serviceStates, calendarRead } = item;
+  const raw = serviceStates?.calendar ?? (item.icon === "calendar" ? item.state : undefined);
+  const calendar = raw === "configured" && calendarRead && !calendarRead.empty ? "connected" : raw;
+  const state = calendar && (calendarOnly || !serviceStates) ? calendar : item.state;
+  const mailOnly = item.finishInEdit && state === "connected";
+  const empty = calendarRead?.empty && state !== "reconnect";
+  const label = mailOnly ? "Mail only" : empty ? "No calendars found" : STATE_LABEL[state];
+  const detail = [
+    item.detail,
+    serviceStates && "Mail: " + STATE_LABEL[serviceStates.mail],
+    serviceStates && calendar && !empty && "Calendar: " + STATE_LABEL[calendar],
+    item.stateText, calendarRead?.detail,
+  ].filter(Boolean).join(" · ");
+  const needsRetry = calendarRead?.empty || (state === "reconnect" && (!item.fixInEdit || calendarOnly));
+  const fix = needsRetry ? item.actions.find(a => a.id === "reconnect") : undefined;
+  return { label, detail, fix, state: mailOnly || empty ? "configured" : state };
+}
 
 type Open =
   | { kind: "add"; offer: ConnectionOffer }
@@ -112,9 +140,9 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   }) : [];
   const calendarActions = !mcp && (calendarOnly || category === "all") ? [
     ["caldav:google", "Google Calendar", "Sign in to read and edit events"],
-    ["account:icloud", "iCloud", "Use an Apple app password"],
-    ["caldav:other", "Manual setup", "CalDAV server, username and password"],
-    ["calendar:ics", "Calendar link", "Subscribe to a read-only calendar"],
+    ["account:icloud", "iCloud", "Read and edit events with an Apple app password"],
+    ["caldav:other", "Manual setup", "Read and edit events on a CalDAV server"],
+    ["calendar:ics", "Calendar link (.ics)", "Subscribe to a read-only calendar"],
   ].flatMap(([id, label, description]) => {
     const offer = catalog.find(o => o.id === id);
     return offer ? [{ label: label!, description: description!, onSelect: () => setOpen({ kind: "add" as const, offer }) }] : [];
@@ -125,7 +153,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const unread = mcp ? undefined : problem;
   const market = { ...view, order: MARKET_ORDER };
   const categories = marketCategories(catalog, market);
-  const matching = !showOffers ? [] : marketplace(searchOffers(catalog, query), { ...market, ...(category !== "all" ? { category } : {}) });
+  const matching = !showOffers ? [] : marketplace(searchOffers(calendarOnly ? catalog.filter(o => o.group === "accounts") : catalog, query), { ...market, ...(category !== "all" ? { category } : {}) });
   // Wo das Formular beim Öffnen steht (in der Karte oder oben auf der Seite), dort bleibt es bis zum Schließen.
   const place = useRef<{ of: Open; card: boolean }>(undefined);
   if (open?.kind !== "add") place.current = undefined;
@@ -418,10 +446,9 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
           <h2 className="t-meta conn-title">{mcp ? "Your MCP servers" : g.title}</h2>
           <ul className="group lines">
             {g.items.map((item) => {
-              const fix = item.state === "reconnect" && !item.fixInEdit ? item.actions.find((a) => a.id === "reconnect") : undefined;
-              const second = [item.detail, item.stateText].filter(Boolean).join(" · ");
+              const { label, state, detail, fix } = connectionStatus(item, calendarOnly);
               return (
-                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy.has(item.id) || undefined} data-row={item.id} aria-current={current === item.id || undefined}
+                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={state} aria-busy={busy.has(item.id) || undefined} data-row={item.id} aria-current={current === item.id || undefined}
                   onClick={(e) => {
                     const el = e.target as Element;
                     if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu, .conn-inline")) return;
@@ -432,10 +459,10 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                   <span className="tile"><ConnectionIcon offer={item.offerID ?? (item.group === "models" ? item.id : undefined)} fallback={item.icon} /></span>
                   <span className="grow conn-text">
                     <strong title={item.name}>{item.name}</strong>
-                    {second ? <span className="t-desc" title={second} data-testid="connection-detail">{second}</span> : null}
+                    {detail ? <span className="t-desc" data-services={!!(item.serviceStates || item.calendarRead || item.finishInEdit) || undefined} title={detail} data-testid="connection-detail">{detail}</span> : null}
                   </span>
                   <span className="conn-side">
-                    <span className="conn-state" data-state={item.finishInEdit && item.state === "connected" ? "configured" : item.state} data-testid="connection-state">{item.finishInEdit && item.state === "connected" ? "Mail only" : STATE_LABEL[item.state]}</span>
+                    <span className="conn-state" data-state={state} data-testid="connection-state">{label}</span>
                     {item.offerID === "tool:notion" && item.state === "connected" && !isGuest() ? <BasedButton label="Open Notion" onClick={() => {
                       if (navigate) navigate({name:"connections", setup:"notion/browse"});
                       else location.hash="notion/browse";
@@ -472,7 +499,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
               <ul className="conn-cards" aria-label={`Add to ${g.title}`}>
                 {g.items.map((o) => {
                   const facts = offerFacts(o);
-                  const has = offerStatus(o, offers, all);
+                  const has = offerStatus(o, offers, all, calendarOnly);
+                  const badge = has && offerBadge(has);
                   const on = inCard?.id === o.id;
                   return (
                     <li key={o.id} className="conn-card conn-offer" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined} data-open={on || undefined}
@@ -481,7 +509,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                         {on || (has && o.id === "tool:notion") ? null : <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />}</span>
                       <span className="t-desc">{o.purpose}</span>
                       {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
-                      {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : has.paused ? "paused" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : has.paused ? "Paused" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
+                      {has && badge ? <span className="conn-state" data-state={badge.state} data-testid="offer-state" title={has.detail}>{badge.label}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
                       {/* Umbruch nur zwischen den Angaben, nie mitten in „Sign in with Google“. */}
                       {/* In der iPhone-App stehen die Angaben erst am geöffneten Angebot, vor der Anmeldung: In der Liste wurde jede Zeile sechs Zeilen hoch. */}
                       {facts ? <span className="t-meta conn-how" data-testid="connection-how" {...(on ? {} : { "data-native-skip": "" })}>{facts.split(" · ").map((part, i, all) => <span key={part} className="conn-fact">{part}{i < all.length - 1 ? " · " : ""}</span>)}</span> : null}

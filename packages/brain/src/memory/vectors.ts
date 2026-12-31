@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { isPageLike, isTrashed, parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
+import { isPageLike, isTrashed, parseKey, plainText, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { AgentBrain } from "../agentbrain/store.js";
+import { MAIN_AGENT_ID } from "../agents/basics.js";
 import type { LocalModelStore } from "../localmodels/index.js";
 import { textHash, VectorIndex } from "../recall/vectors.js";
 import type { TextEmbedder } from "../semantic/index.js";
@@ -86,7 +87,15 @@ export class MemoryVectors {
       if (db && !change.keys.some(key => {
         const { kind, id } = parseKey(key);
         if (kind !== "block") return kind === "database" || kind === "property" || kind === "workspace";
-        if (index.has(id) || !this.store.blocks.has(id)) return true;
+        // A permission change, a removed source or moving a page under a restricted
+        // path can revoke access without changing the saved memory itself.
+        const block = this.store.blocks.get(id);
+        if (id === MAIN_AGENT_ID || index.has(id) || !block) return true;
+        if (isPageLike(block)) {
+          const before = change.before?.get(key);
+          if (block.trashedAt !== undefined || change.moved?.includes(key) ||
+              (before?.kind === "block" && plainText(before.data.text) !== plainText(block.text))) return true;
+        }
         const owner = this.store.containingPage(id);
         return !!owner && index.has(owner);
       })) return;

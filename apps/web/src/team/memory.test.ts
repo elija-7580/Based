@@ -40,3 +40,12 @@ it("prefers recorded runs to current squad membership, with literal search and c
   expect(origins("Chat: [Open chat](based://chat/a%20b)")[0]?.id).toBe("a b");
   expect(memoryGroups([m, { ...m, id: "pin", pinned: true }], team)[0]?.rows[0]?.id).toBe("pin");
 });
+
+it("the full Memory view includes manually saved decisions and older entries without inventing their origin", () => {
+  const mine = { ...mem("mine", undefined), own: true };
+  const shared = mem("old", undefined);
+  const entries = [mine, shared, mem("agent", "a1")];
+  const rows = memoryGroups(entries, snap, undefined, true);
+  expect(rows.map(g => g.name)).toEqual(["Researcher", "Workspace", "You"]);
+  expect(memoryGroups(entries, snap, "a1", true).map(g => g.rows.map(r => r.title))).toEqual([["agent"]]);
+});

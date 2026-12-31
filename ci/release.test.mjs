@@ -298,3 +298,14 @@ test("Server-Update: ohne Image, ohne Kopie, bei falscher Prüfsumme oder älter
 test("Notizen: der oberste Abschnitt ist eine Version", () => {
   assert.match(notesVersion(read("docs/releases/RELEASE_NOTES.md")), /^\d+\.\d+\.\d+$/);
 });
+
+test("Internal distribution keeps installers and the built web app out of public artifacts", () => {
+  const desktop = read(".github/workflows/desktop.yml");
+  assert.doesNotMatch(desktop, /actions\/upload-artifact|gh release (upload|edit)|releases\/download\//);
+  const create = desktop.match(/^\s*gh release create .*$/gm);
+  assert.equal(create?.length, 1);
+  assert.match(create[0], / --draft(?: |$)/);
+  assert.doesNotMatch(read(".github/workflows/android.yml"), /name: based-android|path: .*\.apk/);
+  assert.doesNotMatch(read(".github/workflows/ci.yml"), /name: web-dist/);
+  assert.doesNotMatch(read("README.md"), /releases\/download\//);
+});
