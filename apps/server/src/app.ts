@@ -298,6 +298,8 @@ export function createApp(opts: AppOptions): App {
   const owners = new RunOwners(db, opts.nowMillis);
   const pictures = new PictureTurns(sync.store);
   const scheduler = new Scheduler(sync.store, { takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+    effectInput: (name, args) => effectInput(name, args),
+    approverValid: id => !approverGone(audit.approver(id)),
     ...(opts.mail === false ? {} : { outside: () => mail.newest() }),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(opts.coding && opts.agentModels ? { routineUsage: routineUsage(opts.coding, async () => {
@@ -770,7 +772,7 @@ export function createApp(opts: AppOptions): App {
     return json({ executes: scheduler.executes || !!opts.agentPinnedOnly, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
-  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes);
+  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
   router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => {
     const answer = claims.claim(parseJSON(body));
     return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });

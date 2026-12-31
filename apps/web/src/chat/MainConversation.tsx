@@ -4,7 +4,7 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { isProjectTurn, soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
 import { BasedMenu, BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -21,6 +21,8 @@ import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js"
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { RunApproval } from "../home/RunApproval.js";
+import { projectRunEntry } from "./projectThread.js";
+import { selectProjectReply } from "./projectDelivery.js";
 import { RunWait } from "../home/RunWait.js";
 import { WrittenPages } from "../home/WrittenPages.js";
 import { Icon } from "../icons.js";
@@ -206,6 +208,20 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         {shown.map((e) => e.kind === "turn"
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
               onReading={e.id === latestTurn ? report : undefined} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
+          : e.kind === "background" && e.run.data.projectID && isProjectTurn(e.run.data)
+          ? <section key={e.id} className="talk-task" aria-label={"Background task: " + e.run.data.title}>
+            <RequestEntry {...{ client, projectName, writable, act, onNavigate }} runner={rt.runner} disabled={!!pending}
+              busy={pending === e.id || !!e.team?.parts.some(part => part.id === pending)}
+              entry={projectRunEntry(e.run, e.team)} />
+            <div className="thread-actions">
+              <BasedButton label={projectName(e.run.data.projectID) ?? "Open project"} variant="ghost" onClick={() => onNavigate({ name: "project", id: e.run.data.projectID! })} />
+              {writable && (e.team?.status ?? e.run.data.status) === "done" && <BasedButton label="Ask about result" variant="ghost" onClick={() => {
+                const projectID = e.run.data.projectID!;
+                if (selectProjectReply(client, projectID, e.id)) onNavigate({ name: "chat", projectID });
+                else setError("Open the project to check the selected result and your draft.");
+              }} />}
+            </div>
+          </section>
           : e.kind === "background"
           ? <Background key={e.id} follow={writable && !draft.trim() && !answering ? () => {
             const input = document.getElementById(inputID);

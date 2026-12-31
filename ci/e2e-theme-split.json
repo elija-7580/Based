@@ -272,6 +272,9 @@
  "project-results.spec.ts": [
   "The project lead’s question, decision and result stay in one entry · {theme}"
  ],
+ "project-team.spec.ts": [
+  "Two project findings and an exact follow-up · {theme}"
+ ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",
   "⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext ({theme})"

@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MAIN_AGENT_ID, MAIN_CONVERSATION, conversationParts, isProjectTurn, teamProgress, untouchedIssue, waitsForUser, type AgentSnapshot, type ChatInfo } from "@based/brain";
+import { MAIN_AGENT_ID, MAIN_CONVERSATION, conversationParts, isProjectTurn, teamProgress, untouchedIssue, waitsForUser, type AgentSnapshot, type ChatInfo, type ConversationTeam } from "@based/brain";
 
 type Run = AgentSnapshot["runs"][number];
 type Request = AgentSnapshot["tasks"][number];
 
-type Entry = { key: string; request?: Request; runs: Run[]; updatedAt: number; needsYou: boolean; status?: Run["data"]["status"] };
+type Entry = { key: string; request?: Request; runs: Run[]; updatedAt: number; needsYou: boolean; teamResult?: string; status?: Run["data"]["status"] };
+
+/** Shared by the main conversation and project chat. Only the complete team can offer a follow-up. */
+export function projectRunEntry(lead: Run, team?: ConversationTeam): Entry {
+  const runs = [lead, ...(team?.parts ?? [])];
+  const status = team?.status ?? lead.data.status;
+  return { key: "run:" + lead.id, runs, status, needsYou: status === "needsYou",
+    updatedAt: Math.max(...runs.map(run => run.updatedAt)), ...(team?.result && { teamResult: team.result }) };
+}
 
 /** A late update to an older assignment must not retarget a question. The caller
  *  can also pass a single selected entry to reply to a particular result. */
@@ -24,7 +32,7 @@ export function projectFollowUp(entries: readonly Entry[], projectID: string): {
     if (request.data.state !== "done" || !request.data.runID || !(request.data.answer || request.data.result)) return;
     return { replyTo: request.data.runID, agentID: MAIN_AGENT_ID, title: request.title };
   }
-  if (!run?.data.result || (latest.status ?? run.data.status) !== "done") return;
+  if (!run || !(latest.teamResult || run.data.result?.trim()) || (latest.status ?? run.data.status) !== "done") return;
   const { agentID, squadID } = run.data;
   return { replyTo: run.id, agentID, ...(squadID ? { squadID } : {}), title: run.data.title || run.name };
 }
@@ -55,13 +63,8 @@ export function projectThread(snap: Pick<AgentSnapshot, "tasks" | "runs">, proje
     const group = entries.get("run:" + id), lead = group?.runs[0];
     if (!group || !lead || !isProjectTurn(lead.data)) continue;
     const team = teamProgress(lead, parts.filter(part => !part.data.taskID));
-    group.status = team.status;
-    group.needsYou = team.status === "needsYou";
-    for (const part of team.parts) {
-      group.runs.push(part);
-      group.updatedAt = Math.max(group.updatedAt, part.updatedAt);
-      entries.delete("run:" + part.id);
-    }
+    entries.set(group.key, projectRunEntry(lead, team));
+    for (const part of team.parts) entries.delete("run:" + part.id);
   }
   // A lead keeps its place through a decision, parallel handoffs and late replies.
   // Existing task and inbox rows still bring outstanding decisions to the top.

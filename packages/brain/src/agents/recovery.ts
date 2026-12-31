@@ -78,7 +78,7 @@ export interface AutoRetry {
 export function autoRetry(run: RunData, message: string, nowMs: number): AutoRetry | undefined {
   if (run.kind !== "schedule" && run.kind !== "subagent" && !isConversationTurn(run)) return undefined;
   // Eine erteilte Freigabe gilt genau einmal; ein neuer Versuch bräuchte eine neue.
-  if (retryBlock(run) || run.resume || run.approval) return undefined;
+  if (retryBlock(run) || run.resume || run.approval || run.pendingEffect || run.grantedCall || run.squadQuestion && !run.squadQuestion.answer) return undefined;
   if (fromMs(nowMs) - run.startedAt > MAX_AGE_SECONDS) return undefined;
   const kind = failureKind(message);
   if (kind === "permanent" || (kind === "signIn" && run.kind !== "schedule")) return undefined;
@@ -109,9 +109,9 @@ export const runAttempt = (run: Pick<RunData, "retryCount" | "autoRetries">): st
  */
 export const RUN_NEW = "new";
 export const APPROVED_UNCONFIRMED = "The approved action has no confirmed result. Check the outcome before trying again.";
-/** Versuch, nach einer Freigabe dazu der erlaubte Aufruf. Manche Anbieter zählen ihre Aufrufe je Anfrage neu, daher mit Verbrauch. */
+/** Versuch, nach Freigabe die Kennung der Frage. Ältere Fragen haben nur die Aufrufkennung und den Verbrauch. */
 export const runStep = (run: Pick<RunData, "retryCount" | "autoRetries" | "resume"> & Partial<Pick<RunData, "usage">>): string => runAttempt(run)
-  + (run.resume ? ` ${run.usage?.outputTokens ?? 0} ${run.resume.callID.slice(-100)}` : "");
+  + (run.resume ? ` ${run.usage?.outputTokens ?? 0} ${(run.resume.scope?.id || run.resume.callID).slice(-100)}` : "");
 
 /** Zustand für Karten und Listen, z. B. „Tries again 07:05“ (Uhrzeit des anzeigenden Geräts). */
 export function retryText(run: RunData): string {

@@ -71,3 +71,4 @@ export const lacksResult = (answer: string): boolean => !answer.trim() || onlyAn
 
 export const FINISH_PROMPT = "Your last message was not a result: it was empty or only said what you were about to do. Finish what is still missing without repeating completed actions. Then answer with the complete result itself, not with an announcement. If everything is done, give the result now.";
 export const NO_RESULT = "The agent stopped before it gave a result. Open the transcript to see what it did, then try again.";
+export const INCOMPLETE_ANSWER = "The answer was cut short. The transcript contains the partial result.";

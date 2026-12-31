@@ -72,8 +72,14 @@ export interface RunData {
   /** Von selbst wiederholt nach einem vorübergehenden Fehler (recovery.ts): Zahl der Versuche und frühester nächster Beginn. */
   autoRetries?: number;
   retryAt?: number;
+  /** Queue changes never create a new attempt or replace the assigned device, model or approval. */
+  paused?: boolean;
+  priority?: "low" | "normal" | "high";
+  queueRevision?: number;
   /** Persisted before dispatch. An interrupted write is as unsafe to repeat as a confirmed one. */
   writeAttempt?: string;
+  /** ID eines begonnenen externen Aufrufs, bis eine erfolgreiche Antwort vorliegt. */
+  pendingEffect?: string;
   writeTracking?: boolean;
   declinedApprovalID?: string;
   durationMs?: number;
@@ -95,6 +101,10 @@ export interface RunData {
   squadID?: string;
   /** Created by delegate_task. A follow-up can share the parent and squad without belonging to that answer. */
   squadPart?: true;
+  /** Direct handoffs of this lead. Their records may arrive in a later sync batch. */
+  squadPartIDs?: string[];
+  /** A clarification the lead could not settle. Never a tool grant. */
+  squadQuestion?: { id: string; text: string; answer?: string };
   /** Aufgabe (Zeile eines Aufgaben-Trackers), für die der Lauf arbeitet (11.12.2026, agents/taskRows.ts). */
   taskRowID?: string;
   fromPersonField?: boolean;
@@ -167,6 +177,19 @@ export interface RunApproval {
   callID: string;
   name: string;
   arguments: unknown;
+  /** Auch bei wiederverwendeter Aufrufkennung nur diese Frage in diesem Versuch. */
+  scope?: {
+    id: string;
+    runID: string;
+    attempt: string;
+    agentID: string;
+    projectID?: string;
+    chatID?: string;
+    deviceID?: string;
+    account?: string;
+    effect: "read" | "write" | "external";
+    expiresAt: number;
+  };
   /** Einmalige Kennung im Journal des Servers. Die App antwortet, nur der Server setzt mit seinen Werkzeugen fort. */
   server?: string;
 }

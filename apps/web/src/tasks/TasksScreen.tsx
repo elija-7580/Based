@@ -252,7 +252,7 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
             <VStack gap={3}>
               {waiting.map((a) => {
                 const run = snap?.runs.find((r) => r.id === a.runID), who = askingAgent(run, snap);
-                return <Card key={a.runID + a.callID} data-testid="run-approval">
+                return <Card key={JSON.stringify([a.runID, a.callID, a.expected])} data-testid="run-approval">
                   <VStack gap={2}>
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
                     {run?.data.kind === "request"
@@ -260,7 +260,7 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
                       ? <><Text type="body" display="block">{run.data.title || approvalSentence(who, a.name, a.input, askedPage(a.input))}</Text><Text type="supporting" color="secondary">{`Asked by ${who}`}</Text>
                         <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} /></>
                       : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(who, a.name, a.input, askedPage(a.input))}
-                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow")} />}
+                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name, args: a.input, expected: a.expected }, c === "deny" ? "deny" : "allow")} />}
                   </VStack>
                 </Card>;
               })}

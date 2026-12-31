@@ -66,6 +66,19 @@ function projectTargets(entries: ReturnType<typeof projectThread>, projectID: st
   return { replies, target };
 }
 
+/** Select the exact lead from the main conversation. An unsent project draft keeps its recipient. */
+export function selectProjectReply(client: StoreClient, projectID: string, runID: string) {
+  const snap = client.getState().agents;
+  const project = snap?.projects.find(p => p.id === projectID);
+  if (!snap || !project || !requestContext(snap, projectID)) return false;
+  const target = projectTargets(projectThread(snap, projectID), projectID, project.data.lead).replies.find(r => r.replyTo === runID);
+  const key = JSON.stringify(["project-chat", projectID]);
+  const pictures = agentPictureDraft(client, key).snapshot();
+  if (!target || composerDraft(key).read().trim() || pictures.images.length || pictures.busy) return false;
+  choiceFor(client, projectID).update({ target: target.key });
+  return true;
+}
+
 export function useProjectDelivery(client: StoreClient, projectID: string, snap: AgentSnapshot | undefined) {
   const project = projectID ? snap?.projects.find(p => p.id === projectID) : undefined;
   const lead = project?.data.lead;

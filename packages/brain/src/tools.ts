@@ -18,7 +18,8 @@ import {
 import { AgentStore } from "./agents/store.js";
 import { mayAppend, routineTarget, writeScope } from "./agents/writeScope.js";
 import { asksInConversation, inConversation, isConversationTurn, START_BACKGROUND_TASK } from "./agents/conversation.js";
-import { startsForeign } from "./agents/foreignReads.js";
+import { answerOnly } from "./agents/inquiry.js";
+import { startsForeign, startsRuns } from "./agents/foreignReads.js";
 import { AGENT_TYPE, getRecord, listRecords, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
 import type { ToolHost, ToolResult } from "./engine.js";
 import type { ToolSpec } from "./messages.js";
@@ -210,6 +211,10 @@ export class WorkspaceTools implements ToolHost {
   /** Re-read both lease and profile at dispatch, after any approval. Never trust a model-supplied actor. */
   async callForRun(runID: string, name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
     const def = this.def(name);
+    if (def?.write || startsRuns(name) || name === "use_decision") {
+      const source = getRecord<RunData>(this.store, RUN_TYPE, runID);
+      if (source && answerOnly(source.data)) return { text: "Answer this question without starting work.", isError: true };
+    }
     // Squads auf dem Server (22. 12. 2026): Die Leitung verteilt mit `delegate_task`. Nur sie darf das, die Weitergabe
     // hängt immer an ihrem eigenen Lauf (Modelle lassen `parent_run` weg oder nennen einen fremden), und es gibt eine
     // Obergrenze. Sonst könnte jeder Lauf, auch einer, der fremde Mail liest, Läufe anderer Agenten starten.

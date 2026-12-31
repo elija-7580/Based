@@ -4,7 +4,7 @@
 // Chat eines Projekts, in dem gerade nichts zu schreiben ist, in der iPhone-App: Das Projekt gibt es nicht mehr, es ruht,
 // ist fertig, oder der Workspace lässt nur lesen. Was dort steht und warum, sagt chat/ProjectChat.tsx; ein laufendes
 // Projekt mit Feld, Planer und Knöpfen zeichnet weiter das Web.
-import type { AgentSnapshot } from "@based/brain";
+import { isProjectTurn, type AgentSnapshot } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 import { circleOf } from "@based/ui";
 import { useEffect, useRef, useState } from "react";
@@ -24,24 +24,33 @@ import { sendPart, useNativePart, type NativePiece, type NativeStep, type Native
 type Entry = ReturnType<typeof projectThread>[number];
 const PAGE = "project";
 
+function projectAnswer(entry: Entry) {
+  const lead = entry.runs[0]?.data;
+  if (!lead || entry.request || !isProjectTurn(lead)) return;
+  return entry.teamResult ?? (entry.status === "done" || lead.status === "failed" ? lead.result : undefined);
+}
+
 /** Ein Auftrag und was daraus wurde, als Frage und Antwort. Zu entscheiden gibt es hier nichts. */
 export function projectTurns(entries: readonly Entry[], projectName: (id: string) => string | undefined): NativeTurn[] {
   // Die Liste im Browser beginnt mit dem Neuesten, ein Gespräch endet damit.
-  return [...entries].reverse().flatMap(({ key, request, runs, updatedAt, needsYou }): NativeTurn[] => {
-    const card = request && taskCard(request, runs, projectName), said = card && (card.answer || card.result || card.error);
+  return [...entries].reverse().flatMap((entry): NativeTurn[] => {
+    const { key, request, runs, updatedAt, needsYou } = entry;
+    const lead = !request && runs[0] && isProjectTurn(runs[0].data) ? runs[0].data : undefined;
+    const card = request && taskCard(request, runs, projectName), said = card ? card.answer || card.result || card.error : projectAnswer(entry);
+    const input = card?.input ?? lead?.instructions;
     const pieces: NativePiece[] = [], text = (id: string, value: string) => { if (value.trim()) pieces.push({ id, blocks: answerBlocks(value) }); };
-    const steps = runs.map((r): NativeStep => ({ id: r.id, label: r.data.title || r.name, state: circleOf(r.data.status), open: true }));
+    const steps = runs.map((r): NativeStep => ({ id: r.id, label: r.data.title || r.name, state: circleOf(r === runs[0] && entry.status ? entry.status : r.data.status), open: true }));
     if (steps.length) pieces.push({ id: "runs", steps });
     const deciding = card?.phase === "question" || card?.phase === "proposal";
-    if (card && said && request?.data.state === "done") {
+    if (said && (request?.data.state === "done" || entry.status === "done")) {
       for (const [n, part] of splitArtifacts(said).entries()) {
         if (typeof part === "string") text("text:" + n, part); else pieces.push({ id: "text:" + n, artifact: { title: part.title, detail: formatLabel[part.format], symbol: ARTIFACT_SYMBOL[part.format] } });
       }
-    } else if (said && !(card.phase === "question" && card.question?.text.includes(said))) text("said", said);
+    } else if (said && !(card?.phase === "question" && card.question?.text.includes(said))) text("said", said);
     if (request?.data.goalReview?.state === "complete") text("review", request.data.goalReview.text);
     if (card?.question && card.phase === "question") text("question", card.question.text);
     return [
-      ...(card ? [{ id: key + ":ask", kind: "ask" as const, runs: runsOf(card.input) }] : []),
+      ...(input ? [{ id: key + ":ask", kind: "ask" as const, runs: runsOf(input) }] : []),
       { id: key, kind: "answer", activity: { label: card?.head ?? (needsYou ? "Needs your input" : "Agent update"), ...(needsYou ? { needs: true as const } : {}) }, pieces, meta: relative(new Date((updatedAt + 978_307_200) * 1000)),
         lines: card && deciding ? [...card.plan.map((s) => s.label + (s.blocked ? " · Blocked" : "")), ...card.reasons] : [],
         tools: [...(said ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []), ...(card?.pageID ? [{ id: "page", label: "Open page", symbol: "doc.text" }] : [])] },
@@ -76,7 +85,7 @@ function Thread({ snap, project, entries, status, history, pick }: { snap: Agent
   const open = () => history.navigate({ name: "project", id: project.id });
   const press: Record<string, () => void> = { project: open, context: pick };
   const entry = (turn: string) => entries.find((e) => e.key === turn);
-  const saidIn = (turn: string) => { const d = entry(turn)?.request?.data; return d ? d.answer || d.result || d.error || "" : ""; };
+  const saidIn = (turn: string) => { const e = entry(turn), d = e?.request?.data; return d ? d.answer || d.result || d.error || "" : e && projectAnswer(e) || ""; };
   useNativePart("chat", {
     page: PAGE, title: project.name, ...(project.data.goal ? { detail: project.data.goal } : {}), queue: [],
     ...(entries.length ? {} : { empty: { title: "No requests yet", text: "Questions, delegated steps and results appear here.", symbol: "bubble.left" } }),

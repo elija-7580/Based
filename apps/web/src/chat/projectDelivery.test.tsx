@@ -7,7 +7,8 @@ import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { mount } from "../shell/testDom.js";
 import type { StoreClient } from "../worker/client.js";
-import { useProjectDelivery } from "./projectDelivery.js";
+import { composerDraft } from "../shell/composerDraft.js";
+import { selectProjectReply, useProjectDelivery } from "./projectDelivery.js";
 
 type Run = AgentSnapshot["runs"][number];
 let view: ReturnType<typeof mount>;
@@ -39,7 +40,7 @@ function project(lead = true) {
     view.render(<Field />);
     return delivery;
   };
-  return { render, projectID, run, agents, agentID };
+  return { render, projectID, run, agents, agentID, client };
 }
 
 it("keeps a question on its running request when a newer result arrives", async () => {
@@ -95,4 +96,22 @@ it("keeps an explicit delete command on the planner confirmation path and restor
   expect(view.host.textContent).toContain("Confirmation required");
   flushSync(() => command.composer.onDraftChange("How does the cover look?"));
   expect(render([], [task]).replyModel).toBeDefined();
+});
+
+it("opens the exact main-conversation result without redirecting a draft or starting another assignment", async () => {
+  const { render, projectID, run, agents, client, agentID } = project();
+  const results = [run("first", 1), run("newer", 2)];
+  render(results);
+  expect(selectProjectReply(client, projectID, "unrelated")).toBe(false);
+  const draft = composerDraft(JSON.stringify(["project-chat", projectID]));
+  draft.write("Existing note");
+  expect(selectProjectReply(client, projectID, "first")).toBe(false);
+  expect(draft.read()).toBe("Existing note");
+  draft.write("");
+  flushSync(() => expect(selectProjectReply(client, projectID, "first")).toBe(true));
+  expect(agents).not.toHaveBeenCalled();
+  await render(results).send("What did both find?");
+  expect(agents).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    op: "messageProject", id: projectID, expected: { agentID, replyTo: "first" },
+  }));
 });

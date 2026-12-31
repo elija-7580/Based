@@ -155,7 +155,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   const title = <h2 tabIndex={-1} className={h.inline ? "t-label home-preview-title" : "t-section home-preview-title"}>{heading}</h2>;
   const approval = (ask: Extract<NeedsYou, { kind: "approval" }>) => <div className="home-preview-approval" data-testid="home-approval">
     {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
-      : <ApprovalRequest key={ask.callID} tool={ask.tool} input={h.approvalInput ?? ask.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", ask.tool, ask.args, askedPage(h.approvalInput ?? ask.args))}
+      : <ApprovalRequest key={JSON.stringify([ask.runID, ask.callID, ask.expected])} tool={ask.tool} input={h.approvalInput ?? ask.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", ask.tool, ask.args, askedPage(h.approvalInput ?? ask.args))}
         onAnswer={(c) => h.onApprove(ask, c === "deny" ? "no" : c)} />}
   </div>;
   return (

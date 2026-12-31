@@ -58,3 +58,11 @@ describe("waitReason: warum ein eingereihter Lauf noch nicht läuft", () => {
     expect(waitReason({ status: "needsYou", result: "x" }, now)).toBeUndefined();
   });
 });
+
+it("explains a queue pause and the assigned device even if the default server is down", () => {
+  const pinned = { status: "queued", deviceID: "Studio-Mac" } as const;
+  const server = { ...ok, reachable: false };
+  expect(waitReason(pinned, now, { server })).toContain("Studio-Mac");
+  expect(waitReason({ ...pinned, paused: true }, now, { server })).toMatch(/^Paused/);
+  expect(waitReason({ ...pinned, status: "cancelled" }, now, { server })).toBeUndefined();
+});

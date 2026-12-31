@@ -164,3 +164,40 @@ it("recovers a lost project reply by delivery ID without merging equal questions
     expect(snap.runs).toHaveLength(4);
   } finally { host.dispose(); }
 });
+
+it("replies to the complete team at its original lead, even when another project has the same name", async () => {
+  const host = new AgentHost(new WorkspaceStore({ node: "team", persistence: new MemoryPersistence() }));
+  const client = { agents: async <T>(a: AgentAction) => await host.handle(a) as T };
+  try {
+    const create = () => client.agents<{ id: string; data: { lead: { agentID: string } } }>({ op: "createProject", name: "Studio", createLead: true });
+    const project = await create(), other = await create();
+    const memberIDs = await Promise.all(["Editor", "Analyst"].map(async name =>
+      (await client.agents<{ id: string }>({ op: "createAgent", input: { name } })).id));
+    const { id: squadID } = await client.agents<{ id: string }>({ op: "createSquad", input: { name: "Team", leaderID: project.data.lead.agentID, memberIDs } });
+    const lead = { ...project.data.lead, squadID };
+    await client.agents({ op: "updateProject", id: project.id, patch: { lead } });
+    const job = await sendProjectTurn(client, project.id, "Prepare the workshop", lead);
+    const part = (agentID: string) => client.agents<{ id: string }>({ op: "createRun", data: {
+      agentID, projectID: project.id, squadID, parentID: job.id, squadPart: true, kind: "subagent", status: "queued", title: "Check workshop",
+    } });
+    const done = (id: string, result: string) => client.agents({ op: "updateRun", id, patch: { status: "done", result } });
+    const first = await part(memberIDs[0]!), late = await part(memberIDs[1]!);
+    await done(job.id, "Assigned both checks");
+    await done(first.id, "Receipt 42");
+    const thread = async () => projectThread(await client.agents<AgentSnapshot>({ op: "snapshot" }), project.id);
+    expect(projectFollowUp(await thread(), project.id)).toBeUndefined();
+    await done(late.id, "37 seats");
+    const entries = await thread();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.teamResult).toContain("37 seats");
+    expect(entries[0]?.teamResult).toContain("Receipt 42");
+    expect(projectFollowUp(entries, other.id)).toBeUndefined();
+    const recipient = projectFollowUp(entries, project.id)!;
+    expect(recipient).toMatchObject({ replyTo: job.id, ...lead });
+    const answer = await sendProjectTurn(client, project.id, "What did both find?", recipient);
+    expect(answer.data).toMatchObject({ projectID: project.id, parentID: job.id, role: "advisor", via: "project-reply" });
+    const state = await client.agents<AgentSnapshot>({ op: "snapshot" });
+    expect(state.runs).toHaveLength(4);
+    expect(state.tasks).toHaveLength(0);
+  } finally { host.dispose(); }
+});

@@ -7,7 +7,7 @@
 import { loadCompanyRules } from "./companyRules.js";
 import {
   AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
+  routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunApproval, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
@@ -72,9 +72,9 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
   return {
     runs: () => q({ op: "runs" }),
     run: (id) => q({ op: "run", id }),
-    claimRun: (id, owner) => q({ op: "claimRun", id, owner }),
+    claimRun: (id, owner, step) => q({ op: "claimRun", id, owner, ...(step !== undefined && { step }) }),
     updateRun: (id, patch) => q({ op: "updateRun", id, patch }),
-    resolveRequest: (id, ok) => q({ op: "resolveRequest", id, ok }),
+    resolveRequest: (id, ok, expected) => q({ op: "resolveRequest", id, ok, ...(expected && { expected }) }),
     createRun: (data) => q({ op: "createRun", data }),
     main: () => q({ op: "main" }),
     agents: () => q({ op: "agents" }),
@@ -97,7 +97,7 @@ export interface TasksUiState {
   /** Unteragenten, die gerade in diesem Tab laufen. */
   active: readonly string[];
   /** Freigaben, auf die ein Unteragent wartet. */
-  approvals: readonly { runID: string; callID: string; name: string; input: unknown }[];
+  approvals: readonly { runID: string; callID: string; name: string; input: unknown; expected?: RunApproval }[];
   /** Ein Planer ist bereit (Modell eingerichtet oder Scripted). */
   ready: boolean;
 }
@@ -154,7 +154,7 @@ export class TasksRuntime {
   private refresh() {
     const next = reuse(this.state, {
       active: this.agents.activeRuns,
-      approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments })),
+      approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments, ...(a.approval && { expected: a.approval }) })),
       ready: this.isReady(),
     });
     if (next === this.state) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft

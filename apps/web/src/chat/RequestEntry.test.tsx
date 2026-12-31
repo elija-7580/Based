@@ -11,6 +11,7 @@ import { RequestEntry } from "./RequestEntry.js";
 
 const mock = vi.hoisted(() => ({ transcript: "", runID: "" }));
 vi.mock("./ChatMessages.js", () => ({ AnswerMarkdown: ({ text }: { text: string }) => text }));
+vi.mock("../home/RunWait.js", () => ({ RunWait: () => null }));
 vi.mock("../home/hooks.js", () => ({
   useRunEvents: (_: unknown, chatID?: string) => chatID === "turn" ? [{ type: "text", text: mock.transcript }] : [],
 }));
@@ -25,9 +26,9 @@ function fixture() {
   const store = new AgentStore(new WorkspaceStore({ node: "demo", persistence: new MemoryPersistence() }));
   const project = store.createProject("Demo", { createLead: true });
   const run = store.messageProject(project.id, question, project.data.lead!);
-  const render = (projectID = project.id, writable = true) => {
+  const render = (projectID = project.id, writable = true, id?: string) => {
     const snap = store.snapshot();
-    const [entry] = projectThread(snap, projectID);
+    const entry = projectThread(snap, projectID).find(e => !id || e.key === "run:" + id);
     const client = { getState: () => ({ agents: snap }) } as unknown as StoreClient;
     const runner = { confirm: vi.fn(), dismiss: vi.fn(), answer: vi.fn(), retry: vi.fn(), undo: vi.fn() };
     return renderToStaticMarkup(<RequestEntry entry={entry!} client={client} runner={runner} projectName={() => "Demo"}
@@ -101,4 +102,38 @@ describe("project requests", () => {
     expect(html).toContain("Tuesday");
     expect(html).not.toContain(question);
   });
+});
+
+it("shows a decision and both late findings once, with controls on the original project entry", () => {
+  const { store, run, render: draw } = fixture();
+  const member = store.createAgent({ name: "Analyst" });
+  const squad = store.createSquad({ name: "Workshop", leaderID: run.data.agentID, memberIDs: [member.id] });
+  const projectID = run.data.projectID!;
+  store.updateProject(projectID, { lead: { agentID: run.data.agentID, squadID: squad.id } });
+  const lead = store.messageProject(projectID, "Check the workshop", { ...store.projects()[0]!.data.lead! });
+  const part = { kind: "subagent", status: "queued", projectID, parentID: lead.id, squadID: squad.id, squadPart: true, agentID: member.id } as const;
+  const first = store.createRun({ ...part, title: "Count seats" });
+  const second = store.createRun({ ...part, title: "Check date" });
+  store.updateRun(lead.id, { status: "done", result: "Assigned both." });
+  const render = (id = projectID, writable = true) => draw(id, writable, lead.id);
+  const pending = render();
+  expect(pending).toContain("Analyst");
+  expect(pending).toContain("Pause");
+  expect(pending).toContain("Priority");
+  expect(pending).not.toContain("Assigned both.");
+  expect(render(projectID, false)).not.toContain("Pause");
+  store.updateRun(first.id, { status: "done", result: "37 seats." });
+  store.updateRun(second.id, { status: "needsYou", squadQuestion: { id: "day", text: "Which Friday?" } });
+  expect(render()).toContain("Which Friday?");
+  expect(render()).toContain("Send answer");
+  expect(render(projectID, false)).not.toContain("Send answer");
+  store.updateRun(second.id, { status: "done", result: "Done.", squadQuestion: { id: "day", text: "Which Friday?", answer: "Next Friday" } });
+  expect(render()).toContain("No confirmed findings");
+  expect(render()).not.toContain("Assigned both.");
+  store.updateRun(second.id, { status: "done", result: "Friday confirmed." });
+  const ready = render();
+  expect(ready.match(/thread-result/g)).toHaveLength(1);
+  expect(ready.match(/37 seats\./g)).toHaveLength(1);
+  expect(ready.match(/Friday confirmed\./g)).toHaveLength(1);
+  expect(ready).not.toContain("Send answer");
 });
