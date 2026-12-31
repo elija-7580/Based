@@ -5,12 +5,29 @@ import { describe, expect, it } from "vitest";
 import { ANY_APP, DETECT_IDLE, ENDED_AFTER, callEndedStep, detectDismiss, detectStep, meetingApp, meetingApps, promptText, type DetectState } from "./detect.js";
 
 describe("meetingApp", () => {
-  it("erkennt Meeting-Apps und Browser an der Bundle-ID (auch Helfer-Prozesse)", () => {
+  it("erkennt bekannte Meeting-Apps an der Bundle-ID (auch Helfer-Prozesse)", () => {
     expect(meetingApp(["us.zoom.xos"])).toBe("Zoom");
     expect(meetingApp(["com.microsoft.teams2"])).toBe("Microsoft Teams");
-    expect(meetingApp(["com.google.Chrome.helper"])).toBe("Chrome");
     expect(meetingApp(["com.tinyspeck.slackmacgap.helper"])).toBe("Slack");
-    expect(meetingApp(["com.apple.WebKit.GPU"])).toBe("Safari");
+  });
+  it.each([
+    "com.apple.Safari", "com.apple.WebKit.GPU", "com.apple.WebKit.WebContent",
+    "com.google.Chrome.helper", "org.mozilla.firefox", "com.microsoft.edgemac",
+    "com.brave.browser", "company.thebrowser", "com.vivaldi", "com.operasoftware",
+  ])("Browser-Mikrofon allein (%s) ist kein Meeting und zeigt auch nach mehreren Abfragen keinen Hinweis (#818)", (bundleID) => {
+    const ids = [bundleID];
+    expect(meetingApp(ids)).toBeUndefined();
+    expect(meetingApps(ids)).toEqual([]);
+    let state = DETECT_IDLE;
+    for (let i = 0; i < 5; i++) {
+      const r = detectStep(state, { app: meetingApp(ids), recording: false, enabled: true });
+      expect(r.action).toBeUndefined();
+      state = r.state;
+    }
+  });
+  it("ein Browser verdeckt eine gleichzeitig erkannte Meeting-App nicht", () => {
+    expect(meetingApp(["com.apple.WebKit.GPU", "com.google.Chrome.helper", "us.zoom.xos"])).toBe("Zoom");
+    expect(meetingApps(["com.apple.WebKit.GPU", "com.google.Chrome.helper", "us.zoom.xos"])).toEqual(["Zoom"]);
   });
   it("Diktat, Siri, Sprachmemos und Unbekanntes lösen nichts aus", () => {
     expect(meetingApp([])).toBeUndefined();
@@ -69,8 +86,8 @@ describe("detectStep", () => {
   });
 
   it("Call zu Ende: erst nach drei Mal ohne die App am Mikrofon, ein kurzes Aussetzen zählt nicht", () => {
-    expect(meetingApps(["us.zoom.xos", "com.apple.webkit.gpu", "com.example.other"])).toEqual(["Zoom", "Safari"]);
-    let r = callEndedStep(0, { app: "Zoom", apps: ["Safari"] });
+    expect(meetingApps(["us.zoom.xos", "com.microsoft.teams2", "com.apple.webkit.gpu", "com.example.other"])).toEqual(["Zoom", "Microsoft Teams"]);
+    let r = callEndedStep(0, { app: "Zoom", apps: ["Microsoft Teams"] });
     r = callEndedStep(r.missed, { app: "Zoom", apps: [] });
     expect(r).toEqual({ missed: 2, ended: false });
     expect(callEndedStep(r.missed, { app: "Zoom", apps: ["Zoom"] })).toEqual({ missed: 0, ended: false });

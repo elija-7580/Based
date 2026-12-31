@@ -110,6 +110,8 @@ test("iCloud reuses the calendar login only after confirmation, never on removal
     group: "accounts", offerID: "account:icloud", state: "configured", actions: [{ id: "remove", label: "Remove", danger: true, run: remove }] };
   source.refresh?.();
   await vi.waitFor(() => expect(source.withSharedContacts(calendar).stateText).toBe("Contacts off"));
+  const pending = source.withSharedContacts({ ...calendar, state: "connecting", stateText: "Reading calendars" });
+  expect(pending.stateText).toBe("Reading calendars · Contacts off");
   expect(source.withSharedContacts({ ...calendar, offerID: undefined }).actions).toHaveLength(1);
   const [item] = mergeAccounts([source.withSharedContacts(calendar), {
     id: "mail:1", name: "iCloud", group: "accounts", account: calendar.account, icon: "mail", state: "connected", actions: [],

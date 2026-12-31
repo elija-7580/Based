@@ -87,6 +87,21 @@ it.each([false, true])("hands off Home, panel and full view with one insertion a
   expect(t.submit).toHaveBeenCalledExactlyOnceWith("", "Call Léa tomorrow.");
 });
 
+it("can stop during microphone startup and cancel before a late transcript reaches the draft", async () => {
+  const t = setup();
+  t.show(t.view("home"));
+  t.type("home", "My draft");
+  await t.start("home");
+  t.end("home");
+  expect(t.stop).toHaveBeenCalledOnce();
+  flushSync(() => voice.recordDictation.mock.calls[0]![2].transcribing());
+  t.click("home", ".dictation-status button");
+  expect(t.abort).toHaveBeenCalledOnce();
+  t.finish("late");
+  expect(t.field("home").value).toBe("My draft");
+  expect(t.submit).not.toHaveBeenCalled();
+});
+
 it("does not submit partially dictated text from another view", async () => {
   const t = setup();
   t.show(t.view("home"), t.view("panel"));
@@ -130,6 +145,7 @@ it("hands over the recording controls only to an identical project and accepts a
   const t = setup();
   t.show(t.view("home", t.first.id));
   await t.start("home");
+  flushSync(() => voice.recordDictation.mock.calls[0]![2].preview("Listening…"));
   t.show(t.view("full", t.first.id), t.view("other", t.second.id));
   expect(t.field("full").form!.querySelector('[aria-label="Finish dictation"]')).not.toBeNull();
   expect(t.field("other").form!.querySelector('[aria-label="Finish dictation"]')).toBeNull();

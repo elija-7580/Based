@@ -102,11 +102,12 @@ export function caldavConnectionSource(): ConnectionSource {
       const google = a.auth === "google";
       const problem = problems.find((p) => p.account === a.id);
       // Ein Grund je Konto geht vor: dann ist nur dieses Konto gestört, nicht alle.
-      const broken = (problem !== undefined && !problem.pending) || (failed === true && !problems.length);
+      const pending = problem?.pending === true;
+      const broken = (problem !== undefined && !pending) || (failed === true && !problems.length);
       return {
         offerID: caldavOffer(a.server, a.auth),
         id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(server?.url)}`, icon: "calendar",
-        state: broken ? "reconnect" : "configured",
+        state: broken ? "reconnect" : pending ? "connecting" : "configured",
         stateText: problem?.message ?? (broken ? "Could not refresh calendars" : google ? "Google Calendar · read and write" : "CalDAV · access depends on the calendar"),
         actions: [
           google && problem?.signIn && a.mailbox

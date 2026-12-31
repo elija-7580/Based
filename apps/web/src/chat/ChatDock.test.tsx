@@ -38,3 +38,28 @@ it.each([
   toggle();
   expect(navigate.mock.calls[0]?.[0]).toEqual(route);
 });
+
+it.each([
+  { width: 900, to: { name: "home" }, dock: false },
+  { width: 900, to: { name: "page", id: "garden" }, dock: false },
+  { width: 900, to: { name: "page", id: "notes" }, dock: true },
+  { width: 1280, to: { name: "page", id: "garden" }, dock: true },
+] as const)("keeps a previous floating chat off Home at $width px ($to)", ({ width, to, dock }) => {
+  const state = { chats: [], agents: { runs: [] } };
+  const client = { subscribe: () => () => undefined, getState: () => state } as unknown as StoreClient;
+  const route: Route = { name: "chat", id: "different" };
+  const history = { route, navigate: vi.fn(), leaveArea: vi.fn() } as unknown as History;
+  const storage = new Map([["based.chatOpen", "1"]]);
+  vi.stubGlobal("localStorage", { setItem: storage.set.bind(storage), getItem: storage.get.bind(storage) });
+  vi.stubGlobal("innerWidth", width);
+  const html = document.documentElement;
+  html.style.setProperty("--sidebar-current", "240px");
+  const draw = (at: Route) => <ChatDock client={client} history={history} route={at} homePage="garden" />;
+  try {
+    view = mountView(draw(route));
+    view.render(draw(to));
+    expect(!!view.host.querySelector('[data-testid="chat-dock"]')).toBe(dock);
+    expect(localStorage.getItem("based.chatOpen")).toBe(dock ? "1" : "0");
+    expect(history.navigate).not.toHaveBeenCalled();
+  } finally { html.style.removeProperty("--sidebar-current"); }
+});

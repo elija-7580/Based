@@ -6,7 +6,7 @@ import type { AgentSnapshot } from "@based/brain";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { HomePreview } from "../home/HomePreview.js";
-import { doneItems } from "../home/hooks.js";
+import { doneItems } from "../home/doneItems.js";
 import { later, mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { Home } from "./Home.js";
