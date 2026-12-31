@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Verify internal Mac installer
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/check-mac-draft.yml]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 10
+    if: github.repository == 'elija-7580/Based' && github.actor == 'elija-7580'
+    steps:
+      - name: Check installer from draft without installing or uploading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, re, subprocess, sys, tempfile
+          from pathlib import Path
+
+          repo = 'repos/elija-7580/Based'
+          installed = Path('/Applications/Based Next.app')
+          def run(*args):
+              return subprocess.check_output(args, text=True).strip()
+
+          def version(app):
+              value = run('/usr/libexec/PlistBuddy','-c','Print :CFBundleShortVersionString',str(app/'Contents/Info.plist'))
+              if not re.fullmatch(r'\d+\.\d+\.\d+',value):
+                  raise ValueError('Unbekannte App-Version')
+              return tuple(map(int,value.split('.')))
+
+          def pick(pages, current):
+              available = []
+              for page in pages:
+                  for release in page:
+                      match = re.fullmatch(r'next-(\d+\.\d+\.\d+)',release.get('tag_name',''))
+                      if not match or release.get('draft') is not True:
+                          continue
+                      v = tuple(map(int,match[1].split('.')))
+                      if v <= current or not re.fullmatch('[a-f0-9]{40}', release.get('target_commitish','')):
+                          continue
+                      for a in release['assets']:
+                          if a['name']=='Based-Next.dmg' and a['state']=='uploaded' and re.fullmatch('sha256:[0-9a-f]{64}',a.get('digest') or ''):
+                              available.append((v,a))
+              return max(available, key=lambda x:x[0], default=None)
+
+          def main():
+              current=(0,1,773)
+              print('Suche nach internen Based-Updates …',flush=True)
+              gh=['gh','api','--hostname','github.com']
+              pages=json.loads(run(*gh,'--paginate','--slurp',repo+'/releases?per_page=100'))
+              if not any(r.get('draft') and r.get('tag_name','').startswith('next-') for page in pages for r in page):
+                  raise ValueError('Keine internen Releases sichtbar. Bitte die GitHub-Anmeldung mit Schreibzugriff auf Based prüfen.')
+              candidate=pick(pages,current)
+              if not candidate:
+                  raise ValueError('Missing draft')
+                  return
+              v,asset=candidate
+              title='.'.join(map(str,v))
+              print('Lade Based Next '+title+' und prüfe die Datei …',flush=True)
+              with tempfile.TemporaryDirectory(prefix='Based-Update-') as d:
+                  dmg=Path(d)/'Based-Next.dmg'
+                  with dmg.open('xb') as f:
+                      subprocess.run([*gh,'-H','Accept: application/octet-stream',repo+'/releases/assets/'+str(int(asset['id']))],stdout=f,check=True)
+                  digest=hashlib.sha256()
+                  with dmg.open('rb') as f:
+                      for chunk in iter(lambda:f.read(1048576), b''):
+                          digest.update(chunk)
+                  if dmg.stat().st_size!=asset['size'] or 'sha256:'+digest.hexdigest()!=asset['digest']:
+                      raise ValueError('Die Prüfsumme stimmt nicht.')
+                  mount=Path(d)/'volume'
+                  mount.mkdir()
+                  run('hdiutil','attach','-nobrowse','-readonly','-mountpoint',mount,dmg)
+                  try:
+                      app=mount/'Based Next.app'
+                      if app.is_symlink() or version(app)!=v or (0,1,773)>=v:
+                          raise ValueError('Keine passende neuere Version.')
+                      run('codesign','--verify','--deep','--strict','-R=anchor apple generic and identifier "com.friedrich-ulrich.based.next" and certificate leaf[subject.OU] = "3D6S8GFSGK"',app)
+                      run('spctl','--assess','--type','execute',app)
+                      print("Verified download, hash, version, Team ID, signature and Gatekeeper",title)
+                  finally:
+                      run('hdiutil','detach',mount)
+
+          main()
+
+          PY
