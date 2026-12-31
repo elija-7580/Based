@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 
 type Hooks = {
-  __based: { client: { agents<T>(action: unknown): Promise<T> } };
+  __based: { client: { agents<T>(action: unknown): Promise<T>; command(action: unknown): Promise<string> } };
   __basedTasks: { useTalkScript(answer: unknown[], background: unknown[], delay?: number): void; useRunScript(script: unknown[], delay?: number): void };
 };
 
@@ -117,3 +117,39 @@ test("Phone web keeps an unsupported image and caption before sending", async ({
   await expect(page.getByTestId("chat-panel")).toHaveCount(0);
   await expect(page.getByTestId("main-conversation").getByTestId("user-message")).toHaveCount(0);
 });
+
+for (const via of ["sidebar", "shortcut"]) for (const [width, height] of [[900, 600], [1280, 820]] as const) {
+  test(`Returning from full Chat to a custom Home via ${via} at ${width}px`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+    await page.goto("/#library");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    const id = await page.evaluate(() => (globalThis as unknown as Hooks).__based.client.command({ op: "createPage", title: "Garden" }));
+    await page.evaluate((id) => { location.hash = "page-" + id; }, id);
+    await page.getByRole("treeitem", { name: "Garden" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Set as Home" }).click();
+    const rail = page.getByTestId("rail");
+    const home = rail.getByRole("button", { name: "Home", exact: true });
+    await expect(home).toHaveAttribute("aria-current", "page");
+    await page.getByTestId("agent-button").click();
+    const dock = page.getByTestId("chat-dock");
+    await expect(dock).toBeVisible();
+    if (width === 900) await expect(dock).toHaveAttribute("data-floating");
+    else await expect(dock).not.toHaveAttribute("data-floating");
+    // A pointer press outside a floating panel dismisses it before Chat opens.
+    await rail.getByRole("button", { name: "Chat", exact: true }).press("Enter");
+    await expect(page.getByTestId("chat-page")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("based.chatOpen"))).toBe("1");
+    if (via === "sidebar") await home.click();
+    else await page.keyboard.press("ControlOrMeta+Shift+h");
+    await expect(page.getByLabel("Page title")).toHaveValue("Garden");
+    await expect(home).toHaveAttribute("aria-current", "page");
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
+      await page.screenshot({ path: `test-results/screens/web-chat-custom-home-${via}-${width}.png`, animations: "disabled" });
+    if (width === 900) await expect(dock).toHaveCount(0);
+    else {
+      await expect(dock).toBeVisible();
+      await expect(dock).not.toHaveAttribute("data-floating");
+    }
+  });
+}
