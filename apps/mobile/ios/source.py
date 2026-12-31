@@ -27,7 +27,9 @@ def copy_folder(src: Path, target: Path, allowed: set[str]) -> None:
             raise ValueError(f"Symlink not permitted: {relative}")
         if path.is_dir() or path.name == ".DS_Store":
             continue
-        if path.suffix.lower() not in allowed or any(part.startswith(".") for part in relative.parts):
+        # Emitted at the web root by apps/web/scripts/third-party-licenses.ts.
+        licenses = src == WEB and relative == Path("third-party-licenses.txt")
+        if (path.suffix.lower() not in allowed and not licenses) or any(part.startswith(".") for part in relative.parts):
             raise ValueError(f"Unexpected file in release: {relative}")
         if PRIVATE.search(path.read_bytes()):
             raise ValueError(f"Potential private material in {relative}")
@@ -43,7 +45,7 @@ def package(archive: Path) -> None:
     with TemporaryDirectory() as temp:
         root = Path(temp) / "Based-iOS"
         copy_folder(HERE / "Migration", root / "Migration", {".js", ".html"})
-        for folder in ("App", "Share", "Shared"):
+        for folder in ("App", "Share", "Shared", "Activity", "Recording"):
             copy_folder(HERE / folder, root / folder, NATIVE_TYPES)
         for folder in ("App", "Shared", "Complication"):
             copy_folder(WATCH / folder, root / "Watch" / folder, NATIVE_TYPES)

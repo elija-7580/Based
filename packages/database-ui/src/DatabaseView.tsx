@@ -96,6 +96,7 @@ export interface DatabaseViewProps {
   readOnly?: boolean | undefined;
   /** Zusätzlicher Filter von außen für alle Ansichten (z. B. ein gewähltes Projekt); ändert die Ansichten nicht. */
   scope?: FilterGroup | undefined;
+  excludeRows?: ReadonlySet<string> | undefined;
   /** Titel der Datenbank über den Tabs zeigen (Standard: ja). */
   showTitle?: boolean | undefined;
   /** Höhe des Ganzen (Standard 100 % des Elternelements); die Ansicht scrollt darin. */
@@ -766,7 +767,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
  */
 export function DatabaseView(props: DatabaseViewProps) {
   const { store, databaseID } = props;
-  const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope });
+  const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope, excludeRows: props.excludeRows });
   const style = { height: props.height ?? (props.inline ? "auto" : "100%") };
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
   const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions, cellDrafts: props.cellDrafts }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions, props.cellDrafts]);

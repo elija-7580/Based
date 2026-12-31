@@ -8,10 +8,12 @@ from subprocess import CompletedProcess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release
+import source
 
 TEAM = "TESTTEAM01"
 
@@ -40,6 +42,20 @@ class ReleaseTest(unittest.TestCase):
             destination.mkdir()
             for file in ("index.html", "based-sw.js", "workspace.wasm"):
                 (destination / file).write_text("example")
+
+    def test_source_archive_includes_project_sources_and_web_licenses(self):
+        licenses = self.dist / "third-party-licenses.txt"
+        licenses.write_bytes(b"Example licenses")
+        archive = self.base / "Based-iOS.zip"
+        with patch.object(source, "WEB", self.dist), patch("source.subprocess.run"):
+            source.package(archive)
+            with zipfile.ZipFile(archive) as project:
+                self.assertEqual(project.read("Based-iOS/dist/third-party-licenses.txt"), licenses.read_bytes())
+                for path in ("Activity/RecordingLiveActivity.swift", "Recording/RecordingActivity.swift"):
+                    self.assertEqual(project.read("Based-iOS/" + path), (source.HERE / path).read_bytes())
+            (self.dist / "notes.txt").touch()
+            with self.assertRaisesRegex(ValueError, "Unexpected file"):
+                source.package(archive)
 
     def test_all_bundles_and_web_assets_required(self):
         release.verify(self.app, "15", self.dist)

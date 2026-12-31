@@ -3,7 +3,7 @@
 // während einer laufenden Antwort ein (PromptQueue), speichert den laufenden Turn gedrosselt als Records (BSD-77)
 // und fragt bei Schreib-Werkzeugen nach Freigabe (Permission-Pille). Ohne DOM, damit es in Vitest läuft.
 import {
-  chatTitleFrom, combineToolHosts, compactEvents, foldTranscript, hasStrayPlaceholder, historyFromEvents, parseChatEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
+  chatTitleFrom, combineToolHosts, compactEvents, foldTranscript, hasStrayPlaceholder, historyForModel, parseChatEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
   type PlannedStep, type RuleEffect,
   type ChatImage, type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type Redactor, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
@@ -919,7 +919,7 @@ export class ChatController {
     const turns = since.filter((e) => e.type === "userMessage").length;
     if (turns === 0) return 0;
     const prior = lastMark >= 0 ? (events[lastMark] as ChatEventOf<"compacted">) : undefined;
-    const said = historyFromEvents(since).filter((m) => m.role === "user" || m.role === "assistant").map((m) => `${m.role === "user" ? "Person" : "Based"}: ${m.content}`);
+    const said = historyForModel(since).filter((m) => m.role === "user" || m.role === "assistant").map((m) => `${m.role === "user" ? "Person" : "Based"}: ${m.content}`);
     const before = this.stored.get(id);
     return this.hold(slot, async () => {
       const side = (slot.side = new AbortController());
@@ -1617,7 +1617,7 @@ export class ChatController {
     }
     if (!engine && !turn.some((e) => e.type === "failed")) turn.push({ type: "failed", message: this.modelHint() });
     if (engine) {
-      const history = [...historyFromEvents(prior), ...(req.extraHistory ?? [])];
+      const history = [...historyForModel(prior), ...(req.extraHistory ?? [])];
       const prompt = req.modelPrompt ?? artifactPrompt(text);
       const request = { prompt, history, ...(prep?.system ? { system: prep.system } : {}), ...(req.pictures ? { images: req.pictures.read() } : {}) };
       // Hängt ein Hook Ereignisse an, kommen sie nach dem Turn-Ende – damit nichts in die Antwort fällt.

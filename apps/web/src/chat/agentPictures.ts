@@ -36,18 +36,52 @@ export function pictureTarget(snap: AgentSnapshot | undefined, projectID: string
   return { key: JSON.stringify([session(server), target]), target, login: session(server), overrideModel };
 }
 
-const attempts = new WeakMap<readonly ChatImage[], { key: string; text: string; context: string | undefined; id: string }>();
+const attempts = new WeakMap<readonly ChatImage[], { key: string; text: string; context: string | undefined; id: string; accepted?: boolean }>();
 const uncertain = "Check the conversation before retrying. Pictures kept in this window.";
+
+/** Only reject known limitations. Model names alone don't tell us about image support. */
+export function pictureUnavailable(destination: ReturnType<typeof pictureTarget> | undefined) {
+  if (destination?.overrideModel) return "Choose the agent default to send pictures.";
+  if (isGuest()) return "Only workspace members can send pictures. Pictures kept.";
+  const server = syncConfig.get();
+  if (!server || session(server) !== destination?.login || !serverRuntime().owns())
+    return "Connect a server that runs your agents. Pictures kept.";
+  const model = destination?.target.model;
+  if (!model?.includes("/")) return "Choose an image model. Pictures kept.";
+  const provider = model.split("/")[0];
+  const providers = serverRuntime().providerList().filter(p => p.id === provider);
+  if (providers.length && !providers.some(p => p.ready)) return "Reconnect the selected provider. Pictures kept.";
+}
+
+// Never show a proxy response or provider text. It can contain private request data.
+async function pictureProblem(reply: Response, upload: boolean): Promise<string> {
+  const phase = upload ? "Picture upload" : "Picture status check";
+  const prefix = phase + " (HTTP " + reply.status + "). ";
+  if (reply.status === 401) return prefix + "Sign in to your server again.";
+  if (reply.status === 403) return prefix + "This account cannot access picture messages.";
+  if (reply.status === 404 || reply.status === 405) return prefix + (upload
+    ? "Picture uploads are unavailable at this server address. Check the address and server version."
+    : "The server could not find this picture message. Check the conversation before retrying.");
+  if (reply.status === 413) return prefix + "The upload is too large. Try a smaller picture.";
+  if (reply.status === 429) return prefix + "The server is busy. Wait before retrying.";
+  if (upload && reply.status === 409) {
+    const body = await reply.json().catch(() => undefined) as { error?: string } | undefined;
+    if (body?.error === "A server that runs this queue is required.") return prefix + "This server cannot run picture messages right now.";
+    return prefix + "Sync first, then check the recipient, account and model.";
+  }
+  if (upload && reply.status === 400) return prefix + "Check the selected model and use PNG or JPEG pictures.";
+  return prefix + "Check the conversation before retrying.";
+}
 
 /** A lost response must not create a second run. A different batch has a different identity. */
 export async function sendAgentPictures(draft: PictureDraft, caption: string, destination: ReturnType<typeof pictureTarget> | undefined, context?: string) {
   if (!destination || !draft.matches(destination.key)) throw new Error("Recipient or model changed. Remove and paste the pictures again.");
-  if (destination.overrideModel) throw new Error("Choose the agent default to send pictures.");
+  const unavailable = pictureUnavailable(destination);
+  if (unavailable) throw new Error(unavailable);
   if (pastedSecret(caption) || caption.trimStart().startsWith("/")) throw new Error("Remove any keys and commands before sending pictures.");
   const server = syncConfig.get();
   const { target, key } = destination;
-  if (!server || session(server) !== destination.login || !target.model || !serverRuntime().owns() || isGuest())
-    throw new Error("Connect a server that runs your agents and choose an image model. Pictures kept.");
+  if (!server) throw new Error("Reconnect your server. Pictures kept.");
   const images = draft.snapshot().images;
   const text = caption.trim() || "Describe the attached images.";
   let attempt = attempts.get(images);
@@ -60,30 +94,43 @@ export async function sendAgentPictures(draft: PictureDraft, caption: string, de
   const { id } = attempt;
   const endpoint = server.url.replace(/\/+$/, "") + "/agents/v1/picture-turns";
   const headers = { Authorization: "Bearer " + server.token, "Content-Type": "application/json" };
+  let problem = "";
   try {
     const status = () => fetch(endpoint + "/" + id, { headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
     // Check a lost receipt before re-uploading. A retry always keeps the original run ID.
     let reply = retry ? await status() : undefined;
-    if (!reply || reply.status === 404) {
+    let upload = false;
+    if (!reply || (reply.status === 404 && !attempt.accepted)) {
       // A different view can recover the receipt, never resubmit with a different context.
       if (syncConfig.get() !== server || attempt.context !== context) throw new Error(uncertain);
+      upload = true;
       reply = await fetch(endpoint, { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({ ...target, images, text, id, context, keepDecisions: brainSettings().getState().memories.decide !== false }) });
     }
     for (let i = 0; i < 960; i++) {
-      if (!reply.ok) break;
+      if (!reply.ok) {
+        // Only a definite rejection of the first POST releases the caption for editing.
+        // On an uncertain retry a previous POST may still have reached the queue.
+        if (upload && !retry && [400, 401, 403, 404, 405, 409, 413, 429].includes(reply.status)) attempts.delete(images);
+        problem = await pictureProblem(reply, upload);
+        break;
+      }
       const state = await reply.json() as { id?: string; status?: string };
       if (state.id !== id) break;
+      // Once the server knows this ID, a later missing receipt must never replay the upload.
+      attempt.accepted = true;
       if (state.status === "done" || state.status === "needsYou") { attempts.delete(images); return; }
       if (state.status === "failed" || state.status === "cancelled") {
         attempts.delete(images);
-        throw new Error(uncertain);
+        problem = state.status === "cancelled" ? "Picture message canceled." : "Picture message failed. Check the run in the conversation.";
+        break;
       }
       if (state.status !== "running" && state.status !== "queued") break;
       await new Promise(resolve => setTimeout(resolve, 2000));
       if (syncConfig.get() !== server) break;
+      upload = false;
       reply = await status();
     }
   } catch { throw new Error(uncertain); }
-  throw new Error("Check your server version, model and conversation before retrying. Pictures kept.");
+  throw new Error(problem ? problem + " Pictures kept." : uncertain);
 }

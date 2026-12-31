@@ -191,6 +191,8 @@ export interface QueryEngineOptions {
    * Ohne Angabe: alles.
    */
   canRead?: (blockID: string) => boolean;
+  /** Hide rows in a presentation without changing relation lookups or rollups. */
+  excludeRows?: ReadonlySet<string> | undefined;
 }
 
 export class QueryEngine {
@@ -240,8 +242,10 @@ export class QueryEngine {
     this.now = opts.now ?? fromJSDate(new Date());
     this.weekStart = opts.weekStart ?? 1;
     this.canRead = opts.canRead;
+    this.excludeRows = opts.excludeRows;
   }
 
+  private readonly excludeRows: ReadonlySet<string> | undefined;
   private readonly canRead: ((blockID: string) => boolean) | undefined;
   private readable(id: string): boolean {
     return this.canRead === undefined || this.canRead(id);
@@ -538,7 +542,7 @@ export class QueryEngine {
     // Je Abfrage neu: Die Tage hängen an der Zeitzone des Geräts, und die kann wechseln.
     this.dayStarts.clear();
     this.calendarDays.clear();
-    let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true && this.readable(r.id));
+    let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true && !this.excludeRows?.has(r.id) && this.readable(r.id));
     const filter = view.filter as unknown as FilterGroupWire | undefined;
     if (filter && filter.items.length > 0) {
       const matches = this.groupPredicate(filter, db);

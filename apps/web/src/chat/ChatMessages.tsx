@@ -2,6 +2,7 @@
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
 import { failureText } from "./failureText.js";
+import { DOCUMENT_MARK } from "./sendMainTurn.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { appearanceStore } from "../appearance.js";
 import { useNow } from "../home/hooks.js";
@@ -413,18 +414,36 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   );
 });
 
+// Only collapse the exact attachment format. Never interpret file contents
+// as mentions, review requests or Markdown in the transcript.
+function attachedDocument(text: string) {
+  const at = text.lastIndexOf(DOCUMENT_MARK);
+  if (at < 0) return;
+  try {
+    const data = JSON.parse(text.slice(at + DOCUMENT_MARK.length));
+    if (typeof data?.name !== "string" || !data.name || typeof data.text !== "string" || Object.keys(data).length !== 2) return;
+    return { caption: text.slice(0, at), name: data.name as string, text: data.text as string };
+  } catch { return; }
+}
+
 const UserTurn = memo(function UserTurn({ item, ordinal, about, starting, actions }: { item: Extract<TranscriptItem, { kind: "user" }>; ordinal: number; /** Der Bezug steht nur, wenn er sich gegenüber der Nachricht davor geändert hat. */ about: boolean; starting: boolean; actions: TurnActions | undefined }) {
-  const question = researchQuestion(item.text);
+  const file = useMemo(() => attachedDocument(item.text), [item.text]);
+  const caption = file?.caption ?? item.text;
+  const question = researchQuestion(caption);
   return (
     <ChatMessage sender="user">
       <div className="chat-user">
         <ChatMessageBubble variant="ghost">
           {question !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
-          <span className="chat-user-text" data-testid="user-message"><MentionText text={question ?? item.text} /></span>
+          <span className="chat-user-text" data-testid="user-message"><MentionText text={question ?? caption} /></span>
+          {file && <Collapsible defaultIsOpen={false} chevronPosition="start" className="chat-step"
+            trigger={<span className="t-meta"><Icon name="attach" size={14} /> {file.name}</span>}>
+            <pre className="chat-step-output t-desc">{file.text}</pre>
+          </Collapsible>}
         </ChatMessageBubble>
         {item.about && about ? <MessageAbout about={item.about} /> : null}
-        <GithubReview text={item.text} />
-        {actions ? <UserActions text={item.text} ordinal={ordinal} actions={actions} /> : null}
+        <GithubReview text={caption} />
+        {actions ? <UserActions text={caption} ordinal={ordinal} actions={actions} /> : null}
         {starting && <small className="t-desc chat-pending" role="status">Starting…</small>}
       </div>
     </ChatMessage>

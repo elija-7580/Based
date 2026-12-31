@@ -215,7 +215,7 @@ describe("Läufe über ein Abo", () => {
     const now = Date.parse("2026-12-25T23:30:00Z"); // in Berlin schon der 26.
     const text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Standup\r\nDTSTART:20261226T080000Z\r\nDTEND:20261226T083000Z\r\nEND:VEVENT\r\nEND:VCALENDAR";
     const { createServer } = await import("node:http");
-    const ics = createServer((_q, r) => { r.end(text); });
+    const ics = createServer((q, r) => { r.end(q.url === "/offline.ics" ? "Unavailable" : text); });
     await new Promise<void>((r) => ics.listen(0, "127.0.0.1", r));
     cleanup.push(() => new Promise<void>((r) => { ics.closeAllConnections(); ics.close(() => r()); }));
     const port = (ics.address() as { port: number }).port;
@@ -230,7 +230,17 @@ describe("Läufe über ein Abo", () => {
     expect(got).toContain("Saturday 26 December 2026 (times in Europe/Berlin)");
     expect(got).toContain("09:00–09:30: Standup");
     expect(got).not.toContain("secret");
+    shared.putCalendar("other", { name: "Personal", url: `http://calendar.test:${port}/offline.ics` });
+    const partial = textOf(await c.callTool({ name: "calendar_events", arguments: { days: 1 } }));
+    expect(partial).toContain("Incomplete calendar coverage");
+    expect(partial).toContain("Unavailable calendars: Personal");
+    expect(partial).toContain("09:00–09:30: Standup");
+    expect(partial).not.toMatch(/\.ics|secret/);
     await send("PUT", at, { name: "Work", paused: true });
+    const unavailable = await c.callTool({ name: "calendar_events", arguments: { days: 1 } });
+    expect(unavailable.isError).toBe(true);
+    expect(textOf(unavailable)).not.toMatch(/No events|Standup|\.ics/);
+    shared.putCalendar("other", { name: "Personal", paused: true });
     expect(await names(c)).not.toContain("calendar_events");
   });
 

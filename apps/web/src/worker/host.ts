@@ -419,10 +419,10 @@ export class StoreHost {
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
-        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit, msg.cuts)); break;
+        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit, msg.cuts, msg.exclude && new Set(msg.exclude))); break;
         case "datedSources": reply(this.f.datedSources(this.store)); break;
         case "datedPages": reply(this.f.datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
-        case "openTasks": reply(this.f.openTasks(this.store)); break;
+        case "openTasks": reply(this.f.openTasks(this.store, undefined, msg.exclude && new Set(msg.exclude))); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "openTodos": answer(this.afterScans(() => this.f.heldTodos(this.store)!.index.list(this.store, msg.limit))); break;
         case "completeTodo": reply(this.f.checkTodo(this.store, msg.blockID)); break;

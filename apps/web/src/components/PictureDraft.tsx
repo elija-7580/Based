@@ -4,7 +4,13 @@
 import { useRef, useSyncExternalStore, type ClipboardEvent } from "react";
 import { MAX_CHAT_IMAGES, MAX_CHAT_IMAGE_BYTES, validChatImages, type ChatImage } from "@based/brain";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import type { ModelChoice } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
+
+// Only held in memory with the picture batch. The chat itself is scoped by picturesFor.
+export function chatPictureRecipient(model: ModelChoice | undefined) {
+  return model && JSON.stringify([model.ref, model.account, model.source, model.program?.source]);
+}
 
 const limit = "Add up to four PNG or JPEG images, 6 MB total.";
 type PictureState = { images: readonly ChatImage[]; busy: boolean; rejected?: boolean; error?: string; caption?: string };
@@ -76,10 +82,12 @@ export class PictureDraft {
       intake.error = "Recipient changed. Remove the previous pictures before adding new ones.";
     } else if (!files) {
       intake.error = unreadable;
-    } else if (images.length + pending.length + files.length > MAX_CHAT_IMAGES ||
-        [...pending, ...files].reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES ||
-        files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
-      intake.error = limit;
+    } else if (files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
+      intake.error = "Unsupported picture type. Choose PNG or JPEG.";
+    } else if (images.length + pending.length + files.length > MAX_CHAT_IMAGES) {
+      intake.error = "Choose up to four pictures.";
+    } else if ([...pending, ...files].reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES) {
+      intake.error = "Pictures exceed 6 MB total. Choose smaller images.";
     } else {
       intake.batches.push(files);
     }

@@ -23,6 +23,7 @@ function setup() {
   const stop = vi.fn();
   const start = vi.fn();
   const finish = vi.fn(), preview = vi.fn();
+  const samples = new Float32Array(32000).fill(0.25);
   const stream = { getTracks: () => [{ stop }] };
   const mic = vi.fn(async () => stream);
   const unsubscribe = vi.fn();
@@ -34,7 +35,7 @@ function setup() {
   vi.stubGlobal("fetch", post);
   vi.stubGlobal("navigator", { language: "en-US", mediaDevices: { getUserMedia: mic } });
   vi.stubGlobal("OfflineAudioContext", class {
-    async decodeAudioData() { return { numberOfChannels: 1, sampleRate: 16000, getChannelData: () => new Float32Array(32000) }; }
+    async decodeAudioData() { return { numberOfChannels: 1, sampleRate: 16000, getChannelData: () => samples }; }
   });
   vi.stubGlobal("MediaRecorder", class {
     state = "recording";
@@ -49,7 +50,7 @@ function setup() {
       });
     }
   });
-  return { stop, start, finish, preview, mic, stream, post, unsubscribe };
+  return { stop, start, finish, preview, mic, stream, post, unsubscribe, samples };
 }
 
 it.each([["auto", "auto"], ["de-AT", "de"], ["de-CH", "de"], ["it", "it"]])("records in %s independently of the UI and waits for the final audio event", async (language, iso) => {
@@ -144,4 +145,29 @@ it("checks only the chosen server and rejects a stale choice without falling bac
   connection.guest = true;
   expect(alternativeServer(local)).toBeUndefined();
   expect(events.mic).not.toHaveBeenCalled();
+});
+
+it("does not upload silence or insert a hallucinated result", async () => {
+  const events = setup();
+  events.samples.fill(0);
+  const run = recordDictation(local, "auto", events);
+  await vi.waitFor(() => expect(events.preview).toHaveBeenCalledWith("Listening…", events.stream));
+  run.stop();
+  await vi.waitFor(() => expect(events.finish).toHaveBeenCalledWith("", expect.stringContaining("No speech")));
+  expect(events.post).not.toHaveBeenCalled();
+});
+
+it("keeps capturing past five minutes and signals the processing phase at the visible limit", async () => {
+  const events = { ...setup(), transcribing: vi.fn() };
+  vi.useFakeTimers();
+  try {
+    const run = recordDictation(server, "auto", events);
+    await vi.advanceTimersByTimeAsync(301_000);
+    expect(events.start).toHaveBeenCalledOnce();
+    expect(events.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(599_000);
+    expect(events.stop).toHaveBeenCalledOnce();
+    expect(events.transcribing).toHaveBeenCalledOnce();
+    run.abort();
+  } finally { vi.useRealTimers(); }
 });

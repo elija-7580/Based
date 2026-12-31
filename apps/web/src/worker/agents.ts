@@ -95,7 +95,7 @@ export type AgentAction =
   | { op: "saveTeam"; input: TeamInput }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
   /** Eine Nachricht im Gespräch mit dem Hauptagenten (brain agents/conversation.ts). */
-  | { op: "say"; text: string; id?: string; context?: string; keepDecisions?: boolean; via?: string }
+  | { op: "say"; text: string; foreign?: boolean; id?: string; context?: string; keepDecisions?: boolean; via?: string }
   | { op: "conversation" }
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "projectWorkflow"; action: ProjectWorkflowAction }
@@ -417,7 +417,7 @@ export class AgentHost {
       case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
-      case "say": return this.checked(() => s.say(a.text, { ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: a.context } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
+      case "say": return this.checked(() => s.say(a.text, { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: a.context } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
       case "conversation": return s.conversation();
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
       case "projectWorkflow": return this.checked(() => changeProjectWorkflow(s, a.action));

@@ -128,6 +128,7 @@ export function useDatabaseVersion(store: WorkspaceStore, databaseID: string): n
 }
 
 export interface ContextOptions {
+  excludeRows?: ReadonlySet<string> | undefined;
   readOnly?: boolean | undefined;
   scope?: FilterGroup | undefined;
   onOpenPage?: ((rowID: string) => void) | undefined;
@@ -160,7 +161,7 @@ export function useIncluded(store: WorkspaceStore, missing: string): { state: "l
 /** Baut den Kontext für eine Datenbank; `undefined`, wenn es sie (noch) nicht gibt. */
 export function useDatabaseContext(store: WorkspaceStore, databaseID: string, opts: ContextOptions): DBContextValue | undefined {
   const version = useDatabaseVersion(store, databaseID);
-  const engine = useMemo(() => new QueryEngine(store), [store]);
+  const engine = useMemo(() => new QueryEngine(store, { excludeRows: opts.excludeRows }), [store, opts.excludeRows]);
   // Neu rechnen nur bei betroffenen Änderungen: der Memo der Engine wird pro Version einmal geleert.
   useMemo(() => engine.reset(), [engine, version]);
   const db = store.databases.get(databaseID);

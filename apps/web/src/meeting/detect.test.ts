@@ -16,9 +16,8 @@ describe("meetingApp", () => {
     expect(meetingApp([])).toBeUndefined();
     expect(meetingApp(["com.apple.corespeechd", "com.apple.VoiceMemos", "com.example.tool"])).toBeUndefined();
   });
-  it("ältere macOS ohne App-Angabe: „Mikrofon läuft“", () => {
-    expect(meetingApp([ANY_APP])).toBe(ANY_APP);
-    expect(promptText(ANY_APP).detail).toContain("Your microphone is in use");
+  it("ignoriert reine Mikrofonaktivität ohne erkannte App", () => {
+    expect(meetingApp([ANY_APP])).toBeUndefined();
     expect(promptText("Zoom").detail).toBe("Zoom is using your microphone. Transcribe it into Based?");
   });
 });

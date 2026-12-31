@@ -482,3 +482,12 @@ it("a session that ends because of our own sign-out is not taken for access that
   await signOutMember(server);
   expect(signedOutHere(server.token)).toBe(true);
 });
+
+it("can undo the daily layout without losing saved pins", async () => {
+  const personal = { pinned: ["drive", "graph"], hidden: ["mail"] };
+  sidebarNavPrefs.set(personal);
+  open("sidebar", "areas", {}).press("Use daily sidebar");
+  expect(sidebarNavPrefs.get()).toMatchObject({ pinned: [], hidden: ["mail"], lowered: ["team"] });
+  await undoNext(async step => { await (step.undo as () => Promise<unknown>)(); return true; });
+  expect(sidebarNavPrefs.get()).toEqual(personal);
+});

@@ -159,3 +159,23 @@ html[data-phone] .home-notes .based-action-strip .astryx-button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.portfolio-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5); }
+.portfolio-board > section { min-width: 0; }
+.portfolio-board h3 { margin: 0 0 var(--space-3); }
+@container portfolio (min-width: 46.01rem) {
+[data-portfolio="table"][data-people="hide"] :is(.portfolio-row, .portfolio-cols) {
+  grid-template-columns: minmax(0, 12fr) minmax(0, 11fr) minmax(7rem, 4fr) var(--control-md);
+}
+}
+[data-portfolio="list"] .portfolio-row, .portfolio-board .portfolio-row {
+  grid-template: "name menu" "next next" "progress progress" "people people" / minmax(0, 1fr) var(--control-md);
+  row-gap: var(--space-1);
+}
+[data-portfolio="list"] .portfolio-row { grid-template: "name progress menu" / minmax(0, 1fr) minmax(6rem, 1fr) var(--control-md); padding-block: var(--space-1); }
+[data-portfolio="list"] :is(.portfolio-goal, .portfolio-next, .portfolio-people) { display: none; }
+:is([data-portfolio="list"], .portfolio-board) .portfolio-row > .portfolio-name { grid-area: name; }
+:is([data-portfolio="list"], .portfolio-board) .portfolio-row > .portfolio-next { grid-area: next; }
+:is([data-portfolio="list"], .portfolio-board) .portfolio-row > .portfolio-progress { grid-area: progress; }
+:is([data-portfolio="list"], .portfolio-board) .portfolio-row > .portfolio-people { grid-area: people; }
+:is([data-portfolio="list"], .portfolio-board) .portfolio-row > :last-child { grid-area: menu; }

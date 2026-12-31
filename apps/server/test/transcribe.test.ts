@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { localModels } from "@based/brain";
 import { defaultModelsDir, FileModelStore } from "../src/models.js";
 import { languageCuts } from "../src/language-cuts.js";
-import { checkWav, downloadModelFile, findWhisper, whisperFromEnv } from "../src/transcribe.js";
+import { silentLogger } from "../src/log.js";
+import { Router } from "../src/router.js";
+import { checkWav, downloadModelFile, findWhisper, registerTranscribeRoutes, whisperFromEnv } from "../src/transcribe.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 const apps: { close(): Promise<void> }[] = [];
@@ -320,6 +322,35 @@ describe("Language changes across pauses", () => {
     const padded = recording(10, 2, 10);
     padded[36] = 0;
     expect(languageCuts(padded)).toEqual([]);
+  });
+
+  it("re-detects languages in uploaded WAV files with metadata without moving or dropping samples", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-voice-wave-"));
+    try {
+      const whisper = fakeWhisper(dir);
+      const captured = join(dir, "samples");
+      writeFileSync(whisper.bin, readFileSync(whisper.bin, "utf8").replace("const seconds =",
+        "fs.appendFileSync(" + JSON.stringify(captured) + ", wav.subarray(44));\nconst seconds ="));
+      const ready = registerTranscribeRoutes(new Router({ token: "test-only", log: silentLogger }), whisper, silentLogger);
+      const transcribe = (await ready())!;
+      const canonical = recording(9, 2, 12);
+      const audio = Buffer.concat([canonical.subarray(0, 36),
+        Buffer.from("LIST\x04\x00\x00\x00INFOJUNK\x03\x00\x00\x00abc\x00"), canonical.subarray(36)]);
+      audio.writeUInt32LE(audio.length - 8, 4);
+      expect(checkWav(audio)).toBeUndefined();
+      const path = join(dir, "voice.wav");
+      writeFileSync(path, audio);
+      for (const input of [{ path }, audio]) {
+        writeFileSync(captured, "");
+        expect((await transcribe(input)).map(line => line.start)).toEqual([0, 10]);
+        expect(readFileSync(captured).equals(canonical.subarray(44))).toBe(true);
+      }
+      // A broken chunk length must not make us cut into metadata or discard part of the recording.
+      audio.writeUInt32LE(0xffffffff, 40);
+      writeFileSync(captured, "");
+      expect(await transcribe(audio)).toHaveLength(1);
+      expect(readFileSync(captured).equals(audio.subarray(44))).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("re-detects each language in auto, retains all audio and offsets, and respects a manual choice", async () => {

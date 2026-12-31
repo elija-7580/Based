@@ -40,3 +40,19 @@ it("wer umbenennt, behält Feld und Getipptes, wenn der Chat unter einen anderen
   draw(client, [chat("b", 0), chat("a", 0)], undefined, { renaming });
   expect(host.querySelector("input")).toBe(field);
 });
+
+it("keeps a search when the list moves between the area column and panel", () => {
+  const client = Object.assign(store([]), { searchChats: async () => [] });
+  const chats = [chat("alpha", 0)];
+  draw(client, chats);
+  flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Search chats"]')!.click());
+  const field = host.querySelector("input")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "alp");
+  flushSync(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  flushSync(() => root.render(null));
+  draw(client, chats);
+  expect(host.querySelector("input")?.value).toBe("alp");
+  flushSync(() => root.render(null));
+  draw(store([]), chats);
+  expect(host.querySelector("input")).toBeNull();
+});

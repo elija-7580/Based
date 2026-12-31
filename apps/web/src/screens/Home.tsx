@@ -13,7 +13,7 @@ import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
 import { reviewRun } from "../team/runReview.js";
 import { MAIL_TOOLS } from "../home/useMailEnvelope.js";
-import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
+import { MAIL_REVIEW, questionKey, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FirstDays } from "../home/FirstDaysList.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
@@ -27,7 +27,7 @@ import {
   BRIEF_DAYS, HOME_DUE_LIMIT, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, homeDuePage, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { agentName, githubIssueRowID, inboxRows, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
+import { agentName, githubIssueRowID, inboxRows, isConversationTurn, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { openApprovals } from "../home/openApprovals.js";
 import { sameHome } from "../home/sameHome.js";
@@ -46,16 +46,19 @@ import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { requestContext } from "../chat/requestContext.js";
+import { useHomeInput } from "../chat/chatInput.js";
+import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
-import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
+import { BasedInlineForm, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { derivedID, outlineNode, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
+import { useProjectOnlyRows } from "../tasks/personalIssues.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
 import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from "../shell/layoutOptions.js";
 import { WorkProgress } from "../home/WorkSummary.js";
@@ -77,7 +80,7 @@ import { statusLabel } from "../team/model.js";
 import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
 import { pastedSecret } from "@based/brain/secrets";
-import { sendMainTurn, sendProjectTurn } from "../chat/sendMainTurn.js";
+import { sendMainTurn } from "../chat/sendMainTurn.js";
 import { MorningBrief } from "../home/MorningBrief.js";
 import { TaskCard, type TaskCardHandlers } from "../home/TaskCard.js";
 import "../home/home.css";
@@ -203,12 +206,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [error, setError] = useState<string>();
   const [projectID, changeProject] = useState(() => composerDraft("home-project").read());
   // Finish any draft from the earlier single Home field in place. Never overwrite another conversation.
-  const [legacyDraft] = useState(() => !!composerDraft("home").read());
+  const [legacyProject, setLegacyProject] = useState(() => composerDraft("home").read() ? projectID : undefined);
   const setProject = (id: string) => {
     composerDraft("home-project").write(id);
     changeProject(id);
   };
   const [savingModel, setSavingModel] = useState(false);
+  const delivery = useProjectDelivery(client, projectID, snap);
   const destination = snap && requestContext(snap, projectID);
   const available = !projectID || !!destination;
   const dismissed = useDismissed();
@@ -225,11 +229,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   // Fällige Zeilen: überfällig (90 Tage zurück), heute, sieben Tage voraus. Zwei Abfragen, weil jede höchstens 50
   // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
-  const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; cutDays: readonly number[] }>({ items: [], cutDays: [] });
+  const [rawDue, setBriefDue] = useState<{ items: readonly DueItem[]; cutDays: readonly number[] }>({ items: [], cutDays: [] });
   const [dueRev, setDueRev] = useState(0);
   const loadError = agentsError || workMissing ? <>{agentsError}{workMissing ? <LoadFailure label={workMissing} retry={() => setDueRev((n) => n + 1)} /> : null}</> : null;
   // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
-  const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
+  const [rawTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
+  const backlog = useProjectOnlyRows(snap);
+  const briefDue = useMemo(() => ({ ...rawDue, items: rawDue.items.filter(item => !backlog.has(item.rowID)) }), [rawDue, backlog]);
+  const openTasks = useMemo(() => rawTasks.filter(item => !backlog.has(item.rowID)), [rawTasks, backlog]);
   // BSD-686: offene Kästchen aus allen Seiten, mit denselben Auslösern neu geholt. Seit 24.12.2026 stehen sie bei den
   // Aufgaben ohne Datum; ältere sind eine Zeile, die aufklappt (dann werden bis zu TODOS_OPEN_LIMIT geholt).
   const [openTodos, setOpenTodos] = useState<{ items: readonly DueItem[]; total: number }>({ items: [], total: 0 });
@@ -257,8 +264,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
     // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
     void Promise.all([
-      client.dueItems(w.fromMs, w.toMs, HOME_DUE_LIMIT + 1, days).catch(() => undefined),
-      client.openTasks().catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
+      client.dueItems(w.fromMs, w.toMs, HOME_DUE_LIMIT + 1, days, backlog).catch(() => undefined),
+      client.openTasks(backlog).catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
     ]).then(async ([due, o, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
@@ -272,7 +279,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       setWorkMissing(due && o ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
     });
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen, backlog]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
@@ -320,8 +327,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [focusDay, setFocusDay] = useState<number>();
   // An open dashboard can cross midnight. A past filter must never hide today's agenda.
   const day = showAgenda && prefs.calendar && view !== "agents" && focusDay !== undefined && focusDay >= dayStart(now) ? focusDay : undefined;
-  const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now),
-    [allItems, phone, snap?.notifications, replies.count, snoozed, now]);
+  const today = useMemo(() => phone ? allItems : todayList(allItems, snap?.notifications, replies.count, snoozed, now, hidden),
+    [allItems, phone, snap?.notifications, replies.count, snoozed, now, hidden]);
   const list = useMemo(() => schedule ? agendaList(today, day ?? dayStart(now), now)
     : workList(today, view, day), [today, view, day, schedule, now]);
   // Explicit actions in the centre can open a decision or a run outside today's agenda.
@@ -349,11 +356,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!state.ready) return false;
     setError(undefined);
     const follow = followTarget.current;
-    const lead = projectID && snap?.projects.find(p => p.id === projectID)?.data.lead;
-    if (!follow && lead) {
+    if (!follow && projectID) {
       if (!available || savingModel || isGuest()) return false;
-      await sendProjectTurn(client, projectID, text, lead);
-      if (homeRef.current?.isConnected && !followTarget.current) onNavigate({ name: "chat", projectID });
+      await delivery.send(text);
+      if (homeRef.current?.isConnected && !followTarget.current && currentProject.current === projectID) onNavigate({ name: "chat", projectID });
       return true;
     }
     if (follow) {
@@ -370,10 +376,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       if (pastedSecret(text)) throw new Error("Remove the key first, or use the main chat to store it safely.");
       const home = homeRef.current;
       await sendMainTurn(client, text);
-      if (home?.isConnected && home === homeRef.current && !followTarget.current) onNavigate({ name: "chat", id: "main" });
+      if (home?.isConnected && home === homeRef.current && !followTarget.current && !currentProject.current) onNavigate({ name: "chat", id: "main" });
       return true;
     }
-    const submitted = await rt.submit(text, projectID ? { projectID } : {});
+    const submitted = await rt.submit(text, {});
     if (!phone) setLocalRequest(submitted.id);
     if (!phone) setSelectedKey(undefined);
     return true;
@@ -511,7 +517,17 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const itemRun = selectedRun ?? ((selected?.kind === "running" || selected?.kind === "queued") && selected.runID ? snap?.runs.find(r => r.id === selected.runID) : undefined);
   const runTaskRow = typeof itemRun?.data.taskRowID === "string" && itemRun.data.taskRowID !== selected?.pageID ? itemRun.data.taskRowID : undefined;
   followTarget.current = following?.id;
-  const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, !!aiSetting.get() && rt.canConverse());
+  const currentProject = useRef(projectID);
+  currentProject.current = projectID;
+  const canChat = aiSetting.get() && rt.canConverse();
+  const legacyDraft = !following && legacyProject === projectID;
+  const draftKey = homeDraftKey(projectID, following?.id, legacyDraft, canChat);
+  const sharedInput = useHomeInput(client, homeDraftKey(projectID, following?.id, false, canChat), !phone);
+  const projectDelivery = projectID && !following ? delivery.composer : undefined;
+  const activeProjects = sharedInput || delivery.replyModel || delivery.openCode ? snap?.projects.filter(p => p.data.status === "active") ?? [] : [];
+  const turns = !sharedInput && !projectID && !following && canChat
+    ? snap?.runs.filter(r => isConversationTurn(r.data) && !isRunFinished(r.data.status)) : undefined;
+  const answering = turns?.find(r => r.data.status !== "queued") ?? turns?.[0];
   const startFollowUp = followable ? () => {
     flushSync(() => setFollowRun(followable.id));
     homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask")?.focus();
@@ -663,14 +679,28 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     });
   };
 
+  const dismissQuestion = (it: HomeItem) => {
+    const key = questionKey(it);
+    if (!key || phone) return;
+    const hide = async () => {
+      setSelectedKey(selectionAfterDone(list.items, it.key));
+      doneItems.add(key);
+    };
+    void hide();
+    say("Hidden from Home. The question is still open.", async () => {
+      doneItems.remove(key);
+      setSelectedKey(it.key);
+    }, hide);
+  };
   const snooze = (it: HomeItem) => {
-    if (phone || !it.canDone) return;
+    const key = questionKey(it) ?? (it.canDone ? it.key : undefined);
+    if (phone || !key) return;
     setSelectedKey(selectionAfterDone(list.items, it.key));
     const until = Date.now() + 3_600_000;
-    const hide = async () => updateSnoozed(current => setSnoozed(current, it.key, until));
+    const hide = async () => updateSnoozed(current => setSnoozed(current, key, until));
     void hide();
     say("Snoozed for 1 hour", async () => {
-      updateSnoozed(current => setSnoozed(current, it.key));
+      updateSnoozed(current => setSnoozed(current, key));
       setSelectedKey(it.key);
     }, hide);
   };
@@ -749,8 +779,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     pick(to, "range");
     return true;
   };
-  const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
-  keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
+  const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign, sharedInput });
+  keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign, sharedInput };
   const homeRef = useRef<HTMLDivElement>(null);
   // Die Rollbalken der Spalten erscheinen, solange gerollt wird (overview.css).
   const rolling = useRef(new Map<HTMLElement, number>());
@@ -868,7 +898,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       } else if (e.key === "f" && k.startFollowUp && anywhere && !e.repeat) {
         e.preventDefault();
         k.startFollowUp();
-      } else if (e.key === "h" && !k.phone && k.selected?.canDone && !e.repeat) {
+      } else if (e.key === "h" && !k.phone && k.selected && (k.selected.canDone || questionKey(k.selected)) && !e.repeat) {
         e.preventDefault();
         k.snooze(k.selected);
       } else if (e.key === "Enter" && !k.selected && t?.closest('[data-testid="home-review-replies"][role="option"]')) {
@@ -913,7 +943,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         e.preventDefault();
         flushSync(() => setSelectedKey(undefined));
         if (k.phone) { openPhoneAsk(); return; }
-        const field = homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
+        const field = keys.current.sharedInput ?? homeRef.current?.querySelector<HTMLTextAreaElement>("#home-ask");
         field?.focus();
         field?.closest(".composer")?.scrollIntoView({ block: "nearest" });
       } else if (e.key === "Escape" && (k.selectedKey !== undefined || k.step)) {
@@ -967,6 +997,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               </p>;
   const openLayout = () => { showEvents(false); setFocusDay(undefined); customize(true); };
   // Wie in jedem Bereich: ein Knopf mit Text, der Rest unter „More“ in der Kopfzeile (docs/design/elements.md).
+  const hiddenQuestions = allItems.items.map(questionKey).filter((key): key is string => !!key && hidden.has(key));
   const headActions = phone ? null : <AreaActions main={canCapture ? { label: "New idea", keys: "Q", onClick: () => setCapture(true) } : undefined}
     more={[
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
@@ -974,6 +1005,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       { label: "Completed work…", description: `Everything finished, beyond the last ${HOME_FINISHED_MS / 3_600_000} hours`, onSelect: () => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS)) },
       { label: daily ? "Use classic Home" : "Use Daily Home", description: daily ? "Show the project tree and work list" : "Focus on decisions, active projects and today's schedule",
         onSelect: () => { setSelectedKey(undefined); setAllWork(false); setFocusDay(undefined); updateLayout({ daily: !daily }); } },
+      ...(hiddenQuestions.length ? [{ label: "Restore hidden questions", description: "Show open questions on Home again", onSelect: () => hiddenQuestions.forEach(doneItems.remove) }] : []),
       { label: "Customize this page…", description: "What this page shows", onSelect: openLayout },
       // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
       ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
@@ -1065,7 +1097,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Elija 24.12.2026: Die Anfrage ist kein Reiter der Projekte. Sie steht als eigener Abschnitt über ihnen.
   const projects = prefs.projects && snap ?
     <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={stage} omit={requested?.id} focus={available ? projectID : ""}
-      onFocus={(id) => { setProject(id); homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} /> : null;
+      onFocus={(id) => { flushSync(() => setProject(id)); (keys.current.sharedInput ?? homeRef.current?.querySelector<HTMLElement>("#home-ask"))?.focus(); }} onNavigate={onNavigate} onStep={openStep} /> : null;
   // Rechts steht nur, was die Fläche links nicht schon zeigt; ist so ein Eintrag gewählt, zeigt die Liste seine Gruppe.
   const elsewhere = phone ? undefined : new Set(["needs",
     ...(projects && !requested && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
@@ -1079,19 +1111,39 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Kein Modell eingerichtet: steht die Karte der Anfrage schon da und sagt es, entfällt der Hinweis am Feld.
   const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
     .some(card => card?.phase === "received" && card.waiting === "no model set up");
-  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : (
+  const projectPicker = activeProjects.length > 0 && <BasedPicker label="Project" defaultValue="" emptyLabel="No project" value={projectID} testID="home-context"
+          options={[{ id: "", label: "None" }, ...activeProjects.map(p => ({ id: p.id, label: p.name }))]} onChange={setProject} />;
+  const fixedModel = delivery.replyModel ?? (delivery.openCode ? "OpenCode" : undefined);
+  const planner = following ? <span className="t-meta request-context">Follow up · {runActorName(following.data, id => agentName(id, snap?.agents ?? []))}</span> : fixedModel && destination
+    ? <>{projectPicker}<span className="t-meta request-context" data-testid="request-context">{destination.name} · {fixedModel} · {delivery.replyModel ? "Read-only reply" : destination.access}</span></> : (
     <PlannerControls ready={ui.ready} details={showDetails} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={!phone || waitingShown} />
   );
   const dock = (
     <div className="home-dock" ref={dockRef} onFocus={markDock}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
-              {cardSlot}
-              <RequestComposer snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
-                placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
-                {...(phone ? {} : { modelPicker: planner, notice: waitingShown || following || destination?.agent ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
-              {phone && planner}
-            </div>
+      {cardSlot}
+      {sharedInput ? <div className="home-notes-row">
+        <BasedButton label={projectID ? "Continue in project chat" : "Continue in main chat"} variant="ghost"
+          icon={<Icon name="chat" size={16} />} disabled={!state.ready || !available || state.status.state === "readonly"}
+          onClick={() => sharedInput.focus()} />
+        {projectPicker}
+      </div> : <RequestComposer {...projectDelivery} snap={snap} projectID={projectID} followID={following?.id} client={client} showDetails={false} onSubmit={submit}
+        onDraftChange={text => {
+          if (draftKey === "home") setLegacyProject(text ? projectID : undefined);
+          projectDelivery?.onDraftChange(text);
+        }}
+        disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey={draftKey} commands={slashCommands}
+        {...(answering ? { busy: true, onStop: () => stopRun(answering.id) } : {})}
+        placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : canChat ? "Ask Based in main chat…" : "Ask Based to do something…"}
+        modelPicker={phone ? null : planner}
+        notice={<>
+          {projectDelivery?.notice}
+          {!phone && answering && <span className="t-meta request-context">Main chat · Queue after this reply</span>}
+          {!phone && !waitingShown && !following && !fixedModel && !destination?.agent && <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} />}
+        </>} />}
+      {phone && planner}
+    </div>
   );
   // Rechts am Rechner: Termine und die Arbeitsliste
   const openOnPhone = (item: HomeItem) => {
@@ -1177,7 +1229,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
   const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
-  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onDismiss={phone ? undefined : dismissQuestion} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
@@ -1200,7 +1252,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems}
+            <NeedsYouRows items={needsItems} onDismiss={phone ? undefined : dismissQuestion}
               onViewAll={daily && commandVisible("notifications") ? () => onNavigate({ name: "notifications", at: "needsYou" }) : undefined} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
               first={(it) => {
                 // Nur, was hier auch beantwortet werden kann: der Lauf wartet noch, und seine Angaben sind da.

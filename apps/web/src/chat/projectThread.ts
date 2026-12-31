@@ -1,12 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MAIN_CONVERSATION, untouchedIssue, waitsForUser, type AgentSnapshot, type ChatInfo } from "@based/brain";
+import { MAIN_AGENT_ID, MAIN_CONVERSATION, conversationParts, isProjectTurn, teamProgress, untouchedIssue, waitsForUser, type AgentSnapshot, type ChatInfo } from "@based/brain";
 
 type Run = AgentSnapshot["runs"][number];
 type Request = AgentSnapshot["tasks"][number];
 
-type Entry = { key: string; request?: Request; runs: Run[]; updatedAt: number; needsYou: boolean };
+type Entry = { key: string; request?: Request; runs: Run[]; updatedAt: number; needsYou: boolean; status?: Run["data"]["status"] };
+
+/** A late update to an older assignment must not retarget a question. The caller
+ *  can also pass a single selected entry to reply to a particular result. */
+export function projectFollowUp(entries: readonly Entry[], projectID: string): {
+  replyTo: string; agentID: string; squadID?: string; title: string;
+} | undefined {
+  const candidates = entries.filter(({ request, runs: [run] }) => request
+    ? request.data.projectID === projectID && !request.data.githubIssue
+    : run?.data.projectID === projectID && isProjectTurn(run.data));
+  const started = (e: Entry) => e.request?.data.createdAt ?? e.runs[0]!.data.startedAt;
+  const [latest, other] = candidates.sort((a, b) => started(b) - started(a));
+  if (!latest || latest.needsYou || (other && started(other) === started(latest))) return;
+  const { request, runs: [run] } = latest;
+  if (request) {
+    if (request.data.state !== "done" || !request.data.runID || !(request.data.answer || request.data.result)) return;
+    return { replyTo: request.data.runID, agentID: MAIN_AGENT_ID, title: request.title };
+  }
+  if (!run?.data.result || (latest.status ?? run.data.status) !== "done") return;
+  const { agentID, squadID } = run.data;
+  return { replyTo: run.id, agentID, ...(squadID ? { squadID } : {}), title: run.data.title || run.name };
+}
 
 /** Match by explicit project and task IDs only. Unattached runs (including incoming requests)
  *  stay visible even if no task is present in the snapshot. */
@@ -23,13 +44,30 @@ export function projectThread(snap: Pick<AgentSnapshot, "tasks" | "runs">, proje
     if (run.data.projectID !== projectID || run.data.kind === "chat" || run.data.kind === "main") continue;
     const task = run.data.taskID && entries.get("task:" + run.data.taskID);
     const key = "run:" + run.id;
-    const entry = task || { key, runs: [], updatedAt: run.updatedAt, needsYou: false };
+    const entry: Entry = task || { key, runs: [], updatedAt: run.updatedAt, needsYou: false, status: run.data.status };
     entry.runs.push(run);
     entry.needsYou ||= run.data.status === "needsYou";
     entry.updatedAt = Math.max(entry.updatedAt, run.updatedAt);
     if (!task) entries.set(key, entry);
   }
-  return [...entries.values()].sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || b.updatedAt - a.updatedAt);
+  // Match the same lead, project, squad and device as the runtime and the main conversation.
+  for (const [id, parts] of conversationParts(snap.runs)) {
+    const group = entries.get("run:" + id), lead = group?.runs[0];
+    if (!group || !lead || !isProjectTurn(lead.data)) continue;
+    const team = teamProgress(lead, parts.filter(part => !part.data.taskID));
+    group.status = team.status;
+    group.needsYou = team.status === "needsYou";
+    for (const part of team.parts) {
+      group.runs.push(part);
+      group.updatedAt = Math.max(group.updatedAt, part.updatedAt);
+      entries.delete("run:" + part.id);
+    }
+  }
+  // A lead keeps its place through a decision, parallel handoffs and late replies.
+  // Existing task and inbox rows still bring outstanding decisions to the top.
+  const position = (e: Entry) => !e.request && e.runs[0] && isProjectTurn(e.runs[0].data)
+    ? e.runs[0].data.startedAt : e.needsYou ? Infinity : e.updatedAt;
+  return [...entries.values()].sort((a, b) => position(b) - position(a) || b.updatedAt - a.updatedAt);
 }
 
 /** Führt die Kennung ins Gespräch mit dem Hauptagenten: es selbst oder die Mitschrift einer seiner Antworten. */

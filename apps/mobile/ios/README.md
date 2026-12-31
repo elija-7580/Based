@@ -1,6 +1,13 @@
 # Based für iPhone und Apple Watch
 
-Öffne `Based.xcodeproj` in Xcode und wähle oben das Schema **Based**. Dieses Paket enthält den Swift-Quellcode, die Sharing-Erweiterung, die Watch-App mit Komplikation und das fertig gebaute Web-Frontend in `dist`. Das Projekt lässt sich direkt öffnen. Zum Bearbeiten des React-Frontends dient `apps/web` im Based-Repository.
+Im **Quellarchiv** sind `Based.xcodeproj` und die gebaute Web-App in `dist` enthalten. Im **Repository** erzeugst du beides mit installiertem XcodeGen aus dem Stammverzeichnis.
+
+```sh
+pnpm --filter @based/web build
+apps/mobile/ios/generate.sh
+```
+
+Öffne `Based.xcodeproj` im entpackten Archiv oder unter `apps/mobile/ios` und wähle das Schema **Based**. Die nativen Ansichten liegen unter `App/Screens`. Nach Änderungen in `apps/web` den Web-Build wiederholen.
 
 ## Vor dem ersten Update von TestFlight 0.1.0 (12)
 
@@ -15,7 +22,7 @@ Bereits empfangene, noch offene Watch-Aufnahmen im früheren nativen Eingang wer
 ## Auf dem iPhone installieren
 
 1. Wähle dein verbundenes iPhone als Ziel. Based benötigt mindestens iOS 17, die optionale Watch-App mindestens watchOS 10.
-2. Wähle im Projekt unter **Signing & Capabilities** dein Apple-Entwicklungsteam für Based, BasedShare, BasedWatch und BasedWatchComplication. Für die App Group brauchst du ein Team mit der entsprechenden Berechtigung.
+2. Wähle im Projekt unter **Signing & Capabilities** dein Apple-Entwicklungsteam für Based, BasedShare, BasedActivity, BasedWatch und BasedWatchComplication. Für die App Group brauchst du ein Team mit der entsprechenden Berechtigung.
 3. Prüfe in den Build Settings den Wert `BASED_BUNDLE_ID`. Falls du die eingetragene Kennung nicht verwenden kannst, trage auf Projektebene eine eigene eindeutige Kennung ein. Die Erweiterungen und die Watch-App leiten ihre Kennungen daraus ab.
 4. Aktiviere für **Based** und **BasedShare** dieselbe App Group. Ihr Name muss dem aufgelösten Wert von `BASED_APP_GROUP` entsprechen, standardmäßig `group.com.friedrich-ulrich.based.next`. Prüfe die Kennung auch bei eigenen Provisioning Profiles.
 5. Drücke **Run**. Für den Einsatz auf einem Gerät braucht die App eine gültige Signatur. Das Archiv enthält keine Zertifikate oder Provisioning Profiles.
@@ -47,7 +54,7 @@ Im vollständigen Repository erzeugen `pnpm --filter @based/mobile ios:build` un
 
 ## Für internes TestFlight signieren
 
-Nutze ein aktuelles Xcode mit den iOS- und watchOS-Plattformen. In **Xcode → Settings → Accounts** muss das Apple-Developer-Team von **Based Notes** angemeldet sein. Verwende für Updates die ursprüngliche Kennung `com.friedrich-ulrich.based.next`. Prüfe im Entwicklerkonto die drei zugehörigen Kennungen mit den Endungen `.share`, `.watchkitapp` und `.watchkitapp.widget` sowie die oben genannte App Group. Wenn Xcode mehrere Teams findet oder das Team nicht bestimmen kann, setze `APPLE_DEVELOPMENT_TEAM` auf die ID des richtigen Teams.
+Nutze ein aktuelles Xcode mit den iOS- und watchOS-Plattformen. In **Xcode → Settings → Accounts** muss das Apple-Developer-Team von **Based Notes** angemeldet sein. Verwende für Updates die ursprüngliche Kennung `com.friedrich-ulrich.based.next`. Prüfe im Entwicklerkonto die vier zugehörigen Kennungen mit den Endungen `.share`, `.activity`, `.watchkitapp` und `.watchkitapp.widget` sowie die oben genannte App Group. Wenn Xcode mehrere Teams findet oder das Team nicht bestimmen kann, setze `APPLE_DEVELOPMENT_TEAM` auf die ID des richtigen Teams.
 
 Aus dem entpackten Ordner mit `Based.xcodeproj` kannst du eine der folgenden Aktionen ausführen.
 

@@ -108,8 +108,17 @@ test("GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent
 
   // 2 · Issue entsteht auf GitHub → Zeile im Tracker
   await outside(page, "openIssue", "studio/site", "Gallery does not load", "Steps: open /gallery.", ["bug", "ui"]);
-  await page.goto("/#tasks");
   const tracker = page.getByTestId("tasks-tracker");
+  const openProjectBacklog = async () => {
+    await page.goto("/#tasks");
+    await expect(tracker).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("tasks-count")).toContainText("Personal", { timeout: 20_000 });
+    await expect(tracker.getByRole("row").filter({ hasText: "#1 Gallery does not load" })).toHaveCount(0);
+    await page.locator("[data-area-more] button").click();
+    await page.getByRole("menuitem", { name: /^Include all GitHub issues/ }).click();
+    await expect(page.getByTestId("tasks-count")).toContainText("All tasks");
+  };
+  await openProjectBacklog();
   await expect(tracker.getByRole("row").filter({ hasText: "#1 Gallery does not load" })).toBeVisible({ timeout: 20_000 });
   const rowID = await based(page, async (c) => {
     const project = c.getState().agents!.projects.find((p) => p.name === "site")!;
@@ -164,7 +173,7 @@ test("GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent
   await panel.scrollIntoViewIfNeeded();
   await shots(page, "task-pr-passing");
   // dieselbe Angabe steht als Feld an der Zeile im Tracker
-  await page.goto("/#tasks");
+  await openProjectBacklog();
   await expect(tracker.getByRole("row").filter({ hasText: "#1 Gallery does not load" })).toContainText("#2 open · checks passing", { timeout: 20_000 });
   await shots(page, "tasks-row");
 

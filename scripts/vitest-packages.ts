@@ -8,7 +8,7 @@
 // Stücken: Klassen und Modulzustand gibt es wie vorher genau einmal je Testdatei. Die Isolation bleibt, das eigene
 // Paket (`src/` neben den Tests) wird weiter Datei für Datei geladen, `vi.mock` darauf wirkt wie bisher.
 // Nur bei `vitest run`; im Watch-Modus und mit BASED_TEST_BUNDLE=0 lädt Vitest die Quellen einzeln.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -36,15 +36,12 @@ function entries(names: string[]): Map<string, string> {
   return found;
 }
 
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-
 /** `names`: Ordner unter packages/, die das getestete Paket benutzt (samt allem, was diese selbst benutzen). */
 export function bundledPackages(names: string[]): Plugin {
   const sources = entries(names);
   const files = new Map([...sources.keys()].map((spec) => [spec, spec.slice(1).replaceAll("/", "-")]));
   let out = "", built: Promise<unknown> | undefined;
   const build = async () => {
-    mkdirSync(out, { recursive: true });
     const viaVitest = createRequire(createRequire(import.meta.url).resolve("vitest/config"));
     const esbuild = createRequire(viaVitest.resolve("vite"))("esbuild") as Esbuild;
     await esbuild.build({
@@ -74,11 +71,13 @@ export function bundledPackages(names: string[]): Plugin {
     configResolved(config) {
       // Unter node_modules: Vitest reicht solche Dateien unverändert an Node weiter. Je Lauf ein Ordner.
       const all = join(config.root, "node_modules", ".based-packages");
-      if (existsSync(all)) for (const pid of readdirSync(all)) if (!alive(Number(pid))) rmSync(join(all, pid), { recursive: true, force: true });
-      out = join(all, String(process.pid));
+      // Nur den eigenen Ordner entfernen. Ein fehlgeschlagener PID-Test kann auch fehlende Rechte bedeuten.
+      mkdirSync(all, { recursive: true });
+      const dir = mkdtempSync(join(all, "run-"));
+      out = dir;
       // V8 übersetzt react-dom, jsdom, das MCP-SDK und die Pakete dann nur im ersten Prozess, nicht in jedem.
       process.env.NODE_COMPILE_CACHE ??= join(out, "compiled");
-      process.once("exit", () => rmSync(out, { recursive: true, force: true }));
+      process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
     },
     async resolveId(id) {
       const file = files.get(id);

@@ -4,14 +4,18 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
-import { BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
+import { BasedMenu, BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { TurnBrainExtras } from "../brain/BrainChatUI.js";
+import { BrainClient } from "../brain/client.js";
+import { memoryTitle, parseChatCommand } from "./commands.js";
 import { conversationMemory } from "../brain/conversationMemory.js";
 import type { MemoryActions } from "../brain/runtime.js";
+import { aiConfig } from "./aiConfig.js";
+import { useChatInput } from "./chatInput.js";
 import { ContextRing } from "./ContextRing.js";
 import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
 import { useNow } from "../home/hooks.js";
@@ -50,6 +54,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   /** „Looking at …“ im Panel: steht im Feld und geht mit der Nachricht mit. */
   context?: ReactNode; onNavigate: (r: Route) => void; onSetup: () => void;
 }) {
+  useChatInput(client, mainDraftKey, inputID);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const snap = state.agents;
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
@@ -79,7 +84,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   const mine = useMemo(() => entries.filter((e) => e.at >= since).map((e) => ({ kind: e.kind === "turn" ? "user" : e.kind, id: e.id })), [entries, since]);
   const ready = !!snap;
   const asking = ui.approvals.some((a) => shown.some((e) => e.id === a.runID || (e.kind === "background" && e.team?.parts.some(part => part.id === a.runID))));
-  const { messages, away, latest, settle } = useChatScroll("main", ready, false, mine, asking);
+  const { messages, away, latest, settle } = useChatScroll("main", ready, false, mine, asking, client);
   const steady = useRef(settle);
   steady.current = settle;
   const grow = useCallback(() => steady.current(), []);
@@ -131,8 +136,23 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     if (pasted) fillComposer(inputID, pasted.text.replace(pasted.found.value, () => `“${saved.label}”`));
     setPasted(undefined); setStoring(false);
   };
+  const [memoryNote, setMemoryNote] = useState<string>();
   const say = async (text: string) => {
+    setMemoryNote(undefined);
     setError(undefined);
+    const command = parseChatCommand(text);
+    if (command?.name === "memories" && !command.arg) {
+      onNavigate({ name: "team", tab: "memory" });
+      return true;
+    }
+    if (command?.name === "remember") {
+      const fact = command.arg;
+      if (!fact) throw new Error("Write what you want to remember after /remember.");
+      if (pastedSecret(fact)) throw new Error("Remove credentials before saving a memory.");
+      const saved = await new BrainClient(client).saveOwn({ title: memoryTitle(fact), kind: soundsDecisive(fact) ? "Decision" : "Notes", body: withChat(fact, "main") });
+      setMemoryNote(saved.duplicate ? "Already remembered." : "Saved for future chats.");
+      return true;
+    }
     const found = allowed.current === text ? undefined : pastedSecret(text);
     if (found) { setPasted({ text, found }); return false; }
     allowed.current = undefined; setPasted(undefined);
@@ -140,11 +160,37 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     await sendMainTurn(client, text, seen);
     return true;
   };
-  const latestTurn = turns.at(-1)?.id;
+  const activity = entries.flatMap(e => {
+    if (e.kind !== "background") return [];
+    const status = e.team?.status ?? e.run.data.status;
+    return isRunFinished(status) ? [] : [{ run: e.run, status }];
+  });
+  const checks = checkInSettings(snap?.checkIn);
+  const assistant = snap && !isGuest() ? <BasedMenu variant="ghost" align="end"
+    label={activity.length ? "Assistant · " + activity.length + " active" : "Assistant"}
+    items={[
+      { label: "Check-ins", description: checks.enabled ? "Every " + checks.everyHours + "h · Review hours and permissions" : "Off · Choose when to look for important updates",
+        onSelect: () => onNavigate({ name: "settings", page: "agent-work" }) },
+      ...(writable && !draft.trim() ? [{ label: "Remember something…", description: "Save a note for future chats", onSelect: () => fillComposer(inputID, "/remember ") }] : []),
+      { label: "Memory", description: "Review what your agents remember", onSelect: () => onNavigate({ name: "team", tab: "memory" }) },
+      { label: "Background work", description: "Open runs and results", onSelect: () => onNavigate({ name: "team", tab: "runs" }) },
+      ...activity.slice(-4).reverse().map(({ run, status }) => ({ label: run.data.title || run.name, description: WORD[status] ?? status,
+        onSelect: () => onNavigate({ name: "agent" as const, id: run.id }) })),
+    ]} /> : null;
+  const latestRun = turns.at(-1);
+  const latestTurn = latestRun?.id;
+  // Reuse the transcript already loaded by Turn. Never show a previous turn's usage during a new reply.
+  const [reading, setReading] = useState<{ id: string; events: readonly StoredChatEvent[] }>();
+  const report = useCallback((id: string, events: readonly StoredChatEvent[]) => setReading({ id, events }), []);
+  const config = aiConfig();
+  const selected = useSyncExternalStore(config.subscribe, () => config.taskModel(snap?.main.model, snap?.main.account)?.ref ?? snap?.main.model);
   const goOn = useCallback((names: readonly string[]) => { void client.agents({ op: "say", text: `${names.map((n) => `“${n}”`).join(" and ")} ${names.length === 1 ? "is" : "are"} saved. Go on.`, id: crypto.randomUUID() }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [client]);
   // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
   const phone = useIsPhone();
-  const model = writable && snap ? <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} /> : null;
+  const model = writable && snap ? <>
+    <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} />
+    {reading && reading.id === latestRun?.id && <ContextRing events={reading.events} selected={selected} recorded={latestRun?.data.modelRef} />}
+  </> : null;
   const status = !state.ready ? "Connecting…" : !snap ? "Loading…" : undefined;
 
   return <>
@@ -159,9 +205,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
-              latest={e.id === latestTurn} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
+              onReading={e.id === latestTurn ? report : undefined} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
-          ? <Background key={e.id} team={e.team} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
+          ? <Background key={e.id} follow={writable && !draft.trim() && !answering ? () => {
+            const input = document.getElementById(inputID);
+            if (input instanceof HTMLTextAreaElement && !input.value.trim()) {
+              fillComposer(inputID, "Follow up on the result of run " + e.run.id + ". If the result is missing, ask me for it. Otherwise prepare the next step in the background and report back here. Ask before taking external action.");
+            }
+          } : undefined} team={e.team} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
@@ -176,6 +227,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
         : <BasedIconButton label="Jump to latest" icon={<Icon name="down" size={16} />} onClick={latest} />}
     </aside> : null}
     <div className="chat-composer">
+      {memoryNote && <BasedInlineStatus message={memoryNote} action={<BasedButton label="Review memories" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "memory" })} />} />}
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
       {phone && model ? <div className="chat-contexts">{model}</div> : null}
       {held && !storing ? <div className="chat-elsewhere" role="alert"><BasedInlineStatus testID="chat-pasted" message={`This message contains ${held.found.kind === "API key" ? "an API key" : "a private key"}. The AI and the conversation would keep it.`} action={<span className="chat-pasted-actions">
@@ -185,8 +237,8 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       <RequestComposer projectID="" pictureContext={context ? () => viewContextPrompt() : undefined} snap={snap} client={client} inputID={inputID} draftKey={mainDraftKey} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
-        notice={context} onDraftChange={setDraft} submitRequest={again}
-        modelPicker={phone ? null : model}
+        notice={<>{context}{answering && <span className="t-meta request-context">Main chat · Queue after this reply</span>}</>} onDraftChange={setDraft} submitRequest={again}
+        tools={assistant} modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>
   </>;
@@ -226,8 +278,9 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
   return [events, setLoaded];
 }
 
-const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
-  latest: boolean; info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
+const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
+  onReading: ((id: string, events: readonly StoredChatEvent[]) => void) | undefined;
+  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
 }) {
   const { run, client } = p, d = run.data;
   const [events, setEvents] = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
@@ -235,6 +288,7 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
   const all = useTranscript(events).items;
   const items = useMemo(() => all.filter((i) => i.kind !== "user" || !i.agentPrompt), [all]);
   useLayoutEffect(onGrow, [items, events, d.status, onGrow]);
+  useLayoutEffect(() => { onReading?.(run.id, events); }, [run.id, events, onReading]);
   const queued = d.status === "queued";
   const actions = useMemo<MessageActions>(() => onHandedOver ? { ...ACTIONS, handedOver: onHandedOver } : ACTIONS, [onHandedOver]);
   const retry = reviewRun(p.snap, run.id);
@@ -251,13 +305,12 @@ const Turn = memo(function Turn({ info, latest, waits, writable, onHandedOver, o
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
-    {latest && <ContextRing events={events} />}
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
     <Approvals {...p} />
   </div></AnswerHooksContext.Provider>;
 });
 
-const Background = memo(function Background(p: RunProps & { team?: ConversationTeam | undefined }) {
+const Background = memo(function Background(p: RunProps & { follow: (() => void) | undefined; team?: ConversationTeam | undefined }) {
   const { run, client, onNavigate } = p, d = run.data, finished = isRunFinished(d.status);
   const status = p.team?.status ?? d.status;
   return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={status}>
@@ -271,7 +324,10 @@ const Background = memo(function Background(p: RunProps & { team?: ConversationT
       {isRunFinished(part.data.status) && part.data.result && <p className="t-desc">{part.data.result}</p>}
     </div>)}
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}
-    {finished ? <div className="thread-actions"><WrittenPages client={client} run={run} skip={d.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /></div> : null}
+    {finished ? <div className="thread-actions">
+      {p.follow && status === "done" && !d.quiet && (d.result?.trim() || p.team?.parts.some(part => part.data.result?.trim()))
+        ? <BasedButton label="Follow up" variant="ghost" onClick={p.follow} /> : null}
+      <WrittenPages client={client} run={run} skip={d.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /></div> : null}
   </section>;
 });
 

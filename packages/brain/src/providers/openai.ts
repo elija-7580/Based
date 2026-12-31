@@ -71,12 +71,12 @@ export class OpenAIProvider implements AIProvider {
     body.stream = true;
     if (this.resolvedTokenField === "max_completion_tokens") body.stream_options = { include_usage: true };
     const onEvent = opts.onEvent ?? (() => undefined);
-    const acc = await streamSSE({
+    return streamSSE({
       fetch: this.fetch, url: this.baseURL + "/chat/completions", headers: { Authorization: `Bearer ${this.apiKey}` }, body, policy: this.retry, signal: opts.signal,
       makeState: () => new OpenAIStream(),
       handle: (state, e) => state.apply(e, onEvent),
+      finish: state => state.response(),
     });
-    return acc.response();
   }
 
   requestBody(messages: ChatMessage[], opts: Pick<StreamOptions, "model" | "tools" | "maxTokens">): Obj {
@@ -113,11 +113,13 @@ export class OpenAIStream {
   private reasoning = "";
   private calls = new Map<number, { id: string; name: string; args: string; started: boolean }>();
   private finish: string | undefined;
+  private done = false;
+  private hasChoice = false;
   private usage = { inputTokens: 0, outputTokens: 0 };
 
   apply(e: SSEEvent, onEvent: (e: ProviderEvent) => void): boolean {
     const d = e.data.trim();
-    if (d === "[DONE]") return false;
+    if (d === "[DONE]") { this.done = true; return false; }
     let v: JSONValue;
     try {
       v = JSON.parse(d) as JSONValue;
@@ -132,6 +134,7 @@ export class OpenAIStream {
     if (isObj(v.usage)) this.usage = { inputTokens: int(v.usage.prompt_tokens) ?? 0, outputTokens: int(v.usage.completion_tokens) ?? 0 };
     const choice = Array.isArray(v.choices) ? v.choices[0] : undefined;
     if (!isObj(choice)) return false;
+    this.hasChoice = true;
     const f = str(choice.finish_reason);
     if (f) this.finish = f;
     const delta = choice.delta;
@@ -175,13 +178,17 @@ export class OpenAIStream {
   }
 
   response(): AIResponse {
+    if (!this.hasChoice) throw AIError.badResponse("empty stream");
+    // Some compatible servers send only one of finish_reason and [DONE].
+    if (!this.finish && !this.done) throw AIError.network("The connection closed before the model finished its response.");
+    if (this.calls.size && (this.finish === "length" || this.finish === "content_filter")) throw AIError.badResponse("The model returned incomplete tool arguments.");
     const toolCalls: ToolCall[] = [...this.calls.keys()].sort((a, b) => a - b).map((i) => {
       const c = this.calls.get(i)!;
       let args: JSONValue = {};
       try {
         args = JSON.parse(c.args || "{}") as JSONValue;
       } catch {
-        args = {};
+        throw AIError.badResponse("The model returned incomplete tool arguments.");
       }
       return { id: c.id || crypto.randomUUID(), name: c.name, arguments: args };
     });

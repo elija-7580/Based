@@ -35,19 +35,38 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+// Sitzungs- und Kontoabfragen nehmen kein Signal entgegen. Stop beendet das Warten
+// auch dort sofort. Ein späteres Ergebnis darf den Turn nicht fortsetzen.
+async function askUntilStopped<T>(ask: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) throw new AbortError();
+  let stop!: () => void;
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      stop = () => reject(new AbortError());
+      signal.addEventListener("abort", stop, { once: true });
+      ask().then(resolve, reject);
+    });
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
 /** `ask` wiederholen, solange der Server nicht erreichbar ist. Nur für Aufrufe, die man gefahrlos wiederholen kann. */
 export async function waitForServer<T>(ask: () => Promise<T>, o: WaitOptions): Promise<T> {
   const delays = o.delays ?? DELAYS;
-  const since = Date.now();
+  const deadline = Date.now() + (o.giveUpMs ?? 3 * 60_000);
   let waiting = false;
   try {
     for (let n = 0; ; n++) {
       try {
-        return await ask();
+        return await askUntilStopped(ask, o.signal);
       } catch (e) {
-        if (o.signal.aborted || !isUnreachable(e) || Date.now() - since > (o.giveUpMs ?? 3 * 60_000)) throw e;
+        const remaining = deadline - Date.now();
+        if (o.signal.aborted || !isUnreachable(e) || remaining <= 0) throw e;
         if (!waiting) { waiting = true; o.onWaiting?.(true); }
-        await sleep(delays[Math.min(n, delays.length - 1)]!, o.signal);
+        await sleep(Math.min(remaining, delays[Math.min(n, delays.length - 1)]!), o.signal);
+        // Im Ruhezustand kann der Timer deutlich später aufwachen.
+        if (Date.now() >= deadline) throw e;
       }
     }
   } finally {

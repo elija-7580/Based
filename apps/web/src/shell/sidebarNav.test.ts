@@ -2,7 +2,7 @@
 // Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 22.12.2026 (eine beschriftete Leiste): oben Home, Inbox,
 // Chat, Projects, Tasks, Calendar, Mail, Library, Agents; unten Trash, Settings; Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
-import { areaParent, cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
+import { dailyNavigation, areaParent, cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
@@ -83,7 +83,7 @@ describe("Seitenleiste: Einträge", () => {
     expect(NAV_COMMANDS.find((c) => c.id === "calendar")?.label).toBe("Calendar");
     expect(NAV_COMMANDS.find((c) => c.id === "team")?.label).toBe("Agents");
     for (const q of ["team", "squads", "routines", "automat"]) expect(matchCommands(q).map((c) => c.id), q).toEqual(["team"]);
-    expect(matchCommands("agents").map((c) => c.id)).toEqual(["dashboard", "tasks", "team"]);
+    expect(matchCommands("agents").map((c) => c.id)).toEqual(["team", "dashboard", "tasks"]);
   });
 });
 
@@ -156,7 +156,9 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
     expect(matchCommands("chat", { ai: false })).toEqual([]);
     expect(matchCommands("dash", { ai: false })).toEqual([]);
     expect(matchCommands("cod", { ai: false })).toEqual([]);
-    expect(matchCommands("agents", { ai: false }).map((c) => c.id)).toEqual(["tasks"]);
+    expect(matchCommands("agents", { ai: false })).toEqual([]);
+    expect(matchCommands("projects", { ai: false })).toEqual([]);
+    expect(matchCommands("Inbox", { ai: false })[0]?.id).toBe("notifications");
     expect(matchCommands("ta", { ai: false }).map((c) => c.id)).toEqual(["tasks"]);
     expect(matchCommands("team", { ai: false })).toEqual([]);
     expect(matchCommands("chat").map((c) => c.id)).toContain("chat");
@@ -212,4 +214,12 @@ it("Library steht ohne Seitenbaum immer bei den Bereichen, egal was gespeichert 
     expect(own.top).not.toContain("library");
     expect(own.libraryFixed).toBe(false);
   }
+});
+
+it("offers a daily layout to existing profiles without losing hidden areas or moving settings", () => {
+  const before = cleanNavPrefs({ order: ["customers", "tasks"], pinned: ["drive", "graph", "connections"], hidden: ["mail"] });
+  const daily = dailyNavigation(before);
+  expect(navLayout(daily, basic)).toEqual({ top: ["home","notifications","chat","tasks","projects","calendar","library"], footer: ["team","search","trash","settings"] });
+  expect(dailyNavigation(daily)).toEqual(daily);
+  expect(before.pinned).toContain("drive");
 });

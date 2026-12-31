@@ -4,6 +4,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, HomeList } from "@based/brain/home";
 import { expect, it, vi } from "vitest";
+import { projectHomeHidden, projectHomePins } from "../shell/storage.js";
 import { mount } from "../shell/testDom.js";
 import { ActiveProjects } from "./ActiveProjects.js";
 import type { ProjectsWork } from "./mapSteps.js";
@@ -57,4 +58,15 @@ it("shows an open tracker task without an agent, then removes the section when i
     view.render(<ActiveProjects snap={snap} list={list()} work={{ a: { open: [], doneIDs: ["closed", "t"] } }} onNavigate={go} />);
     expect(view.host.innerHTML).toBe("");
   } finally { view.unmount(); }
+});
+
+it("respects Home pins and hides by project ID without altering project data", () => {
+  projectHomeHidden.set(["a"]);
+  projectHomePins.set(["b"]);
+  const view = mount(<ActiveProjects snap={snap} list={list()} work={work} onNavigate={vi.fn()} />);
+  try {
+    expect(view.text()).toContain("Pinned");
+    expect(view.text()).not.toContain("Check release");
+    expect(work.a?.open).toHaveLength(1);
+  } finally { view.unmount(); projectHomeHidden.set([]); projectHomePins.set([]); }
 });

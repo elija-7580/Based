@@ -202,6 +202,7 @@ test("Bestehende Coding-Links öffnen weiterhin Sitzungen, die Hauptleiste bleib
     // Der Chat zeigt den CLI-Verlauf auch bei erreichbarer alter Coding-Ansicht.
     await page.evaluate(() => { location.hash = "#chat"; });
     await expect(page.getByTestId("chat-page")).toBeVisible();
+    await page.getByTestId("cli-chats").getByText("Claude Code & Codex").click();
     await expect(page.getByTestId("cli-chats").getByText("Fix the login bug")).toBeVisible();
   } finally {
     rmSync(join(dir, "bare-1.jsonl")); rmSync(join(dir, "agent-9.jsonl"));
@@ -333,6 +334,8 @@ test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich 
   await page.evaluate(() => { location.hash = "#chat"; });
   const group = page.getByTestId("cli-chats");
   await expect(group.getByText("Claude Code & Codex")).toBeVisible({ timeout: 15_000 });
+  await expect(group.getByText("Fix the login bug")).toHaveCount(0);
+  await group.getByText("Claude Code & Codex").click();
   // neuestes zuerst: Codex (2.11.) vor Claude Code (1.11.)
   const rows = group.getByRole("listitem");
   await expect(rows).toHaveCount(2);
@@ -377,6 +380,7 @@ test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich 
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await page.evaluate(() => { location.hash = "#chat"; });
+      await page.getByTestId("cli-chats").getByText("Claude Code & Codex").click();
       await page.getByTestId("cli-chats").getByText("Fix the login bug").click();
       await expect(page.getByTestId("cli-chat-messages").getByText("The token expired.")).toBeVisible();
       // Zustand „Live“ mitfotografieren: das CLI schreibt gerade
