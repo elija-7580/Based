@@ -192,7 +192,7 @@ test("HTML-Export: Download enthält Titel und Text, Stylesheet aus den Tokens",
 test("Import eines ZIPs mit Bild: der Bildblock zeigt das Bild aus dem Asset-Speicher", async ({ page }) => {
   const md = "# Hike\n\nUp the hill.\n\n![Summit](images/summit.png)\n";
   const data = zip([{ path: "Notes/Hike.md", data: Buffer.from(md) }, { path: "Notes/images/summit.png", data: PNG }]);
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });

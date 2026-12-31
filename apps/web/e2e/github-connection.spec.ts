@@ -53,7 +53,7 @@ async function connectServer(page: Page) {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
   await page.getByLabel("Server URL").fill(stack.server);
   await page.getByLabel("Token").fill(stack.token);

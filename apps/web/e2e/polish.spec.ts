@@ -785,7 +785,7 @@ test("Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-
   await page.addInitScript(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "system", style: "default", marker: "butter", density: "comfortable", calm: false, agentDetails: false })));
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });

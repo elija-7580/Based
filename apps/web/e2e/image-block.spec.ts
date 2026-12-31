@@ -128,7 +128,7 @@ test.describe.configure({ timeout: 120_000 });
 test.beforeEach(async ({ page }) => fresh(page));
 
 test("Importiertes Notion-Bild erscheint mit Caption und Breite", async ({ page }) => {
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });

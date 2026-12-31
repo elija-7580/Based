@@ -166,7 +166,7 @@ test("Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsse
   await page.evaluate(() => localStorage.setItem("based.sync", JSON.stringify({ url: "http://127.0.0.1:17891", token: "legacy-secret-token" })));
   await page.reload();
   await ready(page);
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
   await expect(page.getByLabel("Server URL")).toHaveValue("http://127.0.0.1:17891");
   await expect(page.getByLabel("Token")).toHaveCount(0);

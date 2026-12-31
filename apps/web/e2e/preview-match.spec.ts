@@ -76,7 +76,7 @@ test("Eingabefeld auf Home mit verbundenem Modell: Knöpfe in einer Zeile unter 
   const m = await middles();
   expect(Math.max(...m) - Math.min(...m)).toBeLessThanOrEqual(2);
   await shoot(page, "composer", browserName);
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
   await page.getByRole("switch", { name: "Show agent details" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();

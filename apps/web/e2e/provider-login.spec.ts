@@ -76,7 +76,7 @@ async function openSettings(page: Page, theme: "light" | "dark" = "light") {
   await page.evaluate((t) => { localStorage.clear(); localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); }, theme);
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   return page.getByRole("navigation", { name: "Settings pages" });
 }
 const opened = (page: Page) => page.evaluate(() => (window as unknown as { opened: string[] }).opened);

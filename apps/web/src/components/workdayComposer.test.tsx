@@ -6,7 +6,7 @@ import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
-import { sendMainTurn } from "../chat/sendMainTurn.js";
+import { DOCUMENT_MARK, sendMainTurn } from "../chat/sendMainTurn.js";
 import { serverRuntime } from "../chat/serverRuntime.js";
 import { syncConfig } from "../shell/storage.js";
 import { mount } from "../shell/testDom.js";
@@ -18,8 +18,8 @@ import { homeDraftKey, RequestComposer } from "./RequestComposer.js";
 // jsdom has no browser PDF worker. Load the Node build of the same PDF reader.
 vi.mock("../drive/pdfjs.js", () => ({ pdfjs: () => import("pdfjs-dist/legacy/build/pdf.mjs") }));
 
-function brief() {
-  const stream = "BT /F1 14 Tf 50 120 Td (Studio brief 17) Tj ET";
+function brief(number = 17) {
+  const stream = `BT /F1 14 Tf 50 120 Td (Studio brief ${number}) Tj ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
@@ -43,7 +43,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it("keeps dictated documents in Main and project pictures with their original lead after a lost receipt", async () => {
+it.each([false, true])("keeps dictated documents in Main and project pictures with their original lead after a lost receipt (extra PDF: %s)", async withPDF => {
   const persistence = new MemoryPersistence();
   const open = () => new AgentHost(new WorkspaceStore({ node: "fixture", persistence }));
   let host = open();
@@ -96,7 +96,7 @@ it("keeps dictated documents in Main and project pictures with their original le
   const attach = (label: string, selector: string, file: File) => {
     view.press(label);
     const input = view.host.querySelector<HTMLInputElement>(selector)!;
-    Object.defineProperty(input, "files", { value: [file] });
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
     flushSync(() => input.dispatchEvent(new Event("change", { bubbles: true })));
   };
   const finish = (text: string) => flushSync(() => {
@@ -117,7 +117,7 @@ it("keeps dictated documents in Main and project pictures with their original le
     expect(view.text()).toContain("brief.pdf");
     expect(host.agents.runs()).toHaveLength(0);
 
-    view.render(<Field id={selected.id} />);
+    view.render(<Field key="panel" id={selected.id} />);
     expect(field().value).toBe("");
     expect(view.text()).not.toContain("brief.pdf");
     expect(view.button("Attach")).toBeTruthy();
@@ -128,19 +128,38 @@ it("keeps dictated documents in Main and project pictures with their original le
     type("Check");
     view.press("Dictate");
     flushSync(() => speech.at(-1)!.onstart!());
+    if (withPDF) {
+      attach("Attach", 'input[accept*=".pdf"]', brief(42));
+      await vi.waitFor(() => expect(view.text()).toContain("brief.pdf"));
+      view.render(<Field key="project" id={selected.id} />);
+      expect(view.host.querySelector("img")).toBeTruthy();
+      expect(view.text()).toContain("brief.pdf");
+    }
     view.press("Finish dictation");
     finish("this cover");
     expect(field().value).toBe("Check this cover");
     expect(upload).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(view.button("Send")!.disabled).toBe(false));
     view.press("Send");
     await vi.waitFor(() => expect(view.text()).toContain("Check the conversation"));
     const body = JSON.parse(String(upload.mock.calls[0]![1].body));
-    expect(body).toMatchObject({ agentID, projectID: selected.id, text: "Check this cover", images: [{ data: png }] });
+    expect(body).toMatchObject({ agentID, projectID: selected.id, keepDecisions: !withPDF, images: [{ data: png }] });
+
+    if (withPDF) {
+      const [caption, pdf, ...extra] = body.text.split(DOCUMENT_MARK);
+      expect(caption).toBe("Check this cover");
+      expect(JSON.parse(pdf)).toMatchObject({ name: "brief.pdf", text: expect.stringContaining("Studio brief 42") });
+      expect(extra).toHaveLength(0);
+    } else {
+      expect(body.text).toBe("Check this cover");
+    }
 
     view.render(<Field id={other.id} />);
+    expect(view.text()).not.toContain("brief.pdf");
     expect(field().value).toBe("");
     expect(view.host.querySelector("img")).toBeNull();
     type("Separate review");
+    await vi.waitFor(() => expect(view.button("Send")!.disabled).toBe(false));
     view.press("Send");
     await vi.waitFor(() => expect(field().value).toBe(""));
     expect(host.agents.runs()).toMatchObject([{ data: {
@@ -149,9 +168,12 @@ it("keeps dictated documents in Main and project pictures with their original le
 
     view.render(<Field id={selected.id} />);
     expect(field().value).toBe("Check this cover");
+    if (withPDF) expect(view.text()).toContain("brief.pdf");
     expect(view.host.querySelector("img")).toBeTruthy();
+    await vi.waitFor(() => expect(view.button("Send")!.disabled).toBe(false));
     view.press("Send");
     await vi.waitFor(() => expect(view.host.querySelector("img")).toBeNull());
+    expect(view.text()).not.toContain("brief.pdf");
     expect(upload.mock.calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
       ["https://workspace.test/agents/v1/picture-turns", "POST"],
       ["https://workspace.test/agents/v1/picture-turns/" + body.id, "GET"],
@@ -159,6 +181,7 @@ it("keeps dictated documents in Main and project pictures with their original le
     view.render(<Field key="main" />);
     expect(field().value).toBe("Read the brief");
     expect(view.text()).toContain("brief.pdf");
+    await vi.waitFor(() => expect(view.button("Send")!.disabled).toBe(false));
     view.press("Send");
     await vi.waitFor(() => expect(field().value).toBe(""));
     expect(host.agents.runs()).toHaveLength(2);
@@ -167,6 +190,7 @@ it("keeps dictated documents in Main and project pictures with their original le
     expect(main.instructions).toContain("Read the brief");
     expect(main.instructions).toContain("Studio brief 17");
     expect(main.instructions).not.toContain("Check this cover");
+    expect(main.instructions).not.toContain("Studio brief 42");
     expect(main.projectID).toBeUndefined();
   } finally { view.unmount(); host.dispose(); }
 });

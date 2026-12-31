@@ -68,7 +68,7 @@ for (const provider of ["chatgpt", "claude"] as const) {
         await page.addInitScript(() => localStorage.setItem("based.ai.serverPlanAdopted", "1"));
         await page.goto("/");
         await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-        await page.getByRole("button", { name: "Settings" }).click();
+        await page.getByRole("button", { name: "Settings", exact: true }).click();
         await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
         await page.getByLabel("Server URL").fill(serverURL);
         await page.getByLabel("Token").fill(TOKEN);

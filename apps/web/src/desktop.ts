@@ -199,10 +199,12 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
       return;
     }
     if (isMissingUpdateManifest(message)) {
-      // Noch kein signiertes Update-Paket (Secret fehlt): wenigstens sagen, ob eine neuere DMG bereitliegt.
+      // Die öffentliche Liste kann für private Builds weder eine neue noch die aktuelle Version bestätigen.
       const app = await appIdentity();
       const line = releaseLine(CHANNEL);
-      const found = await checkReleasesFallback(app.version, fetch, line.tagPrefix);
+      const found = line.downloadPage === null
+        ? { kind: "unknown" } as const
+        : await checkReleasesFallback(app.version, fetch, line.tagPrefix);
       const text = found.kind === "current" ? upToDateText(app) : fallbackText(app, found, line);
       await showMessage(text, { title: found.kind === "newer" ? "Update available" : "Updates" });
       return;

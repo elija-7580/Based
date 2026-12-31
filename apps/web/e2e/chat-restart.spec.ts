@@ -75,7 +75,7 @@ async function openChat(page: Page) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Settings pages" });
   await nav.getByRole("button", { name: "Sync & server" }).click();
   await page.getByLabel("Server URL").fill(serverURL);

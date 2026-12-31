@@ -51,7 +51,7 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     expect(await mcp(data.run)).toContain("based://page/" + data.row);
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
     await page.getByLabel("Server URL").fill(data.url);
     await page.getByLabel("Token").fill(token);
