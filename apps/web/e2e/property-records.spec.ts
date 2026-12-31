@@ -72,7 +72,18 @@ async function run(page: Page) {
   await page.reload();
   await ready(page);
   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
-  expect(await headers(page)).toEqual(after);
+  // BSD-416: data-ready marks init, not the asynchronous replay of the previous window's journal.
+  // Keep the immediate reload above: only the exact header order and a drained journal prove recovery completed.
+  await expect.poll(async () => ({
+    headers: await headers(page),
+    journalPending: await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("based.unsavedJournal."))),
+  })).toEqual({ headers: after, journalPending: false });
+  expect(await status(page)).toBe(true);
+
+  // Reload once more without any edits: the recovered column must now be in the persistent workspace.
+  await page.reload();
+  await ready(page);
+  await expect.poll(() => headers(page)).toEqual(after);
   expect(await status(page)).toBe(true);
 
   // in den Einstellungen steht der neue Zustand, der Knopf ist weg
