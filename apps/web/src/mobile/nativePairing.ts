@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { nativePort } from "./nativeInbox.js";
-import { parsePairingLink } from "../desktop/localServer.js";
+import { parsePairingLink } from "../shell/pairing.js";
+// The existing browser E2E hook is available at boot without importing the desktop server.
+import "../desktop/localServerTestHook.js";
 
 // Keep the one-time link out of the web URL, history, diagnostics and local storage. Swift holds the
 // most recent link until this listener requests it. Only the settings UI can confirm the connection.

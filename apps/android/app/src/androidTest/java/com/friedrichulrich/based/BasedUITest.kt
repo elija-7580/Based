@@ -351,7 +351,11 @@ class BasedUITest {
         press("list-options", "the options")
         photo("07d-library-options")
         back()
-        home("Launch plan")
+        // After the task and database visits the page can be outside the visible recent cards.
+        // The answer also mentions the page. Select its exact source row, never the mention in the text.
+        home("When does the lease")
+        check(wait(By.text("Sources")) != null, "The answer has no sources")
+        tap(wait(By.text("Launch plan")), "the Launch plan source")
         check(wait(By.desc("Page comments"), 15) != null, "The page did not open")
         photo("08-page")
         tap(wait(By.desc("Page menu")), "the page menu")
