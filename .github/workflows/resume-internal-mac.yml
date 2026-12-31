@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Resume internal Mac builds
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/resume-internal-mac.yml]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  resume:
+    if: github.repository == 'elija-7580/Based' && github.actor == 'elija-7580'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable only the reviewed draft-only Desktop workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          file="$repo/contents/.github/workflows/desktop.yml?ref=main"
+          test "$(gh api "$file" --jq .sha)" = "02f980d18123d819ca27dfacf8026f1b2b8444f0"
+          gh workflow enable desktop.yml -R "$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/actions/workflows/desktop.yml" --jq .state)" = active
+          echo "Internal Mac builds enabled"
+          for name in desktop-beta.yml release.yml app-testers.yml; do
+            test "$(gh api "$repo/actions/workflows/$name" --jq .state)" = disabled_manually
+          done
+          echo "Other distribution workflows remain disabled"
