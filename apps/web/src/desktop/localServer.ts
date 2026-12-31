@@ -18,6 +18,7 @@ import { desktopPlaces, type DesktopChannel } from "@based/core";
 import { DESKTOP_PREVIEW, isTauri } from "../desktop.js";
 import { CHANNEL } from "../shell/beta.js";
 import { secretVault } from "../shell/storage.js";
+import { attachLocalServerTest } from "./localServerTestHook.js";
 
 /**
  * BSD-455: Based Beta läuft neben Based Next – Port, Discovery-Datei, Backup- und iCloud-Ordner sowie der Befehl
@@ -643,4 +644,4 @@ export const localServer = (): LocalServer => (shared ??= new LocalServer());
  * Nur für E2E im Browser (dort gibt es keine Hülle): Zustand und Token des lokalen Servers vorgeben, damit die
  * Einstellungen gegen einen echten Testserver laufen. Ohne Aufruf ändert sich nichts.
  */
-(globalThis as { __basedLocalServerTest?: unknown }).__basedLocalServerTest = (patch: Partial<LocalServerState> & { token?: string }) => localServer().testPatch(patch);
+attachLocalServerTest((patch) => localServer().testPatch(patch));
