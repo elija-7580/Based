@@ -142,6 +142,9 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
     return { ready: true, ref: selected.id + "/" + selected.model, source: selected.kind === "plan" ? "plan" : "server" } as const;
   }
   if (selected?.kind === "key") {
+    // A shared key is usable for explicitly chosen chats even if the server default is incomplete.
+    if (selected.shared && selected.ready && !selected.model)
+      return { ready: false, fix: `Set BASED_AGENT_MODEL=${selected.id}/<model> on the server to choose a default for agent runs.` } as const;
     return { ready: false, fix: selected.fix ? "Check " + selected.fix + " on the server." : "Check the server model." } as const;
   }
   const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
