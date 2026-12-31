@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { browserOwnsShortcut, matchShortcut, menuOwnsShortcut, parentPage } from "./shortcuts.js";
 
 const key = (key: string, mods: Partial<{ meta: boolean; ctrl: boolean; shift: boolean; alt: boolean; code: string }> = {}) => ({
@@ -18,11 +18,23 @@ describe("Tastaturkürzel (BSD-204)", () => {
     expect(matchShortcut(key("Ö", { shift: true, code: "Semicolon" }))).toEqual({ kind: "cycleTab", delta: -1 });
     expect(matchShortcut(key("ö", { meta: false, code: "Semicolon" }))).toBeUndefined();
   });
-  it("ordnet ⌘-Kürzel Aktionen zu (Strg gilt wie ⌘)", () => {
+  it.each([
+    { platform: "Linux x86_64", webdriver: false, palette: true },
+    { platform: "Win32", webdriver: false, palette: true },
+    { platform: "MacIntel", webdriver: false, palette: false },
+    { platform: "MacIntel", webdriver: true, palette: true },
+  ])("ordnet Strg+N nach der erkannten Plattform zu ($platform, webdriver=$webdriver)", ({ platform, webdriver, palette }) => {
+    vi.stubGlobal("navigator", { platform, webdriver });
+    try {
+      const action = matchShortcut(key("n", { meta: false, ctrl: true }));
+      if (palette) expect(action).toEqual({ kind: "palette" });
+      else expect(action).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("ordnet ⌘-Kürzel Aktionen zu", () => {
     expect(matchShortcut(key("k"))).toEqual({ kind: "quickFind" });
     expect(matchShortcut(key("p"))).toEqual({ kind: "quickFind" });
     expect(matchShortcut(key("n"))).toEqual({ kind: "palette" });
-    expect(matchShortcut(key("n", { meta: false, ctrl: true }))).toEqual({ kind: "palette" });
     expect(matchShortcut(key("˜", { alt: true, code: "KeyN" }))).toEqual({ kind: "newPage" });
     expect(matchShortcut(key("L", { shift: true, code: "KeyL" }))).toEqual({ kind: "toggleTheme" });
     // BSD-319: ⇧⌘B meldet ein Problem (ohne ⇧ bleibt ⌘B beim Editor: fett)

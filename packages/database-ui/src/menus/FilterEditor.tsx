@@ -13,7 +13,7 @@ import {
 import { DateField } from "@based/ui/native";
 import { fromInputValue, parseTextInput, personSuggestions, toInputValue } from "../logic/values.js";
 import { composing, Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
-import { focusRule, PropertyPicker } from "./PropertyPicker.js";
+import { focusAdjacentRule, focusRule, PropertyPicker } from "./PropertyPicker.js";
 
 type Case = [string, unknown];
 const caseOf = (v: unknown): Case | undefined => {
@@ -175,7 +175,7 @@ function ConditionRow({ cond, path, root, onSave }: { cond: FilterCondition; pat
   const put = (c: FilterCondition) => onSave(replaceItem(root, path, conditionItem(c)));
   return (
     <div className="dbui-filter-row" data-testid="filter-condition">
-      <select className="dbui-select" aria-label="Property" value={cond.propertyID} onChange={(e) => {
+      <select className="dbui-select" aria-label="Property" data-tip={prop?.name} value={cond.propertyID} onChange={(e) => {
         const p = propertyOf(db, e.target.value);
         if (p) put({ ...newCondition(p, rt(p)), id: cond.id });
       }}>
@@ -192,7 +192,7 @@ function ConditionRow({ cond, path, root, onSave }: { cond: FilterCondition; pat
         {ops.map((op) => <option key={op} value={op}>{FILTER_OP_LABELS[op] ?? op}</option>)}
       </select>
       <ValueField key={cond.propertyID + ":" + cond.op} cond={cond} prop={prop} onChange={(value) => { const next = { ...cond } as FilterCondition; if (value === undefined) delete next.value; else next.value = value as FilterCondition["value"]; put(next); }} />
-      <button type="button" className="dbui-icon-btn" aria-label="Remove filter" onClick={() => onSave(removeItem(root, path))}><Icon name="trash" size={14} /></button>
+      <button type="button" className="dbui-icon-btn" aria-label="Remove filter" onClick={(e) => { focusAdjacentRule(e.currentTarget); onSave(removeItem(root, path)); }}><Icon name="trash" size={14} /></button>
     </div>
   );
 }

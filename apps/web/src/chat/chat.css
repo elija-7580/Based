@@ -334,7 +334,8 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
 /* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
-.project-chat .chat-contexts { flex-wrap: wrap; }
+.project-chat .chat-contexts, .chat-composer > .chat-contexts[role="group"] { flex-wrap: wrap; }
+.chat-composer > .chat-contexts > .request-context { min-width: 0; overflow-wrap: anywhere; }
 .project-chat .request-context, .composer-field .thread-actions { overflow-wrap: anywhere; }
 .composer-field .thread-actions :is(.based-picker, button) { max-width: 100%; min-width: 0; }
 .composer-field .thread-actions .based-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

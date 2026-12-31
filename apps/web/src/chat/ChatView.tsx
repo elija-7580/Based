@@ -970,7 +970,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); cancelEdit(); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
-                {!showSettings && <div className="chat-contexts">{context}{scope}
+                {!showSettings && <div className="chat-contexts" role="group" aria-label="Message context">{context}{scope}
                   {extras}
                   {!s.loading && <ContextRing events={s.events} selected={config.activeModel()?.ref} />}
                 </div>}

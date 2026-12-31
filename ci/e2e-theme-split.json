@@ -51,6 +51,9 @@
  "brain.spec.ts": [
   "a decision in the chat is remembered at once and can be undone ({theme})"
  ],
+ "composer-controls.spec.ts": [
+  "Composer controls, keyboard and compact layout · {theme}"
+ ],
  "bulk-tasks.spec.ts": [
   "Calendar list: select all tasks, mark them done together, one undo brings all back ({theme})",
   "Database Board: select with clicks and keys, mark done together, one undo ({theme})",

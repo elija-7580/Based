@@ -13,7 +13,7 @@ import { installMailFake } from "./mail-fake.js";
 // eigentlich möchte ich das so gut wie es geht verhindern. Und automatisieren.“). Je Bereich mit vollem Workspace:
 // 1. in vier Größen läuft nichts über, kein Text liegt auf einem anderen; 2. alles Bedienbare wird geklickt, es gibt
 // keinen toten Knopf, und auch in dem, was aufgeht (Menü, Dialog, Formular), liegt nichts übereinander; 3. keine Konsolenfehler.
-// Bilder für die Abnahme: BASED_SWEEP_DIR=<ordner> (hell und dunkel), nur ein Bereich: --grep "Tasks".
+// Bilder für die Abnahme: BASED_SWEEP_DIR=<ordner> (alle Größen hell und dunkel, zusätzlich 375), nur ein Bereich: --grep "Tasks".
 
 const DIR = process.env.BASED_SWEEP_DIR;
 const SIZES = [[1280, 820], [900, 600], [1728, 1000], [700, 900]] as const;
@@ -86,19 +86,24 @@ for (const area of AREAS) {
     if (hash.startsWith("#prefs-")) { await page.waitForTimeout(200); await goHash(page, "#home"); }
     await goHash(page, hash);
     await quiet(page, 300, 3000);
-    for (const [width, height] of SIZES) {
+    const sizes = DIR ? [...SIZES, [375, 812] as const] : SIZES;
+    for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
-      await resized(page);
-      found.push(...(await layout(page)).map((f) => `${width}: ${f}`));
-      await shot(page, `${slug(area.name)}-${width}`);
+      for (const colorScheme of DIR ? ["light", "dark"] as const : ["light"] as const) {
+        if (DIR) await page.emulateMedia({ colorScheme });
+        await resized(page);
+        const label = `${width} ${colorScheme}`;
+        found.push(...(await layout(page)).map((f) => `${label}: ${f}`));
+        if (DIR) {
+          const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          if (extra > 0) found.push(`${label}: App ${extra}px zu breit`);
+          await shot(page, `${slug(area.name)}-${width}${colorScheme === "dark" ? "-dark" : ""}`);
+        }
+      }
     }
+    if (DIR) await page.emulateMedia({ colorScheme: "light" });
     await page.setViewportSize({ width: 1280, height: 820 });
-    if (DIR) {
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.waitForTimeout(250);
-      await shot(page, `${slug(area.name)}-1280-dark`);
-      await page.emulateMedia({ colorScheme: "light" });
-    }
+    if (DIR) await resized(page);
     const dead: string[] = [], seen = new Set<string>();
     await crawl(page, { name: area.name, hash, scope: area.scope ?? "main.main", limit: area.limit ?? 30 }, dead, [], async (name) => {
       const open = await page.evaluate(() => !!document.querySelector("[role=menu], [role=dialog], dialog[open], [role=listbox], form"));

@@ -138,7 +138,7 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
         </>}
         <div className="chat-composer">
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
-          <div className="chat-contexts">
+          <div className="chat-contexts" role="group" aria-label="Message context">
             <ChatScope snap={snap} history={history} projectID={projectID} onChoose={choose} />
             {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />}
             {writable && (lead || replyModel) && destination && <span className="t-meta request-context" data-testid="request-context">

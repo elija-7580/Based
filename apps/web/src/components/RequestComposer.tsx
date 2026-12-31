@@ -5,7 +5,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { composerDraft } from "../shell/composerDraft.js";
-import { DocumentNotice, DocumentPicker, useDocumentDraft } from "./DocumentDraft.js";
+import { DocumentNotice, useDocumentDraft, useDocumentPicker } from "./DocumentDraft.js";
 import { Composer, type ComposerProps } from "./Composer.js";
 import { usePictures } from "./PictureDraft.js";
 import { agentPictureDraft, pictureTarget, pictureUnavailable, sendAgentPictures } from "../chat/agentPictures.js";
@@ -66,6 +66,7 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
   const target = pictures && snap ? pictureTarget(snap, projectID, overrideModel) : undefined;
   const documents = draftKey === mainDraftKey && pictures ? props.client : undefined;
   const { draft, state } = useDocumentDraft(documents);
+  const picker = useDocumentPicker(draft, documents ? target?.key : undefined, !!props.disabled || !!state.file || !!state.busy);
   const conflict = "Send pictures and documents separately.";
   const issue = state.file && attached.images.length ? conflict
     : state.file && state.file.recipient !== target?.key ? "Recipient or model changed. Switch back or reattach the document."
@@ -83,7 +84,7 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
     return sendAgentPictures(pictures, text, target, pictureContext?.());
   };
   return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled || !!state.busy || !!state.error || !!issue}
-    tools={<>{documents && target && <DocumentPicker draft={draft} recipient={target.key} disabled={!!props.disabled || !!state.file || !!state.busy} />}{props.tools}</>}
+    documentAction={picker?.action} tools={<>{picker?.input}{props.tools}</>}
     notice={!changed ? info : <>{info}<div className="thread-actions" role="status">
       <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>
       <BasedButton label={"Use " + label} disabled={!!props.disabled || (!followID && !!projectID && !name)}

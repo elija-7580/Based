@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useRef, useSyncExternalStore } from "react";
-import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton } from "@based/ui/astryx";
 import { pastedSecret } from "@based/brain/secrets";
-import { Icon } from "../icons.js";
 import { DOCUMENT_MARK } from "../chat/sendMainTurn.js";
 
 type Attachment = { name: string; text: string; recipient: string };
@@ -77,18 +76,21 @@ export function useDocumentDraft(client?: object) {
   return { draft, state };
 }
 
-export function DocumentPicker({ draft, recipient, disabled }: { draft: DocumentDraft; recipient: string; disabled: boolean }) {
+export function useDocumentPicker(draft: DocumentDraft, recipient: string | undefined, disabled: boolean) {
   const input = useRef<HTMLInputElement>(null);
   const original = useRef<string>(undefined);
-  return <>
-    <BasedIconButton label="Attach document" tooltip="PDF, TXT, CSV or Markdown · 12 MB · 80 pages · 80,000 characters" icon={<Icon name="attach" size={18} />} disabled={disabled}
-      onClick={() => { original.current = recipient; input.current?.click(); }} />
-    <input ref={input} hidden type="file" accept={types} disabled={disabled} onChange={event => {
+  if (!recipient) return;
+  return {
+    action: {
+      label: "Attach document", description: "PDF, TXT, CSV or Markdown · 12 MB · 80 pages · 80,000 characters", disabled,
+      onSelect: () => { original.current = recipient; input.current?.click(); },
+    },
+    input: <input ref={input} hidden type="file" accept={types} disabled={disabled} onChange={event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
       if (file && !disabled && original.current === recipient) void draft.add(file, recipient);
-    }} />
-  </>;
+    }} />,
+  };
 }
 
 export function DocumentNotice({ state, draft }: { state: State; draft: DocumentDraft }) {

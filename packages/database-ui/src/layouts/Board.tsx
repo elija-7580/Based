@@ -307,7 +307,7 @@ function GroupedBoard({ view, result, gp, groups }: { view: DatabaseView; result
       <span className="dbui-field-label">Hidden groups</span>
       {hiddenNames.map((h) => (
         <button key={h.id} type="button" className="dbui-btn ghost small" disabled={locked} onClick={() => setGroupHidden(store, view.id, h.id, false)}>
-          <Icon name="eye" size={14} />{h.name}
+          <Icon name="eye" size={14} /><span className="dbui-clip" data-tip={h.name}>{h.name}</span>
         </button>
       ))}
     </section>

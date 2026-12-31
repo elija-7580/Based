@@ -33,8 +33,11 @@ test("@smoke Home, dock and full chat keep one main conversation", async ({ page
   await expect(panel.getByRole("textbox", { name: "Message the main agent" })).toHaveValue(draft);
   await expect(page.locator("#home-ask")).toHaveCount(0);
   await sample("home");
+  const attach = panel.getByRole("button", { name: "Attach", exact: true });
+  await expect(attach).toHaveCount(1);
+  await attach.click();
   const chooser = page.waitForEvent("filechooser");
-  await panel.getByRole("button", { name: "Attach document" }).click();
+  await page.getByRole("menuitem", { name: /Attach document/ }).click();
   await (await chooser).setFiles({ name: "review.txt", mimeType: "text/plain", buffer: Buffer.from("Cover review") });
   await expect(panel).toContainText("review.txt");
   await page.goto("/#chat-project/" + project.id);
@@ -104,8 +107,9 @@ test("Phone web keeps an unsupported image and caption before sending", async ({
   const field = page.getByRole("textbox", { name: "Message the main agent" });
   await field.fill("Read the sample");
   const form = page.locator("form").filter({ has: field });
+  await form.getByRole("button", { name: "Attach", exact: true }).click();
   const choose = page.waitForEvent("filechooser");
-  await form.getByRole("button", { name: "Add pictures" }).click();
+  await page.getByRole("menuitem", { name: /Add pictures/ }).click();
   await (await choose).setFiles({ name: "sample.png", mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") });
   await expect(form.getByAltText("Image 1")).toBeVisible();

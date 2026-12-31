@@ -4,8 +4,9 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { soundsDecisive, withChat, checkInSettings, agentName, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type ConversationTeam, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
+import { dateAndTime } from "../shell/format.js";
 import { BasedMenu, BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -20,6 +21,7 @@ import { ContextRing } from "./ContextRing.js";
 import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
+import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { RunWait } from "../home/RunWait.js";
 import { WrittenPages } from "../home/WrittenPages.js";
@@ -204,10 +206,10 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       </section> : null}
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"
-          ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
+          ? <Turn key={e.id + ":" + (e.run.data.chatID ?? "")} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
               onReading={e.id === latestTurn ? report : undefined} waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
-          ? <Background key={e.id} follow={writable && !draft.trim() && !answering ? () => {
+          ? <Background key={e.id} writable={writable} follow={writable && !draft.trim() && !answering ? () => {
             const input = document.getElementById(inputID);
             if (input instanceof HTMLTextAreaElement && !input.value.trim()) {
               fillComposer(inputID, "Follow up on the result of run " + e.run.id + ". If the result is missing, ask me for it. Otherwise prepare the next step in the background and report back here. Ask before taking external action.");
@@ -245,13 +247,13 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
 }
 
 type RunProps = {
-  run: Rec<RunData>; client: StoreClient; snap: AgentSnapshot; approvals: TasksUiState["approvals"]; agents: TasksRuntime["agents"]; now: number;
+  writable: boolean; run: Rec<RunData>; client: StoreClient; snap: AgentSnapshot; approvals: TasksUiState["approvals"]; agents: TasksRuntime["agents"]; now: number;
   onNavigate: (r: Route) => void; onError: (message: string | undefined) => void;
 };
 
-function Approvals({ run, client, snap, approvals, agents, onNavigate, onError }: Omit<RunProps, "now">) {
+function Approvals({ run, writable, client, snap, approvals, agents, onNavigate, onError }: Omit<RunProps, "now">) {
   return <>{approvals.filter((a) => a.runID === run.id).map((a) =>
-    <div key={a.callID} className="talk-approval"><RunApproval client={client} snap={snap} run={run} approval={a} agents={agents} onNavigate={onNavigate} onError={onError} /></div>)}</>;
+    <div key={a.callID} className="talk-approval">{writable ? <RunApproval client={client} snap={snap} run={run} approval={a} agents={agents} onNavigate={onNavigate} onError={onError} /> : <ApprovalDetails input={a.input} />}</div>)}</>;
 }
 
 /** Die Mitschrift einer Antwort. Sie wächst, während der Agent schreibt, auch wenn er das am Server tut. */
@@ -280,7 +282,7 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
 
 const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
   onReading: ((id: string, events: readonly StoredChatEvent[]) => void) | undefined;
-  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
+  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
 }) {
   const { run, client } = p, d = run.data;
   const [events, setEvents] = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
@@ -293,11 +295,11 @@ const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver
   const actions = useMemo<MessageActions>(() => onHandedOver ? { ...ACTIONS, handedOver: onHandedOver } : ACTIONS, [onHandedOver]);
   const retry = reviewRun(p.snap, run.id);
   const memory = useMemo(() => {
-    if (!d.chatID) return undefined;
+    if (!d.chatID || !writable) return undefined;
     const act = conversationMemory(client, d.chatID, setEvents), { onError } = p;
     const told = (doing: Promise<void>) => doing.catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
     return { memorySaved: act.memorySaved, saveMemory: (m) => told(act.saveMemory(m)), dismissMemory: (m) => told(act.dismissMemory(m)), undoMemory: (m) => told(act.undoMemory(m)) } satisfies MemoryActions;
-  }, [client, d.chatID, setEvents, p.onError]);
+  }, [client, d.chatID, setEvents, p.onError, writable]);
   // Wie im Chat: Was sich Based gemerkt hat, steht unter der Antwort.
   const plain = useContext(AnswerHooksContext);
   const hooks = useMemo<AnswerHooks>(() => (memory ? { ...plain, turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> } : plain), [plain, memory, events]);
@@ -306,22 +308,26 @@ const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
-    <Approvals {...p} />
+    <Approvals {...p} writable={writable} />
   </div></AnswerHooksContext.Provider>;
 });
 
 const Background = memo(function Background(p: RunProps & { follow: (() => void) | undefined; team?: ConversationTeam | undefined }) {
   const { run, client, onNavigate } = p, d = run.data, finished = isRunFinished(d.status);
   const status = p.team?.status ?? d.status;
-  return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={status}>
-    <BasedLinkRow label={d.role === CHECK_IN_ROLE ? "Checked in on its own" : d.title || run.name} icon={<StatusCircle state={circleOf(status)} size={16} />} meta={d.kind === "schedule" && d.status === "done" ? formatFire(toMs(d.endedAt ?? d.startedAt), p.now) : WORD[status] ?? status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
+  const label = d.role === CHECK_IN_ROLE ? "Check-in" : d.title || run.name;
+  // Ein Wochentag reicht im Verlauf nicht: derselbe Termin kommt Woche für Woche wieder.
+  const when = d.kind === "schedule" ? dateAndTime(toMs(d.endedAt ?? d.startedAt), p.now) : "";
+  const meta = [status === "done" && when ? "" : WORD[status] ?? status, when].filter(Boolean).join(" · ");
+  return <section className="talk-task" aria-label={`Background task: ${label}${when ? " · " + when : ""}`} data-object={"run:" + run.id} data-status={status}>
+    <BasedLinkRow label={label} icon={<StatusCircle state={circleOf(status)} size={16} />} meta={meta} onClick={() => onNavigate({ name: "agent", id: run.id })} />
     {finished ? null : <RunWait run={d} now={p.now} />}
     <Approvals {...p} />
     {p.team?.parts.map(part => <div className="talk-part" key={part.id} data-object={"run:" + part.id}>
       <BasedLinkRow label={part.data.title || part.name} meta={agentName(part.data.agentID, p.snap.agents ?? []) + " · " + (WORD[part.data.status] ?? part.data.status)}
         icon={<StatusCircle state={circleOf(part.data.status)} size={16} />} onClick={() => onNavigate({ name: "agent", id: part.id })} />
       <Approvals {...p} run={part} />
-      {isRunFinished(part.data.status) && part.data.result && <p className="t-desc">{part.data.result}</p>}
+      {isRunFinished(part.data.status) && part.data.result && <div className="chat-text"><AnswerMarkdown text={part.data.result} streaming={false} /></div>}
     </div>)}
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}
     {finished ? <div className="thread-actions">

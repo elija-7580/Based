@@ -3,7 +3,7 @@
 // kommen als fertige Bausteine von außen; das Feld zeichnet keine eigenen Menüs (28.12.2026).
 import { PicturePicker, PictureStrip, usePictures, type PictureDraft } from "./PictureDraft.js";
 import { composing } from "../shell/composing.js";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedIconButton, type BasedMenuItem } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { mayRefocus, useDictation } from "./useDictation.js";
 import { DraftPages } from "./DraftPages.js";
@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Icon } from "../icons.js";
 
 export interface ComposerProps {
+  documentAction?: BasedMenuItem | undefined;
   pictures?: PictureDraft | undefined;
   pictureRecipient?: string | undefined;
   client?: StoreClient;
@@ -64,7 +65,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, pictures, pictureRecipient, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, pictures, pictureRecipient, documentAction, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
   const pictureChanged = !!attached.images.length && !pictures?.matches(pictureRecipient);
@@ -225,15 +226,26 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
   useEffect(() => {
     const el = field.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    const form = el.form;
     let width = el.clientWidth, frame = 0;
     // Erst im nächsten Bild messen: die Höhe im Beobachter selbst zu ändern, meldet Safari als Fehler („ResizeObserver loop“).
     const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => refit.current(el));
+      // When project, model or access wraps, reserve the measured controls and hints
+      // before rounding the available writing space down to whole lines in CSS.
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (form && !document.documentElement.hasAttribute("data-phone")) {
+          const rest = Math.ceil(form.getBoundingClientRect().height - el.getBoundingClientRect().height) + "px";
+          if (form.style.getPropertyValue("--composer-rest") !== rest) form.style.setProperty("--composer-rest", rest);
+        }
+        if (el.clientWidth === width) return;
+        width = el.clientWidth;
+        refit.current(el);
+      });
     });
     observer.observe(el);
+    if (form) observer.observe(form);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [live]);
 
@@ -287,15 +299,15 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
         ) : (
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
-        <div className="composer-bar">
+        <div className="composer-bar" role="group" aria-label="Message controls">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
-          {pictures && live && <PicturePicker draft={pictures} recipient={pictureRecipient}
+          {pictures && live && <PicturePicker draft={pictures} recipient={pictureRecipient} documentAction={documentAction}
             disabled={disabled || dictation.active || sending || attached.busy} />}
           {tools}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
-          {onAttach ? (
+          {onAttach && !pictures ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>
               <Icon name="plus" size={18} />
             </button>
@@ -310,7 +322,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
               <Icon name="stop" size={14} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || pictureChanged || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} title={busy ? "Queue message · Enter" : "Send · Enter"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || pictureChanged || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
             <Icon name="send" size={16} />
           </button>
           </span>

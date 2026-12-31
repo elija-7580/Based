@@ -47,17 +47,42 @@ function fixture() {
     flushSync(() => field().dispatchEvent(paste));
     await vi.waitFor(() => expect(host.querySelector("img")).toBeTruthy());
   };
-  const documentFile = async () => {
+  const documentFile = async (beforeChoice?: () => void) => {
     const input = host.querySelector<HTMLInputElement>('input[accept*=".txt"]')!;
     const file = Object.assign(new File(["sample"], "sample.txt"), { arrayBuffer: async () => new TextEncoder().encode("sample").buffer });
-    host.querySelector<HTMLButtonElement>('[aria-label="Attach document"]')!.click();
+    flushSync(() => host.querySelector<HTMLButtonElement>('[aria-label="Attach"]')!.click());
+    const option = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes("Attach document"));
+    expect(option).toBeDefined();
+    flushSync(() => option!.click());
+    beforeChoice?.();
     Object.defineProperty(input, "files", { value: [file] });
     flushSync(() => input.dispatchEvent(new Event("change", { bubbles: true })));
-    await vi.waitFor(() => expect(host.textContent).toContain("sample.txt"));
+    if (!beforeChoice) await vi.waitFor(() => expect(host.textContent).toContain("sample.txt"));
   };
   render();
   return { host, field, button, type, submit, render, picture, documentFile, send, upload, store, owns, login };
 }
+
+it("offers both supported file types at one entry point and isolates a late choice from a new project", async () => {
+  const t = fixture();
+  t.type("Check this");
+  const bar = t.host.querySelector('[role="group"][aria-label="Message controls"]')!;
+  expect(bar.querySelectorAll('button[aria-label="Attach"]')).toHaveLength(1);
+  expect(bar.querySelectorAll('button[aria-label="Add pictures"], button[aria-label="Attach document"]')).toHaveLength(0);
+  expect(bar.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+  const input = t.host.querySelector<HTMLInputElement>('input[accept*=".txt"]')!;
+  const open = vi.spyOn(input, "click").mockImplementation(() => {});
+  await t.documentFile(() => t.render(t.store.createProject("Studio").id));
+  expect(open).toHaveBeenCalledOnce();
+  expect(t.host.querySelector('[aria-label="Add pictures"]')).toBeTruthy();
+  expect(t.host.querySelector('input[accept*=".txt"]')).toBeNull();
+  expect(t.field().value).toBe("");
+  t.render();
+  expect(t.field().value).toBe("Check this");
+  expect(t.host.textContent).not.toContain("sample.txt");
+  expect(t.send).not.toHaveBeenCalled();
+  expect(t.upload).not.toHaveBeenCalled();
+});
 
 it("blocks pictures before Enter when the queue is unavailable or the project uses an override", async () => {
   const t = fixture();

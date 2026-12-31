@@ -3,7 +3,7 @@
 
 import { useRef, useSyncExternalStore, type ClipboardEvent } from "react";
 import { MAX_CHAT_IMAGES, MAX_CHAT_IMAGE_BYTES, validChatImages, type ChatImage } from "@based/brain";
-import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import type { ModelChoice } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
 
@@ -143,12 +143,18 @@ export function usePictures(draft = idle) {
 }
 
 /** Hold the intended destination while the system picker is open. */
-export function PicturePicker({ draft, recipient, disabled }: { draft: PictureDraft; recipient: string | undefined; disabled: boolean }) {
+export function PicturePicker({ draft, recipient, disabled, documentAction }: {
+  draft: PictureDraft; recipient: string | undefined; disabled: boolean; documentAction?: BasedMenuItem | undefined;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<{ draft: PictureDraft; recipient: string | undefined } | null>(null);
+  const choose = () => { target.current = { draft, recipient }; input.current?.click(); };
   return <>
-    <BasedIconButton label="Add pictures" icon={<Icon name="image" size={18} />} disabled={disabled}
-      onClick={() => { target.current = { draft, recipient }; input.current?.click(); }} />
+    {documentAction && !disabled
+      ? <BasedMenu label="Attach" variant="ghost" icon={<Icon name="attach" size={18} />} items={[
+        { label: "Add pictures", description: limit, onSelect: choose }, documentAction,
+      ]} />
+      : <BasedIconButton label={documentAction ? "Attach" : "Add pictures"} icon={<Icon name={documentAction ? "attach" : "image"} size={18} />} disabled={disabled} onClick={choose} />}
     <input ref={input} hidden multiple type="file" accept="image/png,image/jpeg" disabled={disabled}
       onChange={event => {
         const chosen = Array.from(event.currentTarget.files ?? []);
