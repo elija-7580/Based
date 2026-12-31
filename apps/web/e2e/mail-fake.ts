@@ -12,6 +12,7 @@ import type { DeliveryEntry, MailDeliveryApi, MailSendInput } from "@based/brain
 
 export interface MailFakeOptions {
   scheduled?: boolean;
+  rejected?: string[];
   /** Home already checks account metadata before the user opens Mail. */
   accountsError?: { message: string; status: number };
   /** Mit wie vielen Konten die Attrappe startet (0: leerer Zustand, „Add account“ legt das erste an). */
@@ -348,6 +349,7 @@ export function installMailFake(opts: MailFakeOptions) {
       if (re) re.answered = true;
       add({ threadId: re?.threadId ?? `t-sent-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, cc: input.cc ?? [], subject: input.subject, text: input.text, date: Date.now(), folder: "Sent" });
       bump();
+      if (opts.rejected) return { rejected: opts.rejected };
     },
     saveDraft: (input: { accountId: string; from?: Addr; to: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
       control.drafts.push(input);

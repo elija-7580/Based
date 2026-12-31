@@ -489,7 +489,17 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const filling = s.accountDialog !== undefined || s.signatureDialog !== undefined || naming || s.composing === NEW_DRAFT;
   const pickedThreads = s.picked?.length ? s.threads.filter((t) => s.picked!.includes(t.id)) : [];
   const dialogs = <div className="mail-fill" hidden={!filling}><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxForm store={store} /><ComposeDialog store={store} client={client} /></div>;
-  const windows = <MailboxDialog store={store} />;
+  const windows = <>
+    <MailboxDialog store={store} />
+    {s.partialSend && <BasedDialog open title="Sent to some recipients" onClose={store.dismissPartialSend} testID="mail-partial-send"
+      actions={<BasedButton label="Done" variant="primary" onClick={store.dismissPartialSend} />}>
+      <p>The mail server rejected these addresses and accepted the rest. If you resend, send only to the addresses below.</p>
+      <div style={{ overflowWrap: "anywhere", userSelect: "text" }}>
+        {s.partialSend.rejected.map((address, i) => <div key={i}>{address}</div>)}
+      </div>
+      {s.partialSend.taskOpen && <p>The linked task is still open.</p>}
+    </BasedDialog>}
+  </>;
 
   // In der iPhone-App zeichnet iOS Liste, Unterhaltung, Schreiben, Konto und Signatur. Entwürfe mit Bildern oder fremdem HTML stehen weiter hier.
   const phone = useIsPhone(), shell = phone && nativeScreens();

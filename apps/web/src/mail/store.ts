@@ -152,6 +152,7 @@ export interface MailState {
   sendingKey?: string | undefined;
   sendError?: string | undefined;
   toast?: MailToast | undefined;
+  partialSend?: { rejected: string[]; taskOpen: boolean } | undefined;
   /** Laufende, noch nicht bestätigte Änderungen. */
   pending: number;
   accountDialog?: AccountDialog | undefined;
@@ -711,7 +712,7 @@ export class MailStore {
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
-        composing: undefined, drafts: {}, sending: false, sendingKey: undefined, listLoading: false, loadingMore: false, more: false, openError: undefined, sendError: undefined, toast: undefined, offline: false, error: undefined,
+        composing: undefined, drafts: {}, sending: false, sendingKey: undefined, listLoading: false, loadingMore: false, more: false, openError: undefined, sendError: undefined, toast: undefined, partialSend: undefined, offline: false, error: undefined,
         unread: undefined, deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
       void this.init(true);
     });
@@ -2421,6 +2422,8 @@ export class MailStore {
     }
   }
 
+  dismissPartialSend = () => this.set({ partialSend: undefined });
+
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */
   async send(key: string, input: MailSendInput, afterSend?: () => Promise<boolean>): Promise<boolean> {
     const job = this.begin(key, input);
@@ -2430,9 +2433,16 @@ export class MailStore {
       await this.otherWay(job, true);
       const { id, settled } = await this.order(key, job.draft, NOW + standOf(job.draft));
       // Ohne Antwort bleibt die Kennung: noch einmal gedrückt, auch nach einem Neustart, gibt der Server das erste Ergebnis.
-      try { await job.api.send(payload, id); } catch (e) { if (!unanswered(e)) { settled(); void this.flushDrafts(); } throw e; }
+      let result: Awaited<ReturnType<MailApi["send"]>>;
+      try { result = await job.api.send(payload, id); } catch (e) { if (!unanswered(e)) { settled(); void this.flushDrafts(); } throw e; }
       settled();
       this.done(job);
+      // Keine zweite Zustellung an bereits angenommene Adressen. Eine verknüpfte Aufgabe bleibt bis zur Klärung offen.
+      if (result?.rejected.length) {
+        if (job.session === this.session) this.set({ partialSend: { rejected: result.rejected, taskOpen: !!afterSend } });
+        void this.refresh();
+        return true;
+      }
       this.toast("Sent", "info");
       if (afterSend) {
         try {

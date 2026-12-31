@@ -360,7 +360,8 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       const input = read(withFiles, body);
       if (!input.ok) return input.reply;
       try {
-        if (mode === "send") await mail.send(input.value); else await mail.saveDraft(input.value);
+        if (mode === "send") return json({ ok: true, ...await mail.send(input.value) });
+        await mail.saveDraft(input.value);
         return json({ ok: true });
       } catch (e) { return failed(e); }
     }, { bodyLimit: 28 << 20, ...(mode === "send" ? SENT : DRAFT) });
@@ -368,7 +369,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/send", async ({ body }) => {
     const input = read(sendInput, body);
     if (!input.ok) return input.reply;
-    try { await mail.send(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
+    try { return json({ ok: true, ...await mail.send(input.value) }); } catch (e) { return failed(e); }
   }, { bodyLimit: MAIL_SEND_BODY_LIMIT, ...SENT });
   router.add("POST", "/mail/v1/drafts", async ({ body }) => {
     const input = read(sendInput, body);

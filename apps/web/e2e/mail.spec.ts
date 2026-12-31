@@ -578,6 +578,25 @@ test("Mail: HTML nur im abgeschotteten Rahmen, Bilder erst nach Erlaubnis, Zitat
   await expect(reader.getByRole("button", { name: /original formatting|plain text/ })).toHaveCount(0);
 });
 
+test("Mail: partial SMTP acceptance names refused addresses without offering a second send", async ({ page }) => {
+  const rejected = ["lee@northwind.example", "sam@northwind.example"];
+  await start(page, { accounts: 1, rejected });
+  await expect(rows(page).first()).toBeVisible();
+  await page.getByRole("button", { name: "Compose" }).click();
+  const dialog = page.getByTestId("mail-compose-dialog");
+  await dialog.getByRole("combobox", { name: "To", exact: true }).fill(["ann@northwind.example", ...rejected].join(", "));
+  await dialog.getByLabel("Subject").fill("Dinner");
+  await dialog.getByLabel("Message").fill("Shall we cook together?");
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  const notice = page.getByTestId("mail-partial-send");
+  for (const address of rejected) await expect(notice.getByText(address)).toBeVisible();
+  await expect(notice).not.toContainText("ann@northwind.example");
+  await expect(dialog).toBeHidden();
+  await notice.getByRole("button", { name: "Done" }).click();
+  await expect(notice).toBeHidden();
+  expect(await control(page, ({ c }) => c.sent.length, null)).toBe(1);
+});
+
 test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen fragt nur mit Text", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });

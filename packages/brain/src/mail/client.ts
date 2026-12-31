@@ -130,7 +130,10 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
       retry: key => once("/mail/v1/delivery/" + id(key) + "/retry", {}),
       dismiss: async key => { await call("POST", "/mail/v1/delivery/" + id(key) + "/dismiss", {}); },
     },
-    send: async (input: MailSendInput, op) => { await once(input.attachments?.length ? "/mail/v1/outbox/send" : "/mail/v1/send", input, op, MAIL_UNSURE.send); },
+    send: async (input: MailSendInput, op) => {
+      const result = await once<{ rejected?: string[] }>(input.attachments?.length ? "/mail/v1/outbox/send" : "/mail/v1/send", input, op, MAIL_UNSURE.send);
+      if (result.rejected?.length) return { rejected: result.rejected };
+    },
     saveDraft: async (input: MailSendInput, op) => { await once(input.attachments?.length ? "/mail/v1/outbox/drafts" : "/mail/v1/drafts", input, op, MAIL_UNSURE.draft); },
     reviewCandidates: async account => (await call<{ rows: ReplyReview[] }>("GET", "/mail/v1/review/candidates" + query({ account }))).rows,
     prepareReply: async (accountId, messageId, text) => { await call("POST", "/mail/v1/review", { accountId, messageId, text }); },

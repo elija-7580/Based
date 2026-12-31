@@ -2470,11 +2470,12 @@ export class MailService implements MailApi {
     return { compose, original, recipients: [...new Set([...to, ...cc, ...bcc].map((a) => a.address.trim()).filter(Boolean))] };
   }
 
-  async send(input: MailSendInput): Promise<void> {
+  async send(input: MailSendInput) {
     const account = this.requireAccount(input.accountId);
     if (account.paused) throw new MailError("This account is paused. Resume it to send mail.", 409);
     const { compose, original, recipients } = await this.outgoing(input, account, true);
-    return this.submit(account, compose, recipients, original);
+    const rejected = await this.submit(account, compose, recipients, original);
+    if (rejected.length) return { rejected };
   }
 
   /**
@@ -2551,6 +2552,7 @@ export class MailService implements MailApi {
         void w.run((s) => w.syncFolder(s, sent.path)).catch(() => undefined);
       }
     });
+    return rejected;
   }
 
   /** Festgehaltene Kopien in „Sent“ ablegen; was scheitert, kommt beim nächsten ganzen Abgleich wieder dran (eine Woche lang). */

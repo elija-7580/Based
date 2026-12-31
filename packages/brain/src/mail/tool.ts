@@ -580,7 +580,8 @@ async function draft(api: MailApi, accounts: readonly MailAccount[], a: Args): P
 async function send(api: MailApi, accounts: readonly MailAccount[], a: Args): Promise<ToolResult> {
   const c = await compose(api, accounts, a, true);
   if ("isError" in c) return c;
-  await api.send(c.input);
+  const result = await api.send(c.input);
+  if (result?.rejected.length) return ok(`Sent from ${c.account.email}${about(c.input)}. The mail server refused ${result.rejected.join(", ")} and accepted the other recipients. Do not send to everyone again.`);
   return ok(`Sent from ${c.account.email} ${recipients(c.input)}${about(c.input)}.`);
 }
 
