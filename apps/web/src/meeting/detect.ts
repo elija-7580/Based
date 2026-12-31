@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-// Feedback 18. 11.: Kleines Fenster „Meeting detected · Start transcribing“, wenn eine Meeting-App (Zoom, Teams, Meet
-// im Browser …) das Mikrofon einschaltet – wie Notion. Nur in der Mac-App: die Hülle sagt über `mic_users`, welche
+// Feedback 18. 11.: Kleines Fenster „Meeting detected · Start transcribing“, wenn eine bekannte native Meeting-App
+// (Zoom, Teams …) das Mikrofon einschaltet – wie Notion. Nur in der Mac-App: die Hülle sagt über `mic_users`, welche
 // Apps gerade über das Mikrofon aufnehmen (CoreAudio, ohne mitzuhören). Hier liegt nur die Entscheidung (rein,
 // getestet) und das Nachfragen alle paar Sekunden; das Fenster selbst steht in meetingPrompt.tsx.
 import { isTauri } from "../desktop.js";
 
-/** Bundle-ID-Anfang → Name. Andere Apps (Diktat, Siri, Sprachmemos …) lösen nichts aus. */
+/** Bundle-ID-Anfang → Name. Generische Browser-Prozesse sagen nicht, ob es einen Anruf oder z. B. Diktat,
+ * Sprachnachrichten oder eine eigene Audioaufnahme gibt (#818). Bei Browsern bleibt nur der bewusste manuelle Start. */
 const KNOWN: readonly (readonly [string, string])[] = [
   ["us.zoom", "Zoom"],
   ["com.microsoft.teams", "Microsoft Teams"],
@@ -20,16 +21,6 @@ const KNOWN: readonly (readonly [string, string])[] = [
   ["desktop.whatsapp", "WhatsApp"],
   ["ru.keepcoder.telegram", "Telegram"],
   ["org.telegram", "Telegram"],
-  ["com.google.chrome", "Chrome"],
-  ["com.apple.safari", "Safari"],
-  // Safari (und andere WebKit-Apps) nehmen über den GPU-Prozess von WebKit auf. Läuft Based selbst, fragt niemand.
-  ["com.apple.webkit.gpu", "Safari"],
-  ["org.mozilla.firefox", "Firefox"],
-  ["com.microsoft.edgemac", "Edge"],
-  ["com.brave.browser", "Brave"],
-  ["company.thebrowser", "Arc"],
-  ["com.vivaldi", "Vivaldi"],
-  ["com.operasoftware", "Opera"],
 ];
 
 /** Legacy marker from older macOS shells. Unknown microphone owners are intentionally ignored by detection. */
