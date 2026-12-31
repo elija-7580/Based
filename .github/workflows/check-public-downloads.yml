@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Check public downloads and waitlist
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/check-public-downloads.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inventory remaining public release assets and temporary builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[] | select(.draft==false) | .assets[].name' | sort | uniq -c > "$RUNNER_TEMP/names"
+          echo "Public release assets by name"
+          sed -n '1,30p' "$RUNNER_TEMP/names"
+          gh api --paginate "$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false) | .name' |
+            sed -E 's/[0-9]+(\.[0-9]+)+/version/g' | sort | uniq -c | sort -rn
+      - name: Check public website and download pause
+        run: |
+          set -euo pipefail
+          curl -fsS https://basednotes.app/ -o "$RUNNER_TEMP/website"
+          curl -fsS https://basednotes.app/beta/ -o "$RUNNER_TEMP/beta"
+          grep -qi 'waitlist' "$RUNNER_TEMP/beta"
+          echo 'Site and waitlist available'
+          for attempt in {1..12}; do
+            code=$(curl -sS -o "$RUNNER_TEMP/status" -w '%{http_code}' https://basednotes.app/api/download)
+            echo "Check $attempt returned $code"
+            if [[ "$code" == 403 ]] && grep -q 'Downloads are paused' "$RUNNER_TEMP/status"; then
+              echo 'Downloads paused on production'
+              exit 0
+            fi
+            sleep 60
+          done
+          exit 1
