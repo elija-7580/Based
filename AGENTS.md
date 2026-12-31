@@ -24,6 +24,8 @@ Vorher den [Designablauf](.claude/skills/based-design/SKILL.md) befolgen. Maßge
 Plattformausnahmen ist [elements.md](docs/design/elements.md). [Checkliste](docs/quality/checklist.md) für alle
 berührten Ansichten abarbeiten, Bilder nach den [Bildregeln](docs/design/screens/README.md) auswählen und jeden
 behobenen Mangel mit einem Test absichern. Unabhängige Befunde separat als „Feinschliff · …“ (UX/Polish) erfassen.
+Vor jedem PR mit sichtbarer Änderung den [UX-Review](.claude/skills/based-ux-review/SKILL.md) durchführen.
+Im PR Vorher und Nachher mit Beispieldaten belegen, nach Korrekturen erneut prüfen und fehlende Belege offen benennen.
 Im Ergebnis „Checkliste: geprüft …, behoben …, offen …“ festhalten.
 
 ## Datenformat (BSD-569)
