@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { readBriefing, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
@@ -38,6 +38,7 @@ export interface SchedulerOptions {
   deadOwner?: AgentRunnerOptions["deadOwner"];
   /** Was außerhalb des Workspaces dazukam (neueste Mail), als kurze Kennung: entscheidet mit, ob der Hauptagent nachsieht. */
   outside?: (() => string) | undefined;
+  pollBriefing?: () => boolean;
   routineUsage?: RoutineUsage;
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
@@ -69,10 +70,11 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
+    briefing: (id, now) => readBriefing(agents.store, id, now),
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
     conversation: () => a(() => agents.conversation()),
-    memories: () => a(() => brain.memories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
+    memories: () => a(() => brain.activeMemories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
   };
 }
 
@@ -118,6 +120,7 @@ export class Scheduler {
     this.owner = opts.owner ?? "server:" + randomUUID();
     this.agents = new AgentStore(store, this.now, opts.deviceID, opts.pinnedOnly);
     this.agents.outside = opts.outside;
+    this.agents.pollBriefing = opts.pollBriefing;
     this.runRows = new RunRows(store, this.agents, { onError: () => opts.log?.warning("scheduler: run row failed") });
     this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {

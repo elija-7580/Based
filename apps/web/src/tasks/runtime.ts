@@ -6,7 +6,7 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  readConnected, type BriefingScope, CHECK_IN_ID, AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
@@ -67,6 +67,20 @@ export function clientTaskBackend(client: StoreClient): TaskBackend {
   };
 }
 
+async function connectedSources(client: StoreClient, id: string, nowMs: number) {
+  const scope = await client.agents<BriefingScope | undefined>({ op: "briefingScope", id, nowMs });
+  if (!scope) return;
+  return readConnected(scope, nowMs, {
+    mail: async (now, previous) => {
+      const api = await mailStore().mailApi();
+      if (!api) return [];
+      const { mailBriefingSources } = await import("@based/brain/mail");
+      return mailBriefingSources(api, now, previous);
+    },
+    calendars: (now, zone) => calendarStore().briefing(now, zone),
+  });
+}
+
 export function clientRunBackend(client: StoreClient): AgentRunBackend {
   const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
@@ -81,7 +95,15 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     projects: () => q({ op: "projects" }),
     schedules: () => q({ op: "schedules" }),
     claimSchedule: (id, nowMs) => q({ op: "claimSchedule", id, nowMs }),
-    fireDueSchedule: (id, nowMs) => q({ op: "fireDueSchedule", id, nowMs }),
+    fireDueSchedule: (id, nowMs) => {
+      const connected = id === CHECK_IN_ID && !!(mailStore().getState().accounts.length ||
+        calendarStore().getState().calendars.length || calendarStore().getState().writable.length);
+      return q({ op: "fireDueSchedule", id, nowMs, connected });
+    },
+    briefing: async (id, nowMs) => {
+      const connected = await connectedSources(client, id, nowMs);
+      if (connected) return q({ op: "readBriefing", id, nowMs, connected });
+    },
     chatCreate: (title) => client.chatCreate(title),
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
@@ -89,7 +111,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
     conversation: () => q({ op: "conversation" }),
-    memories: () => brain.memories(), saveOwn: (m) => brain.saveOwn(m),
+    memories: () => brain.activeMemories(), saveOwn: (m) => brain.saveOwn(m),
   };
 }
 
@@ -340,7 +362,11 @@ export class TasksRuntime {
         const run = runID ? this.client.getState().agents?.runs.find((r) => r.id === runID) : undefined;
         return !!run && asksInConversation(run.data) && n !== "remember" && specs?.write.includes(n) === true;
       },
-      call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
+      call: async (name, input) => {
+        if (!runID) return this.client.chatTool(name, input);
+        const connected = name === "manage_commitment" ? await connectedSources(this.client, runID, this.now()) : undefined;
+        return this.client.agents({ op: "runWorkspaceTool", runID, name, input, ...(connected && { connected }) });
+      },
     };
   }
 

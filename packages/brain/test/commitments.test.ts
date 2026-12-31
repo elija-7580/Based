@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { addRow, derivedID, ensureWorkspaceTasks, MemoryPersistence, pv, rowsOf, setValue, trashPages, WorkspaceStore } from "@based/core";
+import { describe, expect, it } from "vitest";
+import { CHECK_IN_ID, CHECK_IN_ROLE } from "../src/agents/checkIn.js";
+import { fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE } from "../src/agents/records.js";
+import type { BriefingItem, BriefingSource } from "../src/home/sourceState.js";
+import { changeCommitment, commitmentEvidence, commitmentLines, commitmentStates, followUpSince } from "../src/memory/commitments.js";
+
+const hour = 3_600_000;
+const start = +new Date(2026, 11, 30, 11);
+const nextDay = start + 24 * hour;
+const friday = +new Date(2027, 0, 1);
+const monday = +new Date(2027, 0, 4);
+function setup() {
+  const persistence = new MemoryPersistence();
+  const open = () => new WorkspaceStore({ node: "device", persistence, now: () => fromMs(start) });
+  const store = open();
+  const db = store.databases.get(ensureWorkspaceTasks(store)!.databaseID)!;
+  const date = db.properties.find(p => p.type === "date" && /due/i.test(p.name))!;
+  const taskRowID = addRow(store, db.id, { title: "Send proposal" })!;
+  setValue(store, taskRowID, date.id, pv("date", { start: fromMs(friday), includeTime: false, remind: true }));
+  const common = { taskRowID, contactID: "anna", projectID: "alpha" };
+  const mail: BriefingItem = commitmentEvidence({ ...common, id: "m", title: "Angebot", detail: "Freitag ist bestätigt.", href: "based://mail/m", direction: "in", atMs: start - hour });
+  const chat: BriefingItem = commitmentEvidence({ ...common, id: "c", title: "Wie wäre es mit Montag?", href: "based://chat/c", direction: "in", atMs: start - hour / 2 });
+  const reply = (title: string) => commitmentEvidence({ ...common, id: "r", href: chat.href, direction: "in", title, atMs: start + hour });
+  const source = (source: string, items: BriefingItem[]): BriefingSource => ({ source, account: "account", fromMs: start - 2 * hour, toMs: nextDay + 4 * hour, items });
+  const sources = [source("mail", [mail]), source("chat", [chat])];
+  const due = (s = store) => s.blocks.get(taskRowID)!.values![date.id];
+  const question = () => commitmentStates(store, sources, start)[0]!.conflict!;
+  const follow = () => changeCommitment(store, sources, start, { op: "follow", taskRowID, dueMs: nextDay });
+  return { store, open, taskRowID, sources, mail, chat, source, reply, due, question, follow, db };
+}
+
+describe("one deadline, one follow-up per task", () => {
+  it("shows a single question, accepts a correction and reloads the same task and evidence without stale suggestions", () => {
+    const t = setup();
+    t.sources[1]!.items.push(t.chat);
+    const before = t.store.revision;
+    const q = t.question();
+    expect(t.store.revision).toBe(before);
+    expect(q.evidence.map(i => i.id)).toEqual(["m", "c"]);
+    expect(q.question).toMatch(/Friday.+Monday/);
+    expect(q.proposedMs).toBe(monday);
+    expect(commitmentLines(commitmentStates(t.store, t.sources, start))).toHaveLength(1);
+    changeCommitment(t.store, t.sources, start, { op: "resolve", taskRowID: t.taskRowID, choice: "accept", key: q.key });
+    t.follow();
+    const restarted = t.open();
+    expect(rowsOf(restarted, t.db.id)).toHaveLength(1);
+    expect(t.due(restarted)).toMatchObject({ date: { _0: { day: "2027-01-04", remind: true } } });
+    t.sources[0]!.items.push({ ...t.mail, id: "old", atMs: start - 10 });
+    t.sources[1]!.items.push(t.reply("Ja, Montag passt."));
+    expect(commitmentStates(restarted, t.sources, nextDay)).toMatchObject([{ followUp: { status: "answered" } }]);
+    expect(commitmentLines(commitmentStates(restarted, t.sources, nextDay))).toEqual([]);
+    changeCommitment(restarted, t.sources, nextDay, { op: "undo", taskRowID: t.taskRowID });
+    expect(t.due(restarted)).toMatchObject({ date: { _0: { day: "2027-01-01" } } });
+  });
+
+  it("only asks once after a successful visible briefing, still allowing the same choice and an explicit later reminder", () => {
+    const t = setup();
+    const key = t.question().key;
+    const record = (id: string, status: string, quiet: boolean) => t.store.transact("Briefing", tx => putRecord(t.store, tx, RUN_TYPE, id, "Check-in", {
+      v: 1, kind: "schedule", status, quiet, agentID: MAIN_AGENT_ID, scheduleID: CHECK_IN_ID, role: CHECK_IN_ROLE,
+      startedAt: fromMs(start), briefing: { atMs: start, attention: [key], cursors: [] },
+    }));
+    record("quiet", "done", true);
+    record("failed", "failed", false);
+    expect(t.question().question).toContain("?");
+    record("visible", "done", false);
+    const restarted = t.open();
+    const states = commitmentStates(restarted, t.sources, start + hour);
+    expect(states[0]?.conflict).toMatchObject({ key, asked: true });
+    expect(commitmentLines(states).join()).not.toContain("?");
+    changeCommitment(restarted, t.sources, start + hour, { op: "resolve", choice: "later", taskRowID: t.taskRowID, key });
+    expect(commitmentStates(restarted, t.sources, nextDay)).toEqual([]);
+    const later = commitmentStates(restarted, t.sources, nextDay + hour)[0]!.conflict!;
+    expect(later.key).not.toBe(key);
+    expect(later.question).toContain("?");
+  });
+
+  it("does not mistake quotes, another project, contact or period for this decision or accept a stale choice", () => {
+    const t = setup();
+    const key = t.question().key;
+    for (const other of [{ projectID: "beta" }, { contactID: "other-anna" }, { periodID: "next" }, { quoted: true }]) {
+      t.sources[0]!.items = [{ ...t.mail, periodID: "now" }];
+      t.sources[1]!.items = [{ ...t.chat, ...other }];
+      expect(commitmentStates(t.store, t.sources, start)).toEqual([]);
+      expect(() => changeCommitment(t.store, t.sources, start, { op: "resolve", choice: "accept", taskRowID: t.taskRowID, key })).toThrow(/changed/);
+    }
+    expect(t.reply("> Montag ist bestätigt.")).toMatchObject({ quoted: true });
+    expect(t.reply("Abwesenheitsnotiz")).toMatchObject({ reply: "auto" });
+  });
+
+  it.each(["keep", "separate", "later"] as const)("remembers %s through a restart without changing the date", choice => {
+    const t = setup();
+    const before = t.due();
+    changeCommitment(t.store, t.sources, start, { op: "resolve", choice, taskRowID: t.taskRowID, key: t.question().key });
+    expect(t.due()).toEqual(before);
+    expect(commitmentStates(t.open(), t.sources, start + hour)).toEqual([]);
+    expect(commitmentStates(t.open(), t.sources, nextDay)).toHaveLength(choice === "later" ? 1 : 0);
+  });
+
+  it("checks all channels with their account and interval, including replies in a partial read", () => {
+    const t = setup();
+    t.follow();
+    expect(followUpSince(t.open())).toBe(start);
+    const status = (sources: BriefingSource[]) => commitmentStates(t.store, sources, nextDay)[0]!.followUp!;
+    const chat = t.sources[1]!, mail = t.sources[0]!;
+    for (const missing of [[], [mail], [chat], [mail, { ...chat, account: "elsewhere" }], [chat, { ...mail, gap: "Missing" }],
+      [mail, { ...chat, fromMs: start + 1 }], [chat, { ...mail, toMs: nextDay - 1 }]]) {
+      expect(status(missing).status).toBe("unknown");
+      expect(status(missing).draft).toBeUndefined();
+    }
+    const automatic = t.reply("Out of office");
+    const other = { ...t.reply("Confirmed"), contactID: "other-anna" };
+    expect(status([mail, { ...chat, items: [automatic, other] }])).toMatchObject({ status: "due", draft: expect.stringContaining("Send proposal") });
+    expect(status([mail, { ...chat, items: [t.reply("Maybe")] }]).status).toBe("unknown");
+    const comment = t.reply("Confirmed");
+    delete comment.projectID;
+    expect(status([mail, { ...chat, items: [comment] }]).status).toBe("answered");
+    expect(status([{ ...chat, gap: "Incomplete archive", items: [t.reply("Confirmed")] }]).status).toBe("answered");
+    expect(() => t.follow()).toThrow(/already/);
+  });
+
+  it("requires a verified answer in the same mail thread when the person is unknown", () => {
+    const t = setup();
+    delete t.mail.contactID;
+    delete t.chat.contactID;
+    t.follow();
+    const restarted = t.open();
+    const status = () => commitmentStates(restarted, t.sources, nextDay)[0]!.followUp!.status;
+    t.sources[1]!.items.push(t.reply("Confirmed"));
+    expect(status()).toBe("unknown");
+    const mail = { ...t.reply("Confirmed"), href: t.mail.href };
+    delete mail.contactID;
+    t.sources[0]!.items.push(mail);
+    expect(status()).toBe("answered");
+  });
+
+  it("respects quiet hours, pause, snooze, manual confirmation and task completion", () => {
+    const t = setup();
+    t.follow();
+    const status = (at = nextDay) => commitmentStates(t.store, t.sources, at)[0]?.followUp?.status;
+    expect(status(start)).toBe("waiting");
+    expect(status(nextDay + 12 * hour)).toBe("waiting");
+    changeCommitment(t.store, t.sources, start, { op: "pause", taskRowID: t.taskRowID });
+    expect(status()).toBe("paused");
+    changeCommitment(t.store, t.sources, start, { op: "snooze", taskRowID: t.taskRowID, dueMs: nextDay + hour });
+    expect(status()).toBe("waiting");
+    expect(status(nextDay + hour)).toBe("due");
+    changeCommitment(t.store, t.sources, nextDay, { op: "answered", taskRowID: t.taskRowID });
+    expect(status()).toBe("answered");
+    expect(followUpSince(t.store)).toBeUndefined();
+    const prop = t.db.properties.find(p => p.type === "status")!;
+    setValue(t.store, t.taskRowID, prop.id, pv("status", prop.statusGroups!.at(-1)!.optionIDs[0]!));
+    expect(status()).toBeUndefined();
+  });
+
+  it("a successful check-in receipt stops further drafts after a source disappears without retaining its contents", () => {
+    const t = setup();
+    t.follow();
+    const receipt = derivedID("reply-received", t.taskRowID, String(nextDay));
+    const record = (id: string, status: string) => t.store.transact("Check-in receipt", tx => putRecord(t.store, tx, RUN_TYPE, id, "Check-in", {
+      v: 1, kind: "schedule", status, agentID: MAIN_AGENT_ID, scheduleID: CHECK_IN_ID, role: CHECK_IN_ROLE,
+      startedAt: fromMs(start + hour), briefing: { atMs: start + hour, attention: [], cursors: [], answered: [receipt] },
+    }));
+    record("failed", "failed");
+    expect(followUpSince(t.open(), nextDay)).toBe(start);
+    record("ok", "done");
+    const restarted = t.open();
+    expect(followUpSince(restarted, start)).toBe(start);
+    expect(followUpSince(restarted, nextDay)).toBeUndefined();
+    const result = commitmentStates(restarted, [], nextDay);
+    expect(result[0]?.followUp?.status).toBe("answered");
+    expect(JSON.stringify(result)).not.toMatch(/Freitag|Montag|anna|draft":/);
+    restarted.userID = "u-other";
+    expect(commitmentStates(restarted, t.sources, nextDay)).toEqual([]);
+    trashPages(t.store, [t.taskRowID]);
+    expect(commitmentStates(t.store, t.sources, nextDay)).toEqual([]);
+  });
+});

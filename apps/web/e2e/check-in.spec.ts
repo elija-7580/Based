@@ -60,6 +60,13 @@ for (const theme of ["light", "dark"]) {
     // Gelesen: Der Reiter sagt wieder, worum es geht.
     await page.keyboard.press("ControlOrMeta+j");
     await expect(page.getByTestId("agent-button")).toHaveText("Ask your main agent");
+    const briefing = page.getByTestId("daily-briefing-chat");
+    await expect(briefing).toContainText("needs an answer by noon", { timeout: 12_000 });
+    await shot(page, `home-${theme}`, browserName);
+    await briefing.click();
+    await expect(page.getByTestId("main-conversation").getByText(/needs an answer by noon/)).toBeVisible();
+    const runs = await agents<{ data: { role?: string; chatID?: string } }[]>(page, { op: "runs" });
+    expect(runs.filter(r => r.data.role === "watcher").map(r => r.data.chatID)).toEqual([undefined]);
   });
 }
 

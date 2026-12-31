@@ -20,3 +20,9 @@ it("only what can't come back asks as „Delete forever“", () => {
   expect(["delete_forever", "drive_delete_forever", "empty_trash"].every(deletesForever)).toBe(true);
   expect(["trash_page", "drive_trash", "calendar_delete_event", "delete_forever_notes", undefined].some(deletesForever)).toBe(false);
 });
+
+it("names the deadline decision or follow-up action without exposing identifiers", () => {
+  expect(approvalText("manage_commitment", { op: "resolve", choice: "accept", key: "secret" })).toBe("Wants to move the task to the proposed deadline");
+  expect(approvalText("manage_commitment", { op: "follow", due: "2027-01-05T11:00:00+01:00" })).toMatch(/^Wants to schedule a follow-up for .+/);
+  expect(approvalText("manage_commitment", { op: "undo" })).toBe("Wants to undo the last deadline decision");
+});

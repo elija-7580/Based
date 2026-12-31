@@ -49,8 +49,9 @@ export function fakeMail(accounts: MailAccount[], messages: MailMessage[] = [], 
       let all = [...groups.values()].map(summary).sort((a, b) => b.date - a.date);
       if (q.unread) all = all.filter((t) => t.unread);
       if (q.flagged) all = all.filter((t) => t.flagged);
-      if (q.before !== undefined) all = all.filter((t) => t.date < q.before!);
-      if (q.q) all = all.filter((t) => `${t.subject} ${t.snippet}`.toLowerCase().includes(q.q!.toLowerCase()));
+      if (q.before !== undefined) all = all.filter((t) => t.date < q.before! || (t.date === q.before && !!q.beforeId && t.id > q.beforeId));
+      if (q.q && /^after:\d{4}-\d{2}-\d{2}$/.test(q.q)) all = all.filter(t => t.date >= Date.parse(q.q!.slice(6)));
+      else if (q.q) all = all.filter((t) => `${t.subject} ${t.snippet}`.toLowerCase().includes(q.q!.toLowerCase()));
       const limit = q.limit ?? 50;
       return { threads: all.slice(0, limit), more: all.length > limit };
     },

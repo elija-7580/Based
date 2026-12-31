@@ -6,16 +6,17 @@ import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, isProjectTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
-import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
+import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, isCheckIn, waitingNow, type CheckInSettings } from "./checkIn.js";
 import { runStep, type AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { basedTool } from "../tools/toolNames.js";
 import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingContext } from "../memory/decisions.js";
+import { commitmentStates } from "../memory/commitments.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { objectLinks } from "../domain/links.js";
-import { pagePathCandidates, Permissions } from "./permissions.js";
+import { Permissions } from "./permissions.js";
 import { githubIssueRowID } from "./taskCreate.js";
 import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
@@ -251,6 +252,7 @@ export interface RunPatch {
   foreign?: true;
   /** Nachgesehen und nichts gefunden (`RunData.quiet`). */
   quiet?: true;
+  briefing?: RunData["briefing"];
   durationMs?: number;
   modelRef?: string;
   /** Tatsächliche Auswahl des Planers, nur am Hauptlauf eines Projektauftrags. */
@@ -290,6 +292,7 @@ const MAX_EXAMPLES = 20;
 export class AgentStore {
   /** Was ansteht und nur der Host kennt, als kurze Kennung (checkIn.ts); der Server nennt hier die neueste Mail. */
   outside: (() => string) | undefined;
+  pollBriefing: (() => boolean) | undefined;
 
   constructor(readonly store: WorkspaceStore, private readonly nowMs: () => number = () => Date.now(), readonly deviceID?: string, readonly pinnedOnly = false) {
     if (deviceID !== undefined && !isAgentDeviceID(deviceID)) throw new Error("Choose a valid agent device ID.");
@@ -1047,6 +1050,7 @@ export class AgentStore {
       if (patch.writeTracking) d.writeTracking = true;
       if (patch.foreign) d.foreign = true;
       if (patch.quiet) d.quiet = true;
+      if (patch.briefing && patch.status === "done" && d.conversation === MAIN_CONVERSATION) d.briefing = patch.briefing;
       if (patch.writeAttempt) d.writeAttempt = patch.writeAttempt;
       if (patch.retry) {
         d.retryCount = (d.retryCount ?? 0) + 1;
@@ -1618,14 +1622,7 @@ export class AgentStore {
     const main = this.main().permissions;
     const permissions = Permissions.from(main.rules, main.mode).layered(agent.permissions?.rules).layered(projectRules);
     const brain = this.brain ??= new AgentBrain(this.store);
-    return from(brain).filter(m => {
-      if (!m.title.trim()) return false;
-      const paths = pagePathCandidates(this.store, m.id);
-      return !["based.recall", "based.about_me", "based.read_page"].some(tool => {
-        const verdict = permissions.ruleVerdict({ tool, paths, argument: m.id }, false);
-        return verdict && verdict.effect !== "allow";
-      });
-    });
+    return from(brain).filter(m => m.title.trim() && brain.canUseMemory(m.id, permissions));
   }
 
   /**
@@ -1637,6 +1634,7 @@ export class AgentStore {
   useDecision(runID: string, memoryID: string, tool: string): string {
     const name = basedTool(tool) ?? "", run = this.run(runID);
     if (!run || run.data.status !== "running") throw new Error("This works only inside an active run.");
+    if (isCheckIn(run.data)) throw new Error("A check-in can only read.");
     if (startsForeign(run.data)) throw new Error("This run read text written by others, so changes need the user's yes. Make the call and the user is asked.");
     if (!DECIDABLE_TOOLS.has(name)) throw new Error(`A decision never covers ${name || "this"}. Make the call; if it needs permission, the user is asked.`);
     const project = run.data.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, run.data.projectID) : undefined;
@@ -1870,7 +1868,7 @@ export class AgentStore {
    * Termin, bevor sie abgeglichen haben, entsteht derselbe Record statt zwei Läufen. Gibt es den Agenten nicht mehr,
    * entsteht ein abgebrochener Lauf mit Grund (nie still als Hauptagent). `undefined`: nichts fällig.
    */
-  fireDueSchedule(id: string, nowMs = this.nowMs()): Rec<RunData> | undefined {
+  fireDueSchedule(id: string, nowMs = this.nowMs(), connected = false): Rec<RunData> | undefined {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
     let slot = s?.data.nextAt;
     if (this.store.isReadOnly || !s?.data.enabled || !onAgentDevice(s.data, this.deviceID, this.pinnedOnly) || slot === undefined || toMs(slot) > nowMs) return undefined;
@@ -1892,11 +1890,14 @@ export class AgentStore {
     // Von selbst nachsehen (checkIn.ts): nicht in der Ruhezeit, und nur, wenn seit dem letzten Mal etwas dazugekommen ist.
     let seen: string[] | undefined;
     if (s.data.checkIn) {
-      seen = waitingNow(this.store, nowMs, this.outside?.());
+      const followUps = commitmentStates(this.store, [], nowMs).flatMap(({ taskRowID, followUp }) =>
+        followUp && (followUp.status === "unknown" || followUp.status === "due") ? ["follow " + taskRowID + " " + followUp.dueMs] : []);
+      seen = waitingNow(this.store, nowMs, this.outside?.(), followUps);
+      const pollSources = connected || this.pollBriefing?.();
       const known = new Set(s.data.checkIn.seen);
       // Scheiterte der letzte Blick (kein Modell, kein Netz), hat noch niemand gesehen, was da war.
       const missed = this.runs().find((r) => r.data.scheduleID === id && r.data.status !== "queued")?.data.status === "failed";
-      if ((!missed && seen.every((x) => known.has(x))) || !inHours(s.data.checkIn, nowMs, s.data.timeZone)) {
+      if ((!pollSources && !missed && seen.every((x) => known.has(x))) || !inHours(s.data.checkIn, nowMs, s.data.timeZone)) {
         const skip = this.advanceSchedule({ ...s.data, nextAt: slot }, nowMs);
         this.store.transact("Schedule", (tx) => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, skip.apply), { undoable: false });
         return undefined;
@@ -1908,6 +1909,8 @@ export class AgentStore {
         trigger: { kind: "schedule" }, result: "Skipped: the agent of this routine no longer exists." };
     const advance = this.advanceSchedule({ ...s.data, nextAt: slot }, nowMs);
     data.trigger = { kind: "schedule", dueAt: slot, ...(advance.missed ? { missed: advance.missed, coveredThrough: fromMs(nowMs) } : {}) };
+    // Existing schedules keep their stored preferences. Use the current read-only instructions on each new check.
+    if (s.data.checkIn && id === CHECK_IN_ID) data.instructions = CHECK_IN_PROMPT;
     const run = this.prepareRun(data);
     this.store.transact("Schedule", (tx) => {
       // Dauert ein Lauf länger als der Abstand der Termine, wartet höchstens einer dahinter: der neueste.

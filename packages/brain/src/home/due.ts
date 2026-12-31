@@ -3,12 +3,14 @@
 // Property und einer Status- oder Checkbox-Property. Eine Zeile ist fällig, wenn ihr Datum (erste Datums-Property,
 // Beginn) im Fenster liegt und sie nicht erledigt ist (Status in der Gruppe „Complete“ bzw. Checkbox angehakt).
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
-import { containingPage, databaseOfRow, isRunsDatabase, isTrashed, liveScan, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type StoreChange, type WorkspaceStore } from "@based/core";
+import { containingPage, databaseOfRow, isRunsDatabase, isTrashed, liveScan, parseKey, plainText, resolveDate, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type StoreChange, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/basics.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 import { isDayTitle } from "./dayPage.js";
 
 export interface DueItem {
+  /** Derived for personal Home and the main conversation. Never stored on the row. */
+  priority?: import("./priorities.js").TaskPriority;
   rowID: string;
   title: string;
   databaseID: string;
@@ -62,7 +64,8 @@ export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => st
  * stiller Schnitt nimmt immer die spätesten Tage weg. `cuts` (aufsteigend) teilt das Fenster in Abschnitte; `limit`
  * gilt dann je Abschnitt, damit ein voller Tag die folgenden nicht verdrängt.
  */
-export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = Infinity, cuts: readonly number[] = [], exclude?: ReadonlySet<string>): DueItem[] {
+export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = Infinity, cuts: readonly number[] = [], exclude?: ReadonlySet<string>,
+  options?: { keepOlder: ReadonlySet<string>; compare: (a: string, b: string) => number }): DueItem[] {
   const found: { row: Block; dueMs: number; allDay: boolean; db: Database }[] = [];
   for (const db of store.databases.values()) {
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
@@ -81,13 +84,13 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
       if (exclude?.has(row.id) || row.props?.isTemplate) continue;
       const v = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
       if (!v) continue;
-      const at = toMs(v.start);
-      if (at < fromMs || at > toMs_ || rule.isDone(row)) continue;
+      const at = toMs(resolveDate(v).start);
+      if ((at < fromMs && !options?.keepOlder.has(row.id)) || at > toMs_ || rule.isDone(row)) continue;
       found.push({ row, dueMs: at, allDay: !v.includeTime, db });
     }
   }
   // Titel erst nach dem Sortieren, nur bis `limit` voll ist: ein großer Tracker hat tausende fällige Zeilen.
-  found.sort((a, b) => a.dueMs - b.dueMs || (a.row.id < b.row.id ? -1 : 1));
+  found.sort((a, b) => a.dueMs - b.dueMs || options?.compare(a.row.id, b.row.id) || (a.row.id < b.row.id ? -1 : 1));
   const out: DueItem[] = [];
   let part = 0, taken = 0;
   for (const { row, dueMs, allDay, db } of found) {
@@ -141,7 +144,7 @@ export function openTaskList(store: WorkspaceStore, ids?: readonly string[], lim
     if (!rule || rule.isDone(row)) continue;
     const at = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
     const item = { rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: plainText(db.title) || "Tasks" };
-    if (at) dated.push({ ...item, dueMs: toMs(at.start), allDay: !at.includeTime });
+    if (at) dated.push({ ...item, dueMs: toMs(resolveDate(at).start), allDay: !at.includeTime });
     else if (undated.length < limit) undated.push({ ...item, dueMs: 0, allDay: true, undated: true });
   }
   return [...dated.sort((a, b) => a.dueMs - b.dueMs), ...undated].slice(0, limit);
@@ -254,6 +257,6 @@ export interface DueState {
 export function dueState(store: WorkspaceStore, rowID: string): DueState | null {
   const row = store.blocks.get(rowID), db = databaseOfRow(store, rowID), rule = db && dueRule(db);
   if (!row || !rule || isTrashed(store, rowID)) return null;
-  const at = (row.values?.[rule.date.id] as { date?: { _0?: { start: number } } } | undefined)?.date?._0?.start;
-  return { title: titleOf(store, rowID) || "Untitled", done: rule.isDone(row), changedMs: toMs(row.updatedAt), ...(at === undefined ? {} : { dueMs: toMs(at) }) };
+  const at = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
+  return { title: titleOf(store, rowID) || "Untitled", done: rule.isDone(row), changedMs: toMs(row.updatedAt), ...(at === undefined ? {} : { dueMs: toMs(resolveDate(at).start) }) };
 }

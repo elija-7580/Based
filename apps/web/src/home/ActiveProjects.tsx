@@ -5,8 +5,8 @@ import { projectHomeHidden, projectHomePins } from "../shell/storage.js";
 import { useProjectOnlyRows } from "../tasks/personalIssues.js";
 import { useMemo, useSyncExternalStore } from "react";
 import type { AgentSnapshot } from "@based/brain";
-import type { HomeList } from "@based/brain/home";
-import { markdownPlain } from "@based/core";
+import { HOME_GROUP_LABEL, type HomeList, type ProjectPriority } from "@based/brain/home";
+import { dateText, markdownPlain } from "@based/core";
 import { ProgressCircle } from "@based/ui";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import type { Route } from "../shell/router.js";
@@ -20,26 +20,36 @@ interface Props {
   snap: AgentSnapshot;
   list: HomeList;
   work?: ProjectsWork;
+  priorities?: readonly ProjectPriority[] | undefined;
   onNavigate: (route: Route) => void;
 }
 
 /** Use the same project IDs, priority and tracker counts as Projects. A run is not an extra task. */
-export function ActiveProjects({ snap, list, work, onNavigate }: Props) {
+export function ActiveProjects({ snap, list, work, priorities, onNavigate }: Props) {
   const hidden = useSyncExternalStore(projectHomeHidden.subscribe, projectHomeHidden.get);
   const pins = useSyncExternalStore(projectHomePins.subscribe, projectHomePins.get);
   const backlog = useProjectOnlyRows(snap);
   const rows = useMemo(() => {
     const active = new Set(snap.projects.filter(p => p.data.status === "active").map(p => p.id));
+    const byProject = new Map(priorities?.map(p => [p.projectID, p]));
+    const listed = new Map(list.items.flatMap(item => item.due ? [[item.due.rowID, item.group] as const] : []));
     return projectFlow(snap, list).flatMap(p => {
       if (!active.has(p.id) || hidden.includes(p.id)) return [];
       const step = p.steps.find(s => s.status !== "Result");
-      const tasks = work?.[p.id], task = tasks?.open.find(row => !backlog.has(row.id));
-      if (!step && !task && !pins.includes(p.id)) return [];
+      const priority = byProject.get(p.id), tasks = work?.[p.id];
+      const task = tasks?.open.find(row => !backlog.has(row.id) && (!priorities || priority?.taskRowID === row.id));
+      if (!step && !task && !priority?.progress && !priority?.neglected && !pins.includes(p.id)) return [];
       const done = tasks?.doneIDs.length ?? 0, total = done + (tasks?.open.length ?? 0);
-      const status = step?.status ?? task?.status ?? (task ? "Next" : "Pinned");
-      return [{ id: p.id, name: p.name, status, detail: step?.detail ?? task?.title ?? "", done, total }];
-    }).sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id))).slice(0, LIMIT);
-  }, [snap, list, work, pins, hidden, backlog]);
+      const current = task && listed.get(task.id);
+      const status = step?.status ?? (priority?.progress ? "Update"
+        : priority?.neglected ? "Last active " + dateText(priority.lastMs, { day: "numeric", month: "short", year: "numeric" })
+        : task?.status ?? (current ? HOME_GROUP_LABEL[current] : task ? "Next" : "Pinned"));
+      const detail = step?.detail ?? priority?.progress ?? (current ? priority?.goal
+        : priority?.neglected ? priority.next : task?.title) ?? "";
+      const rank = step ? p.priority : priority?.progress ? 3 : priority?.neglected ? 4 : 5;
+      return [{ id: p.id, name: p.name, status, detail, done, total, rank }];
+    }).sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)) || a.rank - b.rank).slice(0, LIMIT);
+  }, [snap, list, work, priorities, pins, hidden, backlog]);
 
   if (!rows.length) return null;
   return <section className="home-active-projects" aria-label="Active projects" data-testid="home-active-projects">

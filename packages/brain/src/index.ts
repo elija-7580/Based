@@ -24,6 +24,8 @@ export { KEY_NEEDS_HTTPS, keyNeedsHttps } from "./key-address.js";
 export * from "./meeting.js";
 export { cleanTranscript, dropEcho, dropHallucinations, isSilenceGuess, isStockLine, isSubtitleCredit } from "./transcript-clean.js";
 export * from "./agents/index.js";
+export * from "./agents/briefing.js";
+export * from "./memory/commitments.js";
 export * from "./inbox/index.js";
 // 12.12.2026: gemeinsame Befehle und Leseschnittstellen (docs/architecture/domain-commands.md), als Namensraum, weil
 // Namen wie TaskView oder ok/fail sonst mit bestehenden Exporten zusammenstoßen.

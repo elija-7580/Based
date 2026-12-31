@@ -57,7 +57,7 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten und gibt
   // sich nichts selbst frei). „team“ gehört dazu, damit die Leitung eines Squads mit `delegate_task` verteilen kann;
   // `WorkspaceTools.callForRun` lässt das nur der Leitung zu.
-  const workspaceTools = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] }); // kurze Liste für das Modell, alles aufrufbar
+  const workspaceTools = new WorkspaceTools(store, { commitmentApprovals: true, groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] }); // kurze Liste für das Modell, alles aufrufbar
   const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail, { pdf: pdfTextNode })] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []), ...(o.github ? [o.github] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
@@ -289,7 +289,7 @@ export class ServerAgents {
     let talkTools: WorkspaceTools | undefined;
     return async (req) => {
       const talk = req.runID ? new AgentStore(this.store).run(req.runID)?.data : undefined;
-      const workspace = (talk && isConversationTurn(talk) ? (talkTools ??= new WorkspaceTools(this.store)) : workspaceTools).host(req.runID);
+      const workspace = (talk && isConversationTurn(talk) ? (talkTools ??= new WorkspaceTools(this.store, { commitmentApprovals: true })) : workspaceTools).host(req.runID);
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       // A run pinned to a subscription must never silently spend API credit on retry.
       if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);

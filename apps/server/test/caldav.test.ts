@@ -35,6 +35,22 @@ afterEach(async () => {
 });
 
 describe("CalDAV am Server", () => {
+  it("uses only the agent's calendar accounts for a briefing", async () => {
+    const f = fake(), now = Date.UTC(2026, 11, 13, 9);
+    let tokens = 0;
+    const accounts = new CalDavAccounts({ fetch: f.fetch, google: () => [{ id: "google", mailbox: "owner", user: "owner@example.org",
+      token: async () => { tokens++; throw new Error("not permitted"); }, remove() {} }] });
+    expect(await accounts.briefing(now, "UTC")).toEqual([]);
+    await accounts.add({ server: "https://stub.test/", user: "me@icloud.com", password: "app-pw" });
+    f.files.set("https://stub.test/h/home/event.ics", ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:event", "SUMMARY:Planning",
+      "DESCRIPTION:PRIVATE", "DTSTART:20261213T140000Z", "DTEND:20261213T150000Z", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
+    const sources = await accounts.briefing(now, "UTC");
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.items.map(i => i.title)).toEqual(["Planning"]);
+    expect(JSON.stringify(sources)).not.toMatch(/PRIVATE|app-pw|owner|\.ics/);
+    expect(tokens).toBe(0);
+  });
+
   it("die Anmeldung geht nur an https-Adressen, auch wenn der Server eine andere nennt; Antworten sind begrenzt", async () => {
     const asked: string[] = [];
     const client = new CalDavClient({ server: "https://cal.example/", user: "me", password: "pw" }, async (url) => {

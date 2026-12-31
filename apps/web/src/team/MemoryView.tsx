@@ -6,8 +6,8 @@ import { offerUndo } from "../shell/pageUndo.js";
 import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { localModels, toMs, type AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
+import { factText, localModels, toMs, type AgentSnapshot, type MemoryEdit } from "@based/brain";
+import { BasedButton, BasedEmpty, BasedField, BasedInlineForm, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
 import { BrainClient } from "../brain/client.js";
 import type { Route } from "../shell/router.js";
@@ -105,8 +105,9 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   const [squad, setSquad] = useState("");
   const [query, setQuery] = useState("");
   /** Angefangene Namen je Erinnerung: Bei B zu ändern verwirft A nicht (Astra Runde 2, E5-012). */
-  const [edits, setEdits] = useState<Readonly<Record<string, string>>>({});
-  const setEdit = (id: string, title: string | undefined) => setEdits(({ [id]: _, ...rest }) => (title === undefined ? rest : { ...rest, [id]: title }));
+  type Draft = { before: MemoryEdit; next: MemoryEdit };
+  const [edits, setEdits] = useState<Readonly<Record<string, Draft>>>({});
+  const setEdit = (id: string, draft?: Draft) => setEdits(({ [id]: _, ...rest }) => (draft ? { ...rest, [id]: draft } : rest));
   type Command = Parameters<StoreClient["command"]>[0];
   const [undo, setUndo] = useState<{ message: string; run: () => void }>();
   const [error, setError] = useState("");
@@ -128,20 +129,38 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
       const again = (c: Command) => async () => { setUndo(undefined); await client.command(c); reload(n => n + 1); };
       setUndo(inverse ? { message, run: offerUndo(undefined, again(inverse), { label: message.replace(/\.$/, ""), redo: again(command) }) } : undefined);
       // Eine angefangene Änderung an einer anderen Zeile bleibt offen (C05-8).
-      // Beim Umbenennen schließt nur das Feld, das noch dasteht wie abgeschickt.
-      const over = command.op === "rename" ? [command.id] : command.op === "trash" ? command.ids : [];
-      setEdits((now) => Object.fromEntries(Object.entries(now).filter(([id, title]) => !over.includes(id) || (command.op === "rename" && title.trim() !== command.title))));
+      if (command.op === "trash") setEdits(now => Object.fromEntries(Object.entries(now).filter(([id]) => !command.ids.includes(id))));
       reload(n => n + 1);
     } catch { setError("Could not change the memory. Try again."); }
     finally { setBusy(false); }
   }
-  const groups = memoryGroups((memories ?? []).filter(m => matchesMemory(m, snap, query, kind, source, squad)), snap, only || agent);
+  async function correct(draft: Draft) {
+    if (busy) return;
+    const { before } = draft;
+    const next = { ...draft.next, title: draft.next.title.trim(),
+      paragraphs: draft.next.paragraphs.map(p => ({ ...p, text: p.text.trim() })) };
+    setBusy(true);
+    setError("");
+    try {
+      await brain.correctMemory(before, next);
+      const again = (from: MemoryEdit, to: MemoryEdit) => async () => {
+        await brain.correctMemory(from, to);
+        setUndo(undefined);
+        reload(n => n + 1);
+      };
+      setUndo({ message: "Memory edited.", run: offerUndo(undefined, again(next, before), { label: "Memory edited", redo: again(before, next) }) });
+      setEdits(now => Object.fromEntries(Object.entries(now).filter(([, open]) => open !== draft)));
+      reload(n => n + 1);
+    } catch { setError("Couldn’t save the change. Review the current memory and try again."); }
+    finally { setBusy(false); }
+  }
+  const groups = memoryGroups((memories ?? []).filter(m => matchesMemory(m, snap, query, kind, source, squad)), snap, only || agent, true);
   const [sort, setSort] = useListPreference("memory.sort", "recent");
   if (sort === "name") for (const group of groups) group.rows.sort((a, b) => a.title.localeCompare(b.title));
   const batch = useBatchSelection(groups.flatMap(g => g.rows.map(r => r.entry.id)));
   if (failed) return <BasedButton label="Reload memories" onClick={() => reload(n => n + 1)} />;
   if (!memories) return null;
-  const all = memoryGroups(memories, snap);
+  const all = memoryGroups(memories, snap, undefined, true);
 
   const any = { id: "", label: "All" };
   return (
@@ -172,23 +191,37 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
       </div>}
       {squad && <p className="t-desc">Grouped by the recorded run, or by current membership when the run is unavailable.</p>}
       {!all.length ? <BasedEmpty figure={<EmptyDesk area="memory" />} title="Nothing remembered yet" testID="team-memory-empty"
-        description="When an agent saves a fact during a run, it shows up here under that agent, with the page it came from." /> :
+        description="Ask Based to remember a decision. You can review, edit or forget it here." /> :
         !groups.some(g => g.rows.length) && <section role="status">No matching memories. <BasedButton label="Clear filters" onClick={() => { setSource(""); setKind(""); setSquad(""); setQuery(""); setAgent(""); }} /></section>}
       {groups.map(g => (
-        <section key={g.agentID} className="team-work" aria-label={g.name + " memory"} data-testid="team-memory-group">
+        <section key={g.agentID} className="team-work" aria-label={g.agentID === "user" ? "Your memory" : g.name + " memory"} data-testid="team-memory-group">
           <h2 className="t-section team-memory-head">{g.name}<span className="t-meta"> · {g.rows.length} {g.rows.length === 1 ? "memory" : "memories"}</span></h2>
-          <ul className="group" aria-label={"What " + g.name + " remembers"}>
+          <ul className="group" aria-label={g.agentID === "user" ? "Your memories" : "What " + g.name + " remembers"}>
             {g.rows.map(({ entry: m, title, status }) => {
               const ids = [m.id];
               const draft = edits[m.id];
-              const save = () => {
-                if (draft?.trim()) void change({ op: "rename", id: m.id, title: draft.trim() }, { op: "rename", id: m.id, title: m.title }, "Memory edited.");
-              };
+              const valid = draft?.next.title.trim() && draft.next.paragraphs.every(p => p.text.trim());
+              const save = () => { if (draft && valid) void correct(draft); };
+              const text = factText(m.body);
               return <li {...batch.row(m.id)} key={m.id} className="row memory-controls" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
                 {batch.check(m.id, title)}
+                {draft ? <div className="grow">
+                  <BasedInlineForm title="Edit memory" onClose={() => setEdit(m.id)} busy={busy} onSubmit={save}
+                    actions={<>
+                      <BasedButton label="Cancel" disabled={busy} variant="ghost" onClick={() => setEdit(m.id)} />
+                      <BasedButton label="Save" disabled={busy || !valid} variant="primary" keys="Mod+Enter" onClick={save} />
+                    </>}>
+                    <BasedField label="Memory title" autoFocus required value={draft.next.title} disabled={busy}
+                      onChange={title => setEdit(m.id, { ...draft, next: { ...draft.next, title } })} onEnter={save} />
+                    {draft.next.paragraphs.map((p, index) => <BasedTextArea key={p.id} rows={2} required disabled={busy}
+                      label={draft.next.paragraphs.length === 1 ? "Memory text" : "Memory text " + (index + 1)} value={p.text}
+                      onChange={text => setEdit(m.id, { ...draft, next: { ...draft.next, paragraphs: draft.next.paragraphs.map(v => v.id === p.id ? { ...v, text } : v) } })} />)}
+                  </BasedInlineForm>
+                </div> : <>
                 <span className="grow">
                   <strong>{title}</strong>
-                  <span className="t-desc"> · {m.kind}{status !== "Active" && " · " + status} · Saved by {g.name}
+                  {text && text !== title && <span> · {text}</span>}
+                  <span className="t-desc"> · {m.kind}{status !== "Active" && " · " + status} · This workspace · {g.agentID === "user" ? "Saved by you" : g.agentID === "shared" ? "Origin unknown" : "Saved by " + g.name}
                     {m.createdAt !== undefined && " · " + new Date(toMs(m.createdAt)).toLocaleString()}
                   </span>
                   {origins(m.body).map((link, i) => {
@@ -196,13 +229,8 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
                     return route && <span key={i}> · from <BasedButton variant="ghost" label={link.title} onClick={() => onNavigate(route)} /></span>;
                   })}
                 </span>
-                {draft !== undefined ? <>
-                  <BasedField label="Memory title" autoFocus value={draft} onChange={title => setEdit(m.id, title)} onEnter={save} />
-                  <BasedButton label="Save" disabled={busy || !draft.trim()} onClick={save} />
-                  <BasedButton label="Cancel" variant="ghost" onClick={() => setEdit(m.id, undefined)} />
-                </> : <>
                   <BasedButton label="Open" variant="ghost" ariaLabel={"Open memory " + title} onClick={() => onNavigate({ name: "page", id: m.id })} />
-                  <BasedButton label="Edit" variant="ghost" onClick={() => setEdit(m.id, title)} />
+                  {m.edit && <BasedButton label="Edit" variant="ghost" onClick={() => m.edit && setEdit(m.id, { before: m.edit, next: m.edit })} />}
                   <BasedButton label={m.pinned ? "Unpin" : "Pin"} variant="ghost" disabled={busy} onClick={() => void change({ op: "favorite", ids, on: !m.pinned }, { op: "favorite", ids, on: !!m.pinned }, m.pinned ? "Removed from Favorites." : "Pinned to Favorites.")} />
                   <BasedButton label="Forget" variant="ghost" disabled={busy} ariaLabel={"Forget " + title} onClick={() => void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.")} />
                 </>}

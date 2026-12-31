@@ -524,3 +524,29 @@ der Anmeldung, Freigabe für das eigene Netz, nur Lesen, Rechner) und am Mac `br
 ## Bildnachrichten in Agentenläufen
 
 `agentRun.props.run.pictureCount` und `userMessage.pictureCount` sind optionale Zahlen. Die Bilder liegen bis zum Start des zugehörigen Laufs nur im Arbeitsspeicher des ausführenden Servers. Nach einem Neustart ohne Bilder schlägt die Anfrage fehl. Ein neuer Versuch erfordert erneutes Senden mit den Bildern. Alte Einträge bleiben unverändert. Die Bildroute setzt einen aktualisierten Server voraus.
+
+### Fristentscheidungen und Nachfassen · 31.12.2026
+
+Erst nach einer bestätigten Aktion entsteht für die Aufgabe ein eigener Block vom Typ `agentCommitment` unter `w`
+mit der Kennung `derivedID("agentCommitment", taskRowID)`. In `props.commitment` stehen `v: 1`, die `taskRowID`
+und `decisions`. Eine Entscheidung hält den vorherigen und den gewählten Kalendertag (`before`, `after` als
+`YYYY-MM-DD`), Zeitpunkt, Auswahl und abgeleitete Kennungen der Frage und Belege fest. Das optionale `follow`
+enthält Beginn und Fälligkeit in Unix-Millisekunden, Zustand und abgeleitete Kennungen der Antwortkanäle und,
+soweit bekannt, von Kontakt oder Mailverlauf, Projekt und Zeitraum. Beide können mit `runID` auf die Bestätigung verweisen.
+Absender, Kontonamen und Nachrichtentexte werden hier nicht gespeichert. Ältere Clients können die Aufgabe
+weiter nutzen. Unbekannte Versionen oder Zustände werden nicht überschrieben. Das Lesen verändert keine
+bestehenden Aufgaben, Erinnerungen oder Dateien. Es gibt keine neue Tabelle und keine Migration.
+
+### Lesestand des Tagesbriefings · 31.12.2026
+
+Ein erfolgreicher Hauptgesprächs- oder Check-in-Lauf kann im vorhandenen Run-Record ein optionales
+`briefing` tragen. `atMs` ist der Lesezeitpunkt in Unix-Millisekunden. `cursors` enthält je `source`
+und `account` den letzten Abruf (`fetchedMs`), den letzten sichtbaren Stand (`shownMs`) und bei Lücken
+den frühesten offenen Zeitpunkt (`gapFromMs`). `seen` und optional `unshown` sind abgeleitete Kennungen
+von gelesenen beziehungsweise noch nicht gezeigten Versionen. `attention` und optional `answered`
+speichern abgeleitete Kennungen für offene Entscheidungen und erkannte Antworten. Die optionalen
+`choices` ordnen Aufgaben-IDs und Entscheidungsschlüssel für die nächste Antwort einander zu.
+Sie erteilen keine Freigabe. Die Quelltexte der Nachrichten und Kontonamen werden nicht in den
+Lesestand kopiert. Ein stiller Lauf ändert den letzten gezeigten Stand nicht. Fehlt der Lesestand,
+kann der nächste Abruf mit einem überlappenden Tagesfenster beginnen. Es gibt keine Migration.
+Der kontrollierte Ablauf steht in `apps/server/test/main-agent-days.test.ts`.

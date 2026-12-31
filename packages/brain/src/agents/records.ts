@@ -155,6 +155,8 @@ export interface RunData {
   conversation?: string;
   /** Der Hauptagent hat von selbst nachgesehen und nichts gefunden (checkIn.ts): steht nicht im Gespräch. */
   quiet?: boolean;
+  /** Source coverage only. No account labels, message bodies or tool arguments. */
+  briefing?: import("./briefing.js").BriefingReceipt;
   /** Eine Nachricht im Gespräch: Nach der Antwort merkt sich Based, was der Nutzer darin entschieden hat (28.12.2026, seine Einstellung am Gerät). */
   keepDecisions?: boolean;
   [key: string]: unknown;

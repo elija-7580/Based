@@ -40,14 +40,16 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         inputSchema: obj({
           days: { type: "integer", minimum: 1, maximum: 31, description: "How many days ahead to look for due items (default 7)" },
           home: bool("Use the Daily Home view for today's tasks, pending decisions, active work and undated tasks. Omit days."),
+          include_older: bool("With home only, include older open tasks beyond the usual 90 days."),
         }),
       },
       run: (a) => {
         const now = Date.now();
         if (a.home === true) {
           if (a.days !== undefined) throw new ToolError("For Daily Home omit days.");
-          return dailyOverview(store, now);
+          return dailyOverview(store, now, { includeOlder: a.include_older === true });
         }
+        if (a.include_older === true) throw new ToolError("Set home to true to include older tasks.");
         const days = typeof a.days === "number" ? a.days : 7;
         const today = dayStart(now), tomorrow = dayStart(now, 1);
         const due = dueItems(store, today - 365 * 86_400_000, dayStart(now, days + 1) - 1);

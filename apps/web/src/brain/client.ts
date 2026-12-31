@@ -1,5 +1,5 @@
 // Dünner Zugang zum Agent Brain im Store-Worker (worker/brain.ts) über den vorhandenen StoreClient.
-import type { MemoryKind, MemoryRecord, SemanticHit, SkillCorrection, SkillRecord, SkillRouting, ToolResult, ToolSpec } from "@based/brain";
+import type { MemoryEdit, MemoryKind, MemoryRecord, SemanticHit, SkillCorrection, SkillRecord, SkillRouting, ToolResult, ToolSpec } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import type { BrainAction, BrainStatus, LearnedStatus, ResolvedCitation, SkillImportReport } from "../worker/brain.js";
 import type { StoreClient } from "../worker/client.js";
@@ -20,7 +20,9 @@ export class BrainClient {
   exportSkills(ids?: string[]) { return this.call<ArrayBuffer>(ids ? { op: "exportSkills", ids } : { op: "exportSkills" }); }
   route(query: string, corrections: SkillCorrection[]) { return this.call<SkillRouting>({ op: "route", query, corrections }); }
   skillsByID(ids: string[]) { return this.call<SkillRecord[]>({ op: "skillsByID", ids }); }
-  memories() { return this.call<(MemoryRecord & { createdAt?: number | undefined; pinned?: boolean })[]>({ op: "memories" }); }
+  memories() { return this.call<(MemoryRecord & { createdAt?: number | undefined; pinned?: boolean; edit: MemoryEdit })[]>({ op: "memories" }); }
+  activeMemories() { return this.call<MemoryRecord[]>({ op: "memories", activeOnly: true }); }
+  correctMemory(before: MemoryEdit, next: MemoryEdit) { return this.call<void>({ op: "correctMemory", before, next }); }
   saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined; replaces?: string | undefined }) {
     return this.call<string>({ op: "saveMemory", title: m.title, kind: m.kind, body: m.body, ...(m.updates ? { updates: m.updates } : {}), ...(m.replaces ? { replaces: m.replaces } : {}) });
   }

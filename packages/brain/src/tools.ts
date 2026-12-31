@@ -9,6 +9,8 @@
 // - Geschrieben wird als Agent (BSD-522: Herkunft „ai“/„mixed“, Autor je Block).
 // - `undo_last` nimmt den letzten eigenen Schreib-Aufruf zurück (genau diesen Schritt, auch wenn danach der Mensch
 //   weitergeschrieben hat; was seither geändert wurde, bleibt).
+import { applyCommitment, commitmentTool } from "./tools/commitment.js";
+import type { BriefingSource } from "./home/sourceState.js";
 import { formNote } from "./formText.js";
 import {
   canonicalEqual,
@@ -68,6 +70,8 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 export interface WorkspaceToolsOptions {
+  /** Only the app and server runner can dispatch a confirmed choice in the personal conversation. */
+  commitmentApprovals?: boolean;
   /** Eigene Suche (z. B. der Index, den der Store-Host ohnehin pflegt). Ohne: `index` bzw. ein eigener Volltextindex. */
   search?: (query: string, limit: number, filters?: SearchFilters) => { pageID: string; snippet?: string | undefined }[];
   /** Der Suchindex des Hosts (auch für `recall`). Ohne: eigener Index, beim ersten Gebrauch gebaut. */
@@ -151,7 +155,7 @@ export class WorkspaceTools implements ToolHost {
     const groups = opts.groups ? new Set(opts.groups) : undefined;
     const extra = opts.extra?.(this.ctx) ?? [];
     const hostOwn = new Set(extra.map((d) => d.spec.name));
-    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...workspaceCalendarTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...appTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
+    const all = [...guideTools(), ...pageTools(this.ctx), ...(opts.history ? historyTools(this.ctx, opts.history) : []), ...workspaceTools(this.ctx), ...meetingTools(this.ctx), ...workspaceCalendarTools(this.ctx), ...blockTools(this.ctx), ...boardTools(this.ctx), ...driveTools(this.ctx), ...databaseTools(this.ctx, !groups || groups.has("pages")), ...brainTools(this.ctx), ...agentTools(this.ctx), ...teamTools(this.ctx), ...(opts.commitmentApprovals ? [commitmentTool] : []), ...graphTools(this.ctx), ...inboxTools(this.ctx), ...crmTools(this.ctx), ...appTools(this.ctx), ...extra, this.undoTool(), this.openLinkTool()];
     for (const d of all) {
       if (groups && !groups.has(d.group)) continue;
       if (this.defs.has(d.spec.name)) throw new Error(`Tool ${d.spec.name} is defined twice`);
@@ -208,7 +212,7 @@ export class WorkspaceTools implements ToolHost {
   }
 
   /** Re-read both lease and profile at dispatch, after any approval. Never trust a model-supplied actor. */
-  async callForRun(runID: string, name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
+  async callForRun(runID: string, name: string, input: JSONValue, signal?: AbortSignal, connected?: readonly BriefingSource[]): Promise<ToolResult> {
     const def = this.def(name);
     // Squads auf dem Server (22. 12. 2026): Die Leitung verteilt mit `delegate_task`. Nur sie darf das, die Weitergabe
     // hängt immer an ihrem eigenen Lauf (Modelle lassen `parent_run` weg oder nennen einen fremden), und es gibt eine
@@ -236,6 +240,10 @@ export class WorkspaceTools implements ToolHost {
     if (!agent && run.agentID !== MAIN_AGENT_ID) return { text: "Agent no longer available.", isError: true };
     const model = run.modelRef ?? run.model;
     const actor: Author = { kind: "agent", name: agent?.name ?? "Main agent", ...(model ? { model } : {}) };
+    if (name === commitmentTool.spec.name) {
+      try { return await applyCommitment(this.store, runID, input, actor, signal, connected); }
+      catch (e) { return this.failed(name, e); }
+    }
     // Memory has its own attribution and permission rules. All other writes default to denied.
     if (name === "remember") return this.call(name, input, signal, actor);
     // Elijá 22. 12.: Was der Mensch einzeln erlaubt hat, darf auch außerhalb der Schreibziele geschrieben werden: genau

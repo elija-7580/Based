@@ -4,14 +4,14 @@
 // `calendar_events` für Läufe am Server: Termine aus den Kalender-Links, die am Server liegen (shared-accounts.ts).
 // In der App liest dasselbe Werkzeug die Links des Geräts (apps/web/src/calendar/store.ts).
 import { AgentStore, type ToolHost } from "@based/brain";
-import { calendarToolHost, openCalendar, zoneKnown, type ICSCalendar } from "@based/brain/calendar";
+import { briefingCalendarWindow, calendarBriefing, calendarToolHost, openCalendar, zoneKnown, type ICSCalendar } from "@based/brain/calendar";
 import type { WorkspaceStore } from "@based/core";
 import { fetchCalendar, type CalendarFetchOptions } from "./calendar-routes.js";
 import type { SharedAccounts } from "./shared-accounts.js";
 
 const FRESH_MS = 5 * 60_000;
 
-export function sharedCalendarTools(store: WorkspaceStore, shared: SharedAccounts, opts: CalendarFetchOptions & { now?: () => number } = {}): ToolHost {
+export function sharedCalendarTools(store: WorkspaceStore, shared: SharedAccounts, opts: CalendarFetchOptions & { now?: () => number } = {}) {
   const now = opts.now ?? Date.now;
   const cache = new Map<string, { url: string; at: number; text: string; ics: ICSCalendar }>();
   const active = () => shared.calendars().filter((c) => !c.paused);
@@ -42,5 +42,21 @@ export function sharedCalendarTools(store: WorkspaceStore, shared: SharedAccount
       };
     },
   }, now, zone);
-  return { get specs() { return active().length ? host.specs : []; }, isWrite: () => false, call: (name, input, signal) => host.call(name, input, signal) };
+  const tools: ToolHost = { get specs() { return active().length ? host.specs : []; }, isWrite: () => false, call: (name, input, signal) => host.call(name, input, signal) };
+  return Object.assign(tools, {
+    async briefing(nowMs: number) {
+      const viewer = zone();
+      const range = briefingCalendarWindow(nowMs, viewer);
+      return Promise.all(active().map(async c => {
+        try {
+          const events = (await load(c.id)).events({ ...range, ...(viewer ? { zone: viewer } : {}) })
+            .map(e => ({ ...e, id: c.id + ":" + e.id }));
+          const entry = cache.get(c.id);
+          if (entry && active().some(x => x.id === c.id) && entry.url === shared.calendarURL(c.id))
+            return calendarBriefing(c.id, c.name, events, nowMs, viewer, entry.at);
+        } catch { /* Do not forward fetch errors or subscription URLs. */ }
+        return calendarBriefing(c.id, c.name, undefined, nowMs, viewer);
+      }));
+    },
+  });
 }

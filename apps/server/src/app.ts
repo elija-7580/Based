@@ -33,10 +33,10 @@ import { sharedCalendarTools } from "./shared-calendar-tools.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { ClientDocuments, type GetDocument } from "./mcp-client-document.js";
 import { mcpChallenge, McpGrants, registerMcpOAuth, requestOrigin } from "./mcp-oauth.js";
-import { mailToolHost, type MailApi } from "@based/brain/mail";
+import { mailBriefingSources, mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
 import { noteMailContacts } from "@based/brain/crm";
-import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
+import { AgentBrain, AgentStore, bindBriefingReaders, changesDuringCheckIn, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerPrivateActions } from "./private-actions.js";
 import { AgentBrowser, registerAgentBrowser } from "./agent-browser/index.js";
 import { registerStations } from "./stations/transport.js";
@@ -285,6 +285,12 @@ export function createApp(opts: AppOptions): App {
   if (opts.mail !== false) shared.googleDrive = (input, signal) => mail.driveFile(input, signal);
   const connections = new SharedConnectionTools(sync.store, shared);
   const sharedCalendars = sharedCalendarTools(sync.store, shared, { ...opts.calendar, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
+  bindBriefingReaders(sync.store, {
+    ...(opts.mail === false ? {} : { mail: (now, previous) => mailBriefingSources(mail, now, previous, sync.store) }),
+    calendars: async (now, zone) => (await Promise.all([
+      sharedCalendars.briefing(now), opts.caldav === false ? [] : caldav.briefing(now, zone),
+    ])).flat(),
+  });
   const runFolders = opts.runFolders ? new RunFolders(sync.store, opts.runFolders) : undefined;
   // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
   const booking: { api?: BookingApi } = {};
@@ -298,7 +304,10 @@ export function createApp(opts: AppOptions): App {
   const owners = new RunOwners(db, opts.nowMillis);
   const pictures = new PictureTurns(sync.store);
   const scheduler = new Scheduler(sync.store, { takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
-    ...(opts.mail === false ? {} : { outside: () => mail.newest() }),
+    // A folder can recover without changing the newest inbox message. Compare the actual
+    // account snapshots on each allowed slot before spending a model turn.
+    pollBriefing: () => !!((opts.mail !== false && mail.store.accounts().length) ||
+      (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(opts.coding && opts.agentModels ? { routineUsage: routineUsage(opts.coding, async () => {
       const choice = resolveServerModel(await providerStatus());
@@ -1008,7 +1017,7 @@ export function createApp(opts: AppOptions): App {
       if (device && !app) return error("Access revoked", 401);
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
-        refuse: (name, asks, args, writes) => (run ? runRules.lookOnly(run, asks || writes === true) : undefined) ?? (scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined),
+        refuse: (name, asks, args, writes) => (run ? runRules.lookOnly(run, asks || writes === true || changesDuringCheckIn(name)) : undefined) ?? (scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined),
         ...(run ? { runID: run, askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
         ...(masked ? { redactor: masked } : session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
