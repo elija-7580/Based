@@ -1,12 +1,12 @@
-success 6e6f7091385d1b5e60cce38701665fb1576ae4c9
-  ✓  267 [webkit] › e2e/simple-table.spec.ts:330:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (3.4s)
-  ✓  266 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (4.7s)
-  ✓  268 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.1s)
-  ✓  269 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (4.5s)
+success eeed9b73f29ad1d89ba8f1fd79ce444542552e08
+  ✓  266 [webkit] › e2e/simple-table.spec.ts:330:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (2.9s)
+  ✓  267 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (4.1s)
+  ✓  268 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.3s)
+  ✓  269 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (3.8s)
   -  271 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
+  ✓  270 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.1s)
   -  272 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
   -  273 [webkit] › e2e/start-hang.spec.ts:141:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst
-  ✓  270 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (4.1s)
   -  275 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
   -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
   -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
@@ -51,11 +51,11 @@ success 6e6f7091385d1b5e60cce38701665fb1576ae4c9
   -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  274 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (5.5s)
+  ✓  274 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (4.9s)
   -  319 [webkit] › e2e/start-hang.spec.ts:172:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
-  ✓  320 [webkit] › e2e/start-hang.spec.ts:187:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (3.4s)
-  ✓  321 [webkit] › e2e/start-hang.spec.ts:205:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (11.0s)
-  ✓  322 [webkit] › e2e/start-hang.spec.ts:234:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (1.5s)
+  ✓  320 [webkit] › e2e/start-hang.spec.ts:187:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (3.3s)
+  ✓  321 [webkit] › e2e/start-hang.spec.ts:205:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (10.6s)
+  ✓  322 [webkit] › e2e/start-hang.spec.ts:234:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (1.4s)
 
   58 skipped
-  264 passed (10.7m)
+  264 passed (9.6m)
