@@ -1,61 +1,61 @@
-success eeed9b73f29ad1d89ba8f1fd79ce444542552e08
-  ✓  199 [webkit] › e2e/sidebar-steady.spec.ts:156:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (3.7s)
-  ✓  200 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (4.3s)
-  ✓  201 [webkit] › e2e/sidebar-steady.spec.ts:175:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.9s)
-  ✓  202 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (5.2s)
-  ✓  203 [webkit] › e2e/sidebar-steady.spec.ts:197:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (5.7s)
-  ✓  204 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (4.5s)
-  ✓  206 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (3.3s)
-  ✓  205 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1280×820) (6.1s)
-  ✓  207 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (4.7s)
-  ✓  208 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1728×1000) (6.6s)
-  ✓  210 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (6.5s)
-  ✓  209 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (11.8s)
-(node:22954) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success ff80da9cef1db534b7e763df1854058be927ea8c
+  ✓  167 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (19.2s)
+  ✓  172 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light (6.4s)
+  ✓  174 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark (5.8s)
+  ✓  175 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (4.8s)
+  ✓  173 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (19.0s)
+  ✓  176 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (5.5s)
+  ✓  177 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.3s)
+  ✓  179 [webkit] › e2e/routines.spec.ts:290:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.5s)
+  ✓  180 [webkit] › e2e/routines.spec.ts:317:1 › Create a routine for completed call transcripts (2.0s)
+  ✓  178 [webkit] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1280 × 820) (6.4s)
+  ✓  181 [webkit] › e2e/sidebar-steady.spec.ts:50:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (5.5s)
+  ✓  182 [webkit] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1728 × 1000) (6.3s)
+  ✓  183 [webkit] › e2e/sidebar-steady.spec.ts:85:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (3.3s)
+  ✓  184 [webkit] › e2e/split.spec.ts:23:1 › ⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte (4.8s)
+  ✓  186 [webkit] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (4.7s)
+  ✓  185 [webkit] › e2e/sidebar-steady.spec.ts:104:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (7.4s)
+  ✓  187 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.9s)
+  ✓  188 [webkit] › e2e/sidebar-steady.spec.ts:144:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (4.5s)
+  ✓  189 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.8s)
+  ✓  190 [webkit] › e2e/sidebar-steady.spec.ts:156:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (3.0s)
+  ✓  191 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (2.2s)
+  ✓  192 [webkit] › e2e/sidebar-steady.spec.ts:175:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.2s)
+  ✓  193 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (3.3s)
+  ✓  194 [webkit] › e2e/sidebar-steady.spec.ts:197:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (4.8s)
+  ✓  195 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (4.7s)
+  ✓  197 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (3.8s)
+  ✓  196 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1280×820) (5.2s)
+  ✓  198 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (2.5s)
+  ✓  199 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1728×1000) (6.0s)
+  ✓  200 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (4.3s)
+  ✓  201 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (5.8s)
+(node:22203) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  212 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (3.6s)
-  ✓  213 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (2.6s)
-  -  214 [webkit] › e2e/storage-loss.spec.ts:96:1 › Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“
-{"t":"2026-12-31T12:31:44.729Z","level":"warning","category":"server","message":"access denied","client":"device 10fbc2ee-cdac-4e57-9bc8-e7987bf6de74","path":"/two-factor/v1/start","attempts":1}
-  ✓  215 [webkit] › e2e/storage-loss.spec.ts:110:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (4.3s)
-  ✓  216 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.3s)
-  ✓  211 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (18.1s)
-  ✓  217 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (7.7s)
-{"t":"2026-12-31T12:33:08.422Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  218 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (8.7s)
-  ✓  219 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (6.7s)
-  ✓  221 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (7.7s)
-  ✓  220 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (9.9s)
-  ✓  223 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (717ms)
-  ✓  222 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (7.0s)
-  ✓  225 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.7s)
-  ✓  226 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (7.5s)
-  ✓  224 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (25.4s)
-  ✓  227 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (9.7s)
-  ✓  228 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.2s)
-  ✓  229 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.1s)
-  ✓  230 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.1s)
+  ✓  202 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (9.8s)
+  ✓  204 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (2.7s)
+{"t":"2026-12-31T15:28:23.940Z","level":"warning","category":"server","message":"access denied","client":"device fb118332-9a22-4dda-98ac-a6901aa50848","path":"/two-factor/v1/start","attempts":1}
+  ✓  205 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (2.3s)
+  -  206 [webkit] › e2e/storage-loss.spec.ts:96:1 › Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“
+  ✓  207 [webkit] › e2e/storage-loss.spec.ts:110:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (4.0s)
+  ✓  208 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (2.7s)
+  ✓  203 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (15.6s)
+  ✓  209 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (6.0s)
+{"t":"2026-12-31T15:29:37.075Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  210 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (8.2s)
+  ✓  211 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (6.4s)
+{"t":"2026-12-31T15:30:11.393Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":2}
+  ✓  212 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (9.8s)
+  ✓  213 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.3s)
+  ✓  214 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (435ms)
+  ✓  215 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (5.7s)
+  ✓  217 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.9s)
+  ✓  218 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.5s)
+  ✓  216 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (22.3s)
+  ✓  219 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (7.9s)
+  ✓  220 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (6.0s)
+  ✓  221 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (6.2s)
+  ✓  222 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (6.1s)
 
-
-  1) [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus 
-
-    Error: page.evaluate: Execution context was destroyed, most likely because of a navigation
-
-      300 |   const context = await browser.newContext({ baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
-      301 |   const guest = await context.newPage();
-    > 302 |   const lookAgain = () => guest.evaluate(() => { window.dispatchEvent(new Event("focus")); });
-          |                                 ^
-      303 |   try {
-      304 |     await guest.goto(url);
-      305 |     await guest.getByRole("link", { name: "Open in Based" }).click();
-        at lookAgain (/home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:302:33)
-        at /home/runner/work/Based/Based/apps/web/e2e/gast-abnahme.spec.ts:324:11
-
-    Error Context: test-results/gast-abnahme-Bearbeiten-Li-76dd0-lle-auf-„Can-view“-Link-aus-webkit/error-context.md
-
-    Error Context: test-results/gast-abnahme-Bearbeiten-Li-76dd0-lle-auf-„Can-view“-Link-aus-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus 
   3 skipped
-  218 passed (12.9m)
+  219 passed (11.1m)

@@ -1,61 +1,61 @@
-success eeed9b73f29ad1d89ba8f1fd79ce444542552e08
-  ✓  176 [webkit] › e2e/phone-native-requests.spec.ts:122:1 › Tasks → Requests: Jede Anfrage sagt, worum es geht, und eine Antwort steht als Satz da, ohne Zeichen (F163, F164) (1.6s)
-  ✓  175 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (6.2s)
-  ✓  177 [webkit] › e2e/phone-sheets.spec.ts:47:1 › Filter: Feld wählen, Bedingung einstellen, wieder weg @smoke (2.4s)
-  ✓  179 [webkit] › e2e/phone-sheets.spec.ts:72:1 › Sort und Group sind Blätter, das Gewählte gilt sofort (2.9s)
-  ✓  180 [webkit] › e2e/phone-sheets.spec.ts:90:1 › View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück (2.2s)
-  ✓  178 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (5.9s)
-  ✓  182 [webkit] › e2e/phone-lookup.spec.ts:177:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (2.7s)
-  ✓  181 [webkit] › e2e/phone-sheets.spec.ts:115:1 › View settings: Eigenschaft anlegen, benennen, umbenennen und löschen (3.8s)
-  ✓  184 [webkit] › e2e/phone-sheets.spec.ts:153:1 › Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu verlassen (2.9s)
-  ✓  183 [webkit] › e2e/phone-lookup.spec.ts:201:1 › Pull to search respects the editor, scroll position, other gestures and overlays (4.6s)
-  ✓  185 [webkit] › e2e/phone-sheets.spec.ts:173:1 › Versionsverlauf: erst die Versionen, dann was dastand, dann Restore (2.0s)
-  ✓  186 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (2.7s)
-  ✓  187 [webkit] › e2e/phone-sheets.spec.ts:192:1 › Agenda von Home: Tage als Reiter, Gruppen, und zurück (3.0s)
-  ✓  188 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (3.0s)
-  ✓  189 [webkit] › e2e/phone-sheets.spec.ts:213:1 › Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt (3.2s)
-  ✓  190 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (1.8s)
-  ✓  191 [webkit] › e2e/phone-sheets.spec.ts:248:1 › Was auf die Ablage wartet, ist eine Zeile der Inbox (2.3s)
-  ✓  192 [webkit] › e2e/review-library.spec.ts:24:1 › Library: Suche, Filter und Sortierung bleiben beim Öffnen und Zurück; gleiche Titel zählen in der Liste, die man sieht (3.8s)
-  ✓  193 [webkit] › e2e/phone-sheets.spec.ts:264:1 › Workflow der Aufgaben ist ein Blatt über der Liste und speichert (2.8s)
-  ✓  194 [webkit] › e2e/review-library.spec.ts:42:1 › Library: die Meldung im Kopf verschwindet, wenn man den Schritt zurücknimmt (2.5s)
-  ✓  195 [webkit] › e2e/phone-sheets.spec.ts:283:1 › Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite (2.2s)
-  ✓  196 [webkit] › e2e/review-library.spec.ts:56:1 › Library: ohne Spalte „Location“ steht die Herkunft am Namen, und die Leiste braucht höchstens zwei Zeilen (2.2s)
-  ✓  197 [webkit] › e2e/phone-sheets.spec.ts:303:1 › Open run zeigt den Lauf mit seinen Schritten (3.2s)
-  ✓  198 [webkit] › e2e/review-library.spec.ts:73:1 › People: der Zähler folgt dem Archiv, der Name wird nicht gekürzt, solange Platz ist (2.9s)
-  ✓  199 [webkit] › e2e/phone-sheets.spec.ts:318:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (1.7s)
-  ✓  201 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (3.2s)
-  ✓  202 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (1.8s)
-  ✓  200 [webkit] › e2e/review-library.spec.ts:96:1 › Neue Seite: unberührt verlassen räumt sie weg, Zurück holt sie wieder; mit Titel bleibt sie (6.0s)
-  ✓  204 [webkit] › e2e/review-library.spec.ts:122:1 › Papierkorb: „Empty Trash“ sieht aus wie in den Einstellungen (2.7s)
-  ✓  203 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (3.5s)
-  ✓  206 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (3.2s)
-  ✓  205 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (3.7s)
-  ✓  208 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (2.3s)
-  ✓  207 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (3.2s)
-  ✓  210 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (3.6s)
-  ✓  209 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (4.9s)
-  ✓  211 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (3.0s)
-  ✓  212 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (3.4s)
-  ✓  213 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (2.5s)
-  ✓  215 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (2.8s)
-  ✓  214 [webkit] › e2e/sidebar-menu.spec.ts:25:1 › Seitenmenü: neuer Tab, Link kopieren, Export als Markdown (4.3s)
-  ✓  217 [webkit] › e2e/sidebar-menu.spec.ts:49:1 › Mehrfachauswahl: Open in new tabs und Copy links (3.6s)
-  ✓  216 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.5s)
-  ✓  219 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (3.2s)
-  ✓  218 [webkit] › e2e/sidebar-menu.spec.ts:68:1 › Seitenmenü bleibt im kleinsten Fenster ganz sichtbar (4.6s)
-  ✓  221 [webkit] › e2e/sidebar-menu.spec.ts:97:1 › Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten von Tasks (2.6s)
-  ✓  220 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (5.0s)
-  ✓  222 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (4.8s)
-  ✓  223 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.7s)
-  ✓  225 [webkit] › e2e/sidebar-multi.spec.ts:117:1 › Zugeklappt heißt nicht mehr gewählt, und ein unverändertes Umbenennen schreibt nichts zurück (3.6s)
-  ✓  224 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.1s)
-  ✓  226 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (3.8s)
-  ✓  227 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (5.9s)
-  ✓  228 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (5.2s)
-  ✓  229 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (4.4s)
-  ✓  230 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (1.6s)
-  ✓  231 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.1s)
+success ff80da9cef1db534b7e763df1854058be927ea8c
+  ✓  207 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (4.3s)
+  ✓  208 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (5.9s)
+  ✓  209 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (4.9s)
+  ✓  210 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (3.2s)
+  ✓  211 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (4.6s)
+  ✓  213 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (3.7s)
+  ✓  212 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (6.9s)
+  ✓  214 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (4.2s)
+  ✓  215 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (6.0s)
+  ✓  217 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.9s)
+  ✓  216 [webkit] › e2e/sidebar-menu.spec.ts:25:1 › Seitenmenü: neuer Tab, Link kopieren, Export als Markdown (6.9s)
+  ✓  218 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (4.6s)
+  ✓  219 [webkit] › e2e/sidebar-menu.spec.ts:49:1 › Mehrfachauswahl: Open in new tabs und Copy links (4.8s)
+  ✓  221 [webkit] › e2e/sidebar-menu.spec.ts:68:1 › Seitenmenü bleibt im kleinsten Fenster ganz sichtbar (6.1s)
+  ✓  220 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (7.6s)
+  ✓  222 [webkit] › e2e/sidebar-menu.spec.ts:97:1 › Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten von Tasks (3.1s)
+  ✓  223 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (6.1s)
+  ✓  224 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (7.4s)
+  ✓  225 [webkit] › e2e/sidebar-multi.spec.ts:117:1 › Zugeklappt heißt nicht mehr gewählt, und ein unverändertes Umbenennen schreibt nichts zurück (4.6s)
+  ✓  226 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (6.9s)
+  ✓  227 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (5.6s)
+  ✓  229 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (6.7s)
+  ✓  228 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (7.6s)
+  ✓  230 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (5.0s)
+  ✓  231 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.4s)
+  ✓  232 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.8s)
 
+
+  1) [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('board').and(getByRole('application'))
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('board').and(getByRole('application')) with timeout 5000ms
+      - waiting for getByTestId('board').and(getByRole('application'))
+        13 × locator resolved to <div tabindex="0" class="wb-root" data-objects="0" data-selected="0" role="application" aria-label="Board" data-tool="select" data-testid="board" aria-roledescription="whiteboard">…</div>
+           - unexpected value "inactive"
+
+
+       9 |     await page.keyboard.press(back ? "Shift+Tab" : "Tab");
+      10 |   }
+    > 11 |   await expect(target).toBeFocused();
+         |                        ^
+      12 | }
+      13 | async function library(page: Page) {
+      14 |   await page.goto("/#library");
+        at tabTo (/home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:11:24)
+        at /home/runner/work/Based/Based/apps/web/e2e/area-keys.spec.ts:151:3
+
+    Error Context: test-results/area-keys-Whiteboard-tool--598bc-t-sheet-and-the-tool-badges-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges 
   1 skipped
-  230 passed (10.0m)
+  229 passed (14.6m)
