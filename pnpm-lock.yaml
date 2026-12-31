@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  minimatch@>=7 <11.0.10: ^11.0.10
+  minimatch@>=7 <11.0.10: ^11.0.31
   nodemailer@>=10 <10.1.4: ^10.6.6
   katex@>=0.11.0 <0.18.2: ^0.18.2
   '@types/ssh2>@types/node': ^22.0.0
@@ -2845,8 +2845,8 @@ packages:
     resolution: {integrity: sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==}
     engines: {node: '>=18'}
 
-  minimatch@11.0.20:
-    resolution: {integrity: sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==}
+  minimatch@11.0.31:
+    resolution: {integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -4824,7 +4824,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3
-      minimatch: 11.0.20
+      minimatch: 11.0.31
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
