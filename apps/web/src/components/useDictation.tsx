@@ -45,6 +45,11 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
   // Mac-App: die Freigabe, die macOS verweigert. Dann führt ein Knopf in genau diese Liste der Systemeinstellungen.
   const [denied, setDenied] = useState<MacAccessKind>();
   const active = state === "checking" || state === "active" || state === "stopping";
+  // Startup can already be stopped. Only the recorder's first preview confirms that it is listening.
+  const recording = state === "active" && progress?.since !== undefined;
+  const waiting = state === "checking" ? "Checking voice models…"
+    : state === "stopping" ? progress?.message || "Finishing dictation…" : undefined;
+  const label = waiting ?? (recording ? "Finish dictation" : state === "active" ? "Stop microphone setup" : "Dictate");
   const reset = () => {
     probe.current?.abort();
     probe.current = undefined;
@@ -190,20 +195,20 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     button: <span className="dictation-trigger"
       onContextMenu={e => { e.preventDefault(); configure(); }}
       onClickCapture={e => { if (e.shiftKey && !active) { e.stopPropagation(); configure(); } }}>
-      <BasedIconButton label={active ? "Finish dictation" : "Dictate"} tooltip={active ? "Finish dictation" : "Dictate · Shift-click for language and voice settings"}
-      icon={<Icon name={active ? "stop" : "mic"} size={18} />} disabled={disabled || state === "stopping" || state === "checking" || state === "explain"} testID="dictate"
+      <BasedIconButton label={label} tooltip={active ? label : "Dictate · Shift-click for language and voice settings"}
+      icon={<Icon name={recording ? "stop" : "mic"} size={18} />} disabled={disabled || state === "stopping" || state === "checking" || state === "explain"} testID="dictate"
       onClick={() => { if (active) session.stop(); else start(); }} />
     </span>,
     status: state !== "idle" ? <div className="dictation-status" data-testid="dictation-status">
       {progress?.since !== undefined && <DictationMeter since={progress.since} stream={progress.stream} />}
       <span className="t-desc" role="status">
-        {state === "checking" ? "Checking voice models…"
+        {waiting ? waiting
           : state === "explain" && server ? (server.local ? "Whisper on this Mac." : "Audio goes to your Based server at " + new URL(server.url, window.location.href).host + ".") + " Based remembers this choice for this session."
           : state === "explain" ? (isTauri() ? "Apple may process what you say to turn it into text." : "Your browser may send audio to its speech service.") + " Based remembers this choice for this session."
           : state === "help" && denied ? DENIED[denied]
           : state === "help" && server ? message
           : state === "help" ? message + " Use the microphone on your keyboard or your device’s dictation shortcut."
-          : state === "stopping" ? progress?.message || "Finishing dictation…" : progress?.message ?? message}
+          : progress?.message ?? message}
       </span>
       {state === "explain" && <>
         <BasedButton label="Start dictation" onClick={() => begin(server, language)} />

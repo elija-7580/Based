@@ -71,7 +71,7 @@ function dockChat(client: StoreClient, history: History, route: Route) {
 }
 
 export const ChatDock = guarded("ChatDock", ChatDockContent);
-function ChatDockContent({ client, history, route }: { client: StoreClient; history: History; route: Route }) {
+function ChatDockContent({ client, history, route, homePage }: { client: StoreClient; history: History; route: Route; homePage?: string | undefined }) {
   const controller = chatController(client);
   const { chats, list } = useChats(client);
   const [target, setTarget] = useState<PanelTarget>(() => ({ main: mainInPanel() }));
@@ -96,11 +96,12 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
 
   // A floating panel from a previous page must not cover Home when leaving
   // a full conversation. Keep intentional docking and wide split views.
+  const atHome = route.name === "home" || (route.name === "page" && route.id === homePage);
   const previous = useRef(route.name);
   useLayoutEffect(() => {
-    if (previous.current === "chat" && route.name === "home" && floats && open && !asked) setOpenSaved(false);
+    if (previous.current === "chat" && atHome && floats && open && !asked) setOpenSaved(false);
     previous.current = route.name;
-  }, [route.name, floats, open, asked, setOpenSaved]);
+  }, [route.name, atHome, floats, open, asked, setOpenSaved]);
 
   const toChat = useCallback(() => {
     let left: () => void = () => undefined;

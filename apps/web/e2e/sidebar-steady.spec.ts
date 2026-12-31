@@ -249,3 +249,26 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     expect(await columnPlaces(page, tasks)).toEqual(list);
   });
 }
+
+test("A pinned Meetings shortcut stays selected until returning to Calendar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#calendar");
+  const rail = page.getByTestId("rail");
+  const calendar = rail.getByRole("button", { name: "Calendar", exact: true });
+  const meetings = rail.getByRole("button", { name: "Meetings", exact: true });
+  const active = rail.locator('button[aria-current="page"]');
+  await calendar.click({ button: "right" });
+  await page.getByTestId("nav-menu").getByRole("menuitemcheckbox", { name: "Meetings", exact: true }).click();
+  await meetings.click();
+  await expect(page).toHaveURL(/#meetings$/);
+  await expect(page.getByTestId("calls-screen")).toBeVisible();
+  await expect(active).toHaveAttribute("data-nav-id", "calls");
+  await expect(page.getByTestId("area-column").getByTestId("calls-view-meetings")).toHaveAttribute("aria-current", "page");
+  await calendar.click();
+  await expect(page).toHaveURL(/#calendar$/);
+  await expect(active).toHaveAttribute("data-nav-id", "calendar");
+  await page.reload();
+  await expect(meetings).toBeVisible();
+  await meetings.click();
+  await expect(active).toHaveAttribute("data-nav-id", "calls");
+});

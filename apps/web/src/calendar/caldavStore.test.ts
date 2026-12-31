@@ -12,6 +12,8 @@ vi.mock("../mail/store.js", () => ({
 }));
 const { caldavStore } = await import("./caldavStore.js");
 const { calendarStore } = await import("./store.js");
+const { caldavConnectionSource } = await import("./caldav.js");
+const { mergeAccounts } = await import("../connections/model.js");
 
 const ACCOUNT = { id: "a", name: "iCloud", user: "ann", server: "https://caldav.icloud.com/" };
 let asked: string[] = [];
@@ -141,7 +143,6 @@ it("kam keine Antwort, ist dasselbe noch einmal dieselbe Handlung, und die Meldu
 it("sind die Konten nicht zu lesen, steht der Grund da, und nach dem nächsten Laden nicht mehr", async () => {
   const store = caldavStore(), real = globalThis.fetch;
   let status = 0;
-  const { caldavConnectionSource } = await import("./caldav.js");
   const source = caldavConnectionSource();
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!String(input).endsWith("/accounts")) return real(input as string, init);
@@ -174,4 +175,34 @@ it("eine späte Antwort bringt weder ein getrenntes Konto noch einen alten Stand
   await late;
   expect(store.getState().accounts).toEqual([]);
   expect(shown.mock.calls.flatMap(([, events]) => events)).toEqual([]);
+});
+
+it("keeps a pending calendar visible beside connected mail, then reports a failed read and recovers on retry", async () => {
+  vi.useFakeTimers();
+  const source = caldavConnectionSource();
+  const account = () => mergeAccounts([
+    { id: "mail:1", group: "accounts", name: "Mail", icon: "mail", account: ACCOUNT.user, state: "connected", actions: [] },
+    ...source.items(),
+  ])[0]!;
+  answer = () => ({ calendars: [], events: [], problems: [{ account: ACCOUNT.id, message: "Reading calendars", pending: true }] });
+  await caldavStore().load(true);
+  expect(account()).toMatchObject({ serves: ["mail", "calendar"], state: "connecting", stateText: "Reading calendars" });
+  answer = () => ({ calendars: [], events: [], problems: [{ account: ACCOUNT.id, message: "Calendar unavailable" }] });
+  await vi.advanceTimersByTimeAsync(3100);
+  expect(account()).toMatchObject({ state: "reconnect", stateText: "Calendar unavailable" });
+  answer = () => ({ calendars: [{ id: "work", name: "Work", readOnly: false }], events: [] });
+  await account().actions.find((a) => a.id === "reconnect")!.run();
+  expect(source.items()[0]?.state).toBe("configured");
+  expect(account().state).toBe("connected");
+  expect(account().stateText).toBeUndefined();
+});
+
+it("does not mistake a malformed pending flag for a calendar still being read", async () => {
+  vi.useFakeTimers();
+  const source = caldavConnectionSource();
+  answer = () => ({ calendars: [], events: [], problems: [{ account: ACCOUNT.id, message: "Calendar unavailable", pending: "false" }] });
+  await caldavStore().load(true);
+  expect(source.items()[0]).toMatchObject({ state: "reconnect", stateText: "Calendar unavailable" });
+  answer = () => ({ calendars: [], events: [] });
+  await vi.advanceTimersByTimeAsync(3100);
 });

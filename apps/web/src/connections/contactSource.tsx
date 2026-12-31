@@ -294,7 +294,8 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
       const status = offline ? "Contacts: the server could not be reached" : !account.enabled ? "Contacts off" : account.report?.held ? "Review deletions in People" : account.error || "Contacts · " + account.linked + " linked";
       const actions = item.actions.map(a => google && a.id === "remove"
         ? { ...a, confirm: "Remove this Google sign-in and stop mail and contact sync. Existing Google mail and contacts stay in Google." } : a);
-      return { ...item, stateText: item.state === "reconnect" && item.stateText ? item.stateText + " · " + status : status,
+      const showDetail = item.state === "reconnect" || (item.icon === "calendar" && item.state === "connecting");
+      return { ...item, stateText: showDetail && item.stateText ? item.stateText + " · " + status : status,
         actions: [...actions, account.enabled
           ? { id: prefix + "pause", label: "Pause contact sync", run: () => run(path, "PUT", { enabled: false }) }
           : { id: prefix + "enable", label: "Enable contact sync", confirmTitle: "Enable contact sync for", danger: true,
