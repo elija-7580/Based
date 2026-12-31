@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { IMAGE, releaseCompose, releaseEnv, writeBundle } from "../deploy/release-bundle.mjs";
+import { verifyDay } from "./automation-day.mjs";
 import { compare, notesVersion, problems } from "./release-check.mjs";
 import * as next from "./next-check.mjs";
 
@@ -20,6 +21,80 @@ function folder(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+
+// Synthetic records exercise the verifier only. They are never used as release evidence.
+function dayFixture(mode = "") {
+  const revision = "a".repeat(40), begin = Date.UTC(2026, 11, 1);
+  const pilot = mode === "--pilot", simulated = mode === "--simulate";
+  const rounds = pilot ? 1 : 24, interval = pilot ? 300_000 : 3_600_000;
+  const at = n => new Date(begin + (simulated ? n : n * interval)).toISOString();
+  const progress = n => ({ expected: n, done: n, calls: n, mcp: n, sent: 0 });
+  const rows = [{ at: at(0), phase: "start", revision, begin, rounds, interval }];
+  for (let number = 1; number <= rounds; number++) {
+    rows.push({ at: at(number - 1), phase: "events", number, ...progress(7 * number - 1) });
+    rows.push({ at: at(number), phase: "hour", number, ...progress(7 * number) });
+  }
+  rows.push({ at: at(rounds), phase: simulated ? "simulation-complete" : "complete",
+    elapsedMs: simulated ? rounds : rounds * interval, ...progress(rounds * 7),
+    counts: { "page.created": rounds, "row.created": rounds, "mail.received": rounds,
+      "calendar.event": rounds, "capture.received": rounds, "github.issue": rounds, time: rounds } });
+  const evidence = () => ({ exitCode: 0, restarts: 0, startedAt: at(0), finishedAt: at(rounds),
+    log: rows.map(row => JSON.stringify({ pilot, simulated, ...row })).join("\n") + "\n" });
+  return { rows, revision, evidence };
+}
+
+test("Dauertest: Vorläufe und echter Tag bleiben getrennt, auch bei gleichem Commit", () => {
+  for (const mode of ["", "--pilot", "--simulate"]) {
+    const { revision, evidence } = dayFixture(mode);
+    verifyDay(revision, mode, evidence());
+    for (const other of ["", "--pilot", "--simulate"]) if (other !== mode)
+      assert.throws(() => verifyDay(revision, other, evidence()));
+    assert.throws(() => verifyDay("b".repeat(40), mode, evidence()));
+    assert.throws(() => verifyDay(revision, mode, { ...evidence(), exitCode: 1 }));
+    assert.throws(() => verifyDay(revision, mode, { ...evidence(), restarts: 1 }));
+  }
+});
+
+test("Dauertest: der Exitcode nach complete zählt, auch wenn docker wait selbst erfolgreich ist", t => {
+  const dir = folder(t), id = "b".repeat(64);
+  const { revision, evidence } = dayFixture();
+  const { startedAt, finishedAt, log } = evidence();
+  writeFileSync(join(dir, "docker"), `#!/bin/bash
+case "$1" in
+  inspect) case "$5" in
+    *StartedAt*) echo "${startedAt} ${finishedAt} 0" ;;
+    *) echo "/based-day-aaaaaaaa none true false" ;;
+  esac ;;
+  wait) echo "$CONTAINER_EXIT" ;;
+  logs) cat "$FIXTURE" ;;
+  *) exit 2 ;;
+esac`, { mode: 0o755 });
+  const fixture = join(dir, "checkpoints");
+  writeFileSync(fixture, log);
+  for (const exit of [0, 137]) {
+    const r = spawnSync(process.execPath, [join(root, "ci/automation-day.mjs"), revision, id], {
+      encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CONTAINER_EXIT: String(exit), FIXTURE: fixture },
+    });
+    assert.equal(r.status, exit === 0 ? 0 : 1, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { id, revision, mode: "day", ...evidence(), exitCode: exit });
+  }
+});
+
+test("Dauertest: keine Lücken, Wiederholungen, verkürzte Zeit, fehlenden Quellen oder versandten Mails", () => {
+  for (const change of [
+    rows => rows.pop(), rows => rows.splice(7, 1), rows => { rows[14] = rows[12]; },
+    rows => { rows[11].simulated = true; }, rows => { rows[12].calls++; },
+    rows => { rows[13].sent++; }, rows => { rows[14].at = rows[1].at; },
+    rows => { rows.at(-1).elapsedMs--; }, rows => { rows[0].begin++; },
+    rows => { rows.at(-1).mcp--; }, rows => { rows.at(-1).done--; },
+    rows => { rows.at(-1).counts.time--; rows.at(-1).counts["mail.received"]++; },
+    rows => { delete rows.at(-1).counts["row.created"]; rows.at(-1).counts.extra = 24; },
+  ]) {
+    const { rows, revision, evidence } = dayFixture();
+    change(rows);
+    assert.throws(() => verifyDay(revision, "", evidence()), String(change));
+  }
+});
 
 test("Prüfung: nur höhere Versionen mit eigenen Notizen, von main, mit grünem Merge-Check", () => {
   const good = { version: "1.0.10", tags: ["stable-v1.0.9", "stable-v1.0.2", "stable-latest", "next-0.1.900", "beta-v2.0.0", ""], notes: "# x\n\n## 1.0.10\n\n- a\n\n## 1.0.9\n", onMain: true, check: "success" };

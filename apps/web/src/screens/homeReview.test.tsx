@@ -38,8 +38,7 @@ const client = () => ({
   completeDue: async () => true, completeTodo: async () => true, calls: async () => undefined, agentSnapshot: async () => ({}),
   agents: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c), command: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c),
 }) as unknown as StoreClient;
-const show = async (agents = snap) => {
-  const c = client();
+const show = async (agents = snap, c = client()) => {
   view = mount(<Home client={c} state={state(agents)} showDetails={false} onOpenPage={() => undefined} onNavigate={() => undefined} onNewPage={() => undefined} />);
   await settle();
 };
@@ -162,6 +161,36 @@ it("Daily Home keeps decisions actionable and undated tasks separate from the ag
     expect(view.host.querySelector("[data-testid=home-undated]")).toBeNull();
     expect(view.host.querySelector("[data-testid=home-sources]")).toBeNull();
   } finally { flushSync(() => updateLayout(original)); }
+});
+
+it("keeps today's priority, project progress and the original question together when mail is offline", async () => {
+  const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
+  const { mailStore } = await import("../mail/store.js");
+  const original = currentLayout(), now = Date.now(), c = client();
+  const mail = mailStore();
+  const offline = vi.spyOn(mail, "getState").mockReturnValue({ ...mail.getState(), offline: true });
+  c.dueItems = async () => [{ ...row("proof", "Review the cover"), dueMs: now, allDay: false, databaseTitle: "Studio" }];
+  ops["projectsWork"] = () => ({ studio: {
+    doneIDs: ["draft"], open: [{ id: "proof", title: "Review the cover", phase: "open", assignees: [], runIDs: [], updatedAtMs: now }],
+  } });
+  const project = { id: "studio", name: "Studio", createdAt: now, updatedAt: now, data: { v: 1, status: "active", createdAt: now } };
+  const task = { id: "review", data: { projectID: project.id, input: "Arrange the review", state: "question",
+    createdAt: now - 60_000, updatedAt: now, question: { text: "Which day?", options: ["Friday", "Monday"] } } };
+  try {
+    updateLayout({ daily: true, projects: true, calendar: true });
+    await show({ ...snap, projects: [project], tasks: [task] } as unknown as AgentSnapshot, c);
+    const text = (id: string) => view.host.querySelector(`[data-testid="${id}"]`)?.textContent;
+    expect(text("home-source-mail")).toContain("Mail offline");
+    expect(text("daily-summary")).toContain("1 decision waiting · 1 task due today");
+    expect(rowOf("Review the cover")).toBeDefined();
+    expect(text("home-active-projects")).toContain("Studio");
+    expect(text("home-active-projects")).toContain("1 of 2 done");
+    view.press("Answer: Which day?");
+    expect(preview().item.taskID).toBe(task.id);
+  } finally {
+    flushSync(() => updateLayout(original));
+    offline.mockRestore();
+  }
 });
 
 it("keeps all work reachable when classic Home filters tasks or the Daily calendar is hidden", async () => {
