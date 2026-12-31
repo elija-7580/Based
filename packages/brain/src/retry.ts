@@ -120,7 +120,7 @@ async function failureFrom(r: Response): Promise<HTTPFailure> {
  * Schickt `body` als JSON und füttert die SSE-Ereignisse der Antwort an `handle` (gibt zurück, ob Ausgabe gezeigt
  * wurde). Wiederholt nach `policy` bis zur ersten Ausgabe; HTTP-Fehler werden `AIError.http`.
  */
-export async function streamSSE<T>(opts: {
+export async function streamSSE<T, R>(opts: {
   fetch: FetchLike;
   url: string;
   headers: Record<string, string>;
@@ -129,7 +129,9 @@ export async function streamSSE<T>(opts: {
   signal?: AbortSignal | undefined;
   makeState: () => T;
   handle: (state: T, e: SSEEvent) => boolean;
-}): Promise<T> {
+  /** Validate stream completion inside the same retry boundary as reader errors. */
+  finish: (state: T) => R;
+}): Promise<R> {
   const { signal } = opts;
   return opts.policy.run(async () => {
     if (signal?.aborted) throw new AbortError();
@@ -154,11 +156,11 @@ export async function streamSSE<T>(opts: {
         }
       }
       for (const e of parser.finish()) if (opts.handle(state, e)) shown = true;
+      return opts.finish(state);
     } catch (e) {
       if (signal?.aborted || isAbort(e)) throw new AbortError();
       if (shown) throw new AfterOutput(e);
       throw e;
     }
-    return state;
   }, signal);
 }

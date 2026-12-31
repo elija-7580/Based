@@ -106,12 +106,12 @@ export class AnthropicProvider implements AIProvider {
   async stream(messages: ChatMessage[], opts: StreamOptions): Promise<AIResponse> {
     const { url, headers, body } = this.request(messages, opts);
     const onEvent = opts.onEvent ?? (() => undefined);
-    const acc = await streamSSE({
+    return streamSSE({
       fetch: this.fetch, url, headers, body: { ...body, stream: true }, policy: this.retry, signal: opts.signal,
       makeState: () => new AnthropicStream(),
       handle: (state, e) => state.apply(e, onEvent),
+      finish: state => state.response(),
     });
-    return acc.response();
   }
 
   request(messages: ChatMessage[], opts: Pick<StreamOptions, "model" | "tools" | "maxTokens" | "cache">): { url: string; headers: Record<string, string>; body: Obj } {
@@ -222,6 +222,7 @@ export class AnthropicStream {
   private stopDetails: JSONValue | undefined;
   private usage: Obj = {};
   private any = false;
+  private done = false;
 
   /** `true`, wenn das Ereignis Ausgabe gezeigt hat (danach kein Retry mehr). */
   apply(e: SSEEvent, onEvent: (e: ProviderEvent) => void): boolean {
@@ -282,6 +283,7 @@ export class AnthropicStream {
         }
         break;
       }
+      case "message_stop": this.done = true; break;
       case "message_delta": {
         if (isObj(v.delta)) {
           this.stopReason = str(v.delta.stop_reason) ?? this.stopReason;
@@ -302,6 +304,8 @@ export class AnthropicStream {
   }
 
   response(): AIResponse {
+    if (!this.any) throw AIError.badResponse("empty stream");
+    if (!this.stopReason && !this.done) throw AIError.network("The connection closed before the model finished its response.");
     const content: JSONValue[] = [];
     for (const i of [...this.blocks.keys()].sort((a, b) => a - b)) {
       const b: Obj = { ...this.blocks.get(i)! };
@@ -314,11 +318,13 @@ export class AnthropicStream {
           break;
         }
         case "tool_use": case "server_tool_use": {
+          if (this.stopReason === "refusal") break; // parse discards unfinished calls on refusal.
+          if (this.stopReason === "max_tokens" && b.type === "tool_use") throw AIError.badResponse("The model returned incomplete tool arguments.");
           const j = this.inputJSON.get(i);
           if (j !== undefined) {
             let input: JSONValue = {};
             if (j) {
-              try { input = JSON.parse(j) as JSONValue; } catch { input = {}; }
+              try { input = JSON.parse(j) as JSONValue; } catch { throw AIError.badResponse("The model returned incomplete tool arguments."); }
             }
             b.input = input;
           }
@@ -327,7 +333,6 @@ export class AnthropicStream {
       }
       content.push(b);
     }
-    if (!this.any && content.length === 0) throw AIError.badResponse("empty stream");
     const m: Obj = { ...this.message, content, stop_reason: this.stopReason ?? null, usage: this.usage };
     if (this.stopDetails !== undefined) m.stop_details = this.stopDetails;
     return AnthropicProvider.parse(m);
