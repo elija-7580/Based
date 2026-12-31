@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Verify internal delivery
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/check-private-update.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    if: github.repository == 'elija-7580/Based' && github.actor == 'elija-7580'
+    steps:
+      - name: Confirm availability to maintainers and check anonymous access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api rate_limit --jq '.rate'
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api --paginate "$repo/releases?per_page=100" --jq '
+            .[] | select(any(.assets[]; .name | test("\\.(dmg|app\\.tar\\.gz|apk|ipa|aab|exe|msi|AppImage|deb|rpm|pkg)$"; "i"))) |
+            [.draft,.tag_name,.id] | @tsv' > "$RUNNER_TEMP/records"
+          cut -f1 "$RUNNER_TEMP/records" | sort | uniq -c
+          id=$(awk '$2=="next-0.1.774" && $1=="true" {print $3}' "$RUNNER_TEMP/records")
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "$repo/releases/$id" --jq '{draft,tag_name,target_commitish,assets:[.assets[]|{name,size,state}]}'
+          asset=$(gh api "$repo/releases/$id" --jq '.assets[]|select(.name=="Based-Next.dmg")|.id')
+          gh api "$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "$RUNNER_TEMP/app.dmg"
+          digest=$(gh api "$repo/releases/$id" --jq '.assets[]|select(.name=="Based-Next.dmg")|.digest')
+          test "sha256:$(sha256sum "$RUNNER_TEMP/app.dmg" | cut -d' ' -f1)" = "$digest"
+          echo "Authenticated download verified"
+          for path in next-0.1.774/Based-Next.dmg next-0.1.774/Based-Next.app.tar.gz next-0.1.773/Based-Next.dmg next-latest/Based-Next.dmg; do
+            code=$(curl -sS -o /dev/null --max-time 15 --range 0-0 -w '%{http_code}' "https://github.com/$GITHUB_REPOSITORY/releases/download/$path")
+            echo "$path $code"
+            test "$code" = 404
+          done
