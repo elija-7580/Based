@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { isAgentDeviceID, onAgentDevice, type AgentDeviceData, type Rec, type RunData } from "@based/brain";
+import { AgentStore, getRecord, PROJECT_TYPE, type ProjectData, isAgentDeviceID, onAgentDevice, type AgentDeviceData, type Rec, type RunData } from "@based/brain";
 
 /** Advisory only. A request ID must change whenever its project, folder or tool requirements change. */
 export interface PlacementRequest {
@@ -89,4 +89,80 @@ export function recheckPlacement(job: PlacementRequest, run: Rec<RunData> | unde
   if (!local || local.deviceID !== localDeviceID) return wait("Waiting for a local device check.");
   const reason = blocked(job, local, now);
   return reason ? wait(reason) : { state: "eligible" };
+}
+
+/** Only workspace-visible responses travel across replicas. The probe stays local. */
+export type DeviceProbe = (folder: string | null, tool: string | undefined) => { folderReady: boolean; toolsReady: boolean };
+
+export class ProjectPlacement {
+  constructor(private readonly agents: AgentStore, private readonly probe: DeviceProbe,
+    private readonly free: () => number, private readonly now: () => number) {}
+
+  private local(run: Rec<RunData>): PlacementReport {
+    const { projectID, placement, projectFolderAtDispatch } = run.data;
+    const project = getRecord<ProjectData>(this.agents.store, PROJECT_TYPE, projectID!)?.data;
+    const deviceID = this.agents.deviceID!;
+    const projectAllowed = project?.status === "active" && !!project.deviceGroup?.devices.includes(deviceID)
+      && project.deviceGroup.tool === placement?.tool && (project.codeFolder ?? null) === projectFolderAtDispatch;
+    return { requestID: run.id, projectID: projectID!, deviceID, checkedAt: this.now(), projectAllowed,
+      ...(projectAllowed ? this.probe(projectFolderAtDispatch ?? null, placement?.tool) : { folderReady: false, toolsReady: false }),
+      freeSlots: this.free() };
+  }
+
+  private request(run: Rec<RunData>): PlacementRequest {
+    const { projectID, placement, deviceID } = run.data;
+    return { requestID: run.id, projectID: projectID!, group: { projectID: projectID!, devices: placement!.devices },
+      ...(deviceID ? { deviceID, phase: "assigned" } : { phase: "new" }) };
+  }
+
+  ready(run: Rec<RunData>) {
+    if (!run.data.placement) return true;
+    const id = this.agents.deviceID;
+    if (!id || !run.data.projectID || run.data.deviceID !== id) return false;
+    const check = recheckPlacement(this.request(run), this.agents.run(run.id), id, this.local(run), this.now());
+    this.agents.placementWait(run.id, check.state === "wait" ? check.reason : undefined);
+    return check.state === "eligible";
+  }
+
+  refresh() {
+    const id = this.agents.deviceID;
+    if (!id || this.agents.store.isReadOnly) return;
+    const runs = this.agents.runs();
+    const pending = runs.filter(({ data: r }) => r.status === "queued" && !r.paused && !r.deviceID
+      && r.projectID && Array.isArray(r.placement?.devices));
+    const previous = this.agents.devices().find(d => d.data.deviceID === id)?.data.checks ?? [];
+    const checks = pending.filter(r => r.data.placement!.devices.includes(id)).map(run => {
+      const current = this.local(run);
+      const old = previous.find(c => c.requestID === run.id);
+      // Avoid writing on every observer wakeup. Capacity and access changes go out immediately.
+      if (old && recent(old.checkedAt, current.checkedAt, 15_000) && old.projectID === current.projectID
+        && old.folderReady === current.folderReady && old.toolsReady === current.toolsReady
+        && old.projectAllowed === current.projectAllowed && old.freeSlots === current.freeSlots) return old;
+      const { requestID, projectID, checkedAt, projectAllowed, folderReady, toolsReady, freeSlots } = current;
+      return { requestID, projectID, checkedAt, projectAllowed, folderReady, toolsReady, freeSlots };
+    });
+    this.agents.announceDevice(checks);
+    if (this.agents.pinnedOnly || !pending.length) return;
+    const devices = this.agents.devices().map(d => d.data);
+    // A coordinator can wake several times before a target sees its binding. Reserve
+    // freshly assigned slots until the next report no longer lists those requests.
+    const queued = new Map(runs.filter(r => r.data.status === "queued" && r.data.deviceID && r.data.placement)
+      .map(r => [r.id, r.data.deviceID]));
+    const reports = devices.flatMap(d => {
+      const current = Array.isArray(d.checks) ? d.checks : [];
+      const reserved = current.filter(check => queued.get(check.requestID) === d.deviceID).length;
+      return current.map(check => ({ ...check, deviceID: d.deviceID, freeSlots: check.freeSlots - reserved }));
+    });
+    for (const run of pending.reverse()) {
+      const project = getRecord<ProjectData>(this.agents.store, PROJECT_TYPE, run.data.projectID!)?.data;
+      const job = this.request(run);
+      job.group!.devices = job.group!.devices.filter(device => project?.deviceGroup?.devices.includes(device));
+      const pick = recommendDevice(job, true, devices, reports, this.now());
+      if (pick.state === "wait") this.agents.placeRun(run.id, pick.reason);
+      if (pick.state === "recommend") {
+        this.agents.placeRun(run.id, pick.reason, pick.deviceID);
+        for (const report of reports) if (report.deviceID === pick.deviceID) report.freeSlots--;
+      }
+    }
+  }
 }

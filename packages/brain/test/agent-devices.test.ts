@@ -32,6 +32,55 @@ describe("agent execution devices", () => {
     expect(() => client.assign(to, "Invalid", { deviceID: "invalid id" })).toThrow(/device ID/);
   });
 
+  it("keeps a group request out of the ordinary queue until the coordinator chooses once", () => {
+    const { client, mac, linux, store } = setup();
+    const projectID = client.createProject("Drafts").id;
+    client.updateProject(projectID, { deviceGroup: { devices: ["mac", "Linux"] } });
+    const result = delegateTask(store, client, { to, text: "Draft", projectID });
+    if (result.status !== "assigned") throw new Error(result.status);
+    const id = result.run.id;
+    expect(store.blocks.get(id)?.props).not.toHaveProperty("run");
+    expect(JSON.stringify(store.blocks.get(result.rowID)?.values)).not.toContain("agent:");
+    expect(new TaskRowAgents(store, linux, { server: true }).assignRow(result.rowID)).toEqual([]);
+    expect(mac.claimRun(id, "server:mac")).toBe(false);
+    new AgentStore(store, Date.now, "Linux", true).placeRun(id, "Not coordinator", "Linux");
+    expect(client.run(id)?.data.deviceID).toBeUndefined();
+    mac.placeRun(id, "Confirmed", "Linux");
+    mac.placeRun(id, "Replayed", "mac");
+    expect(client.run(id)?.data.deviceID).toBe("Linux");
+    expect(client.assign(to, "Child", { parentID: id, projectID }).data.deviceID).toBe("Linux");
+    expect(client.assign(to, "Fixed", { projectID, deviceID: "mac" }).data.placement).toBeUndefined();
+    client.updateProject(projectID, { deviceGroup: null });
+    expect(client.assign(to, "Automatic", { projectID }).data.placement).toBeUndefined();
+  });
+
+  it("routes new work from chat and follow-ups cancelled before assignment through the group", () => {
+    const { client, mac, linux } = setup();
+    const projectID = client.createProject("Drafts").id;
+    client.updateProject(projectID, { deviceGroup: { devices: ["Linux"] } });
+    const turn = client.say("Start a report");
+    client.updateRun(turn.id, { status: "running" });
+    const job = client.startBackground(turn.id, to, "Draft", undefined, projectID);
+    expect(job.data.placement?.devices).toEqual(["Linux"]);
+    expect(client.claimRun(job.id, "tab")).toBe(false);
+    client.updateRun(job.id, { status: "cancelled" });
+    const next = client.followUp(job.id, "Another draft");
+    expect(next.data.placement?.devices).toEqual(["Linux"]);
+    expect(client.claimRun(next.id, "tab")).toBe(false);
+    mac.placeRun(next.id, "Confirmed", "Linux");
+    expect(linux.claimRun(next.id, "server:linux")).toBe(true);
+    linux.updateRun(next.id, { status: "done", lease: null });
+    const retry = client.retryRun(job.id)!;
+    expect(retry.data.status).toBe("queued");
+    expect(client.claimRun(job.id, "tab")).toBe(false);
+    mac.placeRun(job.id, "Confirmed", "Linux");
+    expect(client.run(job.id)?.data.deviceID).toBe("Linux");
+    client.updateProject(projectID, { deviceGroup: { devices: ["mac"] } });
+    const follow = client.followUp(next.id, "Edit");
+    expect(follow.data.deviceID).toBe("Linux");
+    expect(follow.data.placement).toBeUndefined();
+  });
+
   it("never drops a pin on retry, follow-up or delegation", () => {
     const { client, linux, mac } = setup();
     const lead = client.assign(to, "Plan", { deviceID: "mac" });

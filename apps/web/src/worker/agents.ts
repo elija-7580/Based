@@ -12,7 +12,7 @@ import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectData, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
 export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
@@ -120,7 +120,7 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string; createLead?: boolean }
   | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string; replyTo?: string } }
-  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string };
+  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string };
     /** Stand der geänderten Felder, den der Mensch vor sich hatte; weicht er ab, wird nichts geschrieben. */ expected?: Extract<AgentAction, { op: "updateProject" }>["patch"] }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
   | { op: "trashProject"; id: string }

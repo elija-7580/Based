@@ -9,6 +9,12 @@ A device is a Based server with a configured model and a unique execution ID. Th
 3. Set up the model and any required tools on each execution host. Use **Assign task → Device** for an agent or squad, or **Device** when editing a routine. The device control appears once a host advertises itself. A missing recent signal means the device may be asleep or disconnected. An unavailable target keeps its assignment.
 4. Approve any requested action in Based. The decision syncs back to the original server, which verifies the pending call against its own journal. A decision can be entered on another device. It cannot authorize execution by a different server.
 
+## Optional project groups
+
+On updated peers with one primary, open **Edit project → Execution devices**. Select up to eight devices for new project agent tasks and routines. Optionally enter the ID of an enabled coding agent such as `codex`. The executable must be present on the selected host. This check does not verify provider sign-in or grant new permissions. A configured code folder must be an existing directory inside that host’s approved coding roots. Clear the selection to restore the usual runner for future jobs.
+
+The coordinator uses reports younger than 30 seconds, prefers more free slots, and resolves ties in selection order. The target checks again before claiming the queued run. A changed project, missing tool or unavailable folder can keep it waiting on the same machine. Restore access or cancel the job and submit a new one. There is no automatic failover after assignment. Explicit device selections take priority. A project group does not move interactive chats, local picture uploads or previously created work.
+
 ## MCP
 
 `list_team` includes known device IDs and their last announcement times. `get_run`, `list_runs` and `list_schedules` include explicit targets. Example calls with an already configured target follow.

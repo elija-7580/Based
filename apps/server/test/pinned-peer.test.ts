@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { AgentStore, ScriptedEngine, WorkspaceTools } from "@based/brain";
+import { AgentStore, CodingSessions, DEFAULT_AGENTS, MAIN_AGENT_ID, ScriptedEngine, WorkspaceTools } from "@based/brain";
 import type { AppOptions } from "../src/app.js";
 import { pair } from "./peer-helpers.js";
 
@@ -73,4 +73,69 @@ it("only one peer runs an automatic routine even before another replication roun
   await remote.scheduler.cycle();
   expect(calls).toEqual(["mac"]);
   expect(new AgentStore(remote.sync.store).runs()[0]?.data.status).toBe("done");
+}, 20_000);
+
+it("places fresh project work only on a capable peer, rechecks locally and keeps cancellation", async () => {
+  const calls: string[] = [];
+  let now = Date.now();
+  let installed = true;
+  const options = (device: string): Partial<AppOptions> => ({
+    coding: new CodingSessions({
+      roots: [process.cwd()],
+      agents: () => [{ ...DEFAULT_AGENTS[0]!, id: "local-tool", command: process.execPath, enabled: device === "pc" && installed }],
+      connect: async () => { throw new Error("No external process"); },
+    }),
+    agentDeviceID: device, agentPinnedOnly: device === "pc", nowMillis: () => now,
+    agentEngine: () => () => {
+      calls.push(device);
+      return new ScriptedEngine({ script: [{ text: "Done" }] });
+    },
+  });
+  const { local, remote, mac, pc, dir, start } = await pair(options("mac"), options("pc"));
+  const sender = new AgentStore(local.sync.store, () => now);
+  const target = new AgentStore(remote.sync.store, () => now);
+  const projectID = sender.createProject("Two devices").id;
+  const group = { devices: ["mac", "pc"], tool: "local-tool" };
+  sender.updateProject(projectID, { deviceGroup: group, codeFolder: process.cwd() });
+  const assign = () => sender.assign({ agentID: MAIN_AGENT_ID }, "Summarize", { projectID });
+  const jobs = [assign(), assign(), assign()];
+  expect(sender.claimRun(jobs[0]!.id, "client")).toBe(false);
+  const one = await start(local, { ...mac, mode: "folder" });
+  const two = await start(remote, { ...pc, mode: "folder", dir });
+  await remote.scheduler.cycle();
+  expect(target.run(jobs[0]!.id)?.data.deviceID).toBeUndefined();
+  await two.round();
+  await one.round();
+  now += 31_000;
+  await local.scheduler.cycle();
+  expect(sender.run(jobs[0]!.id)?.data.placement?.reason).toContain("fresh");
+  await remote.scheduler.cycle();
+  await two.round();
+  await one.round();
+  await local.scheduler.cycle();
+  await local.scheduler.cycle();
+  const assigned = jobs.filter(j => sender.run(j.id)?.data.deviceID === "pc");
+  expect(assigned).toHaveLength(2);
+  const run = assigned[0]!, cancelled = assigned[1]!;
+  const waiting = jobs.find(j => !assigned.includes(j))!;
+  expect(sender.run(waiting.id)?.data.placement?.reason).toContain("slot");
+  sender.updateRun(waiting.id, { status: "cancelled" });
+  sender.updateRun(cancelled.id, { status: "cancelled" });
+  await one.round();
+  await two.round();
+  target.updateProject(projectID, { deviceGroup: { devices: ["mac"] } });
+  await remote.scheduler.cycle();
+  expect(calls).toEqual([]);
+  expect(target.run(run.id)?.data.placement?.waiting).toContain("Project access");
+  installed = false;
+  target.updateProject(projectID, { deviceGroup: group });
+  await remote.scheduler.cycle();
+  expect(target.run(run.id)?.data.placement?.waiting).toContain("required tools");
+  expect(calls).toEqual([]);
+  installed = true;
+  await Promise.all([local.scheduler.cycle(), remote.scheduler.cycle()]);
+  await vi.waitFor(() => expect(target.run(run.id)?.data.status).toBe("done"));
+  expect(target.run(run.id)?.data.placement?.waiting).toBeUndefined();
+  expect(target.run(cancelled.id)?.data.status).toBe("cancelled");
+  expect(calls).toEqual(["pc"]);
 }, 20_000);

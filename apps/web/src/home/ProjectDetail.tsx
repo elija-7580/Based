@@ -208,7 +208,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
           ]} />
         {deleteConfirm}
         {/* Bleibt stehen, auch wenn das Schreiben kurz gesperrt ist: darin steht Getipptes (Astra, E1-001). */}
-        {editing ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
+        {editing ? <ProjectEditDialog client={client} devices={snap?.devices?.map(d => d.data.deviceID) ?? []} project={p} onClose={() => setEditing(false)} /> : null}
         <div className="form-behind project-page-flow" hidden={editing}>
           <header className="project-page-head">
             <span className="project-page-title">

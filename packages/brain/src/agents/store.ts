@@ -312,16 +312,17 @@ export class AgentStore {
   }
 
   /** Once per minute, only on an explicitly configured host with an engine. No machine names or tokens. */
-  announceDevice() {
+  announceDevice(checks?: AgentDeviceData["checks"]) {
     const deviceID = this.deviceID;
     if (!deviceID || this.store.isReadOnly) return;
     const id = derivedID("agent-device", deviceID);
     const previous = getRecord<AgentDeviceData>(this.store, DEVICE_TYPE, id);
     const seenAt = this.nowMs();
-    if (previous && previous.data.seenAt <= seenAt && seenAt - previous.data.seenAt < 60_000) return;
+    const changed = checks && !canonicalEqual(previous?.data.checks ?? [], checks);
+    if (!changed && previous && previous.data.seenAt <= seenAt && seenAt - previous.data.seenAt < 60_000) return;
     this.store.transact("Agent device", tx => {
-      if (previous) updateRecord<AgentDeviceData>(tx, DEVICE_TYPE, id, d => { d.seenAt = seenAt; });
-      else if (!this.store.blocks.has(id)) putRecord(this.store, tx, DEVICE_TYPE, id, deviceID, { v: 1, deviceID, seenAt } satisfies AgentDeviceData);
+      if (previous) updateRecord<AgentDeviceData>(tx, DEVICE_TYPE, id, d => { d.seenAt = seenAt; if (checks) d.checks = checks; });
+      else if (!this.store.blocks.has(id)) putRecord(this.store, tx, DEVICE_TYPE, id, deviceID, { v: 1, deviceID, seenAt, ...(checks?.length && { checks }) } satisfies AgentDeviceData);
     }, { undoable: false });
   }
 
@@ -923,9 +924,44 @@ export class AgentStore {
       run.foreign = true;
       delete run.keepDecisions;
     }
-    if (run.projectID) run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
+    if (run.projectID) {
+      const project = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data;
+      run.projectFolderAtDispatch = project?.codeFolder ?? null;
+      // A main-chat turn starts a new job. A cancelled request that never got a
+      // device also has no pin to inherit. Bound children keep the parent's ID in createRun.
+      const parent = run.parentID ? this.run(run.parentID)?.data : undefined;
+      const needsPlacement = !run.parentID || (parent && !parent.deviceID && (isConversationTurn(parent) || parent.placement));
+      if (project?.deviceGroup && run.deviceID === undefined && needsPlacement && !run.external && !run.pictureCount
+        && run.status === "queued" && (run.kind === "subagent" || run.kind === "schedule")) {
+        run.placement = { ...project.deviceGroup, reason: "Waiting for the workspace coordinator." };
+      }
+    }
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
     return run;
+  }
+
+  /** Only the target reports a local obstacle. The coordinator decision remains intact. */
+  placementWait(id: string, reason: string | undefined) {
+    const run = this.run(id)?.data;
+    if (!this.deviceID || !run?.placement || run.status !== "queued" || run.deviceID !== this.deviceID
+      || run.placement.waiting === reason || run.lease || run.paused || this.store.isReadOnly) return;
+    this.store.transact("Device check", tx => updateRecord<RunData>(tx, RUN_TYPE, id, d => {
+      if (reason) d.placement!.waiting = reason;
+      else delete d.placement!.waiting;
+    }), { undoable: false });
+  }
+
+  /** A device can be set once, before the first claim. A cancellation can be
+   * retried before assignment. Once bound, retries always retain deviceID. */
+  placeRun(id: string, reason: string, deviceID?: string) {
+    const run = this.run(id)?.data;
+    if (!this.deviceID || this.pinnedOnly || !run?.placement || run.status !== "queued" || run.deviceID !== undefined
+      || run.lease || run.paused || run.resume || (deviceID && !run.placement.devices.includes(deviceID))
+      || (!deviceID && run.placement.reason === reason)) return;
+    this.store.transact("Assign device", tx => updateRecord<RunData>(tx, RUN_TYPE, id, d => {
+      d.placement!.reason = reason;
+      if (deviceID) d.deviceID = deviceID;
+    }), { undoable: false });
   }
 
   createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
@@ -1579,7 +1615,7 @@ export class AgentStore {
     return pageID;
   }
 
-  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string }) {
+  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     if (patch.lead) this.checkedLead(patch.lead);
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
@@ -1589,6 +1625,13 @@ export class AgentStore {
       else if (patch.contextPages !== undefined) {
         const ids = [...new Set(patch.contextPages.filter((x) => typeof x === "string" && x.trim()))].slice(0, CONTEXT_PAGES_MAX);
         if (ids.length) d.contextPages = ids; else delete d.contextPages;
+      }
+      if (patch.deviceGroup === null) delete d.deviceGroup;
+      else if (patch.deviceGroup) {
+        const { devices, tool } = patch.deviceGroup;
+        if (!Array.isArray(devices) || !devices.length || devices.length > 8 || !devices.every(isAgentDeviceID)
+          || (tool !== undefined && !isAgentDeviceID(tool))) throw new Error("Choose up to eight devices and a valid tool ID.");
+        d.deviceGroup = { devices: [...new Set(devices)], ...(tool && { tool }) };
       }
       if (patch.codeFolder !== undefined) { if (patch.codeFolder.trim()) d.codeFolder = patch.codeFolder.trim(); else delete d.codeFolder; }
       if (patch.status) d.status = patch.status;

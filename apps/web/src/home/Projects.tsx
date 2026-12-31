@@ -133,7 +133,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
       {deleteConfirm}
       <AreaActions main={writable && !adding && !editing ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
       {/* Auch wenn das Schreiben kurz gesperrt ist, bleibt das Formular stehen: darin steht Getipptes (Astra, E1-001). */}
-      {editing ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
+      {editing ? <ProjectEditDialog key={editing.id} client={client} devices={snap?.devices?.map(d => d.data.deviceID) ?? []} project={editing} onClose={() => setEdit("")} />
         : adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
       <div className="form-behind" hidden={adding || !!editing}>
       {/* In der iPhone-App sagen es die Karten selbst. */}

@@ -54,6 +54,7 @@ import { mailTriage } from "./mail/triage.js";
 import { AgentAddress } from "./mail/agent-address.js";
 import { MailRoutines } from "./mail/routines.js";
 import { createMailService, mailImageLoader, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
+import { codingDeviceProbe } from "./coding-device-probe.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
 import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
@@ -303,7 +304,7 @@ export function createApp(opts: AppOptions): App {
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
   const pictures = new PictureTurns(sync.store);
-  const scheduler = new Scheduler(sync.store, { takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+  const scheduler = new Scheduler(sync.store, { deviceProbe: codingDeviceProbe(opts.coding, opts.codingHost?.env), takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
     // A folder can recover without changing the newest inbox message. Compare the actual
     // account snapshots on each allowed slot before spending a model turn.
     pollBriefing: () => !!((opts.mail !== false && mail.store.accounts().length) ||

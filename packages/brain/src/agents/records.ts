@@ -8,7 +8,14 @@ import type { RunKind, RunStatus } from "./basics.js";
 
 export const DEVICE_TYPE = "agentDevice";
 
+export interface ProjectDevices {
+  devices: string[];
+  tool?: string;
+}
+
 export interface AgentDeviceData {
+  /** Per-request facts only. Never publish paths, executable lists or account details. */
+  checks?: Array<{ requestID: string; projectID: string; checkedAt: number; projectAllowed: boolean; folderReady: boolean; toolsReady: boolean; freeSlots: number }>;
   v: 1;
   deviceID: string;
   /** UTC Unix milliseconds. Presence is informational, never an authorization. */
@@ -19,8 +26,8 @@ export function isAgentDeviceID(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value);
 }
 
-export function onAgentDevice(data: { deviceID?: string }, deviceID?: string, pinnedOnly = false): boolean {
-  return data.deviceID === undefined ? !pinnedOnly : isAgentDeviceID(deviceID) && deviceID === data.deviceID;
+export function onAgentDevice(data: { deviceID?: string; placement?: unknown }, deviceID?: string, pinnedOnly = false): boolean {
+  return data.deviceID === undefined ? !data.placement && !pinnedOnly : isAgentDeviceID(deviceID) && deviceID === data.deviceID;
 }
 
 export const RUN_TYPE = "agentRun";
@@ -42,6 +49,8 @@ export interface Usage3 {
 export const isServerOwner = (owner: string) => owner === "server" || owner.startsWith("server:");
 
 export interface RunData {
+  /** Snapshot at dispatch. Never turn a waiting group into an ordinary unpinned job. */
+  placement?: ProjectDevices & { reason: string; waiting?: string };
   /** Input bytes stay with the executing process. Never retry this turn as text alone. */
   pictureCount?: number;
   /** Stable execution target. Independent of the transient lease owner. */
@@ -229,6 +238,7 @@ export interface ProjectData {
   milestones?: { id: string; name: string; day: string; doneAt?: number }[];
   /** 28.12.2026: Ordner des Codes auf dem Rechner, auf dem die Coding-Agenten laufen (absoluter Pfad). Vorschlag für „Start coding“. */
   codeFolder?: string;
+  deviceGroup?: ProjectDevices;
   /** No lead means the existing main-agent planner. IDs survive display name changes. */
   lead?: { agentID: string; squadID?: string };
   [key: string]: unknown;
@@ -336,6 +346,8 @@ function deviceField(type: string): string | undefined {
 
 function payloadKey(type: string, value: object) {
   const key = deviceField(type);
+  // Older device-aware runners ignore an unassigned deviceRun (missing deviceID).
+  if (type === RUN_TYPE && "placement" in value && value.placement && (!("deviceID" in value) || value.deviceID === undefined)) return key!;
   if (!key || !("deviceID" in value) || value.deviceID === undefined) return FIELD[type]!;
   if (!isAgentDeviceID(value.deviceID)) throw new Error("Choose a valid agent device ID.");
   return key;
@@ -350,7 +362,9 @@ export function dataOf<T>(b: Block | undefined, type: string): T | undefined {
   const key = deviceField(type);
   const pinned = key !== undefined && props && Object.hasOwn(props, key);
   const v = props?.[pinned ? key : FIELD[type]!];
-  if (pinned && (!isAgentDeviceID((v as { deviceID?: unknown } | null)?.deviceID) || props[FIELD[type]!] !== undefined)) return undefined;
+  const run = v as RunData | undefined;
+  const waiting = key === "deviceRun" && run?.deviceID === undefined && Array.isArray(run?.placement?.devices);
+  if (pinned && ((!waiting && !isAgentDeviceID(run?.deviceID)) || props[FIELD[type]!] !== undefined)) return undefined;
   return v !== null && typeof v === "object" && (v as { v?: unknown }).v === 1 ? (v as T) : undefined;
 }
 
