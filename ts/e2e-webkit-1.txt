@@ -1,61 +1,61 @@
-success e964d9a012845b6dcda0c000796ed0c6d49f0f48
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:21342) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  180 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.3s)
-  ✓  182 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (5.0s)
-  ✓  183 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.7s)
-  ✓  184 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.5s)
-  ✓  181 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Echtzeit-Text aus) (21.4s)
-  ✓  186 [webkit] › e2e/settings-search.spec.ts:17:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (3.6s)
-  ✓  185 [webkit] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (7.1s)
-  ✓  187 [webkit] › e2e/settings-search.spec.ts:42:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (2.0s)
-  ✓  188 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (3.5s)
-  ✓  189 [webkit] › e2e/settings-search.spec.ts:50:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (4.8s)
-  ✓  190 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (4.1s)
-  ✓  191 [webkit] › e2e/settings-search.spec.ts:105:1 › Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist (3.3s)
-(node:22382) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  193 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (2.9s)
-  ✓  194 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (3.8s)
-  ✓  195 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (3.3s)
-(node:22778) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2026-12-31T16:17:02.700Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  196 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (7.5s)
-  ✓  192 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (20.8s)
-  ✓  198 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.4s)
-  ✓  197 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (4.5s)
-  ✓  199 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (4.7s)
-  ✓  200 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (6.1s)
-  ✓  201 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (4.5s)
-  ✓  203 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (3.3s)
-  ✓  202 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (12.5s)
-  ✓  204 [webkit] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (12.0s)
-  ✓  205 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (11.0s)
-  ✓  207 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (3.6s)
-  ✓  208 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.3s)
-  ✓  209 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (7.2s)
-  ✓  210 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.7s)
-  ✓  206 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (23.3s)
-  ✓  211 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (5.1s)
-(node:25047) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  212 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (9.9s)
-{"t":"2026-12-31T16:18:11.249Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-{"t":"2026-12-31T16:18:12.983Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  213 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (13.5s)
-  ✓  214 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (9.9s)
+success adbe7224c992ecf35f92559a6cbdd26966da8921
+  ✓  210 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (3.2s)
+  ✓  209 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.6s)
+  ✓  211 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (4.5s)
+  ✓  213 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.3s)
+  ✓  214 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.9s)
+  ✓  212 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (11.3s)
   ✓  216 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (4.9s)
-  ✓  217 [webkit] › e2e/workspace-overview.spec.ts:62:1 › Personal Home and agent overview remain separate (4.0s)
-  ✓  215 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (11.9s)
-  ✓  218 [webkit] › e2e/workspace-overview.spec.ts:80:1 › People opens from More, and calls and meetings share the calendar header (4.7s)
-{"t":"2026-12-31T16:18:28.939Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  219 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.1s)
-  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:99:1 › The overview header fits a small laptop without a separate menu row (3.5s)
-  ✓  221 [webkit] › e2e/workspace-overview.spec.ts:111:1 › Memory matching is opt-in and an unavailable model keeps text search usable (4.2s)
-  ✓  223 [webkit] › e2e/workspace-overview.spec.ts:152:1 › A phone keeps the squad lead readable and the run accessible without hover (4.9s)
-  ✓  222 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (10.0s)
+  ✓  215 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (5.9s)
+  ✓  217 [webkit] › e2e/workspace-overview.spec.ts:62:1 › Personal Home and agent overview remain separate (4.2s)
+  ✓  219 [webkit] › e2e/workspace-overview.spec.ts:80:1 › People opens from More, and calls and meetings share the calendar header (5.7s)
+  ✓  218 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (10.2s)
+  ✓  220 [webkit] › e2e/workspace-overview.spec.ts:99:1 › The overview header fits a small laptop without a separate menu row (3.1s)
+  -  222 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  223 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  224 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  225 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  226 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  227 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  228 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  229 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  230 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  231 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  232 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  233 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  234 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  235 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  236 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  237 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  238 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  239 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  221 [webkit] › e2e/workspace-overview.spec.ts:111:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.0s)
+  ✓  265 [webkit] › e2e/workspace-overview.spec.ts:152:1 › A phone keeps the squad lead readable and the run accessible without hover (3.0s)
 
-  3 skipped
-  220 passed (12.4m)
+  46 skipped
+  219 passed (12.9m)
