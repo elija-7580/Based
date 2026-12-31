@@ -115,6 +115,26 @@ async function asOwner(target: Page | BrowserContext, token = TOKEN) {
 /** Tastenkürzel gelten nur außerhalb von Eingabefeldern: Fokus aus dem Editor nehmen. */
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
 
+/** Der Besitzer kann Echtzeit-Text vor dem Push-Ack des Gast-Stores sehen. Erst der bestätigte Stand ist
+ * die Ausgangslage des Rollenwechsel-Tests; ungesendete Texte öffnen absichtlich den Kopier-Hinweis. */
+const guestWritesSynced = async (page: Page) => {
+  await blur(page);
+  await expect.poll(() => page.evaluate(async () => {
+    const { client } = (globalThis as unknown as { __based: { client: {
+      settled(): Promise<void>;
+      command(c: { op: "unsentText" }): Promise<string>;
+      unsavedWrites: number;
+      getState(): { status: { unsent?: boolean } };
+    } } }).__based;
+    await client.settled();
+    return client.unsavedWrites === 0 && !client.getState().status.unsent && await client.command({ op: "unsentText" }) === "";
+  }), { timeout: 25_000 }).toBe(true);
+};
+
+/** Die Rollenprüfung kann den Tab bereits beim nächsten Sync neu laden. Der Locator arbeitet auch
+ * während des Dokumentwechsels; das Fokusereignis mit bubbles erreicht den Listener am Fenster. */
+const lookAgain = (guest: Page) => guest.locator("html").dispatchEvent("focus", { bubbles: true });
+
 /** Was „Copy …“ in die Zwischenablage legt, ohne Browser-Rechte (in beiden Browsern gleich). */
 async function captureCopies(target: Page | BrowserContext) {
   await target.addInitScript(() => {
@@ -299,7 +319,6 @@ test("Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can 
   // Gast in einem zweiten Browser: Web-Ansicht des Servers → „Open in Based“ → tippt.
   const context = await browser.newContext({ baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
   const guest = await context.newPage();
-  const lookAgain = () => guest.evaluate(() => { window.dispatchEvent(new Event("focus")); });
   try {
     await guest.goto(url);
     await guest.getByRole("link", { name: "Open in Based" }).click();
@@ -312,17 +331,23 @@ test("Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can 
     await guest.keyboard.press("End");
     await guest.keyboard.type(" Agreed, says the guest.");
     await expect(page.getByTestId("page-content")).toContainText("Agreed, says the guest.", { timeout: 25_000 });
+    await guestWritesSynced(guest);
     const titleTop = async () => Math.round((await guest.getByLabel("Page title").boundingBox())?.y ?? -1);
     const whileEditing = await titleTop();
 
     // Besitzer nimmt das Bearbeiten weg: derselbe Link. Der Gast erfährt es (ein Satz), die Seite ist nur noch lesbar.
     await openShare();
     await general.getByRole("button", { name: "Can edit", exact: true }).click();
-    await page.getByRole("menuitem", { name: /Can view/ }).click();
-    await expect(status).toContainText("can view now");
-    await page.keyboard.press("Escape");
-    await lookAgain(); // sonst alle 15 s und beim Zurückkommen ins Fenster
-    await expect(guest.getByTestId("app-notice")).toContainText("The owner changed your access to “Can view”.", { timeout: 20_000 });
+    // Den nur kurz sichtbaren Satz schon beobachten, bevor der Besitzer die Rolle ändert.
+    await Promise.all([
+      expect(guest.getByTestId("app-notice")).toContainText("The owner changed your access to “Can view”.", { timeout: 20_000 }),
+      (async () => {
+        await page.getByRole("menuitem", { name: /Can view/ }).click();
+        await expect(status).toContainText("can view now");
+        await page.keyboard.press("Escape");
+        await lookAgain(guest); // sonst alle 15 s und beim Zurückkommen ins Fenster
+      })(),
+    ]);
     await expect(guest.getByTestId("guest-notice")).toContainText("Can view");
     await expect(content).toContainText("Agreed, says the guest.", { timeout: 20_000 });
     await expect(content.locator("[contenteditable='true']")).toHaveCount(0);
@@ -338,7 +363,7 @@ test("Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can 
     await general.getByRole("button", { name: "Anyone with the link", exact: true }).click();
     await page.getByRole("menuitem", { name: /Only people invited/ }).click();
     await expect(status).toContainText("Old links stop working");
-    await lookAgain();
+    await lookAgain(guest);
     await expect(guest.getByRole("heading", { name: "This link no longer works" })).toBeVisible({ timeout: 20_000 });
     await expect(guest.getByText("The owner turned off this link, or it was removed. Ask them for a new one.", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Open Based" })).toBeVisible();
@@ -616,7 +641,6 @@ test("Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen komme
   const context = await browser.newContext({ baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
   try {
     const guest = await context.newPage();
-    const lookAgain = () => guest.evaluate(() => { window.dispatchEvent(new Event("focus")); });
     await guest.goto(serverURL + invite.path);
     await expect(guest.getByRole("heading", { name: "You're invited to “Budget 2027”" })).toBeVisible();
     await guest.locator("input[name=name]").fill("Ada Lovelace");
@@ -679,14 +703,19 @@ test("Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen komme
 
     // Rolle gesenkt, während sie da ist: ein Satz, und der Papierkorb (nur für „Can edit“) ist weg.
     const [ada] = await people();
-    expect((await grant(ada!.userID, "view")).ok).toBe(true);
-    await lookAgain();
-    await expect(guest.getByTestId("app-notice")).toContainText("The owner changed your access to “Can view”.", { timeout: 20_000 });
+    await guestWritesSynced(guest);
+    await Promise.all([
+      expect(guest.getByTestId("app-notice")).toContainText("The owner changed your access to “Can view”.", { timeout: 20_000 }),
+      (async () => {
+        expect((await grant(ada!.userID, "view")).ok).toBe(true);
+        await lookAgain(guest);
+      })(),
+    ]);
     await expect(guest.getByTestId("guest-trash")).toHaveCount(0);
 
     // Zugriff entzogen: ihr Zugang gilt noch, nennt aber keine Seite mehr – ein Satz mit dem Weg weiter, keine leere Ansicht.
     expect((await grant(ada!.userID, null)).ok).toBe(true);
-    await lookAgain();
+    await lookAgain(guest);
     await expect(guest.getByRole("heading", { name: "This page is no longer shared with you" })).toBeVisible({ timeout: 20_000 });
     await expect(guest.getByText("The owner removed your access, or deleted the page. Ask them to share it again.", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Open Based" })).toBeVisible();
