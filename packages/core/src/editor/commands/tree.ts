@@ -138,12 +138,26 @@ export function topLevel(store: WorkspaceStore, ids: readonly string[]): string[
   return sortByDocument(store, roots);
 }
 
+type SiblingPositions = { children: readonly string[]; lookups: number; index?: Map<string, number> };
+
 /** Pfad der Positionen von der Wurzel bis zum Block, zum Sortieren in Dokumentreihenfolge. */
-function path(store: WorkspaceStore, id: string): number[] {
+function path(store: WorkspaceStore, id: string, positions: Map<string, SiblingPositions>): number[] {
   const out: number[] = [];
   let cur = store.blocks.get(id);
   for (let n = 0; cur && n < 100_000; n++) {
-    out.unshift(store.children(cur.parent).indexOf(cur.id));
+    let siblings = positions.get(cur.parent);
+    if (!siblings) {
+      siblings = { children: store.children(cur.parent), lookups: 0 };
+      positions.set(cur.parent, siblings);
+    }
+    // Erst bei häufigen Anfragen an dieselbe Geschwisterliste lohnt der Aufbau eines Index.
+    if (++siblings.lookups === 32) {
+      const index = new Map<string, number>();
+      // Rückwärts eintragen: wie indexOf zählt bei wiederholter ID die erste Stelle.
+      for (let i = siblings.children.length - 1; i >= 0; i--) index.set(siblings.children[i]!, i);
+      siblings.index = index;
+    }
+    out.unshift(siblings.index ? (siblings.index.get(cur.id) ?? -1) : siblings.children.indexOf(cur.id));
     const p = parentBlockID(cur);
     cur = p ? store.blocks.get(p) : undefined;
   }
@@ -151,7 +165,11 @@ function path(store: WorkspaceStore, id: string): number[] {
 }
 
 export function sortByDocument(store: WorkspaceStore, ids: readonly string[]): string[] {
-  const paths = new Map(ids.map((id) => [id, path(store, id)]));
+  if (ids.length <= 1) return [...ids];
+  // Geschwisterpositionen bei großen Auswahlen nicht für jeden Block neu suchen (#607). Der Cache gilt nur für
+  // diesen Aufruf, damit Verschieben und Synchronisieren nie mit einer veralteten Reihenfolge rechnen.
+  const positions = new Map<string, SiblingPositions>();
+  const paths = new Map(ids.map((id) => [id, path(store, id, positions)]));
   return [...ids].sort((x, y) => {
     const a = paths.get(x)!, b = paths.get(y)!;
     for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
