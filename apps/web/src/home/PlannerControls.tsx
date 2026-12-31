@@ -41,7 +41,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
     {!hideProject && (projects.length || projectID) ? <BasedPicker label="Project" value={projectID} defaultValue="" emptyLabel="No project" testID="home-context"
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
     {context && <span className="t-meta request-context" data-testid="request-context">{context.label}</span>}
-    {snap && context && !context.agent ? <ModelPicker label="Planner" short={details ? "thinking" : "name"} config={config} testID="home-planner" disabled={saving}
+    {snap && context && !context.agent ? <ModelPicker short={details ? undefined : "thinking"} config={config} testID="home-planner" disabled={saving}
       setup={setup ? { label: choices.length ? "Manage models…" : "Set up a model…", open: () => setup({ name: "settings", page: "agents" }) } : undefined}
       fixed={{ account: snap.main.account, value: selected?.ref ?? snap.main.model ?? "", id: "", label: choices.length || fallback ? "Auto" : "No model",
         api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : choices.length ? "Unavailable" : "", scope: "Main agent · Future requests", onChange: save }} /> : null}

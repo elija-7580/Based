@@ -78,12 +78,24 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
     : !snap ? "Loading project…" : trashed ? `“${trashed.name}” is in the Trash.` : !project ? "This project is unavailable. Choose another context."
       : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
   // iPhone-App: Wo nichts zu schreiben ist, zeichnet iOS den Chat; ein laufendes Projekt steht weiter hier.
-  const app = useIsPhone() && nativeScreens(), native = app && state.ready && !!snap && !!status;
+  const phone = useIsPhone(), app = phone && nativeScreens(), native = app && state.ready && !!snap && !!status;
   const activity = useProjectActivity(state, projectID, !!project && !app && !panel && !isGuest());
   const draftKey = JSON.stringify(["project-chat", projectID]);
   useChatInput(client, draftKey, inputID, !native && !hiddenHistory);
   useProjectScroll(client, projectID, thread, !!snap && !settings && !hiddenHistory && !native);
   const openProject = () => history.navigate({ name: "project", id: projectID });
+  const ScheduleButton = phone ? BasedButton : BasedIconButton;
+  const schedule = writable && !isGuest() && !settings && <ScheduleButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />;
+  const controls = <>
+      <ChatScope snap={snap} history={history} projectID={projectID} onChoose={choose} />
+      {phone && schedule}
+      {writable && (lead || replyModel) && destination && <span className="t-meta request-context" data-testid="request-context">
+        {destination.name} · {replyModel ?? (openCode ? "OpenCode" : recipient?.data.model || "Default model")} · {replyModel ? "Read-only reply" : destination.access}
+      </span>}
+      {writable && lead && !destination && <p role="alert" className="t-desc">Choose an available lead in the project.</p>}
+      {writable && !lead && !replyModel && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
+        setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
+  </>;
   return <ArtifactWorkspace project history={history} inputID={writable && !disabled ? inputID : undefined}
     markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={projectID} sources={settings ? [] : sources}>
   {native ? <NativeProjectChat snap={snap} projectID={projectID} entries={entries} status={status} history={history} choose={choose} /> :
@@ -138,20 +150,11 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
         </>}
         <div className="chat-composer">
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
-          <div className="chat-contexts">
-            <ChatScope snap={snap} history={history} projectID={projectID} onChoose={choose} />
-            {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />}
-            {writable && (lead || replyModel) && destination && <span className="t-meta request-context" data-testid="request-context">
-              {destination.name} · {replyModel ?? (openCode ? "OpenCode" : recipient?.data.model || "Default model")} · {replyModel ? "Read-only reply" : destination.access}
-            </span>}
-            {writable && lead && !destination && <p role="alert" className="t-desc">Choose an available lead in the project.</p>}
-            {writable && !lead && !replyModel && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
-              setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
-          </div>
+          {phone && <div className="chat-contexts">{controls}</div>}
           {writable && !lead && !replyModel && !ui.ready && <p className="t-meta thread-hint">Requests wait until the planner is ready.</p>}
           <Composer client={client} inputID={inputID} draftKey={draftKey} {...delivery.composer}
             label={lead ? "Message " + leadName : "Ask the main agent"} onDraftChange={value => { setDraft(value); delivery.composer.onDraftChange(value); }}
-            showDetails={false} disabled={!writable || disabled}
+            showDetails={false} disabled={!writable || disabled} modelPicker={phone ? null : controls} tools={phone ? null : schedule}
             snap={snap} projectID={projectID} placeholder={"Message " + leadName + "…"}
             onSubmit={async (text) => {
               if (!writable || disabled) return false;

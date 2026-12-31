@@ -217,7 +217,8 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
     --dock-input: 1; --dock-input-width: auto; --dock-input-min: 0; --dock-bar: none;
   }
   html:not([data-phone]) .home .home-dock {
-    .home-planner { display: var(--dock-planner, contents); }
+    .composer-context { display: var(--dock-planner, flex); }
+    .home-planner { display: contents; }
     .composer-field > .based-inline-status { display: var(--dock-status, flex); }
     .composer-field { flex-flow: var(--dock-flow, column); align-items: var(--dock-align, normal); padding-block: var(--dock-pad, var(--space-3) var(--space-2)); }
     .composer-input { flex: var(--dock-input, none); width: var(--dock-input-width, 100%); min-width: var(--dock-input-min, auto); }

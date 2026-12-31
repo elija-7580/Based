@@ -12,11 +12,11 @@ export function ChatMark() {
   return <span className="chat-mark"><img src={light} alt="" /><img src={dark} alt="" /></span>;
 }
 
-export function ChatScope({ snap, history, projectID = "", onChoose }: {
-  snap: AgentSnapshot | undefined; history: History; projectID?: string; onChoose?: ((id: string) => void) | undefined;
+export function ChatScope({ snap, history, projectID = "", showEmpty = false, onChoose }: {
+  snap: AgentSnapshot | undefined; history: History; projectID?: string; showEmpty?: boolean; onChoose?: ((id: string) => void) | undefined;
 }) {
   const projects = snap?.projects.filter((p) => p.data.status === "active" || p.id === projectID) ?? [];
-  if (!projects.length && !projectID) return null;
+  if (!projects.length && !projectID) return showEmpty ? <span className="t-meta request-context">General chat</span> : null;
   const missing = projectID && !projects.some((p) => p.id === projectID);
   return <BasedPicker label="Context" testID="chat-scope" value={projectID} defaultValue=""
     options={[
