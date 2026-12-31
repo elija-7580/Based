@@ -326,6 +326,22 @@ test("invites (BSD-553): one personal link per address, reused until --new, wave
   assert.equal(Math.round((Date.parse(r.expires_at) - Date.parse(r.created_at)) / 86400000), 30);
 });
 
+test("downloads are closed by default, including valid invitations and resumed downloads", async () => {
+  const dir = betaDir();
+  const token = tokenOf(cli(dir, "invite", "internal@example.org"));
+  await withServer(async (_post, _dir, get) => {
+    assert.equal((await get("/api/health")).status, 200);
+    for (const options of [{}, { method: "HEAD" }, { headers: { range: "bytes=10-" } }]) {
+      const res = await get("/api/download?i=" + token, options);
+      assert.equal(res.status, 403);
+      assert.equal(res.headers.get("cache-control"), "no-store");
+      assert.equal(res.headers.get("content-disposition"), null);
+    }
+    assert.match(await (await get("/api/download")).text(), /Downloads are paused/);
+    assert.match(invitesCsv(dir)[0], /"active","0","5"/);
+  }, { BETA_DOWNLOADS_ENABLED: undefined }, dir);
+});
+
 test("download (BSD-553): token checked, DMG served, counted, max. 5, revoke and expiry stop it", async () => {
   const dir = betaDir();
   const token = tokenOf(cli(dir, "invite", "t@example.org"));
@@ -372,7 +388,7 @@ test("download (BSD-553): token checked, DMG served, counted, max. 5, revoke and
     assert.equal(res.status, 403, "expired");
     assert.match(await res.text(), /expired/);
     assert.match(invitesCsv(dir).find((r) => r.includes(late)), /"expired","0","5"/);
-  }, {}, dir);
+  }, { BETA_DOWNLOADS_ENABLED: "1" }, dir);
 
   // purge drops invites 30 days after they expired, keeps the rest
   const db = new DatabaseSync(join(dir, "w.sqlite"));
@@ -419,7 +435,7 @@ test("download (BSD-557): a Range request is a free resume only shortly after a 
     assert.equal(res.status, 206);
     assert.ok(Buffer.from(await res.arrayBuffer()).equals(DMG.subarray(1)));
     assert.match(row(), /"used up","5","5"/);
-  }, {}, dir);
+  }, { BETA_DOWNLOADS_ENABLED: "1" }, dir);
 });
 
 test("download (BSD-557): a database from before gets last_download_at, invites stay", () => {
@@ -440,7 +456,7 @@ test("download (BSD-553): no build on the server yet → 503, nothing counted", 
   const token = tokenOf(cli(dir, "invite", "t@example.org"));
   await withServer(async (_post, _dir, get) => {
     assert.equal((await get("/api/download?i=" + token)).status, 503);
-  }, {}, dir);
+  }, { BETA_DOWNLOADS_ENABLED: "1" }, dir);
   assert.match(invitesCsv(dir)[0], /"active","0","5"/);
 });
 

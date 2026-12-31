@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 #
 # Android-App (apps/android, Jetpack Compose): bauen, Regeln testen, im Emulator bedienen (hell und dunkel).
-# Ergebnis als Artefakte und auf dem Branch ci-logs unter branch-<name>/android. Lädt nirgends etwas hoch.
+# Nur Testberichte und Bilder hochladen. Die APKs bleiben auf dem Runner.
 name: android
 
 on:
@@ -51,10 +51,8 @@ jobs:
           gradle --no-daemon --continue :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee /tmp/out/build.log
           code=${PIPESTATUS[0]}
           grep -E "^e: |error:|FAILED|What went wrong|Exception" -A3 /tmp/out/build.log > /tmp/out/errors.txt
-          [ "$code" != 0 ] || cp app/build/outputs/apk/release/app-release.apk /tmp/Based.apk || code=1
+          [ "$code" != 0 ] || test -s app/build/outputs/apk/release/app-release.apk || code=1
           exit "$code"
-      - uses: actions/upload-artifact@v4
-        with: { name: based-android, path: /tmp/Based.apk, if-no-files-found: error }
       - name: Protokoll
         if: always()
         run: bash scripts/publish-logs.sh "branch-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}/android/app"
@@ -87,10 +85,8 @@ jobs:
           { pnpm install --frozen-lockfile; pnpm --filter @based/web build; } 2>&1 | tee /tmp/out/web.log
           # Maven Central weist die Rechner von GitHub manchmal kurz ab (429).
           for wait in 60 120 0; do apps/android/ui-test.sh build 2>&1 | tee /tmp/out/build.log && exit 0; sleep "$wait"; done; exit 1
-      # Wer die App von Hand bedienen will, braucht die Fassung mit den Beispielen und muss dafür nichts bauen.
-      - uses: actions/upload-artifact@v4
-        if: matrix.look == 'light'
-        with: { name: based-android-debug, path: apps/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
+      - name: Debug-APK prüfen
+        run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Emulator (Android 15)
         env: { IMAGE: "system-images;android-35;google_apis;x86_64" }
         run: |

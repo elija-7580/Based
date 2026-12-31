@@ -5,7 +5,7 @@
 # BSD-322 „CI schnell und verlässlich“ – Jobs:
 #   static    typecheck, lint, Tests der CI-Skripte.
 #   unit      Unit-Tests, ein Job je Datenformat.
-#   smoke     baut die App einmal für alle Browser-Jobs; Playwright-Smoke (@smoke, Chromium) und Beta-Build-Durchgang
+#   smoke     baut die App für den Smoke-Test; Playwright-Smoke (@smoke, Chromium) und Beta-Build-Durchgang
 #             (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612).
 #   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Wer mergen will, wartet nur
 #             hierauf. Lokal: ci/typecheck/run-ts.sh --fast
@@ -165,20 +165,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      # Einmal bauen, alle Browser-Jobs nehmen diesen Build (vorher baute jeder der zehn Jobs dieselbe App 40 Sekunden
-      # lang selbst). Die Schalter sind die aus apps/web/playwright.config.ts.
+      # Der Smoke-Test nutzt den lokalen Build. Keine fertige Web-App als öffentliches Artefakt.
       - name: Test-Build
         id: build
         timeout-minutes: 5
         env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on", BASED_LAZY_SHELL: "on" }
         run: pnpm --filter @based/web build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: apps/web/dist/
-          include-hidden-files: true
-          retention-days: 7
-          overwrite: true
       - name: Browser holen (BSD-548)
         timeout-minutes: 16
         run: bash ci/playwright-install.sh chromium
@@ -325,15 +317,10 @@ jobs:
         with:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Ohne den Artefakt (Bau rot) baut Playwright selbst, wie lokal.
-      - uses: actions/download-artifact@v4
-        id: dist
-        continue-on-error: true
-        with: { name: web-dist, path: apps/web/dist }
+      # Playwright baut pro Job lokal, wie beim bisherigen Fallback.
       - name: Playwright (ohne @perf)
         timeout-minutes: 35
         env:
-          BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}"
           BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail
