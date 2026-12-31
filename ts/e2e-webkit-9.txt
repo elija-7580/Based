@@ -1,61 +1,61 @@
-success ff80da9cef1db534b7e763df1854058be927ea8c
-  ✓  266 [webkit] › e2e/start-hang.spec.ts:64:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (3.3s)
-  ✓  267 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.2s)
-  ✓  269 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.5s)
-  ✓  268 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (4.7s)
-  -  270 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  271 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (3.5s)
-  -  315 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
-  -  316 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
-  -  317 [webkit] › e2e/start-hang.spec.ts:141:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst
-  ✓  318 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (4.9s)
-  -  319 [webkit] › e2e/start-hang.spec.ts:172:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
-  ✓  320 [webkit] › e2e/start-hang.spec.ts:187:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (4.0s)
-  ✓  321 [webkit] › e2e/start-hang.spec.ts:205:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (10.5s)
-  ✓  322 [webkit] › e2e/start-hang.spec.ts:234:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (1.6s)
+success bfa04270bd5788fa7a88be36225ba1539a177467
+  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  319 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  320 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  321 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  -  282 [webkit] › e2e/start-hang.spec.ts:172:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
+  ✓  322 [webkit] › e2e/start-hang.spec.ts:187:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (3.3s)
+  ✓  323 [webkit] › e2e/start-hang.spec.ts:205:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (10.1s)
+  ✓  324 [webkit] › e2e/start-hang.spec.ts:234:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (1.3s)
 
+
+  1) [webkit] › e2e/chat-artifacts.spec.ts:131:1 › a narrow project preview keeps repeated text distinct and only prepares the requested draft 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.fill: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByRole('complementary', { name: 'Chat artifacts' }).locator('textarea')
+
+
+      138 |   await picker.press("Enter");
+      139 |   await page.getByRole("menuitem", { name: /Change me.*2/ }).press("Enter");
+    > 140 |   await pane.locator("textarea").fill("Only change the second label");
+          |                                  ^
+      141 |   await pane.getByRole("button", { name: "Cancel" }).click();
+      142 |   await action(page, "Mark changes");
+      143 |   await expect(pane.locator("textarea")).toHaveCount(0);
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-artifacts.spec.ts:140:34
+
+    Error Context: test-results/chat-artifacts-a-narrow-pr-7c079-repares-the-requested-draft-webkit/error-context.md
+
+  2) [webkit] › e2e/simple-table.spec.ts:133:1 › Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    - Expected  - 1
+    + Received  + 0
+
+      Mira Holt	Quiet
+    - Jon Reyes	Bright
+
+      135 |   await dragTo(page, cell(page, 1, 1), await middle(cell(page, 2, 2)));
+      136 |   const copied = await clip(page, "copy");
+    > 137 |   expect(copied["text/plain"]).toBe("Mira Holt\tQuiet\nJon Reyes\tBright");
+          |                                ^
+      138 |   expect(copied["text/html"]).toContain("<td>Mira Holt</td>");
+      139 |   await page.keyboard.press("Backspace");
+      140 |   await expect.poll(async () => (await text(page, id)).slice(1, 3).map((r) => r.slice(1, 3))).toEqual([["", ""], ["", ""]]);
+        at /home/runner/work/Based/Based/apps/web/e2e/simple-table.spec.ts:137:32
+
+    Error Context: test-results/simple-table-Wählen-mit-Ma-2c866-ärben-kopieren-und-einfügen-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/chat-artifacts.spec.ts:131:1 › a narrow project preview keeps repeated text distinct and only prepares the requested draft 
+    [webkit] › e2e/simple-table.spec.ts:133:1 › Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen 
   58 skipped
-  264 passed (11.5m)
+  262 passed (10.2m)
