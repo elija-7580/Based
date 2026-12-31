@@ -2,6 +2,8 @@
 // Assistenten-Text, Tool-Calls und ihre Ergebnisse. Thinking wird nicht mitgeschickt (die API verlangt es nur
 // innerhalb einer laufenden Tool-Schleife). Ein Tool-Call ohne Ergebnis (abgebrochen) bekommt eines, sonst lehnt
 // der Anbieter den Verlauf ab.
+import { canonicalEqual, derivedID } from "@based/core";
+import { githubIssueRowID } from "./agents/githubIssueRowID.js";
 import { compactEvents, isKnownChatEvent, type StoredChatEvent } from "./events.js";
 import type { ChatMessage } from "./messages.js";
 import { TOOL_OUTPUT_MODEL_LIMIT } from "./engine.js";
@@ -10,19 +12,57 @@ export function historyFromEvents(events: readonly StoredChatEvent[]): ChatMessa
   return messagesFrom(compactEvents(events));
 }
 
+type PendingCall = { callID: string; name: string; arguments: unknown };
+
+/** Only for model history. Hosts can fill in the sending account or resolve an issue reference before asking. */
+function sameInput(call: PendingCall, input: unknown, projects: readonly { id: string }[]) {
+  const resolved = call.arguments;
+  if (canonicalEqual(resolved, input)) return true;
+  if (!input || typeof input !== "object" || !resolved || typeof resolved !== "object") return false;
+  if ((call.name === "mail_send" || call.name === "mail_draft") && !("account" in input)
+    && "account" in resolved && typeof resolved.account === "string") {
+    return canonicalEqual({ ...input, account: resolved.account }, resolved);
+  }
+  if (!["github_comment", "github_close_issue", "github_set_labels"].includes(call.name)
+    || !("issue" in input) || typeof input.issue !== "string" || !("issue" in resolved) || typeof resolved.issue !== "string") return false;
+  const match = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(resolved.issue);
+  if (!match) return false;
+  const repo = match[1]!, number = match[2]!, ref = input.issue.trim();
+  const linked = ref.toLowerCase() === repo.toLowerCase() + "#" + number
+    || projects.some(({ id }) => ref === githubIssueRowID(id, repo, Number(number)) || ref === derivedID("github-issue", id, repo, number));
+  return linked && canonicalEqual({ ...input, issue: resolved.issue }, resolved);
+}
+
 /** The transcript retains previews. Only a successful turn confirms remaining streamed text for another model. */
-export function historyForModel(events: readonly StoredChatEvent[]): ChatMessage[] {
+export function historyForModel(events: readonly StoredChatEvent[], resuming?: PendingCall, projects: readonly { id: string }[] = []): ChatMessage[] {
   const saved = compactEvents(events);
+  // A resume executes the pending call as the first step of the next turn. Keep
+  // its receipt, without adding an interrupted placeholder for the same call.
+  let firstCall: typeof resuming;
   let completed = false;
   for (let i = saved.length - 1; i >= 0; i--) {
     const event = saved[i]!;
     if (!isKnownChatEvent(event)) continue;
     switch (event.type) {
-      case "result":
-        completed = !event.isError;
+      case "result": case "failed": case "compacted":
+        completed = event.type === "result" && !event.isError;
+        resuming = undefined;
         break;
-      case "failed": case "userMessage": case "compacted": case "started":
+      case "started":
         completed = false;
+        break;
+      case "userMessage":
+        completed = false;
+        resuming = event.agentPrompt === true ? firstCall : undefined;
+        firstCall = undefined;
+        break;
+      case "toolResult":
+        resuming = undefined;
+        break;
+      case "toolUse":
+        if (resuming?.callID === event.id && resuming.name === event.name && sameInput(resuming, event.input, projects)) saved.splice(i, 1);
+        firstCall = { callID: event.id, name: event.name, arguments: event.input };
+        resuming = undefined;
         break;
       case "textDelta":
         if (!completed) saved[i] = { type: "text", text: "(interrupted – incomplete response)" };

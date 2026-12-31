@@ -79,7 +79,7 @@ for (const theme of ["light", "dark"]) test(`Memory edit, favorite and restore (
   const row = page.getByTestId("team-memory-row");
   await row.getByText("Edit", { exact: true }).click();
   await page.getByLabel("Memory title").fill("Vienna office");
-  await row.getByText("Save", { exact: true }).click();
+  await row.getByRole("button", { name: "Save", exact: true }).click();
   await expect(row).toContainText("Vienna office");
   await row.getByText("Pin", { exact: true }).click();
   await expect(row).toContainText("Unpin");
@@ -102,7 +102,7 @@ test("Correct a decision in Memory and check the next conversation after reload,
   const edit = async () => {
     await memory.getByRole("button", { name: "Edit", exact: true }).click();
     await memory.getByLabel("Memory text").fill("We deliver on Monday.");
-    await memory.getByText("Save", { exact: true }).click();
+    await memory.getByRole("button", { name: "Save", exact: true }).click();
     await expect(memory).toContainText("We deliver on Monday.");
     await expect.poll(context).toContain("We deliver on Monday.");
     expect(await context()).not.toContain("Friday");

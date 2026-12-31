@@ -24,11 +24,19 @@ it("a device-pinned API run saves a program only after explicit approval, once",
   const env = { BASED_AGENT_DEVICE_ID: "mac", BASED_OPENAI_API_KEY: "fixture", BASED_AGENT_MODEL: "openai/test",
     BASED_BROWSER_ORIGINS: "https://example.org", BASED_WASI_PYTHON: join(root, "fake-python"), BASED_PYTHON_DIR: root };
   const requests: string[] = [];
+  const execute = vi.spyOn(PythonPrograms.prototype, "execute");
+  onTestFinished(() => { execute.mockRestore(); });
   const args = { action: "save", name: "average", code: "print(sum(data)/len(data))" };
   const app = await startApp({ mail: false, scheduleEvery: false, agentDeviceID: "mac",
     agentEngine: store => new ServerAgents(store, { env, fetch: async (_url, init) => {
       requests.push(String(init?.body));
-      const call = requests.length < 3;
+      const call = requests.length === 1;
+      if (!call) {
+        const { messages } = JSON.parse(requests.at(-1)!) as { messages: { role: string; tool_call_id?: string; content: string }[] };
+        const receipts = messages.filter(m => m.role === "tool" && m.tool_call_id === "t1");
+        expect(receipts).toHaveLength(1);
+        expect(JSON.parse(receipts[0]!.content)).toEqual({ ok: true, name: args.name, revision: expect.any(String) });
+      }
       const delta = call ? { tool_calls: [{ index: 0, id: "t" + requests.length, type: "function", function: { name: "python", arguments: JSON.stringify(args) } }] } : { content: "Saved." };
       const data = { choices: [{ index: 0, delta, finish_reason: call ? "tool_calls" : "stop" }] };
       return new Response("data: " + JSON.stringify(data) + "\n\ndata: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
@@ -42,15 +50,17 @@ it("a device-pinned API run saves a program only after explicit approval, once",
   await vi.waitFor(() => expect(agents.run(id)?.data.status).toBe("needsYou"));
   expect(requests[0]).toContain('"browser_open"');
   expect(requests[0]).not.toContain(root);
-  expect(agents.run(id)?.data.approval).toMatchObject({ name: "python", arguments: args, server: expect.any(String) });
+  expect(agents.run(id)?.data.approval).toMatchObject({ callID: "t1", name: "python", arguments: args, server: expect.any(String) });
   expect(existsSync(join(root, "programs.sqlite"))).toBe(false);
   await app.scheduler.cycle();
   app.scheduler.runner!.approve(id, agents.run(id)!.data.approval!.callID, true);
   await vi.waitFor(() => expect(agents.run(id)?.data.status).toBe("queued"));
   await app.scheduler.cycle();
   await vi.waitFor(() => expect(agents.run(id)?.data.status).toBe("done"));
-  expect(requests).toHaveLength(3);
-  expect(requests[2]).toContain("revision");
+  await app.scheduler.cycle();
+  expect(requests).toHaveLength(2);
+  expect(agents.run(id)?.data.result).toBe("Saved.");
+  expect(execute).toHaveBeenCalledTimes(1);
   expect(await new PythonPrograms(root).execute({ action: "read", name: "average" })).toMatchObject({ code: args.code });
   const req = { runID: id, agentID: MAIN_AGENT_ID, policy: { mode: "free" as const } };
   expect(new LocalRunTools().forRun(agents, req, env)).toHaveLength(0);

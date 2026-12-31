@@ -182,13 +182,13 @@ it("defaults to assigned tracker results and checks grants again at dispatch and
   expect(store.children("b:" + page)).toHaveLength(1);
 });
 
-it("schreibt außerhalb der Schreibziele genau das einzeln Erlaubte, einmal, und nichts daneben", async () => {
+it.each(["Three options", "Reworded"])("schreibt außerhalb der Schreibziele nur den genehmigten Text, einmal (Wiederholung: %s)", async markdown => {
   let turn = 0;
   const app = await startApp({ scheduleEvery: false, agentEngine: store => ({ runID, policy }) => new ScriptedEngine({
     tools: new WorkspaceTools(store).host(runID), policy,
     script: ++turn === 1
       ? [{ tool: "create_page", input: { title: "Offer", markdown: "Three options" } }, { text: "Done" }]
-      : [{ tool: "create_page", input: { title: "Offer", markdown: "Reworded" } }, { tool: "create_page", input: { title: "Second offer" } }, { text: "Done" }],
+      : [{ tool: "create_page", input: { title: "Offer", markdown } }, { tool: "create_page", input: { title: "Second offer" } }, { text: "Done" }],
   }) });
   apps.push(app);
   const store = app.sync.store, agents = new AgentStore(store);
@@ -197,13 +197,24 @@ it("schreibt außerhalb der Schreibziele genau das einzeln Erlaubte, einmal, und
   await app.scheduler.runner!.start(run.id);
   expect(app.pages.searchPages("Offer")).toEqual([]);
   await client.tick();
-  client.approve(run.id, client.pendingApprovals[0]!.call.id, true);
+  const original = agents.run(run.id)!.data.approval!;
+  expect(await client.approve(run.id, original.callID, true)).toBe(true);
   await vi.waitFor(() => expect(agents.run(run.id)?.data.status).toBe("queued"));
   await app.scheduler.runner!.start(run.id);
   const pages = app.pages.searchPages("offer");
+  const next = agents.run(run.id)!.data.approval!;
+  expect(next.server).not.toBe(original.server);
+  if (markdown === "Reworded") {
+    expect(pages).toEqual([]);
+    expect(next).toMatchObject({ callID: original.callID, arguments: { title: "Offer", markdown } });
+    expect(agents.run(run.id)?.data.status).toBe("needsYou");
+    return;
+  }
+  expect(next.callID).not.toBe(original.callID);
   expect(pages.map(p => p.title)).toEqual(["Offer"]);
-  expect(JSON.stringify([...store.blocks.values()])).toContain("Three options");
-  expect(JSON.stringify([...store.blocks.values()].filter(b => b.type === "text"))).not.toContain("Reworded");
+  const paragraphs = [...store.blocks.values()].filter(b => b.type === "text").map(b => plainText(b.text));
+  expect(paragraphs).toContain("Three options");
+  expect(paragraphs).not.toContain("Reworded");
   // der zweite Aufruf braucht eine eigene Erlaubnis
   expect(agents.run(run.id)?.data).toMatchObject({ status: "needsYou", approval: { arguments: { title: "Second offer" } } });
   expect(agents.run(run.id)?.data.grantedCall).toBeUndefined();

@@ -16,7 +16,6 @@ vi.mock("../shell/pageUndo.js", () => ({ runUndoable: undoable.run, runUndoableR
 vi.mock("../components/ModelState.js", () => ({ ModelState: () => null }));
 vi.mock("../chat/AiSettingsSection.js", () => ({ AiSettingsSection: () => null }));
 vi.mock("../chat/ModelPicker.js", () => ({ ModelPicker: () => null }));
-vi.mock("../brain/client.js", () => ({ BrainClient: class { skills() { return calls({ op: "skills" }); } memories() { return calls({ op: "memories" }); } } }));
 const { AgentForm, AnalyticsTable, TeamScreen } = await import("./TeamScreen.js");
 const { MemoryView } = await import("./MemoryView.js");
 const { mergeSteps, nextStepID, nodesFromSteps, stepsFromNodes } = await import("./PlanForms.js");
@@ -42,7 +41,9 @@ const later = <T,>() => { let done!: (v: T) => void, fail!: (e: Error) => void; 
 let state: Record<string, unknown>;
 const command = vi.fn(async (_: unknown) => undefined as unknown);
 const databases = vi.fn(async () => [] as unknown[]);
-const client = { subscribe: () => () => {}, getState: () => state, agents: calls, command, listDatabases: databases, request: async () => ({ allowed: false, model: "installed" }), modelProgress: new Set() } as unknown as StoreClient;
+const request = async (q: { type: "brain"; action: Call } | { type: "memoryEmbeddings" }) =>
+  q.type === "brain" ? calls(q.action) : { allowed: false, model: "installed" };
+const client = { subscribe: () => () => {}, getState: () => state, agents: calls, command, listDatabases: databases, request, modelProgress: new Set() } as unknown as StoreClient;
 
 const rec = (id: string, name: string, data: object) => ({ id, name, createdAt: 1, updatedAt: 1, data: { v: 1, ...data } });
 const snap = (over: object = {}) => ({ plans: [], runs: [], agents: [], squads: [], projects: [], schedules: [], tasks: [], devices: [], main: {}, ...over }) as unknown as AgentSnapshot;
@@ -421,26 +422,39 @@ it("E5-011: der zweite schnelle Zug behält den ersten", async () => {
 });
 
 it("E5-012: Entwürfe je Erinnerung; nach „Save“ Weitergeschriebenes bleibt", async () => {
-  const memory = (id: string) => ({ id, title: "Memory " + id, kind: "fact", body: "", by: MAIN_AGENT_ID, createdAt: 1, updatedAt: 1, pinned: false });
+  const memory = (id: string, title = "Memory " + id) => ({ id, title, kind: "fact", body: "Note", by: MAIN_AGENT_ID, createdAt: 1, updatedAt: 1, pinned: false,
+    edit: { id, title, paragraphs: [{ id: "p-" + id, text: "Note" }] } });
   answers.set("memories", () => [memory("a"), memory("b")]);
   mount(<MemoryView client={client} snap={snap()} onShowAll={() => {}} onNavigate={() => {}} />);
   await vi.waitFor(() => expect(buttons("Edit")).toHaveLength(2));
   const row = (i: number) => document.querySelectorAll<HTMLElement>("[data-testid=team-memory-row]")[i]!;
-  const type = (i: number, value: string) => { const el = row(i).querySelector<HTMLInputElement>("input:not([type=checkbox])")!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); return settle(); };
-  const press = (i: number, label: string) => { [...row(i).querySelectorAll("button")].find((b) => b.textContent?.trim() === label)!.click(); return settle(); };
-  await press(0, "Edit");
-  await type(0, "First");
-  await press(1, "Edit");
-  await type(1, "Second");
-  expect(row(0).querySelector<HTMLInputElement>("input:not([type=checkbox])")!.value).toBe("First");
-  const answer = later<unknown>();
-  command.mockReturnValueOnce(answer.promise);
-  await press(0, "Save");
-  await type(0, "First and more");
-  answer.done(undefined);
+  const input = (i: number) => row(i).querySelector<HTMLInputElement>("input:not([type=checkbox])")!;
+  const type = (i: number, value: string) => {
+    const el = input(i);
+    expect(el.disabled).toBe(false);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return settle();
+  };
+  const button = (i: number, label: string) => [...row(i).querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === label)!;
+  button(0, "Edit").click();
   await settle();
-  expect(row(0).querySelector<HTMLInputElement>("input:not([type=checkbox])")!.value).toBe("First and more");
-  expect(row(1).querySelector<HTMLInputElement>("input:not([type=checkbox])")!.value).toBe("Second");
+  await type(0, "First");
+  button(1, "Edit").click();
+  await settle();
+  await type(1, "Second");
+  expect(input(0).value).toBe("First");
+  const answer = later<unknown>();
+  answers.set("correctMemory", () => answer.promise);
+  // Die letzte Eingabe trifft noch ein, bevor das Formular während des Speicherns gesperrt wird.
+  button(0, "Save").click();
+  expect(sent("correctMemory")).toEqual([{ op: "correctMemory", before: memory("a").edit, next: memory("a", "First").edit }]);
+  await type(0, "First and more");
+  answers.set("memories", () => [memory("a", "First"), memory("b")]);
+  answer.done(undefined);
+  await vi.waitFor(() => expect(row(0).getAttribute("aria-label")).toBe("First"));
+  expect(input(0).value).toBe("First and more");
+  expect(input(1).value).toBe("Second");
 });
 
 it("E5-013: „Undo draft“ nimmt nur den unveränderten Vorschlag zurück", () => {

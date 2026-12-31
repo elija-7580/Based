@@ -1,5 +1,5 @@
 // BSD-243: Zeitpläne laufen auch bei geschlossener App – der Server legt fällige Läufe als Run-Records an.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, scheduleRunID, putRecord, RUN_TYPE, SCHEDULE_TYPE, listRecords, ScriptedEngine, WorkspaceTools, type RunData, type ScheduleData } from "@based/brain";
 import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
 import { createPage, MemoryPersistence, plainText, WorkspaceStore } from "@based/core";
@@ -174,7 +174,7 @@ describe("Server-Scheduler (BSD-243)", () => {
     expect(app.pages.searchPages("Morning brief").filter((p) => p.title === "Morning brief")).toHaveLength(1);
   });
 
-  it("nach Neustart bleibt genau eine Frage. Ausgeführt wird genau das Erlaubte, auch wenn das Modell beim Wiederholen abweicht", async ({ onTestFinished }) => {
+  it.each(["Draft", "Changed"])("nach Neustart bleibt genau eine Frage. Nur die genehmigte Fassung wird ausgeführt (Wiederholung: %s)", async title => {
     const db = openNodeDatabase(":memory:");
     onTestFinished(() => db.close());
     new OwnerDevices(db);
@@ -186,7 +186,7 @@ describe("Server-Scheduler (BSD-243)", () => {
     const scheduler = () => new Scheduler(store, { ledger: new EffectLedger(db), engine: ({ policy }) => {
       called++;
       return new ScriptedEngine({ policy, tools: new WorkspaceTools(store), script: [
-        { tool: "create_page", input: called === 1 ? { title: "Draft", markdown: "First version" } : { title: "Changed", markdown: "Second version" } },
+        { tool: "create_page", input: called === 1 || title === "Draft" ? { title: "Draft", markdown: "First version" } : { title: "Changed", markdown: "Second version" } },
         { text: "Done" },
       ] });
     } });
@@ -207,6 +207,14 @@ describe("Server-Scheduler (BSD-243)", () => {
     await client.tick();
     expect(agents.run(r.id)!.data.status).toBe("queued");
     await after.cycle();
+    if (title === "Changed") {
+      await waitFor(() => agents.run(r.id)?.data.status === "needsYou");
+      expect(agents.run(r.id)?.data.approval).toMatchObject({
+        callID: first.call.id, arguments: { title: "Changed", markdown: "Second version" },
+      });
+      expect([...store.blocks.values()].filter(b => b.type === "page")).toEqual([]);
+      return;
+    }
     await waitFor(() => agents.run(r.id)?.data.status === "done");
     expect([...store.blocks.values()].filter((b) => b.type === "page").map((b) => plainText(b.text))).toEqual(["Draft"]);
   });

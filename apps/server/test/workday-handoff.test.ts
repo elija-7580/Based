@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { gunzipSync } from "node:zlib";
-import { AgentRunner, AgentStore, ChatStore, localBackend, ScriptedEngine, TaskRunner } from "@based/brain";
+import { AgentRunner, AgentStore, ChatStore, localBackend, ModelEngine, ScriptedEngine, TaskRunner } from "@based/brain";
 import { mailToolHost } from "@based/brain/mail";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -17,16 +17,37 @@ import { accountInput, ME, until } from "./mail-helpers.js";
 
 // In-process sync routes with the test owner's identity. No sockets or real accounts.
 // The planner, model and mail transport are scripted.
-it.each([false, true])("separates parallel project requests across a planner restart and a lost approval reply (propertyRecords=%s)", async propertyRecords => {
+it.each([
+  { propertyRecords: false, engine: "scripted" }, { propertyRecords: true, engine: "scripted" },
+  { propertyRecords: false, engine: "model" }, { propertyRecords: true, engine: "model" },
+])("separates parallel project requests across a planner restart and a lost approval reply ($engine, propertyRecords=$propertyRecords)", async ({ propertyRecords, engine }) => {
   const input = "Tell the studio when to review the cover.";
   const question = "Which day should I suggest?";
   const message = { to: "studio@example.test", subject: "Cover review", text: "Review the cover on Friday." };
   const result = "Friday confirmed.\n\nThe studio received the cover review date.";
   const transport = new FakeMailTransport();
   const box = transport.mailbox(ME);
+  const receipts: { id: string | undefined; sent: number }[] = [];
+  let requests = 0;
   const app = createApp({
     propertyRecords, token: TOKEN, log: silentLogger, compactEvery: false, scheduleEvery: false, mail: { transport },
-    agentEngine: (_store, { mail }) => ({ policy }) => new ScriptedEngine({
+    agentEngine: (_store, { mail }) => ({ policy }) => engine === "model" ? new ModelEngine({
+      policy, tools: mailToolHost(mail!), model: "fixture", provider: {
+        id: "local", displayName: "Local", models: ["fixture"],
+        stream: async messages => {
+          requests++;
+          for (const m of messages) {
+            if (m.role === "tool") receipts.push({ id: m.toolCallID, sent: box.sent.length });
+          }
+          return {
+            message: requests === 1
+              ? { role: "assistant", content: "", toolCalls: [{ id: "studio-1", name: "mail_send", arguments: message }] }
+              : { role: "assistant", content: result },
+            thinking: "", usage: { inputTokens: 2, outputTokens: 1 },
+          };
+        },
+      },
+    }) : new ScriptedEngine({
       policy, tools: mailToolHost(mail!), script: [{ tool: "mail_send", input: message }, { text: result }],
     }),
   });
@@ -116,6 +137,10 @@ it.each([false, true])("separates parallel project requests across a planner res
     const approval = mac.agents.run(step)!.data.approval!;
     expect(approval).toMatchObject({ name: "mail_send", arguments: message, server: expect.any(String) });
     expect(box.sent).toHaveLength(0);
+    if (engine === "model") {
+      expect(approval.callID).toBe("studio-1");
+      expect(requests).toBe(1);
+    }
 
     // Drop the reply only once the real push handler has accepted the approval.
     approvals.syncStored(mac.agents.runs());
@@ -152,6 +177,10 @@ it.each([false, true])("separates parallel project requests across a planner res
         expect(run.approval).toBeUndefined();
         expect(run.resume).toBeUndefined();
       }
+    }
+    if (engine === "model") {
+      expect(requests).toBe(2);
+      expect(receipts).toEqual([{ id: approval.callID, sent: 1 }]);
     }
     expect(box.sent).toMatchObject([{ to: [message.to] }]);
     expect(box.sent[0]!.raw.toString()).toContain(message.text);

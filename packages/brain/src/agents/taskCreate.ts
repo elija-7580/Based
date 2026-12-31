@@ -10,12 +10,13 @@
 //
 // Datenformat: keine neue Form. Zeile, Datumswert (mit `day`, BSD-578) und Auswahl-Option gab es schon.
 import {
-  addOption, addRow, containingPage, databaseOfRow, derivedID, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, valueCase, values,
+  addOption, addRow, containingPage, databaseOfRow, ensureWorkspaceTasks, isTrashed, makeBlock, makeRecordID, plainText, pv, setValue, sortKeys, valueCase, values,
   type Database, type WorkspaceStore,
 } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { doneValue, dueRule } from "../home/due.js";
 import { linkProjectOption, resolveProjectLinks } from "../domain/projects.js";
+import { githubIssueRowID } from "./githubIssueRowID.js";
 import { getRecord, PROJECT_TYPE, type ProjectData, type Rec } from "./records.js";
 
 export interface NewTaskInput {
@@ -130,8 +131,7 @@ export function todoToTask(store: WorkspaceStore, blockID: string): NewTaskResul
 
 // MARK: GitHub-Issues als Aufgaben (BSD-678)
 
-/** Kennung der Aufgabe, die ein GitHub-Issue spiegelt: stabil je Projekt, Repository und Nummer. */
-export const githubIssueRowID = (projectID: string, repo: string, number: number): string => derivedID("github-issue-row", projectID, repo.toLowerCase(), String(number));
+export { githubIssueRowID };
 
 export interface IssueMirror {
   projectID: string;

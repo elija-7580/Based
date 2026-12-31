@@ -81,6 +81,7 @@ test("Dictation survives file choosers and docking without sending a partial mes
   await page.waitForFunction(() => "__basedTasks" in globalThis);
   await page.evaluate(() => (globalThis as unknown as Hooks).__basedTasks.useTalkScript([{ text: "Unexpected partial message" }], []));
   const field = page.locator("#home-ask");
+  await expect(page.getByTestId("home").getByRole("button", { name: "Attach", exact: true })).toBeEnabled();
   await field.fill("Bitte prüfen");
   await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 6));
   const home = page.getByTestId("home");

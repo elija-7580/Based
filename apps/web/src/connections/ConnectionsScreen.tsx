@@ -15,7 +15,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedSwitcher, BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
-import { afterConnect, newRow, offerStatus, withoutBundled, withoutBundles, type OfferStatus } from "./providers.js";
+import { afterConnect, isMailOffer, newRow, offerStatus, withoutBundled, withoutBundles, type OfferStatus } from "./providers.js";
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey, useContext } from "react";
@@ -74,6 +74,8 @@ type Open =
   | { kind: "edit"; /** Kennung der Zeile: Namen können doppelt vorkommen. */ id: string; name: string; Edit: NonNullable<ConnectionItem["Edit"]> }
   | { kind: "confirm"; name: string; action: ConnectionAction };
 
+type MailNote = { text: string; offer: ConnectionOffer; id?: string };
+
 export interface ConnectionsScreenProps {
   client: StoreClient;
   /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
@@ -100,13 +102,17 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const setGuide = (g: SetupState) => { keepStep(g.step); setGuideNote(g.note); };
   /** Zeilen, an denen gerade etwas läuft; `wait` bricht eine Anmeldung ab, die auf den Browser wartet. */
   const [busy, setBusy] = useState<ReadonlyMap<string, { wait?: AbortController }>>(new Map());
-  const [note, setNote] = useState<string>();
+  const [notice, setNote] = useState<string | MailNote>();
   const hideNote = useCallback(() => setNote(undefined), []);
   useEffect(() => { connectionSources.refresh(); }, []);
 
   // `version` ist der Stand der Quellen: ändert er sich, wird neu gelesen.
   const all = useMemo(() => sortConnections(mergeAccounts(connectionSources.items())), [version]);
   const offers = useMemo(() => connectionSources.offers(), [version]);
+  // Mail meldet die Anmeldung vor dem ersten Abgleich. Nur der noch offene Hinweis folgt dem Stand seiner Zeile.
+  const note = typeof notice === "object"
+    ? `${notice.text} ${afterConnect(notice.offer, all.find(i => i.id === notice.id))}`.trim()
+    : notice;
   const problem = useMemo(() => connectionSources.problem(), [version]);
   const unreachable = useMemo(() => connectionSources.unreachable(), [version]);
   const [category, setCategory] = useState("all");
@@ -217,8 +223,9 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     if (!text) return;
     const want = { id, offer, before: before.current };
     const added = still || id ? newRow(want, offers, latest.current) : undefined;
-    // Angelegt, aber nicht verbunden (falscher Token, Server antwortet nicht): das sagen, nicht „works in …“.
-    setNote(added?.state === "reconnect" ? `${text} ${added.stateText ?? "It is not connected yet."}` : `${text} ${afterConnect(offer, added)}`.trim());
+    setNote((still || id) && isMailOffer(offer.id)
+      ? { text, offer, id: added?.id ?? id }
+      : `${text} ${afterConnect(offer, added)}`.trim());
     if (!still) return;
     if (added) select(added.id);
     else fresh.current = want;
@@ -242,9 +249,12 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const act = useRef({ run, pick, select, setOpen });
   act.current = { run, pick, select, setOpen };
   useEffect(() => {
-    const added = fresh.current ? newRow(fresh.current, offers, all) : undefined;
+    const want = fresh.current;
+    if (!want) return;
+    const added = newRow(want, offers, all);
     if (!added) return;
     fresh.current = undefined;
+    setNote(n => typeof n === "object" && n.offer === want.offer && !n.id ? { ...n, id: added.id } : n);
     act.current.select(added.id);
   }, [all]);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten

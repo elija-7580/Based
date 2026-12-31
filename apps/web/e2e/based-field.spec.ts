@@ -58,6 +58,20 @@ async function wellFormed(field: Locator, height: number, message: string) {
   await expect.poll(at, { message }).toEqual({ narrow: false, cut: false, tall: false, beside: 0, outside: 0, sendRight: true, shortened: [], framed: [] });
 }
 
+test("Chat mit sichtbarer Chatliste zeigt „No model“ vollständig", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.goto("/#chat");
+  const chat = page.getByTestId("chat-page");
+  for (const width of [900, 700]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(chat.getByTestId("chat-side")).toBeVisible();
+    const model = chat.getByTestId("chat-model").getByText("No model", { exact: true });
+    await expect(model).toBeVisible();
+    await expect.poll(() => model.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await wellFormed(chat.locator(".composer-field"), 600, "Leerer Chat mit Chatliste · " + width);
+  }
+});
+
 for (const theme of ["light", "dark"]) {
   test(`Eingabefeld auf Home und im Chat: langer Text, alle Größen (${theme})`, async ({ page, browserName }) => {
     test.setTimeout(90_000);

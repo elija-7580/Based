@@ -6,7 +6,7 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  readConnected, type BriefingScope, CHECK_IN_ID, AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  readConnected, type BriefingScope, CHECK_IN_ID, AgentRunner, asksInConversation, isConversationTurn, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunApproval, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
@@ -129,7 +129,7 @@ export class TasksRuntime {
   readonly agents: AgentRunner;
   private plannerOverride: (() => ChatEngine) | undefined;
   /** Tests: Skript statt Modell, aber mit den Werkzeugen und Grenzen eines echten Laufs (Schreibziele, Merksätze). */
-  private runScript: { script: ScriptStep[] | ((r: { system?: string | undefined }) => ScriptStep[]); delayMs: number } | undefined;
+  private runScript: { script: ScriptStep[] | ((r: { system?: string | undefined }) => ScriptStep[]); reply?: ScriptStep[]; delayMs: number } | undefined;
   private agentOverride: ((policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]) => ChatEngine) | undefined;
   private onlineOverride: boolean | undefined;
   private catalog: Promise<ToolCatalog> | undefined;
@@ -173,14 +173,14 @@ export class TasksRuntime {
     return () => this.listeners.delete(fn);
   };
 
-  private refresh() {
+  private refresh(conversationChanged = false) {
     const next = reuse(this.state, {
       active: this.agents.activeRuns,
       approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments, ...(a.approval && { expected: a.approval }) })),
       ready: this.isReady(),
     });
-    if (next === this.state) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft
-    this.state = next;
+    if (next === this.state && !conversationChanged) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft
+    this.state = conversationChanged ? { ...next } : next;
     for (const fn of this.listeners) fn();
   }
 
@@ -376,11 +376,14 @@ export class TasksRuntime {
     // Ohne Lauf: das Lesen nach einer Antwort im Gespräch. Im Skript hat es keine Werkzeuge.
     if (this.runScript && !req.runID) return new ScriptedEngine({ script: this.runScript.script });
     if (this.runScript && req.runID) {
+      // Questions and background jobs use different instructions. Route the test reply by the actual turn.
+      const { script, reply, delayMs } = this.runScript;
+      const run = reply && await this.client.agents<Rec<RunData> | undefined>({ op: "run", id: req.runID });
       const host = this.toolHost(req.runID);
       await this.catalog?.catch(() => undefined);
       const memory = await runBrainHost(this.client, req.runID);
       await mailStore().ready();
-      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory, await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
+      return new ScriptedEngine({ script: reply && run && isConversationTurn(run.data) ? reply : script, tools: combineToolHosts(...[host, memory, await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs });
     }
     const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
@@ -429,6 +432,13 @@ export class TasksRuntime {
   // MARK: Tests/E2E
 
   installTestHook() {
+    // Switching the test provider can activate the Home chat without a planner or a store write.
+    const setScript = (next: TasksRuntime["runScript"]) => {
+      const wasAvailable = this.canConverse();
+      this.agentOverride = undefined;
+      this.runScript = next;
+      this.refresh(wasAvailable !== this.canConverse());
+    };
     (globalThis as { __basedTasks?: unknown }).__basedTasks = {
       runtime: this,
       /** Scripted-Planer (Regeln, DE/EN) statt eines Modells; `delayMs` hält „Understanding“ sichtbar. */
@@ -443,13 +453,11 @@ export class TasksRuntime {
       },
       /** Wie `useAgentScript`, aber über die Werkzeuge eines echten Laufs: Schreibziele und Freigaben gelten. */
       useRunScript: (script: ScriptStep[], delayMs = 0) => {
-        this.agentOverride = undefined;
-        this.runScript = { script, delayMs };
+        setScript({ script, delayMs });
       },
       /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet, und was danach zu merken ist. */
       useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0, memories: unknown[] = []) => {
-        this.agentOverride = undefined;
-        this.runScript = { script: (r) => (r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : r.system?.includes("one continuous conversation") ? answer : background), delayMs };
+        setScript({ reply: answer, script: r => r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : background, delayMs });
       },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
@@ -463,9 +471,7 @@ export class TasksRuntime {
       },
       useModel: () => {
         this.plannerOverride = undefined;
-        this.agentOverride = undefined;
-        this.runScript = undefined;
-        this.refresh();
+        setScript(undefined);
       },
       setOnline: (on: boolean | undefined) => {
         this.onlineOverride = on;
