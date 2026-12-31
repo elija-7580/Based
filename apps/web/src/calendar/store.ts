@@ -244,7 +244,21 @@ export class CalendarStore {
   /** Werkzeug `calendar_events` für Chat und Agenten – nur, wenn ein Kalender verbunden ist. */
   tools(): ToolHost | undefined {
     if (!this.active().length && !this.workspace.length) return undefined;
-    return calendarToolHost({ calendars: async () => { await this.load(); return [...this.active().map((l) => l.name), ...(this.workspace.length ? [LOCAL_CALENDAR.name] : [])]; }, events: (from, to) => this.eventsBetween(from, to) }, () => this.now());
+    return calendarToolHost({
+      calendars: async () => {
+        await this.load();
+        return [...this.active().map(l => l.name), ...(this.workspace.length ? [LOCAL_CALENDAR.name] : [])];
+      },
+      events: async (from, to) => {
+        const events = await this.eventsBetween(from, to);
+        // Keep the last good copy on screen, but do not use stale events for availability decisions.
+        const missing = this.active().filter(l => this.status.get(l.id)?.error !== undefined || !this.texts.has(l.id));
+        const ids = new Set(missing.map(l => l.id));
+        const unavailable = missing.map(l => l.name);
+        if (this.unreadable) unavailable.push("Saved calendars on this device");
+        return { events: events.filter(e => !e.calendarID || !ids.has(e.calendarID)), unavailable };
+      },
+    }, () => this.now());
   }
 
   /** Abo anlegen: die Adresse wird einmal geholt und geprüft, erst dann gespeichert. */

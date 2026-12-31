@@ -71,6 +71,32 @@ describe("CalendarStore", () => {
     expect(store.getState().calendars.find((c) => c.host === "b.test")?.error).toBeUndefined();
   });
 
+  it("keeps stale events on screen, but names missing calendars in the briefing and recovers after refresh", async () => {
+    const a = "https://a.test/calendar.ics", b = "https://b.test/calendar.ics";
+    const t = setup({ [a]: ics("Live", 9), [b]: ics("Old", 11) });
+    const store = t.make();
+    await store.add({ name: "One", url: a });
+    await store.add({ name: "Two", url: b });
+    const host = store.tools()!;
+    t.pages[b] = new Error("PRIVATE DIAGNOSTIC");
+    await store.refresh(true);
+    const partial = await host.call("calendar_events", { days: 1 });
+    expect(partial.isError).toBe(false);
+    expect(partial.text).toContain("Incomplete calendar coverage");
+    expect(partial.text).toContain("Unavailable calendars: Two");
+    expect(partial.text).toContain("Live");
+    expect(partial.text).not.toMatch(/Old|PRIVATE|\.ics/);
+    expect(store.getState().events.map(e => e.title)).toEqual(["Live", "Old"]);
+    const empty = await host.call("calendar_events", { from: "2026-12-12", days: 1 });
+    expect(empty.isError).toBe(true);
+    expect(empty.text).not.toContain("No events");
+    t.pages[b] = ics("Updated", 12);
+    await store.refresh(true);
+    const fresh = await host.call("calendar_events", { days: 1 });
+    expect(fresh.text).toContain("Updated");
+    expect(fresh.text).not.toContain("Incomplete");
+  });
+
   it("ist die Ablage beim Start nicht lesbar, überschreibt nichts die gespeicherten Abos", async () => {
     const t = setup({ "https://a.test/cal.ics": ics("A", 9), "https://b.test/cal.ics": ics("B", 11) });
     await t.make().add({ url: "https://a.test/cal.ics" });

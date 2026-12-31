@@ -32,12 +32,14 @@ export function sharedCalendarTools(store: WorkspaceStore, shared: SharedAccount
     calendars: async () => active().map((c) => c.name),
     events: async (fromMs, toMs) => {
       const viewer = zone();
-      const got = await Promise.allSettled(active().map(async (c) =>
+      const sources = active();
+      const got = await Promise.allSettled(sources.map(async (c) =>
         (await load(c.id)).events({ fromMs, toMs, ...(viewer ? { zone: viewer } : {}) }).map((e) => ({ ...e, calendar: c.name }))));
       // Ein fehlender Kalender darf nicht wie ein freier Tag aussehen.
-      const failed = got.find((r) => r.status === "rejected");
-      if (failed) throw failed.reason;
-      return got.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+      return {
+        events: got.flatMap((r) => r.status === "fulfilled" ? r.value : []),
+        unavailable: got.flatMap((r, i) => r.status === "rejected" ? [sources[i]!.name] : []),
+      };
     },
   }, now, zone);
   return { get specs() { return active().length ? host.specs : []; }, isWrite: () => false, call: (name, input, signal) => host.call(name, input, signal) };
