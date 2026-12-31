@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Pause app distribution
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/pause-app-distribution.yml]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  pause:
+    if: github.repository == 'elija-7580/Based' && github.actor == 'elija-7580'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Pause automatic desktop builds and distribution jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          failed=0
+          for job in desktop.yml desktop-beta.yml release.yml; do
+            gh workflow disable "$job" --repo "$GITHUB_REPOSITORY" || failed=1
+          done
+          exit "$failed"
+      - name: Return public app releases to draft without removing assets or tags
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          list_apps() {
+            gh api --paginate "$repo/releases?per_page=100" --jq '
+              .[] | select(.draft == false) |
+              select((.tag_name | test("^(next|beta|stable)-latest$")) or
+                any(.assets[]; .name | test("\\.(dmg|app\\.tar\\.gz|apk|ipa|aab|exe|msi|AppImage|deb|rpm|pkg)$"; "i"))) |
+              .id'
+          }
+          # Take a snapshot before changing the set of published releases.
+          list_apps > "$RUNNER_TEMP/app-ids"
+          echo "App releases to unpublish: $(wc -l < "$RUNNER_TEMP/app-ids")"
+          failed=0
+          while read -r id; do
+            [[ "$id" =~ ^[0-9]+$ ]] || exit 1
+            if ! gh api --method PATCH "$repo/releases/$id" -F draft=true --jq '.draft' | grep -qx true; then
+              echo "::error::Release $id could not be made a draft"
+              failed=$((failed+1))
+              if (( failed >= 3 )); then exit 1; fi
+            fi
+            sleep 1
+          done < "$RUNNER_TEMP/app-ids"
+          list_apps > "$RUNNER_TEMP/remaining"
+          echo "Remaining public app releases: $(wc -l < "$RUNNER_TEMP/remaining")"
+          test ! -s "$RUNNER_TEMP/remaining"
