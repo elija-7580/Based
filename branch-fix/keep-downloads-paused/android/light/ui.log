@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798724534807.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798727224781.json
 
-BUILD SUCCESSFUL in 20s
+BUILD SUCCESSFUL in 23s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -93,34 +93,6 @@ Night mode: no
 == firstStart (light)
 == start (light)
 == walk (light)
-FAILED: walk (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in walk(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The page did not open
-Missing: the page menu
-The page menu did not open
-Missing: back
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
-
-
-Time: 228.697
-There was 1 failure:
-1) walk(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The page did not open
-Missing: the page menu
-The page menu did not open
-Missing: back
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == views (light)
 == lanes (light)
 == drawnViews (light)
