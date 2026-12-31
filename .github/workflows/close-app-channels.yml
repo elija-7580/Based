@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Close fixed app channels
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/close-app-channels.yml]
+permissions:
+  contents: write
+jobs:
+  close:
+    if: github.repository == 'elija-7580/Based' && github.actor == 'elija-7580'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Prioritize fixed download links while older versions are being unpublished
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for tag in next-latest beta-latest stable-latest; do
+            endpoint="repos/$GITHUB_REPOSITORY/releases"
+            if id=$(gh api "$endpoint/tags/$tag" --jq 'select(.draft == false) | .id'); then
+              if [[ "$id" =~ ^[0-9]+$ ]]; then
+                gh api --method PATCH "$endpoint/$id" -F draft=true --jq '.draft' | grep -qx true
+              fi
+            fi
+          done
+      - name: Verify public download links
+        run: |
+          set -eu
+          for asset in next-latest/Based-Next.dmg next-latest/latest.json beta-latest/Based-Beta.dmg beta-latest/latest.json stable-latest/Based-Notes.dmg; do
+            code=$(curl -sS -o /dev/null --max-time 15 --range 0-0 -w '%{http_code}' "https://github.com/$GITHUB_REPOSITORY/releases/download/$asset")
+            echo "$asset $code"
+            test "$code" = 404
+          done
