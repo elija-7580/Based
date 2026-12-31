@@ -7,7 +7,7 @@ import { agentName, runActorName } from "../agents/squads.js";
 import { AgentStore } from "../agents/store.js";
 import { BRIEF_OVERDUE_DAYS, briefWindow, dayStart, homeDuePage } from "../home/brief.js";
 import { HOME_OPEN_LIMIT } from "../home/due.js";
-import { homeList, type HomeItem } from "../home/list.js";
+import { HOME_FINISHED_MAX, HOME_FINISHED_MS, homeList, type HomeItem } from "../home/list.js";
 import { homeModel } from "../home/model.js";
 import { personalPriorities, taskSourceLink, type TaskSource } from "../home/priorities.js";
 import { briefingChanges, workspaceSources, type BriefingAccess, type BriefingCursor, type BriefingSource } from "../home/sources.js";
@@ -53,7 +53,9 @@ export function dailyOverview(store: WorkspaceStore, nowMs: number, options: Dai
   const approvals = snapshot.runs.flatMap(({ id, data: d }) => d.status === "needsYou" && d.approval
     ? [{ runID: id, callID: d.approval.callID, name: d.approval.name }] : []);
   const model = homeModel({ snapshot, approvals, nowMs, frame: "week" });
-  const list = homeList({ nowMs, due: items, cutDays, open: open.slice(0, HOME_OPEN_LIMIT), model: { ...model, done: [] } });
+  // Only the interactive Home preview is capped. Never truncate the sources used to acknowledge a briefing.
+  const preview = access.agent && !options.prepared && !options.sources && !options.previous && !options.includeOlder;
+  const list = homeList({ nowMs, due: items, cutDays, open: open.slice(0, HOME_OPEN_LIMIT), model: preview ? model : { ...model, done: [] } });
   const runs = new Map(snapshot.runs.map(r => [r.id, r.data]));
   const nameOf = (id: string) => agentName(id, snapshot.agents ?? []);
   const projects = new Map(snapshot.projects.map(p => [p.id, p.name]));
@@ -67,10 +69,14 @@ export function dailyOverview(store: WorkspaceStore, nowMs: number, options: Dai
       return "- " + when + short(d.title) + " (" + [short(d.databaseTitle), "row id: " + d.rowID,
         objectLink({ type: "page", id: d.rowID }), ...why].join(", ") + ")";
     }
-    const run = item.runID && runs.get(item.runID);
+    const run = item.runID ? runs.get(item.runID) : undefined;
     const agent = run && runActorName(run, nameOf);
     const project = item.projectID && projects.get(item.projectID);
+    const card = item.card;
     const details = [
+      card && (run?.status === "cancelled" ? "cancelled" : card.state) + " at " + stamp(item.atMs),
+      card?.detail && run && run.kind !== "request" && short(card.detail),
+      card?.pageID && objectLink({ type: "page", id: card.pageID }),
       item.needs?.kind === "approval" && "approval for " + short(item.needs.tool),
       item.needs?.kind === "stale" && "interrupted, no live approval",
       item.ring?.waitingFor && short(item.ring.waitingFor),
@@ -111,6 +117,9 @@ export function dailyOverview(store: WorkspaceStore, nowMs: number, options: Dai
     const visible = remaining.slice(0, 10);
     for (const it of visible) if (it.due) shownRows.add(it.due.rowID);
     out.push("## " + group.label + " (" + remaining.length + (more ? "+" : "") + ")", ...visible.map(line));
+    if (group.id === "finished") {
+      out.push(`Home shows the newest ${HOME_FINISHED_MAX} in the last ${HOME_FINISHED_MS / 3_600_000} hours. Check the linked task separately before calling it done.`);
+    }
     if (visible.length < remaining.length || more) out.push("- … more in Based");
   }
   // The Home day list stops at midnight. Keep a linked promise visible after a decision moves it to a later day.
@@ -129,12 +138,13 @@ export function dailyOverview(store: WorkspaceStore, nowMs: number, options: Dai
   for (const p of priorities.projects) {
     const id = objectLink({ type: "project", id: p.projectID });
     const fresh = p.progressID === p.projectID ? changedProjects.has(p.projectID) : !!p.progressID && changedRuns.has(p.progressID);
-    const updated = fresh && p.progress && p.progressID ? short(p.progress) + " " + objectLink({ type: p.progressID === p.projectID ? "project" : "run", id: p.progressID }) : "";
+    const updated = fresh && !(preview && list.items.some(it => it.kind === "finished" && it.runID === p.progressID)) && p.progress && p.progressID ? short(p.progress) + " " + objectLink({ type: p.progressID === p.projectID ? "project" : "run", id: p.progressID }) : "";
     if (updated && p.progressID) progress.add(p.progressID);
     out.push("- " + [short(p.name), p.neglected && "Neglected", p.goal && "Goal " + short(p.goal), updated,
       "Last activity " + stamp(p.lastMs), "Next " + short(p.next), id].filter(Boolean).join(" · "));
   }
   for (const source of changes) {
+    if (preview && source.source === "agent") continue;
     if (source.source === "task" || source.source === "project") continue;
     const updates = source.items.filter(i => !progress.has(i.id) && !(i.taskRowID && shownRows.has(i.taskRowID) && source.source === "github"))
       .sort((a, b) => b.atMs - a.atMs || a.id.localeCompare(b.id));

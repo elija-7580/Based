@@ -3,9 +3,9 @@
 
 import { addRow, ensureWorkspaceTasks, MemoryPersistence, pv, setPageFormat, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it, vi } from "vitest";
-import { AgentStore, fromMs, MAIN_AGENT_ID } from "../src/index.js";
+import { AgentStore, CHECK_IN_ID, CHECK_IN_ROLE, fromMs, MAIN_AGENT_ID } from "../src/index.js";
 import { returnsForeign } from "../src/agents/foreignReads.js";
-import { briefWindow, dayStart, dueItems, HOME_DUE_LIMIT, homeDuePage } from "../src/home/index.js";
+import { briefWindow, dayStart, dueItems, HOME_DUE_LIMIT, HOME_FINISHED_MAX, HOME_FINISHED_MS, homeDuePage } from "../src/home/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 import { dailyOverview } from "../src/tools/dailyOverview.js";
 
@@ -74,6 +74,44 @@ describe("Daily Home in the main conversation", () => {
     agents.updateRun(run.id, { status: "running", approval: null });
     expect(dailyOverview(store, now)).toContain("## Running (1)");
     expect(dailyOverview(store, now)).not.toContain("mail_send");
+  });
+
+  it("includes recent outcomes with their sources, without exposing full results or tool responses", () => {
+    const { agents, store } = setup();
+    const projectID = agents.createProject("Launch").id;
+    const common = { agentID: MAIN_AGENT_ID, kind: "subagent", status: "done", projectID, endedAt: fromMs(now) } as const;
+    const run = agents.createRun({ ...common, title: "Check draft", instructions: "PRIVATE INSTRUCTIONS",
+      result: "Draft is ready.\n\nPRIVATE DETAILS" });
+    agents.createRun({ ...common, title: "Check route", status: "failed", result: "Offline", endedAt: fromMs(now - 1000) });
+    agents.createRun({ ...common, title: "Old job", endedAt: fromMs(now - HOME_FINISHED_MS - 1000) });
+    agents.createRun({ ...common, title: "Cancelled job", status: "cancelled", endedAt: fromMs(now - HOME_FINISHED_MS) });
+    agents.createRun({ ...common, title: "Chat turn", kind: "chat" });
+    agents.createRun({ ...common, title: "Quiet check", kind: "schedule", role: CHECK_IN_ROLE, scheduleID: CHECK_IN_ID });
+    agents.createRun({ ...common, title: "Request", kind: "request", result: "PRIVATE TOOL PAYLOAD" });
+    const revision = store.revision;
+    const text = dailyOverview(store, now);
+    expect(store.revision).toBe(revision);
+    expect(text).toContain("## Finished (4)");
+    expect(text).toContain("based://run/" + run.id);
+    expect(text).toContain('project: "Launch"');
+    expect(text).toMatch(/Check draft.*done.*Draft is ready\./);
+    expect(text).toMatch(/Check route.*failed.*Offline/);
+    expect(text).toMatch(/Cancelled job.*cancelled/);
+    expect(text).not.toMatch(/PRIVATE|Old job|Quiet check|Chat turn|No matching tasks/);
+    expect(returnsForeign("overview", text)).toBe(true);
+  });
+
+  it("reports the cap on recent work and preserves Home's newest-first order", () => {
+    const { agents, store } = setup();
+    for (let i = 0; i <= HOME_FINISHED_MAX; i++) {
+      agents.createRun({ kind: "schedule", agentID: MAIN_AGENT_ID, status: "done", title: "Job " + i, endedAt: fromMs(now - i * 1000) });
+    }
+    const text = dailyOverview(store, now);
+    expect(text).toContain("## Finished (" + HOME_FINISHED_MAX + ")");
+    expect(text).toContain("newest " + HOME_FINISHED_MAX + " in the last 24 hours");
+    expect(text).toContain('"Job 0"');
+    expect(text.indexOf('"Job 0"')).toBeLessThan(text.indexOf('"Job 1"'));
+    expect(text).not.toContain('"Job ' + HOME_FINISHED_MAX + '"');
   });
 
   it("retains today after a full overdue group and reports incomplete sections", () => {

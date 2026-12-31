@@ -237,6 +237,13 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
   const folders = everywhere ? standardFolders : [folder];
   const results = await Promise.allSettled(folders.map(f => searched(api, { ...query, folder: f })));
   if (results.some(r => r.status === "rejected" && mailDenied(r.reason))) return fail("Mail access denied. Check the selected accounts.");
+  for (const result of results) {
+    if (result.status !== "rejected") continue;
+    const error = result.reason as { status?: number; name?: string } | null;
+    const status = error?.status;
+    if (!everywhere || error?.name === "AbortError" || status === undefined ||
+      !(status === 0 || status === 404 || status >= 500)) throw result.reason;
+  }
   const missing = folders.filter((_, i) => results[i]?.status === "rejected");
   const pages = results.flatMap((r, i) => r.status === "fulfilled" ? [{ ...r.value, folder: folders[i]! }] : []);
   const matches = pages.flatMap(p => p.threads.filter(t => allowed.has(t.accountId)).map(t => ({ ...t, origin: p.folder })));
