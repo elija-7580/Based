@@ -30,11 +30,12 @@ export function alternativeServer(local: TranscriptionServer) {
   return { local: false, url: sync.url, token: sync.token };
 }
 
-export async function readyServer(signal: AbortSignal, only?: TranscriptionServer) {
+export async function readyServer(signal: AbortSignal, only?: TranscriptionServer | "local" | "server") {
   if (isGuest()) return;
   const { whisperReady } = await import("../meeting/whisper.js");
   for (const server of await transcriptionServers()) {
-    if (only && (only.local !== server.local || only.url !== server.url || only.token !== server.token)) continue;
+    if (typeof only === "string" ? server.local !== (only === "local")
+      : only && (only.local !== server.local || only.url !== server.url || only.token !== server.token)) continue;
     if (signal.aborted || isGuest()) return;
     if (!server.local && (syncConfig.get()?.url !== server.url || syncConfig.get()?.token !== server.token)) continue;
     if (await whisperReady(server, (url, init) => fetch(url, { ...init, redirect: "error",
@@ -43,7 +44,7 @@ export async function readyServer(signal: AbortSignal, only?: TranscriptionServe
 }
 
 export const maxDictationSeconds = 15 * 60;
-type Events = { preview(text: string, stream?: MediaStream): void; transcribing?(): void; finish(text: string, error?: string): void };
+type Events = { preview(text: string, stream?: MediaStream): void; transcribing?(): void; finish(text: string, error?: string): void; valid?(): boolean };
 const changed = "Your Based server changed. Start dictation again.";
 const failed = "Based could not transcribe this recording. Check the connection and voice model.";
 
@@ -55,12 +56,15 @@ export function recordDictation(server: TranscriptionServer, language: string, e
   let stream: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopping = false;
-  const current = () => !isGuest() && (server.local || (syncConfig.get()?.url === server.url && syncConfig.get()?.token === server.token));
+  let started = false, stopping = false;
+  const current = () => events.valid?.() !== false && !isGuest() && (server.local || (syncConfig.get()?.url === server.url && syncConfig.get()?.token === server.token));
   const release = () => {
     const owned = stream;
     stream = undefined;
-    owned?.getTracks().forEach(track => track.stop());
+    owned?.getTracks().forEach(track => {
+      track.removeEventListener("ended", disconnected);
+      track.stop();
+    });
   };
   const abort = () => {
     if (signal.aborted) return;
@@ -78,6 +82,7 @@ export function recordDictation(server: TranscriptionServer, language: string, e
     abort();
     events.finish(text, error);
   };
+  const disconnected = () => finish("", "Your microphone disconnected. Check the audio input and try again.");
   const unsubscribe = syncConfig.subscribe(() => { if (!current()) finish("", changed); });
   const transcribe = async () => {
     if (signal.aborted) return;
@@ -114,7 +119,7 @@ export function recordDictation(server: TranscriptionServer, language: string, e
   const stop = () => {
     if (signal.aborted || stopping) return;
     stopping = true;
-    if (!recorder) return finish("");
+    if (!recorder || !started) return finish("");
     clearTimeout(timer);
     timer = setTimeout(() => finish("", "Recording did not finish. Try again."), 5000);
     try { recorder.stop(); } catch { finish("", "Could not finish recording."); }
@@ -126,12 +131,21 @@ export function recordDictation(server: TranscriptionServer, language: string, e
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true } });
       if (signal.aborted) return release();
       if (!current()) return finish("", changed);
+      for (const track of stream.getTracks()) {
+        if (track.readyState === "ended") return disconnected();
+        track.addEventListener("ended", disconnected);
+      }
       recorder = new MediaRecorder(stream);
+      recorder.onstart = () => {
+        if (stopping || signal.aborted) return;
+        if (!current()) return finish("", changed);
+        started = true;
+        events.preview("Listening…", stream);
+      };
       recorder.ondataavailable = e => { if (!signal.aborted && e.data.size) chunks.push(e.data); };
       recorder.onstop = () => { void transcribe(); };
       recorder.onerror = () => finish("", "Recording stopped unexpectedly. Try again.");
       recorder.start(1000);
-      events.preview("Listening…", stream);
       timer = setTimeout(stop, maxDictationSeconds * 1000);
     } catch (e) {
       finish("", e instanceof Error && e.name === "NotAllowedError"

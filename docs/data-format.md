@@ -168,6 +168,12 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
   alte Records bleiben gültig.
 - Was sich noch ändern darf: abgeleitete Indizes in der Datei und ihr Ort am Mac.
 
+## Zuordnung der Kalender zu Konten (31.12.2026)
+
+`GET /calendar/v1/events` liefert je Kalender optional `account`, die bereits in `GET /calendar/v1/accounts` sichtbare Kennung.
+Beide Antworten sind dem Besitzer vorbehalten. Ältere Apps ignorieren das Feld. Fehlt es bei mehreren Konten, ordnet die
+App die Kalender keinem einzelnen Konto zu. Keine Dateiänderung und keine neuen Workspace-Records.
+
 ## Workspace-Kalender und Inbox-Übertragungen (16.12.2026)
 
 - Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Abgleich je Feld und je Tag zusammen (`docs/sync-protocol.md`).

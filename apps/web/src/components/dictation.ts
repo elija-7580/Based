@@ -46,7 +46,7 @@ interface DictationEvents {
  * again after a pause. Keep only confirmed words across cycles. */
 export function listen(input: SpeechInput, language: string, events: DictationEvents) {
   let committed = "", current = "";
-  let ended = false, stopping = false, waiting = false, emptyStarts = 0;
+  let started = false, ended = false, stopping = false, waiting = false, emptyStarts = 0;
   let startedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const text = (tail: string) => [committed, tail].filter(Boolean).join(" ");
@@ -77,9 +77,14 @@ export function listen(input: SpeechInput, language: string, events: DictationEv
   input.lang = language;
   input.continuous = true;
   input.interimResults = true;
-  input.onstart = () => { if (!ended && !waiting) events.preview(committed); };
+  input.onstart = () => {
+    if (ended || waiting) return;
+    started = true;
+    events.preview(committed);
+  };
   input.onresult = ({ results }) => {
     if (ended || waiting) return;
+    started = true;
     const parts = Array.from(results);
     const join = (items: SpeechResult[]) => items.map(r => r[0]?.transcript.trim()).filter(Boolean).join(" ");
     current = join(parts.filter(r => r.isFinal));
@@ -98,11 +103,14 @@ export function listen(input: SpeechInput, language: string, events: DictationEv
     committed = text(current);
     current = "";
     waiting = true;
-    events.preview(committed);
+    // An engine may end before it ever starts. Only a start or actual
+    // speech, never an empty end event, can switch on the recording UI.
+    if (committed) events.preview(committed);
     timer = setTimeout(start, 150);
   };
   const stop = () => {
     if (ended || stopping) return;
+    if (!started) { abort(); events.finish(""); return; }
     stopping = true;
     if (waiting) return finish();
     timer = setTimeout(() => finish(undefined, true), 4000);

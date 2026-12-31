@@ -28,7 +28,7 @@ const FULL_TURNS = 2;
 /** Gehört der Lauf zum Gespräch: eine Nachricht oder ein Auftrag, der daneben läuft? */
 export const inConversation = (d: Pick<RunData, "conversation">): boolean => d.conversation === MAIN_CONVERSATION;
 /** Wer in einer Antwort fremden Text vor sich hat, ändert nichts mehr ohne Rückfrage, auch nicht mit „Work freely“. */
-export const asksInConversation = (d: RunData): boolean => isConversationTurn(d) && startsForeign(d);
+export const asksInConversation = (d: RunData): boolean => (isConversationTurn(d) || isProjectTurn(d)) && startsForeign(d);
 /** Eine Nachricht des Nutzers im Gespräch samt Antwort. */
 export const isConversationTurn = (d: Pick<RunData, "conversation" | "kind">): boolean => d.kind === "chat" && inConversation(d);
 

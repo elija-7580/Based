@@ -1,40 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useRef, useSyncExternalStore, type ClipboardEvent } from "react";
+import { useSyncExternalStore, type ClipboardEvent } from "react";
 import { MAX_CHAT_IMAGES, MAX_CHAT_IMAGE_BYTES, validChatImages, type ChatImage } from "@based/brain";
+import { pastedSecret } from "@based/brain/secrets";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
-import type { ModelChoice } from "../chat/aiConfig.js";
 import { Icon } from "../icons.js";
+import { AttachmentPicker } from "./AttachmentPicker.js";
 
-// Only held in memory with the picture batch. The chat itself is scoped by picturesFor.
-export function chatPictureRecipient(model: ModelChoice | undefined) {
-  return model && JSON.stringify([model.ref, model.account, model.source, model.program?.source]);
+export { chatPictureRecipient } from "../chat/attachmentTarget.js";
+
+const accept = "image/png,image/jpeg";
+const limits = "Up to four PNG or JPEG pictures · 6 MB total";
+const unreadable = "Couldn’t read the picture. Try another PNG or JPEG.";
+type Problem = { name: string; reason: string };
+type PictureState = { images: readonly ChatImage[]; busy: boolean; rejected?: boolean; problems?: readonly Problem[]; error?: string; caption?: string };
+const empty: PictureState = { images: [], busy: false };
+type Replacement = ChatImage | Problem;
+type PictureReads = { queue: { file: File; replace?: Replacement | undefined }[]; problems: Problem[]; done?: Promise<void> };
+
+export function isPicture(file: File) {
+  return file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|heic|heif|avif|bmp|svg)$/i.test(file.name);
 }
 
-const limit = "Add up to four PNG or JPEG images, 6 MB total.";
-type PictureState = { images: readonly ChatImage[]; busy: boolean; rejected?: boolean; error?: string; caption?: string };
-const empty: PictureState = { images: [], busy: false };
+function pictureType(file: File) {
+  if (file.type && file.type !== "application/octet-stream") return file.type;
+  return /\.png$/i.test(file.name) ? "image/png" : /\.jpe?g$/i.test(file.name) ? "image/jpeg" : undefined;
+}
 
 function read(file: File): Promise<ChatImage> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reader.onabort = () => reject(new Error("Cannot read this image."));
-    reader.onload = () => resolve({ mimeType: file.type as ChatImage["mimeType"], data: String(reader.result).split(",")[1] ?? "" });
+    reader.onload = () => resolve({ mimeType: pictureType(file) as ChatImage["mimeType"], data: String(reader.result).split(",")[1] ?? "" });
     reader.readAsDataURL(file);
   });
 }
 
-const unreadable = "Couldn’t read the picture. Try another PNG or JPEG.";
-type PictureReads = { batches: (readonly File[])[]; error?: string; done?: Promise<void> };
-
 // Clipboard items are readable only during the paste event. A browser can expose
 // the same image in both lists, so use items only if files supplied no images.
-function clipboardImages(data: DataTransfer) {
-  const files = Array.from(data.files).filter(f => f.type.startsWith("image/"));
+export function transferFiles(data: DataTransfer) {
+  const files = Array.from(data.files ?? []);
   if (files.length) return files;
   for (const item of Array.from(data.items ?? [])) {
-    if (item.kind !== "file" || !item.type.startsWith("image/")) continue;
+    if (item.kind !== "file") continue;
     try {
       const file = item.getAsFile();
       if (!file) return null;
@@ -42,6 +51,13 @@ function clipboardImages(data: DataTransfer) {
     } catch { return null; }
   }
   return files;
+}
+
+function problem(file: File, reason: string): Problem {
+  return { name: !file.name || pastedSecret(file.name) ? "Picture" : file.name, reason };
+}
+function bytes(image: ChatImage) {
+  return image.data.length / 4 * 3 - (image.data.endsWith("==") ? 2 : image.data.endsWith("=") ? 1 : 0);
 }
 
 /** Lives with the conversation in this window. No file names, disk writes or asset uploads. */
@@ -61,69 +77,74 @@ export class PictureDraft {
   matches(recipient: string | undefined) { return this.recipient === recipient; }
   private reading?: PictureReads;
   async paste(event: ClipboardEvent<HTMLTextAreaElement>, recipient?: string) {
-    const files = clipboardImages(event.clipboardData);
+    const files = transferFiles(event.clipboardData);
     if (files?.length === 0) return;
     event.preventDefault();
     return this.addFiles(files, recipient);
   }
-  async addFiles(files: readonly File[] | null, recipient?: string) {
+  rejectDuringSend() {
+    this.update({ ...this.current, rejected: true, error: "File not added. Add it again after the current message finishes." });
+  }
+  async addFiles(files: readonly File[] | null, recipient?: string, replace?: Replacement) {
     if (files?.length === 0) return;
     // A send owns a fixed batch. During a read, accept further pastes in order.
     if (this.current.busy && !this.reading) {
       // The next caption is editable already. Keep it from being sent without this picture.
-      this.update({ ...this.current, rejected: true, error: "Picture not added. Add it again after the current message finishes." });
+      this.rejectDuringSend();
       return;
     }
-    const { images } = this.current;
+    const { images, problems = [] } = this.current;
+    if (replace && !(images.includes(replace as ChatImage) || problems.includes(replace as Problem))) return;
     if (!images.length && !this.reading) this.recipient = recipient;
-    const intake: PictureReads = this.reading ?? { batches: [] };
-    const pending = intake.batches.flat();
-    if (!this.matches(recipient)) {
-      intake.error = "Recipient changed. Remove the previous pictures before adding new ones.";
-    } else if (!files) {
-      intake.error = unreadable;
-    } else if (files.some(f => !["image/png", "image/jpeg"].includes(f.type))) {
-      intake.error = "Unsupported picture type. Choose PNG or JPEG.";
-    } else if (images.length + pending.length + files.length > MAX_CHAT_IMAGES) {
-      intake.error = "Choose up to four pictures.";
-    } else if ([...pending, ...files].reduce((n, f) => n + f.size, 0) > MAX_CHAT_IMAGE_BYTES) {
-      intake.error = "Pictures exceed 6 MB total. Choose smaller images.";
-    } else {
-      intake.batches.push(files);
+    const intake: PictureReads = this.reading ?? { queue: [], problems: problems.filter(p => p !== replace) };
+    if (!files) intake.problems.push({ name: "Clipboard", reason: "Cannot read this file. Try choosing it instead." });
+    for (const file of files ?? []) {
+      const type = pictureType(file);
+      if (!this.matches(recipient)) intake.problems.push(problem(file, "Recipient changed. Remove the previous pictures before adding new ones."));
+      else if (type !== "image/png" && type !== "image/jpeg") intake.problems.push(problem(file, "Unsupported picture type. Choose PNG or JPEG."));
+      else intake.queue.push({ file, replace });
     }
     if (this.reading) return intake.done;
-    if (intake.error) {
-      this.update({ ...this.current, rejected: true, error: intake.error });
-      return;
-    }
     this.reading = intake;
-    this.update({ ...this.current, busy: true });
+    if (intake.queue.length) this.update({ ...this.current, busy: true });
     intake.done = this.readBatches(intake);
     return intake.done;
   }
   private async readBatches(intake: PictureReads) {
     let { images } = this.current;
     // The iterator includes batches appended while the previous read was pending.
-    for (const files of intake.batches) {
+    for (const { file, replace } of intake.queue) {
+      const kept = images.filter(image => image !== replace);
+      if (kept.length >= MAX_CHAT_IMAGES) {
+        intake.problems.push(problem(file, "Choose up to four pictures."));
+        continue;
+      }
+      if (kept.reduce((sum, image) => sum + bytes(image), file.size) > MAX_CHAT_IMAGE_BYTES) {
+        intake.problems.push(problem(file, "Pictures exceed 6 MB total. Choose a smaller image."));
+        continue;
+      }
       try {
-        const next = [...images, ...await Promise.all(files.map(read))];
-        if (validChatImages(next)) images = next;
-        else intake.error = limit;
+        const image = await read(file);
+        if (!validChatImages([image])) intake.problems.push(problem(file, unreadable));
+        else images = kept.length === images.length ? [...images, image] : images.map(i => i === replace ? image : i);
       } catch {
-        intake.error = unreadable;
+        intake.problems.push(problem(file, unreadable));
       }
     }
     this.reading = undefined;
-    this.update({ images, busy: false, ...(intake.error ? { rejected: true, error: intake.error } : {}) });
+    this.show(images, intake.problems);
   }
-  dismissRejected() {
-    if (!this.current.busy && this.current.rejected) this.update({ images: this.current.images, busy: false });
+  private show(images: readonly ChatImage[], problems: readonly Problem[]) {
+    this.update({ images, busy: false, ...(problems.length ? { problems, rejected: true } : {}) });
+  }
+  dismissRejected(problem?: Problem) {
+    if (!this.current.busy && this.current.rejected) this.show(this.current.images, problem ? this.current.problems?.filter(p => p !== problem) ?? [] : []);
   }
   edited() {
     if (!this.current.busy && !this.current.rejected && this.current.caption !== undefined) this.update({ images: this.current.images, busy: false });
   }
   remove(index: number) {
-    if (!this.current.busy) this.update({ images: this.current.images.filter((_, i) => i !== index), busy: false });
+    if (!this.current.busy) this.show(this.current.images.filter((_, i) => i !== index), this.current.problems ?? []);
   }
   begin(caption: string) { this.update({ images: this.current.images, busy: true, caption }); }
   finish(sent: boolean, error?: string) {
@@ -142,39 +163,40 @@ export function usePictures(draft = idle) {
   return useSyncExternalStore(draft.subscribe, draft.snapshot);
 }
 
+type Props = { draft: PictureDraft; recipient: string | undefined; disabled: boolean };
+
 /** Hold the intended destination while the system picker is open. */
-export function PicturePicker({ draft, recipient, disabled }: { draft: PictureDraft; recipient: string | undefined; disabled: boolean }) {
-  const input = useRef<HTMLInputElement>(null);
-  const target = useRef<{ draft: PictureDraft; recipient: string | undefined } | null>(null);
-  return <>
-    <BasedIconButton label="Add pictures" icon={<Icon name="image" size={18} />} disabled={disabled}
-      onClick={() => { target.current = { draft, recipient }; input.current?.click(); }} />
-    <input ref={input} hidden multiple type="file" accept="image/png,image/jpeg" disabled={disabled}
-      onChange={event => {
-        const chosen = Array.from(event.currentTarget.files ?? []);
-        event.currentTarget.value = "";
-        const original = target.current;
-        target.current = null;
-        if (disabled || original?.draft !== draft || original.recipient !== recipient) return;
-        void draft.addFiles(chosen, recipient);
-      }} />
-  </>;
+export function PicturePicker({ draft, recipient, disabled }: Props) {
+  return <AttachmentPicker draft={draft} recipient={recipient} disabled={disabled} multiple accept={accept}
+    label="Add pictures" icon="image" tooltip={limits} onChoose={files => void draft.addFiles(files, recipient)} />;
 }
 
-export function PictureStrip({ draft }: { draft: PictureDraft }) {
-  const { images, busy, error, rejected } = usePictures(draft);
+export function PictureStrip({ draft, recipient, disabled, issue }: Props & { issue: string | undefined }) {
+  const { images, busy, error, rejected, problems } = usePictures(draft);
+  const replace = (original: Replacement, label: string) => <AttachmentPicker draft={original} recipient={recipient} disabled={disabled || busy} accept={accept}
+    label={"Replace " + label} icon="turnInto" tooltip={"Replace picture · " + limits} onChoose={files => void draft.addFiles(files, recipient, original)} />;
   return <>
-    {images.length > 0 && <div role="group" aria-label="Attached images" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-      {images.map((image, i) => <span key={i} style={{ display: "inline-flex", alignItems: "center" }}>
-        <img width={52} height={52} style={{ objectFit: "contain" }} alt={"Image " + (i + 1)} src={"data:" + image.mimeType + ";base64," + image.data} />
-        <BasedIconButton label={"Remove image " + (i + 1)} icon={<Icon name="close" size={16} />} disabled={busy} onClick={() => draft.remove(i)} />
-      </span>)}
-      <span className="t-desc">Sent with this message only</span>
+    {images.length > 0 && <div role="group" aria-label="Attached images">
+      {images.map((image, i) => <div key={i} className="attachment-row">
+        <img className="attachment-thumbnail" alt={"Image " + (i + 1)} src={"data:" + image.mimeType + ";base64," + image.data} />
+        <div className="attachment-info">
+          <span>{image.mimeType === "image/png" ? "PNG" : "JPEG"} · {Math.ceil(bytes(image) / 1024).toLocaleString("en-US")} KB</span>
+          <span className="t-desc">{issue ? "Picture on hold" : "Sends the picture with this message only"}</span>
+        </div>
+        {replace(image, "image " + (i + 1))}
+        <BasedIconButton label={"Remove image " + (i + 1)} icon={<Icon name="close" size={20} />} disabled={disabled || busy} onClick={() => draft.remove(i)} />
+      </div>)}
+      {issue && <div role="status" className="t-desc">{issue}</div>}
     </div>}
-    {error && <div role="alert" className="t-desc composer-error">{error}
-      {rejected && <BasedButton variant="ghost" label={images.length ? "Keep current pictures" : "Continue without pictures"}
-        disabled={busy} onClick={() => draft.dismissRejected()} />}
-    </div>}
+    {busy && draft.snapshot().caption === undefined && <div role="status" className="t-desc">Reading pictures…</div>}
+    {problems?.map((p, index) => <div className="attachment-row" key={index}>
+      <div className="attachment-info" role="alert"><bdi>{p.name}</bdi><span className="t-desc">{p.reason}</span></div>
+      {replace(p, p.name)}
+      <BasedIconButton label={"Remove " + p.name} icon={<Icon name="close" size={20} />} disabled={busy} onClick={() => draft.dismissRejected(p)} />
+    </div>)}
+    {error && <div role="alert" className="t-desc composer-error">{error}</div>}
+    {rejected && <BasedButton variant="ghost" label={images.length ? "Keep current pictures" : "Continue without pictures"}
+      disabled={busy} onClick={() => draft.dismissRejected()} />}
   </>;
 }
 

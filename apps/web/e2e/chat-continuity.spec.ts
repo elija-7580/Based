@@ -55,6 +55,67 @@ test("@smoke Home, dock and full chat keep one main conversation", async ({ page
   await expect(field).toHaveValue("Review the first cover");
 });
 
+test("Dictation survives file choosers and docking without sending a partial message offline", async ({ page, browserName }) => {
+  const theme = browserName === "webkit" ? "dark" : "light";
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(theme => {
+    localStorage.setItem("based.ai", "true");
+    localStorage.setItem("based.appearance", JSON.stringify({ theme }));
+    const g = globalThis as Record<string, unknown>;
+    g.SpeechRecognition = g.webkitSpeechRecognition = class {
+      onstart?: () => void;
+      onresult?: (event: unknown) => void;
+      onend?: () => void;
+      start() { this.onstart?.(); }
+      stop() {
+        this.onresult?.({ results: [{ isFinal: true, 0: { transcript: "Heft" } }] });
+        this.onend?.();
+      }
+      abort() { this.onend?.(); }
+    };
+  }, theme);
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  await page.evaluate(() => (globalThis as unknown as Hooks).__basedTasks.useTalkScript([{ text: "Unexpected partial message" }], []));
+  const field = page.locator("#home-ask");
+  await field.fill("Bitte prüfen");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 6));
+  const home = page.getByTestId("home");
+  await home.getByTestId("dictate").click();
+  await home.getByRole("button", { name: "Start dictation" }).click();
+  await expect(home.getByRole("button", { name: "Finish dictation" })).toBeVisible();
+  const csv = Buffer.from("row,value\n".repeat(3299) + "tag,F7312\n");
+  expect(csv.byteLength).toBe(33_000);
+  const document = page.waitForEvent("filechooser");
+  await home.getByRole("button", { name: "Attach document" }).click();
+  await (await document).setFiles({ name: "items.csv", mimeType: "text/csv", buffer: csv });
+  await expect(home).toContainText("33,000 characters");
+  const picture = page.waitForEvent("filechooser");
+  await home.getByRole("button", { name: "Add pictures" }).click();
+  await (await picture).setFiles({ name: "sample.png", mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAYAAAAMJL+VAAAAQ0lEQVR4AbXBIRGAQAAAweNKEIdKRKHSx8GgmEGCRb653eW5r5cJ23HyN/aVGRKTmMQkJjGJSUxiEpOYxCQmMYlJ7ANK0gb4e0VMjgAAAABJRU5ErkJggg==", "base64") });
+  await expect(home.getByAltText("Image 1")).toBeVisible();
+  await page.getByTestId("agent-button").click();
+  const panel = page.getByTestId("chat-panel");
+  await expect(panel.getByRole("button", { name: "Finish dictation" })).toBeVisible();
+  await expect(panel.getByAltText("Image 1")).toBeVisible();
+  await panel.getByTestId("chat-size").click();
+  const full = page.getByTestId("chat-page");
+  await full.getByRole("button", { name: "Finish dictation" }).click();
+  const input = full.getByRole("textbox", { name: "Message the main agent" });
+  await expect(input).toHaveValue("Bitte Heft prüfen");
+  await expect(full).toContainText("items.csv");
+  await expect(full).toContainText("Pictures kept");
+  await expect(full.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await input.press("Enter");
+  await expect(input).toHaveValue("Bitte Heft prüfen");
+  await expect(full.getByAltText("Image 1")).toBeVisible();
+  await expect(full.getByTestId("user-message")).toHaveCount(0);
+  if (process.env.BASED_SCREENSHOTS === "1")
+    await page.screenshot({ path: `test-results/screens/web-dictated-attachments-${theme}-1280.png`, animations: "disabled" });
+});
+
 test("A question typed during a project reply keeps its run across docking", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));

@@ -18,7 +18,8 @@ it("keeps a document compact, expands as plain text and preserves malformed mess
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   const file = { name: "items.csv", text: "row,price\n<b>apple</b>,2.30\n".repeat(1300) };
   const caption = "Compare these" + DOCUMENT_MARK;
-  const view = mount(transcript(caption + JSON.stringify(file)));
+  const more = { name: "more.md", text: "# <b>Heading</b>" };
+  const view = mount(transcript(caption + JSON.stringify(file) + DOCUMENT_MARK + JSON.stringify(more)));
   try {
     const bubble = () => view.host.querySelector('[data-testid="user-message"]')?.textContent;
     expect(bubble()).toBe("Compare these");
@@ -26,6 +27,10 @@ it("keeps a document compact, expands as plain text and preserves malformed mess
     view.press(file.name);
     expect(view.button(file.name)?.getAttribute("aria-expanded")).toBe("true");
     expect(view.host.querySelector("pre")?.textContent).toBe(file.text);
+    expect(view.host.querySelector("pre b")).toBeNull();
+    expect(view.button(more.name)?.getAttribute("aria-expanded")).toBe("false");
+    view.press(more.name);
+    expect(view.host.querySelectorAll("pre")[1]?.textContent).toBe(more.text);
     expect(view.host.querySelector("pre b")).toBeNull();
     view.render(transcript(caption + "{"));
     expect(bubble()).toBe(caption + "{");

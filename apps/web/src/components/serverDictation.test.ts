@@ -19,12 +19,14 @@ afterEach(() => {
   connection.guest = false;
 });
 
-function setup() {
+function setup(deferStart = false) {
   const stop = vi.fn();
   const start = vi.fn();
+  let started: (() => void) | undefined;
   const finish = vi.fn(), preview = vi.fn();
   const samples = new Float32Array(32000).fill(0.25);
-  const stream = { getTracks: () => [{ stop }] };
+  const track = Object.assign(new EventTarget(), { stop });
+  const stream = { getTracks: () => [track] };
   const mic = vi.fn(async () => stream);
   const unsubscribe = vi.fn();
   connection.get.mockReturnValue(server);
@@ -39,7 +41,12 @@ function setup() {
   });
   vi.stubGlobal("MediaRecorder", class {
     state = "recording";
-    start = start;
+    onstart?: () => void;
+    start() {
+      start();
+      started = this.onstart;
+      if (!deferStart) started?.();
+    }
     ondataavailable?: (event: { data: Blob }) => void;
     onstop?: () => void;
     stop() {
@@ -50,7 +57,7 @@ function setup() {
       });
     }
   });
-  return { stop, start, finish, preview, mic, stream, post, unsubscribe, samples };
+  return { stop, start, started: () => started?.(), finish, preview, mic, stream, track, post, unsubscribe, samples };
 }
 
 it.each([["auto", "auto"], ["de-AT", "de"], ["de-CH", "de"], ["it", "it"]])("records in %s independently of the UI and waits for the final audio event", async (language, iso) => {
@@ -78,6 +85,49 @@ it("releases a late microphone grant after changing chat, without uploading", as
   expect(events.start).not.toHaveBeenCalled();
   expect(events.post).not.toHaveBeenCalled();
   expect(events.finish).not.toHaveBeenCalled();
+});
+
+it.each(["stop", "abort"] as const)("waits for the recorder's start event and ignores one arriving after %s during setup", async action => {
+  const events = setup(true);
+  const capture = recordDictation(server, "en", events);
+  await vi.waitFor(() => expect(events.start).toHaveBeenCalledOnce());
+  expect(events.preview).not.toHaveBeenCalled();
+  capture[action]();
+  events.started();
+  if (action === "stop") expect(events.finish).toHaveBeenCalledExactlyOnceWith("", undefined);
+  else expect(events.finish).not.toHaveBeenCalled();
+  expect(events.stop).toHaveBeenCalledOnce();
+  expect(events.preview).not.toHaveBeenCalled();
+  expect(events.post).not.toHaveBeenCalled();
+});
+
+it("reports a disconnected microphone, releases it without upload and asks the system for a fresh input next time", async () => {
+  const events = setup();
+  const capture = recordDictation(server, "en", events);
+  await vi.waitFor(() => expect(events.preview).toHaveBeenCalledOnce());
+  events.track.dispatchEvent(new Event("ended"));
+  expect(events.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("microphone"));
+  capture.stop();
+  expect(events.stop).toHaveBeenCalledOnce();
+  expect(events.post).not.toHaveBeenCalled();
+  const next = Object.assign(new EventTarget(), { stop: vi.fn() });
+  events.mic.mockResolvedValueOnce({ getTracks: () => [next] });
+  const second = recordDictation(server, "de-AT", events);
+  await vi.waitFor(() => expect(events.preview).toHaveBeenCalledTimes(2));
+  events.track.dispatchEvent(new Event("ended"));
+  expect(next.stop).not.toHaveBeenCalled();
+  second.abort();
+  expect(next.stop).toHaveBeenCalledOnce();
+});
+
+it("does not show a live meter, start or upload when the system refuses permission", async () => {
+  const events = setup();
+  events.mic.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
+  recordDictation(server, "auto", events);
+  await vi.waitFor(() => expect(events.finish).toHaveBeenCalledExactlyOnceWith("", expect.stringContaining("Allow microphone")));
+  expect(events.preview).not.toHaveBeenCalled();
+  expect(events.start).not.toHaveBeenCalled();
+  expect(events.post).not.toHaveBeenCalled();
 });
 
 it("drops audio if the selected server changes during recording", async () => {
@@ -144,6 +194,15 @@ it("checks only the chosen server and rejects a stale choice without falling bac
   expect(alternativeServer(local)).toBeUndefined();
   connection.guest = true;
   expect(alternativeServer(local)).toBeUndefined();
+  expect(events.mic).not.toHaveBeenCalled();
+});
+
+it.each([["server", server], ["local", local]] as const)("rechecks only the saved %s service using its current connection", async (service, target) => {
+  const events = setup();
+  events.post.mockResolvedValueOnce(Response.json({ ready: true }));
+  expect(await readyServer(new AbortController().signal, service)).toEqual(target);
+  expect(events.post).toHaveBeenCalledTimes(1);
+  expect(events.post.mock.calls[0]![0]).toBe(target.url + "/local/transcribe");
   expect(events.mic).not.toHaveBeenCalled();
 });
 

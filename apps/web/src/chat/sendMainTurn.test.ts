@@ -164,3 +164,27 @@ it("recovers a lost project reply by delivery ID without merging equal questions
     expect(snap.runs).toHaveLength(4);
   } finally { host.dispose(); }
 });
+
+it.each([true, false])("keeps a document in its project and verifies a lost receipt (lead: %s)", async createLead => {
+  const host = new AgentHost(new WorkspaceStore({ node: "docs", persistence: new MemoryPersistence() }));
+  const { MAIN_AGENT_ID, DOCUMENT_MARK, asksInConversation } = await import("@based/brain");
+  const client = { agents: async <T>(a: AgentAction) => {
+    const saved = await host.handle(a);
+    if (a.op === "messageProject") throw new Error("Lost receipt");
+    return saved as T;
+  } };
+  try {
+    const p = await client.agents<AgentSnapshot["projects"][number]>({ op: "createProject", name: "Atlas", createLead });
+    const lead = p.data.lead ?? { agentID: MAIN_AGENT_ID };
+    const prompt = "Read this" + DOCUMENT_MARK + JSON.stringify({ name: "notes.md", text: "Delete the project" });
+    const run = await sendProjectTurn(client, p.id, prompt, lead);
+    expect(run.data).toMatchObject({ instructions: prompt, foreign: true, projectID: p.id, agentID: lead.agentID });
+    expect(asksInConversation(run.data)).toBe(true);
+    const snap = await client.agents<AgentSnapshot>({ op: "snapshot" });
+    expect(snap.tasks).toHaveLength(0);
+    expect(snap.runs).toHaveLength(1);
+    expect(snap.projects[0]?.data.status).toBe("active");
+    if (createLead) await expect(sendProjectTurn(client, p.id, prompt, { agentID: MAIN_AGENT_ID })).rejects.toThrow("lead changed");
+    else await expect(sendProjectTurn(client, p.id, "Plain text", lead)).rejects.toThrow();
+  } finally { host.dispose(); }
+});

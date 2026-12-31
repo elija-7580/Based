@@ -4,22 +4,23 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CalDavClient, type CalDavFetch } from "@based/brain/calendar";
+import { CALDAV_PRESETS, CalDavClient, type CalDavFetch } from "@based/brain/calendar";
 import { CalDavAccounts, limitedText } from "../src/caldav.js";
 import { auth, startApp } from "./helpers.js";
 
 /** Kleinster CalDAV-Server: ein Kalender „Home“, Dateien im Speicher. */
-function fake(password = "app-pw") {
+function fake(authorization = `Basic ${btoa("me@icloud.com:app-pw")}`) {
   const files = new Map<string, string>();
   const ms = (b: string) => `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">${b}</d:multistatus>`;
   const r = (status: number, body = "") => ({ status, headers: { get: () => null }, text: async () => body });
   const fetch: CalDavFetch = async (url, init) => {
-    if (init.headers.Authorization !== `Basic ${btoa(`me@icloud.com:${password}`)}`) return r(401);
+    if (init.headers.Authorization !== authorization) return r(401);
     const path = new URL(url).pathname;
-    if (init.method === "PROPFIND" && path === "/") return r(207, ms(`<d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/p/</d:href></d:current-user-principal></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
+    if (init.method === "PROPFIND" && (path === "/" || path === "/dav/")) return r(207, ms(`<d:response><d:href>${path}</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/p/</d:href></d:current-user-principal></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
     if (init.method === "PROPFIND" && path === "/p/") return r(207, ms(`<d:response><d:href>/p/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>/h/</d:href></c:calendar-home-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
     if (init.method === "PROPFIND" && path === "/h/") return r(207, ms(`<d:response><d:href>/h/home/</d:href><d:propstat><d:prop><d:displayname>Home</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`));
     if (init.method === "REPORT") return r(207, ms([...files].map(([u, ics]) => `<d:response><d:href>${new URL(u).pathname}</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag><c:calendar-data>${ics.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join("")));
+    if (init.method === "GET" && files.has(url)) return { ...r(200, files.get(url)), headers: { get: (name: string) => name === "etag" ? '"1"' : null } };
     if (init.method === "PUT") { files.set(url, init.body ?? ""); return r(201); }
     return r(405);
   };
@@ -35,6 +36,75 @@ afterEach(async () => {
 });
 
 describe("CalDAV am Server", () => {
+  it.each([
+    [CALDAV_PRESETS.icloud.server, "apple-id@example.org"],
+    [CALDAV_PRESETS.fastmail.server, "team@example.org"],
+    [CALDAV_PRESETS.infomaniak.server, "XX12345"],
+    ["https://calendar.example.org/", "plan"],
+  ] as const)(
+    "keeps one account and reads the moved event after restart (%s)", async (server, user) => {
+      const dir = mkdtempSync(join(tmpdir(), "based-calendar-"));
+      dirs.push(dir);
+      const provider = fake(`Basic ${btoa(user + ":app-pw")}`);
+      const options = { file: join(dir, "accounts.json"), keyFile: join(dir, "calendar.key"), fetch: provider.fetch };
+      const dav = new CalDavAccounts(options);
+      const login = { server, user, password: "app-pw" };
+      await expect(dav.add({ ...login, password: "rejected" })).rejects.toThrow();
+      expect(dav.listed()).toHaveLength(0);
+      const { account } = await dav.add(login);
+      expect((await dav.add(login)).account.id).toBe(account.id);
+      expect(dav.listed()).toHaveLength(1);
+      const from = Date.parse("2026-03-28T00:00:00Z");
+      const read = (store: CalDavAccounts) => store.events(from, from + 3 * 86_400_000, "Europe/Vienna");
+      const title = "Team planning";
+      expect(await dav.viewTools.call("calendar_create_event", { title, start: "2026-03-28T10:00:00+01:00" })).toMatchObject({ isError: false });
+      const before = await read(dav);
+      expect(before.events).toMatchObject([{ title, startMs: Date.parse("2026-03-28T09:00:00Z") }]);
+      const event = before.events[0]!;
+      expect(await dav.viewTools.call("calendar_update_event", { id: event.ref!, ifVersion: event.etag!, start: "2026-03-29T10:00:00+02:00", end: "2026-03-29T11:00:00+02:00" })).toMatchObject({ isError: false });
+      const restarted = new CalDavAccounts(options);
+      const after = await read(restarted);
+      expect(after.events).toMatchObject([{ title, startMs: Date.parse("2026-03-29T08:00:00Z"), ref: event.ref }]);
+      expect(after.calendars).toMatchObject([{ account: account.id, name: "Home" }]);
+    });
+
+  it("rechecks the list immediately when the same account reconnects", async () => {
+    const provider = fake();
+    let name = "Home";
+    const dav = new CalDavAccounts({ fetch: async (url, init) => {
+      const response = await provider.fetch(url, init);
+      return { ...response, text: async () => (await response.text()).replace("Home", name) };
+    } });
+    const login = { server: CALDAV_PRESETS.icloud.server, user: "me@icloud.com", password: "app-pw" };
+    const { account } = await dav.add(login);
+    expect((await dav.events(0, 1000)).calendars).toMatchObject([{ account: account.id, name }]);
+    name = "Team";
+    await dav.add(login);
+    expect((await dav.events(0, 1000)).calendars).toMatchObject([{ account: account.id, name }]);
+  });
+
+  it("reads a recurring event over the existing Google sign-in without a second calendar account", async () => {
+    const user = "plan@example.org";
+    const provider = fake("Bearer example");
+    provider.files.set("https://apidata.googleusercontent.com/caldav/v2/plan%40example.org/events/meeting.ics", [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:meeting", "SUMMARY:Standup",
+      "DTSTART;TZID=Europe/Vienna:20260328T100000", "DTEND;TZID=Europe/Vienna:20260328T103000",
+      "RRULE:FREQ=DAILY;COUNT=2", "END:VEVENT", "END:VCALENDAR", "",
+    ].join("\r\n"));
+    const dav = new CalDavAccounts({
+      google: () => [{ user, id: "google-mail", mailbox: "mail", token: async () => "example", remove() {} }],
+      fetch: provider.fetch,
+    });
+    expect(dav.accounts()).toEqual([]);
+    expect(dav.listed()).toMatchObject([{ user, auth: "google", mailbox: "mail" }]);
+    const result = await dav.events(Date.parse("2026-03-28"), Date.parse("2026-03-30"), "Europe/Vienna");
+    expect(result.calendars).toMatchObject([{ account: "google-mail", name: user }]);
+    expect(result.events).toMatchObject([
+      { title: "Standup", startMs: Date.parse("2026-03-28T09:00:00Z") },
+      { title: "Standup", startMs: Date.parse("2026-03-29T08:00:00Z") },
+    ]);
+  });
+
   it("die Anmeldung geht nur an https-Adressen, auch wenn der Server eine andere nennt; Antworten sind begrenzt", async () => {
     const asked: string[] = [];
     const client = new CalDavClient({ server: "https://cal.example/", user: "me", password: "pw" }, async (url) => {
@@ -75,7 +145,7 @@ describe("CalDAV am Server", () => {
 
     const from = Date.parse("2026-12-13T00:00:00Z");
     const ev = await (await fetch(`${app.url}/calendar/v1/events?from=${from}&to=${from + 86_400_000}&zone=Europe/Berlin`, { headers: auth })).json() as { calendars: unknown[]; events: Array<{ title: string; ref?: string; locked?: boolean; calendar?: string; etag?: string }> };
-    expect(ev.calendars).toEqual([{ id: "https://caldav.icloud.com/h/home/", name: "Home", readOnly: false }]);
+    expect(ev.calendars).toEqual([{ id: "https://caldav.icloud.com/h/home/", account: app.caldav.accounts()[0]!.id, name: "Home", readOnly: false }]);
     expect(ev.events).toMatchObject([{ title: "Call Mom", calendar: "Home" }]);
     expect(ev.events[0]!.ref).toMatch(/^https:\/\/caldav\.icloud\.com\/h\/home\//);
     expect(ev.events[0]!.locked).toBeUndefined();

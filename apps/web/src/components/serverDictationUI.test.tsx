@@ -59,6 +59,7 @@ it("shows where audio goes, asks before recording and inserts a mixed-language d
     expectMic("Finishing dictation…", "mic", true);
     flushSync(() => recording.transcribing());
     expect(host.textContent).toContain("Transcribing…");
+    expect(host.querySelector('.dictation-status .status-circle[data-state="running"]')).not.toBeNull();
     expectMic("Transcribing…", "mic", true);
     expect(host.querySelector(".dictation-meter")).toBeNull();
     flushSync(() => speech.recordDictation.mock.calls[0]![2].finish("Dienstag. Call Lea."));
@@ -67,7 +68,9 @@ it("shows where audio goes, asks before recording and inserts a mixed-language d
     expectMic("Dictate", "mic", false);
     click('[data-testid="dictate"]');
     await vi.waitFor(() => expect(speech.recordDictation).toHaveBeenCalledTimes(2));
-    expect(speech.readyServer).toHaveBeenLastCalledWith(expect.any(AbortSignal), server);
+    // Re-check the approved service with current credentials, never a stored token.
+    expect(speech.readyServer).toHaveBeenLastCalledWith(expect.any(AbortSignal), "server");
+    expect(speech.recordDictation).toHaveBeenLastCalledWith(server, "auto", expect.any(Object));
     expect(host.textContent).not.toContain("Start dictation");
     flushSync(() => speech.recordDictation.mock.calls[1]![2].finish(""));
     // A changed target needs a new, explicit choice.

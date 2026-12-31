@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { randomUUID } from "node:crypto";
-import { AgentStore, attributeMemories, getRecord, isServerOwner, MAIN_AGENT_ID, Permissions, PROJECT_TYPE,
+import { AgentStore, attributeMemories, getRecord, isServerOwner, MAIN_AGENT_ID, Permissions, PROJECT_TYPE, startsForeign,
   type AgentEngineRequest, type ChatEngine, type ProjectData, type ToolHost } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 
@@ -17,7 +17,7 @@ export function planMemory(engine: ChatEngine, req: AgentEngineRequest, store: W
   const initial = agents.run(runID)?.data;
   const allowed = () => {
     const run = agents.run(runID)?.data;
-    if (run?.status !== "running" || run.agentID !== agentID || !run.lease || !isServerOwner(run.lease.owner)) return false;
+    if (run?.status !== "running" || startsForeign(run) || run.agentID !== agentID || !run.lease || !isServerOwner(run.lease.owner)) return false;
     if (run.lease.owner !== initial?.lease?.owner || run.retryCount !== initial.retryCount || run.projectID !== initial.projectID) return false;
     const main = agents.main().permissions;
     const agent = agentID === MAIN_AGENT_ID ? undefined : agents.agents().find(a => a.id === agentID);

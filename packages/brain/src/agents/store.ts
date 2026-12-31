@@ -4,6 +4,7 @@
 import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
+import { hasAttachedDocument } from "../messages.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, conversationParts, isConversationTurn, isProjectTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSettings, inHours, waitingNow, type CheckInSettings } from "./checkIn.js";
@@ -894,6 +895,11 @@ export class AgentStore {
       data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
+    // Apply this at the store boundary too: picture uploads and older clients can request automatic memory.
+    if (run.instructions && hasAttachedDocument(run.instructions)) {
+      run.foreign = true;
+      delete run.keepDecisions;
+    }
     if (run.projectID) run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
     return run;
@@ -1399,16 +1405,17 @@ export class AgentStore {
 
   messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]> & { replyTo?: string }, useOpenCode = false, runID?: string) {
     const { replyTo, agentID, squadID } = expected;
-    const mainReply = !!replyTo && agentID === MAIN_AGENT_ID && !squadID;
-    const to = this.projectRecipient(id, mainReply ? undefined : expected);
-    if (mainReply && to) throw new Error("The project lead changed. Review the recipient and send again.");
+    const document = hasAttachedDocument(text);
+    const main = agentID === MAIN_AGENT_ID && !squadID && (!!replyTo || (document && !useOpenCode));
+    const to = this.projectRecipient(id, main ? undefined : expected);
+    if (main && to) throw new Error("The project lead changed. Review the recipient and send again.");
     if (runID !== undefined) {
       if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runID)) throw new Error("Invalid message ID.");
       const existing = this.run(runID);
       if (existing && existing.data.kind === "subagent" && existing.data.projectID === id && existing.data.parentID === replyTo
         && (!replyTo || existing.data.via === "project-reply") && !existing.data.pictureCount
         && existing.data.agentID === expected.agentID && existing.data.squadID === expected.squadID
-        && existing.data.instructions === text.trim()) return existing;
+        && (!document || existing.data.foreign) && existing.data.instructions === text.trim()) return existing;
       if (existing || this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) throw new Error("This ID already belongs to another message.");
     }
     const opts = { projectID: id, ...(runID ? { id: runID } : {}) };
@@ -1421,6 +1428,11 @@ export class AgentStore {
       // Answer only. No planner task, squad instructions, permission or approval from the previous run.
       return this.assign({ agentID }, text, { ...opts, ...(selection && { selection }), ...(squadID && { squadID }),
         parentID: replyTo, via: "project-reply", role: "advisor", foreign: true });
+    }
+    // Never hand document text to the direct planner. Keep an unassigned project bound to the selected main agent.
+    if (!to && main) {
+      const { model, account } = this.main();
+      return this.assign({ agentID }, text, { ...opts, ...(model ? { selection: { model, ...(account && { account }) } } : {}) });
     }
     if (!to) throw new Error("Choose a project agent first.");
     return this.assign(to, text, { ...opts, ...(useOpenCode ? { selection: { model: "opencode/auto" } } : {}) });

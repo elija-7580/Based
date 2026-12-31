@@ -3,7 +3,8 @@
 //
 // Ein Auftrag an den Hauptagenten mit Rückfrage, Vorschlag und Ergebnis: im Chat eines Projekts und im Gespräch mit dem
 // Hauptagenten (MainConversation.tsx) dieselben Entscheidungen wie auf Home.
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { AttachedDocuments, attachedDocuments } from "./AttachedDocuments.js";
 import { AcceptanceChecks } from "../team/AcceptanceChecks.js";
 import { CONVERSATION_RESULT_CHARS, isProjectTurn, isRunFinished, runAnswer, type TaskRunner } from "@based/brain";
 import { taskCard } from "@based/brain/home";
@@ -67,6 +68,7 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
   const deciding = card?.phase === "question" || card?.phase === "proposal";
   const lead = !request && runs[0] && isProjectTurn(runs[0].data) ? runs[0] : undefined;
   const input = card?.input ?? (lead && (lead.data.instructions || lead.data.title || lead.name));
+  const attachments = useMemo(() => input ? attachedDocuments(input) : undefined, [input]);
   const snap = lead && client.getState().agents;
   const retry = lead && writable ? reviewRun(snap, lead.id) : undefined;
   return <article className="thread-entry" data-object={request ? "task:" + request.id : key} data-status={status ?? request?.data.state ?? runs[0]?.data.status} data-needs={needsYou || undefined} aria-busy={busy}>
@@ -74,7 +76,8 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
       <span>{card?.head ?? (lead ? askingAgent(lead, snap) : needsYou ? "Needs your input" : "Agent update")}</span>
       <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
     </div>
-    {input && <p className="thread-input"><MentionText text={input} /></p>}
+    {input && <p className="thread-input"><MentionText text={attachments?.caption ?? input} /></p>}
+    {attachments && <AttachedDocuments files={attachments.files} />}
     {card && deciding && <>
       {card.plan.map((step) => <div key={step.id} className={card.danger ? undefined : "t-desc"}>{step.label}{step.blocked && " · Blocked"}
         {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}

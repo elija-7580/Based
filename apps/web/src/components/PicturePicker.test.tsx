@@ -18,7 +18,7 @@ function setup() {
     <Composer showDetails={false} onSubmit={send} pictures={pictures} pictureRecipient={recipient} disabled={disabled} />));
   render("first");
   const button = () => host.querySelector<HTMLButtonElement>('button[aria-label="Add pictures"]')!;
-  const input = () => host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const input = () => host.querySelector<HTMLInputElement>('.composer-bar input[accept="image/png,image/jpeg"]')!;
   const choose = (files: File[], field = input()) => {
     Object.defineProperty(field, "files", { configurable: true, value: files });
     flushSync(() => { field.dispatchEvent(new Event("change", { bubbles: true })); });

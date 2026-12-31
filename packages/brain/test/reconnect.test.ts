@@ -34,6 +34,25 @@ describe("Antwort bei einem Neustart des Servers", () => {
   const start: StoredChatEvent[] = [{ type: "textDelta", text: "Hel" }];
   const end: StoredChatEvent[] = [{ type: "text", text: "Hello" }, { type: "result", text: "Hello", isError: false }];
 
+  it.each(["accepted", "other", "empty"])("checks an attachment receipt without repeating a lost upload (%s)", async status => {
+    const user: StoredChatEvent = { type: "userMessage", text: status === "accepted" ? "view" : "another request", at: 123 };
+    const { b } = backend([
+      async () => ({ events: status === "empty" ? [] : [user], next: 9, state: "running" }),
+      async () => ({ events: [user, ...end], next: 11, state: "idle" }),
+    ]);
+    const session = b.session;
+    b.session = async id => ({ ...await session(id), eventCount: 8 });
+    b.events = vi.fn(b.events);
+    b.promptImages = vi.fn(down);
+    const engine = new CodexChatEngine({ backend: b, level: "auto", sessions: new Map([["c\nauto", "s1"]]), key: "c" });
+    const events: ChatEvent[] = [];
+    const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgQIAK4vQpgAAAABJRU5ErkJggg==";
+    for await (const event of runTurn(engine, { prompt: "view", images: [{ mimeType: "image/png", data }] }, new AbortController().signal)) events.push(event);
+    expect(b.promptImages).toHaveBeenCalledOnce();
+    expect(b.events).toHaveBeenNthCalledWith(1, "s1", 8, 0, expect.anything(), true);
+    expect(events.at(-1)).toMatchObject(status === "accepted" ? { type: "result", text: "Hello" } : { type: "failed" });
+  });
+
   it("übersteht einen kurzen Ausfall und setzt an derselben Stelle fort", async () => {
     const waiting: boolean[] = [];
     const { b } = backend([async () => ({ events: start, next: 1, state: "running" }), down, () => http(502), async () => ({ events: end, next: 3, state: "idle" })]);

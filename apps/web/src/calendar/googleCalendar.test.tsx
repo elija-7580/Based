@@ -94,6 +94,24 @@ it("eine bestehende Google-Anmeldung bekommt den Kalender mit genau einer erneut
   } finally { root.unmount(); host.remove(); }
 });
 
+it("the mailbox action uses the selected Gmail sign-in even if another calendar is down", async () => {
+  mail.state.accounts = [{ ...MAIL, id: "a0", email: "other@example.org" }, MAIL];
+  const calls = serve({
+    accounts: [{ id: "c", name: "Team", user: "cal@example.org", server: "https://calendar.example.org/" }],
+    events: () => Response.json({ problems: [{ account: "c", message: "Calendar unavailable." }] }, { status: 502 }),
+  });
+  await caldavStore().load(true);
+  const root = createRoot(document.body.appendChild(document.createElement("main")));
+  try {
+    flushSync(() => root.render(<GoogleCalendarForm mailbox="a1" onDone={vi.fn()} onCancel={vi.fn()} />));
+    await vi.waitFor(() => expect(button("Sign in with Google")?.disabled).toBe(false));
+    expect(document.body.textContent).toContain(MAIL.email);
+    expect(document.body.textContent).not.toContain("other@example.org");
+    expect(button("Use another Google account")).toBeUndefined();
+    expect(calls.filter(c => c.path.endsWith("/config"))).toMatchObject([{ body: { accountID: "a1" } }]);
+  } finally { root.unmount(); document.body.querySelector("main")?.remove(); }
+});
+
 it("eine zurückgenommene Zustimmung steht als Satz an der Zeile, mit „Sign in again“ statt „Check again“", async () => {
   mail.state.accounts = [MAIL];
   const sentence = "Google no longer lets Based use this calendar. Sign in again to bring it back.";

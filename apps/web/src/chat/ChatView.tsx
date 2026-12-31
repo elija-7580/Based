@@ -30,7 +30,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { isConversationTurn, isRunFinished, MAIN_CONVERSATION, soundsDecisive, type ChatInfo, type CliSession, type PermissionMode } from "@based/brain";
+import { hasAttachedDocument, isConversationTurn, isRunFinished, MAIN_CONVERSATION, soundsDecisive, type ChatInfo, type CliSession, type PermissionMode } from "@based/brain";
 import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedNavRow, BasedPicker, BasedShowMore } from "@based/ui/astryx";
 import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
@@ -42,6 +42,7 @@ import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { chatPictureRecipient, picturesFor } from "../components/PictureDraft.js";
+import { documentsFor } from "../components/DocumentDraft.js";
 import { Composer } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -53,6 +54,7 @@ import { aiConfig, splitModelRef, type AiConfig, type ProviderKind } from "./aiC
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks, type MessageActions } from "./ChatMessages.js";
+import { attachedDocuments } from "./AttachedDocuments.js";
 import { EditLost, RESEARCH_PREFIX, researchQuestion, type ChatController } from "./controller.js";
 import { sameList, sameLists, useSame, useTranscript } from "./transcript.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
@@ -463,6 +465,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
   };
   const startEdit = (ordinal: number) => {
     if (blocked() || !held(ordinal)) return;
+    if (hasAttachedDocument(askedAt(ordinal)?.text ?? "")) return toast.show("Start a new message to change an attachment.");
     const text = controller.edit(ordinal);
     if (text === undefined) return;
     sent.current = undefined;
@@ -654,6 +657,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
   /** Sendet eine Nachricht oder führt den Befehl aus. `false`: Der Text bleibt im Feld stehen. */
   const sPictureScope = controller.pictureScope;
   const pictures = writable && s.editing === undefined ? picturesFor(sPictureScope) : undefined;
+  const documents = pictures && documentsFor(pictures);
   const [picturePage, setPicturePage] = useState<object>();
   const reviewing = native && reading && pictures && picturePage === sPictureScope;
   useChatInput(client, draftKey, inputID, reading && (!native || !!reviewing));
@@ -666,19 +670,21 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
   };
   const closePictures = () => {
     // Das Textfeld würde beim Wechsel die noch nicht bestätigte Bildunterschrift erneut laden.
-    if (pictures?.snapshot().busy) return toast.show("Pictures are still being processed. Try again in a moment.");
+    if (pictures?.snapshot().busy || documents?.snapshot().busy) return toast.show("Attachments are still being processed. Try again in a moment.");
     setPicturePage(undefined);
   };
   const submit = (written: string): false | void | Promise<void> => {
     setPane("chat");
     if (pictures && pictures.snapshot().busy && pictures.snapshot().caption === undefined) return false;
     const images = pictures?.snapshot().images;
-    if (images?.length && !pictures?.matches(chatPictureRecipient(config.activeModel()))) {
-      toast.show("Recipient or model changed. Review the pictures before sending.");
+    const attached = hasAttachedDocument(written);
+    const recipient = chatPictureRecipient(config.activeModel());
+    if ((images?.length && !pictures?.matches(recipient)) || (documents && !documents.matches(recipient))) {
+      toast.show("Recipient or model changed. Review the attachments before sending.");
       return false;
     }
-    if (images?.length && (controller.pictureScope !== sPictureScope || written.trimStart().startsWith("/"))) {
-      toast.show("Send pictures as a regular message in this chat.");
+    if ((images?.length || attached) && (controller.pictureScope !== sPictureScope || written.trimStart().startsWith("/") || controller.deleting)) {
+      toast.show("Send attachments as a regular message in this chat.");
       return false;
     }
     const cmd = parseChatCommand(written);
@@ -698,7 +704,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
     if (s.editing !== undefined && s.running) { toast.show("Based is still answering. Send your edit when it’s done."); return false; }
     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
     // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
-    if (brain && !brain.gate(text, controller.reach(researchQuestion(text) === undefined ? text : undefined))) return false;
+    if (brain && !brain.gate(text, controller.reach(!images?.length && !attached && researchQuestion(text) === undefined ? text : undefined))) return false;
     // Eine bearbeitete Nachricht bleibt im Feld, bis die neue Fassung gespeichert ist.
     if (s.editing !== undefined) {
       sent.current = { chatID: s.chatID, text: written };
@@ -713,13 +719,14 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
       });
     }
     if (images?.length) return controller.sendPictures(text, images, brain?.captureSend(text));
+    if (attached) return controller.sendDocuments(text, brain?.captureSend(text));
     void controller.send(text, brain?.captureSend(text));
   };
   /** Das Feld der iPhone-App leert sich sofort: Scheitert das Bearbeiten, kommt der Text zurück. Steht dort schon anderes, holt ihn „Edit message“. */
   const submitNative = (text: string): false | void => {
     // Nach einem Layoutwechsel kann am selben Entwurf noch ein Bild hängen. Das reine Textfeld zeigt es nicht.
     const pending = pictures?.snapshot();
-    if (pending && (pending.busy || pending.rejected || pending.images.length)) {
+    if (pending && (pending.busy || pending.rejected || pending.images.length || documents?.snapshot().files.length)) {
       toast.show("Choose “Add or review pictures” from the + menu before sending.");
       return false;
     }
@@ -911,14 +918,17 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                 action={<BasedButton variant="ghost" label="Open chat" onClick={() => openHit(elsewhere.id)} />} /></div> : null}
               {s.waiting.length > 0 ? (
                 <ul className="chat-queue" aria-label="Waiting messages" data-testid="chat-queue">
-                  {s.waiting.map((w) => (
-                    <li key={w.id} className="chat-queued">
-                      <span className="t-meta">Waiting</span>
-                      <span className="chat-queued-text" title={w.text}>{w.text}</span>
-                      <Button variant="ghost" label="Send now" onClick={() => controller.sendNow(w.id)} />
-                      <IconButton variant="ghost" label="Remove waiting message" icon={<Icon name="close" size={14} />} onClick={() => controller.removeQueued(w.id)} />
-                    </li>
-                  ))}
+                  {s.waiting.map((w) => {
+                    const caption = attachedDocuments(w.text)?.caption ?? w.text;
+                    return (
+                      <li key={w.id} className="chat-queued">
+                        <span className="t-meta">Waiting</span>
+                        <span className="chat-queued-text" title={caption}>{caption}</span>
+                        <Button variant="ghost" label="Send now" onClick={() => controller.sendNow(w.id)} />
+                        <IconButton variant="ghost" label="Remove waiting message" icon={<Icon name="close" size={14} />} onClick={() => controller.removeQueued(w.id)} />
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : null}
               {s.plan && s.plan.chatID === s.chatID && !s.running ? (

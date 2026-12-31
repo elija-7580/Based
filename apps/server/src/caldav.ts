@@ -123,6 +123,7 @@ export class CalDavAccounts {
     const row: Row = { id, name: input.name?.trim() || new URL(server).hostname.replace(/^caldav\./, ""), server, user: input.user, sealed: Buffer.from(this.vault.seal(id, input.password)).toString("base64") };
     this.rows = [...this.rows.filter((r) => !(r.server === server && r.user === input.user)), row];
     this.save();
+    this.cache.forget(id);
     return { account: this.info(row), calendars: calendars.length };
   }
 
@@ -133,7 +134,7 @@ export class CalDavAccounts {
    * vom Server. `partial`: ein langsames Konto steht nach kurzer Zeit mit `pending` in `problems`; ein zweiter Aufruf
    * bekommt seine Termine, sobald sie da sind (caldav-cache.ts).
    */
-  async events(fromMs: number, toMs: number, zone?: string, opts: { strict?: boolean; partial?: boolean } = {}): Promise<{ calendars: Array<{ id: string; name: string; readOnly: boolean }>; events: CalendarEvent[]; problems?: CalDavProblem[] }> {
+  async events(fromMs: number, toMs: number, zone?: string, opts: { strict?: boolean; partial?: boolean } = {}): Promise<{ calendars: Array<{ id: string; account?: string; name: string; readOnly: boolean }>; events: CalendarEvent[]; problems?: CalDavProblem[] }> {
     const parts = (await this.api.window(fromMs, toMs, opts)).map((account) => {
       const found: CalendarEvent[] = [];
       if (account.pending) {
@@ -153,7 +154,7 @@ export class CalDavAccounts {
         const problem: CalDavProblem = { account: account.info.id, message: e instanceof CalDavError ? e.message : "The calendar server could not be reached.", ...(account.info.auth === "google" && e instanceof CalDavError && e.status === 401 ? { signIn: true as const } : {}) };
         return { calendars: [], events: [], problem };
       }
-      return { calendars: account.calendars.map(({ calendar: c }) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: found };
+      return { calendars: account.calendars.map(({ calendar: c }) => ({ id: c.url, account: account.info.id, name: c.name, readOnly: c.readOnly })), events: found };
     });
     const problems = parts.flatMap((p) => (p.problem ? [p.problem] : []));
     return { calendars: parts.flatMap((p) => p.calendars), events: parts.flatMap((p) => p.events).sort((a, b) => a.startMs - b.startMs), ...(problems.length ? { problems } : {}) };
