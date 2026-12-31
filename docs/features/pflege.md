@@ -50,3 +50,7 @@ Der erste Browserlauf benutzte einen zu hohen Basisport für den zusätzlichen G
 ## Zweiter Durchgang am 31.12.2026
 
 [Einzelabnahme aller 151 verbleibenden Issues](einzelabnahme-151.md) mit 304 Checklistenpunkten und den Ergänzungen aus sechs Kommentaren. #595 wurde geschlossen. 150 dieser Tickets bleiben offen. Gesamtstand 195 offen und acht geschlossen. Bei der nächsten Prüfung den belegten Restumfang mit dem aktuellen Ticket einschließlich neuer Kommentare vergleichen und den Prüfstand je geändertem Ticket fortschreiben.
+
+## Umsetzung am 01.01.2027
+
+[Änderungen, Prüfergebnisse und ausstehende Integration](umsetzung-2027-01-01.md) für #679, #601, #796 und #799.

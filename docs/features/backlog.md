@@ -1,8 +1,8 @@
-# Arbeitsliste · 31.12.2026
+# Arbeitsliste · 01.01.2027
 
 [Funktionskatalog](README.md) · [Prüfprotokoll](pflege.md) · [Heute offen auf GitHub](https://github.com/elija-7580/Based/issues?q=is%3Aissue%20is%3Aopen)
 
-**195 offen, 8 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
+[Vier Umsetzungen auf dem Entwicklungsbranch](umsetzung-2027-01-01.md) · **195 offen, 8 geschlossen.** [Einzelabnahme der 151 Prüfaufträge](einzelabnahme-151.md) mit Belegen, Grenzen und Ergebnissen je Ticket. Die letzte Spalte nennt den nächsten Schritt, nicht die gesamte Abnahme. Die vollständigen Kriterien und späteren Ergänzungen stehen im verlinkten Ticket. „Teilstand“ enthält einen konkreten Beleg oder Befund. „Geschlossen“ gibt den GitHub-Status wieder.
 
 ## Reihenfolge
 
@@ -140,7 +140,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
-| [#601](https://github.com/elija-7580/Based/issues/601) Mail: Hinweis, wenn nur ein Teil der Empfänger angenommen wurde | [service.ts](../../apps/server/src/mail/service.ts) | Konkreter Befund | Beim Direktversand gemischte Empfängerantworten einzeln anzeigen. |
+| [#601](https://github.com/elija-7580/Based/issues/601) Mail: Hinweis, wenn nur ein Teil der Empfänger angenommen wurde | [mail-routes.test.ts](../../apps/server/test/mail-routes.test.ts) | Auf Branch geprüft | Tests mit und ohne Anhang, Cc, Bcc, Teilannahme und vollständiger Ablehnung. Vier Browserfälle bestanden. Kein echter Versand. Nach einem Serverneustart kann das Versandjournal zwar den Abschluss, aber nicht die Liste abgelehnter Adressen wiedergeben. |
 | [#630](https://github.com/elija-7580/Based/issues/630) Mail: was gegenüber Apple Mail noch fehlt | [mail-extras.test.ts](../../apps/server/test/mail-extras.test.ts) | Teilnachweis | Mail-Lücken je Funktion abnehmen. Teilzustellung unter #601 führen. |
 | [#787](https://github.com/elija-7580/Based/issues/787) P1 · Mail – Fälligkeit und Priorität direkt beim Anlegen einer Aufgabe setzen | [mail-task-set.test.ts](../../apps/server/test/mail-task-set.test.ts) | Teilnachweis | Fälligkeit und Priorität direkt aus einer Mail setzen und in Tasks wiederfinden. |
 | [#835](https://github.com/elija-7580/Based/issues/835) P1 · Offene Zusagen und ausstehende Antworten aus Beeper-Chats nachverfolgen | [commitments.test.ts](../../packages/brain/test/commitments.test.ts) | Teilnachweis | Eigene Zusage von erwarteter Antwort unterscheiden. Erledigung beendet Erinnerung. |
@@ -193,7 +193,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
-| [#679](https://github.com/elija-7580/Based/issues/679) Chat findet neu angelegte Seiten vor dem Abgleich nicht und verwirft lokale Seitenlinks | [chat.ts](../../apps/web/src/worker/chat.ts) | Konkreter Befund | Der Worker verwendet callSync. Lokales open_link und den verzögerten Server-Push getrennt prüfen. |
+| [#679](https://github.com/elija-7580/Based/issues/679) Chat findet neu angelegte Seiten vor dem Abgleich nicht und verwirft lokale Seitenlinks | [pageRead.test.ts](../../apps/web/src/chat/pageRead.test.ts) | Auf Branch geprüft | Mit lokalem Based-Server und 60 Sekunden automatischer Verzögerung war die neue Seite zunächst unbekannt. Nach dem erzwungenen Abgleich lieferten read_page und open_link ihren Titel. Bei unbestätigtem Stand startete die Engine im Test nicht. Die Gegenprobe verwendete Beispieldaten und keine echten Abo-Konten. |
 | [#684](https://github.com/elija-7580/Based/issues/684) Chat: Screenshots und Bilder mit ⌘V einfügen und ans Modell senden | [agentPictures.test.ts](../../apps/web/src/chat/agentPictures.test.ts) | Teilstand | Einfügen, Reihenfolge und Empfängerbindung von Bildern wurden umgesetzt. (#748, #779, #782, #785) Einfügen am Mac in Home, Hauptgespräch und Projektchat prüfen, auch bei schnellem Wechsel. Versand nach Ablehnung ausschließlich in #811 abnehmen, Dokumente in #820. |
 | [#690](https://github.com/elija-7580/Based/issues/690) Chat: Technische Agentenschritte zusammenfassen und die eigentliche Antwort sichtbar halten | [ChatMessages.test.tsx](../../apps/web/src/chat/ChatMessages.test.tsx) | Teilstand | Abgeschlossene Prüfungen und Befehle werden zusammengefasst. (#739) Lange Ausgaben, laufende Schritte und Fehler gemäß ergänzendem Kommentar prüfen. Kontextverbrauch separat in #826. |
 | [#691](https://github.com/elija-7580/Based/issues/691) Main Agent: ein dauerhaftes persönliches Gespräch für alle Projekte | [main-conversation.test.ts](../../apps/server/test/main-conversation.test.ts) | Teilnachweis | Dauerhaftes Gespräch nach Neustart mit offenem und abgeschlossenem Auftrag unterscheiden. |
@@ -272,7 +272,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 |---|---|---|---|
 | [#582](https://github.com/elija-7580/Based/issues/582) Browser am Server für alle Agenten | [agent-browser.test.ts](../../apps/server/test/agent-browser.test.ts) | Teilstand | Der optionale Serverbrowser mit Chromium ist integriert. (#574) Den Docker-Dienst im vorgesehenen Profil starten und die Bedienung mit einer Testseite bestätigen. Automatischen Rückgriff bei leeren Seiten als Erweiterung behandeln. |
 | [#637](https://github.com/elija-7580/Based/issues/637) Mac: auf Wunsch laufend mitlesen, was am Bildschirm wichtig ist | [desktop-control.md](../../docs/desktop-control.md) | Entscheidung offen | Vor einer Umsetzung Einwilligung, Pause und Löschfrist festlegen. |
-| [#796](https://github.com/elija-7580/Based/issues/796) P2 · Neue Hintergrundaufträge gezielt auf geeignete eigene Rechner verteilen | [device-placement.test.ts](../../apps/server/test/device-placement.test.ts) | Konkreter Befund | Verfügbarkeit und lokalen Ordner bei der Gerätewahl gemeinsam prüfen. |
+| [#796](https://github.com/elija-7580/Based/issues/796) P2 · Neue Hintergrundaufträge gezielt auf geeignete eigene Rechner verteilen | [pinned-peer.test.ts](../../apps/server/test/pinned-peer.test.ts) | Auf Branch geprüft | Zwei simulierte Peer-Server, drei Aufträge und zwei Plätze. Geprüft wurden unter anderem veraltete Meldungen, entzogener Zugriff, fehlendes Werkzeug, Abbruch, neue Aufträge aus dem Hauptchat und Wiederholung vor der ersten Zuteilung. Der Projekteditor bestand in Chromium und WebKit. Keine physische Rechnergruppe. Der Werkzeugtest prüft die ausführbare Datei, keine Anmeldung. Alle teilnehmenden Rechner müssen die Neuerung unterstützen. |
 
 ## Entwicklung
 
@@ -286,7 +286,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#697](https://github.com/elija-7580/Based/issues/697) Eigenen Coding-Bereich entfernen und Entwicklungsarbeit direkt im Projektchat ermöglichen | [coding.spec.ts](../../apps/web/e2e/coding.spec.ts) | Konkreter Befund | Alte Sitzungslinks, Terminal und Diffs nach Wechsel in den Projektchat prüfen. |
 | [#797](https://github.com/elija-7580/Based/issues/797) P2 · Im Projektchat eine Stelle in der Vorschau markieren und gezielt ändern lassen | [PreviewNotes.test.tsx](../../apps/web/src/chat/PreviewNotes.test.tsx) | Teilnachweis | Zwei Vorschaukommentare an verschiedene Stellen binden und nach Änderung prüfen. |
 | [#798](https://github.com/elija-7580/Based/issues/798) P2 · Eigene Live-Ansichten neben dem Projektchat anheften | [ProjectActivity.test.tsx](../../apps/web/src/chat/ProjectActivity.test.tsx) | Teilnachweis | Live-Ansicht im Projektchat speichern, neu öffnen und Daten aktualisieren. |
-| [#799](https://github.com/elija-7580/Based/issues/799) P2 · Gemeinsam geplante Pull Requests vor dem Merge zusammen prüfen | [pull-combination.test.ts](../../apps/server/test/pull-combination.test.ts) | Konkreter Befund | Gemeinsam geplante Änderungen auf einem gemeinsamen Integrationsstand prüfen. |
+| [#799](https://github.com/elija-7580/Based/issues/799) P2 · Gemeinsam geplante Pull Requests vor dem Merge zusammen prüfen | [pull-combination.test.ts](../../apps/server/test/pull-combination.test.ts) | Auf Branch geprüft | Temporäres Repository und simulierte GitHub-Antworten. Getestet wurden unter anderem gemeinsam fehlschlagende Änderungen, Konflikte, Abbruch und geänderte Basis. Für einen grünen Status braucht der Server die Commits lokal und ein ausdrücklich freigegebenes Prüfprogramm. Dessen Betreiber muss die Ausführung fremden Codes isolieren. Ohne Programm ist nur eine Konfliktprüfung möglich. Keine Live-Prüfung mit einem GitHub-Konto. |
 
 ## Messenger
 

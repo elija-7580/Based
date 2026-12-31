@@ -2,7 +2,7 @@
 
 [Arbeitsliste je Issue](backlog.md) · [Prüfprotokoll und Pflege](pflege.md) · [Plattformen](../platforms.md) · [Architektur](../architecture/README.md)
 
-Stand 31.12.2026 auf [adbe7224c](https://github.com/elija-7580/Based/tree/adbe7224c992ecf35f92559a6cbdd26966da8921). Die Beschreibungen nennen vorhandene Wege und ihre Grenzen. Ein Link auf eine Testsuite zeigt, wo man nachprüfen kann. Ausführung und Ergebnis stehen im Prüfprotokoll. Beta, interne Builds, Berechtigungen und verbundene Dienste bestimmen, was sichtbar ist.
+[Änderungen vom 01.01.2027](umsetzung-2027-01-01.md) · Ausgangsstand 31.12.2026 auf [adbe7224c](https://github.com/elija-7580/Based/tree/adbe7224c992ecf35f92559a6cbdd26966da8921). Die Beschreibungen nennen vorhandene Wege und ihre Grenzen. Ein Link auf eine Testsuite zeigt, wo man nachprüfen kann. Ausführung und Ergebnis stehen im Prüfprotokoll. Beta, interne Builds, Berechtigungen und verbundene Dienste bestimmen, was sichtbar ist.
 
 Wer etwa wissen will, ob Based Formeln unterstützt, findet unter **Seiten** den Editor und den Offline-Test. Für eine Mailzusage führen **Mail**, **Briefing** und **Eingang** zu verschiedenen Teilen desselben Ablaufs. Die Arbeitsliste nennt je Ticket genau einen zuständigen Bereich.
 
@@ -112,6 +112,8 @@ Tickets · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](http
 
 ## Aufgaben und GitHub
 
+In der Projektaktivität unter Check pull requests together das Repository und zwei bis 16 PR-Nummern in der gewünschten Reihenfolge eingeben. Load commits zeigt Basis, Commit-IDs und Einzelstatus. Erst Check combination startet die gemeinsame Prüfung in einer temporären Kopie. Konflikte nennen den betroffenen PR und die Dateien. Eine geänderte Auswahl oder Basis macht den Stand ungültig. Es gibt keinen Push oder Merge der geprüften Änderungen. [Test](../../apps/server/test/pull-combination.test.ts)
+
 Aufgaben zuweisen, wiederholen und nach Projekt planen. GitHub-Issues spiegeln, persönliche Aufgaben übernehmen, Status und Abhängigkeiten bearbeiten.
 
 Einstieg und Belege · [tasks](../../apps/web/src/tasks) · [task-tracker.spec.ts](../../apps/web/e2e/task-tracker.spec.ts) · [tasks-area.spec.ts](../../apps/web/e2e/tasks-area.spec.ts) · [github-issues.spec.ts](../../apps/web/e2e/github-issues.spec.ts) · [github-review.spec.ts](../../apps/web/e2e/github-review.spec.ts) · [bulk-tasks.spec.ts](../../apps/web/e2e/bulk-tasks.spec.ts)
@@ -120,6 +122,8 @@ Tickets · [#639](https://github.com/elija-7580/Based/issues/639) · [#822](http
 
 ## Projekte
 
+Im Web unter Edit project → Execution devices bis zu acht Rechner und optional ein benötigtes Werkzeug auswählen. Der Koordinator wertet aktuelle Rückmeldungen zu Ordner, Werkzeug und Kapazität aus. Das Ziel prüft vor dem Start erneut. Bei einem Hindernis bleibt der Auftrag gebunden und zeigt den Wartegrund. Ohne Gruppe bleibt der bisherige Ablauf erhalten. Feste Zielgeräte haben Vorrang. [Test](../../apps/server/test/pinned-peer.test.ts)
+
 Projektübersicht, Aufgaben, Zeitachse und Gespräch verbinden. Projektleitung wählen, Ergebnisse prüfen und gespeicherte Ansichten wechseln.
 
 Einstieg und Belege · [domain](../../packages/brain/src/domain) · [project-page.spec.ts](../../apps/web/e2e/project-page.spec.ts) · [project-team.spec.ts](../../apps/web/e2e/project-team.spec.ts) · [project-results.spec.ts](../../apps/web/e2e/project-results.spec.ts) · [project-one.spec.ts](../../apps/web/e2e/project-one.spec.ts)
@@ -127,6 +131,8 @@ Einstieg und Belege · [domain](../../packages/brain/src/domain) · [project-pag
 Tickets · [#692](https://github.com/elija-7580/Based/issues/692) · [#825](https://github.com/elija-7580/Based/issues/825)
 
 ## Mail
+
+Bei teilweise angenommenem Direktversand nennen die Webansicht und das Mailwerkzeug die vom Mailserver abgelehnten Adressen. Bereits angenommene Empfänger sollen keine zweite Mail erhalten. Der Entwurf wird geschlossen, eine verknüpfte Aufgabe bleibt offen. Die Annahme durch den Mailserver bestätigt noch keine Zustellung ins Postfach. [Test](../../apps/server/test/mail-routes.test.ts)
 
 Konten einrichten, Nachrichten durchsuchen, markieren, beantworten, planen und nachverfolgen. Einladungen verarbeiten und Versand freigeben.
 
@@ -167,6 +173,8 @@ Einstieg und Belege · [connections](../../apps/web/src/connections) · [connect
 Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](https://github.com/elija-7580/Based/issues/587) · [#629](https://github.com/elija-7580/Based/issues/629) · [#731](https://github.com/elija-7580/Based/issues/731) · [#824](https://github.com/elija-7580/Based/issues/824) · [#840](https://github.com/elija-7580/Based/issues/840)
 
 ## Chat und Anhänge
+
+Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
 Gespräche fortsetzen, Seiten erwähnen, Bilder einfügen, Dokumenttext anhängen, Antworten und Artefakte öffnen. Entwürfe bleiben beim Empfänger.
 
