@@ -148,6 +148,62 @@ describe("Pläne", () => {
 });
 
 describe("AgentRunner beachtet Abhängigkeiten", () => {
+  it("Stop during plan preparation releases the step, blocks its successor and allows one explicit retry", async () => {
+    const { agents } = await setup();
+    const plan = agents.startPlan(agents.createPlan({ name: "Launch", budgetEUR: 5, nodes: [
+      { id: "a", title: "Find sources" }, { id: "b", title: "Outline" },
+      { id: "c", title: "Write", dependsOn: ["a", "b"] },
+    ] }).id);
+    const id = (node: string) => plan.data.nodes.find(n => n.id === node)!.runID!;
+    const data = (node: string) => agents.run(id(node))!.data;
+    const engine = new ScriptedEngine({ script: [{ text: "Ready." }] });
+    let preparing = false, release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const runner = new AgentRunner({
+      backend: { ...backendOf(agents), plans: async () => agents.plans() }, autoRetry: true,
+      engine: async ({ runID }) => {
+        if (runID === id("b")) { preparing = true; await gate; }
+        return engine;
+      },
+    });
+    await runner.tick(false);
+    await expect.poll(() => [data("a").status, data("b").status, preparing]).toEqual(["done", "running", true]);
+    runner.cancel(id("b"));
+    runner.cancel(id("b"));
+    release();
+    await expect.poll(() => runner.activeRuns).toEqual([]);
+    expect(data("b").status).toBe("cancelled");
+    expect(data("b").lease).toBeUndefined();
+    expect(data("b").chatID).toBeUndefined();
+    expect(data("b").budgetHold).toBeUndefined();
+    expect(data("b").autoRetries).toBeUndefined();
+    await runner.tick(false);
+    expect(dependencyState(data("c"), runsByID(agents.runs()))).toBe("blocked");
+    expect(engine.requests.map(r => r.prompt)).toEqual(["Find sources"]);
+
+    agents.restartRun(id("b"), 0);
+    for (const step of ["b", "c"]) {
+      await runner.tick(false);
+      await expect.poll(() => data(step).status).toBe("done");
+    }
+    expect(engine.requests.map(r => r.prompt)).toEqual(["Find sources", "Outline", "Write"]);
+    expect(planProgress(plan.data, agents.runs()).status).toBe("done");
+  });
+
+  it("Stop during setup leaves another owner's lease intact", async () => {
+    const { agents } = await setup();
+    const id = agents.assign({ agentID: MAIN_AGENT_ID }, "Outline").id;
+    const engine = new ScriptedEngine({ script: [{ text: "Never." }] });
+    const runner = new AgentRunner({ backend: backendOf(agents), engine: () => {
+      agents.updateRun(id, { lease: { owner: "other", until: fromMs(Date.now()) + 300 } });
+      runner.cancel(id);
+      return engine;
+    } });
+    await runner.start(id);
+    expect(agents.run(id)?.data).toMatchObject({ status: "running", lease: { owner: "other" } });
+    expect(engine.requests).toEqual([]);
+  });
+
   it("startet Welle für Welle und gibt Ergebnisse der Vorgänger mit", async () => {
     const { agents } = await setup();
     const p = agents.startPlan(agents.createPlan({ name: "P", nodes }).id);

@@ -830,7 +830,12 @@ export class AgentRunner {
         throw new Error("The selected model is unavailable. Reconnect it before continuing this task.");
       const daily = !resume && b.briefing && (looks || (turnOfTalk && !run.data.via && asksForBriefing(run.data.instructions ?? "")))
         ? await b.briefing(runID, this.now()) : undefined;
-      if (expired || abort.signal.aborted) return;
+      if (this.stopped || expired) return;
+      if (abort.signal.aborted) {
+        // Beim Stopp während der Vorbereitung gibt es noch keinen Turn, der den Lauf abschließt.
+        await update({ status: "cancelled", lease: null });
+        return;
+      }
       if (looks && daily?.unchanged) {
         await update({ status: "done", quiet: true, result: "Nothing needed you.", briefing: daily.silent, lease: null });
         return;

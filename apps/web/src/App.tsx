@@ -11,7 +11,7 @@ import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, 
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { GoneOnServerDialog } from "./components/GoneOnServerDialog.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
-import { DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
+import { ChatDock, ChatPage, DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { toggleVoiceNote, VoiceNote } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
@@ -96,8 +96,6 @@ import { initialSnapshot } from "./worker/initialSnapshot.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
-const ChatDock = lazy(() => import("./chat/ChatDock.js").then((m) => ({ default: m.ChatDock })));
-const ChatPage = lazyView(() => import("./chat/ChatDock.js").then((m) => m.ChatPage));
 const Projects = lazyView(() => import("./home/Projects.js").then((m) => m.Projects));
 const Home = lazyView(() => import("./screens/Home.js").then((m) => m.Home));
 const AgentDetailScreen = lazy(() => import("./home/AgentDetail.js").then((m) => ({ default: m.AgentDetailScreen })));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { test as stored } from "./replay/fixture.js"; // WebKit braucht für OPFS ein dauerhaftes Profil (BSD-416).
 import { reviewShots } from "./reviewShots.js";
 
 // Etappe 7 (Plan „Based benutzbar machen“): Gedächtnis je Agent. Was ein Agent in seinem Lauf mit `remember` ablegt,
@@ -90,9 +91,10 @@ for (const theme of ["light", "dark"]) test(`Memory edit, favorite and restore (
   await expect(row).toContainText("Vienna office");
 });
 
-test("Correct a decision in Memory and check the next conversation after reload, undo and forget", async ({ page }) => {
+stored("Correct a decision in Memory and check the next conversation after reload, undo and forget", async ({ page }) => {
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
   await remember(page, "Delivery window", "Decision", "We deliver on Friday.");
   await page.getByTestId("team-tab-memory").click();
   const memory = page.getByTestId("team-memory-row").filter({ hasText: /Delivery window|Edit memory/ });
@@ -117,6 +119,7 @@ test("Correct a decision in Memory and check the next conversation after reload,
   await edit();
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
   await expect(memory).toContainText("We deliver on Monday.");
   expect(await context()).toContain("Monday");
   await memory.getByRole("button", { name: "Forget Delivery window" }).click();

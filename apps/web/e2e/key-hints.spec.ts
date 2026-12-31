@@ -101,6 +101,12 @@ async function seedRuns(page: Page) {
   });
 }
 
+async function prepareTeam(page: Page) {
+  await seedRuns(page);
+  // Die Kopfzeile erhält die Freigabe mit dem nächsten Snapshot. Sie gehört schon zur ersten Messung.
+  await expect(page.getByRole("button", { name: "Needs you 1", exact: true })).toBeVisible();
+}
+
 interface Area {
   name: string;
   hash?: string;
@@ -132,8 +138,8 @@ const AREAS: Area[] = [
     await page.getByTestId("mail-text").first().click({ position: { x: 8, y: 8 } });
   } },
   { name: "tasks", hash: "tasks" },
-  { name: "agents", hash: "team", prepare: seedRuns },
-  { name: "runs", hash: "team-runs", prepare: seedRuns },
+  { name: "agents", hash: "team", prepare: prepareTeam },
+  { name: "runs", hash: "team-runs", prepare: prepareTeam },
   { name: "projects", hash: "team-projects" },
   { name: "project", prepare: async (page) => {
     await page.waitForFunction(() => "__basedTasks" in globalThis);
