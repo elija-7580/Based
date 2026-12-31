@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+name: Check app availability
+on:
+  push:
+    branches: [ops/pause-app-downloads-eeed9b73]
+    paths: [.github/workflows/check-app-availability.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    if: github.repository == 'elija-7580/Based'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check release channels, jobs and app artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/actions/workflows" --jq '.workflows[] | [.name,.state] | @tsv'
+          gh api --paginate "$repo/releases?per_page=100" --jq '
+            .[] | select(any(.assets[]; .name | test("\\.(dmg|app\\.tar\\.gz|apk|ipa|aab|exe|msi|AppImage|deb|rpm|pkg)$"; "i"))) |
+            if .draft then "draft" else "published" end' | sort | uniq -c
+          gh api --paginate "$repo/actions/artifacts?per_page=100" --jq '
+            .artifacts[] | select(.expired==false) | .name' |
+            sed -E 's/[0-9]+(\.[0-9]+)+/version/g' | sort | uniq -c | sort -rn | sed -n '1,100p' || exit 1
+      - name: Public site and updater status without credentials
+        run: |
+          set -eu
+          for url in https://basednotes.app/ https://basednotes.app/beta/ https://basednotes.app/api/download https://github.com/elija-7580/Based/releases/download/next-latest/Based-Next.dmg https://github.com/elija-7580/Based/releases/download/next-latest/latest.json; do
+            printf '%s ' "$url"
+            curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}\n' --range 0-0 "$url"
+          done
