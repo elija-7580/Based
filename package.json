@@ -29,7 +29,7 @@
       "esbuild"
     ],
     "overrides": {
-      "minimatch@>=7 <11.0.10": "^11.0.10",
+      "minimatch@>=7 <11.0.10": "^11.0.31",
       "nodemailer@>=10 <10.1.4": "^10.6.6",
       "katex@>=0.11.0 <0.18.2": "^0.18.2",
       "@types/ssh2>@types/node": "^22.0.0"
