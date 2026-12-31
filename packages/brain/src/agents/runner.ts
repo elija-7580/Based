@@ -11,7 +11,7 @@ import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
 import { remaining } from "./budget.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { isTrashPlan, NO_PLAN, trashedByPlan, type PlannedAction } from "./plan.js";
-import type { Rec, RunData } from "./records.js";
+import { fromMs, type Rec, type RunData } from "./records.js";
 import { directPlan, handOver, planOnce, type PlanAttempt, type PlannerExample } from "./planner.js";
 import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
 import { Permissions, mainArgument, ruleArguments } from "./permissions.js";
@@ -112,8 +112,6 @@ export class TaskRunner {
   private abort = new AbortController();
   /** Je Auftrag, damit „Stop“ nur diesen einen beendet. */
   private stops = new Map<string, AbortController>();
-  /** Pause nach Überlast oder Limit, nur im Speicher: ein Neustart darf sofort wieder fragen. */
-  private pauses = new Map<string, { tries: number; until: number }>();
 
   constructor(private readonly o: TaskRunnerOptions) {
     this.owner = o.owner ?? "runner-" + Math.random().toString(36).slice(2, 10);
@@ -175,7 +173,7 @@ export class TaskRunner {
   kick(id: string): Promise<void> {
     const cur = this.inFlight.get(id);
     if (cur) return cur;
-    const p = this.process(id).catch((e: unknown) => this.o.onError?.(e)).finally(() => this.inFlight.delete(id));
+    const p = this.process(id).catch((e: unknown) => this.o.onError?.(e)).finally(() => { this.inFlight.delete(id); this.stops.delete(id); });
     this.inFlight.set(id, p);
     return p;
   }
@@ -266,7 +264,6 @@ export class TaskRunner {
   }
 
   async retry(id: string): Promise<void> {
-    this.pauses.delete(id);
     await this.o.backend.apply(id, { type: "retry" });
     await this.carryOn(id);
   }
@@ -324,23 +321,29 @@ export class TaskRunner {
     const own = new AbortController();
     this.stops.set(id, own);
     const stop = AbortSignal.any([this.abort.signal, own.signal]);
-    if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
+    const first = (await b.task(id)).data;
+    if (stop.aborted || !!first.serverRequest !== !!this.o.serverProjects || (first.planRetry && first.planRetry.until > fromMs(this.now()))) return;
     if (!(await b.claim(id, this.owner, TASK_LEASE_SECONDS))) return;
     // Solange dieser Prozess am Auftrag arbeitet, verlängert er die Lease. Wird er geschlossen, läuft sie nach zwei
     // Minuten ab (früher fünf, ohne Verlängerung), und der Server übernimmt den Auftrag von Home entsprechend früher.
-    const renew = setInterval(() => { void b.claim(id, this.owner, TASK_LEASE_SECONDS).catch(() => undefined); }, TASK_LEASE_RENEW_MS);
+    const renew = setInterval(() => {
+      void b.claim(id, this.owner, TASK_LEASE_SECONDS).then(ok => { if (!ok) own.abort(); }, () => own.abort());
+    }, TASK_LEASE_RENEW_MS);
     try {
       for (let guard = 0; guard < 10; guard++) {
         if (stop.aborted) return; // beendet: nichts Neues beginnen, der Auftrag geht beim nächsten Start weiter
         const t = await b.task(id);
-        if (!!t.data.serverRequest !== !!this.o.serverProjects) return;
+        if (stop.aborted || !!t.data.serverRequest !== !!this.o.serverProjects || t.data.lease?.owner !== this.owner) return;
+        const { state, updatedAt, runID } = t.data;
+        const expectedTask = { state, updatedAt, owner: this.owner, ...(runID && { runID }) };
+        const apply = (event: TaskEvent) => stop.aborted ? Promise.resolve(t) : b.apply(id, { ...event, expectedTask });
         switch (t.data.state) {
           case "received": {
-            if ((this.pauses.get(id)?.until ?? 0) > this.now()) return;
-            if (this.o.online && !this.o.online()) { await b.apply(id, { type: "wait", reason: "offline" }); return; }
+            if (this.o.online && !this.o.online()) { await apply({ type: "wait", reason: "offline" }); return; }
             const engine = await this.o.engine();
-            if (!engine) { await b.apply(id, { type: "wait", reason: "no model set up" }); return; }
-            await b.apply(id, { type: "understand" });
+            if (stop.aborted) return;
+            if (!engine) { await apply({ type: "wait", reason: "no model set up" }); return; }
+            await apply({ type: "understand" });
             break;
           }
           case "understanding": {
@@ -349,25 +352,27 @@ export class TaskRunner {
               return;
             }
             const engine = await this.o.engine();
-            if (!engine) { await b.apply(id, { type: "wait", reason: "no model set up" }); return; }
+            if (stop.aborted) return;
+            if (!engine) { await apply({ type: "wait", reason: "no model set up" }); return; }
             const ctx = await b.planningContext();
+            if (stop.aborted) return;
             if (t.data.projectID && !ctx.projects.some((p) => p.id === t.data.projectID)) {
-              await b.apply(id, { type: "wait", reason: "project is not active" });
+              await apply({ type: "wait", reason: "project is not active" });
               return;
             }
             const runID = t.data.runID;
-            if (!runID) { await b.apply(id, { type: "understand" }); break; }
+            if (!runID) { await apply({ type: "understand" }); break; }
             // Bind the actual planner choice, never the current settings or a usage label.
             const choice = engine.plannerSelection;
             if (t.data.projectID && !this.o.serverProjects && choice && choice.model === engine.modelRef) {
-              const saved = await b.updateRun(runID, { requireOpen: true, plannerSelection: choice });
+              const saved = await b.updateRun(runID, { requireOpen: true, requirePlanner: this.owner, plannerSelection: choice });
               if (!saved || stop.aborted) return;
               if (saved.data.modelRef !== choice.model || saved.data.account !== choice.account) {
-                await b.apply(id, { type: "fail", error: "Restore the original model and account before retrying this project request." });
+                await apply({ type: "fail", error: "Restore the original model and account before retrying this project request." });
                 return;
               }
             }
-            const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), (usage, model) => b.addTaskUsage(id, usage, model));
+            const meter = meteredEngine(engine, (patch) => b.updateRun(runID, { ...patch, requirePlanner: this.owner }), (usage, model) => b.addTaskUsage(id, usage, model));
             if (stop.aborted) return;
             let attempt: Pick<PlanAttempt, "parse" | "raw">;
             try {
@@ -376,25 +381,25 @@ export class TaskRunner {
             } catch (e) {
               if (isAbort(e) || stop.aborted) return;
               if (meter.state.refusal) {
-                await b.apply(id, { type: "wait", reason: meter.state.refusal });
+                await apply({ type: "wait", reason: meter.state.refusal });
                 return;
               }
               if (this.o.serverProjects) {
-                await b.apply(id, { type: "fail", error: "Background planning interrupted. Check your project and retry manually." });
+                await apply({ type: "fail", error: "Background planning interrupted. Check your project and retry manually." });
                 return;
               }
-              if (isOffline(e) || (this.o.online && !this.o.online())) { await b.apply(id, { type: "wait", reason: "offline" }); return; }
+              if (isOffline(e) || (this.o.online && !this.o.online())) { await apply({ type: "wait", reason: "offline" }); return; }
               // Überlast und Limits vergehen: der Auftrag wartet und fragt später wieder, statt als Notiz zu enden.
               const kind = failureKind(e instanceof Error ? e.message : String(e));
               if (kind === "temporary" || kind === "limit") {
-                const tries = this.pauses.get(id)?.tries ?? 0;
+                const tries = t.data.planRetry?.tries ?? 0;
                 const list = kind === "limit" ? LIMIT_PAUSES : TEMPORARY_PAUSES;
-                this.pauses.set(id, { tries: tries + 1, until: this.now() + list[Math.min(tries, list.length - 1)]! * 1000 });
-                await b.apply(id, { type: "wait", reason: kind === "limit" ? "plan limit reached" : "the model is busy" });
+                const planRetry = { tries: tries + 1, until: fromMs(this.now()) + list[Math.min(tries, list.length - 1)]! };
+                await apply({ type: "wait", planRetry, reason: kind === "limit" ? "plan limit reached" : "the model is busy" });
                 return;
               }
               // Jeder andere Engine-Fehler zählt wie eine ungültige Ausgabe: noch ein Versuch, dann als Notiz
-              await b.apply(id, { type: "planInvalid", error: e instanceof Error ? e.message : String(e) });
+              await apply({ type: "planInvalid", error: e instanceof Error ? e.message : String(e) });
               break;
             }
             // Auch der letzte Versuch kam als Text statt als Plan: der Auftrag geht an einen Agenten, der ihn mit den
@@ -405,16 +410,15 @@ export class TaskRunner {
             }
             if (!attempt.parse.ok) {
               if (this.o.serverProjects) {
-                await b.apply(id, { type: "fail", error: "The server model returned an invalid plan. Retry manually." });
+                await apply({ type: "fail", error: "The server model returned an invalid plan. Retry manually." });
                 return;
               }
-              await b.apply(id, { type: "planInvalid", error: attempt.parse.error });
+              await apply({ type: "planInvalid", error: attempt.parse.error });
               break;
             }
-            this.pauses.delete(id);
             if (stop.aborted) return;
             const r = assess(attempt.parse.plan, taskSafety(await b.planningContext(), t.data.projectID, this.o.minConfidence));
-            await b.apply(id, { type: "planned", plan: attempt.parse.plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
+            await apply({ type: "planned", plan: attempt.parse.plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
             break;
           }
           case "delegated":
@@ -428,7 +432,6 @@ export class TaskRunner {
       }
     } finally {
       clearInterval(renew);
-      this.stops.delete(id);
       await b.release(id, this.owner).catch(() => undefined);
     }
   }

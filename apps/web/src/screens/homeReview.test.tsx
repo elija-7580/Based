@@ -34,12 +34,12 @@ let ops: Record<string, (c: Record<string, unknown>) => unknown>, open: object[]
 const state = (agents = snap) => ({ ready: true, status: { state: "local" }, titles: new Map(), agents, outline: { workspaceName: "W", sections: [], nodes: {}, trash: [], favorites: [] } }) as unknown as ShellState;
 const load = (name: string, value: () => unknown) => vi.fn(async () => { if (fails.has(name)) throw new Error("offline"); return value(); });
 const client = () => ({
-  getState: () => state(), subscribe: () => () => undefined, request: async () => [], dueItems: load("due", () => []), openTasks: load("tasks", () => open), openTodos: load("todos", () => ({ items: [], total: 0 })),
+  objectRevision: 0, subscribeObjects: () => () => undefined,
+  getState: () => state(), subscribe: () => () => undefined, request: async () => [], openTodos: load("todos", () => ({ items: [], total: 0 })),
   completeDue: async () => true, completeTodo: async () => true, calls: async () => undefined, agentSnapshot: async () => ({}),
   agents: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c), command: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c),
 }) as unknown as StoreClient;
-const show = async (agents = snap) => {
-  const c = client();
+const show = async (agents = snap, c = client()) => {
   view = mount(<Home client={c} state={state(agents)} showDetails={false} onOpenPage={() => undefined} onNavigate={() => undefined} onNewPage={() => undefined} />);
   await settle();
 };
@@ -53,7 +53,12 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   open = [row("r1", "Angebot schreiben"), row("r2", "Reise buchen"), row("r3", "Rechnung prüfen")];
   fails = new Set();
-  ops = { taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
+  ops = {
+    homePriorities: () => {
+      if (fails.has("tasks") || fails.has("due")) throw new Error("offline");
+      return { due: [], open, projects: [] };
+    },
+    taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
 });
 afterEach(() => { view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
 
@@ -162,6 +167,36 @@ it("Daily Home keeps decisions actionable and undated tasks separate from the ag
     expect(view.host.querySelector("[data-testid=home-undated]")).toBeNull();
     expect(view.host.querySelector("[data-testid=home-sources]")).toBeNull();
   } finally { flushSync(() => updateLayout(original)); }
+});
+
+it("keeps today's priority, project progress and the original question together when mail is offline", async () => {
+  const { updateLayout, currentLayout } = await import("../shell/layoutOptions.js");
+  const { mailStore } = await import("../mail/store.js");
+  const original = currentLayout(), now = Date.now(), c = client();
+  const mail = mailStore();
+  const offline = vi.spyOn(mail, "getState").mockReturnValue({ ...mail.getState(), offline: true });
+  ops["homePriorities"] = () => ({ due: [{ ...row("proof", "Review the cover"), dueMs: now, allDay: false, databaseTitle: "Studio" }], open, projects: [] });
+  ops["projectsWork"] = () => ({ studio: {
+    doneIDs: ["draft"], open: [{ id: "proof", title: "Review the cover", phase: "open", assignees: [], runIDs: [], updatedAtMs: now }],
+  } });
+  const project = { id: "studio", name: "Studio", createdAt: now, updatedAt: now, data: { v: 1, status: "active", createdAt: now } };
+  const task = { id: "review", data: { projectID: project.id, input: "Arrange the review", state: "question",
+    createdAt: now - 60_000, updatedAt: now, question: { text: "Which day?", options: ["Friday", "Monday"] } } };
+  try {
+    updateLayout({ daily: true, projects: true, calendar: true });
+    await show({ ...snap, projects: [project], tasks: [task] } as unknown as AgentSnapshot, c);
+    const text = (id: string) => view.host.querySelector(`[data-testid="${id}"]`)?.textContent;
+    expect(text("home-source-mail")).toContain("Mail offline");
+    expect(text("daily-summary")).toContain("1 decision waiting · 1 task due today");
+    expect(rowOf("Review the cover")).toBeDefined();
+    expect(text("home-active-projects")).toContain("Studio");
+    expect(text("home-active-projects")).toContain("1 of 2 done");
+    view.press("Answer: Which day?");
+    expect(preview().item.taskID).toBe(task.id);
+  } finally {
+    flushSync(() => updateLayout(original));
+    offline.mockRestore();
+  }
 });
 
 it("keeps all work reachable when classic Home filters tasks or the Daily calendar is hidden", async () => {

@@ -56,8 +56,20 @@ public struct WatchCaptureMeta: Equatable, Sendable, Codable {
     }
 }
 
-/// The watch keeps every note here until the iPhone confirmed the transfer (`WCSessionFileTransfer` finished
-/// without error). Survives app restarts: an index file (`outbox.json`) next to the files.
+/// A separate WatchConnectivity message confirms that the iPhone has committed the file to its inbox.
+/// Transport success alone cannot tell the watch whether the iPhone had room to save the note.
+public enum WatchReceipt {
+    private static let kind = "based.watch.queued.v1"
+
+    public static func message(for id: UUID) -> [String: String] { ["kind": kind, "id": id.uuidString] }
+
+    public static func id(in message: [String: Any]) -> UUID? {
+        guard message["kind"] as? String == kind, let id = message["id"] as? String else { return nil }
+        return UUID(uuidString: id)
+    }
+}
+
+/// Keep every note until the iPhone confirms storage. The files and index survive app restarts.
 public final class WatchOutbox: @unchecked Sendable {
     public struct Item: Equatable, Codable, Sendable {
         public var meta: WatchCaptureMeta
@@ -158,9 +170,10 @@ public final class WatchOutbox: @unchecked Sendable {
 
     /// Items to (re)send now: everything not yet confirmed whose transfer isn't running (`inFlight` = ids the
     /// session still reports as outstanding).
-    public func toSend(inFlight: Set<String>) -> [Item] {
+    /// An older phone cannot reply. Limit automatic transfers, but let the user retry after updating it.
+    public func toSend(inFlight: Set<String>, manual: Bool = false) -> [Item] {
         lock.lock(); defer { lock.unlock() }
-        return items.filter { !inFlight.contains($0.meta.id) }
+        return items.filter { !inFlight.contains($0.meta.id) && (manual || $0.attempts < 3) }
     }
 
     public func markStarted(_ id: String) {
@@ -170,7 +183,15 @@ public final class WatchOutbox: @unchecked Sendable {
         save()
     }
 
-    /// The iPhone has the file: delete it here.
+    /// A replayed receipt or one for another note cannot consume the next file in line.
+    @discardableResult
+    public func acknowledge(_ message: [String: Any]) -> Bool {
+        guard let id = WatchReceipt.id(in: message),
+              let item = pending.first(where: { UUID(uuidString: $0.meta.id) == id }) else { return false }
+        markDelivered(item.meta.id)
+        return true
+    }
+
     public func markDelivered(_ id: String) {
         lock.lock()
         let removed: Item? = items.firstIndex(where: { $0.meta.id == id }).map { items.remove(at: $0) }
@@ -180,8 +201,10 @@ public final class WatchOutbox: @unchecked Sendable {
     }
 
     private func save() {
-        let snapshot = pending
-        if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: indexURL, options: .atomic) }
+        // A receipt can arrive on the session's queue while the main thread starts another transfer.
+        // Serialize the snapshot and its write so an older index cannot replace the newer one.
+        lock.lock(); defer { lock.unlock() }
+        if let data = try? JSONEncoder().encode(items) { try? data.write(to: indexURL, options: .atomic) }
     }
 }
 

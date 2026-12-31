@@ -129,7 +129,12 @@
 .dbui-root.inline:hover .dbui-scroll::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--ink) 22%, transparent); }
 .dbui-scroll[data-more-right] { mask-image: linear-gradient(to right, black calc(100% - var(--space-7)), transparent); }
 .dbui-empty { padding: var(--space-6); color: var(--muted); font-size: var(--type-description-size); text-align: center; }
-.dbui-empty > p { margin: 0; }
+.dbui-empty > p { margin: 0; overflow-wrap: anywhere; }
+.dbui-body:is([data-view-type="board"], [data-view-type="calendar"]) > .dbui-empty {
+  flex: none; max-height: 25vh; overflow: auto; display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--dbui-inset);
+}
+.dbui-body:is([data-view-type="board"], [data-view-type="calendar"]) > .dbui-empty > p { margin: 0; }
 .dbui-empty > p:where([role]):not(:last-child) { margin-block-end: var(--space-3); }
 .dbui-hint { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); margin: var(--space-1) 0; }
 .dbui-hint.danger, .dbui-btn.danger, .dbui-menu-item.danger { color: var(--danger); }
@@ -333,8 +338,13 @@
 .dbui-board-head .dbui-icon-btn:nth-last-of-type(2) { right: var(--space-6); }
 .dbui-board-head .dbui-icon-btn:hover { background: var(--selected); }
 .dbui-board-head .dbui-icon-btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.dbui-board-col:hover .dbui-board-head .dbui-icon-btn, .dbui-board-head .dbui-icon-btn:focus-visible { opacity: 1; }
-@media (hover: none) { .dbui-board-head .dbui-icon-btn { opacity: 1; } }
+.dbui-board-col:hover .dbui-board-head .dbui-icon-btn, .dbui-board-head:focus-within .dbui-icon-btn { opacity: 1; }
+.dbui-board-col:hover .dbui-board-head:has(.dbui-icon-btn), .dbui-board-head:focus-within { padding-inline-end: calc(var(--space-6) * 2); }
+@media (hover: none) {
+  .dbui-board-head:has(.dbui-icon-btn) { padding-inline-end: calc(var(--space-6) * 2); }
+  .dbui-board-head .dbui-icon-btn { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .dbui-board-head .dbui-icon-btn { transition: none; } }
 /* Lange Gruppennamen (Relationen, Text) bleiben einzeilig in ihrer Spalte statt in die Nachbarspalte zu laufen. */
 .dbui-board-head > .dbui-group-title, .dbui-board-head > :first-child { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dbui-board-head > .dbui-count, .dbui-board-head > .dbui-icon-btn { flex: none; }
@@ -365,7 +375,7 @@
 .dbui-card-field[data-text] > .dbui-wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
 .dbui-card-menu { position: absolute; top: var(--space-2); right: var(--space-2); border: 0; border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); opacity: 0; padding: var(--space-1); display: inline-flex; }
 .dbui-card:hover .dbui-card-menu, .dbui-card-menu:focus-visible { opacity: 1; }
-.dbui-board-hidden { flex: none; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); min-width: calc(var(--space-8) * 3); }
+.dbui-board-hidden { max-width: calc(var(--space-8) * 5); flex: none; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); min-width: calc(var(--space-8) * 3); }
 
 /* Liste und Galerie */
 .dbui-vlist { position: relative; margin: 0 var(--dbui-inset); }
@@ -379,7 +389,7 @@
 /* Gewählt (layouts/rowPick.tsx): dieselbe Fläche wie eine gewählte Zeile der Tabelle. */
 .dbui-list-row[data-picked], .dbui-card[data-picked] { background: var(--selected); }
 .dbui-card[data-picked] { box-shadow: inset 0 0 0 1px var(--ink-2); }
-.dbui-board-wrap, .dbui-list-wrap { display: contents; }
+.dbui-board-wrap, .dbui-list-wrap, .dbui-table-wrap { display: contents; }
 /* 22. 12. 2026 (v12, Punkt 2): ganzseitig trennt eine Haarlinie die Zeilen, wie in den übrigen Listen der App. */
 .dbui-root:not(.inline) .dbui-list-row { border-radius: 0; border-bottom: 1px solid var(--line); min-height: var(--dbui-row); }
 .dbui-list-row .dbui-agent-bar { left: 0; }
@@ -390,6 +400,7 @@
 .dbui-list-row:hover .dbui-list-tools, .dbui-list-row:focus-within .dbui-list-tools { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .dbui-list-tools { transition: none; } }
 .dbui-list-title { flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; text-align: left; display: flex; align-items: center; gap: var(--space-2); font-weight: var(--type-meta-weight); }
+.dbui-list-row:not([data-stacked]) > .dbui-list-title { min-width: min(36%, calc(var(--space-8) * 3)); }
 .dbui-list-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); color: var(--muted); line-height: 1; }
 .dbui-list-props { display: flex; gap: var(--space-3); align-items: center; min-width: 0; overflow: hidden; color: var(--ink-2); font-size: var(--type-description-size); }
 .dbui-list-prop { display: inline-flex; max-width: calc(var(--space-8) * 3); overflow: hidden; }
@@ -418,6 +429,9 @@
 /* F28: Felder einer Listenzeile sind direkt bearbeitbar – Hover und Fokus zeigen das Feld als Fläche. */
 .dbui-list-prop.editable { cursor: pointer; border-radius: var(--radius-sm); }
 .dbui-list-prop.editable:hover { background: var(--surface-raised); }
+.dbui-list-prop[data-type="checkbox"] { padding: var(--space-1); }
+.dbui-list-prop .dbui-check { position: relative; }
+.dbui-list-prop .dbui-check:enabled::before { content: ""; position: absolute; inset: calc(-1 * var(--space-1)); }
 /* F27: Ziel beim Ziehen in Liste und Galerie – eine Linie vor oder hinter der Zeile, eine Fläche am Gruppenkopf. */
 .dbui-list-row[data-drop=before] { box-shadow: inset 0 1px 0 var(--ink-2); }
 .dbui-list-row[data-drop=after] { box-shadow: inset 0 -1px 0 var(--ink-2); }
@@ -490,7 +504,7 @@
 
 /* Popover und Menüs */
 .dbui-popover {
-  position: fixed; z-index: 1000; min-width: calc(var(--space-8) * 4); max-width: min(calc(var(--page-measure) - var(--space-8)), calc(100vw - var(--space-5)));
+  box-sizing: border-box; position: fixed; z-index: 1000; min-width: calc(var(--space-8) * 4); max-width: min(calc(var(--page-measure) - var(--space-8)), calc(100vw - var(--space-5)));
   max-height: min(calc(var(--page-measure) - var(--space-6)), calc(100vh - var(--space-5))); overflow: auto; background: var(--surface-card); color: var(--ink);
   border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1);
   font-family: var(--font-ui); font-size: var(--type-ui-size); line-height: var(--type-ui-leading);
@@ -519,7 +533,7 @@
 .dbui-menu-item:hover:not(.static):not(:disabled), .dbui-menu-item[aria-selected="true"] { background: var(--surface-raised); }
 .dbui-menu-icon { display: inline-flex; color: var(--muted); }
 .dbui-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dbui-menu-hint { color: var(--muted); font-size: var(--type-meta-size); }
+.dbui-menu-hint { color: var(--muted); font-size: var(--type-meta-size); max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dbui-menu-check { display: inline-flex; margin-left: auto; }
 .dbui-menu-sep { height: 1px; background: var(--line); margin: var(--space-1) 0; }
 .dbui-menu-heading { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); }
@@ -569,24 +583,40 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-confirm-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .dbui-filter-editor { min-width: min(calc(var(--page-measure) - var(--space-8) * 2), calc(100vw - var(--space-5))); }
 .dbui-filter-group { display: flex; flex-direction: column; gap: var(--space-2); }
-.dbui-filter-group.nested { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-2); flex: 1; }
+.dbui-filter-group.nested { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-2); flex: 1; }
 .dbui-filter-line { display: flex; align-items: flex-start; gap: var(--space-2); }
 .dbui-filter-join { flex: none; width: calc(var(--space-8) + var(--space-2)); color: var(--muted); font-size: var(--type-meta-size); padding-top: var(--space-1); }
 /* BSD-621: Eine Bedingung bleibt eine Zeile – Eigenschaft und Operator in ihrer Breite, der Wert nimmt den Rest (und
    schrumpft), der Mülleimer steht immer rechts daneben; Optionen brechen innerhalb des Werts um. */
 .dbui-filter-row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: nowrap; flex: 1; min-width: 0; }
-.dbui-filter-row > .dbui-select { flex: none; max-width: calc(var(--space-8) * 3); }
+.dbui-filter-row > .dbui-select { flex: none; text-overflow: ellipsis; max-width: calc(var(--space-8) * 3); }
 .dbui-filter-row > :is(.dbui-input, .dbui-inline, .dbui-option-choices) { flex: 1 1 auto; min-width: 0; }
 .dbui-filter-row > .dbui-inline > :is(.dbui-input, .dbui-select) { min-width: 0; flex: 1 1 auto; }
 .dbui-filter-row > .dbui-inline > [role="alert"] { white-space: nowrap; }
 .dbui-filter-row > .dbui-icon-btn { flex: none; margin-left: auto; }
 .dbui-inline { display: inline-flex; gap: var(--space-1); }
 .dbui-option-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.dbui-choice { border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 1px; }
+.dbui-choice { max-width: 100%; border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: 1px; }
 .dbui-choice[aria-pressed="true"] { border-color: var(--control-border); }
 /* Audit A15: Hoch/Runter nebeneinander, je eine ganze Knopfhöhe (vorher übereinander, 12 px hoch) */
 .dbui-reorder { display: inline-flex; flex-direction: row; }
 .dbui-reorder .dbui-icon-btn { height: var(--control-sm); min-width: var(--space-5); }
+/* Bei schmalen Fenstern erhält der Wert eine eigene Zeile. Die Aktion bleibt neben dem Feld. */
+@media (max-width: 40rem) {
+  .dbui-popover:is(.dbui-filter-editor, .dbui-sort-editor) { width: calc(100vw - var(--space-5)); box-sizing: border-box; }
+  .dbui-filter-line { flex-direction: column; align-items: stretch; }
+  .dbui-filter-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .dbui-filter-row > :is(.dbui-select, .dbui-input, .dbui-inline, .dbui-option-choices) { grid-column: 1; width: 100%; max-width: none; }
+  .dbui-filter-row > .dbui-inline { flex-wrap: wrap; }
+  .dbui-filter-row > .dbui-inline > [role="alert"] { white-space: normal; }
+  .dbui-filter-row > .dbui-icon-btn { grid-column: 2; grid-row: 1; }
+  .dbui-filter-row > .dbui-reorder { grid-column: 2; grid-row: 2; }
+  .dbui-filter-group.nested { padding: var(--space-1); }
+}
+@media (pointer: coarse) {
+  .dbui-filter-row :is(.dbui-icon-btn, .dbui-select, .dbui-input, .dbui-choice) { min-height: var(--touch-min); }
+  .dbui-filter-row .dbui-icon-btn { min-width: var(--touch-min); }
+}
 .dbui-config-section { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0; }
 .dbui-option-config { display: flex; gap: var(--space-2); align-items: center; }
 .dbui-option-config .dbui-pill { flex: none; max-width: calc(var(--space-8) * 2); }
@@ -595,7 +625,7 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
    die Kopfzeile einer Unterseite („‹ Layout“) ist dieselbe Zeile und führt zurück. */
 .dbui-settings-pages { display: flex; flex-direction: column; }
 .dbui-settings-pages > .dbui-menu-item { padding: 0 var(--space-2); }
-.dbui-settings-pages .dbui-menu-hint { font-size: var(--type-description-size); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbui-settings-pages .dbui-menu-hint { font-size: var(--type-description-size); }
 .dbui-layouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
 .dbui-layout {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-1); border: 0; border-radius: var(--radius-md);
@@ -697,7 +727,13 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
   border: 0; background: transparent; padding: 0 var(--space-2); border-radius: var(--radius-sm); text-align: left; white-space: nowrap; overflow: hidden;
 }
 .dbui-cal-popitem:hover { background: var(--surface-soft); }
-.dbui-cal-popitem .dbui-hint { margin: 0; flex: none; }
+.dbui-cal-popitem .dbui-hint { margin: 0; flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+@container dbui-body (max-width: 32rem) {
+  .dbui-cal-weekdays > span, .dbui-cal-entry, .dbui-cal-more { padding-inline: var(--space-half); }
+  .dbui-cal-day-head { padding-inline: 0; gap: 0; }
+  .dbui-cal-num { padding: 0; }
+  .dbui-cal-month, .dbui-cal-more-label, .dbui-cal-time { display: none; }
+}
 
 /* Timeline */
 .dbui-tl-main { flex: 1; min-height: 0; display: flex; gap: var(--space-3); padding: 0 var(--dbui-inset) var(--space-4); }
@@ -858,8 +894,11 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
 .dbui-table:has(.dbui-vrow.selected) .dbui-row-check { opacity: 1; }
 .dbui-vrow.selected { background: var(--selected); }
 .dbui-table .dbui-vrow.selected { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--selected) var(--dbui-gutter)); }
+.dbui-note .dbui-data { white-space: normal; overflow-wrap: anywhere; }
+.dbui-bulk-field { min-width: 0; max-width: min(100%, calc(var(--space-8) * 3)); }
+.dbui-bulk-field > * { min-width: 0; max-width: 100%; }
 .dbui-selection-bar {
-  position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap;
+  flex: none; max-height: 30vh; overflow: auto; display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap;
   padding: var(--space-1) var(--space-2); background: var(--surface-raised); border-radius: var(--radius-md); margin-bottom: var(--space-1);
 }
 .dbui-chip.danger { color: var(--danger); }

@@ -64,6 +64,8 @@ export interface TaskData {
   proposal?: string[];
   /** Warum der Auftrag in „received“ wartet (offline, kein Modell). */
   waiting?: string;
+  /** Nächster Planversuch nach Überlast oder Kontingent, auch nach einem Neustart. */
+  planRetry?: { until: number; tries: number };
   /** Vorschlag bestätigt: auch „propose“-Aktionen laufen. */
   confirmed?: boolean;
   /** Ausgeführte Aktionen. */
@@ -158,11 +160,11 @@ export function newTask(input: string, at: number, source?: string): TaskData {
 export const MAX_PLAN_ATTEMPTS = 2;
 const LOG_LIMIT = 50;
 
-export type TaskEvent =
+export type TaskEvent = (
   /** Planen beginnt. */
   | { type: "understand" }
   /** Keine Verbindung / kein Modell: zurück auf „received“, wartet. */
-  | { type: "wait"; reason: string }
+  | { type: "wait"; reason: string; planRetry?: TaskData["planRetry"] }
   /** Gültiger Plan mit Entscheidungen; `next` sagt, wohin (Rückfrage, Vorschlag, Ausführen). */
   | { type: "planned"; plan: ValidPlan; decisions: Record<string, Decision>; next: "question" | "proposal" | "executing"; question?: TaskData["question"]; proposal?: string[] }
   /** Ungültige Modellausgabe: noch ein Versuch, oder (nach MAX_PLAN_ATTEMPTS) Fallback. */
@@ -188,7 +190,11 @@ export type TaskEvent =
   | { type: "fail"; error: string }
   | { type: "undo"; result: string }
   /** „Try again“ nach Fehler oder Fallback. */
-  | { type: "retry" };
+  | { type: "retry" }
+) & {
+  /** Nur für den Store. Eine verspätete Antwort gilt für genau diesen Planungsschritt. */
+  expectedTask?: { owner: string; state: TaskState; updatedAt: number; runID?: string };
+};
 
 export class TransitionError extends Error {
   constructor(from: TaskState, event: TaskEvent["type"]) {
@@ -238,10 +244,12 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
     case "wait":
       t.state = "received";
       t.waiting = event.reason;
+      if (event.planRetry) t.planRetry = event.planRetry;
       delete t.lease;
       if (task.waiting !== event.reason) log(t, at, "Waiting: " + event.reason);
       break;
     case "planned":
+      delete t.planRetry;
       delete t.waiting;
       t.plan = event.plan;
       t.decisions = event.decisions;
@@ -302,6 +310,7 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       log(t, at, "Dismissed, filed as a note");
       break;
     case "stop":
+      delete t.planRetry;
       t.state = "filed";
       t.noteID = event.noteID;
       t.result = "Stopped. Your request is a note in Inbox";
@@ -352,6 +361,7 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       log(t, at, event.result);
       break;
     case "retry":
+      delete t.planRetry;
       t.state = "received";
       t.attempts = 0;
       delete t.error;

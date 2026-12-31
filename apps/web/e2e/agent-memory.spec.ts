@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { test as stored } from "./replay/fixture.js"; // WebKit braucht für OPFS ein dauerhaftes Profil (BSD-416).
 import { reviewShots } from "./reviewShots.js";
 
 // Etappe 7 (Plan „Based benutzbar machen“): Gedächtnis je Agent. Was ein Agent in seinem Lauf mit `remember` ablegt,
@@ -79,7 +80,7 @@ for (const theme of ["light", "dark"]) test(`Memory edit, favorite and restore (
   const row = page.getByTestId("team-memory-row");
   await row.getByText("Edit", { exact: true }).click();
   await page.getByLabel("Memory title").fill("Vienna office");
-  await row.getByText("Save", { exact: true }).click();
+  await row.getByRole("button", { name: "Save", exact: true }).click();
   await expect(row).toContainText("Vienna office");
   await row.getByText("Pin", { exact: true }).click();
   await expect(row).toContainText("Unpin");
@@ -88,4 +89,43 @@ for (const theme of ["light", "dark"]) test(`Memory edit, favorite and restore (
   await expect(row).toHaveCount(0);
   await page.getByTestId("team-screen").getByRole("button", { name: "Undo" }).click();
   await expect(row).toContainText("Vienna office");
+});
+
+stored("Correct a decision in Memory and check the next conversation after reload, undo and forget", async ({ page }) => {
+  await page.goto("/#team");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
+  await remember(page, "Delivery window", "Decision", "We deliver on Friday.");
+  await page.getByTestId("team-tab-memory").click();
+  const memory = page.getByTestId("team-memory-row").filter({ hasText: /Delivery window|Edit memory/ });
+  const context = () => page.evaluate(() => (globalThis as unknown as { __based: { client: Client } }).__based.client.request({
+    type: "brain", action: { op: "chatContext", query: "When do we deliver?" },
+  }));
+  const edit = async () => {
+    await memory.getByRole("button", { name: "Edit", exact: true }).click();
+    await memory.getByLabel("Memory text").fill("We deliver on Monday.");
+    await memory.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(memory).toContainText("We deliver on Monday.");
+    await expect.poll(context).toContain("We deliver on Monday.");
+    expect(await context()).not.toContain("Friday");
+  };
+  await expect(memory).toContainText("This workspace");
+  await expect(memory).toContainText("Saved by you");
+  await edit();
+  const undo = page.getByTestId("team-screen").getByRole("button", { name: "Undo" });
+  await undo.click();
+  await expect(memory).toContainText("We deliver on Friday.");
+  await expect.poll(context).toContain("Friday");
+  await edit();
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
+  await expect(memory).toContainText("We deliver on Monday.");
+  expect(await context()).toContain("Monday");
+  await memory.getByRole("button", { name: "Forget Delivery window" }).click();
+  await expect(memory).toHaveCount(0);
+  expect(await context()).not.toContain("Monday");
+  await undo.click();
+  await expect(memory).toContainText("We deliver on Monday.");
+  expect(await context()).toContain("Monday");
 });

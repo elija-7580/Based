@@ -34,6 +34,7 @@ import { SetupPrompt } from "./SetupPromptButton.js";
 import { PLACES } from "../desktop/localServer.js";
 import { isTauri } from "../desktop.js";
 import { CalDavForm, caldavConnectionSource } from "../calendar/caldav.js";
+import { GoogleCalendarForm, googleCalendarMissing } from "../calendar/googleCalendar.js";
 import { ConnectionForm } from "./ConnectionForm.js";
 export { ConnectionForm };
 import { sharedAccounts } from "./shared.js";
@@ -473,19 +474,20 @@ export function mailOfferFor(host: string | undefined): string | undefined {
 }
 function mailProvider(item: ConnectionItem): ConnectionItem {
   const account = mailStore().getState().accounts.find((a) => `mail:${a.id}` === item.id);
-  // iCloud und Fastmail: „Connected“ gilt nur für die Mail, solange der Kalender derselben Anmeldung fehlt. Das steht da.
+  // iCloud, Fastmail und Gmail: „Connected“ gilt nur für die Mail, solange der Kalender derselben Anmeldung fehlt.
   const missing = account && account.auth !== "google" ? missingCalendar(account.imap?.host, [account.email, account.user]) : undefined;
+  const google = account?.auth === "google" && googleCalendarMissing(account.id);
   return {
     ...item,
     // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
     offerID: item.offerID ?? mailOfferFor(account?.imap?.host) ?? "mail",
     detail: ["Mail", item.detail].filter(Boolean).join(" · "),
-    ...(missing && account ? {
+    ...(account && (missing || google) ? {
       finishInEdit: "Connect calendar",
-      stateText: [item.stateText, "Calendar not connected for this login"].filter(Boolean).join(" · "),
-      Finish: ({ onDone }: { onDone(message?: string): void }) => <CalDavForm preset="other"
+      ...(missing ? { stateText: [item.stateText, "Calendar not connected for this login"].filter(Boolean).join(" · ") } : {}),
+      Finish: ({ onDone }: { onDone(message?: string): void }) => missing ? <CalDavForm preset="other"
         linked={{ ...missing, login: account.user.includes("@") ? account.user : account.email }}
-        onDone={onDone} onCancel={() => onDone()} />,
+        onDone={onDone} onCancel={() => onDone()} /> : <GoogleCalendarForm mailbox={account.id} onDone={onDone} onCancel={() => onDone()} />,
     } : {}),
   };
 }

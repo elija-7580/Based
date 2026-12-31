@@ -51,6 +51,9 @@
  "brain.spec.ts": [
   "a decision in the chat is remembered at once and can be undone ({theme})"
  ],
+ "composer-controls.spec.ts": [
+  "Composer controls, keyboard and compact layout · {theme}"
+ ],
  "bulk-tasks.spec.ts": [
   "Calendar list: select all tasks, mark them done together, one undo brings all back ({theme})",
   "Database Board: select with clicks and keys, mark done together, one undo ({theme})",
@@ -271,6 +274,9 @@
  ],
  "project-results.spec.ts": [
   "The project lead’s question, decision and result stay in one entry · {theme}"
+ ],
+ "project-team.spec.ts": [
+  "Two project findings and an exact follow-up · {theme}"
  ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",

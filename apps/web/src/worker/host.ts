@@ -2594,8 +2594,10 @@ export class StoreHost {
           this.assetsOnHold = undefined;
         }
         if (!everything && ws.persistence.metaInt(PUSHED_KEY) === 0 && ws.persistence.metaInt(PULLED_KEY) === 0) {
-          await this.loadFeatures().then((f) => f.dropWelcomeWhenJoining(ws.store, cfg, limitedFetch(this.opts.fetch ?? ((...a) => fetch(...a))))).catch(() => undefined);
-          if (this.sync !== sync) return;
+          const current = () => this.sync === sync && !this.stopped;
+          const get = limitedFetch(this.opts.fetch ?? ((...a) => fetch(...a)));
+          await this.loadFeatures().then((f) => f.dropWelcomeWhenJoining(ws.store, cfg, get, current)).catch(() => undefined);
+          if (!current()) return;
         }
         await this.settleLiveText(everything);
         if (this.sync !== sync) return;

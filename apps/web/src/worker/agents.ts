@@ -2,17 +2,17 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
-import { dueRule, dueState, finishedSince, type FinishedQuery } from "@based/brain/home";
+import { dueRule, dueState, finishedSince, personalPriorities, projectOnlyRows, type BriefingSource, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
-import { ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { projectConflict } from "../home/projectFields.js";
 import { withAllowed } from "../home/projectPolicy.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
+  briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
 export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
@@ -21,7 +21,7 @@ export type AgentAction =
   | { op: "snapshot" }
   | ({ op: "finishedSince" } & FinishedQuery)
   | { op: "runBrainSpecs" }
-  | { op: "runWorkspaceTool"; runID: string; name: string; input: JSONValue }
+  | { op: "runWorkspaceTool"; connected?: BriefingSource[]; runID: string; name: string; input: JSONValue }
   | { op: "runBrainTool"; runID: string; name: string; input: JSONValue }
   | { op: "saveCapture"; item: QuickCapture }
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
@@ -66,13 +66,15 @@ export type AgentAction =
   | { op: "searchRuns"; q: string; limit?: number }
   | { op: "createRun"; data: NewRun; /** Für einen zweiten Versuch: Gibt es den Lauf schon, bleibt es bei einem. */ id?: string }
   | { op: "updateRun"; id: string; patch: RunPatch }
-  | { op: "claimRun"; id: string; owner: string }
+  | { op: "claimRun"; id: string; owner: string; step?: string }
+  | { op: "setRunQueue"; id: string; patch: Pick<RunData, "paused" | "priority">; attempt: number; revision: number }
+  | { op: "answerTeamQuestion"; projectID: string; leadID: string; partID: string; questionID: string; answer: string }
   /** Rückfrage eines Werkzeugs beantworten (Allow/Deny in der Inbox); nur der Mensch in Based löst das aus. */
   | { op: "pendingReviews" }
   /** Stand bestimmter Rückfragen (die Freigaben unter einer Antwort im Chat): offene mit ihrer Fassung, beantwortete mit ihrem Ergebnis. */
   | { op: "requests"; ids: readonly string[] }
   | { op: "reviewRequest"; id: string; revision: string; ok: boolean }
-  | { op: "resolveRequest"; id: string; ok: boolean }
+  | { op: "resolveRequest"; id: string; ok: boolean; expected?: RunApproval }
   /**
    * BSD-609: dasselbe ohne Agenten-Werkzeuge (Based Notes Beta lädt sie nicht, BSD-595): Ablehnen schließt die
    * Anfrage, Erlauben vermerkt die Zustimmung und der Server, der sie angelegt hat, führt sie aus.
@@ -117,7 +119,7 @@ export type AgentAction =
   | { op: "deletePlan"; id: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string; createLead?: boolean }
-  | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string } }
+  | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string; replyTo?: string } }
   | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string };
     /** Stand der geänderten Felder, den der Mensch vor sich hatte; weicht er ab, wird nichts geschrieben. */ expected?: Extract<AgentAction, { op: "updateProject" }>["patch"] }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
@@ -129,6 +131,7 @@ export type AgentAction =
   | { op: "linkProjectOption"; id: string; databaseID: string; optionID: string }
   /** Ein Projekt (22.12.2026): Aufgaben je Projekt für den Baum auf Home, Zähler für die Projektliste, Option → Projekt für Tasks. */
   | { op: "projectsWork" }
+  | { op: "homePriorities"; nowMs: number; personal: readonly string[] }
   | { op: "projectViews" }
   | { op: "projectLinks" }
   /** Roadmap: Meilensteine am Projekt (domain/roadmap.ts). `nowMs` vom Aufrufer, damit „heute“ sein Tag ist. */
@@ -137,6 +140,8 @@ export type AgentAction =
   | { op: "addMilestone"; id: string; name: string; day: string }
   | { op: "updateMilestone"; id: string; milestoneID: string; patch: domain.MilestonePatch; nowMs: number }
   | { op: "removeMilestone"; id: string; milestoneID: string }
+  | { op: "briefingScope"; id: string; nowMs: number }
+  | { op: "readBriefing"; id: string; nowMs: number; connected: BriefingSource[] }
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
@@ -171,7 +176,7 @@ export type AgentAction =
   | { op: "databaseProperties"; id: string }
   | { op: "deleteSchedule"; id: string }
   | { op: "claimSchedule"; id: string; nowMs: number }
-  | { op: "fireDueSchedule"; id: string; nowMs: number }
+  | { op: "fireDueSchedule"; connected?: boolean; id: string; nowMs: number }
   /** BSD-222: MCP-Connections (Konfiguration ohne Geheimnis; das Token liegt im Hauptthread verschlüsselt). */
   | { op: "connections" }
   | { op: "addConnection"; input: NewConnection; id?: string }
@@ -299,7 +304,7 @@ export class AgentHost {
       case "runWorkspaceTool": return this.tools().then((host) => {
         const lease = s.run(a.runID)?.data.lease;
         if (!lease || isServerOwner(lease.owner)) return { text: "This tool needs an active local run.", isError: true };
-        return host.callForRun(a.runID, a.name, a.input);
+        return host.callForRun(a.runID, a.name, a.input, undefined, a.connected);
       });
       case "runBrainTool": return this.memoryTools().then((host) => {
         const run = s.run(a.runID);
@@ -379,7 +384,9 @@ export class AgentHost {
       }
       case "createRun": return (a.id ? s.run(a.id) : undefined) ?? s.createRun(a.data, a.id);
       case "updateRun": return s.updateRun(a.id, a.patch);
-      case "claimRun": return s.claimRun(a.id, a.owner);
+      case "claimRun": return s.claimRun(a.id, a.owner, undefined, a.step);
+      case "setRunQueue": return this.checked(() => s.setRunQueue(a.id, a.patch, a.attempt, a.revision));
+      case "answerTeamQuestion": return this.checked(() => s.answerTeamQuestion(a.projectID, a.leadID, a.partID, a.questionID, a.answer));
       case "pendingReviews": return pendingReviews(s.runs());
       case "requests": return requestStates(a.ids.slice(0, 1000).flatMap((id) => s.run(id) ?? []), this.store);
       case "reviewRequest": return this.tools().then((tools) => {
@@ -392,7 +399,12 @@ export class AgentHost {
         if (result.isError) throw new Error("Could not resolve request.");
         return s.run(a.id)?.data.status;
       });
-      case "resolveRequest": return this.tools().then((t) => this.checked(() => t.resolveRequest(a.id, a.ok)));
+      case "resolveRequest": return this.tools().then((t) => this.checked(() => {
+        const run = s.run(a.id);
+        if (!run || run.data.status !== "needsYou" || !run.data.approval || !a.expected || !canonicalEqual(run.data.approval, a.expected))
+          throw new Error("This request changed. Read it again before you answer.");
+        return t.resolveRequest(a.id, a.ok);
+      }));
       case "answerRequest": return this.checked(() => answerToolRequest(this.store, a.id, a.ok));
       case "main": return s.main();
       case "agents": return s.agents();
@@ -467,12 +479,18 @@ export class AgentHost {
       case "projectTasks": return domain.projectTasks(this.store, a.id);
       case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
       case "projectsWork": return domain.projectsWork(this.store);
+      case "homePriorities": {
+        const snapshot = s.snapshot();
+        return personalPriorities(this.store, snapshot, a.nowMs, projectOnlyRows(snapshot, a.personal), false, { page: true });
+      }
       case "projectViews": return domain.listProjects(this.store);
       case "projectLinks": return domain.resolveProjectLinks(this.store).all();
       case "projectRoadmap": return domain.projectRoadmap(this.store, a.id, a.nowMs);
       case "addMilestone": return this.checked(() => domain.addMilestone(this.store, a.id, { name: a.name, day: a.day }));
       case "updateMilestone": return this.checked(() => domain.updateMilestone(this.store, a.id, a.milestoneID, a.patch, a.nowMs));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
+      case "briefingScope": return briefingScope(this.store, a.id, a.nowMs);
+      case "readBriefing": return readBriefing(this.store, a.id, a.nowMs, a.connected);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();
       case "schedules": return s.schedules();
@@ -515,7 +533,7 @@ export class AgentHost {
       case "routinesFlush": return this.flushRoutines(a.nowMs);
       case "databaseProperties": return this.store.databases.get(a.id)?.properties.map((p) => ({ id: p.id, name: p.name, type: p.type as string, options: (p.options ?? []).map((o) => o.name) }));
       case "claimSchedule": return s.claimSchedule(a.id, a.nowMs);
-      case "fireDueSchedule": return s.fireDueSchedule(a.id, a.nowMs);
+      case "fireDueSchedule": return s.fireDueSchedule(a.id, a.nowMs, a.connected);
       case "connections": return listConnections(this.store);
       case "addConnection": return this.checked(() => addConnection(this.store, a.input, a.id));
       case "updateConnection": return this.checked(() => updateConnection(this.store, a.id, a.patch));

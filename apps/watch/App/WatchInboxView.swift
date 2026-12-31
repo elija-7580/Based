@@ -43,7 +43,7 @@ struct WatchInboxView: View {
                                     }
                                 } icon: { Image(systemName: item.meta.isText ? "text.alignleft" : "waveform") }
                             }
-                            Button { model.link.flush() } label: {
+                            Button { model.link.flush(manual: true) } label: {
                                 Label("Retry transfer (\(model.waiting))", systemImage: "arrow.clockwise")
                             }
                         }
@@ -51,7 +51,7 @@ struct WatchInboxView: View {
                     if let inbox {
                         entries("Requests", inbox.items ?? [], total: inbox.pending ?? 0)
                         entries("Recent", inbox.notes ?? [], total: inbox.total ?? 0)
-                        if inbox.total == 0 && inbox.pending == 0 {
+                        if inbox.caughtUp {
                             Label("All caught up", systemImage: "checkmark.circle")
                         }
                     }
@@ -99,9 +99,9 @@ struct WatchInboxView: View {
             let result = (reply["payload"] as? String).flatMap(WatchInbox.decode)
             Task { @MainActor in
                 busy = false
-                if let result, result.status == "ok" {
+                if let result, result.showsInbox {
                     inbox = result
-                    message = ""
+                    message = result.message
                 } else {
                     message = result?.message ?? "Open Based on your iPhone, then check the inbox."
                 }

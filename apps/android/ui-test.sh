@@ -5,6 +5,7 @@
 # mit BASED_AI_DEFAULT=on. Bilder: $BASED_PHOTOS. Nur einzelne Tests: BASED_TESTS="chat mail", nur ein Aussehen: BASED_LOOKS=dark.
 set -euo pipefail
 cd "$(dirname "$0")"
+node --test app/src/test/bridge.test.mjs
 photos=${BASED_PHOTOS:-$PWD/build/photos}
 app=com.friedrichulrich.based.next.debug
 examples=app/src/debug/assets

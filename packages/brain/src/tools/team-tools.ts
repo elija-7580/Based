@@ -7,7 +7,7 @@
 // Jede Aufgabe wird ein wartender Lauf; ausgeführt wird er von Based (App oder Server mit Modellzugang).
 import { findAgent, squadMembers } from "../agents/squads.js";
 import { AgentStore } from "../agents/store.js";
-import { inConversation, START_BACKGROUND_TASK } from "../agents/conversation.js";
+import { inConversation, isSquadPartOf, START_BACKGROUND_TASK } from "../agents/conversation.js";
 import type { JSONValue, WorkspaceStore } from "@based/core";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "../agents/records.js";
 import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
@@ -126,7 +126,11 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: "delegate_task",
         description: "For the lead of a squad: hand one part of the task to a member. The member works on it in its own run, in parallel, and cannot see this conversation.",
-        inputSchema: obj({ agent: str("The member's name or id"), task: TASK, parent_run: str("Your own run id, as given in your instructions") }, ["agent", "task"]),
+        inputSchema: obj({
+          agent: str("The member's name or id"), task: TASK, parent_run: str("Your own run id, as given in your instructions"),
+          depends_on: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 24,
+            description: "Run IDs returned by earlier handoffs of this assignment. Wait for their results. Omit for parallel work." },
+        }, ["agent", "task"]),
       },
       run: (a) => guard(() => {
         const s = new AgentStore(store);
@@ -139,6 +143,12 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
           const leads = s.runs().filter((r) => r.data.status === "running" && typeof r.data.squadID === "string" && !r.data.squadPart && (!r.data.parentID || inConversation(r.data)));
           if (leads.length === 1) parent = leads[0];
           else if (leads.length > 1) throw new ToolError("Several leads are active. Specify parent_run from your instructions to keep the project and execution device.");
+        }
+        const dependsOn = Array.isArray(a.depends_on) ? [...new Set(a.depends_on.map(id => String(id).trim()))] : [];
+        for (const id of dependsOn) {
+          const part = s.run(id);
+          if (!parent || !part || !isSquadPartOf(parent, part))
+            throw new ToolError("Dependencies must be earlier parts of this assignment. Use their run IDs.");
         }
         let who: { id: string; name: string };
         if (parent?.data.squadID) {
@@ -154,11 +164,16 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
           const found = exact ? [exact] : members.filter(m => m.name.toLowerCase() === ref.toLowerCase());
           if (found.length !== 1) throw new ToolError("Choose one current squad member by ID.");
           who = found[0]!;
-          const prior = s.runs().find(r => r.data.parentID === lead.id && r.data.squadPart && r.data.squadID === team.id &&
-            r.data.agentID === who.id && r.data.projectID === lead.data.projectID && r.data.instructions === task);
-          if (prior) return `Handed to ${who.name} (run id: ${prior.id}).`;
+          const prior = s.runs().find(r => isSquadPartOf(lead, r) && r.data.agentID === who.id && r.data.instructions === task);
+          if (prior) {
+            const deps = prior.data.dependsOn ?? [];
+            if (deps.length !== dependsOn.length || dependsOn.some(id => !deps.includes(id)))
+              throw new ToolError("This part already has different dependencies. Check the original handoff.");
+            return `Handed to ${who.name} (run id: ${prior.id}).`;
+          }
         } else who = agentByRef(s, ref);
         const run = s.assign({ agentID: who.id }, task, {
+          dependsOn,
           ...(parent ? { parentID: parent.id } : {}),
           ...(parent?.data.projectID ? { projectID: parent.data.projectID } : {}),
           ...(typeof parent?.data.squadID === "string" ? { squadID: parent.data.squadID, squadPart: true } : {}),

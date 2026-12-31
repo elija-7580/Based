@@ -12,6 +12,8 @@ import { CALDAV_PRESETS } from "@based/brain/calendar";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { routeToHash } from "../shell/router.js";
+import { hiddenCalendarIDs } from "../shell/storage.js";
+import { calendarKey } from "./known.js";
 import { serverLabel, serverPlace } from "../connections/model.js";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
@@ -95,23 +97,38 @@ export function caldavConnectionSource(): ConnectionSource {
   let version = 0;
   return {
     id: "caldav",
-    subscribe: (fn) => store.subscribe(() => { version++; fn(); }),
+    subscribe: (fn) => {
+      const changed = () => { version++; fn(); };
+      const off = store.subscribe(changed), offHidden = hiddenCalendarIDs.subscribe(changed);
+      return () => { off(); offHidden(); };
+    },
     getVersion: () => version,
     items: () => store.getState().accounts.map((a): ConnectionItem => {
-      const { failed, problems, server } = store.getState();
+      const { failed, problems, server, syncing, read, accounts } = store.getState();
       const google = a.auth === "google";
       const problem = problems.find((p) => p.account === a.id);
       // Ein Grund je Konto geht vor: dann ist nur dieses Konto gestört, nicht alle.
-      const pending = problem?.pending === true;
+      const pending = problem?.pending === true || (!problem && syncing && !read);
       const broken = (problem !== undefined && !pending) || (failed === true && !problems.length);
+      // Older servers omit account identifiers. With multiple accounts the names can't be assigned safely.
+      const calendars = read && !pending && !broken && (accounts.length === 1 || read.calendars.every(c => c.account))
+        ? read.calendars.filter(c => c.account === a.id || !c.account) : undefined;
+      const hidden = hiddenCalendarIDs.get();
+      const allHidden = calendars?.length && calendars.every(c => hidden.includes(calendarKey(c.id)));
+      const detail = calendars && read ? [
+        calendars.length ? calendars.map(c => c.name).join(", ") : "Check calendar access.",
+        allHidden ? "All calendars hidden" : "",
+        "Last checked " + new Date(read.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }),
+      ].filter(Boolean).join(" · ") : undefined;
       return {
         offerID: caldavOffer(a.server, a.auth),
         id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(server?.url)}`, icon: "calendar",
         state: broken ? "reconnect" : pending ? "connecting" : "configured",
+        ...(detail ? { calendarRead: { detail, empty: !calendars?.length } } : {}),
         stateText: problem?.message ?? (broken ? "Could not refresh calendars" : google ? "Google Calendar · read and write" : "CalDAV · access depends on the calendar"),
         actions: [
           google && problem?.signIn && a.mailbox
-            ? { id: "reconnect", label: "Sign in again", run: async () => { await addGoogleCalendar(a.mailbox!); } }
+            ? { id: "reconnect", label: "Sign in again", waits: true, run: async (signal) => { await addGoogleCalendar(a.mailbox!, signal); } }
             : { id: "reconnect", label: "Check again", run: () => store.load(true) },
           // Nicht „remove“: in der gemeinsamen Zeile mit Gmail nimmt „Remove“ die ganze Anmeldung weg (der Kalender geht
           // dann mit, siehe caldavStore), das hier trennt nur den Kalender.

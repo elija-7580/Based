@@ -79,13 +79,18 @@
 .foryou-section h2 { padding: 0 var(--space-3); }
 .foryou-list { margin: 0; list-style: none; }
 .foryou-row { cursor: default; user-select: none; min-height: calc(var(--space-7) + 2 * var(--space-3)); }
+[data-density="compact"] .group.lines .foryou-row { min-height: max(var(--touch-min), var(--control-md)); }
+@container inbox (max-width: 32rem) {
+  .foryou-list .inbox-text { flex-direction: column; align-items: stretch; gap: var(--space-half); }
+  .foryou-list .inbox-text strong { max-width: 100%; }
+}
 @media (hover: hover) { .foryou-row:hover { background: var(--selected); } }
-.foryou-row:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.foryou-row:focus-visible, .foryou-row .inbox-text:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 .foryou-row[data-settled] strong { color: var(--muted); font-weight: inherit; }
 .foryou-row[data-running] .tile { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
 .foryou-row .inbox-text strong, .foryou-row .inbox-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foryou-side { flex: none; display: flex; align-items: center; gap: var(--space-1); }
-.foryou-dialog { display: flex; flex-direction: column; gap: var(--space-3); }
+.foryou-dialog { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--space-3); }
 .foryou-dialog p, .foryou-dialog h3 { margin: 0; }
 .foryou-dialog section { display: flex; flex-direction: column; gap: var(--space-1); }
 .foryou-dialog .group { background: var(--surface-raised); }

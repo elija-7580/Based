@@ -112,8 +112,9 @@ class MainActivity : ComponentActivity() {
     private var safe = floatArrayOf(0f, 0f, 0f, 0f)
     private var keyboard = 0f
     private var told = emptyList<Int>()
-    private var chosen: ValueCallback<Array<Uri>>? = null
-    private var wish: PermissionRequest? = null
+    private class FileChoice(val multiple: Boolean, val accept: (List<Uri>) -> Unit)
+    private val choice = SystemDialog<FileChoice>()
+    private val wish = SystemDialog<PermissionRequest>()
     /** Recording a voice note, or reading the code that pairs a device. Nothing else, and never both at once. */
     private fun needs(request: PermissionRequest): String? = when (request.resources.singleOrNull()) {
         PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Manifest.permission.RECORD_AUDIO
@@ -121,41 +122,51 @@ class MainActivity : ComponentActivity() {
         else -> null
     }
 
-    private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
-        chosen = null
-    }
-    // The same for a tap on one of our own screens: the web view opens nothing for it, because it never saw a finger.
-    private var picking: ((Any?, String?) -> Unit)? = null
     /** Chosen and not read yet. Read from other threads by the web view. */
-    private val picked = java.util.concurrent.ConcurrentHashMap<String, Uri>()
-    private val picks = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    @Volatile private var picked = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+    private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         // Android ended Based while the file was being chosen, and the page that asked is gone.
-        val reply = picking ?: run { if (result.resultCode == RESULT_OK) Toast.makeText(this, "Based was restarted. Choose the file again.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
-        picking = null
-        // Another app must not make Based read its own files for it.
-        val all = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data).orEmpty().filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
-        scope.launch { reply(withContext(Dispatchers.IO) { all.map { uri ->
-            val id = UUID.randomUUID().toString()
-            picked[id] = uri
-            val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
-            mapOf("at" to Host.PICKED + id, "name" to Routes.fileName(name ?: "File"), "type" to (runCatching { contentResolver.getType(uri) }.getOrNull() ?: ""))
-        } }, null) }
+        val request = choice.finish() ?: run { if (result.resultCode == RESULT_OK) Toast.makeText(this, "Based was restarted. Choose the file again.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
+        val all = if (result.resultCode != RESULT_OK) emptyList() else runCatching {
+            val data = result.data
+            // Some document providers give multiple selections only as ClipData.
+            val clip = data?.clipData
+            val many = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            many.ifEmpty { WebChromeClient.FileChooserParams.parseResult(result.resultCode, data).orEmpty().toList() }
+        }.getOrDefault(emptyList())
+        request.accept(selectedFiles(all, request.multiple) { externalFile(it.scheme, it.authority, packageName) })
     }
     private fun held(id: String): InputStream? = picked.remove(id)?.let { runCatching { contentResolver.openInputStream(it) }.getOrNull() }
+    // A tap on one of our own screens: the web view opens nothing for it, because it never saw a finger.
     private fun pick(body: JsonObject, reply: (Any?, String?) -> Unit) {
-        // One choice at a time: the files of the first would land in the second field.
-        if (picking != null) { reply(emptyList<Any>(), null); return }
-        picking = reply
+        val multiple = body["multiple"].text == "true"
+        val page = picked
+        val request = FileChoice(multiple) { all ->
+            scope.launch {
+                val info = withContext(Dispatchers.IO) { all.map { uri ->
+                    val id = UUID.randomUUID().toString()
+                    page[id] = uri
+                    val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+                    mapOf("at" to Host.PICKED + id, "name" to Routes.fileName(name ?: "File"), "type" to (runCatching { contentResolver.getType(uri) }.getOrNull() ?: ""))
+                } }
+                if (page === picked) reply(info, null)
+            }
+        }
+        if (!choice.begin(request)) { reply(emptyList<Any>(), null); return }
         val kinds = body["accept"].text.orEmpty().split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             .map { if (it.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.drop(1)) ?: "*/*" else it }.distinct()
-        val ask = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kinds.singleOrNull() ?: "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, body["multiple"].text == "true")
+        val ask = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kinds.singleOrNull() ?: "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
         if (kinds.size > 1 && "*/*" !in kinds) ask.putExtra(Intent.EXTRA_MIME_TYPES, kinds.toTypedArray())
-        try { picks.launch(ask) } catch (_: ActivityNotFoundException) { picking = null; reply(null, "No app can choose files.") }
+        try { files.launch(ask) } catch (_: ActivityNotFoundException) { choice.finish(); reply(null, "No app can choose files.") }
     }
     private val sensors = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        wish?.let { if (answers[needs(it)] == true) it.grant(it.resources) else it.deny() }
-        wish = null
+        wish.finish()?.let { if (answers[needs(it)] == true) it.grant(it.resources) else it.deny() }
+    }
+
+    private fun forgetDialogs() {
+        wish.cancel()
+        choice.cancel()
+        picked = java.util.concurrent.ConcurrentHashMap()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -202,6 +213,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() { super.onPause(); away = true }
+
+    override fun onStop() {
+        DraftFiles.of(this).flush()
+        super.onStop()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -463,13 +479,13 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.show(null); shell.endStart(); RecordingService.report(this@MainActivity, null, "ended", 0); shell.changed() }
+        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { forgetDialogs(); shell.show(null); shell.endStart(); RecordingService.report(this@MainActivity, null, "ended", 0); shell.changed() }
         override fun onPageFinished(view: WebView, url: String) { shell.ready = true; settle() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) fail() }
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); if (crashes.again(SystemClock.elapsedRealtime())) open() else stop() }
+            if (view === browser) { forgetDialogs(); bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); if (crashes.again(SystemClock.elapsedRealtime())) open() else stop() }
             return true
         }
     }
@@ -478,18 +494,22 @@ class MainActivity : ComponentActivity() {
         override fun onPermissionRequest(request: PermissionRequest) {
             val needed = needs(request)
             if (!Routes.isLocal(request.origin) || needed == null) { request.deny(); return }
-            if (ContextCompat.checkSelfPermission(this@MainActivity, needed) == PackageManager.PERMISSION_GRANTED) { request.grant(request.resources); return }
-            wish = request
+            if (!wish.begin(request)) { request.deny(); return }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, needed) == PackageManager.PERMISSION_GRANTED) { wish.finish(); request.grant(request.resources); return }
             sensors.launch(listOfNotNull(needed, if (Build.VERSION.SDK_INT >= 33 && needed == Manifest.permission.RECORD_AUDIO) Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray())
         }
 
+        override fun onPermissionRequestCanceled(request: PermissionRequest) { wish.cancel(request) }
+
         override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-            if (chosen != null) return false
-            chosen = done
+            if (view !== browser) return false
+            val multiple = params.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+            val request = FileChoice(multiple) { all -> done.onReceiveValue(if (all.isEmpty()) null else all.toTypedArray()) }
+            if (!choice.begin(request)) return false
             return try {
-                files.launch(params.createIntent().apply { if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) })
+                files.launch(params.createIntent().apply { if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) })
                 true
-            } catch (_: ActivityNotFoundException) { chosen = null; false }
+            } catch (_: ActivityNotFoundException) { choice.finish(); false }
         }
     }
 

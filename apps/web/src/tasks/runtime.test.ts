@@ -24,7 +24,7 @@ function device(claim: AgentRunnerOptions["reserve"] & {}, o: { model?: boolean;
     fireRoutine: (r) => agents.fireRoutine(r.id, r.cause), claimRun: (r) => agents.claimRun(r.id, r.owner), updateRun: (r) => agents.updateRun(r.id, r.patch),
   };
   const client = {
-    getState: () => ({ status: { clockSkew: o.clockSkew }, agents: { main: {}, schedules: agents.schedules(), runs: agents.runs() } }), subscribe: () => () => undefined, chatPagePaths: async () => [],
+    getState: () => ({ status: { clockSkew: o.clockSkew }, agents: { main: {}, schedules: agents.schedules(), runs: agents.runs() } }), subscribe: () => () => undefined, chatPagePaths: async () => [], chatToolSpecs: async () => ({ specs: [], write: [] }),
     agents: async (r: { op: string }) => ops[r.op]?.(r as never),
   } as unknown as StoreClient;
   const config = { subscribe: () => () => undefined, taskModel: () => (o.model ? { ref: "x/y" } : undefined) } as unknown as AiConfig;
@@ -74,4 +74,43 @@ it("die Uhr des Servers entscheidet, ob ein Lauf verlassen ist", async () => {
   await runtime.agentsTick();
   expect(asked).toEqual([]);
   expect(agents.run(id)?.data).toMatchObject({ status: "running", lease: { owner: "laptop" } });
+});
+
+it("routes read-only questions and background tasks by the saved conversation turn", async () => {
+  const { agents, runtime } = device(async () => true);
+  const old = Object.getOwnPropertyDescriptor(globalThis, "__basedTasks");
+  const changed = vi.fn();
+  const off = runtime.subscribe(changed);
+  try {
+    runtime.installTestHook();
+    const hooks = (globalThis as unknown as { __basedTasks: {
+      useTalkScript(reply: { text: string }[], work: { text: string }[]): void;
+      useModel(): void;
+    } }).__basedTasks;
+    const before = runtime.getState();
+    hooks.useTalkScript([{ text: "On Friday." }], [{ text: "Background result." }]);
+    const ask = agents.createRun({ kind: "chat", conversation: "main", status: "queued", agentID: MAIN_AGENT_ID, title: "Question", instructions: "When?" });
+    const job = agents.createRun({ kind: "subagent", conversation: "main", status: "queued", agentID: MAIN_AGENT_ID, title: "Prepare", instructions: "Review." });
+    async function answer(runID: string, system: string) {
+      const engine = await runtime["agentEngine"]({ runID, agentID: MAIN_AGENT_ID, policy: { mode: "plan" } });
+      const text: string[] = [];
+      for await (const event of engine!.run({ system, prompt: "When?" }, new AbortController().signal)) {
+        if (event.type === "text") text.push(event.text);
+      }
+      return text;
+    }
+    expect(await answer(ask.id, "Answer the question using the available results and permitted reads.")).toEqual(["On Friday."]);
+    expect(await answer(job.id, "A quotation about one continuous conversation")).toEqual(["Background result."]);
+    // The Home composer has to see the new target before the first keystroke.
+    expect(runtime.canConverse()).toBe(true);
+    expect(runtime.getState()).not.toBe(before);
+    expect(changed).toHaveBeenCalledTimes(1);
+    hooks.useModel();
+    expect(runtime.canConverse()).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    off();
+    if (old) Object.defineProperty(globalThis, "__basedTasks", old);
+    else Reflect.deleteProperty(globalThis, "__basedTasks");
+  }
 });

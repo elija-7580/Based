@@ -6,7 +6,8 @@
 // steht, was nur ein Lauf hat: worauf er wartet, die Freigabe, Stop und Retry, die Nachfrage an den Agenten und die
 // Schritte. Im Peek und auf der ganzen Seite (Steckplatz `RowActivity`, wie tasks/TaskActivity.tsx).
 import { AcceptanceChecks } from "./AcceptanceChecks.js";
-import { isRunFinished } from "@based/brain";
+import { dateAndTime } from "../shell/format.js";
+import { isRunFinished, toMs } from "@based/brain";
 import { agentDetail } from "@based/brain/home";
 import { circleOf, StatusCircle } from "@based/ui";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
@@ -15,6 +16,7 @@ import { ModelName } from "../connections/ConnectionIcon.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { AgentText } from "../components/AgentText.js";
 import { clock, useNow } from "../home/hooks.js";
+import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { RunWait } from "../home/RunWait.js";
 import "../home/home.css";
@@ -88,7 +90,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       <h2 className="t-section">Run</h2>
       <span className="run-row-state" data-testid="run-row-status">
         <StatusCircle state={circleOf(r.status)} />
-        <span>{label}</span>
+        <span>{label}{r.kind === "schedule" && " · " + dateAndTime(toMs(r.endedAt ?? r.startedAt), now)}</span>
         {r.model ? <span className="t-meta"><ModelName model={r.model} /></span> : null}
       </span>
       {r.status !== "done" && finished && r.result ? <AgentText text={r.result} className="t-desc" testID="run-row-reason" /> : null}
@@ -98,7 +100,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       {approvals.map((a) => (
         <section key={a.callID} className="panel-box needs" aria-label="Needs you">
           <strong>Needs you</strong>
-          <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={go} onError={setError} />
+          {writable ? <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={go} onError={setError} /> : <ApprovalDetails input={a.input} />}
         </section>
       ))}
       <span className="task-actions">

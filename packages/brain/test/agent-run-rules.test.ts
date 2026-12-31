@@ -24,8 +24,8 @@ function setup() {
   };
   const rules = (text: string) => agents.saveMain((d) => { d.permissions.rules = text; });
   /** Ein Lauf; `use` bekommt seine Regeln, bevor das Skript läuft. */
-  const run = async (o: Partial<NewRun>, script: ScriptStep[], use: (ask: (name: string, args?: JSONValue) => ReturnType<NonNullable<ToolPolicy["rules"]>>) => Promise<void> = async () => {}, extra?: ToolHost) => {
-    const r = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Work", instructions: "Work", ...o } as NewRun);
+  const run = async (o: Partial<NewRun>, script: ScriptStep[], use: (ask: (name: string, args?: JSONValue) => ReturnType<NonNullable<ToolPolicy["rules"]>>) => Promise<void> = async () => {}, extra?: ToolHost, resumeID?: string) => {
+    const r = resumeID ? agents.run(resumeID)! : agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Work", instructions: "Work", ...o } as NewRun);
     const tools = new WorkspaceTools(store);
     // Der Runner macht aus einem Fehler einen gescheiterten Lauf; eine verletzte Erwartung muss trotzdem den Test beenden.
     let failure: unknown, used = false;
@@ -115,9 +115,11 @@ describe("Regeln eines Laufs", () => {
     const { id } = await run({}, script, undefined, web);
     expect(agents.run(id)!.data).toMatchObject({ status: "needsYou", approval: { name: "web_fetch" } });
     // Der Prozess ist weg; die Antwort setzt den Lauf mit seinem Gespräch fort. Was er gelesen hat, zählt weiter.
-    const { approval, lease: _lease, ...rest } = agents.run(id)!.data;
-    const again = await run({ ...rest, status: "queued", resume: { ...approval!, ok: true } } as Partial<NewRun>, [
-      { tool: "web_fetch", input: { url: "https://example.org" } }, { tool: "web_fetch", input: { url: "https://example.org/2" } }, { text: "Done." }], undefined, web);
+    const approval = agents.run(id)!.data.approval!;
+    expect(approval.scope?.runID).toBe(id);
+    agents.updateRun(id, { expectedApproval: approval, lease: null, approval: null, status: "queued", resume: { ...approval, ok: true } });
+    const again = await run({}, [
+      { id: approval.callID, tool: "web_fetch", input: { url: "https://example.org" } }, { tool: "web_fetch", input: { url: "https://example.org/2" } }, { text: "Done." }], undefined, web, id);
     expect(agents.run(again.id)!.data).toMatchObject({ status: "needsYou", approval: { name: "web_fetch", arguments: { url: "https://example.org/2" } } });
   });
 

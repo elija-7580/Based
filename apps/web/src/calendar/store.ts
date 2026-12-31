@@ -6,7 +6,7 @@
 // Workspace und nie im Sync.
 // Geholt wird in der Mac-App direkt (Tauri-HTTP, kein CORS), im Browser über den eigenen Server
 // (POST /local/calendar/fetch). Termine bleiben nur im Speicher, nichts davon wird gespeichert.
-import { LOCAL_CALENDAR, agendaWindow, calendarName, calendarToolHost, looksLikeICS, normalizeCalendarURL, openCalendar, type CalendarEvent, type ICSCalendar } from "@based/brain/calendar";
+import { LOCAL_CALENDAR, agendaWindow, briefingCalendarWindow, calendarBriefing, calendarName, calendarToolHost, looksLikeICS, normalizeCalendarURL, openCalendar, type CalendarEvent, type ICSCalendar } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
@@ -239,6 +239,33 @@ export class CalendarStore {
       const ics = this.texts.get(l.id)?.ics;
       return ics ? ics.events({ fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name, calendarID: l.id })) : [];
     })].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+  }
+
+  /** Active links only. The workspace is read in its worker. Never expose the owner's writable calendar cache to an agent. */
+  async briefing(nowMs: number, zone?: string) {
+    await this.load();
+    await this.fetching;
+    const range = briefingCalendarWindow(nowMs, zone);
+    const sources = await Promise.all(this.active().map(async link => {
+      const { id, name } = link;
+      try {
+        const status = this.status.get(id);
+        const cached = this.texts.get(id);
+        const fresh = status?.fetchedAt !== undefined && nowMs - status.fetchedAt < CALENDAR_MAX_AGE_MS;
+        if (status?.error && nowMs - this.lastRefresh < CALENDAR_MAX_AGE_MS) throw new Error();
+        const text = cached && fresh && !status?.error ? undefined : await this.fetchLink(link);
+        const current = this.active().find(l => l.id === id);
+        if (!current || ("shared" in current) !== ("shared" in link)) throw new Error();
+        const ics = text === undefined ? cached?.ics : looksLikeICS(text) ? openCalendar(text) : undefined;
+        const events = ics?.events({ ...range, ...(zone ? { zone } : {}) }).map(e => ({ ...e, id: id + ":" + e.id }));
+        return calendarBriefing(id, name, events, nowMs, zone, text === undefined ? status?.fetchedAt : nowMs);
+      } catch {
+        return calendarBriefing(id, name, undefined, nowMs, zone);
+      }
+    }));
+    if (this.unreadable) sources.push(calendarBriefing("device", "Saved calendars", undefined, nowMs, zone));
+    if (this.remote.length) sources.push(calendarBriefing("remote", "Other calendars · check calendar_find", undefined, nowMs, zone));
+    return sources;
   }
 
   /** Werkzeug `calendar_events` für Chat und Agenten – nur, wenn ein Kalender verbunden ist. */

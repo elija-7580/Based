@@ -58,7 +58,8 @@ export function homeDuePage(due: readonly DueItem[], nowMs: number): { items: Du
   const items: DueItem[] = [], cutDays: number[] = [];
   for (const [i, start] of starts.entries()) {
     const end = starts[i + 1] ?? toMs + 1;
-    const part = due.filter(d => d.dueMs >= start && d.dueMs < end);
+    // The query may have retained older, explicitly linked commitments.
+    const part = due.filter(d => (i === 0 || d.dueMs >= start) && d.dueMs < end);
     if (part.length > HOME_DUE_LIMIT) cutDays.push(start);
     items.push(...part.slice(0, HOME_DUE_LIMIT));
   }

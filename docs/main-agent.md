@@ -51,6 +51,33 @@ Code: `packages/brain/src/agents/conversation.ts`, `checkIn.ts`, `apps/web/src/c
 
 Webseiten bedient er mit dem Browser am Server, wenn der eingeschaltet ist: [Agent browser](agent-browser.md).
 
+## Tagesbriefing und Zusagen
+
+Home zeigt unter „Daily briefing“ die jüngste sichtbare Zusammenfassung des Tages. Ein Klick öffnet
+das Hauptgespräch. Fragen wie „Was ist heute wichtig?“ oder „Was vernachlässige ich?“ verwenden dieselbe
+Aufgabenauswahl wie Home. Eine Aufgabe bleibt auch mit mehreren Belegen eine Zeile. Bei gleichem Titel
+ohne gemeinsamen Aufgabenbezug wird nichts automatisch zusammengeführt. Aktive Ziele ohne Aktivität
+seit sieben Kalendertagen werden gesondert hervorgehoben. Pausierte Projekte bleiben außen vor.
+
+Die Geräte und der Server liefern bereits erlaubte Kalender- und Maildaten an `readBriefing`.
+Der Worker verknüpft die Ergebnisse mit den Originalaufgaben. Liegt nur ein GitHub-Spiegel oder ein
+Notion-Verweis vor, bleibt die vollständige Abdeckung offen. Nicht lesbare Kalender belegen keine freie
+Zeit. Nicht erreichbare Mailordner behalten ihr offenes Zeitfenster. Eine verspätete Lieferung kann
+auch bei unverändertem Posteingang auftauchen. Der Lesestand steht am erfolgreichen Lauf, siehe
+[Datenformat](data-format.md#lesestand-des-tagesbriefings--31122026).
+
+Bei widersprüchlichen Terminen enthält die Rückfrage beide Belege. Erst die bestätigte Wahl im
+Hauptgespräch darf über `manage_commitment` die bestehende Frist ändern. Das Werkzeug prüft
+Aufgabe, Schlüssel, Leserechte und einmalige Zustimmung erneut. Auch Nachfassen, Pausieren,
+Zurückstellen, Abschließen und Rücknahme einer Fristentscheidung laufen darüber. Das Nachfassen
+gilt jeweils für eine Aufgabe. Bei unvollständigem Zugriff bleibt der Antwortstatus unbekannt.
+Ein passender Eingang beendet das Warten. Wer nur um eine vorbereitete Antwort bittet, erhält
+einen Entwurf. Der freiwillige Check-in selbst darf weder speichern noch versenden.
+
+Unter „Memory“ lassen sich Titel und einfacher Text ändern. „Open“ öffnet formatierte Inhalte.
+„Forget“ verschiebt die Erinnerung in den Papierkorb, „Undo“ stellt sie wieder her. Sobald das
+Leserecht für einen Beleg entfällt, darf die Erinnerung nicht in den automatischen Kontext gelangen.
+
 ## Teilaufträge im Hauptgespräch
 
 Ein Hintergrundauftrag an ein Squad bleibt der gemeinsame Bezugspunkt. Die Leitung kann mit

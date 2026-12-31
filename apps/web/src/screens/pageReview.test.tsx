@@ -33,6 +33,27 @@ beforeEach(() => {
 });
 afterEach(() => { ui.unmount(); pairingInbox.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("Papierkorb trennt keine Treffer vom leeren Papierkorb und verwirft die alte Löschfrage", () => {
+  const command = vi.fn(), client = { command } as unknown as StoreClient;
+  const draw = (trash: string[]) => <Trash client={client} onOpenPage={() => undefined} state={{
+    ready: true, titles: new Map([["a", "Alpha"]]), outline: { nodes: {}, trash: trash.map(id => ({ id, trashedAt: 1 })) },
+    agents: { trashedProjects: [] },
+  } as unknown as ShellState} />;
+  ui = mount(draw([]));
+  expect(ui.text()).toContain("The Trash is empty");
+  ui.render(draw(["a"]));
+  ui.press("Delete forever");
+  expect(ui.text()).toContain("Cancel");
+  ui.type("Search Trash", "Z".repeat(150));
+  expect(ui.text()).toContain("No results in Trash");
+  expect(ui.text()).not.toContain("The Trash is empty");
+  ui.press("Clear search");
+  expect(document.activeElement).toBe(ui.field("Search Trash"));
+  expect(ui.text()).toContain("Alpha");
+  expect(ui.text()).not.toContain("Cancel");
+  expect(command).not.toHaveBeenCalled();
+});
+
 it("E14-005: „Undo“ nimmt nur zurück, was wirklich wiederhergestellt wurde", async () => {
   const sent: unknown[] = [];
   const client = {

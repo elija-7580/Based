@@ -485,8 +485,8 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
         }
       }
     }
-    // Nur aus dem Gespräch mit dem Nutzer: die Nachricht, zu der der Auftrag gehört, nennt der Server, nicht das Modell.
-    if (name === START_BACKGROUND_TASK && opts.runID) {
+    // Auch bei der Weitergabe durch die Projektleitung bestimmt der Server den Elternlauf.
+    if ((name === START_BACKGROUND_TASK || name === "delegate_task") && opts.runID) {
       const started = await tools.callForRun(opts.runID, name, (args ?? {}) as JSONValue);
       return started.isError ? fail(started.text) : text(started.text);
     }

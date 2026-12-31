@@ -55,7 +55,7 @@ test("ZIP und API liefern die verknüpfte Summe an den lokalen Based-Server", as
     });
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
     await page.getByLabel("Server URL").fill(data.url);
     await page.getByLabel("Token").fill("test-token-0123456789");

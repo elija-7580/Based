@@ -3,8 +3,8 @@
 // Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
 import { useSnapshot } from "../shell/useSnapshot.js";
-import { composerDraft } from "../shell/composerDraft.js";
-import { useKeptDraft } from "../shell/useKeptDraft.js";
+import { useFollowUp } from "../team/followUp.js";
+import { ApprovalDetails } from "./ApprovalDetails.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ModelName } from "../connections/ConnectionIcon.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -17,6 +17,7 @@ import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { dateAndTime } from "../shell/format.js";
 import { causeOf, isRunFinished, runPages, toMs, type StoredChatEvent } from "@based/brain";
 import { agentDetail, runLanes } from "@based/brain/home";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
@@ -53,12 +54,9 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const now = useNow(1000);
   const [error, setError] = useState<string>();
   /** Nachfrage an den beendeten Lauf (Vorbild Orca): Text und ob sie gerade abgeschickt wird. */
-  const [ask, setAsk] = useKeptDraft("follow:" + runID);
-  const [asking, setAsking] = useState(false);
+  const follow = useFollowUp(client, runID);
   /** Abgeschickt, während schon der nächste Text entstand: man bleibt beim Text, der neue Lauf ist einen Klick entfernt. */
   const [followed, setFollowed] = useState<string>();
-  const typed = useRef(ask);
-  typed.current = ask;
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const opening = useRef(false);
@@ -100,6 +98,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     return () => document.removeEventListener("keydown", onKey);
   }, [paneActive]);
 
+  keys.current = {};
   if (!snap) return <div className="detail">{loadError ?? <p className="t-desc">Loading…</p>}</div>;
   if (!d) {
     return (
@@ -137,31 +136,27 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   });
 
   const info = reviewRun(snap, runID);
-  const retryable = state.status.state !== "readonly" && info?.retry;
+  const writable = state.status.state !== "readonly";
+  const retryable = writable && info?.retry;
+  const stoppable = writable && !finished;
   const followUp = () => {
-    const text = ask.trim();
-    if (!text || asking) return;
-    const sent = ask;
-    setAsking(true);
+    if (!follow.text.trim() || follow.busy) return;
     setError(undefined);
     setFollowed(undefined);
-    client.agents<{ id: string }>({ op: "followUp", id: runID, text }).then((n) => {
-      // Nur die abgeschickte Fassung verschwindet; was seither getippt wurde, bleibt samt der Ansicht (Astra, E1-004).
-      if (!mounted.current) return composerDraft("follow:" + runID).acknowledge(sent);
-      if (typed.current !== sent) return setFollowed(n.id);
-      setAsk("");
+    follow.send().then((n) => {
+      if (!mounted.current || !n) return;
+      if (n.more) return setFollowed(n.id);
       onNavigate({ name: "agent", id: n.id });
-    })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
+    }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
-  const canFollowUp = finished && !r.external && (r.kind === "subagent" || r.kind === "schedule");
+  const canFollowUp = writable && finished && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   // Läufe aus Home (mit Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
   const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
   const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" }, { up: true });
   const retry = () => act(() => client.agents({ op: "retryRun", id: runID, attempt: info!.attempt }));
   const stop = () => act(() => rt.stopRun(runID));
   const askFocus = () => root.current?.querySelector<HTMLTextAreaElement>("[data-testid=agent-follow-up] textarea")?.focus();
-  keys.current = { back, ...(retryable ? { retry } : {}), ...(!finished ? { stop } : {}), ...(canFollowUp ? { ask: askFocus } : {}) };
+  keys.current = { back, ...(retryable ? { retry } : {}), ...(stoppable ? { stop } : {}), ...(canFollowUp ? { ask: askFocus } : {}) };
 
   return (
     <div className="detail" data-object={"run:" + runID} data-testid="agent-detail" ref={root}>
@@ -171,41 +166,36 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>
             <StatusCircle state={waiting ? "open" : circleOf(r.status)} />
             {waiting ? "Waiting for specialists" : r.status === "running" && here ? "Running in this tab" : d.status.charAt(0).toUpperCase() + d.status.slice(1)}
+            {r.kind === "schedule" && " · " + dateAndTime(toMs(r.endedAt ?? r.startedAt), now)}
           </span>
           <Heading level={1}>{d.title}</Heading>
           {(info?.status === "failed" || info?.status === "cancelled") && info.blocked && <p className="t-desc" role="status" style={{ overflowWrap: "anywhere" }}>Retry blocked · {info.blocked}</p>}
           {info && <span className="t-desc">{[info.trigger === "subagent" || r.external ? "" : info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
-          {reporting && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
+          {reporting && writable && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
           <span className="detail-tags">
             <span className="tag">{d.kindLabel}</span>
             {d.project ? <span className="tag"><button type="button" onClick={() => onNavigate({ name: "project", id: d.project!.id })}>{d.project.name}</button></span> : null}
             {r.model ? <span className="tag mono"><ModelName model={r.model} /></span> : null}
             {d.task ? <span className="tag">{`asked by you${d.task.data.source === "composer" ? " on Home" : d.task.data.source ? ` via ${d.task.data.source}` : ""} · `}<span className="home-mono">{clock(toMs(d.task.data.createdAt))}</span></span> : null}
           </span>
-          <span className="task-actions">
-            {triage ? <RunReplies key={runID} client={client} accountID={typeof cause.mailAccountID === "string" ? cause.mailAccountID : undefined} mail={() => onNavigate({ name: "mail" })} /> : null}
-          </span>
-          <AreaActions main={retryable ? { label: "Retry", keys: "R", icon: null, onClick: retry } : !finished ? { label: "Stop", keys: "Shift+Backspace", icon: null, onClick: stop } : undefined}
+          {triage && writable && <span className="task-actions">
+            <RunReplies key={runID} client={client} accountID={typeof cause.mailAccountID === "string" ? cause.mailAccountID : undefined} mail={() => onNavigate({ name: "mail" })} />
+          </span>}
+          <AreaActions main={retryable ? { label: "Retry", keys: "R", icon: null, onClick: retry } : stoppable ? { label: "Stop", keys: "Shift+Backspace", icon: null, onClick: stop } : undefined}
             more={[
               ...(r.chatID && finished ? [{ label: "Open transcript", onSelect: () => openChat(r.chatID!) }] : []),
               ...(mailTask ? [{ label: "Open task", onSelect: () => onNavigate({ name: "page", id: mailTask }) }] : []),
               ...(r.planID ? [{ label: "Open plan", description: "The plan this step belongs to", onSelect: () => onNavigate({ name: "team", plan: r.planID! }) }] : []),
-              ...(r.external && r.status !== "cancelled" ? [{ label: "Update external run…", description: "Report progress for an agent outside Based", onSelect: () => setReporting(true) }] : []),
+              ...(writable && r.external && r.status !== "cancelled" ? [{ label: "Update external run…", description: "Report progress for an agent outside Based", onSelect: () => setReporting(true) }] : []),
             ]} />
           <AreaKeys testID="agent-keys" hints={[
-            ...(approvals.length && r.kind !== "request" ? [{ keys: `${ACTION_KEYS.allow} / ${ACTION_KEYS.deny}`, label: "allow or deny" }] : []),
+            ...(writable && approvals.length && r.kind !== "request" ? [{ keys: `${ACTION_KEYS.allow} / ${ACTION_KEYS.deny}`, label: "allow or deny" }] : []),
             ...(retryable ? [{ keys: "R", label: "retry" }] : []),
-            ...(!finished ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
+            ...(stoppable ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
             ...(canFollowUp ? [{ keys: "F", label: "follow up" }] : []),
             { keys: "Esc", label: fromHome ? "back to Home" : "back to Runs" },
           ]} />
           {error ? <p className="t-desc" role="alert" style={{ color: "var(--danger)", margin: 0 }}>{error}</p> : null}
-        </section>
-
-        <section className="metrics" aria-label="Key figures">
-          {d.metrics.map((m) => (
-            <span key={m.label} className="metric"><span className="t-meta">{m.label}</span><span className="v">{m.value}</span>{m.sub ? <span className="t-meta">{m.sub}</span> : null}</span>
-          ))}
         </section>
 
         <div className="detail-grid">
@@ -215,13 +205,13 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
                 <strong>Needs you</strong>
-                <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
+                {writable ? <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} /> : <ApprovalDetails input={a.input} />}
               </section>
             ))}
             {r.result && finished ? (
               <section className="detail-part" aria-label="Result">
                 <h2 className="t-section">Result</h2>
-                <RunResultPage client={client} runID={runID} fallback={r.result} plain={r.status !== "done"} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} />
+                <RunResultPage client={client} runID={runID} fallback={r.result} plain={r.status !== "done"} readOnly={!writable} onOpenPage={onOpenPage} />
               </section>
             ) : null}
             {canFollowUp ? (
@@ -229,8 +219,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
                 <h2 className="t-section">Follow up</h2>
                 <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
-                <BasedTextArea label="Next step" value={ask} onChange={setAsk} rows={3} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
-                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim()} onClick={followUp} />
+                <BasedTextArea label="Next step" value={follow.text} onChange={follow.setText} rows={2} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
+                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={follow.busy} disabled={!follow.text.trim()} onClick={followUp} />
                   {followed ? <><span className="t-desc" role="status">Sent. Your new text is still here.</span><BasedButton label="Open follow-up" variant="ghost" onClick={() => onNavigate({ name: "agent", id: followed })} /></> : null}</span>
               </form>
             ) : null}
@@ -250,7 +240,12 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           </div>
 
           <aside className="detail-col" aria-label="About this run">
-            {d.task?.data.githubIssue && <IssueReview task={d.task} writable={state.status.state !== "readonly"} />}
+            <section className="metrics" aria-label="Key figures">
+              {d.metrics.map((m) => (
+                <span key={m.label} className="metric"><span className="t-meta">{m.label}</span><span className="v">{m.value}</span>{m.sub ? <span className="t-meta">{m.sub}</span> : null}</span>
+              ))}
+            </section>
+            {d.task?.data.githubIssue && <IssueReview task={d.task} writable={writable} />}
             <section className="panel-box" aria-label="Who works here">
               <strong>Who works here</strong>
               <ul className="plain-list who-tree">
@@ -275,13 +270,13 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
                 ))}
               </ul>
             </section>
-            <section className="panel-box" aria-label="Connected to the run"><Connected client={client} id={runID} title={r.title || d.run.name} /></section>
+            <section className="panel-box" aria-label="Connected to the run"><Connected client={client} id={runID} title={r.title || d.run.name} readOnly={!writable} /></section>
             {d.task ? (
               <section className="panel-box agent" aria-label="Started from" data-testid="agent-started-from">
                 <strong>Started from</strong>
                 <span className="t-meta">{`Task card · `}<span className="home-mono">{clock(toMs(d.task.data.createdAt))}</span></span>
                 <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{d.task.data.input}</span>
-                <span className="task-actions"><Button variant="ghost" label="Continue in chat" onClick={continueInChat} /></span>
+                {writable && <span className="task-actions"><Button variant="ghost" label="Continue in chat" onClick={continueInChat} /></span>}
               </section>
             ) : null}
           </aside>

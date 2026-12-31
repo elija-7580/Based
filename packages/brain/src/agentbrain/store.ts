@@ -9,7 +9,7 @@
 // wird übernommen.
 import {
   addOption, addProperty, addRow, createDatabase, insertPage, isTrashed, keyOf, makeBlock, makeRecordID, MarkdownExporter, MarkdownImporter,
-  plainText, restorePages, setValue, sortKeys, titleOf, toRichText, trashPages,
+  canonicalEqual, parseObjectLink, plainText, restorePages, setValue, sortKeys, titleOf, toRichText, trashPages,
   type Block, type BlockProps, type MarkdownBlock, type PropertyValue, type Tx, type WorkspaceStore,
 } from "@based/core";
 import { decodeSkill, encodeSkill, isTextData, skillFileLanguage, type SkillDocument, type SkillFolder } from "../skills/codec.js";
@@ -17,6 +17,8 @@ import { MEMORY_KINDS, MEMORY_STATUSES, factText, normalizedWords, similarTitles
 import { isStanding } from "../memory/decisions.js";
 import { isLearned, LEARNED_PREFIX, STYLE_TITLE } from "../memory/learn.js";
 import { tokenize } from "../semantic/text.js";
+import { pagePathCandidates, Permissions } from "../agents/permissions.js";
+import { AGENT_TYPE, getRecord, MAIN_AGENT_ID, type AgentData } from "../agents/records.js";
 
 /** Link auf eine Seite in Markdown (wird beim Schreiben eine Erwähnung und damit eine Kante im Graphen). */
 export const PAGE_LINK = "based://page/";
@@ -53,6 +55,14 @@ export interface RememberResult {
 }
 
 export class RememberError extends Error {}
+
+/** Only plain text paragraphs can be changed inline. Rich blocks and source links stay
+ * in their original form, editable on the page. These values never grant access. */
+export interface MemoryEdit {
+  id: string;
+  title: string;
+  paragraphs: { id: string; text: string }[];
+}
 
 /** Adresse eines Agenten in „Saved by:“ (wie objectLink in core, hier ohne Abhängigkeit vom Web). */
 export const AGENT_LINK = "based://agent/";
@@ -540,9 +550,74 @@ export class AgentBrain {
 
   memories(): MemoryRecord[] {
     const ids = this.find();
-    if (!ids) return [];
+    if (!ids || !this.owner()) return [];
     const db = ids.memoriesDB;
     return this.rows(db).sort((a, b) => b.updatedAt - a.updatedAt).map((row) => this.memoryRecord(row, db));
+  }
+
+  private owner() {
+    return this.store.userID === "me" || (!!this.store.userID && this.store.userID === this.store.workspace.ownerID);
+  }
+
+  private memoryRules() {
+    const main = getRecord<AgentData>(this.store, AGENT_TYPE, MAIN_AGENT_ID)?.data.permissions;
+    return main ? Permissions.from(main.rules, main.mode) : new Permissions();
+  }
+
+  memoryEdit(id: string): MemoryEdit {
+    if (!this.owner() || !this.isMemory(id) || isTrashed(this.store, id)) throw new RememberError("This memory is unavailable.");
+    const paragraphs = this.contentBlocks(id, false).flatMap(b =>
+      b.type === "text" && typeof b.text === "string" && factText(b.text) === b.text && b.text.length
+        ? [{ id: b.id, text: b.text }] : []);
+    return { id, title: titleOf(this.store, id), paragraphs };
+  }
+
+  correctMemory(before: MemoryEdit, next: MemoryEdit): void {
+    const current = this.memoryEdit(before.id);
+    if (this.store.isReadOnly || this.store.databases.get(this.find()!.memoriesDB)?.locked ||
+      !canonicalEqual(current, before) || next.id !== before.id || !next.title.trim() ||
+      next.paragraphs.length !== before.paragraphs.length || next.paragraphs.some((p, i) =>
+        p.id !== before.paragraphs[i]?.id || !p.text.trim() || factText(p.text) !== p.text)) {
+      throw new RememberError("Review the current memory before editing it.");
+    }
+    this.store.transact("Edit memory", tx => {
+      if (before.title !== next.title) tx.update(before.id, row => { row.text = next.title; });
+      next.paragraphs.forEach((p, i) => {
+        if (p.text !== before.paragraphs[i]!.text) tx.update(p.id, block => { block.text = p.text; });
+      });
+    });
+  }
+
+  /** Check both the memory row and the original pages, including legacy page mentions.
+   * Never treat an editable attribution or a saved fact as a grant. */
+  canUseMemory(id: string, permissions = this.memoryRules()): boolean {
+    if (!this.owner() || isTrashed(this.store, id)) return false;
+    const denied = (tool: string, argument: string, paths?: string[]) => {
+      const effect = permissions.ruleVerdict({ tool, argument, ...(paths && { paths }) }, false)?.effect;
+      return effect ? effect !== "allow" : permissions.mode === "ask";
+    };
+    const pages = new Set([id]);
+    for (const b of this.contentBlocks(id, false)) {
+      if (!Array.isArray(b.text) || !/^(?:Source|About|Learned from|Chat|Run):/.test(plainText(b.text).trim())) continue;
+      for (const run of b.text) {
+        const page = (run.mention as { page?: { _0?: string } } | undefined)?.page?._0;
+        if (page) pages.add(page);
+        const link = run.m?.link && parseObjectLink(run.m.link);
+        if (!link) continue;
+        if (link.type === "page") pages.add(link.id);
+        if ((link.type === "chat" && denied("based.read_chat", link.id)) ||
+            (link.type === "run" && denied("based.get_run", link.id)) ||
+            (link.type === "mail" && denied("based.mail_read", link.id))) return false;
+      }
+    }
+    for (const page of pages) {
+      if (!this.store.blocks.has(page) || isTrashed(this.store, page)) return false;
+      const paths = pagePathCandidates(this.store, page);
+      for (const tool of ["based.recall", "based.about_me", "based.read_page"]) {
+        if (denied(tool, page, paths)) return false;
+      }
+    }
+    return true;
   }
 
   private memoryRecord(row: Block, db: string): MemoryRecord {
@@ -573,19 +648,20 @@ export class AgentBrain {
     const db = this.find()?.memoriesDB;
     const page = db && this.store.databases.get(db)?.blockID;
     if (!page || isTrashed(this.store, page)) return [];
-    return this.memories().filter(isStanding);
+    return this.activeMemories().filter(isStanding);
   }
 
-  /** Status je Memory, ohne ihre Texte zu lesen (Abruf: die Texte braucht er nur für die gefundenen). */
+  /** Für den Abruf Quellen prüfen und gesperrte Treffer schon vor der Rangfolge ausblenden. */
   memoryStatuses(): Map<string, MemoryStatus> {
     const db = this.find()?.memoriesDB;
-    return new Map(db ? this.rows(db).map((row) => [row.id, this.statusOf(row, db)]) : []);
+    const permissions = this.memoryRules();
+    return new Map(db ? this.rows(db).map((row) => [row.id, this.canUseMemory(row.id, permissions) ? this.statusOf(row, db) : "To review"]) : []);
   }
 
   /** Eine Memory wie in `memories()`; `undefined`, wenn sie dort nicht stünde. */
   memory(id: string): MemoryRecord | undefined {
     const db = this.find()?.memoriesDB, row = this.store.blocks.get(id);
-    if (!db || row?.parent !== "d:" + db || row.trashedAt !== undefined || row.props?.isTemplate === true) return undefined;
+    if (!db || row?.parent !== "d:" + db || row.trashedAt !== undefined || row.props?.isTemplate === true || !this.canUseMemory(id)) return undefined;
     return this.memoryRecord(row, db);
   }
 
@@ -616,7 +692,7 @@ export class AgentBrain {
   factsFor(agentID: string): { id: string; title: string }[] {
     const db = this.find()?.memoriesDB;
     const page = db && this.store.databases.get(db)?.blockID;
-    if (!agentID || !db || !page || isTrashed(this.store, page)) return [];
+    if (!agentID || !db || !page || !this.owner() || isTrashed(this.store, page)) return [];
     const pinned = new Set(this.store.workspace.favorites);
     return this.rows(db).filter(row => row.props?.memoryAgentID === agentID && this.statusOf(row, db) === "Active")
       .sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
@@ -625,7 +701,8 @@ export class AgentBrain {
 
   /** Memories, die zählen (ohne überholte und ohne „To review“). */
   activeMemories(): MemoryRecord[] {
-    return this.memories().filter((m) => (m.status ?? "Active") === "Active");
+    const permissions = this.memoryRules();
+    return this.memories().filter((m) => (m.status ?? "Active") === "Active" && this.canUseMemory(m.id, permissions));
   }
 
   isMemory(id: string): boolean {

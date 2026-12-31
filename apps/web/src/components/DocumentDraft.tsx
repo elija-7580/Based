@@ -1,100 +1,165 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useRef, useSyncExternalStore } from "react";
-import { BasedButton, BasedIconButton } from "@based/ui/astryx";
+import { useState, useSyncExternalStore } from "react";
+import { BasedIconButton } from "@based/ui/astryx";
 import { pastedSecret } from "@based/brain/secrets";
 import { Icon } from "../icons.js";
 import { DOCUMENT_MARK } from "../chat/sendMainTurn.js";
+import { AttachmentPicker } from "./AttachmentPicker.js";
 
-type Attachment = { name: string; text: string; recipient: string };
-type State = { busy?: boolean; error?: string; file?: Attachment };
-const empty: State = {};
-const types = ".pdf,.txt,.csv,.md";
+type Attachment = { id: number; name: string; recipient: string | undefined; text?: string; error?: string };
+type State = { files: readonly Attachment[]; busy: boolean; sending: boolean; error?: string };
+const empty: State = { files: [], busy: false, sending: false };
+const types = ".pdf,.txt,.csv,.tsv,.md,.markdown,.docx,.xlsx,.pptx,.json,.jsonl,.js,.ts,.jsx,.tsx,.py,.rb,.rs,.go,.java,.kt,.swift,.c,.h,.cpp,.hpp,.cs,.php,.sh,.css,.html,.xml,.yml,.yaml,.sql,.toml,.mjs,.cjs,.diff,.patch";
+const office = /\.(docx|xlsx|pptx)$/i;
+const maxChars = 80_000;
+const limits = "PDF (80 pages), text, CSV, Markdown, JSON, code · 12 MB each · DOCX, XLSX, PPTX · 8 MB each · 80,000 characters total";
+const tooLong = "Choose shorter documents (up to 80,000 characters total).";
+const changed = "Recipient or model changed. Switch back or reattach the document.";
 
 export async function readDocument(file: File) {
-  if (!/\.(pdf|txt|md|csv)$/i.test(file.name)) throw new Error("Choose a PDF, TXT, Markdown or CSV file.");
-  if (file.size > 12 * 1024 * 1024) throw new Error("Choose a document up to 12 MB.");
-  const bytes = await file.arrayBuffer();
+  const extension = file.name.match(/\.[^.]+$/)?.[0]?.toLowerCase();
+  if (!extension || !types.split(",").includes(extension))
+    throw new Error(/\.(doc|xls|ppt|odt|ods|odp|rtf|pages|numbers|key)$/i.test(file.name)
+      ? "Export this file as PDF, CSV or a modern Office document first."
+      : "Unsupported file type. Choose PDF, TXT, CSV, Markdown, DOCX, XLSX, PPTX, JSON, source code, PNG or JPEG.");
+  const maxMB = office.test(file.name) ? 8 : 12;
+  if (file.size > maxMB * 1024 * 1024) throw new Error("Choose a document up to " + maxMB + " MB.");
+  if (pastedSecret(file.name)) throw new Error("Remove credentials from the file name first.");
+  let bytes: ArrayBuffer;
+  try { bytes = await file.arrayBuffer(); }
+  catch { throw new Error("Cannot read this file. Try a local copy."); }
   let text: string;
-  if (/\.pdf$/i.test(file.name)) {
+  if (extension === ".pdf") {
     const { pdfText } = await import("../drive/aiTools.js");
     const pdf = await pdfText(bytes, 1, 80).catch(() => { throw new Error("Cannot read this PDF. Try an unlocked copy."); });
     if (pdf.pageCount > pdf.pages.length) throw new Error("Choose a PDF of up to 80 pages.");
     text = pdf.pages.join("\n\n");
+  } else if (office.test(file.name)) {
+    // Use the same bounded XML reader as Mail. No macros or embedded media.
+    const { attachmentText } = await import("@based/brain/mail");
+    const parsed = await attachmentText({ filename: file.name, contentType: "", bytes: new Uint8Array(bytes) }, { fromPage: 1, maxPages: 80 });
+    if (parsed.kind !== "text") throw new Error(parsed.kind === "none"
+      ? "Cannot read this document because " + parsed.reason + ". Try exporting as PDF or CSV."
+      : "Export this file as PDF or CSV first.");
+    text = parsed.text;
+    if (extension === ".pptx" && !text.replace(/^Slide \d+\n/gm, "").trim()) text = "";
+    if (extension === ".xlsx" && text.includes("[… only the first 20000 rows of the file are shown]"))
+      throw new Error("Choose a shorter workbook or export the cells you need as CSV.");
   } else {
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { throw new Error("Save the document as UTF-8 text first."); }
   }
   if (!text.trim() || text.includes("\0")) throw new Error("No readable text. For scans, run text recognition first.");
-  if (text.length > 80000) throw new Error("Choose a shorter document (up to 80,000 characters).");
-  if (pastedSecret(text) || pastedSecret(file.name)) throw new Error("Remove credentials from the document first.");
+  if (text.length > maxChars) throw new Error(tooLong);
+  if (pastedSecret(text)) throw new Error("Remove credentials from the document first.");
   return text;
 }
 
 // Share pending reads and removals between Home and chat. No disk writes.
 export class DocumentDraft {
   private state = empty;
+  private nextID = 0;
+  private reading = Promise.resolve();
   private listeners = new Set<() => void>();
   snapshot = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
-  private update(next: State) {
-    this.state = next;
+  private update(files: readonly Attachment[], sending = false) {
+    const error = files.find(file => file.error)?.error;
+    this.state = !files.length ? empty : { files, busy: sending || files.some(file => !file.text && !file.error), sending, ...(error ? { error } : {}) };
     for (const listener of this.listeners) listener();
   }
-  clear = () => this.update(empty);
-  async add(file: File, recipient: string) {
-    if (this.state.busy || this.state.file) return;
-    const pending = { busy: true };
-    this.update(pending);
+  clear = () => this.update([]);
+  remove(file: Attachment) {
+    if (!this.state.sending) this.update(this.state.files.filter(f => f !== file));
+  }
+  async add(file: File, recipient: string | undefined, replace?: Attachment) {
+    if (this.state.sending || (replace && !this.state.files.includes(replace))) return;
+    const pending = { id: ++this.nextID, name: pastedSecret(file.name) ? "Document" : file.name, recipient };
+    this.update(replace ? this.state.files.map(f => f === replace ? pending : f) : [...this.state.files, pending]);
+    // Apply the shared text limit in selection order and unpack only one file at a time.
+    this.reading = this.reading.then(() => this.read(file, pending));
+    await this.reading;
+  }
+  private async read(file: File, pending: Attachment) {
+    if (!this.state.files.includes(pending)) return;
+    let result: Attachment;
     try {
       const text = await readDocument(file);
-      if (this.state === pending) this.update({ file: { text, name: file.name, recipient } });
+      if (this.state.files.reduce((sum, f) => sum + (f.text?.length ?? 0), text.length) > maxChars) throw new Error(tooLong);
+      result = { ...pending, text };
     } catch (error) {
-      if (this.state === pending) this.update({ error: error instanceof Error ? error.message : "Cannot read this document." });
+      result = { ...pending, error: error instanceof Error ? error.message : "Cannot read this document." };
     }
+    // A canceled or replaced read cannot put either content or errors back into the draft.
+    if (this.state.files.includes(pending)) this.update(this.state.files.map(f => f === pending ? result : f));
   }
+  matches(recipient: string | undefined) { return this.state.files.every(file => file.recipient === recipient); }
   async send(text: string, recipient: string | undefined, send: (body: string) => boolean | void | Promise<boolean | void>) {
-    const file = this.state.file;
-    if (!file || this.state.busy) return false;
-    if (recipient !== file.recipient) throw new Error("Recipient changed. Remove and attach the document again.");
+    const { files, busy, error } = this.state;
+    if (!files.length || busy || error) return false;
+    if (!this.matches(recipient)) throw new Error(changed);
     if (text.trimStart().startsWith("/") || pastedSecret(text)) throw new Error("Use a regular message without commands or credentials.");
-    const result = await send(text + DOCUMENT_MARK + JSON.stringify({ name: file.name, text: file.text }));
-    if (result !== false && this.state.file === file) this.clear();
-    return result;
+    const body = (text.trim() || "Summarize the attached text.") + files.map(file =>
+      DOCUMENT_MARK + JSON.stringify({ name: file.name, text: file.text })).join("");
+    this.update(files, true);
+    let accepted = false;
+    try {
+      const result = await send(body);
+      accepted = result !== false;
+      return result;
+    } finally {
+      if (this.state.files === files) this.update(accepted ? [] : files);
+    }
   }
 }
 
 const drafts = new WeakMap<object, DocumentDraft>();
 const unused = new DocumentDraft();
-export function useDocumentDraft(client?: object) {
-  if (client && !drafts.has(client)) drafts.set(client, new DocumentDraft());
-  const draft = client ? drafts.get(client)! : unused;
+export function documentsFor(scope: object) {
+  let draft = drafts.get(scope);
+  if (!draft) drafts.set(scope, draft = new DocumentDraft());
+  return draft;
+}
+export function useDocumentDraft(scope?: object) {
+  const draft = scope ? documentsFor(scope) : unused;
   const state = useSyncExternalStore(draft.subscribe, draft.snapshot);
   return { draft, state };
 }
 
-export function DocumentPicker({ draft, recipient, disabled }: { draft: DocumentDraft; recipient: string; disabled: boolean }) {
-  const input = useRef<HTMLInputElement>(null);
-  const original = useRef<string>(undefined);
-  return <>
-    <BasedIconButton label="Attach document" tooltip="PDF, TXT, CSV or Markdown · 12 MB · 80 pages · 80,000 characters" icon={<Icon name="attach" size={18} />} disabled={disabled}
-      onClick={() => { original.current = recipient; input.current?.click(); }} />
-    <input ref={input} hidden type="file" accept={types} disabled={disabled} onChange={event => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      if (file && !disabled && original.current === recipient) void draft.add(file, recipient);
-    }} />
-  </>;
+type Props = { draft: DocumentDraft; recipient: string | undefined; disabled: boolean };
+
+export function DocumentPicker({ draft, recipient, disabled, add }: Props & { add: (files: File[]) => void }) {
+  return <AttachmentPicker draft={draft} recipient={recipient} disabled={disabled} multiple accept={types + ",image/png,image/jpeg"}
+    label="Attach" icon="attach" tooltip={limits + " · PNG or JPEG · 4 pictures, 6 MB total"} onChoose={add} />;
 }
 
-export function DocumentNotice({ state, draft }: { state: State; draft: DocumentDraft }) {
-  if (state === empty) return null;
-  return <div className="thread-actions" role="status">
-    <span className="t-desc">{state.file ? state.file.name + " · Sends text only · " + state.file.text.length.toLocaleString() + " characters · Include a message to send" : state.error ?? "Reading document…"}</span>
-    <BasedButton label={state.busy ? "Cancel" : state.error ? "Dismiss" : "Remove document"} variant="ghost" onClick={draft.clear} />
+function DocumentRow({ file, draft, recipient, disabled }: Props & { file: Attachment }) {
+  const [preview, setPreview] = useState(false);
+  const status = file.error ?? (file.recipient !== recipient ? changed : !file.text ? "Reading document…"
+    : "Sends text only · " + file.text.length.toLocaleString("en-US") + " characters"
+      + (/\.xlsx$/i.test(file.name) ? " · Includes hidden cells and sheets" : ""));
+  return <div>
+    <div className="attachment-row">
+      <div className="attachment-info">
+        <bdi>{file.name}</bdi>
+        <span className="t-desc" role={file.error ? "alert" : "status"}>{status}</span>
+      </div>
+      {file.text && <BasedIconButton label={(preview ? "Hide preview of " : "Preview ") + file.name} pressed={preview}
+        icon={<Icon name={preview ? "down" : "forward"} size={20} />} onClick={() => setPreview(!preview)} />}
+      <AttachmentPicker draft={file} recipient={recipient} disabled={disabled} accept={types}
+        label={"Replace " + file.name} icon="turnInto" tooltip={"Replace document · " + limits}
+        onChoose={files => void draft.add(files[0]!, recipient, file)} />
+      <BasedIconButton label={"Remove " + file.name} icon={<Icon name="close" size={20} />} disabled={disabled} onClick={() => draft.remove(file)} />
+    </div>
+    {preview && <pre className="attachment-preview t-desc">{file.text}</pre>}
   </div>;
+}
+
+export function DocumentNotice({ state, ...props }: Props & { state: State }) {
+  return state.files.map(file => <DocumentRow {...props} key={file.id} file={file} />);
 }

@@ -3,7 +3,7 @@ import { setSorts, type DatabaseView } from "@based/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useDB } from "../context.js";
 import { Icon, Popover, type Anchor } from "../ui.js";
-import { focusRule, PropertyPicker } from "./PropertyPicker.js";
+import { focusAdjacentRule, focusRule, PropertyPicker } from "./PropertyPicker.js";
 
 export function SortEditor({ view, anchor, onClose }: { view: DatabaseView; anchor: Anchor; onClose: () => void }) {
   const { store, db } = useDB();
@@ -30,14 +30,14 @@ export function SortEditor({ view, anchor, onClose }: { view: DatabaseView; anch
               <button key={label} type="button" className="dbui-icon-btn" aria-label={label} disabled={!sorts[to]} onClick={() => { const l = [...sorts]; l[i] = sorts[to]!; l[to] = s; save(l); }}><Icon name={icon} size={12} /></button>
             ))}
           </div>
-          <select className="dbui-select" aria-label="Sort property" value={s.propertyID} onChange={(e) => save(sorts.map((x, j) => (j === i ? { ...x, propertyID: e.target.value } : x)))}>
+          <select className="dbui-select" aria-label="Sort property" data-tip={db.properties.find(p => p.id === s.propertyID)?.name} value={s.propertyID} onChange={(e) => save(sorts.map((x, j) => (j === i ? { ...x, propertyID: e.target.value } : x)))}>
             {db.properties.filter((p) => p.id === s.propertyID || free.includes(p)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             {!db.properties.some((p) => p.id === s.propertyID) && <option value={s.propertyID}>Deleted property</option>}
           </select>
           <select className="dbui-select" aria-label="Direction" value={s.ascending ? "asc" : "desc"} onChange={(e) => save(sorts.map((x, j) => (j === i ? { ...x, ascending: e.target.value === "asc" } : x)))}>
             <option value="asc">Ascending</option><option value="desc">Descending</option>
           </select>
-          <button type="button" className="dbui-icon-btn" aria-label="Remove sort" onClick={() => save(sorts.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>
+          <button type="button" className="dbui-icon-btn" aria-label="Remove sort" onClick={(e) => { focusAdjacentRule(e.currentTarget); save(sorts.filter((_, j) => j !== i)); }}><Icon name="trash" size={14} /></button>
         </div>
       ))}
       <div className="dbui-row-actions">

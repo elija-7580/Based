@@ -7,7 +7,7 @@
 import { EventChannel, type ChatEngine, type ChatRequest, type PermissionMode, type ToolPolicy } from "../engine.js";
 import type { ChatEvent, StoredChatEvent } from "../events.js";
 import { isTerminal } from "../events.js";
-import { AbortError, type ChatImage } from "../messages.js";
+import { AbortError, hasAttachedDocument, type ChatImage } from "../messages.js";
 import { SERVER_RESTARTED, waitForServer, isUnreachable } from "../reconnect.js";
 import type { ComputeLevel } from "../routing.js";
 import type { AgentDefinition } from "./agents.js";
@@ -272,17 +272,28 @@ export class CodexChatEngine implements ChatEngine {
       parts.push(handoffTranscript(request.history!, "Based"));
     }
     parts.push(request.prompt);
+    const prompt = parts.join("\n\n");
     // Eine neue Sitzung kann schon einen Hinweis tragen (Modell nicht angenommen): von vorn lesen.
     let since = fresh ? 0 : view.eventCount;
     try {
       if (signal.aborted) throw new AbortError();
       if (request.images?.length) {
         if (!b.promptImages) throw new Error("Update the server to send pictures.");
-        await b.promptImages(view.id, parts.join("\n\n"), request.images);
-      } else await b.prompt(view.id, parts.join("\n\n"));
+        await b.promptImages(view.id, prompt, request.images);
+      } else await b.prompt(view.id, prompt);
     } catch (error) {
-      if (this.cacheKey() === undefined) await b.close(view.id).catch(() => undefined);
-      throw error;
+      // The session records a user message before acknowledging a prompt. Read only the
+      // new events, never repeat a POST or accept a previous turn with the same caption.
+      let accepted = false;
+      if (!signal.aborted && view.state === "idle" && isUnreachable(error) && (request.images?.length || hasAttachedDocument(request.prompt))) {
+        const receipt = await this.reach(() => b.events(view.id, view.eventCount, 0, signal, true), signal, START_WAIT_MS).catch(() => undefined);
+        const messages = receipt?.events.filter(e => e.type === "userMessage");
+        accepted = messages?.length === 1 && messages[0]!.type === "userMessage" && messages[0]!.text === prompt;
+      }
+      if (!accepted) {
+        if (this.cacheKey() === undefined) await b.close(view.id).catch(() => undefined);
+        throw error;
+      }
     }
 
     const stop = new AbortController();

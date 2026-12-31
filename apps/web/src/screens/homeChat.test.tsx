@@ -32,8 +32,10 @@ function setup(inProject = false) {
     outline: { workspaceName: "Sample", sections: [], nodes: {}, trash: [], favorites: [] } } as unknown as ShellState;
   const empty = async () => [];
   const client = {
+    objectRevision: 0, subscribeObjects: () => () => undefined,
     getState: () => state, subscribe: () => () => undefined, request: empty, dueItems: empty, openTasks: empty,
-    openTodos: async () => ({ items: [], total: 0 }), agents: async () => undefined, calls: async () => undefined,
+    openTodos: async () => ({ items: [], total: 0 }), calls: async () => undefined,
+    agents: async ({ op }: { op: string }) => op === "homePriorities" ? { due: [], open: [], projects: [] } : undefined,
   } as unknown as StoreClient;
   const noop = () => undefined;
   const home = <Home client={client} state={state} showDetails={false} onOpenPage={noop} onNavigate={noop} onNewPage={noop} />;

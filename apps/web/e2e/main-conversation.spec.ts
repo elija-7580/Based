@@ -219,7 +219,7 @@ test("Main agent can choose two photos, remove one and keep the other in the pan
   await page.setViewportSize({ width: 390, height: 844 });
   const form = page.locator("form").filter({ has: field(page) });
   const pick = page.waitForEvent("filechooser");
-  await form.getByRole("button", { name: "Add pictures" }).click();
+  await form.getByRole("button", { name: "Attach", exact: true }).click();
   const chooser = await pick;
   expect(chooser.isMultiple()).toBe(true);
   const buffer = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");

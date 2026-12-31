@@ -28,17 +28,18 @@ export function RunApproval({ client, snap, run, approval, agents, onNavigate, o
   onError: (message: string) => void;
 }) {
   const rules = snap.main.permissions.rules;
+  const expected = approval.expected ?? run.data.approval;
   const canRemember = run.data.approval?.callID === approval.callID && canAlwaysAllow(run, approval.name, rules);
   return <>
     {run.data.kind === "request"
       ? <><ApprovalDetails input={approval.input} /><BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: run.id })} /></>
-      : <ApprovalRequest testID="run-approval" tool={approval.name} input={approval.input}
+      : <ApprovalRequest key={JSON.stringify(expected)} testID="run-approval" tool={approval.name} input={approval.input}
         always={canRemember}
         text={approvalSentence(askingAgent(run, snap), approval.name, approval.input, askedPage(approval.input))}
         onAnswer={async (choice) => {
           if (choice === "always" && !canRemember) throw new Error("Only a one-time approval is available.");
           try {
-            await settleApproval(client, agents, { runID: run.id, callID: approval.callID, tool: approval.name, args: approval.input }, choice);
+            await settleApproval(client, agents, { runID: run.id, callID: approval.callID, tool: approval.name, args: approval.input, expected }, choice);
           } catch (e) {
             onError(e instanceof Error ? e.message : String(e));
             throw e;

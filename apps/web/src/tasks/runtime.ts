@@ -6,8 +6,8 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
+  readConnected, type BriefingScope, CHECK_IN_ID, AgentRunner, asksInConversation, isConversationTurn, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunApproval, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
@@ -67,21 +67,43 @@ export function clientTaskBackend(client: StoreClient): TaskBackend {
   };
 }
 
+async function connectedSources(client: StoreClient, id: string, nowMs: number) {
+  const scope = await client.agents<BriefingScope | undefined>({ op: "briefingScope", id, nowMs });
+  if (!scope) return;
+  return readConnected(scope, nowMs, {
+    mail: async (now, previous) => {
+      const api = await mailStore().mailApi();
+      if (!api) return [];
+      const { mailBriefingSources } = await import("@based/brain/mail");
+      return mailBriefingSources(api, now, previous);
+    },
+    calendars: (now, zone) => calendarStore().briefing(now, zone),
+  });
+}
+
 export function clientRunBackend(client: StoreClient): AgentRunBackend {
   const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
     run: (id) => q({ op: "run", id }),
-    claimRun: (id, owner) => q({ op: "claimRun", id, owner }),
+    claimRun: (id, owner, step) => q({ op: "claimRun", id, owner, ...(step !== undefined && { step }) }),
     updateRun: (id, patch) => q({ op: "updateRun", id, patch }),
-    resolveRequest: (id, ok) => q({ op: "resolveRequest", id, ok }),
+    resolveRequest: (id, ok, expected) => q({ op: "resolveRequest", id, ok, ...(expected && { expected }) }),
     createRun: (data) => q({ op: "createRun", data }),
     main: () => q({ op: "main" }),
     agents: () => q({ op: "agents" }),
     projects: () => q({ op: "projects" }),
     schedules: () => q({ op: "schedules" }),
     claimSchedule: (id, nowMs) => q({ op: "claimSchedule", id, nowMs }),
-    fireDueSchedule: (id, nowMs) => q({ op: "fireDueSchedule", id, nowMs }),
+    fireDueSchedule: (id, nowMs) => {
+      const connected = id === CHECK_IN_ID && !!(mailStore().getState().accounts.length ||
+        calendarStore().getState().calendars.length || calendarStore().getState().writable.length);
+      return q({ op: "fireDueSchedule", id, nowMs, connected });
+    },
+    briefing: async (id, nowMs) => {
+      const connected = await connectedSources(client, id, nowMs);
+      if (connected) return q({ op: "readBriefing", id, nowMs, connected });
+    },
     chatCreate: (title) => client.chatCreate(title),
     chatSave: (id, base, events) => client.chatSave(id, base, events),
     chatLoad: (id) => client.chatLoad(id).then((r) => r.events),
@@ -89,7 +111,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
     conversation: () => q({ op: "conversation" }),
-    memories: () => brain.memories(), saveOwn: (m) => brain.saveOwn(m),
+    memories: () => brain.activeMemories(), saveOwn: (m) => brain.saveOwn(m),
   };
 }
 
@@ -97,7 +119,7 @@ export interface TasksUiState {
   /** Unteragenten, die gerade in diesem Tab laufen. */
   active: readonly string[];
   /** Freigaben, auf die ein Unteragent wartet. */
-  approvals: readonly { runID: string; callID: string; name: string; input: unknown }[];
+  approvals: readonly { runID: string; callID: string; name: string; input: unknown; expected?: RunApproval }[];
   /** Ein Planer ist bereit (Modell eingerichtet oder Scripted). */
   ready: boolean;
 }
@@ -107,7 +129,7 @@ export class TasksRuntime {
   readonly agents: AgentRunner;
   private plannerOverride: (() => ChatEngine) | undefined;
   /** Tests: Skript statt Modell, aber mit den Werkzeugen und Grenzen eines echten Laufs (Schreibziele, Merksätze). */
-  private runScript: { script: ScriptStep[] | ((r: { system?: string | undefined }) => ScriptStep[]); delayMs: number } | undefined;
+  private runScript: { script: ScriptStep[] | ((r: { system?: string | undefined }) => ScriptStep[]); reply?: ScriptStep[]; delayMs: number } | undefined;
   private agentOverride: ((policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]) => ChatEngine) | undefined;
   private onlineOverride: boolean | undefined;
   private catalog: Promise<ToolCatalog> | undefined;
@@ -151,14 +173,14 @@ export class TasksRuntime {
     return () => this.listeners.delete(fn);
   };
 
-  private refresh() {
+  private refresh(conversationChanged = false) {
     const next = reuse(this.state, {
       active: this.agents.activeRuns,
-      approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments })),
+      approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments, ...(a.approval && { expected: a.approval }) })),
       ready: this.isReady(),
     });
-    if (next === this.state) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft
-    this.state = next;
+    if (next === this.state && !conversationChanged) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft
+    this.state = conversationChanged ? { ...next } : next;
     for (const fn of this.listeners) fn();
   }
 
@@ -340,7 +362,11 @@ export class TasksRuntime {
         const run = runID ? this.client.getState().agents?.runs.find((r) => r.id === runID) : undefined;
         return !!run && asksInConversation(run.data) && n !== "remember" && specs?.write.includes(n) === true;
       },
-      call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
+      call: async (name, input) => {
+        if (!runID) return this.client.chatTool(name, input);
+        const connected = name === "manage_commitment" ? await connectedSources(this.client, runID, this.now()) : undefined;
+        return this.client.agents({ op: "runWorkspaceTool", runID, name, input, ...(connected && { connected }) });
+      },
     };
   }
 
@@ -350,11 +376,14 @@ export class TasksRuntime {
     // Ohne Lauf: das Lesen nach einer Antwort im Gespräch. Im Skript hat es keine Werkzeuge.
     if (this.runScript && !req.runID) return new ScriptedEngine({ script: this.runScript.script });
     if (this.runScript && req.runID) {
+      // Questions and background jobs use different instructions. Route the test reply by the actual turn.
+      const { script, reply, delayMs } = this.runScript;
+      const run = reply && await this.client.agents<Rec<RunData> | undefined>({ op: "run", id: req.runID });
       const host = this.toolHost(req.runID);
       await this.catalog?.catch(() => undefined);
       const memory = await runBrainHost(this.client, req.runID);
       await mailStore().ready();
-      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory, await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
+      return new ScriptedEngine({ script: reply && run && isConversationTurn(run.data) ? reply : script, tools: combineToolHosts(...[host, memory, await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs });
     }
     const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
@@ -403,6 +432,13 @@ export class TasksRuntime {
   // MARK: Tests/E2E
 
   installTestHook() {
+    // Switching the test provider can activate the Home chat without a planner or a store write.
+    const setScript = (next: TasksRuntime["runScript"]) => {
+      const wasAvailable = this.canConverse();
+      this.agentOverride = undefined;
+      this.runScript = next;
+      this.refresh(wasAvailable !== this.canConverse());
+    };
     (globalThis as { __basedTasks?: unknown }).__basedTasks = {
       runtime: this,
       /** Scripted-Planer (Regeln, DE/EN) statt eines Modells; `delayMs` hält „Understanding“ sichtbar. */
@@ -417,13 +453,11 @@ export class TasksRuntime {
       },
       /** Wie `useAgentScript`, aber über die Werkzeuge eines echten Laufs: Schreibziele und Freigaben gelten. */
       useRunScript: (script: ScriptStep[], delayMs = 0) => {
-        this.agentOverride = undefined;
-        this.runScript = { script, delayMs };
+        setScript({ script, delayMs });
       },
       /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet, und was danach zu merken ist. */
       useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0, memories: unknown[] = []) => {
-        this.agentOverride = undefined;
-        this.runScript = { script: (r) => (r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : r.system?.includes("one continuous conversation") ? answer : background), delayMs };
+        setScript({ reply: answer, script: r => r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : background, delayMs });
       },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
@@ -437,9 +471,7 @@ export class TasksRuntime {
       },
       useModel: () => {
         this.plannerOverride = undefined;
-        this.agentOverride = undefined;
-        this.runScript = undefined;
-        this.refresh();
+        setScript(undefined);
       },
       setOnline: (on: boolean | undefined) => {
         this.onlineOverride = on;

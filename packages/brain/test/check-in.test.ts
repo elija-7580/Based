@@ -203,3 +203,19 @@ it("keeps a team active after the lead finishes and checks its late result once"
   await t.cycle();
   expect(t.requests).toHaveLength(2);
 });
+
+it("prevents a watcher from silently pinging the user or updating an external run in free mode", async () => {
+  let id = "";
+  const t = setup(() => [
+    { tool: "notify_user", input: { body: "Wrong channel" } },
+    { tool: "update_run", input: { id, status: "done", result: "Changed" } },
+    { text: "NOTHING" },
+  ]);
+  t.agents.saveMain(m => { m.permissions.mode = "free"; m.permissions.rules = "allow based.*"; });
+  id = t.agents.createRun({ kind: "subagent", external: true, agentID: "test", title: "Other", status: "running" }).id;
+  t.agents.setCheckIn({ enabled: true }, TZ);
+  await t.cycle();
+  expect(t.requests).toHaveLength(1);
+  expect(t.inbox.notifications()).toEqual([]);
+  expect(t.agents.run(id)?.data.result).toBeUndefined();
+});

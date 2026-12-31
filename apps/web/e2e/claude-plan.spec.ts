@@ -64,7 +64,7 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Settings pages" });
 
   // ohne Server: ehrlicher Hinweis
@@ -121,7 +121,7 @@ test("Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen base
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();

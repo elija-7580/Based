@@ -7,6 +7,7 @@
 // (SIGKILL) mitten im Senden führt nicht zu einer zweiten Mail. Der Server ist der unveränderte `src/main.ts` als
 // eigener Prozess; Postfach (IMAP/SMTP) und Modell (Anthropic-Schnittstelle) sind nachgestellt, siehe chain-stack.ts.
 import { afterEach, describe, expect, it } from "vitest";
+import { APPROVED_UNCONFIRMED } from "@based/brain";
 import type { MailAccount } from "@based/brain/mail";
 import { chainDevice, chainDir, ChainServer, eventually, freePort, mailID, obedient, pause, startMailbox, startModel, type ModelReply, type ModelRequest } from "./chain-stack.js";
 
@@ -191,6 +192,33 @@ describe("Kette A3: Mail-Routine am laufenden Server", () => {
   }, 120_000);
 
   it("Absturz nach Allow, bevor gesendet ist: nach dem Neustart geht nichts von selbst hinaus, der Lauf meldet die Unterbrechung", async () => {
+    const { box, server, app, runs, waiting } = await stack(obedient, { rules: "allow based.mail_draft" });
+    box.deliver({ from: "Lena Hoffmann <lena@northwind.test>", subject: "Offer for the workshop", text: "Could we meet on Thursday at ten?" });
+    const run = await waiting();
+    // Der gespeicherte Aufruf läuft direkt nach Allow. Erst danach bekommt das Modell die Quittung.
+    let release: (() => void) | undefined;
+    box.hooks.beforeData = proceed => { release = proceed; };
+    try {
+      await app.answer(run.id, true);
+      await eventually(() => release, "SMTP MAIL FROM before DATA");
+      expect(box.sent).toHaveLength(0);
+      await server.kill9();
+    } finally {
+      delete box.hooks.beforeData;
+      release?.();
+    }
+    await server.start();
+    const ended = await eventually(async () => (await runs()).find(r => r.data.status === "failed"), "the unconfirmed send to be reported", 40_000);
+    expect(ended.id).toBe(run.id);
+    expect(ended.data).toMatchObject({ result: APPROVED_UNCONFIRMED, pendingEffect: run.data.approval!.callID });
+    expect(ended.data.resume).toBeUndefined();
+    await pause(2000);
+    expect(box.sent).toHaveLength(0);
+    expect(await runs()).toHaveLength(1);
+    expect((await server.get<{ threads: unknown[] }>("/mail/v1/threads?folder=drafts")).threads).toHaveLength(1);
+  }, 90_000);
+
+  it("Absturz bei der Zusammenfassung nach bestätigtem Versand: nach dem Neustart bleibt es bei einer Mail", async () => {
     let hang = false;
     const { box, model, server, app, runs, waiting } = await stack((r) => (hang ? { hang: true } : obedient(r)), { rules: "allow based.mail_draft" });
     box.deliver({ from: "Lena Hoffmann <lena@northwind.test>", subject: "Offer for the workshop", text: "Could we meet on Thursday at ten?" });
@@ -198,15 +226,18 @@ describe("Kette A3: Mail-Routine am laufenden Server", () => {
     hang = true;
     const before = model.requests.length;
     await app.answer(run.id, true);
-    await eventually(() => model.requests.length > before, "the resumed run to reach the model");
+    await eventually(() => model.requests.length > before && model.requests.at(-1)?.done.includes("mail_send"), "the model to receive the send receipt");
+    expect(box.sent).toHaveLength(1);
     await server.kill9();
     hang = false;
     await server.start();
-    // Der Lauf hatte schon geschrieben (Entwurf). Er wird nicht blind wiederholt, und die Freigabe gilt nicht weiter.
+    // Der Versand ist schon bestätigt. Nur die Antwort des Modells fehlt.
     const ended = await eventually(async () => (await runs()).find((r) => r.data.status === "failed"), "the interrupted run to be reported", 40_000);
+    expect(ended.id).toBe(run.id);
     expect(ended.data.result).toMatch(/Interrupted/);
+    expect(ended.data.pendingEffect).toBeUndefined();
     await pause(2000);
-    expect(box.sent).toHaveLength(0);
+    expect(box.sent).toHaveLength(1);
     expect(await runs()).toHaveLength(1);
     expect((await server.get<{ threads: unknown[] }>("/mail/v1/threads?folder=drafts")).threads).toHaveLength(1);
   }, 90_000);

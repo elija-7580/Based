@@ -925,6 +925,7 @@ export class SyncClient {
     // die Anfrage oder nennt der Server nichts, bleibt alles wie bisher (Seiten zu `pageSize`, unkomprimiert).
     const asked = this.store.clock.wallClock();
     const info = await this.serverInfo(epoch, signal);
+    alive();
     // BSD-583: Ein Server mit neuerem Protokoll (z. B. v4 nach der Beta) – vor dem ersten Push anhalten, statt
     // Records zu schicken, die er anders liest. Ein späterer Server, der diesen Client noch bedient, nennt in `info`
     // das Protokoll aus dessen Header (docs/sync-protocol.md).
@@ -2128,8 +2129,8 @@ export class SyncClient {
       if (seen) throw new Error("sync/v2/info: reply is not an object");
       return undefined;
     } catch (e) {
-      // 426: Der Server verlangt ein Update. Das gilt auch beim ersten Kontakt, sonst ginge trotzdem ein Push hinaus.
-      if (seen || e instanceof SyncStoppedError || (e instanceof SyncHTTPError && e.status === 426)) throw e;
+      // 409/426: Server oder Client brauchen eine andere Version. Schon beim ersten Kontakt vor dem Push anhalten.
+      if (seen || e instanceof SyncStoppedError || (e instanceof SyncHTTPError && (e.status === 409 || e.status === 426))) throw e;
       return undefined;
     }
   }

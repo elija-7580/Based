@@ -22,7 +22,7 @@ describe("updateFallback", () => {
     expect(newestNextVersion(all, beta.tagPrefix)).toBe("0.2.10");
     expect(newestNextVersion(all, releaseLine("dev").tagPrefix)).toBe("0.1.155");
     expect(beta.downloadPage).toBe("https://basednotes.app/download");
-    expect(releaseLine("dev").downloadPage).toMatch(/next-latest$/);
+    expect(releaseLine("dev").downloadPage).toBeNull();
     const ok = (async () => new Response(JSON.stringify(all), { status: 200 })) as unknown as typeof fetch;
     // 0.2.2 ist in der Beta-Linie nicht „älter als next-0.1.155“ und nicht „neuer“ – es zählt nur die eigene Linie.
     expect(await checkReleasesFallback("0.2.10", ok, beta.tagPrefix)).toEqual({ kind: "current" });
@@ -61,7 +61,19 @@ describe("updateFallback", () => {
       expect(text).toMatch(/\.$/);
     }
     expect(fallbackText(app, { kind: "newer", version: "0.2.10" }, beta)).toMatch(/^Based Notes Beta 0\.2\.10 is available \(you have 0\.2\.2\)\./);
-    // Based Next behält seine Release-Seite next-latest (dort liegt die DMG weiter)
-    expect(fallbackText({ name: "Based Next", version: "0.1.1" }, { kind: "unknown" }, releaseLine("dev"))).toContain("releases/tag/next-latest");
+  });
+
+  it("verweist bei privaten Builds nur auf den internen Mac-Updater", async () => {
+    const app = { name: "Based Next", version: "0.1.773" };
+    const line = releaseLine("dev");
+    const drafts = async () => Response.json([{ tag_name: "next-0.1.774", draft: true }]);
+    const found = await checkReleasesFallback(app.version, drafts, line.tagPrefix);
+    expect(found).toEqual({ kind: "unknown" });
+    for (const kind of [{ kind: "unknown" }, { kind: "newer", version: "0.1.774" }] as const) {
+      const text = fallbackText(app, kind, line);
+      expect(text).toContain("Based Next 0.1.773");
+      expect(text).toContain("private Mac updater");
+      expect(text).not.toMatch(/https?:|next-latest|DMG|0\.1\.774|newest version|not set up/i);
+    }
   });
 });

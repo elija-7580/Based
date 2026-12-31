@@ -148,7 +148,7 @@ function usePeekEscape(close: () => void) {
         if (t.closest("input, textarea, select") && !t.matches(".title-input")) return;
       } else {
         // Was die Ansicht dahinter noch aufzuheben hat, geht vor: markierte Zellen, gewählte Zeilen, die Karte an einem Pin.
-        if (t?.closest(".dbui-scroll, .dbui-list-wrap, .dbui-board-wrap, .dbui-map-canvas, .dbui-chart")?.querySelector("[data-range], [data-testid=selection-bar], .dbui-map-card, .dbui-chart-rows")) { behind = e; return; }
+        if (t?.closest(".dbui-table-wrap, .dbui-list-wrap, .dbui-board-wrap, .dbui-map-canvas, .dbui-chart")?.querySelector("[data-range], [data-testid=selection-bar], .dbui-map-card, .dbui-chart-rows")) { behind = e; return; }
         // Fokus dahinter: Felder und die Tabelle (Esc hebt dort erst Auswahl/Bearbeitung auf) haben Vorrang.
         if (e.defaultPrevented || (t && t.closest("input, textarea, select, [contenteditable=true], [role=grid] .dbui-cell.active"))) return;
       }

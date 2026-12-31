@@ -347,7 +347,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope, showIssues, 
     const projectProperty = store.databases.get(databaseID)?.properties.find((p) => p.type === "select" && p.name === "Project")?.id;
     return { views, current, projects: projectCounts(store, databaseID), projectProperty, show };
   }, [store, databaseID, revision, current]);
-  useEffect(() => { onNav?.(nav); }, [nav, onNav]);
+  useLayoutEffect(() => { onNav?.(nav); }, [nav, onNav]);
   useEffect(() => () => onNav?.(undefined), [onNav]);
 
   const readOnly = state.status.state === "readonly";
@@ -410,7 +410,10 @@ export function TaskTracker({ client, state, onCount, onNav, scope, showIssues, 
     return (
       <div className="tasks-trashed" data-testid="tasks-trashed">
         <p className="t-desc">Your task list is in the Trash.</p>
-        <BasedButton variant="secondary" label="Restore" onClick={() => { void client.command({ op: "restore", ids: [tracker.blockID] }).then(() => setTracker({ ...tracker, trashed: false })); }} />
+        {!readOnly && <BasedButton variant="secondary" label="Restore" onClick={() => {
+          void client.command({ op: "restore", ids: [tracker.blockID] }).then(() => setTracker({ ...tracker, trashed: false }),
+            (e: unknown) => setFailed(e instanceof Error ? e.message : String(e)));
+        }} />}
       </div>
     );
   }
@@ -422,7 +425,15 @@ export function TaskTracker({ client, state, onCount, onNav, scope, showIssues, 
       {view}
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
-      <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: ACTION_KEYS.edit, label: "rename" }, { keys: "S", label: "status" }, ...(assign ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []), { keys: ACTION_KEYS.done, label: "complete" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.selectAll, label: "select all" }, { keys: ACTION_KEYS.create, label: "new task" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–9", label: "switch view" }]} />
+      <AreaKeys testID="tasks-keys" hints={[
+        { keys: "J / K", label: "move" }, { keys: "Enter", label: readOnly ? "open" : "open or edit" },
+        ...(readOnly ? [] : [
+          { keys: ACTION_KEYS.edit, label: "rename" }, { keys: "S", label: "status" }, ...(assign ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []),
+          { keys: ACTION_KEYS.done, label: "complete" }, { keys: ACTION_KEYS.select, label: "select" },
+          { keys: ACTION_KEYS.selectAll, label: "select all" }, { keys: ACTION_KEYS.create, label: "new task" },
+        ]),
+        { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–9", label: "switch view" },
+      ]} />
     </div>
   );
 }

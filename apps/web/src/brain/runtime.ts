@@ -344,7 +344,7 @@ export class BrainChat implements MemoryActions {
     if (!result) return undefined;
     return readMemories({
       user: userText(turn), answer: result.text, previous: ctx.previous, decide: decide !== false, suggest,
-      existing: () => this.client.memories(), complete: this.extractor ?? ctx.complete,
+      existing: () => this.client.activeMemories(), complete: this.extractor ?? ctx.complete,
       keep: (m) => this.client.saveOwn({ ...m, body: withChat(m.body, ctx.chatID) }),
     });
   }

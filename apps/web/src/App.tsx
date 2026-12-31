@@ -11,7 +11,7 @@ import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, 
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { GoneOnServerDialog } from "./components/GoneOnServerDialog.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
-import { DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
+import { ChatDock, ChatPage, DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { toggleVoiceNote, VoiceNote } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
@@ -66,7 +66,7 @@ import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
 import { appLooks } from "./apps/look.js";
 import { TabBar } from "./components/TabBar.js";
-import { HomePlain } from "./screens/HomePlain.js";
+import { HomePlain, missingHomeAction } from "./screens/HomePlain.js";
 import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
@@ -96,8 +96,6 @@ import { initialSnapshot } from "./worker/initialSnapshot.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
-const ChatDock = lazy(() => import("./chat/ChatDock.js").then((m) => ({ default: m.ChatDock })));
-const ChatPage = lazyView(() => import("./chat/ChatDock.js").then((m) => m.ChatPage));
 const Projects = lazyView(() => import("./home/Projects.js").then((m) => m.Projects));
 const Home = lazyView(() => import("./screens/Home.js").then((m) => m.Home));
 const AgentDetailScreen = lazy(() => import("./home/AgentDetail.js").then((m) => ({ default: m.AgentDetailScreen })));
@@ -327,6 +325,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Seite rückt mehr nach (homeStaysEmpty).
   const hasOutline = useShell(client, (s) => !!s.outline);
   const lacksHome = !guest && !ai && wantsHome && !homePage && ready && !welcome && !homeEmpty;
+  const homeAction = missingHomeAction(syncState, readOnly);
   const existing = useShell(client, (s) => (lacksHome && s.outline ? fallbackHomePage(s.outline, s.titles) : undefined));
   // Ging das Anlegen schief, versucht es jede Änderung an der Gliederung noch einmal; sonst liest die App sie nicht.
   const retryHome = useShell(client, (s) => (lacksHome ? s.outline : undefined));
@@ -337,13 +336,13 @@ export function App({ client, history }: { client: StoreClient; history: History
       return;
     }
     // A joining device must never push a synthetic page before its first pull.
-    if (!["local", "memory", "synced"].includes(syncState)) return;
+    if (homeAction !== "create") return;
     creatingHome.current = true;
     void client.command<string | undefined>({ op: "createPage", title: "Home" })
       .then((id) => { if (id && startPage.get() === homeChoice && !startPage.cleared()) startPage.set(id, "fallback"); })
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
-  }, [lacksHome, hasOutline, existing, retryHome, client, homeChoice, syncState]);
+  }, [lacksHome, hasOutline, existing, retryHome, client, homeChoice, homeAction]);
   // Beim Verbinden mit einem Server, auf dem schon Seiten liegen, fällt die unberührte Willkommensseite weg
   // (worker/welcomePage.ts): dann ist auch der Einstieg vorbei, sonst wartete Home auf eine Seite, die es nicht gibt.
   const welcomeGone = useShell(client, (s) => !!welcome && s.ready && !!s.outline && !s.outline.nodes[welcome.page]);
@@ -709,7 +708,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
       ? live("page", (state) => <PageView splitMenu={headerAction} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />)
-      : ready && (homeEmpty || ["error", "offline"].includes(syncState))
+      : ready && (homeEmpty || homeAction === "choose")
         ? live("homePlain", (state) => <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />)
         : <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (hidden) {

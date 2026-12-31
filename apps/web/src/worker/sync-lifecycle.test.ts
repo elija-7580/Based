@@ -6,7 +6,7 @@
 import { connectSync, decideServerChange, serverLabel } from "../shell/serverChange.js";
 import { syncConfig } from "../shell/storage.js";
 import { SecretStore, memoryKV } from "../shell/secrets.js";
-import { openWorkspace, PULLED_KEY, SERVER_KEY, type SqlitePersistence } from "@based/sync";
+import { openWorkspace, PULLED_KEY, PUSHED_KEY, SERVER_KEY, UPDATE_TO_SYNC, type SqlitePersistence } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorkspaceStore } from "@based/core";
@@ -80,6 +80,53 @@ function device(fetcher: typeof fetch) {
 const settle = () => new Promise((r) => setTimeout(r, 60));
 
 describe("Sync-Lebenszyklus im Worker", () => {
+  it("der alte Server darf nach dem Wechsel auch beim ersten Verbinden die Willkommensseite nicht mehr entfernen", async () => {
+    const servers = twoServers(() => json({ records: [lateRecord], deletions: [], next: 9, more: false }));
+    const d = device(servers.fetcher);
+    await d.client.init({});
+    const { store, persistence } = d.ws();
+    const welcome = store.children("w")[0]!;
+    expect(store.blocks.get(welcome)?.text).toBe("Welcome to Based");
+    await d.client.setSync({ url: "https://old.example", token: "t" });
+    await servers.reached; // Der erste Pull prüft, ob es dort schon Seiten gibt.
+    await d.client.setSync({ url: "https://new.example", token: "t" });
+    await expect.poll(() => d.host.status().state).toBe("synced");
+    const before = persistence.maxSeq();
+    servers.release();
+    await settle();
+    expect(store.blocks.get(welcome)?.text).toBe("Welcome to Based");
+    expect(persistence.maxSeq()).toBe(before);
+    expect(persistence.meta(SERVER_KEY)).toBe("https://new.example");
+  });
+
+  it.each([409, 426, 4])("inkompatible Serverauskunft %s hält lokale Änderungen bis zur Erholung zurück", async (version) => {
+    const servers = twoServers(() => json({}));
+    let incompatible = true;
+    const sent: string[] = [];
+    const d = device(async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (incompatible && pathname.endsWith("/info")) return version === 4 ? json({ protocol: version }) : json({ error: "protocol mismatch" }, version);
+      if (pathname.endsWith("/push") || pathname.endsWith("/pull")) sent.push(pathname);
+      return servers.fetcher(input, init);
+    });
+    await d.client.init({});
+    const page = await d.client.command<string>({ op: "createPage", title: "Kept offline" });
+    await d.client.setSync({ url: "https://new.example", token: "t" });
+    await d.client.syncNow();
+    const { store, persistence } = d.ws();
+    expect(sent).toEqual([]);
+    expect(persistence.metaInt(PULLED_KEY)).toBe(0);
+    expect(persistence.metaInt(PUSHED_KEY)).toBe(0);
+    expect(store.blocks.get(page)?.text).toBe("Kept offline");
+    if (version === 409) expect(d.host.status().detail).toContain("409");
+    else expect(d.host.status().detail).toBe(UPDATE_TO_SYNC);
+    incompatible = false;
+    await d.client.syncNow();
+    expect(d.host.status().state).toBe("synced");
+    expect(sent.filter((path) => path.endsWith("/push"))).toHaveLength(1);
+    expect(persistence.metaInt(PUSHED_KEY)).toBeGreaterThan(0);
+  });
+
   it("Serverwechsel: die verspätete Antwort des alten Servers ändert weder Store noch Cursor noch Status", async () => {
     const servers = twoServers(() => json({ records: [lateRecord], deletions: [], next: 9, more: false }));
     const d = device(servers.fetcher);

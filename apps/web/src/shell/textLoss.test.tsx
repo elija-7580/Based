@@ -138,10 +138,11 @@ it("C05-6: zweimal kurz hintereinander speichern legt eine Routine an", async ()
 });
 
 it("C05-8: eine andere Erinnerung anheften schließt die angefangene Änderung nicht", async () => {
-  const entry = (id: string, title: string) => ({ id, title, kind: "fact", by: "main", body: "", pinned: false, updatedAt: 0, createdAt: 0 });
-  const command = vi.fn(async () => undefined);
-  const client = { command, brain: async (a: { op: string }) => (a.op === "memories" ? [entry("a", "First"), entry("b", "Second")] : undefined), request: async () => [entry("a", "First"), entry("b", "Second")],
-    subscribe: () => () => {}, getState: () => ({}), modelProgress: new Set(), memoryEmbeddings: async () => ({ allowed: false, model: "unavailable" }) } as unknown as StoreClient;
+  const entry = (id: string, title: string) => ({ id, title, kind: "fact", by: "main", body: "", pinned: false, updatedAt: 0, createdAt: 0, edit: { id, title, paragraphs: [] } });
+  const second = entry("b", "Second");
+  const command = vi.fn(async () => { second.pinned = true; });
+  const request = async (q: { type: string }) => q.type === "brain" ? [entry("a", "First"), { ...second }] : { allowed: false, model: "unavailable" };
+  const client = { command, request, modelProgress: new Set() } as unknown as StoreClient;
   render(<MemoryView client={client} snap={undefined} onShowAll={() => {}} onNavigate={() => {}} />);
   await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="team-memory-row"]')).toHaveLength(2));
   const row = (title: string) => host.querySelector<HTMLElement>(`[data-testid="team-memory-row"][aria-label="${title}"]`)!;
@@ -149,8 +150,9 @@ it("C05-8: eine andere Erinnerung anheften schließt die angefangene Änderung n
   inside("First", "Edit");
   type(field("Memory title"), "First, better");
   inside("Second", "Pin");
-  await vi.waitFor(() => expect(command).toHaveBeenCalled());
-  await settle();
+  expect(command).toHaveBeenCalledExactlyOnceWith({ op: "favorite", ids: ["b"], on: true });
+  await vi.waitFor(() => expect(row("Second").textContent).toContain("Unpin"));
+  expect(host.querySelector('[data-testid="team-memory-row"]')).toBe(row("Second"));
   expect(field("Memory title").value).toBe("First, better");
 });
 

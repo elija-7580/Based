@@ -33,6 +33,7 @@ export function syncProblem(status: Pick<StatusInfo, "state" | "detail">): strin
   const http = /^HTTP (\d{3})\b/.exec(detail)?.[1];
   if (http === "401" || http === "403") return TOKEN_REFUSED;
   if (http === "404") return NO_BASED_SERVER;
+  if (/^HTTP 409 on sync\/v2\/info(?:$|:)/.test(detail)) return "This server needs a newer sync format. Your changes stay on this device.";
   if (http) return `The server reported a problem (HTTP ${http}).`;
   // „Failed to fetch“, „Load failed“, „NetworkError …“: je Browser ein anderer Satz für dasselbe
   if (status.state === "offline" && !detail.includes(" · ")) return "Can’t reach the server. Changes are sent when it’s back.";

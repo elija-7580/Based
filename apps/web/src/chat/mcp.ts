@@ -230,7 +230,9 @@ export class McpRuntime {
 
   /** Ohne Netz oder bei einem kurz abwesenden Dienst gescheitert: neu versuchen. Eine abgelaufene Anmeldung hilft das nicht. */
   private worthRetrying(id: string, l: Live): boolean {
-    return l.conn.status === "failed" && !this.needsSignIn.has(id) && Date.now() >= l.again;
+    // The server can publish a changed sign-in while connect() is still settling.
+    // Let its handler classify the failure before replacing the pending attempt.
+    return l.status.status !== "connecting" && l.conn.status === "failed" && !this.needsSignIn.has(id) && Date.now() >= l.again;
   }
 
   /** Das Netz ist wieder da: Gescheitertes gleich noch einmal, ohne die Pause abzuwarten. */

@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AgentRunner, AgentStore, ChatStore, domain, githubIssueRowID, mustAsk, taskActivity, type GithubPull } from "@based/brain";
 import { plainText, WORKSPACE_TASKS_DATABASE_ID, type WorkspaceStore } from "@based/core";
 import { ServerAgents } from "../src/agent-engine.js";
+import { expectReceipt } from "./approval-receipt.js";
 import { storeRunBackend } from "../src/scheduler.js";
 import { startFakeGithub, type FakeGithub } from "./github-fake.js";
 import { auth, get, post, startApp } from "./helpers.js";
@@ -58,14 +59,14 @@ function cells(store: WorkspaceStore, rowID: string) {
   };
 }
 
-async function stack(script: ((ids: { row: string; request: string }) => Response)[]) {
+async function stack(script: ((ids: { row: string; request: string }, body: string) => Response)[]) {
   const github = await startFakeGithub();
   closers.push(() => github.close());
   const bodies: string[] = [];
   const ids = { row: "", request: "" };
   const model = (async (_url: unknown, init?: { body?: unknown }) => {
     bodies.push(String(init?.body ?? ""));
-    return (script[bodies.length - 1] ?? (() => say("Done.")))(ids);
+    return (script[bodies.length - 1] ?? (() => say("Done.")))(ids, bodies.at(-1)!);
   }) as unknown as NonNullable<ConstructorParameters<typeof ServerAgents>[1]["fetch"]>;
   const db = join(mkdtempSync(join(tmpdir(), "github-chain-")), "workspace.sqlite");
   const openApp = () => startApp({
@@ -163,14 +164,19 @@ describe("GitHub in Connections", () => {
 describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => {
   it("runs the whole chain against the simulated GitHub", async () => {
     const comment = "Thanks for the report. The gallery is fixed in the next release.";
-    // Nach einer Freigabe wiederholt das Modell den freigegebenen Aufruf mit genau derselben Eingabe (wie bei mail_send).
+    // Der Server führt den genehmigten Aufruf aus. Erst danach erhält das Modell das Ergebnis.
     const s = await stack([
       (ids) => callTool("t1", "github_issue", { issue: ids.row }),
       (ids) => callTool("t2", "github_comment", { issue: ids.row, body: comment }),
-      (ids) => callTool("t3", "github_comment", { issue: ids.row, body: comment }),
-      () => callTool("t4", "github_close_issue", { issue: REPO + "#1" }),
-      () => callTool("t5", "github_close_issue", { issue: REPO + "#1" }),
-      () => say("Answered and closed the issue."),
+      (_, body) => {
+        expectReceipt(body, "t2", "Comment posted on studio/site#1.");
+        return callTool("t3", "github_close_issue", { issue: REPO + "#1" });
+      },
+      (_, body) => {
+        expectReceipt(body, "t2", "Comment posted on studio/site#1.");
+        expectReceipt(body, "t3", "Closed studio/site#1 on GitHub.");
+        return say("Answered and closed the issue.");
+      },
     ]);
     const { app, github, agents, project, bodies } = s;
     const store = app.sync.store;
@@ -212,13 +218,16 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
     client.approve(runID, "t2", true);
     await until(() => agents.run(runID)?.data.status === "queued");
     await app.scheduler.cycle();
-    await until(() => agents.run(runID)?.data.approval?.callID === "t4", "approval for closing");
+    await until(() => agents.run(runID)?.data.approval?.callID === "t3", "approval for closing");
+    expect(agents.run(runID)?.data.approval?.name).toBe("github_close_issue");
     expect(github.snapshot()[REPO]!.issues[0]).toMatchObject({ state: "open", comments: [{ user: github.login, body: comment }] });
     await client.tick();
-    client.approve(runID, "t4", true);
+    client.approve(runID, "t3", true);
     await until(() => agents.run(runID)?.data.status === "queued");
     await app.scheduler.cycle();
     await until(() => agents.run(runID)?.data.status === "done", "run to finish");
+    expect(bodies).toHaveLength(4);
+    expect(agents.run(runID)?.data.result).toBe("Answered and closed the issue.");
     await github.settled();
     expect(github.snapshot()[REPO]!.issues[0]).toMatchObject({ state: "closed", comments: [{ body: comment }] });
     expect(github.requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path)).toEqual([
@@ -276,7 +285,11 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
 
   it("restores an open decision from SQLite, rejects stale approval after Stop, then comments once on explicit retry", async () => {
     const comment = (id: string) => () => callTool(id, "github_comment", { issue: REPO + "#1", body: "Reviewed." });
-    const s = await stack([comment("before"), comment("after"), comment("confirmed"), () => say("Commented.")]);
+    const s = await stack([comment("before"), comment("after"), (_, body) => {
+      expectReceipt(body, "before", "(interrupted – no result)");
+      expectReceipt(body, "after", "Comment posted on studio/site#1.");
+      return say("Commented.");
+    }]);
     const { github, agents } = s;
     await connect(s, github);
     await github.openIssue(REPO, "Check the gallery");
@@ -321,6 +334,8 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
     expect(decisions.filter(Boolean)).toHaveLength(1);
     await app.scheduler.cycle();
     await until(() => restored.run(run.id)?.data.status === "done", "resumed GitHub run");
+    expect(s.bodies).toHaveLength(3);
+    expect(restored.run(run.id)?.data.result).toBe("Commented.");
     await github.settled();
     await app.scheduler.cycle();
     expect(writes()).toEqual(["POST /repos/studio/site/issues/1/comments"]);

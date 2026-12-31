@@ -81,7 +81,7 @@ function RowList({ rows, label, onOpen, describe }: { rows: Block[]; label: stri
   const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => ref.current, estimateSize: () => POP_ITEM_H, overscan: 8 });
   // Der Fokus geht in die Liste (die Zeilen gibt es erst nach dem Messen, das Popover findet sie beim Öffnen noch nicht).
   useEffect(() => {
-    const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>("[role=listitem]")?.focus({ preventScroll: true }));
+    const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(".dbui-cal-popitem")?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, []);
   return (
@@ -90,11 +90,13 @@ function RowList({ rows, label, onOpen, describe }: { rows: Block[]; label: stri
         {virtualizer.getVirtualItems().map((vi) => {
           const row = rows[vi.index]!;
           return (
-            <button key={row.id} type="button" role="listitem" className="dbui-cal-popitem" data-list-row-id={row.id}
-              style={{ transform: `translateY(${vi.start}px)`, height: POP_ITEM_H }} onClick={() => onOpen(row.id)}>
-              <span className="dbui-cal-entry-title">{rowTitle(row)}</span>
-              {describe && <span className="dbui-hint">{describe(row)}</span>}
-            </button>
+            <div key={row.id} role="listitem" aria-posinset={vi.index + 1} aria-setsize={rows.length}>
+              <button type="button" className="dbui-cal-popitem" data-list-row-id={row.id} data-tip={rowTitle(row)}
+                style={{ transform: `translateY(${vi.start}px)`, height: POP_ITEM_H }} onClick={() => onOpen(row.id)}>
+                <span className="dbui-cal-entry-title">{rowTitle(row)}</span>
+                {describe && <span className="dbui-hint">{describe(row)}</span>}
+              </button>
+            </div>
           );
         })}
       </div>
@@ -115,7 +117,7 @@ const DayCell = memo(function DayCell({ day, out, isToday, writable, onCreate, h
       onClick={(e) => { const closing = dismissedPopover(); if (writable && !closing && !(e.target as HTMLElement).closest("button")) onCreate(day); }}>
       <div className="dbui-cal-day-head" style={{ height: WEEK_HEAD }}>
         {writable && <button type="button" className="dbui-cal-add" aria-label={`New page on ${formatDay(day, { month: "short", day: "numeric" })}`} onClick={() => onCreate(day)}><Icon name="plus" size={12} /></button>}
-        <span className="dbui-cal-num" aria-current={isToday ? "date" : undefined}>{n === 1 ? formatDay(day, { month: "short", day: "numeric" }) : n}</span>
+        <span className="dbui-cal-num" aria-current={isToday ? "date" : undefined}>{n === 1 && <span className="dbui-cal-month">{formatDay(day, { month: "short" })}&nbsp;</span>}{n}</span>
       </div>
     </div>
   );
@@ -142,7 +144,7 @@ const WeekRow = memo(function WeekRow({ first, top, height, lanes, focusMonth, t
         {layout.hiddenPerDay.map((n, i) => n > 0 && (
           <button key={i} type="button" className="dbui-cal-more" style={{ left: pct(i), width: pct(1), top: WEEK_HEAD + lanes * LANE_H, height: MORE_H }}
             aria-label={`${n} more on ${formatDay(first + i, { month: "long", day: "numeric" })}`} onClick={(e) => onMore(first + i, e.currentTarget)}>
-            +{n} more
+            +{n}<span className="dbui-cal-more-label"> more</span>
           </button>
         ))}
       </div>

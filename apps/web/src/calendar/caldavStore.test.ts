@@ -5,6 +5,8 @@
 // und nach einem langsamen Konto von selbst noch einmal.
 import { CALENDAR_UNSURE } from "@based/brain/calendar";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hiddenCalendarIDs } from "../shell/storage.js";
+import { calendarKey } from "./known.js";
 
 vi.mock("../mail/store.js", () => ({
   serverAccess: async () => ({ url: "https://test.invalid", token: "example" }),
@@ -36,6 +38,23 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const EVENTS = "GET /calendar/v1/events";
+
+it("retries when the only account is pending and the server returns 502, then publishes its events", async () => {
+  vi.useFakeTimers();
+  const store = caldavStore(), serve = globalThis.fetch;
+  let pending = true;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+    pending && String(input).includes("/events?")
+      ? Response.json({ problems: [{ account: ACCOUNT.id, message: "Reading calendars", pending: true }] }, { status: 502 })
+      : serve(input as string, init));
+  await store.load(true);
+  expect(caldavConnectionSource().items()[0]?.state).toBe("connecting");
+  pending = false;
+  answer = () => ({ calendars: [{ id: "c", name: "Team", readOnly: false }], events: [{ id: "team", title: "Check in" }] });
+  await vi.advanceTimersByTimeAsync(3100);
+  expect(store.getState().problems).toEqual([]);
+  expect(calendarStore().getState().events.map(e => e.id)).toContain("team");
+});
 
 it("dieselbe Woche wird nicht zugleich zweimal gefragt, nach dem Speichern aber neu", async () => {
   const store = caldavStore();
@@ -81,6 +100,11 @@ it("bleibt es stumm, hört das Fragen auf", async () => {
   asked = [];
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(asked.length).toBeLessThanOrEqual(12);
+  const [row] = caldavConnectionSource().items();
+  expect(row).toMatchObject({ state: "reconnect", stateText: expect.stringMatching(/try again/i) });
+  answer = () => ({ calendars: [], events: [] });
+  await row!.actions.find(a => a.id === "reconnect")!.run();
+  expect(store.getState().problems).toEqual([]);
 });
 
 it("eine unklare Antwort gilt nicht als gespeichert", async () => {
@@ -205,4 +229,29 @@ it("does not mistake a malformed pending flag for a calendar still being read", 
   expect(source.items()[0]).toMatchObject({ state: "reconnect", stateText: "Calendar unavailable" });
   answer = () => ({ calendars: [], events: [] });
   await vi.advanceTimersByTimeAsync(3100);
+  expect(asked.filter(path => path === EVENTS + " partial")).toHaveLength(1);
+});
+
+it("keeps calendar names, visibility and last check with their account, including an empty account", async () => {
+  const accounts = [ACCOUNT, { ...ACCOUNT, id: "b", user: "ben" }];
+  const calendar = { id: "https://calendar.example.org/path/", name: "Team", readOnly: false };
+  const store = caldavStore(), source = caldavConnectionSource();
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ accounts }));
+  answer = () => ({ calendars: [{ ...calendar, account: ACCOUNT.id }], events: [] });
+  await store.load(true);
+  expect(source.items().map(i => i.calendarRead)).toEqual([
+    { empty: false, detail: expect.stringMatching(/^Team · Last checked /) },
+    { empty: true, detail: expect.stringMatching(/Check calendar access.*Last checked /) },
+  ]);
+  const original = hiddenCalendarIDs.get();
+  try {
+    hiddenCalendarIDs.set([calendarKey(calendar.id)]);
+    const detail = source.items()[0]!.calendarRead!.detail;
+    expect(detail).toContain("All calendars hidden");
+    expect(detail).not.toContain(calendar.id);
+  } finally { hiddenCalendarIDs.set(original); }
+  // An older server provides the calendar without its owner. Don't guess.
+  answer = () => ({ calendars: [calendar], events: [] });
+  await store.loadEvents();
+  expect(source.items().map(i => i.calendarRead)).toEqual([undefined, undefined]);
 });

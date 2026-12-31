@@ -17,6 +17,7 @@
 .conn-group .conn-group + .conn-group { margin-top: var(--space-3); }
 .conn-row .conn-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 calc(var(--space-8) * 3); }
 .conn-text strong, .conn-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-text .t-desc[data-services] { white-space: normal; overflow-wrap: anywhere; }
 .conn-text strong { user-select: none; }
 .conn-empty { margin: 0; padding-inline: 0; }
 .conn-unread { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }

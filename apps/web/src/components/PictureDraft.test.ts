@@ -48,9 +48,10 @@ it("rejects overflow while a batch is being read without losing its earlier pict
   const draft = new PictureDraft();
   await Promise.all([draft.paste(paste([file(png), file(png), file(png)]).event),
     draft.paste(paste([file(jpeg), file(jpeg)]).event)]);
-  expect(draft.snapshot().images).toHaveLength(3);
+  expect(draft.snapshot().images).toHaveLength(4);
   expect(draft.snapshot()).toMatchObject({ busy: false, rejected: true });
   draft.dismissRejected();
+  draft.remove(3);
   await draft.paste(paste([file(jpeg)]).event);
   expect(draft.snapshot().images).toHaveLength(4);
   expect(draft.snapshot().error).toBeUndefined();
@@ -121,4 +122,20 @@ it("keeps the previous draft on a size error and reads the next valid paste afte
   await Promise.all([draft.paste(paste([bad]).event), draft.paste(paste([file(jpeg)]).event)]);
   expect(draft.snapshot().images.map(i => i.data)).toEqual([png, jpeg]);
   expect(draft.snapshot()).toMatchObject({ busy: false, rejected: true });
+});
+
+it("accepts exactly 6 MiB together, rejects one more byte, and lets the user replace a single image", async () => {
+  const draft = new PictureDraft();
+  const first = file(png), second = file(jpeg);
+  const bytes = 6 * 1024 * 1024 - first.size;
+  const padded = (extra: number) => new File([second, new Uint8Array(bytes + extra - second.size)], "last.jpg", { type: "image/jpeg" });
+  await draft.addFiles([first, padded(1)]);
+  expect(draft.snapshot().problems?.[0]?.reason).toContain("6 MB total");
+  const original = draft.snapshot().images[0];
+  await draft.addFiles([padded(0)], undefined, draft.snapshot().problems?.[0]);
+  expect(draft.snapshot().rejected).toBeFalsy();
+  expect(draft.snapshot().images).toHaveLength(2);
+  await draft.addFiles([second], undefined, draft.snapshot().images[1]);
+  expect(draft.snapshot().images[0]).toBe(original);
+  expect(draft.snapshot().images[1]?.data).toBe(jpeg);
 });

@@ -6,7 +6,7 @@
 // Server weg, beide arbeiten weiter und A stürzt ab; zum Schluss kommt der Server aus einer alten Sicherung zurück.
 // Verglichen wird der ganze Workspace, Record für Record.
 import { expect, test, type BrowserContext, type BrowserType, type Locator, type Page } from "@playwright/test";
-import { readArchive, readZipEntries, zipEntryData } from "@based/core";
+import { plainText, readArchive, readZipEntries, zipEntryData, type Block } from "@based/core";
 import { areaMain } from "./area-more.js";
 import { fork, type ChildProcess } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -23,9 +23,9 @@ const db = join(root, "server.sqlite");
 let server: ChildProcess | undefined;
 let url = "";
 
-async function startServer(port: number) {
+async function startServer(port = 0) {
   server = fork(script, [`http://localhost:${webPort}`, db, String(port), join(root, "backups")], { execArgv: ["--import", "tsx"], cwd: fileURLToPath(new URL("../../server", import.meta.url)), stdio: ["ignore", "ignore", "inherit", "ipc"] });
-  await new Promise<void>((done, fail) => { server!.once("message", () => done()); server!.once("exit", (c) => fail(new Error("server exited " + c))); });
+  return new Promise<number>((done, fail) => { server!.once("message", (p) => done(Number(p))); server!.once("exit", (c) => fail(new Error("server exited " + c))); });
 }
 async function stopServer(signal: "SIGTERM" | "SIGKILL") {
   const s = server; server = undefined;
@@ -135,9 +135,8 @@ async function looks(page: Page, dialog: Locator) {
 test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung", async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(420_000);
   const type = (playwright as unknown as Record<string, BrowserType>)[browserName]!;
-  const port = 20_000 + webPort + 6000 + (browserName === "webkit" ? 100 : 0);
+  const port = await startServer();
   url = `http://127.0.0.1:${port}`;
-  await startServer(port);
   await api("POST", "/account/v1/setup", { login: LOGIN, password: PASSWORD });
 
   const A = await device(type, "a", baseURL!);
@@ -341,5 +340,66 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await expect(c.getByTestId("block-editor").first()).toBeVisible();
     await C.ctx.close();
   });
-  await A.ctx.close(); await B.ctx.close();
+  await test.step("beide bearbeiten offline verschiedene Absätze, starten neu und verbinden in umgekehrter Reihenfolge", async () => {
+    const id = await call<string>(a, "command", { op: "createPage", title: "Offline paragraphs" });
+    const path = `/#page-${id}`;
+    const lines = (page: Page) => page.getByTestId("block-editor").locator("[data-editable-id]");
+    const paragraphs = (blocks: Block[]) => blocks.filter((block) => block.parent === `b:${id}`)
+      .sort((x, y) => x.sk < y.sk ? -1 : x.sk > y.sk ? 1 : 0).map((block) => plainText(block.text));
+    const saved = async (page: Page) => paragraphs([...(await records(page))].filter(([key]) => key.startsWith("block:")).map(([, data]) => JSON.parse(data) as Block));
+    const onServer = async () => {
+      const { records } = await api("GET", "/sync/v2/pull?after=0&limit=5000") as { records: { kind: string; data: Block }[] };
+      return paragraphs(records.filter((r) => r.kind === "block").map((r) => r.data));
+    };
+    await a.goto(path);
+    await a.getByTestId("block-editor-tail").click();
+    await a.keyboard.type("North");
+    await a.keyboard.press("Enter");
+    await a.keyboard.type("South");
+    await expect.poll(() => saved(a)).toEqual(["North", "South"]);
+    await same(a, b);
+    await b.goto(path);
+    await expect(lines(b)).toHaveText(["North", "South"]);
+    await expect.poll(onServer).toEqual(["North", "South"]);
+    await stopServer("SIGKILL");
+    for (const [page, index, text] of [[a, 0, " from A"], [b, 1, " from B"]] as const) {
+      await lines(page).nth(index).click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(text);
+    }
+    const onlyA = ["North from A", "South"], onlyB = ["North", "South from B"];
+    await expect.poll(() => saved(a)).toEqual(onlyA);
+    await expect.poll(() => saved(b)).toEqual(onlyB);
+    await A.ctx.close();
+    await B.ctx.close();
+    closeGate();
+    const first = await device(type, "b", baseURL!);
+    const second = await device(type, "a", baseURL!);
+    try {
+      await ready(first.page);
+      await ready(second.page);
+      expect(await saved(first.page)).toEqual(onlyB);
+      expect(await saved(second.page)).toEqual(onlyA);
+      // Nur den Abgleich von A zurückhalten. Die Web-App selbst bleibt für beide erreichbar.
+      const target = `${url}/**`;
+      await second.ctx.route(target, (route) => route.abort("internetdisconnected"));
+      await startServer(port);
+      await call(first.page, "syncNow");
+      await expect.poll(onServer, { timeout: 30_000 }).toEqual(onlyB);
+      await second.ctx.unroute(target);
+      openGate();
+      const both = ["North from A", "South from B"];
+      await same(second.page, first.page);
+      await expect.poll(onServer).toEqual(both);
+      for (const page of [first.page, second.page]) {
+        expect(await saved(page)).toEqual(both);
+        await page.goto(path);
+        await expect(lines(page)).toHaveText(both);
+      }
+    } finally {
+      openGate();
+      await first.ctx.close();
+      await second.ctx.close();
+    }
+  });
 });

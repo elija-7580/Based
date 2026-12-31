@@ -1,7 +1,7 @@
 {
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
-    "px": 112,
+    "px": 111,
     "button": 216,
     "astryx": 120,
     "popup": 46
@@ -201,9 +201,6 @@
     },
     "apps/web/src/tasks/TasksScreen.tsx": {
       "astryx": 8
-    },
-    "apps/web/src/tasks/tasks.css": {
-      "px": 1
     },
     "packages/database-ui/src/DatabaseView.tsx": {
       "button": 13

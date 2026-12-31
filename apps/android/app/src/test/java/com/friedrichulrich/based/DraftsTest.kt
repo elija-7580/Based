@@ -67,6 +67,68 @@ class DraftsTest {
         assertNull(PageDrafts("p", disk.files())["comment"])
     }
 
+    @Test fun writingAfterTheDiskRecoversKeepsTheNewestWords() = disk { disk ->
+        val files = disk.files()
+        val page = PageDrafts("p", files)
+        page.keep("comment", "First")
+        disk.write()
+        // The temporary file cannot be created. The old copy must still be readable after a restart.
+        val blocked = File(disk.root, "p.new")
+        assertTrue(blocked.mkdir())
+        page.keep("comment", "Second")
+        disk.waits.removeFirst()()
+        assertEquals("First", PageDrafts("p", disk.files())["comment"]?.text)
+        assertEquals("Second", PageDrafts("p", files)["comment"]?.text)
+        assertEquals(1, disk.waits.size)
+        page.keep("comment", "Third")
+        assertTrue(blocked.delete())
+        disk.write()
+        assertEquals("Third", PageDrafts("p", disk.files())["comment"]?.text)
+    }
+
+    @Test fun aFailedRenameOrDeleteIsRetried() = disk { disk ->
+        val files = disk.files()
+        val blocked = File(disk.root, "p.json")
+        assertTrue(blocked.mkdirs())
+        val child = File(blocked, "occupied")
+        assertTrue(child.createNewFile())
+        val page = PageDrafts("p", files)
+        page.keep("comment", "Waiting")
+        disk.waits.removeFirst()()
+        assertEquals("Waiting", files.read("p")?.texts?.get("comment")?.text)
+        assertFalse(File(disk.root, "p.new").exists())
+        assertTrue(child.delete())
+        assertTrue(blocked.delete())
+        disk.write()
+        assertEquals("Waiting", disk.files().read("p")?.texts?.get("comment")?.text)
+        assertTrue(blocked.delete())
+        assertTrue(blocked.mkdir())
+        assertTrue(child.createNewFile())
+        page.drop("comment")
+        disk.waits.removeFirst()()
+        assertEquals(1, disk.waits.size)
+        assertTrue(child.delete())
+        disk.write()
+        assertFalse(blocked.exists())
+    }
+
+    @Test fun backgroundingSavesWithoutWaitingForTheTypingDelay() = disk { disk ->
+        val jobs = mutableListOf<Pair<Long, () -> Unit>>()
+        val files = DraftFiles(disk.root) { after, act -> jobs += after to act }
+        files.enter("one")
+        val page = PageDrafts("p", files)
+        page.keep("comment", "Last words")
+        files.flush()
+        assertEquals(listOf(200L, 0L), jobs.map { it.first })
+        jobs.removeAt(1).second()
+        assertEquals("Last words", PageDrafts("p", disk.files())["comment"]?.text)
+        page.keep("comment", "More")
+        files.flush()
+        files.enter("two")
+        jobs.forEach { it.second() }
+        assertNull(disk.files().read("p"))
+    }
+
     @Test fun draftsOutlastTheApp() = disk { disk ->
         PageDrafts("p", disk.files()).run {
             keep("comment", "Not s"); keep("comment", "Not sent"); keep("field\nf", "120", "100"); keep("edit\nc", "Sent")

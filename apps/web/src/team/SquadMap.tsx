@@ -36,7 +36,7 @@ interface Actions {
   approvals: TasksUiState["approvals"];
   /** Nur lesen: Anfragen stehen da, entscheiden kann man sie hier nicht. */
   readOnly?: boolean | undefined;
-  decide: (run: string, call: string, tool: string, ok: boolean) => Promise<unknown>;
+  decide: (approval: TasksUiState["approvals"][number], ok: boolean) => Promise<unknown>;
 }
 
 function Decision({ readOnly, id, title, tool, args, input, preview, answer }: {
@@ -97,10 +97,10 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, readO
       </section>)}
       {approvals.map(a => {
         const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");
-        return owner && <Decision readOnly={readOnly} key={JSON.stringify([a.runID, a.callID])} id={owner.id}
+        return owner && <Decision readOnly={readOnly} key={JSON.stringify(a)} id={owner.id}
           title={owner.data.title + " · " + approvalText(a.name, a.input, askedPage(a.input))} tool={a.name} args={a.input}
           input={a.name === "remember" && memoryFacts(a.input).length ? memoryFacts(a.input).join("\n") : JSON.stringify(a.input, null, 2)}
-          answer={ok => decide(a.runID, a.callID, a.name, ok)} />;
+          answer={ok => decide(a, ok)} />;
       })}
       {pendingReviews(runs.filter(r => r.data.agentID === n.id)).map(r =>
         <Decision readOnly={readOnly} key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question} tool={r.tool} args={r.input}

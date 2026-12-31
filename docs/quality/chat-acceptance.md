@@ -57,3 +57,66 @@ keine eigenständige Projektleitung, externe Wirkung oder echte Geräteübergabe
 - Je Prüfstand PR-Head, Browserjobs, Merge-Commit, vollständigen Lauf auf `main`
   (`ci-logs`, `ts/status.txt`, „Umfang: voll“) und veröffentlichtes Mac-Artefakt mit Zielcommit festhalten.
   Simulator, echte Geräte, Mikrofon und Meeting jeweils mit eigenem Ergebnis ausweisen.
+
+## Gemeinsame Wiederholungsprüfung für #802
+
+Für Ausgangsstand und Kandidat denselben Befehlssatz, leere Profile, dieselben Gerätegrößen und
+denselben Rechner verwenden. Commit und lokale Änderungen vor jedem Durchgang protokollieren.
+
+```sh
+git rev-parse HEAD
+git status --short
+pnpm --filter @based/server exec vitest run test/workday-handoff.test.ts
+pnpm --filter @based/web exec vitest run src/screens/homeReview.test.tsx src/components/workdayComposer.test.tsx
+node --test --test-name-pattern Dauertest ci/release.test.mjs
+BASED_E2E_PORT=48806 ci/typecheck/run-ts.sh --fast --e2e-area 'chat-journey|daily-home|home-assign-approve|composer-draft|chat-mail-approval'
+BASED_E2E_PORT=48806 ci/typecheck/run-ts.sh --e2e
+node ci/deps-audit.mjs
+```
+
+Der Servertest unterbricht die Planung nach einer gespeicherten Antwort und verwirft die
+Bestätigung einer bereits übernommenen Freigabe. Zwei gleichnamige Projekte müssen auf beiden
+SQLite-Clients und dem Server getrennt bleiben. Beide Datenformate durchlaufen die echten
+Sync-Routen im Prozess. Nur der Testpostausgang darf eine Nachricht enthalten.
+
+Auf Daily Home müssen die heutige Aufgabe, eine beantwortbare Rückfrage und der Fortschritt
+im Projekt zusammen mit dem Hinweis auf die ausgefallene Mailquelle sichtbar bleiben.
+Der Komponententest prüft getrennte Eingaben mit simuliertem Diktat und Testdateien.
+Für die gemeinsame Abnahme zusätzlich einen Auftrag mit Foto und PDF vom Panel bis zum
+Projektergebnis verfolgen. Auf Home Prioritäten, Entscheidung, Projektfortschritt und die
+ausgefallene Quelle prüfen. Die Antwort vom zweiten Gerät, den Netzabbruch und den Neustart des Workers
+auf zwei verbundenen Testclients wiederholen. Getrennte Teilprüfungen reichen dafür nicht aus.
+
+### Dauertest im isolierten Container
+
+Einen unveränderlichen Export des zu prüfenden Commits ohne private Dateien vorbereiten.
+Im Export die zum Linux-Container passenden Abhängigkeiten aus dem Lockfile installieren.
+Den vollständigen Commit aus dem Quell-Checkout als `REV` setzen und vor dem Start mit dem
+Export abgleichen. Im Export mit Bash ausführen. Die Belege bleiben außerhalb des Mounts.
+
+```bash
+set -euo pipefail
+export BASED_SOAK_REVISION="${REV:?full commit required}"
+out=$(mktemp -d)
+echo "$out"
+check_day() {
+  local name=$1 id
+  shift
+  id=$(scripts/automation-day.sh "$@")
+  printf '%s\n' "$id" > "$out/$name.id"
+  node ci/automation-day.mjs "$REV" "$id" "$@" > "$out/$name.json"
+}
+check_day simulation --simulate
+check_day pilot --pilot
+check_day day
+```
+
+`docker logs -f <ID>` zeigt den Fortschritt. Der Prüfer wartet auf das Ende des Containers.
+Bei unterbrochener Beobachtung denselben Prüfer mit der gespeicherten ID und demselben Modus
+erneut aufrufen. Das JSON enthält auch bei fehlgeschlagener Prüfung den Container-Exitcode,
+Start, Ende und die ursprünglichen Prüfpunkte, sofern Docker sie liefern konnte.
+Nur ein erfolgreicher Prüferlauf ohne Option zählt als Tag. Er verlangt 24 vollständige
+Runden in mindestens 86.400.000 ms, je 24 Auslösungen aus allen sieben Quellen, 168 Ergebnisse,
+Aufrufe und MCP-Nachweise und keinen Versand. Die Zuordnung zu eindeutigen IDs prüft
+`apps/server/test/automation-day.ts` während des Laufs. Bei Änderungen am geprüften Code
+den Nachweis am neuen Stand wiederholen. Teilläufe werden nie addiert.

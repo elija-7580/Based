@@ -37,3 +37,15 @@ it("uses the session index for writing and local runs only while allowed", async
   expect(await personal()).not.toContain("Water");
   expect(await pack()).not.toContain("Water");
 });
+
+it("keeps denied chat memories available for owner corrections and out of both conversation prompts", async () => {
+  const store = new WorkspaceStore({ node: "test", persistence: new MemoryPersistence() });
+  const host = new BrainHost(store);
+  host.brain.saveOwn({ title: "Delivery", kind: "Decision", body: "On Monday.\n\nChat: [Open chat](based://chat/proposal)" });
+  const prompt = () => host.handle({ op: "chatContext", query: "When is delivery?" });
+  expect(await prompt()).toContain("Monday");
+  new AgentStore(store).saveMain(d => { d.permissions.rules = "deny based.read_chat(proposal)"; });
+  expect(await prompt()).not.toContain("Monday");
+  expect(await host.handle({ op: "memories", activeOnly: true })).toEqual([]);
+  expect(await host.handle({ op: "memories" })).toMatchObject([{ title: "Delivery" }]);
+});

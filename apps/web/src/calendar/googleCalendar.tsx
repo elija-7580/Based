@@ -32,14 +32,21 @@ export async function addGoogleCalendar(mailbox: string, signal: AbortSignal = n
   return account;
 }
 
-export function GoogleCalendarForm({ onDone, onCancel }: { onDone(message?: string): void; onCancel(): void }) {
+/** A failed event query for another account does not invalidate the list of Google sign-ins. */
+export function googleCalendarMissing(mailbox: string): boolean {
+  const c = caldavStore().getState();
+  return !!c.server && c.loaded && !c.unread && (!c.failed || c.accounts.length > 0) &&
+    !c.accounts.some(a => a.auth === "google" && a.mailbox === mailbox);
+}
+
+export function GoogleCalendarForm({ mailbox, onDone, onCancel }: { mailbox?: string; onDone(message?: string): void; onCancel(): void }) {
   const mail = mailStore();
   const dav = caldavStore();
   const m = useSyncExternalStore(mail.subscribe, mail.getState);
   const c = useSyncExternalStore(dav.subscribe, dav.getState);
   useEffect(() => { void mail.init(); void dav.load(); }, [mail, dav]);
   // Google-Anmeldungen am Server, die den Kalender noch nicht haben.
-  const open = m.accounts.filter((a) => a.auth === "google" && !c.accounts.some((x) => x.auth === "google" && x.mailbox === a.id));
+  const open = m.accounts.filter(a => a.auth === "google" && (!mailbox || a.id === mailbox) && googleCalendarMissing(a.id));
   const [chosen, setChosen] = useState<string>();
   const [other, setOther] = useState(false);
   // undefined: wird geprüft; false: der Server kennt Google Calendar nicht (älter, oder Kalender abgeschaltet).
@@ -48,7 +55,7 @@ export function GoogleCalendarForm({ onDone, onCancel }: { onDone(message?: stri
   const [failure, setFailure] = useState<string>();
   const active = useRef<AbortController | undefined>(undefined);
   const account = open.find((a) => a.id === chosen) ?? open[0];
-  const ready = m.availability === "ready" && !m.error && c.loaded && !c.failed;
+  const ready = m.availability === "ready" && !m.error;
   const accountID = ready && !other ? account?.id : undefined;
 
   useEffect(() => {
@@ -66,6 +73,21 @@ export function GoogleCalendarForm({ onDone, onCancel }: { onDone(message?: stri
   useEffect(() => () => active.current?.abort(), []);
 
   if (m.availability === "loading" || (m.availability === "ready" && !m.error && !c.loaded)) return <p role="status" className="t-desc">Checking your Based server…</p>;
+  if (busy) return (
+    <div className="conn-form">
+      <p className="t-desc" role="status">Finish signing in with Google. Leave Calendar allowed on Google’s page.</p>
+      <BasedButton label="Cancel sign-in" variant="ghost" onClick={() => { active.current?.abort(); setBusy(false); }} />
+    </div>
+  );
+  if (!other && ((mailbox && !accountID) || (c.server && (c.unread || m.error || (c.failed && !c.accounts.length))))) return (
+    <div className="conn-form">
+      <p role="alert" className="t-desc">Check your Google sign-in and calendar accounts before continuing.</p>
+      <div className="conn-form-actions">
+        <BasedButton label="Cancel" variant="ghost" onClick={onCancel} />
+        <BasedButton label="Try again" onClick={() => { void mail.init(true); void dav.load(true); }} />
+      </div>
+    </div>
+  );
   // Keine passende Anmeldung (oder kein Server): das Gmail-Formular, Kalender vorgewählt. Es prüft den Server selbst.
   if (!accountID || !account) return <AddMailConnection google calendar onDone={onDone} onCancel={open.length && other ? () => setOther(false) : onCancel} />;
 
@@ -75,7 +97,11 @@ export function GoogleCalendarForm({ onDone, onCancel }: { onDone(message?: stri
     active.current = stop;
     setBusy(true); setFailure(undefined);
     addGoogleCalendar(account.id, stop.signal).then(
-      (done) => { if (done && !stop.signal.aborted) onDone(`Connected Google Calendar for ${done.email}.`); },
+      (done) => {
+        if (stop.signal.aborted) return;
+        if (done) onDone(`Connected Google Calendar for ${done.email}.`);
+        else setBusy(false);
+      },
       (e: unknown) => { if (!stop.signal.aborted) { setBusy(false); setFailure(message(e)); } },
     );
   };
@@ -86,13 +112,12 @@ export function GoogleCalendarForm({ onDone, onCancel }: { onDone(message?: stri
         {open.length > 1 ? <BasedPicker label="Google account" value={account.id} options={open.map((a) => ({ id: a.id, label: a.email }))} onChange={(id) => { setChosen(id); setFailure(undefined); }} /> : null}
         <p className="t-desc">Your calendars then show in Calendar and on Home, and you can add, change and delete events. Chat and agents do not use this connection; they reach Google Calendar through Google Workspace tools.</p>
         {able === false && !failure ? <p className="t-desc" role="alert">This Based server cannot connect Google Calendar yet. Update it, or check that calendars are turned on, and try again.</p> : null}
-        {busy ? <p className="t-desc" role="status">Finish signing in with Google. Leave Calendar allowed on Google’s page.</p> : null}
         {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
-        <div><BasedButton variant="ghost" disabled={busy} label="Use another Google account" onClick={() => setOther(true)} /></div>
+        {!mailbox ? <div><BasedButton variant="ghost" label="Use another Google account" onClick={() => setOther(true)} /></div> : null}
       </div>
       <div className="conn-form-actions">
-        <BasedButton label={busy ? "Cancel sign-in" : "Cancel"} variant="ghost" onClick={() => { active.current?.abort(); if (busy) { setBusy(false); return; } onCancel(); }} />
-        <BasedButton label="Sign in with Google" variant="primary" busy={busy} disabled={!able} onClick={signIn} />
+        <BasedButton label="Cancel" variant="ghost" onClick={onCancel} />
+        <BasedButton label="Sign in with Google" variant="primary" disabled={!able} onClick={signIn} />
       </div>
     </div>
   );

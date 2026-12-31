@@ -22,7 +22,7 @@ function setup() {
     contextPack: (id) => a(() => agents.contextPack(id)), plans: () => a(() => agents.plans()),
   };
   const queue = (title: string, extra: Partial<RunData> = {}) => agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title, instructions: title, ...extra }).id;
-  return { store, agents, backend, reads, queue };
+  return { store, agents, chats, backend, reads, queue };
 }
 
 /** Engine, die je Auftrag wartet, bis der Test sie beendet, und auf Stop erst danach reagiert. */
@@ -140,6 +140,25 @@ it("ein Lauf ohne gesetzte Budgets liest die übrigen Läufe nicht; mit Monatsbu
   await runner.start(s.queue("two"));
   await new Promise((r) => setTimeout(r, 0));
   expect(s.reads.all).toBe(1);
+});
+
+it.each(["result", "failed"])("sichert den Text vor der Fortsetzung der Engine und danach auch %s", async (end) => {
+  const s = setup(), id = s.queue("Briefing");
+  const load = () => s.chats.load(s.agents.run(id)!.data.chatID!);
+  let before: ReturnType<typeof load> = [];
+  const engine: ChatEngine = {
+    label: "local",
+    async *run() {
+      yield { type: "text", text: "Ready." };
+      before = load();
+      if (end === "failed") throw new Error("Late failure");
+    },
+  };
+  await new AgentRunner({ backend: s.backend, engine: () => engine }).start(id);
+  expect(before).toMatchObject([{ type: "userMessage", text: "Briefing" }, { type: "text", text: "Ready." }]);
+  const last = end === "failed" ? { type: "failed", message: "Late failure" } : { type: "result", text: "Ready.", isError: false };
+  expect(load()).toMatchObject([...before, last]);
+  expect(s.agents.run(id)?.data.status).toBe(end === "failed" ? "failed" : "done");
 });
 
 it("je Modellanfrage zwei Schreiben am Lauf: reservieren, dann buchen und freigeben zusammen", async () => {

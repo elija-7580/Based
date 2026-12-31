@@ -25,3 +25,22 @@ describe("Projekt-Chat zum Lesen", () => {
     expect(JSON.stringify(answer)).not.toContain("doctype");
   });
 });
+
+it("keeps the original question and shows both project findings only after the last result", () => {
+  const data = { projectID: "p", kind: "subagent", squadID: "team", status: "done", agentID: "a" };
+  const lead = { id: "lead", name: "Lead", updatedAt: 1, data: { ...data, title: "Check", instructions: "Review seats", startedAt: 1,
+    result: "Dispatched", squadPartIDs: ["one", "two"] } };
+  const part = (id: string, result: string) => ({ id, name: id, updatedAt: 2, data: {
+    ...data, title: id, parentID: lead.id, startedAt: 2, squadPart: true, result,
+  } });
+  const first = part("one", "37 seats");
+  const pending = projectTurns(thread([], [lead, first]), () => undefined);
+  expect(pending[0]!.runs).toEqual([{ t: "Review seats" }]);
+  expect(JSON.stringify(pending)).not.toContain("Dispatched");
+  expect(pending[1]!.tools).toEqual([]);
+  const done = projectTurns(thread([], [lead, first, part("two", "Receipt 42")]), () => undefined);
+  expect(done).toHaveLength(2);
+  expect(JSON.stringify(done)).toContain("37 seats");
+  expect(JSON.stringify(done)).toContain("Receipt 42");
+  expect(done[1]!.tools!.map(t => t.id)).toEqual(["copy"]);
+});

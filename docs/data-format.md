@@ -33,6 +33,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Datum ohne Uhrzeit | **fest (BSD-578): trägt den Kalendertag `day` / `endDay`**, gilt in jeder Zeitzone | neue Werte sind eindeutig; ältere ohne `day` bekommen ihn bei der nächsten Änderung |
 | Wer hat geschrieben (`createdBy`, `updatedBy`, Personen-Werte) | fest als Regel: **`"me"` heißt „der Besitzer des Workspaces“** (s. u.) | kein Record wird je umgeschrieben; das erste Konto setzt einmal `workspace.ownerID` |
 | Herkunft Mensch/Agent (`origin`, `author`) | im Format (BSD-522) | – |
+| Projektaufträge (31. 12. 2026) | Optional enthält der Lauf der Leitung in `squadPartIDs` die Kennungen ihrer Teilaufträge. `squadQuestion` am Teilauftrag enthält `id`, `text` und nach Klärung optional `answer`. Abhängigkeiten verwenden weiterhin `dependsOn`. | Ohne Liste werden wie bisher die zugehörigen Teilaufträge über die Elternkennung ermittelt. Eine fehlende Antwort lässt den Teilauftrag auf derselben Kennung warten. Keine Umschreibung beim Öffnen. |
 | Agenten und Squads (11. 12. 2026) | additiv: neue Record-Art `agentSquad` (Leitung, Mitglieder), optionale Felder `role`/`instructions` am Agenten und `system`/`squadID` am Lauf | ältere Apps lassen die neue Art und die Felder unangetastet (ADR 0002); nichts wird umgeschrieben |
 | Uhrzeit an Transkript-Ereignissen (11. 12. 2026) | additiv: fertige Ereignisse eines Agenten-Laufs tragen `at` (ms seit 1970); die Ereignisse sind „loose“, ältere Apps lassen das Feld stehen | ältere Transkripte haben keine Zeiten: die Lauf-Seite zeigt dann nur die Schritte, nichts wird nachgetragen |
 | Kommentare an Aufgaben (11. 12. 2026) | neue Record-Art `taskComment` unter „w“ (`props.comment`: `rowID`, `author`, `body`, optional `runIDs`/`runID`); Läufe aus einer @Erwähnung tragen `assignee` = `comment:<wert>` | ältere Apps kennen die Art nicht und lassen die Records unberührt; die Aufgabenzeile selbst ändert sich nicht |
@@ -77,6 +78,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Optionale Ergebnisprüfung (16. 12. 2026) | `project.autoReview` aktiviert für neue projektgebundene Delegationen eine werkzeugfreie Bewertung. `agentTask.goalReview` hält Phase, Eingabeschlüssel und ggf. Empfehlung. Die Eingabe wird aus Auftragsziel, Projektziel, Antworten und Ergebnissen desselben Projekts berechnet. | Fehlende Felder bedeuten manuell. Eine schon begonnene Prüfung wird nach einem Abbruch nicht erneut bezahlt. Ältere Runner kennen die Bewertung nicht und können die normale manuelle Prüfung anzeigen. Keine Migration. |
 | Projektbudget (16. 12. 2026) | Optional am Lauf `budgetHold` mit `eur` und Ablauf `until` in Swift-Sekunden sowie `costByMonthEUR` nach Kalendermonat (YYYY-MM). Beträge ohne Monatsangabe zählen zum Startmonat. | Ältere Runner beachten Reservierungen nicht. Keine Migration. |
 | Serverfreigaben (16. 12. 2026) | Der Lauf hält in `approval.server` und bei Bestätigung in `resume.server` dieselbe optionale Anforderungs-ID. Die Ausführung ist an das Journal des anfragenden Servers gebunden. | Zur Fortsetzung App und Server zusammen aktualisieren. Alte Anfragen ohne ID behalten den lokalen Pfad. |
+| Einzelne Freigaben (31. 12. 2026) | `agentRun` kann in `approval.scope` und `resume.scope` die Frage (`id`), Lauf, Versuch, Agent, ggf. Projekt, Gespräch, Gerät und Konto sowie `effect` (Lesen, Ändern oder Außenwirkung) und `expiresAt` (Unix-Millisekunden, 24 Stunden ab Anfrage) festhalten. Werkzeug, Aufrufkennung und Eingaben bleiben in den bisherigen Feldern. `pendingEffect` hält die Aufrufkennung ab Beginn einer Außenwirkung bis zur bestätigten Antwort fest. | Keine Migration. Fragen ohne `scope` werden im bisherigen Journalformat geprüft. Neuere Server beziehen den Umfang in den vorhandenen Prüfwert ein. Bei offenem Ausgang bleibt die Wiederholung gesperrt. App und Server zusammen aktualisieren. Tests in `apps/server/test/approval-scope.test.ts`. |
 | Gespräch mit dem Hauptagenten (28. 12. 2026) | Additiv: optionales Feld `conversation` am Lauf (heute nur `"main"`). Mit `kind: "chat"` ist der Lauf eine Nachricht des Nutzers samt Antwort, sonst ein Auftrag, der daneben läuft; `result` darf dort bis 20 000 Zeichen lang sein. | Keine Migration, nichts wird umgeschrieben. Ältere Apps zeigen die Mitschriften der Antworten als einzelne Chats, ein älterer Server beantwortet neue Nachrichten nicht: Server und Apps zusammen aktualisieren. Test: `packages/brain/test/conversation.test.ts`. |
 | Der Hauptagent meldet sich (28. 12. 2026) | Additiv: am Zeitplan `checkIn` (`from`, `to` als volle Stunden in dessen Zeitzone, `seen` mit kurzen Kennungen dessen, was beim letzten Mal anstand; feste Kennung `CHECK_IN_ID`) und `conversation` (`"main"`: Das Ergebnis geht ins Gespräch); am Lauf `quiet` (nachgesehen, nichts gefunden) und die Rolle `watcher`; an einer Mitteilung das Ziel `{ type: "conversation", id: "main" }`. | Keine Migration, bestehende Routinen bleiben, wie sie sind. Ältere Apps und Server zeigen den Zeitplan als gewöhnliche Routine „Check-in“ und beachten Stunden und „nur bei Neuem“ nicht: Server und Apps zusammen aktualisieren. Test: `packages/brain/test/check-in.test.ts`. |
 | Merken aus dem Gespräch (28. 12. 2026) | Additiv: optionales Feld `keepDecisions` (nur `true`) am Lauf einer Nachricht. Die Mitschrift bekommt danach dieselben Ereignisse `memorySuggestion` und `memoryDecision` wie ein Chat. | Keine Migration. Ohne das Feld (ältere Apps, ausgeschalteter Schalter) wird nichts gemerkt; ein älterer Server beachtet es nicht. Test: `packages/brain/test/conversation.test.ts`. |
@@ -168,6 +170,12 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
   alte Records bleiben gültig.
 - Was sich noch ändern darf: abgeleitete Indizes in der Datei und ihr Ort am Mac.
 
+## Zuordnung der Kalender zu Konten (31.12.2026)
+
+`GET /calendar/v1/events` liefert je Kalender optional `account`, die bereits in `GET /calendar/v1/accounts` sichtbare Kennung.
+Beide Antworten sind dem Besitzer vorbehalten. Ältere Apps ignorieren das Feld. Fehlt es bei mehreren Konten, ordnet die
+App die Kalender keinem einzelnen Konto zu. Keine Dateiänderung und keine neuen Workspace-Records.
+
 ## Workspace-Kalender und Inbox-Übertragungen (16.12.2026)
 
 - Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Abgleich je Feld und je Tag zusammen (`docs/sync-protocol.md`).
@@ -180,6 +188,20 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 - Ein Capture erzeugt eine Seite und einen `notification`-Record mit `kind=capture`. Deren IDs leiten sich aus Quelle und Transfer-ID ab. Das wiederholte Zustellen eines bereits gespeicherten Transfers erzeugt keine zweite Seite. Die Datei liegt im Asset-Speicher. Die Seite und `captureFile` verweisen auf ihren Hash. Text und Bildbeschriftungen sind unabhängig vom Modell nutzbar.
 - `captureSuggestion` ist ein Vorschlag. `captureFiling` meldet den Stand einer automatischen Kopie mit `pending`, `copied` oder `failed`. Die Freigabe des konkreten Zielordners sowie die Regeln und Wiederholungen verwaltet der Server. Ein synchronisierter Vorschlag allein gestattet keine Kopie.
 - Ältere Tabs können die Sperre für den schreibenden Store halten. Der neue Client verlangt für Kalenderänderungen, Importe und Eingang eine Antwort des passenden Typs. Ohne Antwortwert bleibt der Vorgang offen. Vor einem Versionswechsel Arbeit sichern und alle offenen Based-Fenster derselben Adresse schließen.
+
+### 31.12.2026 · Bestätigung einer Watch-Notiz
+
+Nach der dauerhaften Ablage im iPhone-Eingang sendet WatchConnectivity eine zusätzliche Nachricht
+`{kind: "based.watch.queued.v1", id: <UUID>}` an die Uhr. Eine Wiederholung nutzt dieselbe UUID.
+Ältere iPhone-Apps senden keine Bestätigung. Die neue Watch-App behält dann ihre Kopie und erlaubt nach
+drei automatischen Versuchen weiterhin den manuellen Versand. Der iPhone-Eingang bleibt bis zur dauerhaften
+Speicherung im Workspace erhalten. Übertragungsformat der Datei, Ausgangsindex, Workspace und Record-IDs bleiben
+unverändert.
+
+Bei der vorübergehenden Inbox-Vorschau auf der Uhr bedeutet `status: "preview"` einen lokal gespeicherten,
+noch nicht vollständig abgeglichenen Stand ohne mögliche Entscheidung. `status: "sync"` meldet, dass wegen des
+Abgleichs keine Entscheidung gespeichert wurde. Frühere Watch-Apps behandeln beide Werte wie andere unbekannte
+Antworten und verweisen auf das iPhone.
 
 ### Calendar routine ownership
 
@@ -524,3 +546,47 @@ der Anmeldung, Freigabe für das eigene Netz, nur Lesen, Rechner) und am Mac `br
 ## Bildnachrichten in Agentenläufen
 
 `agentRun.props.run.pictureCount` und `userMessage.pictureCount` sind optionale Zahlen. Die Bilder liegen bis zum Start des zugehörigen Laufs nur im Arbeitsspeicher des ausführenden Servers. Nach einem Neustart ohne Bilder schlägt die Anfrage fehl. Ein neuer Versuch erfordert erneutes Senden mit den Bildern. Alte Einträge bleiben unverändert. Die Bildroute setzt einen aktualisierten Server voraus.
+
+### Fristentscheidungen und Nachfassen · 31.12.2026
+
+Erst nach einer bestätigten Aktion entsteht für die Aufgabe ein eigener Block vom Typ `agentCommitment` unter `w`
+mit der Kennung `derivedID("agentCommitment", taskRowID)`. In `props.commitment` stehen `v: 1`, die `taskRowID`
+und `decisions`. Eine Entscheidung hält den vorherigen und den gewählten Kalendertag (`before`, `after` als
+`YYYY-MM-DD`), Zeitpunkt, Auswahl und abgeleitete Kennungen der Frage und Belege fest. Das optionale `follow`
+enthält Beginn und Fälligkeit in Unix-Millisekunden, Zustand und abgeleitete Kennungen der Antwortkanäle und,
+soweit bekannt, von Kontakt oder Mailverlauf, Projekt und Zeitraum. Beide können mit `runID` auf die Bestätigung verweisen.
+Absender, Kontonamen und Nachrichtentexte werden hier nicht gespeichert. Ältere Clients können die Aufgabe
+weiter nutzen. Unbekannte Versionen oder Zustände werden nicht überschrieben. Das Lesen verändert keine
+bestehenden Aufgaben, Erinnerungen oder Dateien. Es gibt keine neue Tabelle und keine Migration.
+
+### Lesestand des Tagesbriefings · 31.12.2026
+
+Ein erfolgreicher Hauptgesprächs- oder Check-in-Lauf kann im vorhandenen Run-Record ein optionales
+`briefing` tragen. `atMs` ist der Lesezeitpunkt in Unix-Millisekunden. `cursors` enthält je `source`
+und `account` den letzten Abruf (`fetchedMs`), den letzten sichtbaren Stand (`shownMs`) und bei Lücken
+den frühesten offenen Zeitpunkt (`gapFromMs`). `seen` und optional `unshown` sind abgeleitete Kennungen
+von gelesenen beziehungsweise noch nicht gezeigten Versionen. `attention` und optional `answered`
+speichern abgeleitete Kennungen für offene Entscheidungen und erkannte Antworten. Die optionalen
+`choices` ordnen Aufgaben-IDs und Entscheidungsschlüssel für die nächste Antwort einander zu.
+Sie erteilen keine Freigabe. Die Quelltexte der Nachrichten und Kontonamen werden nicht in den
+Lesestand kopiert. Ein stiller Lauf ändert den letzten gezeigten Stand nicht. Fehlt der Lesestand,
+kann der nächste Abruf mit einem überlappenden Tagesfenster beginnen. Es gibt keine Migration.
+Der kontrollierte Ablauf steht in `apps/server/test/main-agent-days.test.ts`.
+
+## Warteschlange und Wiederaufnahme
+
+Am `agentRun` sind `paused` (Boolean), `priority` (`high`, `normal`, `low`) und `queueRevision` (ganze Zahl) optional.
+Fehlende Angaben bedeuten aktiv, normale Priorität und Revision `0`. Jede Änderung von Pause oder Priorität erhöht
+die Revision. Der ausführende Server übernimmt Einstellungen nur für den passenden Versuch mit neuerer Revision.
+Freigaben, Transkript, Modell, Kosten und Lease bleiben dabei erhalten. Eine sichere Fortsetzung nutzt die bestehende
+`chatID` und ergänzt den Verlauf ab dem letzten gespeicherten Stand. Das optionale Feld `incomplete: true` eines
+`notice`-Ereignisses markiert den Abbruch am Antwort- oder Schrittlimit. Vorhandene Hinweise bleiben lesbar.
+
+`agentTask.props.task.planRetry` ist optional. `until` bezeichnet den nächsten Planversuch in Swift-Sekunden,
+`tries` zählt die bisherigen Wartezeiten wegen Überlast oder Kontingent. Ohne Feld gilt keine Wartezeit.
+
+Der Server legt bei der ersten Geräteübernahme lokal `server_run_claims` an (`CREATE TABLE IF NOT EXISTS`).
+`step` (Primärschlüssel) und `holder` sind Hashwerte, `until` ist der Ablauf in Unix-Millisekunden.
+`approved` markiert Schritte mit Freigabe. Beim nächsten Zugriff entfallen abgelaufene gewöhnliche Zusagen.
+Der Nachweis einer vergebenen Freigabe bleibt über deren Ablauf hinaus erhalten. Die Tabelle nimmt nicht am
+Abgleich teil. Bestehende Records und die Version der Workspace-Datei bleiben unverändert.

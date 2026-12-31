@@ -7,9 +7,9 @@ type Anchor = { text: string; start: number; end: number };
 type Recorder = { stop(): void; abort(): void };
 type Result = (anchor: Anchor, words: string, error?: string) => void;
 export type DictationReceiver = { current: Result | undefined; recipient: string | undefined };
-type Events = { preview(text: string, stream?: MediaStream): void; transcribing(): void; finish(words: string, error?: string): void };
+type Events = { preview(text: string, stream?: MediaStream): void; transcribing(): void; finish(words: string, error?: string): void; valid(): boolean };
 type Progress = { phase: "active" | "stopping"; message: string; since?: number; stream?: MediaStream };
-type Run = { recorder?: Recorder; unsubscribe(): void };
+type Run = { recorder?: Recorder; unsubscribe(): void; valid(): boolean };
 
 const drafts = new WeakMap<object, Map<string, DraftDictation>>();
 
@@ -64,24 +64,24 @@ class DraftDictation {
   }
   stop() {
     if (this.progress?.phase !== "active") return;
+    if (!this.running?.valid()) return this.cancel();
     this.publish({ phase: "stopping", message: "" });
     this.running?.recorder?.stop();
   }
-  start(owner: DictationReceiver, anchor: Anchor, capture: (events: Events) => Recorder) {
+  start(owner: DictationReceiver, anchor: Anchor, valid: () => boolean, capture: (events: Events) => Recorder) {
     if (this.running || !this.receivers.has(owner)) return;
     if ([...this.receivers].some(r => r.recipient !== owner.recipient)) {
       owner.current?.(anchor, "", "Recipient changed. Check the conversation before dictating.");
       return;
     }
-    const login = syncConfig.get();
-    const run: Run = { unsubscribe: syncConfig.subscribe(() => {
-      if (this.running === run && syncConfig.get() !== login) this.cancel();
+    const run: Run = { valid, unsubscribe: syncConfig.subscribe(() => {
+      if (this.running === run && !valid()) this.cancel();
     }) };
     this.running = run;
     this.publish({ phase: "active", message: "Starting microphone…" });
     const finish = (words: string, error?: string) => {
       if (this.running !== run) return;
-      if (!this.receivers.size || syncConfig.get() !== login) return this.cancel();
+      if (!this.receivers.size || !valid()) return this.cancel();
       this.running = undefined;
       run.unsubscribe();
       this.publish();
@@ -91,7 +91,7 @@ class DraftDictation {
     };
     try {
       run.recorder = capture({
-        finish,
+        finish, valid,
         transcribing: () => {
           if (this.running === run) this.publish({ phase: "stopping", message: "Transcribing…" });
         },

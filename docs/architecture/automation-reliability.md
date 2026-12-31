@@ -40,7 +40,7 @@ hat, schreibt nichts. Die Regel steht in `packages/brain/src/agents/recovery.ts`
 | Termin eines fremden Kalenders, Server führt selbst aus | die App legt den Lauf an (Zusage `new`), der Server führt ihn aus |
 | Älterer Server (404) | wie bisher; zwei offene Geräte können dort doppelt laufen |
 | Ältere App neben neuer | die ältere fragt nicht und kann denselben Lauf beginnen |
-| Server startet zwischen Zusage und Abgleich neu | die Zusage ist weg (sie steht im Speicher); ein zweites Gerät kann in diesen ein, zwei Sekunden beginnen |
+| Server startet zwischen Zusage und Abgleich neu | die Zusage bleibt in `server_run_claims` erhalten. Andere Geräte warten auf den Ablauf, eine unbestätigte Freigabe wird nicht erneut vergeben |
 
 ## Läufe erholen sich selbst (22.12.2026)
 
@@ -63,8 +63,13 @@ und danach auf jemanden warteten, der „Try again“ drückt.
   mehr folgt.
 - **Beenden:** `AgentRunner.shutdown()` übergibt laufende Läufe, bevor Datenbank und Agenten-Sitzungen schließen
   (`Scheduler.stop()` steht deshalb am Anfang von `App.close()`).
-- **Anfragen an den Hauptagenten** (`TaskRunner`) warten bei Überlast und Limits mit denselben Pausen, statt nach zwei
-  Fehlern als Notiz abgelegt zu werden. Die Pause steht nur im Speicher.
+- **Anfragen an den Hauptagenten** (`TaskRunner`) warten bei Überlast und Limits mit denselben Pausen. Die Zeit bis
+  zum nächsten Planversuch steht im Auftrag (`planRetry`) und gilt auch nach einem Neustart.
+- **Fortsetzen** behält bei einem sicheren Leseversuch die Laufkennung, den Verbrauch, das gewählte Modell und das
+  Gespräch. Die nächste Anfrage erhält bereits gespeicherte Werkzeugergebnisse. Ein unvollständiger Entwurf bleibt
+  im Verlauf. Die Wiederaufnahme nach einem Antwortlimit löst ein Mensch am betroffenen Schritt aus.
+- **Warteschlange** sortiert bereitstehende Schritte nach Priorität und Alter. Ein pausierter Schritt hält keinen Platz.
+  Beim Übernehmen prüft der Store erneut Abhängigkeiten, Pause, Gerätevorgabe, Versuch und frühesten Beginn.
 
 ### Abnahme 22. 12. 2026: Kette „zuweisen → Ergebnis sehen“ am laufenden Server geprüft
 
@@ -178,3 +183,39 @@ nicht mehr zur Mail, entfällt sie.
 
 **Grenze:** Zwei Geräte, die sich nicht erreichen, sehen den laufenden Lauf des anderen nicht. Ein Lauf, der auf eine
 Freigabe wartet, sperrt die Routine nicht.
+
+## Abnahme von Projektaufträgen (31.12.2026)
+
+Eine Nachricht im Hauptgespräch verweist über die Projekt-ID auf die Leitung. `conversationEntries` liefert
+einen Eintrag für diesen Auftrag am ursprünglichen Zeitpunkt. `team.parts` nennt die Teilaufträge, `team.status`
+den gemeinsamen Stand. Erst `team.result` enthält den vollständigen Bericht. Der Text der Leitung allein kann
+noch eine Übergabebestätigung sein. Projektchat und Hauptgespräch benutzen dafür `projectRunEntry`.
+Eine Frage zum Ergebnis läuft über `projectFollowUp` und `sendProjectTurn` mit der ursprünglichen
+`replyTo`-Kennung. Die Zuordnung wird beim Senden und bei der Übernahme geprüft. Ein Entwurf bleibt erhalten.
+Eine fachliche Rückfrage hat eine eigene Kennung. Ihre Antwort kann keine Werkzeugfreigabe erteilen.
+
+### Wiederanlauf für Geräte und Sync
+
+`bash scripts/project-team-soak.sh` führt einmal vier Testsuiten auf isolierten Datenbanken aus. Die Tests
+verwenden zwei gleichnamige Projekte, zwei unabhängige Kopien des Client-Zustands und simulierte Werkzeuge.
+`project-team-restart.test.ts` schließt den Scheduler samt SQLite-Datei während eine Antwort aussteht und eine
+Freigabe wartet. Nach dem Öffnen treffen gegensätzliche Antworten und ein alter Sync-Stand ein. Nur die erste
+gültige Entscheidung zählt. Die spätere Lieferung von 37 Plätzen aus der Testdatei und Beleg 42 müssen beim
+selben Auftrag landen. Bei Ablehnung, Zielwechsel oder Abbruch darf keine Wirkung eintreten. Eine Nachfrage
+kennt beide Befunde und erzeugt keine weitere Aufgabe.
+
+`project-queue.test.ts` deckt zusätzlich den Abbruch ohne Freigabe der Ausführungsrechte, den Wechsel des
+Workers, verspätete Antworten, Gerätebindung, Budget und unvollständige Antworten ab. Die SQLite-Tests prüfen
+beide Record-Formate. Die Serverausführung läuft dabei ohne aktiven Mac-Client. Ein echter App-Abbruch auf
+zwei Geräten mit getrennter Netzverbindung bleibt ein eigener Gerätetest.
+
+### Wiederholung für die Integration
+
+Für einen Tag Wiederanläufe auf einem Testrechner `bash scripts/project-team-soak.sh 86400` ausführen.
+Die Ausgabe pro Durchlauf mit dem geprüften Commit sichern. Die erste verletzte Erwartung bricht den Lauf ab.
+Jeder Durchlauf erzeugt neue Datenbanken und prüft während des Durchlaufs die Wiederaufnahme derselben Läufe.
+Das misst wiederholte Neustarts. Für einen durchgehend geöffneten Workspace zusätzlich die Geräteprüfung
+mit gesperrtem Mac, offline wartendem Gerät und späterer Rückkehr des Geräts durchführen.
+
+Die sichtbare Übergabe mit `BASED_E2E_PORT=48804 BASED_SCREENSHOTS=1 pnpm --filter @based/web exec playwright test --trace off project-team.spec.ts project-results.spec.ts`
+prüfen. Bei freiem Port entstehen in Chromium Bilder für beide Themes mit synthetischen Daten.

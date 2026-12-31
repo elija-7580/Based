@@ -1,8 +1,5 @@
-// Updater-Ersatz, solange kein signiertes Update-Paket existiert (Secret TAURI_SIGNING_PRIVATE_KEY fehlt → keine
-// latest.json im Release next-latest). Dann fragt die App die GitHub-Releases ab und sagt, ob es eine neuere DMG gibt.
-
+// Bei fehlendem Update-Manifest unterscheiden wir private Builds von öffentlich gelisteten Versionen.
 export const RELEASES_API = "https://api.github.com/repos/elija-7580/Based/releases?per_page=30";
-export const DOWNLOAD_PAGE = "https://github.com/elija-7580/Based/releases/tag/next-latest";
 
 /** Based Notes für alle: Releases stable-v<version>, fester Kanal stable-latest (.github/workflows/desktop-stable.yml). */
 export const STABLE_DOWNLOAD_PAGE = "https://github.com/elija-7580/Based/releases/tag/stable-latest";
@@ -11,21 +8,23 @@ export const STABLE_DOWNLOAD_PAGE = "https://github.com/elija-7580/Based/release
 export const BETA_DOWNLOAD_PAGE = "https://basednotes.app/download";
 export const BETA_CONTACT = "hello@basednotes.app";
 
-/**
- * Release-Linie eines Kanals: Based Next (`next-<version>`), Based Notes (`stable-v<version>`) oder Based Beta (`beta-v<version>`), je mit festem Link.
- * `getIt`: wie man an die neue DMG kommt (Satzteil ohne Punkt) – bei der Beta der eigene Einladungslink.
- */
-export interface ReleaseLine { tagPrefix: string; downloadPage: string; getIt: string }
+/** Based Next wird nur als interner Entwurf verteilt. Die öffentliche Liste kennt diese Builds nicht. */
+export type ReleaseLine =
+  | { tagPrefix: "next-"; downloadPage: null }
+  | { tagPrefix: "stable-v" | "beta-v"; downloadPage: string; getIt: string };
 export function releaseLine(channel: "dev" | "beta" | "stable"): ReleaseLine {
   if (channel === "stable") return { tagPrefix: "stable-v", downloadPage: STABLE_DOWNLOAD_PAGE, getIt: `download the new DMG from ${STABLE_DOWNLOAD_PAGE}` };
   return channel === "beta"
     ? { tagPrefix: "beta-v", downloadPage: BETA_DOWNLOAD_PAGE,
       getIt: `open the personal download link from your invitation email again (${BETA_DOWNLOAD_PAGE}) or write to ${BETA_CONTACT}` }
-    : { tagPrefix: "next-", downloadPage: DOWNLOAD_PAGE, getIt: `download the new DMG from ${DOWNLOAD_PAGE}` };
+    : { tagPrefix: "next-", downloadPage: null };
 }
 
 /** Text des Update-Dialogs, wenn es kein signiertes Update-Paket gibt („current“ hat einen eigenen Text). */
 export function fallbackText(app: { name: string; version: string }, found: { kind: "newer"; version: string } | { kind: "unknown" }, line: ReleaseLine): string {
+  if (line.downloadPage === null) {
+    return `You have ${app.name} ${app.version}. Private builds don’t appear here. Use the private Mac updater to check for a newer version.`;
+  }
   return found.kind === "newer"
     ? `${app.name} ${found.version} is available (you have ${app.version}). Automatic install isn’t set up yet — ${line.getIt}.`
     : `You have ${app.name} ${app.version}. Automatic updates aren’t set up yet. To get the newest version, ${line.getIt}.`;

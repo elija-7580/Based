@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AgentRunner, AgentStore, ChatStore, listRecords, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "@based/brain";
 import { plainText } from "@based/core";
 import { ServerAgents } from "../src/agent-engine.js";
+import { expectReceipt } from "./approval-receipt.js";
 import { storeRunBackend } from "../src/scheduler.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { MailTransportError } from "../src/mail/transport.js";
@@ -98,8 +99,10 @@ describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
     const { box, bodies, run, app } = await server([
       () => callTool("t1", "mail_list", {}),
       () => callTool("t2", "mail_send", input),
-      () => callTool("t3", "mail_send", input),
-      () => callTool("t4", "mail_send", input),
+      sent => {
+        expectReceipt(sent.at(-1)!, "t2", `Sent from ${ME} to ${input.to}, subject “${input.subject}”.`);
+        return callTool("t3", "mail_send", input);
+      },
     ], true);
     expect(run.data).toMatchObject({ status: "needsYou", approval: { callID: "t2", name: "mail_send", arguments: input, server: expect.any(String) } });
     expect(bodies).toHaveLength(2);
@@ -114,13 +117,15 @@ describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
     client.approve(run.id, "t2", true);
     await until(() => agents.run(run.id)?.data.status === "queued");
     await Promise.all([app.scheduler.cycle(), app.scheduler.cycle()]);
-    await until(() => agents.run(run.id)?.data.approval?.callID === "t4");
+    await until(() => agents.run(run.id)?.data.approval?.callID === "t3");
+    expect(agents.run(run.id)?.data).toMatchObject({ status: "needsYou", approval: { name: "mail_send", arguments: input } });
+    expect(agents.run(run.id)?.data.approval?.server).not.toBe(run.data.approval!.server);
     expect(bodies[2]).toContain("Offer for the workshop");
     expect(bodies[2]).toContain("approved mail_send");
     expect(box.sent).toHaveLength(1);
     expect(agents.run(run.id)?.data.resume).toBeUndefined();
     await app.scheduler.cycle();
-    expect(bodies).toHaveLength(4);
+    expect(bodies).toHaveLength(3);
     expect(box.sent).toHaveLength(1);
   });
 

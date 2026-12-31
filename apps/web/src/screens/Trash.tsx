@@ -29,6 +29,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const kind = (n: number) => projects.length ? (n === 1 ? "item" : "items") : n === 1 ? "page" : "pages";
   const what = projects.length ? "Pages and projects" : "Pages";
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const [sort, setSort] = useListPreference("trash.sort", "recent");
   const entries = items.filter(e => nameOf(e.id).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   if (sort === "name") entries.sort((a,b) => nameOf(a.id).localeCompare(nameOf(b.id)));
@@ -103,12 +104,21 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
         {!!items.length && <section className="trash-head" aria-label="Trash filters">
-          <BasedField label="Search Trash" type="search" value={query} onChange={value => { setConfirm(undefined); setQuery(value); }} />
+          <BasedField label="Search Trash" inputRef={search} type="search" value={query} onChange={value => {
+            setConfirm(undefined);
+            setAsking(undefined);
+            setQuery(value);
+          }} />
           <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Recently deleted" }, { id: "name", label: "Name" }]} onChange={setSort} />
           {batch.controls}
           {!!batch.ids.length && <BasedButton label="Restore selected" onClick={() => void restore(batch.ids)} />}
         </section>}
-        {!entries.length && items.length ? <BasedButton label="Clear search" onClick={() => setQuery("")} /> : entries.length === 0 ? (
+        {!entries.length && items.length ? (
+          <div role="status">
+            <BasedEmpty icon={<Icon name="search" />} title="No results in Trash" description="Try a different name or clear the search."
+              action={{ label: "Clear search", onClick: () => { setQuery(""); search.current?.focus(); } }} />
+          </div>
+        ) : entries.length === 0 ? (
           <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" description="Deleted pages wait here, so nothing is lost by accident." testID="trash-empty" />
         ) : (
           <ul data-batch-list="" onClickCapture={again} className="group" aria-label={projects.length ? "Pages and projects in Trash" : "Pages in Trash"}>

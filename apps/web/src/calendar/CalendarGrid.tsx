@@ -196,13 +196,33 @@ export function CalendarGrid(p:GridProps) {
       }
     }
   },[days,today,view,from,p.loading,p.selected,events,now]);
-  useEffect(() => {
+  // Quick Find can select an event before its date range arrives.
+  const selectedStart = p.selected ? events.find(e => eventKey(e) === p.selected)?.startMs : undefined;
+  useLayoutEffect(() => {
     const chip = selected.current;
     if (!p.selected || !chip) return;
-    // On phones month cells display a count. Their event chips have no scroll box.
-    const target = chip.getClientRects().length ? chip : chip.closest(".cal-date");
-    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [p.selected, p.loading]);
+    const reveal = () => {
+      // On phones month cells display a count. Their event chips have no scroll box.
+      const target = chip.getClientRects().length ? chip : chip.closest(".cal-date");
+      target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    reveal();
+    const box = canvas.current;
+    if (!box || !chip.dataset.timed) return;
+    // Closing the editor adds the selection bar below the grid. Recover a chip
+    // clipped by the new bottom edge, but leave a manual scroll elsewhere alone.
+    let height = box.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const before = height;
+      height = box.clientHeight;
+      if (!height || height === before) return;
+      const top = box.getBoundingClientRect().top;
+      const rect = chip.getBoundingClientRect();
+      if (!before || (height < before && rect.top < top + before && rect.bottom > top + height)) reveal();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [p.selected, p.loading, selectedStart, view]);
   if(view==="year") return <div className="cal-year">
     {Array.from({length:12},(_,i)=><MiniMonth key={i} day={day} first={first} now={now} month={shiftMonth(from,i)} marked={yearDays}
       onSelect={(d)=>p.go(d,"month")}/>)}

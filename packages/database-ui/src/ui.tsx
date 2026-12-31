@@ -131,9 +131,10 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
   // stand hinter der Tastatur (Astra, N024). Jetzt kommt es mit seinem Anker wieder ins Fenster.
   const [room, setRoom] = useState(0);
   useEffect(() => {
-    let high = window.innerHeight;
+    let high = window.innerHeight, wide = window.innerWidth;
     const moved = () => {
-      if (window.innerHeight === high) return;
+      if (window.innerHeight === high && window.innerWidth === wide) return;
+      wide = window.innerWidth;
       high = window.innerHeight;
       if (anchor instanceof HTMLElement && anchor.isConnected && anchor.getBoundingClientRect().bottom > high) anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
       placed.current = null;
@@ -172,9 +173,10 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     // 12. 12.: Ragt es rechts hinaus, schließt es bündig mit der rechten Kante des Ankers ab (wie Notion), statt am
     // Fensterrand zu kleben und über die Karte zu ragen.
     let left = r.left;
-    if (left + w > vw - m) left = r.right - w >= m ? r.right - w : Math.max(m, vw - m - w);
+    if (left + w > vw - m) left = r.right - w >= m ? r.right - w : vw - m - w;
+    left = Math.max(m, Math.min(left, vw - m - w));
     placed.current = { anchor, top };
-    setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
+    setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.min(Math.max(r.width, 200), vw - 2 * m) } : {}) });
   }, [anchor, cover, matchWidth, host, layoutKey, room]);
 
   // 26. 12.: Wird der Inhalt später breiter (Liste der Datenbanken einer Relation kommt nach), rückt es nach links,
@@ -296,7 +298,7 @@ export function MenuItem({ icon, children, onClick, selected, danger, disabled, 
     <button type="button" role="menuitem" className={"dbui-menu-item" + (danger ? " danger" : "")} aria-checked={selected} disabled={disabled}
       aria-haspopup={more ? "true" : undefined} aria-label={label} autoFocus={autoFocus} onClick={onClick} data-testid={testID}>
       {icon && <span className="dbui-menu-icon" aria-hidden>{icon}</span>}
-      <span className="dbui-menu-label">{children}</span>
+      <span className="dbui-menu-label" data-tip={typeof children === "string" ? children : undefined}>{children}</span>
       {hint !== undefined && <span className="dbui-menu-hint">{hint}</span>}
       {selected && <span className="dbui-menu-check" aria-hidden><Icon name="check" /></span>}
       {more && <span className="dbui-menu-icon" aria-hidden><Icon name="chevronRight" size={14} /></span>}
@@ -403,7 +405,7 @@ export function OptionPill({ name, color, of, onRemove }: { name: string; color:
     <span className={`dbui-pill tone-${optionTone(color)}${status ? " status" : ""}${status || level ? " mark" : ""}`}>
       {status && <StatusCircle state={circleOfOption(status, status.options?.find((o) => o.name === name) ?? { id: "", color: color ?? null })} size={16} />}
       {level && <PriorityIcon level={level} />}
-      <span className="dbui-pill-text">{name}</span>
+      <span className="dbui-pill-text" data-tip={name}>{name}</span>
       {onRemove && (
         <button type="button" className="dbui-pill-x" aria-label={`Remove ${name}`} onClick={(e) => { e.stopPropagation(); onRemove(); }}>
           <Icon name="close" size={10} />

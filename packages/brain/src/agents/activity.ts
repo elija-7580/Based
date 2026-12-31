@@ -11,6 +11,7 @@ import type { CalendarEvent } from "../calendar/ics.js";
 
 /** No automatic second attempt after a write, even if the remote acknowledgement never arrived. */
 export function retryBlock(d: RunData, task?: TaskData): string | undefined {
+  if (d.pendingEffect) return "The external action has no confirmed result. Check the outcome before starting a new task.";
   if (task && (d.kind === "main" || task.githubIssue)) {
     const blocked = taskRetryBlock(task);
     if (blocked) return blocked;

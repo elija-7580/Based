@@ -3,8 +3,19 @@
 
 // Ansichten und Dialoge, deren Code erst bei Bedarf kommt (shell/part.tsx). Was gleich nach dem Start gebraucht werden
 // kann, holt main.tsx vorab (`idleParts` im Leerlauf); der Rest lädt beim ersten Öffnen.
+import { lazy } from "react";
+import { lazyView } from "../shell/lazyView.js";
 import { part, sidePart } from "../shell/part.js";
 import { slotParts } from "../slotParts.js";
+
+// Beide Ansichten liegen im selben Modul. Die erste Vollansicht muss das laufende Diktat
+// im selben Renderdurchgang übernehmen, in dem das Panel sein Eingabefeld abgibt.
+export const ChatPage = lazyView(() => import("../chat/ChatDock.js").then((m) => m.ChatPage));
+export const ChatDock = lazy(async () => {
+  const { ChatDock } = await import("../chat/ChatDock.js");
+  await ChatPage.preload();
+  return { default: ChatDock };
+});
 
 /** Eine Seite samt Editor und Datenbank: erst zeichnen, wenn alles da ist, damit sie in einem Stück erscheint. */
 export const PageView = part(() => Promise.all([import("../screens/PageView.js"), slotParts.preload()]).then(([m]) => m.PageView));

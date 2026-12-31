@@ -71,10 +71,12 @@ export async function startMailbox(o: { user?: string; password?: string } = {})
   });
   await new Promise<void>((r) => imap.listen(0, "127.0.0.1", r));
   const sent: SentMail[] = [];
-  const hooks: { beforeAccept?: (mail: SentMail) => Promise<void> | void } = {};
+  const hooks: { beforeData?: (proceed: () => void) => void; beforeAccept?: (mail: SentMail) => Promise<void> | void } = {};
   const smtp = new SMTPServer({
     secure: true, ...credentials, authMethods: ["PLAIN", "LOGIN"], disabledCommands: [], logger: false,
     onAuth: (auth, _session, cb) => (auth.username === user && auth.password === password ? cb(null, { user }) : cb(Object.assign(new Error("Invalid login"), { responseCode: 535 }))),
+    // MAIL FROM noch nicht bestätigen: der Client kann noch keine Nachricht übertragen.
+    onMailFrom: (_sender, _session, cb) => { if (hooks.beforeData) hooks.beforeData(cb); else setImmediate(cb); },
     onData: (stream, session, cb) => {
       const chunks: Buffer[] = [];
       stream.on("data", (c: Buffer) => chunks.push(c));

@@ -1,7 +1,7 @@
 // Tabs der Shell (wie Notion/Browser): erscheinen ab dem zweiten Tab über der Seite. Klick wechselt, Mittelklick
 // oder × schließt, Ziehen sortiert um, + öffnet einen neuen Tab. Jeder Tab hat seinen eigenen Verlauf (router.ts).
 import { BasedIconButton } from "@based/ui/astryx";
-import { useEffect, useReducer, useState, useSyncExternalStore, type DragEvent } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
 import { appIcon, appLook, appLooks } from "../apps/look.js";
 import { sameRoute, type History, type Route } from "../shell/router.js";
@@ -34,7 +34,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "templates": return "Templates";
     case "chat": return "Chat";
     case "tasks": return "Tasks";
-    case "team": return "Agents";
+    case "team": return r.tab === "projects" ? "Projects" : "Agents";
     case "calendar": return "Calendar";
     case "calls": return r.voice ? "Voice notes" : "Meetings";
     case "call": return "Meeting";
@@ -45,7 +45,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "connections": return "Connections";
     case "mail": return "Mail";
     case "foryou": return "For you";
-    case "notifications": return "Notifications";
+    case "notifications": return "Inbox";
     case "drive": return "Drive";
     case "coding": return "Coding";
     case "library": return "Library";
@@ -66,7 +66,7 @@ export function routeIcon(r: Route): IconName {
     case "templates": return "template";
     case "chat": return "chat";
     case "tasks": return "tasks";
-    case "team": return "agent";
+    case "team": return r.tab === "projects" ? "folder" : "agent";
     case "calendar": return "calendar";
     case "calls": case "call": return "phone";
     case "apps": return "apps";
@@ -96,6 +96,17 @@ export function TabBar({ history, client }: { history: History; client: Pick<Sto
   const [drop, setDrop] = useState<{ id: string; after: boolean } | undefined>();
   const [, renamed] = useReducer((n: number) => n + 1, 0);
   const shown = tabs.length > 1;
+  const selectedTab = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The guard can defer or cancel a tab change. Follow the actual selection after React commits it.
+    const tab = selectedTab.current;
+    if (!tab) return;
+    const focused = tab.ownerDocument.activeElement;
+    if (focused?.matches('[role="tab"]') && focused.parentElement === tab.parentElement && focused !== tab) {
+      tab.focus({ preventScroll: true });
+    }
+    tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active, shown]);
   useSyncExternalStore(appLooks.subscribe, appLooks.get);
   useEffect(() => shown ? directory.subscribe?.(renamed) : undefined, [shown]);
   if (!shown) return null;
@@ -136,6 +147,7 @@ export function TabBar({ history, client }: { history: History; client: Pick<Sto
         return (
           <div
             key={t.id}
+            ref={selected ? selectedTab : null}
             role="tab"
             aria-selected={selected}
             aria-label={title}
@@ -153,7 +165,6 @@ export function TabBar({ history, client }: { history: History; client: Pick<Sto
               } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
                 e.preventDefault();
                 history.cycle(e.key === "ArrowRight" ? 1 : -1);
-                (e.currentTarget.parentElement?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
               }
             }}
             onMouseDown={(e) => e.button === 1 && e.preventDefault()}

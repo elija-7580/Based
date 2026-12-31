@@ -1,0 +1,171 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Based · Drei Wege zum selben Ordner</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper:#fff; --sidebar:#f5f5f7; --card:#fff; --active:#e8e8ed; --line:#dedeE3;
+    --ink:#1d1d1f; --muted:#626268; --blue:#0a66f0;
+    font: 100%/1.5 system-ui, sans-serif;
+  }
+  :root[data-theme=dark] {
+    color-scheme: dark;
+    --paper:#1c1c1e; --sidebar:#262628; --card:#2a2a2d; --active:#3a3a3e; --line:#454549;
+    --ink:#f5f5f7; --muted:#b3b3ba; --blue:#5ca3ff;
+  }
+  * { box-sizing:border-box }
+  body { margin:0 auto; max-width:94rem; padding:clamp(.8rem,3vw,3rem); color:var(--ink); background:var(--paper) }
+  h1,h2,p { margin:0 }
+  h1 { font-size:clamp(1.75rem,4vw,2.9rem); line-height:1.13; letter-spacing:-.043em; margin:.4rem 0 .75rem }
+  h2 { font-size:1.18rem; letter-spacing:-.025em; margin:.25rem 0 .6rem }
+  p { color:var(--muted); max-width:76ch }
+  small { font-size:.78rem; font-weight:650; color:var(--muted); letter-spacing:.04em }
+  form { margin:1.6rem 0; display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; align-items:center; border-block:1px solid var(--line); padding-block:.8rem }
+  label { display:flex; gap:.5rem; align-items:center; font-size:.875rem; font-weight:550 }
+  select { min-height:2.75rem; border:1px solid var(--muted); border-radius:.5rem; background:var(--paper); color:var(--ink); font:inherit; padding:.4rem }
+  select:focus-visible { outline:3px solid var(--blue); outline-offset:3px }
+  output { margin-left:auto; font-size:.875rem; font-weight:600 }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap:2.4rem 1.4rem; align-items:start }
+  article { min-width:0 }
+  article p { font-size:.93rem; margin-top:.8rem }
+  p b { color:var(--ink); font-weight:600 }
+  footer { margin-block:2rem 1rem; border-top:1px solid var(--line); padding-top:1rem; font-size:.875rem }
+  figure { margin:0; font-size:.86rem; overflow:hidden; border:1px solid var(--line); border-radius:.85rem; display:grid; grid-template-columns:51fr 49fr; min-height:43rem }
+  figure.single { grid-template-columns:1fr }
+  figure.rail { grid-template-columns:auto minmax(0,1fr) }
+  .column { min-width:0; padding:.5rem; display:flex; flex-direction:column }
+  .global { background:var(--sidebar) }
+  .local { border-inline-start:1px solid var(--line) }
+  .row,.head,.label,.foot { display:flex; align-items:center; gap:.55rem; min-height:2rem; padding:.15rem .5rem; border-radius:.42rem }
+  .row span,.head b,.foot span { overflow-wrap:anywhere; min-width:0 }
+  .head { min-height:2.65rem; margin-bottom:.3rem; font-weight:650 }
+  .head b,.foot span,.row span { flex:1 }
+  .label { font-size:.77rem; color:var(--muted); font-weight:600; margin-top:.8rem }
+  .label svg { margin-left:auto }
+  .row.active { background:var(--active); font-weight:650 }
+  .row.active svg,.row em { color:var(--blue) }
+  .row em { font-size:.78rem; font-style:normal; font-weight:650 }
+  .create { justify-content:center; background:var(--card); border:1px solid var(--line); margin-bottom:.5rem; font-weight:600 }
+  .foot { color:var(--muted); font-size:.77rem; margin-top:auto; padding-top:.8rem }
+  .foot i { width:.45rem; height:.45rem; border-radius:50%; flex:none; background:currentColor }
+  .note { padding:.3rem .5rem; color:var(--muted); font-size:.8rem }
+  .inset { margin-left:1rem; padding-left:.6rem; border-inline-start:1px solid var(--line) }
+  .route { display:flex; gap:.4rem; flex-wrap:wrap; font-weight:600; align-items:center; padding:.6rem .5rem }
+  .route svg { width:.8rem }
+  .icons { padding:.55rem; gap:.22rem }
+  .icons .row { position:relative; justify-content:center; width:2.6rem; height:2.6rem }
+  .icons .row svg { width:1.22rem; height:1.22rem }
+  .icons .row em { position:absolute; right:.08rem; top:0; font-size:.68rem; background:var(--sidebar); padding-inline:.1rem }
+  .icons .row span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .icons hr { width:70%; border:none; border-top:1px solid var(--line); margin:.5rem auto }
+  .icons .last { margin-top:auto }
+  .duo { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  svg { width:1.05rem; height:1.05rem; flex:none; color:var(--muted); fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+  @media(max-width:27rem) {
+    .column { padding:.3rem }
+    .row,.head,.foot,.label { gap:.32rem; padding-inline:.25rem }
+    .duo { grid-template-columns:1fr }
+    output { margin-left:0 }
+  }
+  @media print { form { display:none } figure { min-height:auto } article { break-inside:avoid } }
+</style>
+<header>
+  <small>Based · Orientierung</small>
+  <h1>Drei Wege zum selben Ordner</h1>
+  <p>Wie leicht findet man die Gewächshauspläne im Ordner „North“ und danach den Weg zurück zu „Projects“? Die drei Skizzen zeigen denselben Arbeitsbereich. Die Auswahl oben ändert alle drei gleichzeitig.</p>
+</header>
+<form>
+  <label>Inhalt <select id="data"><option value="full">Mit Beispieldaten</option><option value="empty">Leer</option></select></label>
+  <label>Darstellung <select id="theme"><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
+  <output for="data" lang="en"></output>
+</form>
+<noscript>Für die lokalen Skizzen muss JavaScript aktiviert sein. Die Datei lädt keine externen Inhalte.</noscript>
+<main>
+  <article>
+    <small>Bestand · Breites Fenster</small>
+    <h2>Beschriftete Leiste und Bereich</h2>
+    <figure lang="en" aria-label="Current layout"></figure>
+    <p><b>Für den Einstieg</b> bleiben die Namen der Bereiche sichtbar. Rechts stehen die Ansichten der Library und die Ordner von Drive.</p>
+    <p><b>Zu prüfen</b> ist der Wechsel bei geringer Breite. Unter 70 rem übernimmt der Umschalter die Aufgabe der zweiten Spalte.</p>
+  </article>
+  <article>
+    <small>Variante A · Ein gemeinsamer Baum</small>
+    <h2>Den aktiven Pfad aufklappen</h2>
+    <figure class="single" lang="en" aria-label="Expanded path"></figure>
+    <p><b>Für schmale Fenster</b> bleibt mehr Platz zum Lesen. Der geöffnete Pfad steht direkt unter Library. Geschwisterziele wie People bleiben im selben Baum erreichbar.</p>
+    <p><b>Zu prüfen</b> ist der Weg zu Agents und den Favoriten. Bei vielen Ordnern wandern sie weit nach unten.</p>
+  </article>
+  <article>
+    <small>Variante B · Kurze Wege</small>
+    <h2>Symbole und gemeinsame Ziele</h2>
+    <figure class="rail" lang="en" aria-label="Icon rail with shortcuts"></figure>
+    <p><b>Für häufige Wechsel</b> stehen die Bereichssymbole an festen Stellen. Library zeigt ihre Ziele paarweise. Favoriten und zuletzt geöffnete Seiten stehen unter den Ordnern.</p>
+    <p><b>Zu prüfen</b> ist die Erkennbarkeit der Symbole. Namen müssten bei Fokus und Berührung erreichbar bleiben. Lange Ziele würden mehr Zeilen brauchen.</p>
+  </article>
+</main>
+<footer><p>Diskussionsgrundlage mit erfundenen Daten, Stand eeed9b73. Die Skizzen zeigen die Navigation ohne Arbeitsfläche und sind keine Bildschirmfotos. Nur die beiden Auswahlfelder sind bedienbar. Anzahl, Gruppierung und Reihenfolge der Bereiche und Spalten bleiben offen. Diese Datei ändert keine Einstellungen oder Pins.</p></footer>
+<script>
+  const paths = {
+    home:'M3 11 12 3 21 11V21H15V14H9V21H3Z', inbox:'M3 14 6 4H18L21 14V20H3ZM3 14H8L10 17H14L16 14H21',
+    chat:'M3 5H21V17H10L5 21V17H3Z', folder:'M3 5H10L12 8H21V20H3ZM3 10H21',
+    tasks:'M4 4H20V20H4ZM8 12L11 15 16 9', calendar:'M4 6H20V21H4ZM4 10H20M8 3V8M16 3V8',
+    mail:'M3 5H21V19H3ZM3 6L12 13 21 6', library:'M4 4V20M8 4V20M12 4V20M16 4L20 20',
+    agent:'M5 8H19V20H5ZM12 8V4M10 4H14M9 13V15M15 13V15M2 12V16M22 12V16',
+    people:'M15 8A4 4 0 1 1 7 8A4 4 0 1 1 15 8M4 20Q4 14 11 14T18 20M18 5Q22 8 18 11',
+    drive:'M3 15 6 5H18L21 15V20H3ZM3 15H21M16 17.5H18', apps:'M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z',
+    templates:'M4 4H20V20H4ZM4 10H20M10 10V20', graph:'M15 6A3 3 0 1 1 9 6A3 3 0 1 1 15 6M8 18A3 3 0 1 1 2 18A3 3 0 1 1 8 18M22 18A3 3 0 1 1 16 18A3 3 0 1 1 22 18M10 9 6 15M14 9 18 15M8 18H16',
+    recent:'M3 12A9 9 0 1 0 12 3A9 9 0 0 0 3 12M12 7V12L16 14', star:'M12 3 15 9 22 10 17 15 18 21 12 18 6 21 7 15 2 10 9 9Z',
+    trash:'M3 6H21M9 6V3H15V6M5 6L7 21H17L19 6M10 10V17M14 10V17', page:'M6 3H14L19 8V21H6ZM14 3V8H19M9 12H16M9 16H15',
+    settings:'M4 7H9M13 7H20M4 17H14M18 17H20M13 7A2 2 0 1 1 9 7A2 2 0 1 1 13 7M18 17A2 2 0 1 1 14 17A2 2 0 1 1 18 17',
+    plus:'M4 12H20M12 4V20', down:'M6 9 12 15 18 9', next:'M9 6 15 12 9 18', panel:'M3 4H21V20H3ZM10 4V20',
+    search:'M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15 21 21'
+  };
+  const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
+  const main = [['Home','home'],['Inbox','inbox',3],['Chat','chat'],['Projects','folder'],['Tasks','tasks'],['Calendar','calendar'],['Mail','mail',2],['Library','library'],['Agents','agent']];
+  const family = [['Pages','library'],['People','people'],['Drive','drive'],['Apps','apps'],['Templates','templates'],['Graph','graph']];
+  const drive = [['My Drive','drive'],['Recent','recent'],['Starred','star',1],['Trash','trash']];
+  const folders = [['North','folder',4],['South','folder',2]];
+  const external = [['Google Drive','plus'],['Infomaniak kDrive','drive'],['Computer folders','folder']];
+  const row = ([name, symbol, count], active=false) =>
+    '<div title="'+name+'" class="row'+(active?' active':'')+'">'+icon(symbol)+'<span>'+name+'</span>'+(count?'<em>'+count+'</em>':'')+'</div>';
+  const label = (name,action='') => '<div class="label">'+name+action+'</div>';
+  const column = (body,kind='') => '<div class="column '+kind+'">'+body+'</div>';
+  const workspace = '<div class="head"><b>Juniper</b>'+icon('down')+icon('search')+icon('panel')+'</div>';
+  const create = '<div class="row create">'+icon('plus')+'Create</div>';
+  const status = '<i></i><span>On this device</span>';
+  const tools = icon('trash')+icon('settings');
+  const foot = '<div class="foot">'+status+tools+'</div>';
+  function render() {
+    const full = document.querySelector('#data').value === 'full';
+    const current = full ? 'North' : 'My Drive';
+    const path = ['Library','Drive',current];
+    document.querySelector('output').textContent = path.join(' / ');
+    const rows = entries => entries.map(([name,symbol,count]) => row([name,symbol,full && count],path.includes(name))).join('');
+    const pages = full ? label('Favorites')+row(['Garden plan','page'])+label('Recent')+row(['Greenhouse','page']) : '';
+    const lists = label('Folders',icon('plus'))+(full ? rows(folders) : '<div class="note">No folders yet</div>')+label('External storage')+rows(external);
+    const locations = rows(drive)+lists;
+    const library = '<div class="head">Library</div>';
+    const [existing,tree,compact] = document.querySelectorAll('figure');
+    existing.innerHTML = column(workspace+create+rows(main)+pages+foot,'global')+
+      column(library+rows(family)+label('Drive')+locations,'local');
+    const nested = (entries,target,subtree) => entries.map(item => rows([item])+
+      (item[0]===target ? '<div class="inset">'+subtree+'</div>' : '')).join('');
+    tree.innerHTML = column(workspace+create+nested(main,'Library',nested(family,'Drive',locations))+pages+foot,'global');
+    const rail = row(['Create','plus'])+'<hr>'+rows(main.slice(0,3))+'<hr>'+rows(main.slice(3,7))+'<hr>'+rows(main.slice(7))+
+      '<div class="last">'+row(['Trash','trash'])+row(['Settings','settings'])+'</div>';
+    compact.innerHTML = column(rail,'global icons')+column(workspace+'<div class="route">'+path.join(icon('next'))+
+      '</div><div class="duo">'+rows(family)+'</div>'+label('Drive')+'<div class="duo">'+rows(drive)+'</div>'+lists+pages+'<div class="foot">'+status+'</div>','local');
+  }
+  const theme = document.querySelector('#theme');
+  if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) theme.value='dark';
+  function repaint() { document.documentElement.dataset.theme = theme.value }
+  document.querySelector('#data').addEventListener('change',render);
+  theme.addEventListener('change',repaint);
+  repaint();
+  render();
+</script>
+</html>

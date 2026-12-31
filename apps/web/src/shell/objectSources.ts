@@ -4,6 +4,7 @@
 // Quellen des Objekt-Verzeichnisses (Etappe 3, 12.12.2026): je Art eine, aus den Daten, die die Bereiche schon
 // lesen (Worker-Abfragen, Mail-Server). Seiten und Aufgaben-Zeilen sucht das Seitenverzeichnis, darum fehlen sie hier.
 import { SWIFT_REFERENCE_DATE_UNIX_MS, type DriveSnapshot } from "@based/core";
+import type { driveEntries } from "./driveEntries.js";
 import { aiEnabled } from "./ai.js";
 import { plainLine } from "./format.js";
 import type { CallListItem } from "../worker/calls.js";
@@ -38,7 +39,17 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   const agents = async () => client.getState().agents ?? await client.agentSnapshot();
   // Dateien und Ordner fragen gleichzeitig: ein Schnappschuss für beide, denn jeder zeichnet die App einmal neu.
   let driving: Promise<DriveSnapshot> | undefined;
-  const drive = async () => client.getState().drive ?? await (driving ??= readDeadline(client.driveSnapshot()).finally(() => { driving = undefined; }));
+  const listings = new WeakMap<DriveSnapshot, ReturnType<typeof driveEntries>>();
+  const drive = async () => {
+    const snapshot = client.getState().drive ?? await (driving ??= readDeadline(client.driveSnapshot()).finally(() => { driving = undefined; }));
+    // Drive zieht die Datenbankwerkzeuge mit. Erst bei der Suche laden und pro Stand nur einmal indizieren.
+    const listed = listings.get(snapshot);
+    if (listed) return listed;
+    const { driveEntries } = await import("./driveEntries.js");
+    const entries = listings.get(snapshot) ?? driveEntries(snapshot);
+    listings.set(snapshot, entries);
+    return entries;
+  };
   const offs = [
     registerObjectSource({
       type:"notion",
@@ -62,11 +73,11 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     }),
     registerObjectSource({
       type: "file",
-      list: async () => (await drive()).files.filter((f) => !f.trashedAt).map((f) => ({ id: f.id, title: f.name })),
+      list: async () => (await drive()).files,
     }),
     registerObjectSource({
       type: "folder",
-      list: async () => (await drive()).folders.filter((f) => !f.trashedAt).map((f) => ({ id: f.id, title: f.name })),
+      list: async () => (await drive()).folders,
     }),
     registerObjectSource({
       type: "project",

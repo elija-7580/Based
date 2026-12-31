@@ -90,7 +90,7 @@ async function deviceOn(browser: Browser, baseURL: string): Promise<Page> {
 }
 
 async function connect(page: Page, opts: { dark?: boolean } = {}) {
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   if (opts.dark) await page.getByRole("radio", { name: "Dark" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
   await page.getByLabel("Server URL").fill(serverURL);

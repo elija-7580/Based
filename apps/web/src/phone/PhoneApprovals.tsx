@@ -88,7 +88,7 @@ export function PhoneApprovals({ client, snap, items, approvals, writable, onOpe
   ] }, rows.on);
   return <>
     <p className="sr-only" role="status">{receipt}</p>
-    {item ? <Approval part="approval" key={item.key + (review?.revision ?? "")} client={client} snap={snap} item={item} run={runs.get(item.runID ?? "")} approvals={approvals}
+    {item ? <Approval part="approval" key={JSON.stringify([item.key, review?.revision, runs.get(item.runID ?? "")?.data.approval])} client={client} snap={snap} item={item} run={runs.get(item.runID ?? "")} approvals={approvals}
       review={review} failed={failed} reload={reload} writable={writable} settling={settling} onOpen={() => onOpen(item)}
       onAnswered={(allow) => { setReceipt(`${allow ? "Allowed" : "Denied"}: ${item.title}`); setAnswered((s) => new Set(s).add(item.key)); }} /> : null}
     {others.length && !native ? <div className="phone-group phone-waiting" role="group" aria-label={`${others.length} more waiting`}>
@@ -111,7 +111,7 @@ export function PhoneRequest({ client, snap, runID, writable, onOpen, onClose, a
   const review = reviews?.find((r) => r.id === runID);
   const item: HomeItem = { key: "request:" + runID, kind: "approval", group: "needs", title: run.data.title ?? run.name, atMs: 0, canDone: false, runID,
     needs: { kind: "approval", id: `approval:${runID}:${ask.callID}`, runID, callID: ask.callID, title: run.data.title ?? run.name, tool: ask.name, args: ask.arguments } };
-  return <Approval part="request" key={ask.callID + (review?.revision ?? "")} client={client} snap={snap} item={item} run={run} approvals={approvals} review={review} failed={failed} reload={reload} writable={writable}
+  return <Approval part="request" key={JSON.stringify([ask, review?.revision])} client={client} snap={snap} item={item} run={run} approvals={approvals} review={review} failed={failed} reload={reload} writable={writable}
     settling={settling} onOpen={onOpen} onAnswered={() => onClose?.()} onClose={onClose} desk={desk} />;
 }
 
@@ -130,7 +130,8 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   const [error, setError] = useState<string>();
   const needs = item.needs?.kind === "approval" ? item.needs : undefined;
   const request = run?.data.kind === "request";
-  const decision = [item.key, needs?.callID, review?.revision].join("|"), busy = settling.has(decision), setBusy = (on: boolean) => settling.set(decision, on);
+  const expected = run?.data.approval ?? approvals.find(a => a.runID === needs?.runID && a.callID === needs.callID)?.expected;
+  const decision = JSON.stringify([item.key, needs?.callID, review?.revision, expected?.scope?.id, expected?.server]), busy = settling.has(decision), setBusy = (on: boolean) => settling.set(decision, on);
   // Bei einer Anfrage gilt, was in der gelesenen Fassung steht: genau darüber wird mit `revision` entschieden.
   const input = request ? review && parsed(review.details) : needs ? run?.data.approval?.callID === needs.callID && run.data.approval.name === needs.tool ? run.data.approval.arguments
     : approvals.find((a) => a.runID === needs.runID && a.callID === needs.callID && a.name === needs.tool)?.input ?? needs.args : undefined;
@@ -158,7 +159,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
         // Nur, was die Antwort belegt, gilt als entschieden. Erlaubt und dann gescheitert ist kein „Allowed“.
         if (!(allow ? ["done", "queued", "running"] : ["cancelled"]).includes(status)) throw new Error("The request did not take this answer.");
       } else {
-        await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input }, always ? "always" : allow ? "allow" : "deny");
+        await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input, expected }, always ? "always" : allow ? "allow" : "deny");
       }
       feel(allow ? "success" : "light");
       onAnswered(allow);

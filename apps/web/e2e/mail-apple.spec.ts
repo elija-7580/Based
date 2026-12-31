@@ -37,7 +37,7 @@ const control = (page: Page, path: string, data: unknown) => page.request.post(s
 async function connect(page: Page) {
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
   await page.getByLabel("Server URL").fill(stack.server);
   await page.getByLabel("Token").fill(stack.token);

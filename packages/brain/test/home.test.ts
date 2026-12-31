@@ -700,3 +700,11 @@ describe("Home decisions", () => {
     expect(items.every(i => i.title === question.text && !i.context?.includes(question.text))).toBe(true);
   });
 });
+
+it("keeps the approval that was shown on Home even if the run snapshot already contains its successor", () => {
+  const expected = { callID: "one", name: "create_page", arguments: { title: "Test" }, server: "first" };
+  const waiting = run("waiting", { status: "needsYou", approval: { ...expected, server: "second" } });
+  const approvals = [{ runID: waiting.id, callID: expected.callID, name: expected.name, input: expected.arguments, expected }];
+  const m = homeModel({ snapshot: snap({ runs: [waiting] }), approvals, nowMs: NOW, frame: "today" });
+  expect(m.needsYou[0]).toMatchObject({ kind: "approval", expected, args: expected.arguments });
+});

@@ -66,6 +66,31 @@ struct NativeTests {
         check(Capture(watch: ["kind": WatchCaptureMeta.kind, "id": "../../x", "at": 0.0]) == nil, "Invalid Watch paths are refused")
         check(Capture(watch: WatchCaptureMeta(capturedAt: start, duration: 1, version: 999).dictionary) == nil, "Unknown Watch protocol versions are refused")
 
+        // Losing a reply at either boundary leaves a durable copy for the next launch.
+        let offline = WatchOutbox(directory: root.appendingPathComponent("offline"))
+        let written = try offline.enqueue(text: "Bring the map", capturedAt: start)!
+        offline.markStarted(written.meta.id)
+        let retrying = WatchOutbox(directory: offline.directory)
+        let waiting = retrying.toSend(inFlight: [])
+        check(waiting.map(\.meta.id) == [written.meta.id], "Watch keeps the same note when the phone was offline")
+        let incoming = Capture(watch: waiting[0].meta.dictionary)!
+        let received = try CaptureQueue(directory: root.appendingPathComponent("phone"))
+        let missing = root.appendingPathComponent("missing.txt")
+        check((try? received.receiveWatch(incoming, file: missing)) == nil && retrying.pending.count == 1, "Failed storage sends no receipt")
+        let original = retrying.url(of: written)
+        _ = try received.receiveWatch(incoming, file: original)
+        let reopened = try CaptureQueue(directory: received.directory)
+        let different = root.appendingPathComponent("different.txt")
+        try Data("Another note".utf8).write(to: different)
+        check((try? reopened.receiveWatch(incoming, file: different)) == nil, "A UUID alone cannot confirm different bytes")
+        let receipt = try reopened.receiveWatch(incoming, file: original)
+        check(try fs.contentsOfDirectory(atPath: received.directory.path).count == 1, "Lost receipt does not duplicate the file")
+        check(retrying.acknowledge(receipt) && !retrying.acknowledge(receipt), "Only the matching storage receipt releases the Watch file")
+        let retained = try CaptureQueue(directory: received.directory)
+        check(try retained.pending() == [incoming] && retained.read(incoming.id) == Data("Bring the map".utf8), "The phone keeps the original until the workspace acknowledges it")
+        try retained.done(incoming.id)
+        check(try reopened.pending().isEmpty, "A committed note leaves the phone queue")
+
         let legacy = root.appendingPathComponent("watch-inbox", isDirectory: true)
         try fs.createDirectory(at: legacy, withIntermediateDirectories: true)
         let oldFile = legacy.appendingPathComponent(capture.id.uuidString)

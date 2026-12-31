@@ -47,6 +47,25 @@ export function approvalText(tool: string, args?: unknown, page?: string): strin
     return n > 1 ? `Wants to save ${n} memories` : "Wants to save a memory";
   }
   const words = tool.replace(/_+/g, " ").trim();
+  if (words === "manage commitment") {
+    const input = args as { op?: unknown; choice?: unknown; due?: unknown } | undefined;
+    if (input?.op === "resolve") {
+      if (input.choice === "accept") return "Wants to move the task to the proposed deadline";
+      if (input.choice === "keep") return "Wants to keep the current deadline";
+      if (input.choice === "separate") return "Wants to keep the two commitments separate";
+      if (input.choice === "later") return "Wants to ask about the deadline again tomorrow";
+    }
+    if (input?.op === "follow" || input?.op === "snooze") {
+      const at = typeof input.due === "string" ? Date.parse(input.due) : NaN;
+      const verb = input.op === "follow" ? "schedule a follow-up" : "postpone the follow-up";
+      return "Wants to " + verb + (Number.isFinite(at) ? (input.op === "follow" ? " for " : " until ") + new Date(at).toLocaleString() : "");
+    }
+    if (input?.op === "pause") return "Wants to pause the follow-up";
+    if (input?.op === "undo") return "Wants to undo the last deadline decision";
+    if (input?.op === "answered") return "Wants to mark the follow-up as answered";
+    if (input?.op === "done") return "Wants to end the follow-up";
+    return "Wants to change a deadline or follow-up";
+  }
   if (Object.hasOwn(PHRASES, words)) return `Wants to ${page ? PHRASES[words]!.replace(/\ba page\b/, () => page) : PHRASES[words]!}`;
   return VERBS.has(words.split(" ")[0]!) ? `Wants to ${words}` : `Wants to use ${words}`;
 }

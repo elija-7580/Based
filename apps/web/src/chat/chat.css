@@ -285,8 +285,10 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
   .chat-main:has(+ .artifact-panel) .composer-bar > .based-picker { order: -2; }
 }
 /* Steht die Liste der Chats daneben (900 px mit Seitenleiste), ist die Leiste genauso schmal: dieselbe Aufteilung, sonst bliebe vom Modell „C…“. */
+/* Neben der Chatliste darf die Leiste auch ohne Denkstufe umbrechen, sonst bleibt von „No model“ nur „…“. */
+.chat-side ~ .chat-main .composer-bar { flex-wrap: wrap; }
 @container chat-body (max-width: 42rem) {
-  .chat-side ~ .chat-main .composer-bar:has(> .based-picker) { flex-wrap: wrap; }
+  .chat-side ~ .chat-main .composer-permission { --permission-short: inline; --permission-full: none; }
   .chat-side ~ .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
   .chat-side ~ .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
   .chat-side ~ .chat-main .composer-bar > .based-picker { order: -2; }
@@ -334,7 +336,8 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
 /* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
-.project-chat .chat-contexts { flex-wrap: wrap; }
+.project-chat .chat-contexts, .chat-composer > .chat-contexts[role="group"] { flex-wrap: wrap; }
+.chat-composer > .chat-contexts > .request-context { min-width: 0; overflow-wrap: anywhere; }
 .project-chat .request-context, .composer-field .thread-actions { overflow-wrap: anywhere; }
 .composer-field .thread-actions :is(.based-picker, button) { max-width: 100%; min-width: 0; }
 .composer-field .thread-actions .based-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

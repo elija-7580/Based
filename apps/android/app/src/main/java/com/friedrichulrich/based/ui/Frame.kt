@@ -94,6 +94,7 @@ import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.BarsState
 import com.friedrichulrich.based.model.MenuItem
 import com.friedrichulrich.based.model.read
+import com.friedrichulrich.based.stillHere
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -154,16 +155,18 @@ private fun Modifier.turns(shell: Shell): Modifier {
     val focus = LocalFocusManager.current
     val fast = with(LocalDensity.current) { 500.dp.toPx() }
     var width by remember { mutableFloatStateOf(1f) }
+    var started by remember { mutableStateOf<BarsState?>(null) }
     val gone = remember { floatArrayOf(0f) }
     return onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.draggable(rememberDraggableState { by ->
         gone[0] += by
         val far = gone[0]
-        shell.scope.launch { shell.push(if (far < 0) 1 else -1, abs(far) / width) }
-    }, Orientation.Horizontal, shell.turns, onDragStarted = { gone[0] = 0f; focus.clearFocus() }, onDragStopped = { speed ->
+        started?.let { start -> shell.scope.launch { shell.push(start, if (far < 0) 1 else -1, abs(far) / width) } }
+    }, Orientation.Horizontal, shell.turns, onDragStarted = { started = shell.bars; gone[0] = 0f; focus.clearFocus() }, onDragStopped = { speed ->
         val far = gone[0]
         // Whoever pushes back at the end stays.
         val goes = if (abs(speed) > fast) speed < 0 == far < 0 else abs(far) > width * 0.4f
-        shell.scope.launch { shell.drop(if (far < 0) 1 else -1, goes && far != 0f) }
+        started?.let { start -> shell.scope.launch { shell.drop(start, if (far < 0) 1 else -1, goes && far != 0f) } }
+        started = null
     })
 }
 
@@ -237,18 +240,21 @@ private fun WayBack(shell: Shell, bars: BarsState, escape: () -> Unit) {
         // Meant for what the tap before it opens. Taken for the screen that is still there, it would skip that one, too.
         val early = shell.store.opens
         try {
-            progress.collect { if (pulls) shell.pull(it.progress) }
+            progress.collect { if (pulls && bars.stillHere(shell.bars)) shell.pull(it.progress) }
+            if (shell.screen != from || !bars.stillHere(shell.bars) || early && !bars.covered) {
+                if (pulls) shell.release(bars, false)
+                return@PredictiveBackHandler
+            }
             focus.clearFocus()
             when {
-                shell.screen != from || early && !bars.covered -> if (pulls) shell.release(false)
                 bars.covered -> escape()
                 bars.screen == "search" -> shell.store.act(Part.search, "close")
-                pulls -> { shell.haptics.play(Haptics.Kind.Soft); shell.release(true) }
+                pulls -> { shell.haptics.play(Haptics.Kind.Soft); shell.release(bars, true) }
                 bars.root != true && bars.back != null -> shell.back()
                 else -> shell.goHome()
             }
         } catch (stopped: CancellationException) {
-            if (pulls) shell.scope.launch { shell.release(false) }
+            if (pulls) shell.scope.launch { shell.release(bars, false) }
             throw stopped
         }
     }

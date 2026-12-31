@@ -3,13 +3,14 @@
 // während einer laufenden Antwort ein (PromptQueue), speichert den laufenden Turn gedrosselt als Records (BSD-77)
 // und fragt bei Schreib-Werkzeugen nach Freigabe (Permission-Pille). Ohne DOM, damit es in Vitest läuft.
 import {
-  chatTitleFrom, combineToolHosts, compactEvents, foldTranscript, hasStrayPlaceholder, historyForModel, parseChatEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
+  chatTitleFrom, combineToolHosts, hasAttachedDocument, readsWeb, compactEvents, foldTranscript, hasStrayPlaceholder, historyForModel, parseChatEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
   type PlannedStep, type RuleEffect,
   type ChatImage, type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type Redactor, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import { canonicalEqual, type JSONValue } from "@based/core";
 import { runResearch, type ResearchOptions, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
+import { chatPictureRecipient } from "./attachmentTarget.js";
 import { artifactPrompt } from "./artifacts.js";
 import { resolveModel } from "../ai/model.js";
 import { maskingOn } from "../brain/mask.js";
@@ -53,7 +54,7 @@ const REWRITE_PROMPTS: Record<Exclude<RewriteKind, "again">, string> = {
 /** Ein Turn in der Warteschlange: was im Verlauf steht und was das Modell bekommt. */
 export interface TurnRequest {
   /** Keep bytes out of persisted waiting prompts, transcript events and search. */
-  pictures?: { read: () => readonly ChatImage[]; sent: () => void; failed: () => void; model?: string | undefined };
+  attachments?: { pictures?: () => readonly ChatImage[]; sent: () => void; failed: () => void; recipient: string | undefined };
   /** Steht als Nutzer-Nachricht im Verlauf. */
   text: string;
   /** Statt `text` ans Modell (Umschreiben: die Anweisung). */
@@ -429,7 +430,7 @@ export class ChatController {
 
   /** Bearbeitete Nachrichten stehen noch in ihrem Feld, eine Arbeit am Chat hat keinen Text. */
   private keepWaiting(slot: Slot) {
-    if (slot.chatID) this.o.keepWaiting?.(slot.chatID, slot.queue.waiting.filter((w) => !w.payload.work && !w.payload.replaces && !w.payload.pictures).map((w) => w.text));
+    if (slot.chatID) this.o.keepWaiting?.(slot.chatID, slot.queue.waiting.filter((w) => !w.payload.work && !w.payload.replaces && !w.payload.attachments).map((w) => w.text));
   }
 
   /** Ein verlassener Chat, in dem nichts mehr läuft, muss nicht im Speicher bleiben. */
@@ -613,7 +614,7 @@ export class ChatController {
       return deleted;
     });
     for (const s of slots()) {
-      for (const w of s.queue.waiting) w.payload.pictures?.failed();
+      for (const w of s.queue.waiting) w.payload.attachments?.failed();
       s.queue.clear();
       stop(s);
       this.background.delete(s);
@@ -630,13 +631,21 @@ export class ChatController {
 
   /** Nachricht aus dem Eingabefeld senden – sofort, oder eingereiht, wenn gerade eine Antwort läuft. Wird eine frühere bearbeitet, ersetzt sie diese. */
   sendPictures(text: string, images: readonly ChatImage[], choice?: SendChoice): Promise<void> {
-    if (this.deleting || this.state.editing !== undefined || researchQuestion(text) !== undefined)
-      return Promise.reject(new Error("Start a regular message to send pictures."));
-    const prompt = text.trim() || "Describe the attached images.";
-    const model = this.o.config?.modelFor({ text: prompt }).choice?.ref;
+    return this.sendAttachments(text.trim() || "Describe the attached images.", images, choice);
+  }
+
+  sendDocuments(text: string, choice?: SendChoice): Promise<void> {
+    if (!hasAttachedDocument(text)) return Promise.reject(new Error("Reattach the document before sending."));
+    return this.sendAttachments(text.trim(), undefined, choice);
+  }
+
+  private sendAttachments(prompt: string, images: readonly ChatImage[] | undefined, choice?: SendChoice): Promise<void> {
+    if (this.deleting || this.state.editing !== undefined || prompt.startsWith("/"))
+      return Promise.reject(new Error("Start a regular message to send attachments."));
+    const recipient = chatPictureRecipient(this.o.config?.activeModel());
     return new Promise<void>((sent, reject) => {
-      const failed = () => reject(new Error("Pictures kept. Check the conversation and model before sending again."));
-      this.queue.submit(prompt, { ...this.request(prompt, choice), pictures: { read: () => images, model, sent, failed } });
+      const failed = () => reject(new Error((images ? "Pictures kept." : "Documents kept.") + " Check the conversation and model before sending again."));
+      this.queue.submit(prompt, { ...this.request(prompt, choice, true), attachments: { pictures: images ? () => images : undefined, recipient, sent, failed } });
     });
   }
 
@@ -693,15 +702,15 @@ export class ChatController {
   }
 
   /** Das Modell auf diesem Gerät, das jetzt auf `text` antworten würde. */
-  private localFor(text: string): ModelChoice | undefined {
+  private localFor(text: string, attached = false): ModelChoice | undefined {
     const cfg = this.o.config;
     if (this.override || !cfg) return undefined;
-    const choice = researchQuestion(text) === undefined ? cfg.modelFor({ text }).choice : cfg.activeModel();
+    const choice = !attached && researchQuestion(text) === undefined ? cfg.modelFor({ text }).choice : cfg.activeModel();
     return choice && cfg.isLocal(choice) ? choice : undefined;
   }
 
-  private request(text: string, choice: SendChoice | undefined): TurnRequest {
-    const about = this.hooks.about?.(), local = this.localFor(text);
+  private request(text: string, choice: SendChoice | undefined, attached = false): TurnRequest {
+    const about = this.hooks.about?.(), local = this.localFor(text, attached);
     return { text, ...(about ? { about } : {}), ...(local ? { local } : {}), ...(choice ? { choice } : {}) };
   }
 
@@ -959,7 +968,7 @@ export class ChatController {
   }
 
   removeQueued(id: string) {
-    this.queue.waiting.find(w => w.id === id)?.payload.pictures?.failed();
+    this.queue.waiting.find(w => w.id === id)?.payload.attachments?.failed();
     this.queue.remove(id);
   }
 
@@ -1426,7 +1435,7 @@ export class ChatController {
     const begin = () => (req.work ? req.work(abort.signal) : this.runTurn(slot, req, abort.signal));
     const removal = this.removing(slot);
     const done = (removal ? removal.catch(() => undefined).then(() => (slot.gone ? undefined : begin())) : begin()).catch((e: unknown) => this.patch(slot, { error: message(e) })).finally(() => { slot.add = undefined; });
-    if (req.pictures) void done.then(req.pictures.failed, req.pictures.failed);
+    if (req.attachments) void done.then(req.attachments.failed, req.attachments.failed);
     slot.turn = done;
     return {
       done,
@@ -1479,7 +1488,8 @@ export class ChatController {
   private async runTurn(slot: Slot, req: TurnRequest, signal: AbortSignal): Promise<void> {
     const text = req.text;
     const live = () => slot === this.slot;
-    const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now(), ...(req.pictures ? { pictureCount: req.pictures.read().length } : {}), ...(req.about ? { about: { key: req.about.key, label: req.about.label } } : {}) }];
+    const images = req.attachments?.pictures?.();
+    const turn: StoredChatEvent[] = [{ type: "userMessage", text, at: Date.now(), ...(images ? { pictureCount: images.length } : {}), ...(req.about ? { about: { key: req.about.key, label: req.about.label } } : {}) }];
     if (req.variants?.length || req.label) turn.push({ type: "answerVariants", variants: req.variants ?? [], ...(req.label ? { label: req.label } : {}) });
     const chosen = req.redacted || req.choice?.redactOnce ? redactionChosen() : undefined;
     if (chosen) turn.push(chosen);
@@ -1574,18 +1584,33 @@ export class ChatController {
       await end();
       return;
     }
+    // A file can contain requests for tools or future permissions. They are never a user's approval,
+    // including when the same document is quoted in the history of the next message.
+    const document = hasAttachedDocument(text);
+    const foreign = document || prior.some(e => e.type === "userMessage" && typeof e.text === "string" && hasAttachedDocument(e.text));
+    const mode = this.permission();
     const policy: ToolPolicy = {
-      mode: this.permission(),
+      mode: foreign && mode === "free" ? "askEdits" : mode,
       approve: this.approver(slot, signal),
-      rules,
+      rules: foreign ? async call => {
+        const verdict = await rules?.(call);
+        if (verdict === "deny") return verdict;
+        return tools.isWrite(call.name) || readsWeb(call.name) ? "ask" : verdict;
+      } : rules,
       paths: this.o.paths,
       onPlanned: plan.record,
     };
     // Einmal wählen: Was die Schwärzung prüft, muss das Modell sein, das dann antwortet.
-    const now = this.override ? undefined : this.o.config?.modelFor({ text });
+    // A file is bound to the displayed destination. Auto-routing a long document can change provider.
+    const currentTarget = () => this.o.config?.activeModel();
+    const checkRecipient = () => {
+      if (req.attachments && req.attachments.recipient !== chatPictureRecipient(currentTarget()))
+        throw new Error("The selected model or account changed. Review the attachments before sending.");
+    };
+    const now = this.override ? undefined : req.attachments ? { choice: currentTarget() } : this.o.config?.modelFor({ text });
     let routed = now, prep: TurnPrep | undefined;
     try {
-      if (req.pictures && req.pictures.model !== now?.choice?.ref) throw new Error("The selected model changed. Review the pictures before sending.");
+      checkRecipient();
       const kept = this.staysLocal(req, now?.choice);
       if (kept !== now?.choice) routed = { choice: kept };
       prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reachOf(routed?.choice), ...(routed?.choice && viaSession(routed.choice.kind) ? { planAgent: true } : {}), ...(redacted ? { redacted } : {}), choice: req.choice, signal, ...(req.about ? { about: req.about } : {}) });
@@ -1609,7 +1634,12 @@ export class ChatController {
     await this.catalog?.catch(() => undefined);
     let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
     if (!turn.some((e) => e.type === "failed")) try {
+      checkRecipient();
+      // Rebuild a subscription session with the guarded policy and its saved transcript.
+      // A running CLI may still have the chat's previous, more permissive mode.
+      if (document && routed?.choice && viaSession(routed.choice.kind)) this.o.config?.resetSessions(id);
       const picked = await this.engine({ tools, policy, chatID: id }, prep, routed, slot);
+      checkRecipient();
       engine = picked?.engine;
       choice = picked?.choice;
     } catch (e) {
@@ -1619,7 +1649,7 @@ export class ChatController {
     if (engine) {
       const history = [...historyForModel(prior), ...(req.extraHistory ?? [])];
       const prompt = req.modelPrompt ?? artifactPrompt(text);
-      const request = { prompt, history, ...(prep?.system ? { system: prep.system } : {}), ...(req.pictures ? { images: req.pictures.read() } : {}) };
+      const request = { prompt, history, ...(prep?.system ? { system: prep.system } : {}), ...(images ? { images } : {}) };
       // Hängt ein Hook Ereignisse an, kommen sie nach dem Turn-Ende – damit nichts in die Antwort fällt.
       let ended = false;
       try {
@@ -1637,7 +1667,7 @@ export class ChatController {
     }
     if (masking) turn.splice(turn.indexOf(masking), 1);
     await end();
-    if (req.pictures && !signal.aborted && turn.some(e => e.type === "result" && !(e as ChatEventOf<"result">).isError)) req.pictures.sent();
+    if (req.attachments && !signal.aborted && turn.some(e => e.type === "result" && !(e as ChatEventOf<"result">).isError)) req.attachments.sent();
     if (engine) this.o.onTurnEnd?.({ chatID: id, prompt: text, events: turn });
     // Ein abgebrochener oder gescheiterter Turn hat nur einen Teil des Plans.
     if (plan.steps.length > 0 && turn.some((e) => e.type === "result" && !(e as ChatEventOf<"result">).isError)) {
@@ -1646,8 +1676,8 @@ export class ChatController {
       this.patch(slot, { plan: ready });
     }
     if (slot.unsaved || slot.gone) return;
-    if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
-    if (engine && !signal.aborted && this.hooks.after) {
+    if (!document && engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
+    if (!document && engine && !signal.aborted && this.hooks.after) {
       const before = prior.findLast((e) => e.type === "result") as ChatEventOf<"result"> | undefined;
       // Eine Abo-Sitzung braucht dafür einige Sekunden: solange soll der Chat nicht belegt aussehen.
       const aside = !this.override && !!choice && viaSession(choice.kind);

@@ -1,7 +1,9 @@
 // Eingabefeld an Based auf Home, Projektseite und im Chat (docs/design/elements.md, „Eingabefeld an Based“).
 // BSD-159: mehrzeilig, Enter sendet, Shift+Enter bricht um, Stop-Knopf während einer Antwort. Auswahlen (Modell, Rechte)
 // kommen als fertige Bausteine von außen; das Feld zeichnet keine eigenen Menüs (28.12.2026).
-import { PicturePicker, PictureStrip, usePictures, type PictureDraft } from "./PictureDraft.js";
+import { isPicture, PictureStrip, transferFiles, usePictures, type PictureDraft } from "./PictureDraft.js";
+import { DocumentNotice, DocumentPicker, useDocumentDraft } from "./DocumentDraft.js";
+import "./attachments.css";
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
@@ -17,6 +19,7 @@ import { Icon } from "../icons.js";
 export interface ComposerProps {
   pictures?: PictureDraft | undefined;
   pictureRecipient?: string | undefined;
+  pictureIssue?: string | undefined;
   client?: StoreClient;
   showDetails: boolean;
   modelPicker?: ReactNode;
@@ -64,10 +67,13 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, pictures, pictureRecipient, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, pictures, pictureRecipient, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
-  const pictureChanged = !!attached.images.length && !pictures?.matches(pictureRecipient);
+  const { draft: documents, state: docs } = useDocumentDraft(pictures);
+  const pictureProblem = attached.images.length && !pictures?.matches(pictureRecipient)
+    ? "Recipient or model changed. Switch back or reattach the pictures." : pictureIssue;
+  const hasAttachments = !!(attached.images.length || docs.files.length);
   /** Zählt jede Änderung am Feld; `sentAt` ist der Stand beim Senden (ein neu geöffnetes Feld kennt keinen und beginnt bei null). */
   const typed = useRef(0), sentAt = useRef(0);
   const [text, setTextState] = useState(() => draft.read() || (!attached.busy && attached.caption) || "");
@@ -134,15 +140,24 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
     if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption, true);
   }, [attached.busy, attached.caption]);
   const [failed, setFailed] = useState<string>();
+  const add = (files: File[] | null) => {
+    if (!pictures || disabled) return;
+    if (delivery.busy() || documents.snapshot().sending) return pictures.rejectDuringSend();
+    if (!files) { void pictures.addFiles(null, pictureRecipient); return; }
+    const images = files.filter(isPicture);
+    if (images.length) void pictures.addFiles(images, pictureRecipient);
+    for (const file of files) if (!isPicture(file)) void documents.add(file, pictureRecipient);
+  };
   const submit = () => {
     // Paste can start in another view before this field renders the update.
     const current = pictures?.snapshot() ?? attached;
-    if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || dictation.pending() || (!text.trim() && !current.images.length)) return;
-    if (current.images.length && !pictures?.matches(pictureRecipient)) return;
+    if (!onSubmit || disabled || sendDisabled || sending || current.busy || current.rejected || dictation.active || dictation.pending()) return;
+    if (current !== attached || docs !== documents.snapshot() || docs.busy || docs.error || !documents.matches(pictureRecipient)) return;
+    if ((!text.trim() && !hasAttachments) || (current.images.length && pictureProblem)) return;
     setFailed(undefined);
     const sent = text, at = draft.revision();
     sentAt.current = typed.current;
-    const batch = current.images.length ? pictures : undefined;
+    const batch = hasAttachments ? pictures : undefined;
     const done = (ok: boolean | void) => {
       batch?.finish(ok !== false);
       if (ok === false) { delivery.finish(); return; }
@@ -154,13 +169,13 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
     };
     if (!delivery.begin()) return;
     const fail = (e: unknown) => {
-      if (batch) { batch.finish(false, e instanceof Error ? e.message : "Check image support and try again."); delivery.finish(); return; }
+      if (batch) { batch.finish(false, e instanceof Error ? e.message : "Check your attachments and try again."); delivery.finish(); return; }
       delivery.finish();
       setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`);
     };
     let result;
     batch?.begin(sent);
-    try { result = onSubmit(sent); } catch (e) { fail(e); return; }
+    try { result = docs.files.length ? documents.send(sent, pictureRecipient, onSubmit) : onSubmit(sent); } catch (e) { fail(e); return; }
     if (!(result instanceof Promise)) { done(result); return; }
     result.then(done, fail);
   };
@@ -225,15 +240,26 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
   useEffect(() => {
     const el = field.current;
     if (!el || typeof ResizeObserver === "undefined") return;
+    const form = el.form;
     let width = el.clientWidth, frame = 0;
     // Erst im nächsten Bild messen: die Höhe im Beobachter selbst zu ändern, meldet Safari als Fehler („ResizeObserver loop“).
     const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => refit.current(el));
+      // When project, model or access wraps, reserve the measured controls and hints
+      // before rounding the available writing space down to whole lines in CSS.
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (form && !document.documentElement.hasAttribute("data-phone")) {
+          const rest = Math.ceil(form.getBoundingClientRect().height - el.getBoundingClientRect().height) + "px";
+          if (form.style.getPropertyValue("--composer-rest") !== rest) form.style.setProperty("--composer-rest", rest);
+        }
+        if (el.clientWidth === width) return;
+        width = el.clientWidth;
+        refit.current(el);
+      });
     });
     observer.observe(el);
+    if (form) observer.observe(form);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [live]);
 
@@ -245,11 +271,25 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
       {list}
       {dictation.status}
       {live && client && text.includes("based://page/") ? <DraftPages client={client} text={text} field={field} /> : null}
-      <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}
+        onDragOver={pictures ? e => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = disabled ? "none" : "copy";
+        } : undefined}
+        onDrop={pictures ? e => {
+          const files = transferFiles(e.dataTransfer);
+          if (files?.length === 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          add(files);
+        } : undefined}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
         {notice}
-        {pictures ? <PictureStrip draft={pictures} /> : null}
-        {pictureChanged && !attached.busy && <p className="t-desc" role="status">Recipient or model changed. Switch back or reattach the pictures.</p>}
+        {pictures && (hasAttachments || attached.busy || attached.rejected || attached.error) && <div className="composer-attachments">
+          <DocumentNotice draft={documents} state={docs} recipient={pictureRecipient} disabled={disabled || sending || docs.sending} />
+          <PictureStrip draft={pictures} recipient={pictureRecipient} disabled={disabled || sending} issue={pictureProblem} />
+        </div>}
         {live ? (
           <textarea
             id={inputID}
@@ -261,7 +301,12 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
             disabled={disabled}
             autoFocus={autoFocus}
             data-autofocus={autoFocus || undefined}
-            onPaste={pictures ? e => { void pictures.paste(e, pictureRecipient); } : undefined}
+            onPaste={pictures ? e => {
+              const files = transferFiles(e.clipboardData);
+              if (files?.length === 0) return;
+              e.preventDefault();
+              add(files);
+            } : undefined}
             onChange={(e) => {
               dictation.cancel();
               setShown(e.target.value, e.target.selectionEnd);
@@ -287,15 +332,15 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
         ) : (
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
-        <div className="composer-bar">
+        <div className="composer-bar" role="group" aria-label="Message controls">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
-          {pictures && live && <PicturePicker draft={pictures} recipient={pictureRecipient}
-            disabled={disabled || dictation.active || sending || attached.busy} />}
+          {pictures && live && <DocumentPicker draft={documents} recipient={pictureRecipient}
+            disabled={disabled || sending || docs.sending || attached.busy} add={add} />}
           {tools}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
-          {onAttach ? (
+          {onAttach && !pictures ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>
               <Icon name="plus" size={18} />
             </button>
@@ -310,7 +355,7 @@ function ComposerField({ client, pictures, pictureRecipient, modelPicker, permis
               <Icon name="stop" size={14} />
             </button>
           ) : null}
-          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || pictureChanged || attached.busy || attached.rejected || dictation.active || (!text.trim() && !attached.images.length))}>
+          <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} title={busy ? "Queue message · Enter" : "Send · Enter"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || !!(attached.images.length && pictureProblem) || attached.busy || attached.rejected || docs.busy || !!docs.error || !documents.matches(pictureRecipient) || dictation.active || (!text.trim() && !hasAttachments))}>
             <Icon name="send" size={16} />
           </button>
           </span>

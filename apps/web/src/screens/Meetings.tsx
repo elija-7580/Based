@@ -1,7 +1,7 @@
 // BSD-281: Reiter „Meetings“ der Library – alle Meeting-Notizen (Meeting-Blöcke) mit Seite, Datum, Dauer und Zustand,
 // neueste zuerst. Ein Klick öffnet die Seite; „New meeting“ legt wie ⌘N → Meeting notes eine neue an.
 import { useListPreference } from "../shell/batchSelection.js";
-import { dateText } from "@based/core";
+import { dateAndTime } from "../shell/format.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -33,14 +33,21 @@ function minutes(sec: number): string {
 
 export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: Props) {
   const sideShown = useAreaSidebarShown();
-  const [items, setItems] = useState<MeetingListItem[] | undefined>();
-  const [failed, setFailed] = useState(false);
+  const writable = state.ready && state.status.state !== "readonly";
+  const [loaded, setLoaded] = useState<{ client: StoreClient; items?: MeetingListItem[]; failed?: boolean }>();
+  const items = loaded?.client === client ? loaded.items : undefined;
+  const failed = loaded?.client === client && loaded.failed;
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.meetings().then((m) => { if (live) { setItems(m); setFailed(false); } }, () => { if (live) setFailed(true); });
+    client.meetings().then((items) => {
+      if (live) setLoaded({ client, items });
+    }, () => {
+      // Bei einem Fehler nur Notizen dieses Arbeitsbereichs behalten.
+      if (live) setLoaded((last) => ({ client, failed: true, items: last?.client === client ? last.items : undefined }));
+    });
     return () => { live = false; };
   }, [client, state.ready, state.titles, state.outline, attempt]);
   // Audit A14: alte Notizen finden – nach Titel oder Seite suchen, nach Zustand filtern
@@ -59,7 +66,7 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
       <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? failed ? "" : "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
-        main={{ label: "New meeting", onClick: onNewMeeting }} />
+        main={writable && { label: "New meeting", onClick: onNewMeeting }} />
       {sideShown ? null : <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>}
       {failed ? <LoadProblem what="your meetings" retry={retry} /> : null}
       {items && items.length > 0 ? (
@@ -71,13 +78,14 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
         </div>
       ) : null}
       {items && items.length > 0 && shown.length === 0 ? <p className="t-desc">No meeting matches. <Button variant="ghost" label="Clear search" onClick={() => { setText(""); setStatus(""); }} /></p> : null}
-      {items && items.length === 0 ? (
-        <EmptyState title="No meeting notes yet" description="Start one with ⌘N → Meeting notes or /meet on any page. Recordings, notes and summaries show up here." />
-      ) : (
+      {items && items.length === 0 && !failed && (
+        <EmptyState title="No meeting notes yet" description={writable ? "Choose New meeting or type /meet on a page." : "Recordings, notes and summaries show up here."} />
+      )}
+      {shown.length > 0 && (
         <List density="compact" hasDividers edge="flush" header={<span className="sr-only">All meeting notes</span>}>
           {shown.map((m) => (
             <ListItem key={m.meetingID} label={m.title} onClick={() => onOpenPage(m.pageID)}
-              description={`${m.pageTitle} · ${dateText(m.atMs, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${m.duration ? ` · ${minutes(m.duration)}` : ""}`}
+              description={[dateAndTime(m.atMs), m.duration ? minutes(m.duration) : "", m.pageTitle !== m.title ? m.pageTitle : ""].filter(Boolean).join(" · ")}
               startContent={<Icon name="mic" size={16} />} endContent={<span className="t-meta">{STATUS[m.status] ?? m.status}</span>} />
           ))}
         </List>
