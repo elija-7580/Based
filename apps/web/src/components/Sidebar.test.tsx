@@ -79,3 +79,39 @@ it.each(["wide", "folded", "pinned", "lowered", "hidden", "no AI"])("highlights 
     root.unmount(); host.remove(); localStorage.removeItem(key); localStorage.removeItem("based.sidebarHidden"); vi.unstubAllGlobals();
   }
 });
+
+it.each(["grouped", "pinned", "footer", "folded"])("keeps the active Meetings shortcut in sync with Calendar (%s)", (mode) => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(min-width: 70rem)", addEventListener() {}, removeEventListener() {} }));
+  const key = "based.sidebar.nav.v2";
+  const prefs = JSON.stringify({ pinned: mode === "pinned" || mode === "folded" ? ["calls"] : [],
+    lowered: mode === "footer" ? ["calls"] : [], order: ["mail", "calls", "calendar"], hidden: [] });
+  localStorage.setItem(key, prefs);
+  localStorage.setItem("based.sidebarHidden", mode === "folded" ? "1" : "0");
+  const state = { ready: true, outline: { workspaceName: "Garden", sections: [], children: {}, nodes: {}, favorites: [], trash: [] },
+    titles: new Map(), status: { state: "local" } };
+  const nothing = () => undefined;
+  const client = { subscribe: () => nothing, getState: () => state } as unknown as StoreClient;
+  const host = document.createElement("div"), root = createRoot(host);
+  document.body.append(host);
+  const navigate = vi.fn<(route: Route) => void>();
+  const show = (route: Route, expected: string) => {
+    flushSync(() => root.render(<Sidebar split={false} client={client} route={route} onNavigate={navigate} onOpenPage={nothing} onNewPage={async () => undefined} onQuickFind={nothing} onCreate={nothing} />));
+    const selected = host.querySelectorAll<HTMLButtonElement>('button[data-nav-id][aria-current="page"]');
+    expect([...selected].map(b => b.dataset.navId)).toEqual([expected]);
+    expect(localStorage.getItem(key)).toBe(prefs);
+  };
+  try {
+    show({ name: "calendar" }, "calendar");
+    if (mode !== "grouped") {
+      host.querySelector<HTMLButtonElement>('button[data-nav-id="calls"]')!.click();
+      expect(navigate).toHaveBeenCalledWith({ name: "meetings" });
+    }
+    const selected = mode === "grouped" ? "calendar" : "calls";
+    show({ name: "meetings" }, selected);
+    show({ name: "calls" }, selected);
+    show({ name: "calendar" }, "calendar");
+  } finally {
+    root.unmount(); host.remove(); localStorage.removeItem(key); localStorage.removeItem("based.sidebarHidden"); vi.unstubAllGlobals();
+  }
+});

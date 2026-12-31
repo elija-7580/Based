@@ -552,6 +552,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Spalte. Ist Home ausgeblendet, bleibt die eigene Zeile oben, sonst gäbe es keinen Weg dorthin.
   const todayBeside = familyMode && AI_OPTION && ai && !!homePage && direct("home");
   if (todayBeside && route.name === "home") entries.home.active = true;
+  // Ein eigener Meetings-Eintrag öffnet #meetings und muss wie bei #calls selbst aktiv sein.
+  if (route.name === "meetings" && direct("calls")) entries.calls.active = true;
   // „More“: die selteneren Bereiche. Offen steht der Bereich, in dem man ist, sichtbar über „More“; so ist immer markiert,
   // wo man ist. Meetings steht für Calls (und auf Kanälen ohne Calls für die Meeting-Notizen).
   const listed = (id: NavID) => navAvailable(id, { advanced, ai }) && !direct(id) && !navPrefs.hidden.includes(id);
@@ -586,7 +588,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
   }
   // Meeting-Notizen gehören seit 13.12.2026 zu Calendar (neben Calls), nicht mehr als Reiter in die Library.
-  if (route.name === "meetings" && (rail || !secondary.some((n) => n.id === "calls"))) entries[navCommandVisible("calls") ? "calendar" : "library"].active = true;
+  if (route.name === "meetings" && !direct("calls") && (rail || !secondary.some((n) => n.id === "calls"))) entries[navCommandVisible("calls") ? "calendar" : "library"].active = true;
   // In der Symbolspalte gehören Seiten zur Library (13.12.2026: dort war sonst nichts markiert). In der beschrifteten
   // Leiste ist die Seite selbst im Seitenbaum markiert, ein zweiter Bereich dazu verwirrt nur.
   if (route.name === "page" && !entries.home.active && rail) entries.library.active = true;
