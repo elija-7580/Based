@@ -106,6 +106,33 @@ final class WatchCaptureTransferTests: XCTestCase {
         XCTAssertEqual(try WatchCaptureMeta(dictionary: item.meta.dictionary), item.meta)
     }
 
+    func testUnavailablePhoneAndOlderPhoneKeepTheSameFileUntilAQueueReceipt() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("watch-offline-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let box = WatchOutbox(directory: dir)
+        let note = try XCTUnwrap(try box.enqueue(text: "Check the map"))
+        let id = try XCTUnwrap(UUID(uuidString: note.meta.id))
+        box.markStarted(note.meta.id)
+        XCTAssertTrue(box.toSend(inFlight: [note.meta.id], manual: true).isEmpty)
+        // The transfer ended, but an older phone never sent a storage receipt.
+        for _ in 1..<3 {
+            let reopened = WatchOutbox(directory: dir)
+            XCTAssertEqual(reopened.toSend(inFlight: []).map(\.meta.id), [note.meta.id])
+            reopened.markStarted(note.meta.id)
+        }
+        let reopened = WatchOutbox(directory: dir)
+        XCTAssertTrue(reopened.toSend(inFlight: []).isEmpty)
+        XCTAssertEqual(reopened.toSend(inFlight: [], manual: true).map(\.meta.id), [note.meta.id])
+        XCTAssertFalse(reopened.acknowledge(note.meta.dictionary))
+        XCTAssertFalse(reopened.acknowledge(WatchReceipt.message(for: UUID())))
+        XCTAssertEqual(try String(contentsOf: reopened.url(of: note), encoding: .utf8), "Check the map")
+        let reply = WatchReceipt.message(for: id)
+        XCTAssertTrue(reopened.acknowledge(reply))
+        XCTAssertFalse(reopened.acknowledge(reply))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: reopened.url(of: note).path))
+        XCTAssertTrue(WatchOutbox(directory: dir).pending.isEmpty)
+    }
+
     func testDayCountStartsAgainOnANewDayAndStatusLine() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Europe/Berlin")!

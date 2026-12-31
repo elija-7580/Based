@@ -8,6 +8,9 @@ trap 'rm -rf "$scratch"' EXIT
 xcrun swiftc -module-cache-path "$scratch/Cache" Shared/*.swift App/WatchCapture.swift \
   ../../watch/Shared/WatchCaptureTransfer.swift Tests/NativeTests.swift -o "$scratch/check"
 "$scratch/check"
+xcrun swiftc -module-cache-path "$scratch/Cache" App/Screens/InboxScreen.swift \
+  Tests/InboxReviewTests.swift -o "$scratch/review"
+"$scratch/review"
 mkdir "$scratch/dist"
 printf '%s' Based >"$scratch/dist/index.html"
 xcrun swiftc -module-cache-path "$scratch/Cache" Shared/AppRoutes.swift App/BundleHost.swift \

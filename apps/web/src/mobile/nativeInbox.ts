@@ -32,6 +32,13 @@ function isTransfer(value: unknown): value is Transfer {
 /** Large files cross the bridge as one text. Without an answer by then, the shell will not give one. */
 const ANSWER_MS = 60_000;
 
+/** Storage can disappear while WebKit reads the next file or waits for the worker's receipt. */
+function storage() {
+  const status = editorClient()?.getState().status;
+  if (!status?.persistent || status.state === "readonly" || status.storageGone) return "none";
+  return status.storageWarnings?.some(w => w.includes("assets:")) ? "text" : "all";
+}
+
 /** save must be idempotent by id. A suspended app may restart between committing the capture and acknowledging it. */
 export function startNativeInbox(save: (capture: NativeCapture) => Promise<void>, port = nativePort()): () => void {
   if (!port) return () => {};
@@ -49,25 +56,28 @@ export function startNativeInbox(save: (capture: NativeCapture) => Promise<void>
     try {
       const pending = await ask({ op: "pending" });
       if (!Array.isArray(pending)) return;
-      // The workspace can be persistent while its companion asset store is in memory.
-      // Keep the originals in the app group until both stores are available.
-      const status = editorClient()?.getState().status;
-      if (!status?.persistent) return;
-      const filesTemporary = status.storageWarnings?.some(w => w.includes("assets:"));
+      const seen = new Set<string>();
       for (const item of pending.filter(isTransfer).sort((a, b) => Number(silent.has(a.id)) - Number(silent.has(b.id)) || a.at - b.at)) {
-        if (stopped) return;
+        const mode = storage();
+        if (stopped || mode === "none") return;
+        if (seen.has(item.id) || (mode === "text" && item.mime !== "text/plain")) continue;
+        seen.add(item.id);
         try {
-          if (filesTemporary && item.mime !== "text/plain") continue;
           const raw = await ask({ op: "read", id: item.id });
           if (stopped || typeof raw !== "string" || !raw) continue;
           const binary = atob(raw);
           const data = new Uint8Array(binary.length);
           for (let i = 0; i < binary.length; i++) data[i] = binary.charCodeAt(i);
           // saveCapture inlines only nonempty, short plain text. Other entries require an asset.
-          if (filesTemporary && (data.length >= 128 * 1024 || !new TextDecoder().decode(data).trim())) continue;
+          const inline = item.mime === "text/plain" && data.length < 128 * 1024 && !!new TextDecoder().decode(data).trim();
+          const canSave = () => {
+            const current = storage();
+            return !stopped && (current === "all" || (current === "text" && inline));
+          };
+          if (!canSave()) continue;
           const { name, mime, ...capture } = item;
           await save({ ...capture, file: new File([data], name, { type: mime, lastModified: item.at }) });
-          await ask({ op: "done", id: item.id });
+          if (canSave()) await ask({ op: "done", id: item.id });
         } catch {
           // Leave this file in the protected app group and continue with the other deliveries.
         }
@@ -80,12 +90,21 @@ export function startNativeInbox(save: (capture: NativeCapture) => Promise<void>
     }
   }
   const visible = () => { if (document.visibilityState === "visible") void drain(); };
+  let mode = storage();
+  const unsubscribe = editorClient()?.subscribe(() => {
+    const before = mode;
+    mode = storage();
+    if (mode !== before && mode !== "none") void drain();
+  });
   window.addEventListener("based:capture-inbox", drain);
+  window.addEventListener("pageshow", drain);
   document.addEventListener("visibilitychange", visible);
   void drain();
   return () => {
     stopped = true;
+    unsubscribe?.();
     window.removeEventListener("based:capture-inbox", drain);
+    window.removeEventListener("pageshow", drain);
     document.removeEventListener("visibilitychange", visible);
   };
 }

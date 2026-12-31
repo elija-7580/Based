@@ -93,10 +93,15 @@
     return later;
   };
   const pick = HTMLInputElement.prototype.click;
+  const choosing = new WeakSet();
   HTMLInputElement.prototype.click = function () {
+    // A second request would be refused as busy and send "cancel" to the very field still waiting for its files.
+    if (choosing.has(this)) return;
     if (this.type !== "file" || this.disabled || navigator.userActivation?.isActive) { pick.call(this); return; }
+    choosing.add(this);
+    const cancel = () => { choosing.delete(this); this.dispatchEvent(new Event("cancel", { bubbles: true })); };
     ask("pick", { accept: this.accept, multiple: String(this.multiple) }).then(async (found) => {
-      if (!found.length) { this.dispatchEvent(new Event("cancel", { bubbles: true })); return; }
+      if (!found.length) { cancel(); return; }
       const files = new DataTransfer();
       for (const { at, name, type } of found) {
         const answer = await fetch(at);
@@ -104,8 +109,9 @@
         files.items.add(new File([await answer.blob()], name, { type }));
       }
       this.files = files.files;
+      choosing.delete(this);
       for (const kind of ["input", "change"]) this.dispatchEvent(new Event(kind, { bubbles: true }));
-    }).catch((error) => { console.error(error); this.dispatchEvent(new Event("cancel", { bubbles: true })); });
+    }).catch((error) => { console.error(error); cancel(); });
   };
   if (navigator.clipboard) navigator.clipboard.writeText = async (text) => { if (!await ask("copy", { text: String(text) })) throw new DOMException("Not copied.", "NotAllowedError"); };
   const click = HTMLAnchorElement.prototype.click;

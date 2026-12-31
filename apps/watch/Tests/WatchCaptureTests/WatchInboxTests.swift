@@ -19,4 +19,17 @@ final class WatchInboxTests: XCTestCase {
         XCTAssertTrue(WatchInbox.decode(#"{"status":"queued"}"#)?.message.contains("Waiting") == true)
         XCTAssertTrue(WatchInbox.decode(#"{"status":"other"}"#)?.message.contains("Check") == true)
     }
+
+    func testReachablePhoneDoesNotMeanInboxIsCurrent() throws {
+        let preview = try XCTUnwrap(WatchInbox.decode(#"{"status":"preview","total":0,"pending":0}"#))
+        XCTAssertTrue(preview.showsInbox)
+        XCTAssertFalse(preview.caughtUp)
+        XCTAssertTrue(preview.message.contains("Refresh"))
+        let blocked = try XCTUnwrap(WatchInbox.decode(#"{"status":"sync"}"#))
+        XCTAssertFalse(blocked.showsInbox)
+        XCTAssertTrue(blocked.message.contains("No decision saved"))
+        let synced = try XCTUnwrap(WatchInbox.decode(#"{"status":"ok","total":0,"pending":0}"#))
+        XCTAssertTrue(synced.caughtUp)
+        XCTAssertTrue(synced.message.isEmpty)
+    }
 }

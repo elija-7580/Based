@@ -1,6 +1,6 @@
 # Based auf Android
 
-Stand 26. Dezember 2026, erste Testversion. Die Schirme sind in Jetpack Compose geschrieben, nach dem Vorbild der
+Stand 31. Dezember 2026, erste Testversion. Die Schirme sind in Jetpack Compose geschrieben, nach dem Vorbild der
 iPhone-App (`apps/mobile/ios/App/Screens`). Daten und Regeln bleiben im Web: Die App enthält den Arbeitsbereich aus
 `apps/web/dist` und läuft ohne Server. Android 9 oder neuer, mit einem aktuellen „Android System WebView“.
 
@@ -13,6 +13,8 @@ iPhone-App (`apps/mobile/ios/App/Screens`). Daten und Regeln bleiben im Web: Die
 | `Store.kt`, `model/` | Was das Web mit `useNativePart` beschreibt. Unbekannte Angaben werden überlesen |
 | `ui/` | Die Schirme. Farben in `Look.kt`, geprüft gegen `tokens.json`. Zeichen, Figuren und den ersten Start (`StartPaths.kt`) erzeugt `node apps/mobile/ios/signs.mjs` |
 | `PageDoc.kt`, `ui/Page….kt` | Seiten mit Text: ein Textfeld, das nur Änderungen meldet und annimmt, dazu Leiste, Suche und Eigenschaften |
+| `PageDrafts.kt` | Lokale Entwürfe für Felder, Kommentare, Unteraufgaben und neue Zeilen. Beim Wechsel in den Hintergrund beginnt das Schreiben ohne Tippverzögerung. Nach einem Schreibfehler bleibt die letzte Fassung im Speicher und die App versucht es erneut |
+| `SystemDialogs.kt`, `MainActivity.kt` | Dateiauswahl und Kamera- oder Mikrofonfreigabe der WebView. Eine verspätete Antwort nach Abbruch oder Neustart des Renderers gilt nie für ein neues Feld |
 | `CaptureQueue.kt`, `ShareActivity.kt` | „Teilen“ aus anderen Apps |
 | `RecordingService.kt` | Hinweis mit „Stop“ während einer Aufnahme |
 
@@ -30,6 +32,11 @@ Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md`
 - Ein Tipp auf einen Schirm in Compose gilt der WebView nicht als Geste. Links, Dateiauswahl und Kopieren übernimmt
   deshalb die App (`bridge.js`). Anmeldungen, die an `127.0.0.1` zurückkommen müssten, gehen nur am Computer.
 
+Wie auf dem iPhone kann man in Formularen ein Bild aufnehmen oder Fotos und Dateien auswählen. Dazu nutzt
+`FormAttach.kt` die Android-Systemdialoge, `FormAttach.swift` die Foto- und Dateiauswahl von iOS.
+Die Systemoption zum Reduzieren von Bewegung lässt auf beiden Plattformen den automatischen Seitenwechsel
+ohne Animation ablaufen. Die Wischgeste selbst folgt dem Finger.
+
 ## Bauen und prüfen
 
 Java 17, Gradle 8.14.3 und das Android-SDK 36. Einen Gradle-Wrapper gibt es nicht, damit keine Binärdatei im Repo liegt.
@@ -37,10 +44,16 @@ Java 17, Gradle 8.14.3 und das Android-SDK 36. Einen Gradle-Wrapper gibt es nich
 ```sh
 BASED_AI_DEFAULT=on pnpm --filter @based/web build
 cd apps/android
+node --test app/src/test/bridge.test.mjs  # gebündelte Brücke mit nachgebildetem Dateidialog
 gradle :app:testDebugUnitTest :app:assembleRelease
-./ui-test.sh                              # braucht einen laufenden Emulator
+./ui-test.sh                              # nur auf einem separaten Testemulator
 BASED_TESTS="chat mail" BASED_LOOKS=dark ./ui-test.sh
 ```
+
+Für `ui-test.sh` einen neuen Emulator ohne persönliche Daten starten und mit `ANDROID_SERIAL` auswählen.
+Das Skript leert vor jedem Fall die Debug-App und das Geräteprotokoll. Die Tests verändern auch Einstellungen des Geräts.
+Die JVM-Tests prüfen die Wiederherstellung lokaler Entwürfe und ausstehender Zeilen. Ob nach einem Prozessende
+die Änderung auch auf einem zweiten Gerät ankommt, ist separat im gekoppelten Test-Workspace zu prüfen.
 
 Der Workflow `android` baut bei Pull Requests, die `apps/android` ändern, und bedient die App im Emulator hell und dunkel.
 Auf einem Branch ohne Pull Request startet man ihn von Hand („Run workflow“).

@@ -1,13 +1,126 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
+import { File as NodeFile } from "node:buffer";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { listRecords, NOTIFICATION_TYPE, type NotificationData } from "@based/brain";
+import { openWorkspace, SyncClient } from "@based/sync";
+import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, expect, it, vi } from "vitest";
+import { FakeServer } from "../../../../packages/sync/test/fake-server.js";
+import { saveCapture } from "../inbox/capture.js";
+import { AgentHost, type AgentAction } from "../worker/agents.js";
+import type { StoreClient } from "../worker/client.js";
 import { startNativeInbox, type CapturePort, type NativeCapture } from "./nativeInbox.js";
 import { subscribeNativePairing } from "./nativePairing.js";
 
-const status = vi.hoisted(() => ({ persistent: true, storageWarnings: [] as string[] }));
-vi.mock("../editorSlot.js", () => ({ editorClient: () => ({ getState: () => ({ status }) }) }));
-afterEach(() => { status.storageWarnings = []; vi.unstubAllGlobals(); });
+const status = vi.hoisted(() => ({ persistent: true, state: "local", storageWarnings: [] as string[] }));
+const changes = vi.hoisted(() => new Set<() => void>());
+vi.mock("../editorSlot.js", () => ({ editorClient: () => ({
+  getState: () => ({ status }),
+  subscribe(fn: () => void) { changes.add(fn); return () => changes.delete(fn); },
+}) }));
+afterEach(() => { status.storageWarnings = []; status.persistent = true; status.state = "local"; vi.unstubAllGlobals(); });
+
+it("replays an interrupted Watch delivery from disk and syncs one page and one receipt to the Mac", async () => {
+  // SQLite returns bytes from Node's realm. Use that realm for file reads and BLOB decoding, too.
+  vi.stubGlobal("Uint8Array", new TextEncoder().encode().constructor);
+  vi.stubGlobal("File", NodeFile);
+  const dir = mkdtempSync(join(tmpdir(), "based-watch-"));
+  const server = new FakeServer();
+  function device(node: string) {
+    const db = openNodeDatabase(join(dir, node + ".sqlite"));
+    const { store, persistence } = openWorkspace(db, { node, propertyRecords: server.store.propertyRecords });
+    const host = new AgentHost(store, undefined, { autoSync: false });
+    const client = { agents: async (action: AgentAction) => host.handle(action) } as unknown as StoreClient;
+    const sync = new SyncClient(store, persistence, { baseURL: "https://based.test/", token: server.token, fetch: server.fetch });
+    return { store, client, sync, close: () => { host.dispose(); sync.stop(); db.close(); } };
+  }
+  const note = { source: "watch", id: "11111111-2222-4333-8444-555555555555", at: 1_800_000_000_000, name: "Watch note.txt", mime: "text/plain" };
+  const sent: string[] = [];
+  const port: CapturePort = { async postMessage(request) {
+    sent.push(request.op);
+    if (request.op === "pending") return [note, note];
+    if (request.op === "read") return btoa("Bring the map");
+    return true;
+  } };
+  let phone = device("iphone");
+  const mac = device("mac");
+  const pages: string[] = [];
+  const save = async (entry: NativeCapture) => { pages.push(await saveCapture(phone.client, entry)); };
+  let stop = startNativeInbox(async entry => { await save(entry); stop(); }, port);
+  try {
+    await vi.waitFor(() => expect(pages).toHaveLength(1));
+    expect(sent).toEqual(["pending", "read"]);
+    phone.close();
+    phone = device("iphone");
+    expect(phone.store.blocks.get(pages[0]!)?.text).toBe("Bring the map");
+    stop = startNativeInbox(save, port);
+    await vi.waitFor(() => expect(sent).toEqual(["pending", "read", "pending", "read", "done"]));
+    expect(pages).toEqual([pages[0], pages[0]]);
+    await phone.sync.syncOnce();
+    await mac.sync.syncOnce();
+    for (const { store } of [phone, server, mac]) {
+      expect(store.children("w").filter(id => store.blocks.get(id)?.type === "page")).toEqual([pages[0]]);
+      expect(store.children("b:" + pages[0]).map(id => store.blocks.get(id)?.text), store.clock.node).toEqual(["Bring the map"]);
+      expect(listRecords<NotificationData>(store, NOTIFICATION_TYPE)).toMatchObject([{ data: { captureID: note.id, target: { id: pages[0] } } }]);
+    }
+  } finally {
+    stop();
+    phone.close();
+    mac.close();
+    server.persistence.db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("retains a capture if storage becomes temporary during save and resumes once it is writable", async () => {
+  const note = { source: "watch", id: "note", at: 10, name: "note.txt", mime: "text/plain" };
+  const sent: string[] = [];
+  const port: CapturePort = { async postMessage(request) {
+    sent.push(request.op);
+    return request.op === "pending" ? [note] : btoa("Hello");
+  } };
+  const save = vi.fn().mockImplementationOnce(async () => {
+    status.persistent = false;
+    changes.forEach(fn => fn());
+  }).mockResolvedValue(undefined);
+  const stop = startNativeInbox(save, port);
+  try {
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    status.persistent = true;
+    status.state = "readonly";
+    changes.forEach(fn => fn());
+    expect(sent).toEqual(["pending", "read"]);
+    status.state = "offline";
+    changes.forEach(fn => fn());
+    await vi.waitFor(() => expect(sent).toEqual(["pending", "read", "pending", "read", "done"]));
+  } finally { stop(); }
+  expect(changes.size).toBe(0);
+});
+
+it("rechecks the asset store after reading audio and picks up the file when WebKit resumes", async () => {
+  const entry = { source: "watch", id: "audio", at: 10, name: "Voice.m4a", mime: "audio/mp4" };
+  const sent: string[] = [];
+  const port: CapturePort = { async postMessage(request) {
+    sent.push(request.op);
+    if (request.op === "pending") return [entry];
+    if (request.op === "read" && sent.length === 2) status.storageWarnings = ["Files are temporary (assets: quota)."];
+    return btoa("audio");
+  } };
+  const save = vi.fn().mockResolvedValue(undefined);
+  const stop = startNativeInbox(save, port);
+  try {
+    await vi.waitFor(() => expect(sent).toEqual(["pending", "read"]));
+    expect(save).not.toHaveBeenCalled();
+    status.storageWarnings = [];
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.waitFor(() => expect(sent).toEqual(["pending", "read", "pending", "read", "done"]));
+    expect(save).toHaveBeenCalledOnce();
+  } finally { stop(); }
+});
 
 it("keeps the Watch original when files are in memory only, then retries on foreground", async () => {
   const entry = { source: "watch", id: "voice", at: 10, name: "Idea.m4a", mime: "audio/mp4" };

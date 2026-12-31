@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { it, expect, vi } from "vitest";
+import { SYNCED_BUT_INCOMPLETE, syncedButWaiting } from "@based/sync";
 import { watchReview } from "./watchReview.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
@@ -44,5 +45,65 @@ it("refuses long, refreshed, expired and read-only requests", async () => {
   expect(await ticket()).toBeUndefined();
   state.status.state = "readonly";
   expect(await review("list", "")).toEqual({ status: "unavailable" });
+  expect(agents).not.toHaveBeenCalledWith(expect.objectContaining({ op: "reviewRequest" }));
+});
+
+it.each(["offline", "error", "syncing"] as const)("shows a preview without a decision while the phone is %s", async stateName => {
+  const { review, agents, state } = fixture();
+  state.status.state = "synced";
+  const ticket = (await review("list", "")).items![0]!.ticket!;
+  state.status.state = stateName;
+  expect(await review("allow", ticket)).toEqual({ status: "sync" });
+  const preview = await review("list", "");
+  expect(preview).toMatchObject({ status: "preview", pending: 1, items: [{ title: "Share page?" }] });
+  expect(preview.items![0]).not.toHaveProperty("ticket");
+  state.status.state = "synced";
+  expect(await review("allow", ticket)).toEqual({ status: "expired" });
+  expect(agents).not.toHaveBeenCalledWith(expect.objectContaining({ op: "reviewRequest" }));
+  const fresh = await review("list", "");
+  expect(await review("allow", fresh.items![0]!.ticket!)).toEqual({ status: "queued" });
+});
+
+it("invalidates the previous ticket immediately and ignores a late refresh", async () => {
+  const { review, agents } = fixture();
+  const first = await review("list", "");
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  agents.mockImplementationOnce(async () => { await wait; return { notifications: [] }; });
+  const slow = review("list", "");
+  expect(await review("decline", first.items![0]!.ticket!)).toEqual({ status: "expired" });
+  const latest = await review("list", "");
+  release();
+  expect(await slow).toEqual({ status: "expired" });
+  expect(await review("allow", latest.items![0]!.ticket!)).toEqual({ status: "queued" });
+});
+
+it("never authorizes through a server change, incomplete pull or lost storage", async () => {
+  const { review, agents, state } = fixture();
+  state.status.state = "synced";
+  const before = await review("list", "");
+  state.status.serverChange = { reason: "address", to: "https://new.example" };
+  expect(await review("decline", before.items![0]!.ticket!)).toEqual({ status: "sync" });
+  delete state.status.serverChange;
+  state.status.arriving = 3;
+  expect((await review("list", "")).status).toBe("preview");
+  state.status.storageGone = true;
+  expect(await review("list", "")).toEqual({ status: "unavailable" });
+  expect(agents).not.toHaveBeenCalledWith(expect.objectContaining({ op: "reviewRequest" }));
+});
+
+it.each([SYNCED_BUT_INCOMPLETE, syncedButWaiting(1)])("requires a fresh review after a partial round (%s)", async detail => {
+  const { review, agents, state } = fixture();
+  state.status.state = "synced";
+  const before = await review("list", "");
+  state.status.detail = `Synced · live (protocol v3) · ${detail}`;
+  review.stateChanged();
+  delete state.status.detail;
+  review.stateChanged();
+  expect(await review("allow", before.items![0]!.ticket!)).toEqual({ status: "expired" });
+  state.status.detail = detail;
+  const partial = await review("list", "");
+  expect(partial.status).toBe("preview");
+  expect(partial.items![0]).not.toHaveProperty("ticket");
   expect(agents).not.toHaveBeenCalledWith(expect.objectContaining({ op: "reviewRequest" }));
 });

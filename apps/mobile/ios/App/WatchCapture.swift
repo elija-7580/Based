@@ -16,6 +16,22 @@ extension Capture {
 }
 
 extension CaptureQueue {
+    /// Only a committed batch may release the original on the watch. A repeated file can use the
+    /// previous commit if both its manifest and its bytes are still in this inbox.
+    func receiveWatch(_ capture: Capture, file: URL) throws -> [String: String] {
+        guard capture.source == .watch else { throw CaptureError.unsupported }
+        let bytes = try Self.load(file)
+        if let existing = try pending().first(where: { $0.id == capture.id }) {
+            guard existing.source == .watch, existing.mime == capture.mime,
+                  try read(capture.id) == bytes else { throw CaptureError.unsupported }
+        } else {
+            let batch = try Batch(in: self)
+            try batch.append(capture, data: bytes)
+            try batch.commit()
+        }
+        return WatchReceipt.message(for: capture.id)
+    }
+
     /// Notes of the watch that are not in the queue yet: left by the Tauri plug-in, or refused by the queue (`keep`).
     static var watchFolder: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?

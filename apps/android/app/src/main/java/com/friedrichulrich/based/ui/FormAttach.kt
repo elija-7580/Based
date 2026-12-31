@@ -40,6 +40,7 @@ import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Routes
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.externalFile
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.text
 import java.io.File
@@ -100,7 +101,7 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
     }
     fun chosen(uri: Uri) {
         // Another app must not make Based read its own files for it.
-        if (uri.scheme != "content" || uri.authority?.startsWith(context.packageName) == true) return
+        if (!externalFile(uri.scheme, uri.authority, context.packageName)) return
         var given = "File"
         run({ given }) { way ->
             // The app behind it may be slow, or ask a server first.

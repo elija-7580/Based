@@ -181,6 +181,20 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 - `captureSuggestion` ist ein Vorschlag. `captureFiling` meldet den Stand einer automatischen Kopie mit `pending`, `copied` oder `failed`. Die Freigabe des konkreten Zielordners sowie die Regeln und Wiederholungen verwaltet der Server. Ein synchronisierter Vorschlag allein gestattet keine Kopie.
 - Ältere Tabs können die Sperre für den schreibenden Store halten. Der neue Client verlangt für Kalenderänderungen, Importe und Eingang eine Antwort des passenden Typs. Ohne Antwortwert bleibt der Vorgang offen. Vor einem Versionswechsel Arbeit sichern und alle offenen Based-Fenster derselben Adresse schließen.
 
+### 31.12.2026 · Bestätigung einer Watch-Notiz
+
+Nach der dauerhaften Ablage im iPhone-Eingang sendet WatchConnectivity eine zusätzliche Nachricht
+`{kind: "based.watch.queued.v1", id: <UUID>}` an die Uhr. Eine Wiederholung nutzt dieselbe UUID.
+Ältere iPhone-Apps senden keine Bestätigung. Die neue Watch-App behält dann ihre Kopie und erlaubt nach
+drei automatischen Versuchen weiterhin den manuellen Versand. Der iPhone-Eingang bleibt bis zur dauerhaften
+Speicherung im Workspace erhalten. Übertragungsformat der Datei, Ausgangsindex, Workspace und Record-IDs bleiben
+unverändert.
+
+Bei der vorübergehenden Inbox-Vorschau auf der Uhr bedeutet `status: "preview"` einen lokal gespeicherten,
+noch nicht vollständig abgeglichenen Stand ohne mögliche Entscheidung. `status: "sync"` meldet, dass wegen des
+Abgleichs keine Entscheidung gespeichert wurde. Frühere Watch-Apps behandeln beide Werte wie andere unbekannte
+Antworten und verweisen auf das iPhone.
+
 ### Calendar routine ownership
 
 An optional `serverCalendar: true` flag inside `agentSchedule.trigger` opts a `calendar.event` routine

@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -20,6 +22,26 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
+
+/** A gesture belongs to the screen on which it began, even if a different tab, sheet or workspace
+ *  has the same page. A badge, a new title or a change of theme need not interrupt it. */
+internal fun BarsState.stillHere(now: BarsState?): Boolean =
+    now != null && room == now.room && tab == now.tab && screen == now.screen && root == now.root &&
+        back == now.back && covered == now.covered && plain == now.plain && picks == now.picks &&
+        settles != true && now.settles != true
+
+internal fun BarsState.canTurn(screenShown: String?) =
+    gives && root == true && plain != true && settles != true && swipes != false && picks != true && screen == screenShown && screen != "search"
+
+internal fun BarsState.beside(way: Int): String? {
+    val at = tabs.indexOfFirst { it.id == tab }
+    return if (at < 0 || way != -1 && way != 1) null else tabs.getOrNull(at + way)?.id
+}
+
+/** The shell runs outside the composition, so its clock does not inherit Compose's motion scale. */
+internal suspend fun Animatable<Float, AnimationVector1D>.finishAt(to: Float, milliseconds: Int, animate: Boolean = ValueAnimator.areAnimatorsEnabled()) {
+    if (animate) animateTo(to, tween(milliseconds)) else snapTo(to)
+}
 
 /**
  * Which screen is seen, what the bars say, and what lies above. The workspace decides where it goes, this only follows
@@ -91,7 +113,12 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     fun show(next: BarsState?) {
         val old = bars
         bars = next
-        if (next == null) { slide = null; searched = ""; store.reset(); return }
+        if (next == null) {
+            moving?.cancel()
+            slide = null; held = null; pushes = false; pulled = false; heading = null
+            searched = ""; store.reset()
+            return
+        }
         haptics.enabled = next.still != true
         if (next.screen != "search" && !next.covered) searched = ""
         next.room?.let { if (old?.room != it) store.enter(it) }
@@ -136,7 +163,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         scrolled = false
         moving?.cancel()
         val way = if (beside != 0) beside else step
-        if (way != 0 && !next && !pulled && old != null) {
+        if (way != 0 && !next && !pulled && old != null && ValueAnimator.areAnimatorsEnabled()) {
             slide = Slide(old, name, way, beside != 0)
             moving = scope.launch { travel.snapTo(0f); travel.animateTo(1f, tween(340)); slide = null }
         } else slide = null
@@ -182,7 +209,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     // The way back of Android
 
     /** What the gesture would uncover, when Compose draws that one too. */
-    val below: String? get() = bars?.takeIf { it.gives && it.back != null && it.root != true }?.let { from[screen] }
+    val below: String? get() = bars?.takeIf { it.gives && it.settles != true && it.back != null && it.root != true }?.let { from[screen] }
 
     suspend fun pull(progress: Float) {
         val over = screen ?: return
@@ -193,19 +220,19 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         travel.snapTo(progress)
     }
 
-    suspend fun release(goes: Boolean) {
+    suspend fun release(start: BarsState, goes: Boolean) {
         val began = held
         held = null
         // Another screen has come under the finger. The way back was not meant for that one.
         if (began != null && began != screen) return
         // The button of Android, and its gesture before version 14, tell nothing on the way: no screen has moved yet.
         val now = slide?.takeIf { it.from == screen && it.step < 0 }
-        if (now == null) { if (goes) back(); return }
+        if (now == null) { if (goes && start.stillHere(bars)) back(); return }
         val under = now.to
-        if (!goes) { travel.animateTo(0f, tween(180)); slide = null; return }
-        travel.animateTo(1f, tween(200))
+        if (!goes) { travel.finishAt(0f, 180); if (slide === now) slide = null; return }
+        travel.finishAt(1f, 200)
         // Another screen has come meanwhile: "back" would now be its own.
-        if (slide !== now || screen != now.from) { if (slide === now) slide = null; return }
+        if (slide !== now || screen != now.from || !start.stillHere(bars)) { if (slide === now) slide = null; return }
         pulled = true
         back()
         // The workspace may have stayed ("Save or discard?"): the screen comes back.
@@ -215,30 +242,35 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     // Sideways from one tab to the next
 
     /** Only from the first screen of a tab, and not while something is chosen there. */
-    val turns: Boolean get() = bars?.let { it.gives && it.root == true && it.swipes != false && it.picks != true && it.screen == screen && it.screen != "search" } == true && !starts
-    /** The tab beside the open one: 1 to the right, -1 to the left. */
-    private fun beside(way: Int): String? = bars?.let { now -> val at = now.tabs.indexOfFirst { it.id == now.tab }; if (at < 0) null else now.tabs.getOrNull(at + way)?.id }
+    val turns: Boolean get() = bars?.canTurn(screen) == true && !starts
+
+    private fun target(start: BarsState, way: Int): String? =
+        if (turns && start.stillHere(bars)) start.beside(way)?.takeIf { it == bars?.beside(way) } else null
 
     /** `part`: how far the finger has pushed, of the whole width. A tab nobody has opened yet comes only once the finger lets go. */
-    suspend fun push(way: Int, part: Float) {
+    suspend fun push(start: BarsState, way: Int, part: Float) {
         val over = screen ?: return
         if (!turns || slide?.whole == false) return
-        val next = beside(way)?.let { firsts[it] }?.takeIf { it != over }
+        val next = target(start, way)?.let { firsts[it] }?.takeIf { it != over }
         if (next == null) { if (pushes && slide != null) { slide = null }; return }
         if (slide?.let { it.from == over && it.to == next } != true || !pushes) { moving?.cancel(); pushes = true; slide = Slide(over, next, way, true) }
         travel.snapTo(part.coerceIn(0f, 1f))
     }
 
-    suspend fun drop(way: Int, goes: Boolean) {
+    suspend fun drop(start: BarsState, way: Int, goes: Boolean) {
         val now = slide?.takeIf { pushes && it.whole && it.from == screen }
         pushes = false
-        val id = if (goes && turns) beside(way) else null
+        val id = if (goes) target(start, way) else null
         if (now == null) { if (id != null) choose(id); return }
-        if (id == null || firsts[id] != now.to) { travel.animateTo(0f, tween(180)); if (slide === now) slide = null; heading = null; return }
+        if (id == null || firsts[id] != now.to) { travel.finishAt(0f, 180); if (slide === now) slide = null; return }
         // The capsule goes along at once, the workspace follows when the screen stands.
         heading = id
-        travel.animateTo(1f, tween(200))
-        if (slide !== now || screen != now.from) { if (slide === now) slide = null; heading = null; return }
+        travel.finishAt(1f, 200)
+        if (slide !== now || screen != now.from || target(start, way) != id) {
+            if (slide === now) slide = null
+            if (heading == id) heading = null
+            return
+        }
         pulled = true
         choose(id)
         scope.launch { delay(1500); if (pulled) { pulled = false; if (slide === now && screen != now.to) slide = null } }

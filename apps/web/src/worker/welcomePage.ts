@@ -68,8 +68,9 @@ export function untouchedWelcome(store: WorkspaceStore): string | undefined {
 }
 
 /** Liegt auf dem Server schon eine Seite? Liest nur so weit, bis eine gefunden ist. */
-async function serverHasPages(baseURL: string, token: string, get: typeof fetch): Promise<boolean> {
+async function serverHasPages(baseURL: string, token: string, get: typeof fetch, current: () => boolean): Promise<boolean> {
   for (let after = 0; ;) {
+    if (!current()) return false;
     const r = await get(`${baseURL.replace(/\/+$/, "")}/sync/v2/pull?after=${after}&limit=500`, { headers: { Authorization: "Bearer " + token, "X-Based-Protocol": "3" }, signal: AbortSignal.timeout(30_000) });
     if (!r.ok) return false;
     const page = await r.json() as { records?: { kind?: string; data?: { type?: string; trashedAt?: unknown } }[]; next?: number; more?: boolean };
@@ -80,9 +81,10 @@ async function serverHasPages(baseURL: string, token: string, get: typeof fetch)
 }
 
 /** Vor dem allerersten Push an einen Server. */
-export async function dropWelcomeWhenJoining(store: WorkspaceStore, server: { url: string; token: string }, get: typeof fetch = fetch): Promise<void> {
-  if (store.isReadOnly || !untouchedWelcome(store) || !await serverHasPages(server.url, server.token, get)) return;
-  // Während der Anfrage kann jemand auf der Seite geschrieben haben.
+export async function dropWelcomeWhenJoining(store: WorkspaceStore, server: { url: string; token: string }, get: typeof fetch = fetch, current = () => true): Promise<void> {
+  if (store.isReadOnly || !untouchedWelcome(store) || !await serverHasPages(server.url, server.token, get, current)) return;
+  // Während der Anfrage kann jemand den Server gewechselt oder auf der Seite geschrieben haben.
+  if (!current() || store.isReadOnly) return;
   const id = untouchedWelcome(store);
   if (id) deleteForever(store, [id]);
 }
