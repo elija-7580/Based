@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { doneItems } from "./hooks.js";
+import { doneItems } from "./doneItems.js";
 import { worksWithoutModel } from "../chat/commands.js";
 
 const key = "based.home.done";

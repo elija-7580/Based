@@ -41,7 +41,8 @@ import { continueAnswer, saveAnswer, type AnsweredCard } from "../home/answers.j
 import { homeDraftKey, RequestComposer } from "../components/RequestComposer.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { homeCommands } from "../components/useComposeCommands.js";
-import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
+import { dismissedCards, useDismissed, useNow } from "../home/hooks.js";
+import { doneItems, useDoneItems } from "../home/doneItems.js";
 import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
