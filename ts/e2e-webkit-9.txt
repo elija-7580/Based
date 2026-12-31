@@ -1,61 +1,61 @@
-failure f1b603edaafa8e8ae527c5d32f346933827d69df
+success f119bdfd5f7261eb5ead998299276beaaebbba5a
+  ✓  266 [webkit] › e2e/simple-table.spec.ts:330:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (4.0s)
+  ✓  267 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (5.5s)
+  ✓  268 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (5.6s)
+  ✓  269 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (6.0s)
+  -  271 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
+  -  272 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
+  ✓  270 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (5.2s)
+  -  273 [webkit] › e2e/start-hang.spec.ts:141:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst
+  -  275 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  274 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (5.8s)
+  -  319 [webkit] › e2e/start-hang.spec.ts:172:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
+  ✓  320 [webkit] › e2e/start-hang.spec.ts:187:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (3.8s)
+  ✓  321 [webkit] › e2e/start-hang.spec.ts:205:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (11.1s)
+  ✓  322 [webkit] › e2e/start-hang.spec.ts:234:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (1.9s)
 
-  1) [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 0
-
-      Array [
-        "Name",
-        "Tags",
-        "Date",
-    -   "Number",
-      ]
-
-      73 |   await ready(page);
-      74 |   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
-    > 75 |   expect(await headers(page)).toEqual(after);
-         |                               ^
-      76 |   expect(await status(page)).toBe(true);
-      77 |
-      78 |   // in den Einstellungen steht der neue Zustand, der Knopf ist weg
-        at run (/home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:75:31)
-        at /home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:23:5
-
-    Error Context: test-results/property-records-Umstellen-f9cf1-rbeitbar-übersteht-Neuladen-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 0
-
-      Array [
-        "Name",
-        "Tags",
-        "Date",
-    -   "Number",
-      ]
-
-      73 |   await ready(page);
-      74 |   await expect(db.getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
-    > 75 |   expect(await headers(page)).toEqual(after);
-         |                               ^
-      76 |   expect(await status(page)).toBe(true);
-      77 |
-      78 |   // in den Einstellungen steht der neue Zustand, der Knopf ist weg
-        at run (/home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:75:31)
-        at /home/runner/work/Based/Based/apps/web/e2e/property-records.spec.ts:23:5
-
-    Error Context: test-results/property-records-Umstellen-f9cf1-rbeitbar-übersteht-Neuladen-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen 
   58 skipped
-  263 passed (11.4m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/block-editor\.spec\.ts$ /e2e/chat-artifacts\.spec\.ts$ /e2e/report\.spec\.ts$ /e2e/database-views\.spec\.ts$ /e2e/home-assign-approve\.spec\.ts$ /e2e/chat-requests\.spec\.ts$ /e2e/simple-table\.spec\.ts$ /e2e/provider-login\.spec\.ts$ /e2e/start-hang\.spec\.ts$ /e2e/coding\.spec\.ts$ /e2e/phone-chat\.spec\.ts$ /e2e/database-speed\.spec\.ts$ /e2e/calendar-editor\.spec\.ts$ /e2e/html-block-file\.spec\.ts$ /e2e/phone-native-lanes\.spec\.ts$ /e2e/phone-lists\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/area-column-fit\.spec\.ts$ /e2e/common-services\.spec\.ts$ /e2e/import-perf\.spec\.ts$ /e2e/phone-voice-server\.spec\.ts$ /e2e/sweep\.spec\.ts$ /e2e/assignment-routing\.spec\.ts$ /e2e/phone-swiftui\.spec\.ts$ /e2e/property-records\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/activity-log\.spec\.ts$ /e2e/empty-page\.spec\.ts$ /e2e/editor-default\.spec\.ts$ /e2e/phone-native\.spec\.ts$ /e2e/connected-link\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/sidebar-look\.spec\.ts$ /e2e/ui-finish-widths\.spec\.ts$ /e2e/object-mention\.spec\.ts$ /e2e/mail-routine\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/paper-brief\.spec\.ts$
+  264 passed (13.6m)
