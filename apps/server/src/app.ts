@@ -765,7 +765,7 @@ export function createApp(opts: AppOptions): App {
     db, store: sync.store, model: opts.projectModel, ledger, imageText: images.imageText,
     now: opts.nowMillis ?? Date.now, interval: opts.agentPinnedOnly ? false : opts.scheduleEvery ?? 30_000,
   });
-  github.register(router);
+  github.register(router, opts.coding);
   router.add("DELETE", "/agents/v1/:agentID/memories/:id", ({ params }) => {
     const id = params.id!;
     const found = new AgentBrain(sync.store).memories().some(m => m.id === id && m.by === params.agentID);

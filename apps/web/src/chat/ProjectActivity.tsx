@@ -14,6 +14,7 @@ import { liveActivity } from "../team/board.js";
 import type { ShellState } from "../worker/client.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { useShelfOpen } from "./ArtifactWorkspace.js";
+import { PullReview } from "./PullReview.js";
 import "./projectActivity.css";
 
 type View = ReturnType<typeof liveActivity>[number]["id"];
@@ -109,5 +110,6 @@ function ActivityPanel({ current, activity, snap, history, name }: {
     {current.pinned === current.view
       ? <BasedButton label="Unpin view" variant="ghost" onClick={() => activity.save()} />
       : <BasedButton label={current.pinned ? "Replace pinned view" : "Pin view on this device"} onClick={() => activity.save(current.view)} />}
+    {current.server && snap.projects.find(p => p.id === current.project)?.data?.codeFolder && <PullReview server={current.server} projectID={current.project} />}
   </aside>;
 }
