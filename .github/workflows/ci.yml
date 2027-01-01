@@ -248,8 +248,9 @@ jobs:
     # der Browserzeit ging an Läufe, die der nächste Push abbrach.
     # 28.12.2026: nur noch hinter „smoke“ (baut die App). Auf die Unit-Tests zu warten kostete rund fünf Minuten je Lauf;
     # „report“ verlangt weiter Merge-Check und Browser-Tests.
-    needs: [smoke]
-    if: ${{ !cancelled() && !inputs.only && !github.event.pull_request.draft }}
+    # 01.01.2027: ohne Warten. Diese Jobs übernehmen nichts aus „smoke“ und liefen auch nach einem roten; die knapp fünf
+    # Minuten davor verlängerten nur jeden Lauf.
+    if: ${{ !inputs.only && !github.event.pull_request.draft }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 35) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
@@ -307,20 +308,29 @@ jobs:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-
-      - name: Browser holen (BSD-548)
+      # Zugleich: der Browser wartet auf Netz und apt, der Bau rechnet. Gebaut wird in jedem Job lokal, mit denselben
+      # Schaltern wie in playwright.config.ts (ci/ci-template.test.mjs).
+      - name: Browser holen (BSD-548) und App bauen
         id: pwsetup
         timeout-minutes: 16
-        run: bash ci/playwright-install.sh ${{ matrix.browser }}
+        env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on", BASED_LAZY_SHELL: "on" }
+        run: |
+          timeout 300 pnpm --filter @based/web build > build.log 2>&1 & build=$!
+          browser=0; bash ci/playwright-install.sh ${{ matrix.browser }} || browser=$?
+          built=0; wait "$build" || built=$?
+          tail -n 15 build.log
+          if [ "$built" -ne 0 ]; then echo "::error title=Test-Build::gescheitert (Exit $built)"; fi
+          test "$browser" -eq 0 && test "$built" -eq 0
       - name: apt-Pakete in den Cache
         if: ${{ always() && steps.pwsetup.outputs.apt-new == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Playwright baut pro Job lokal, wie beim bisherigen Fallback.
       - name: Playwright (ohne @perf)
         timeout-minutes: 35
         env:
+          BASED_E2E_DIST: "1"
           BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail
