@@ -1756,7 +1756,7 @@ export class SyncClient {
         // Ohne Stempel: Texte, die vielleicht über Yjs ankamen. Sie zählen nicht mit, bis ein Push bestätigt ist.
         const live = sent.filter((b) => b.open && !b.record.data.stamp), rest = sent.filter((b) => !live.includes(b) && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) !== 0);
         // Beruht er nur auf Unbelegtem, braucht auch er einen Beleg
-        const next = [...rest, { at: !fresh && known.every(needsProof) ? 0 : at, record: r, open: true }], cut = Math.max(0, next.length + 1 - BASES_PER_BLOCK);
+        const next = [...rest, { at: known.every(needsProof) ? 0 : at, record: r, open: true }], cut = Math.max(0, next.length + 1 - BASES_PER_BLOCK);
         // Der letzte bestätigte Stand bleibt, auch wenn danach viele Antworten verloren gingen
         const sure = next.slice(0, cut).findLast((b) => !b.open);
         all.set(id, [sure && next.slice(cut).every((b) => b.open) ? sure : first, ...live, ...next.slice(cut)]);
@@ -1787,9 +1787,9 @@ export class SyncClient {
       if (id === undefined || !r.data.stamp || !edited.has(id) || back.has(recordKey(r))) continue;
       const bases = this.persistence.bases(id), stamp = r.data.stamp as Stamp;
       const is = (b: BlockBase) => b.open && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0;
-      // Was davor über Yjs hinausging oder unbelegt blieb, steckt darin; was danach kam, noch nicht
+      // Was davor über Yjs hinausging, steckt darin; was danach kam, noch nicht
       const at = bases.findIndex(is);
-      if (at >= 0) all.set(id, bases.flatMap((b, i) => (is(b) ? [{ at: b.at, record: b.record }] : i < at && ((b.open && !b.record.data.stamp) || needsProof(b)) ? [] : [b])));
+      if (at >= 0) all.set(id, bases.flatMap((b, i) => (is(b) ? [{ at: b.at, record: b.record }] : i < at && b.open && !b.record.data.stamp ? [] : [b])));
     }
     this.persistence.saveBasesLater(all);
   }
@@ -1826,7 +1826,8 @@ export class SyncClient {
     for (const r of records) {
       if (r.kind !== "block" || !edited.has(r.data.id) || this.unsure.has(r.data.id) || (this.unseen.get(r.data.id) ?? 0) >= UNSEEN_TRIES) continue;
       const bases = this.persistence.bases(r.data.id), known = this.known.get(r.data.id);
-      if (bases.length > 0) out.push([r.data.id, [...bases.flatMap((b) => (b.record.data.stamp as Stamp | undefined) ?? []), ...(known ? [known] : [])]]);
+      // Nur Unbelegtes: Was der Server hat, ist hier vielleicht nicht enthalten. Genannt gälte es als absichtlich zurückgenommen
+      if (!bases.every(needsProof)) out.push([r.data.id, [...bases.flatMap((b) => (b.record.data.stamp as Stamp | undefined) ?? []), ...(known ? [known] : [])]]);
     }
     return Object.fromEntries(out);
   }
@@ -1894,7 +1895,6 @@ export class SyncClient {
   private mergeIncoming(records: WireRecord[], reply?: { had?: unknown; blind?: unknown }, forced?: ReadonlySet<RecordKeyString>): WireRecord[] {
     const edited = this.persistence.editedBlocks();
     if (edited.size === 0 || records.length === 0) return records;
-    const shared = new Map<string, BlockBase[]>();
     const merged = new Map<string, { result: WireRecord; next: BlockBase[] }>(), taken = new Map<RecordKeyString, WireRecord>(), linked = new Set<string>();
     const rest = records.filter((theirs) => {
       const id = baseID(theirs.kind, theirs.data.id);
@@ -1912,15 +1912,10 @@ export class SyncClient {
       const all = this.persistence.basesForReply(id), had = stampsOf(reply?.had, theirs);
       const same = (b: BlockBase, s: Stamp) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, s) === 0;
       const bases = all.filter((b) => !needsProof(b) || had.some((s) => same(b, s)));
-      // Nur Unbelegtes: Es gilt der spätere Stand. Ist es der eigene, ist `theirs` ab jetzt der gemeinsame: Der Server hat ihn
-      if (stamp && all.length > 0 && bases.length === 0) {
-        if (compareStamps(stamp, (ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP) < 0) shared.set(id, [...all, { at: 0, record: theirs }]);
-        return true;
-      }
       // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
       // sagt sein Stempel das nicht (die Uhr kann vorgehen, und der Server hat ihn dann neu gestempelt).
       const from = isBlock ? bases[0] : bases.findLast((b) => !b.open), first = from?.record.data.stamp as Stamp | undefined;
-      // Ein hier neu angelegter Block hat noch keinen Ausgangsstand. Bei Listen haben ihn dann beide Seiten selbst angelegt.
+      // Ein hier neu angelegter Block hat noch keinen Ausgangsstand, ein unbelegter zählt nicht. Bei Listen haben ihn dann beide Seiten selbst angelegt.
       if (!stamp || (isBlock && !bases[0]) || (first && !from?.open && compareStamps(stamp, first) <= 0)) return true;
       // Der eigene, schon hinausgeschickte Stand kommt zurück
       if (all.some((b) => same(b, stamp))) return true;
@@ -1951,7 +1946,6 @@ export class SyncClient {
       merged.set(id, { result, next: [{ at: 0, record: theirs }, ...live] });
       return false;
     });
-    this.persistence.saveBases(shared);
     if (linked.size > 0) { // vor dem Speichern: Bricht es dazwischen ab, wird nur einmal zu viel verglichen
       const before = this.linkedRows(), now = this.deviceClock();
       const fresh = (e: readonly [number, number] | undefined) => (e && Math.abs(now - e[0]) < RELATIONS_WAITING_MS / 2 ? e : [now, 0] as const);

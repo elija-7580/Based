@@ -4,7 +4,7 @@
 // Der erste Push eines Geräts mit vielen Seiten dauert auf einer langsamen Leitung. Andere haben die Seiten schon und
 // ändern sie, während hier noch auf die Antwort gewartet und weitergearbeitet wird: Beide Änderungen bleiben.
 // Gefunden vom Absturz-Dauertest (crash-soak.test.ts): Aus „A-run-1 · B-run-7“ wurde „A-run-123“.
-import { createPage, importArchive, movePages, renamePage, setPageIcon, writeArchive } from "@based/core";
+import { addOption, addProperty, createDatabase, createPage, deleteOption, importArchive, movePages, renamePage, setPageIcon, writeArchive } from "@based/core";
 import { openWorkspace, SyncClient, type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -140,6 +140,46 @@ describe("Erster Push, der nie ankam: Der ältere Stand am Server nimmt die Änd
     });
   }
 
+  it("auch der zweite Versuch, nach einer weiteren Änderung, kam nie an", async () => {
+    const { app, b, page, file } = await copied(250);
+    let online = false;
+    const a = device(app.url, "A", file(), async (input, init) => (online || !isPush(input) ? fetch(input, init) : gone()));
+    for (const title of ["Plan neu", "Plan neu 2"]) {
+      renamePage(a.store, page, title);
+      await a.sync().catch(() => undefined);
+      await later();
+    }
+    setPageIcon(b.store, page, "🔵");
+    await b.sync();
+    await later();
+    setPageIcon(a.store, page, "📌");
+    online = true;
+    expect(await settle(app, page, a, b)).toEqual({ text: "Plan neu 2", icon: "📌" });
+  });
+
+  it("eine Option, die nach dem ersten Versuch gelöscht wurde, kommt nicht zurück", async () => {
+    const app = await server(), b = device(app.url, "B"), dir = mkdtempSync(join(tmpdir(), "based-first-push-"));
+    closing.unshift(() => rmSync(dir, { recursive: true, force: true }));
+    const db = openNodeDatabase(join(dir, "a.db")), { store } = openWorkspace(db, { node: "S" });
+    for (let i = 0; i < 250; i++) createPage(store, { title: `S-${i}` });
+    const { databaseID } = createDatabase(store, { parent: "b:" + createPage(store, { title: "Liste" }) });
+    const status = addProperty(store, databaseID, "Status", "select")!, done = addOption(store, databaseID, status, "fertig")!;
+    const options = (s: Store) => s.databases.get(databaseID)?.properties.find((x) => x.id === status)?.options?.map((o) => o.name);
+    importArchive(b.store, writeArchive(store));
+    await b.sync();
+    expect(options(app.sync.store)).toEqual(["fertig"]);
+    await later();
+    let online = false;
+    const a = device(app.url, "A", db, async (input, init) => (online ? fetch(input, init) : gone()));
+    addOption(a.store, databaseID, status, "neu");
+    await a.sync().catch(() => undefined);
+    await later();
+    deleteOption(a.store, databaseID, status, done);
+    online = true;
+    for (let i = 0; i < 2; i++) for (const d of [a, b]) await d.sync();
+    for (const s of [app.sync.store, a.store, b.store]) expect(options(s)).toEqual(["neu"]);
+  });
+
   it("Push in Teilen: geändert, während Teil 1 läuft, die Seite liegt in Teil 2", async () => {
     const { app, b, page, file } = await copied(2300);
     let pushes = 0;
@@ -165,6 +205,42 @@ describe("Erster Push, der nie ankam: Der ältere Stand am Server nimmt die Änd
     renamePage(a.store, page, "Plan neu 2");
     online = true;
     expect(await settle(app, page, a, b)).toEqual({ text: "Plan neu 2", icon: "🔵" });
+  });
+
+  it("dort früher geändert, aber erst später abgeglichen: Die Änderung dort gilt danach nicht als zurückgenommen", async () => {
+    const { app, b, page, file } = await copied(250);
+    let online = false;
+    const a = device(app.url, "A", file(), async (input, init) => (online ? fetch(input, init) : gone()));
+    renamePage(a.store, page, "Plan neu");
+    await a.sync().catch(() => undefined);
+    await later();
+    setPageIcon(b.store, page, "🔵");
+    await later();
+    renamePage(a.store, page, "Plan neu 2");
+    await later();
+    await b.sync();
+    online = true;
+    expect(await settle(app, page, a, b)).toEqual({ text: "Plan neu 2", icon: "🔵" });
+  });
+
+  it("Holen klappt, Schicken nicht: Wer dort an seinem Titel weiterschreibt, behält ihn", async () => {
+    const { app, b, page, file } = await copied(250);
+    let line: "aus" | "nur holen" | "an" = "aus";
+    const a = device(app.url, "A", file(), async (input, init) => (line === "aus" || (line === "nur holen" && isPush(input)) ? gone() : fetch(input, init)));
+    renamePage(a.store, page, "Plan neu");
+    await a.sync().catch(() => undefined);
+    await later();
+    renamePage(b.store, page, "Plan Garten");
+    await b.sync();
+    await later();
+    setPageIcon(a.store, page, "📌");
+    line = "nur holen";
+    await a.sync().catch(() => undefined);
+    await later();
+    renamePage(b.store, page, "Plan Garten 2028");
+    await b.sync();
+    line = "an";
+    expect((await settle(app, page, a, b)).text).toContain("Garten 2028");
   });
 
   it("nach einem Versuch an einer anderen Adresse", async () => {

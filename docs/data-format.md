@@ -648,8 +648,12 @@ Wird ein Block geändert, dessen voriger Stand hier entstand und noch nicht best
 Records hatte: Die Änderung ging ohne `seen` hinaus und konnte die eines anderen Geräts überschreiben.
 
 Ob ein solcher Stand je beim Server ankam, ist offen. Zusammengeführt wird darauf nur, wenn der Server ihn in `had` nennt.
-Sonst gilt wie bisher der spätere Stand ganz; ist es der eigene, kommt die Fassung des Servers als gemeinsamer Stand
-dazu. Mit der Bestätigung eines späteren Pushs fallen die unbelegten Stände weg.
+Sonst gilt wie bisher der spätere Stand ganz. Solange ein Block nur solche Stände hat, geht er auch weiter ohne `seen`
+hinaus: Was der Server hat, ist hier vielleicht nicht enthalten und gälte sonst als absichtlich zurückgenommen.
+Bestätigter Echtzeit-Text wird wie sonst der gemeinsame Stand.
+
+Für so einen Block sieht das Gerät vor dem Push nach, was neu ist. Fällt nur das Holen aus, wartet auch sein Push, wie
+bisher schon bei jedem Block mit Ausgangsstand.
 
 Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausging, bevor die Datei an eine Adresse gebunden
 war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen

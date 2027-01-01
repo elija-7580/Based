@@ -634,7 +634,7 @@ export class SqlitePersistence implements Persistence {
       // Hier entstanden und noch nicht bestätigt: Kam der Stand trotzdem an (die Antwort steht aus oder ging verloren), haben
       // ihn vielleicht schon andere, und der nächste Push überschriebe deren Änderung ungesehen (`needsProof`)
       const unconfirmed = e?.local === true && e.seq > pushed;
-      if (unconfirmed ? r.kind !== "block" || e.derived : !bound) continue;
+      if (unconfirmed ? r.kind !== "block" : !bound) continue;
       let before: unknown;
       try {
         before = JSON.parse(text);
@@ -686,7 +686,7 @@ export class SqlitePersistence implements Persistence {
     for (const [id, text] of texts) {
       const list = next.get(id) ?? this.bases(id), sure = Math.max(0, list.findLastIndex((b) => !b.open));
       const from = list[confirmed ? sure : list.length - 1]?.record;
-      if (from?.kind !== "block" || list.every(needsProof)) continue;
+      if (from?.kind !== "block") continue;
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {
