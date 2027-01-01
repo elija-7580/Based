@@ -320,9 +320,9 @@ Tickets · [#590](https://github.com/elija-7580/Based/issues/590) · [#853](http
 
 Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server standardmäßig aus. Bei aktivierter Option werden zwischenzeitlich geänderte lokale Daten beim Eintreffen einer vorgezogenen Antwort berücksichtigt. [Server- und Clienttests](../../apps/server/test/first-pull.test.ts)
 
-Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
-
 Kommt ein großer Abgleich in mehreren Teilen an, zeigt eine Seite, deren Text noch aussteht, „Opening…“ oder ohne Verbindung „This page isn’t on this device yet“. Sie sieht nicht leer aus. Das gilt auf jedem Server. [Code](../../apps/web/src/shell/MissingPage.tsx) · [Prüfung](../../apps/server/test/first-pull.test.ts)
+
+Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 
