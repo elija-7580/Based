@@ -67,9 +67,10 @@ const blocksOf = async (call: (name: string, args: object) => Promise<string>, i
   (await call("read_blocks", { id })).replace(/^[0-9a-f]+ /gm, "").replace(/^( +)[0-9a-f]+ /gm, "$1");
 const count = (text: string, part: string) => text.split(part).length - 1;
 
-function select(window: { document: Document; getSelection(): Selection }, node: string) {
+/** Das Serverpaket kennt keine DOM-Typen, deshalb der Typ aus `open`. */
+function select(window: ReturnType<typeof open>, node: string) {
   const range = window.document.createRange();
-  range.selectNodeContents(window.document.querySelector(node)!);
+  range.selectNodeContents(window.document.querySelector(node));
   window.getSelection().addRange(range);
 }
 

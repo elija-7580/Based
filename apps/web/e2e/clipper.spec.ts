@@ -15,6 +15,13 @@ import { ClipperBrowser, SITE, type Popup } from "./clipper-browser";
 test.skip(({ browserName }) => browserName !== "chromium", "Erweiterungen lädt nur Chromium");
 test.describe.configure({ mode: "serial" });
 
+/** Nur was dieser Test im Hintergrund der Erweiterung aufruft; `dispatch` gehört zu Chromiums Ereignissen, steht aber in keiner Doku. */
+declare const chrome: {
+  commands: { getAll(): Promise<{ name?: string; shortcut?: string }[]>; onCommand: { dispatch(name: string, tab: unknown): void } };
+  tabs: { query(q: object): Promise<{ id: number }[]> };
+  action: { getBadgeText(d: { tabId: number }): Promise<string>; getTitle(d: { tabId: number }): Promise<string> };
+};
+
 const TOKEN = "e2e-clipper-token-0123456789";
 const COMMANDS = ["capture_idea", "append_markdown", "list_pages", "search", "create_page", "list_databases", "database_schema", "add_row"];
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
@@ -196,10 +203,10 @@ test("Tastenkürzel: sichert ohne Popup ans letzte Ziel, das Symbol meldet es", 
   await (await browser.openPopup(page)).close();
   const badge = await browser.worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    (chrome.commands.onCommand as unknown as { dispatch(name: string, tab: unknown): void }).dispatch("save-page", tab);
+    chrome.commands.onCommand.dispatch("save-page", tab);
     for (let i = 0; i < 100; i++) {
-      const text = await chrome.action.getBadgeText({ tabId: tab!.id! });
-      if (text && text !== "…") return text + " " + await chrome.action.getTitle({ tabId: tab!.id! });
+      const text = await chrome.action.getBadgeText({ tabId: tab!.id });
+      if (text && text !== "…") return text + " " + await chrome.action.getTitle({ tabId: tab!.id });
       await new Promise((r) => setTimeout(r, 100));
     }
     return "timeout";

@@ -23,7 +23,7 @@ export class Popup {
     const popup = new Popup(cdp, sessionId, targetId);
     cdp.on("Target.receivedMessageFromTarget", (e) => {
       if (e.sessionId !== sessionId) return;
-      const m = JSON.parse(e.message) as { id?: number };
+      const m = JSON.parse(e.message) as { id?: number; result?: unknown; error?: { message: string } };
       if (m.id !== undefined) { popup.open.get(m.id)?.(m); popup.open.delete(m.id); }
     });
     return popup;
