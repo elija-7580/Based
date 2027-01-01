@@ -524,7 +524,7 @@ export class PageText {
       const made = item.create(store, now.id, empty);
       const block = made ? store.blocks.get(made) : undefined;
       // Wer hier „/table“ tippt, will Spalten sehen: Auf diesem Gerät steht die neue Datenbank nicht als Liste (#682).
-      if (block?.type === "databaseInline") for (const view of block.props.viewIDs ?? []) phoneTable.set(view, true);
+      if (block?.type === "databaseInline") for (const view of block.props?.viewIDs ?? []) phoneTable.set(view, true);
       if (made && block?.type === "table") this.cell = { id: made, row: 0, col: 0 };
       // Eine Besprechung beginnt in ihrer ersten Notiz.
       return made && item.caret && cmd.isTextBlock(store.blocks.get(made)) ? { blockId: made, offset: 0 } : undefined;
