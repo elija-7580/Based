@@ -54,6 +54,8 @@ async function startServer() {
 async function stopServer() {
   if (!server?.pid || server.exitCode !== null) return;
   await new Promise<void>((r) => { server.once("exit", () => r()); try { process.kill(-server.pid!, "SIGTERM"); } catch { server.kill(); } setTimeout(r, 5000); });
+  // Der Startprozess endet vor dem Server, der beim Herunterfahren noch mit 5xx antwortet.
+  await expect.poll(() => fetch(`${serverURL}/health`).then(() => true, () => false), { timeout: 15_000, message: "based-server beendet" }).toBe(false);
 }
 
 const post = async (path: string, body: unknown) => (await fetch(serverURL + path, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify(body) })).json();
