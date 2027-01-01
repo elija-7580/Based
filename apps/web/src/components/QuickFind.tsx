@@ -699,7 +699,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
               >
                 <span className="tile"><Icon name={h.task ? "check" : h.kind === "page" ? "page" : "database"} size={18} /></span>
                 <span className="grow" title={h.title}>
-                  <ResultTitle text={h.title} query={query} desktop={desktop} />
+                  <ResultTitle text={h.title} query={query} desktop={desktop} exact={!h.approx} />
                   {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                   {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} exact={!h.approx} /></span> : null}
                 </span>

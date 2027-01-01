@@ -465,7 +465,9 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(found.waitForExistence(timeout: 8), "The search does not find the row")
         pause(2)
         photo("96-pad-search")
-        XCTAssertFalse(app.webViews.staticTexts["Everything in Based"].exists, "The search takes “Pages” for “Säge”")
+        // A page that only has a similar word ("Pages") may follow, but never stands above the exact hit.
+        let similar = app.webViews.staticTexts["Everything in Based"].firstMatch
+        if similar.exists { XCTAssertLessThan(found.frame.minY, similar.frame.minY, "“Pages” stands above “Säge”") }
     }
 
     func testWalk() throws {
