@@ -269,8 +269,12 @@ export const mayDeleteForever = (): boolean => deleteForeverAllowed;
  * `undefined`. Der Tab lädt dann neu: ein Gast-Store lebt nur im Speicher, und was der Server nach dem Wechsel nicht
  * mehr annimmt, soll nicht weiter wie gespeichert aussehen.
  */
-export function guestAccessChange(me: Pick<GuestMe, "pages">): string | undefined {
+export function guestAccessChange(me: Pick<GuestMe, "pages"> & Partial<Pick<GuestMe, "kind">>): string | undefined {
   if (!guestRoles) return undefined;
+  // Ein gültiger Link hat genau eine Freigabe. Liegt ihre Seite im Papierkorb, meldet der Server keine
+  // lesbare Seite. Der Sync entfernt sie und bringt sie beim Wiederherstellen im selben Tab zurück.
+  // Widerrufene Links behandelt watchGuestRevocation separat, entzogene Nutzerfreigaben weiter unten.
+  if (me.kind === "link" && guestRoles.size === 1 && me.pages.length === 0) return undefined;
   const same = me.pages.length === guestRoles.size && me.pages.every((p) => guestRoles?.get(p.id) === p.role);
   if (same) return undefined;
   const roles = new Set(me.pages.map((p) => p.role));

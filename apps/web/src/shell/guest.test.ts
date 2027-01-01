@@ -169,6 +169,17 @@ describe("Widerruf während der Gast offen ist (BSD-235 Teil 3)", () => {
     leaveGuest({ pathname: "/app/", replace: (to: string | URL) => { seen.push(String(to)); } });
     expect(seen).toEqual(["/app/"]);
   });
+  it("ein gültiger Link bleibt beim Löschen und Wiederherstellen offen, ein entzogenes Nutzerrecht nicht", async () => {
+    const { guestAccessChange, setGuestAccess } = await import("./guest.js");
+    const page = { id: "p", title: "Plan", role: "edit" };
+    setGuestAccess({ kind: "link", pages: [page] });
+    expect(guestAccessChange({ kind: "link", pages: [] })).toBeUndefined();
+    expect(guestAccessChange({ kind: "link", pages: [page] })).toBeUndefined();
+    expect(guestAccessChange({ kind: "link", pages: [{ ...page, role: "view" }] })).toContain("Can view");
+    setGuestAccess({ kind: "user", pages: [page] });
+    expect(guestAccessChange({ kind: "user", pages: [] })).toBeDefined();
+    setGuestAccess(undefined);
+  });
   it("Rollenwechsel bei offener Seite: ein Satz für den Gast, der das Neuladen überlebt; gleiche Rolle = nichts", async () => {
     const { guestAccessChange, keepGuestNotice, setGuestAccess, takeGuestNotice } = await import("./guest.js");
     const page = (role: string) => ({ id: "root", title: "Offer", role });
