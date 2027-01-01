@@ -23,6 +23,8 @@
 //   POST   /connections/v1/bridge/poll     der Mac holt Aufrufe ab; /answer bringt die Antwort
 //   PUT    /local/bridge                  nur Server der Mac-App: für diesen Based-Server Aufrufe abholen; GET, DELETE
 // Eigene Dienste darf nur der Besitzer eintragen, kein Admin: sie öffnen eine Adresse in seinem Netz.
+import { ConnectionLogin, configuredApp, connectionStart, connectionFinish, registeredApps } from "./google-workspace-login.js";
+import { configuredClient } from "./mail/gmail.js";
 import { listConnections } from "@based/brain";
 import { zoneKnown } from "@based/brain/calendar";
 import { DEFAULT_MAX_ASSET_BYTES, type WorkspaceStore } from "@based/core";
@@ -132,7 +134,12 @@ async function pass(reply: Response, limit: number, res: ServerResponse, signal:
   return undefined;
 }
 
-export function registerSharedAccounts(router: Router, shared: SharedAccounts, store: WorkspaceStore, manage: (caller: Caller<unknown> | undefined) => boolean, owner: (caller: Caller<unknown> | undefined) => boolean) {
+export function registerSharedAccounts(router: Router, shared: SharedAccounts, store: WorkspaceStore, manage: (caller: Caller<unknown> | undefined) => boolean, owner: (caller: Caller<unknown> | undefined) => boolean,
+  googleClient = configuredClient, googleFetch?: typeof fetch) {
+  const google = new ConnectionLogin(shared, googleClient, googleFetch);
+  const apps = registeredApps.map(entry => ({
+    id: entry.id, login: new ConnectionLogin(shared, () => configuredApp(entry), shared.requestAppToken, entry),
+  }));
   const guarded = (f: () => RouteResult | Promise<RouteResult>) => async (): Promise<RouteResult> => {
     try { return await f(); }
     catch (e) {
@@ -158,8 +165,25 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     shared.prune(new Set(listConnections(store).map((c) => c.id)));
     // `drive`: dieser Server kann Google Drive führen (Dateiansicht und Einstellung für KI).
     // `kdrive`: `null` heißt, dieser Server kann es, es liegt aber keine Anmeldung da.
-    return json({ kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), own: { manage: owner(caller), programs: shared.canRunPrograms, computer: shared.canRunPrograms ? computerName() : null }, connections: shared.connections().filter(row => owner(caller) || !notion(row.url)), models: shared.models(), calendars: shared.calendars() });
+    const appSignIns = owner(caller) ? apps.filter(a => a.login.configured()).map(a => a.id) : [];
+    return json({ appSignIns, googleWorkspace: owner(caller) && google.configured(), kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), own: { manage: owner(caller), programs: shared.canRunPrograms, computer: shared.canRunPrograms ? computerName() : null }, connections: shared.connections().filter(row => owner(caller) || !notion(row.url)), models: shared.models(), calendars: shared.calendars() });
   });
+
+  const registerLogin = (path: string, login: ConnectionLogin) => {
+    router.add("POST", path + "/start", ({ caller, body }) => guarded(() => {
+      if (caller?.kind !== "owner" || !owner(caller)) return denied();
+      return json(login.start(parse(connectionStart, body), caller.device));
+    })(), { bodyLimit: 8192 });
+    router.add("POST", path + "/finish", ({ caller, body, req, signal }) => guarded(async () => {
+      if (caller?.kind !== "owner" || !owner(caller)) return denied();
+      return json(await login.finish(parse(connectionFinish, body), caller.device, () => {
+        const active = router.callerOf(req);
+        return active?.kind === "owner" && active.device === caller.device && owner(active);
+      }, signal));
+    })(), { bodyLimit: 8192, once: { unsure: "Check Connections before signing in again." } });
+  };
+  registerLogin("/connections/v1/google", google);
+  for (const { id, login } of apps) registerLogin("/connections/v1/apps/" + id, login);
 
   router.add("PUT", "/connections/v1/mcp/:id", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();

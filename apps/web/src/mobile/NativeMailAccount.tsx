@@ -141,7 +141,7 @@ function NativeGoogleMail({ onBack, ...props }: Parameters<typeof useGoogleMailF
           { kind: "button" as const, id: "copy-prompt", label: "Copy setup prompt" },
         ] },
       ] : []),
-      ...(server && f.configured ? [{ id: "other", items: [{ kind: "button" as const, id: "manual", label: f.manual ? "Use configured client" : "Use a different Google client" }] }] : []),
+      ...(server ? [{ id: "other", ...(f.needsSetup ? { note: say.setup } : {}), items: [{ kind: "button" as const, id: "manual", label: say.manual }] }] : []),
     ],
   }, {
     set: (id, value) => {

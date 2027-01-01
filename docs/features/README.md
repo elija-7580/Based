@@ -194,6 +194,10 @@ Tickets · [#588](https://github.com/elija-7580/Based/issues/588) · [#589](http
 
 ## Verbindungen
 
+Entwicklungsbranch · In **Connections** melden sich Eigentümer bei Slack, Asana, Dropbox, Box und HubSpot jeweils einmal im Browser an, wenn der Based-Server den Dienst eingerichtet hat. **Use on all my devices** übernimmt die Verbindung auf weitere Geräte. Die manuelle Einrichtung bleibt wählbar. Serverabläufe für alle fünf Anbieter simuliert, Asana in Chromium und WebKit mit zwei Profilen einschließlich Abbruch und erneuter Anmeldung geprüft. Echte Konten und native Apps stehen aus. [Code](../../apps/server/src/google-workspace-login.ts) · [Serverprüfung](../../apps/server/test/app-login.test.ts) · [Browserprüfung](../../apps/web/e2e/shared-accounts.spec.ts)
+
+Entwicklungsbranch · In der Web-App können Eigentümer auf einem für Google eingerichteten Based-Server unter **Google Workspace tools** mehrere Werkzeuge mit einer Google-Anmeldung verbinden. Für Drive und Docs braucht es weder ein Gmail-Postfach noch eigene Zugangsdaten für die App. Der Server kann für Workspace einen eigenen Google-Client für KI-Agenten verwenden. Bei unvollständiger Konfiguration bleibt diese Anmeldung aus. [Serverprüfung](../../apps/server/test/google-workspace-login.test.ts) Agenten erhalten damit keinen Zugriff. Die lokale Einrichtung bleibt möglich. In Chromium und WebKit mit simuliertem Google geprüft. Die Anmeldung bei Google und Tests auf echten Mobilgeräten stehen aus. [Code](../../apps/server/src/google-workspace-login.ts) · [Prüfung](../../apps/web/e2e/google-kalender.spec.ts)
+
 Entwicklungsbranch · Der Webclient bricht laufende Anfragen an gemeinsam verwaltete Verbindungen beim Wechsel der Serveradresse oder des Zugangs ab. Selbst nach einem Wechsel zurück verwirft er verspätete Antworten. Geprüft wurden Kalender, Drive, kDrive und Notion-Vorschläge mit simulierten Antworten. [Code](../../apps/web/src/connections/shared.ts) · [Prüfung](../../apps/web/src/connections/account-switch.test.ts)
 
 Dienste verbinden, Berechtigungen prüfen, eigene Anbieter einrichten und freigegebene Konten verwenden. Verfügbarkeit hängt vom Dienst ab.
