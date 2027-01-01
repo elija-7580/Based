@@ -132,6 +132,12 @@ export class AuditLog {
     try { return await this.scope.run(scope, run); } finally { scope.open = false; }
   }
 
+  /** Wie `within`, für Arbeit ohne `await`. */
+  during<T>(actor: () => AuditActor, run: () => T): T {
+    const scope: Scope = { actor, open: true };
+    try { return this.scope.run(scope, run); } finally { scope.open = false; }
+  }
+
   /** Wer gerade anfragt. Vor einem Schritt holen, der das Gerät des Aufrufers entfernt. */
   actor(): AuditActor {
     const s = this.scope.getStore();

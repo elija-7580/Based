@@ -300,6 +300,8 @@ Tickets · [#640](https://github.com/elija-7580/Based/issues/640) · [#831](http
 
 Mitglieder einladen, Rollen, Firmenanmeldung und Zwei-Faktor-Vorgaben verwalten. Die organisationsweite Abnahme ist separat geplant.
 
+Entwicklungsbranch · Ein Agentenlauf nutzt Mail, Kalenderkonten, verbundene Dienste und Zugänge des Besitzers nur, wenn allein der Besitzer ihn bestimmt hat. Die Zuordnung bleibt bei Aufgaben, Plänen, Routinen und Folgeaufträgen erhalten. Aktionen mit diesen Verbindungen erlaubt nur der Besitzer. Serverseitig für API-Schlüssel und Abo, ohne eigene Oberfläche. Einzelne Verbindungen lassen sich noch nicht delegieren. [Code](../../apps/server/src/run-access.ts) · [Prüfung](../../apps/server/test/run-connections.test.ts) · [Grenzen](../architecture/workspace-scope.md)
+
 Einstieg und Belege · [members.ts](../../apps/server/src/members.ts) · [members.spec.ts](../../apps/web/e2e/members.spec.ts) · [company-rules.spec.ts](../../apps/web/e2e/company-rules.spec.ts) · [two-factor-company.spec.ts](../../apps/web/e2e/two-factor-company.spec.ts) · [account-login.spec.ts](../../apps/web/e2e/account-login.spec.ts) · [admin.spec.ts](../../apps/web/e2e/admin.spec.ts)
 
 Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](https://github.com/elija-7580/Based/issues/599) · [#726](https://github.com/elija-7580/Based/issues/726) · [#728](https://github.com/elija-7580/Based/issues/728) · [#729](https://github.com/elija-7580/Based/issues/729) · [#733](https://github.com/elija-7580/Based/issues/733) · [#736](https://github.com/elija-7580/Based/issues/736) · [#737](https://github.com/elija-7580/Based/issues/737)

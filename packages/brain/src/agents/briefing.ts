@@ -40,6 +40,8 @@ export interface BriefingScope {
   zone?: string;
 }
 export interface BriefingReaders {
+  /** Whether this run may read the personal accounts behind the readers. Without it, every run may. */
+  allowed?: (runID: string) => boolean;
   mail?: (nowMs: number, previous: readonly BriefingCursor[]) => Promise<BriefingSource[]>;
   calendars?: (nowMs: number, zone?: string) => Promise<BriefingSource[]>;
 }
@@ -115,7 +117,8 @@ export async function readConnected(scope: BriefingScope, nowMs: number, host: B
 export async function collectBriefing(store: WorkspaceStore, runID: string, nowMs: number, connected?: readonly BriefingSource[]) {
   const before = briefingScope(store, runID, nowMs);
   if (!before) return;
-  const outside = connected ?? await readConnected(before, nowMs, readers.get(store) ?? {});
+  const host = readers.get(store) ?? {};
+  const outside = connected ?? await readConnected(before, nowMs, host.allowed?.(runID) === false ? {} : host);
   // The account dialog, the run and its permissions may have changed while a host was waiting.
   const current = scopeOf(store, runID, nowMs);
   if (!current) return;

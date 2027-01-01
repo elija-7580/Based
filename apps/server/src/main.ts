@@ -22,17 +22,13 @@ import { CompanyLogin } from "./company-login.js";
 import { OWNER_ACCOUNT, SignInVault, signInKeyFile, TwoFactor } from "./two-factor.js";
 import { McpGrants } from "./mcp-oauth.js";
 import { OwnerDevices } from "./devices.js";
-import { createApp } from "./app.js";
+import { createApp, type AgentEngineContext } from "./app.js";
 import { githubOptions } from "./github.js";
-import type { RunRedaction } from "./run-redaction.js";
 import { ServerAgents } from "./agent-engine.js";
 import { CliChecks } from "./cli-checks.js";
 import { claudeSignInFor, type CodingHost } from "./plan-backend.js";
-import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
-import type { AgentBrowser } from "./agent-browser/index.js";
-import type { SharedConnectionTools } from "./shared-tools.js";
 import { cloudSource } from "./cloud-folders.js";
 import { desktopChannel } from "@based/core";
 import { liveSession, SelfAccess } from "./self-access.js";
@@ -471,7 +467,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
   };
   if (pathStale) await pathChanged();
   const shared = new SharedAccounts({ ...sharedAccountFiles(opts.db), programs: opts.local });
-  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools, redaction?: RunRedaction, browser?: AgentBrowser) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections, redaction, browser });
+  const serverAgents = (store: WorkspaceStore, ctx: Partial<AgentEngineContext> = {}) => new ServerAgents(store, { ...ctx, env: agentEnv, coding, codingHost, cloudRoots, shared });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
   const app = createApp({ selfAccess, agentPinnedOnly, shared, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS, opts.webURL),
     log,
@@ -479,7 +475,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
     ...(opts.publicURL ? { publicURL: opts.publicURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
-    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; redaction?: RunRedaction | undefined; browser?: AgentBrowser | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web, ctx.github, ctx.connections, ctx.redaction, ctx.browser).engine() } : {}),
+    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: AgentEngineContext) => serverAgents(store, ctx).engine() } : {}),
     projectModel: serverAgents(dummy).projectModel(), github: githubOptions(process.env),
     agentModels: (store) => serverAgents(store),
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token

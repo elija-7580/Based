@@ -31,6 +31,23 @@ Kontext. Sie verleihen keine Rechte. Ältere Clients ohne Header unterliegen wei
 Die Prüfung verhindert versehentliche Verwechslungen auf den unterstützten Pfaden. Sie schützt nicht vor einem
 manipulierten Server. Die erste Zuordnung einer alten Datei ohne Kennung lässt sich nicht nachträglich beweisen.
 
+## Läufe gehören den Konten, die sie bestimmt haben
+
+Der Server merkt sich lokal, welche Konten außer dem Besitzer an einem Lauf mitbestimmt haben (`server_run_access`).
+Dazu zählen Anlegen, Wiederholen, Zustimmen und jede Änderung am Auftrag oder an der Routine. Verschieben des nächsten
+Termins, Pausieren und Rang zählen nicht. Aufgaben mit einem Agenten, Aufträge an den Hauptagenten und Pläne geben ihre
+Herkunft an den späteren Lauf weiter (`server_work_author`). Was ein Lauf selbst anlegt, erbt sie ebenfalls. Nichts
+davon steht im Workspace, und ein Update schreibt keine Records um.
+
+Mail, Kalenderkonten, verbundene Dienste, kDrive, Zugänge, Browser, freigegebene Ordner und Geräte sind Anmeldungen
+des Besitzers. Ein Lauf bekommt sie nur, wenn allein der Besitzer ihn bestimmt hat. Das gilt für API-Schlüssel und
+Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besitzer kann eine Aktion mit ihnen
+erlauben. Seine App führt Läufe anderer Konten nicht aus. Websuche, GitHub und Based Calendar gehören dem Workspace
+und bleiben. Ohne weitere Konten ändert sich nichts. [Tests](../../apps/server/test/run-connections.test.ts)
+
+Hat ein anderes Konto eine Routine des Besitzers geändert, behält sie diese Grenze. Für den vollen Zugriff legt der
+Besitzer sie neu an. Eine ausdrückliche Delegation einzelner Verbindungen gibt es noch nicht.
+
 ## Lokaler Wechsel im Web
 
 Das Workspace-Menü wechselt zwischen drei festen lokalen Speicherplätzen. Der erste öffnet die bisherige Datei.

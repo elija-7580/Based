@@ -34,7 +34,10 @@ export interface SchedulerOptions {
   /** Aktuell aufgelöstes Ziel und aktuelle Berechtigung der zustimmenden Person. */
   effectInput?: (name: string, input: unknown) => unknown;
   runAllowed?: (id: string) => boolean;
-  approverValid?: (runID: string) => boolean;
+  /** May the one who agreed allow this tool for this run? */
+  approverValid?: (runID: string, tool: string) => boolean;
+  /** Nobody but the owner had a say in this run or routine. Others never see mail that arrives. */
+  personalRun?: (id: string) => boolean;
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
@@ -62,7 +65,7 @@ function approvalGate(ledger: EffectLedger, { effectInput, approverValid }: Sche
       ledger.record(id, undefined, question.name, scope(run, question));
       return id;
     },
-    claim: (r, q) => !!q.server && approverValid?.(r.id) !== false && ledger.claim(q.server, q.name, scope(r, q)),
+    claim: (r, q) => !!q.server && approverValid?.(r.id, q.name) !== false && ledger.claim(q.server, q.name, scope(r, q)),
     cancel: id => ledger.cancel(id),
     finish: (id, outcome) => ledger.finish(id, outcome),
   };
@@ -415,7 +418,7 @@ export class Scheduler {
   }
 
   mailRules(event: RoutineMailEvent) {
-    return mailFires(this.ownedSchedules(), event);
+    return mailFires(this.ownedSchedules().filter(s => this.opts.personalRun?.(s.id) !== false), event);
   }
 
   deliverMail(fire: RoutineFire, attempts = 0) {

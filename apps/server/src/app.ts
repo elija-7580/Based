@@ -14,7 +14,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
-import { RunAccess } from "./run-access.js";
+import { RunAccess, runRights, type RunRights } from "./run-access.js";
 import { RunOwners } from "./run-owners.js";
 import { OnceRequests } from "./once.js";
 import { clientAddress } from "./auth-guard.js";
@@ -25,7 +25,7 @@ import { answerModern, modernRequest } from "./mcp-modern.js";
 import { answerDirect, directRequest } from "./mcp-direct.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
-import { error, json, LARGE_BODY_LIMIT, requestURL, Router, tokenEquals, type Caller } from "./router.js";
+import { error, json, LARGE_BODY_LIMIT, requestURL, Router, tokenEquals, type Caller, type Route, type RouteContext } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { registerFormRoutes } from "./form-routes.js";
 import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
@@ -104,6 +104,18 @@ import { principalOf, registerShareRoutes } from "./share-routes.js";
 import type { SharePrincipal } from "./share.js";
 import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, pageJSON, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
+/** What this server offers its own runs. `access` says which of it a run may use. */
+export interface AgentEngineContext {
+  mail?: MailApi | undefined;
+  calendar?: ToolHost | undefined;
+  web?: ToolHost | undefined;
+  github?: ToolHost | undefined;
+  connections?: SharedConnectionTools | undefined;
+  redaction?: RunRedaction | undefined;
+  browser?: AgentBrowser | undefined;
+  access: RunRights;
+}
+
 export interface AppOptions extends SyncServiceOptions {
   cloudRoots?: CloudSource;
   /** Freigegebene Ordner für Läufe über ein Abo (CLOUD-FOLDERS.md); dieselbe Quelle wie für die API-Läufe. */
@@ -172,7 +184,7 @@ export interface AppOptions extends SyncServiceOptions {
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
   /** Nur Tests: ein eigener Browser der Agenten. */
   agentBrowser?: ((db: SqlDatabase) => AgentBrowser) | undefined;
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; redaction?: RunRedaction | undefined; browser?: AgentBrowser | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: AgentEngineContext) => AgentRunnerOptions["engine"]) | undefined;
   /** Zugang der eigenen Agenten-Sitzungen zu /mcp (self-access.ts); ohne: keiner. */
   selfAccess?: SelfAccess | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
@@ -291,6 +303,7 @@ export function createApp(opts: AppOptions): App {
   const connections = new SharedConnectionTools(sync.store, shared);
   const sharedCalendars = sharedCalendarTools(sync.store, shared, { ...opts.calendar, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
   bindBriefingReaders(sync.store, {
+    allowed: runID => runAccess.personal(runID),
     ...(opts.mail === false ? {} : { mail: (now, previous) => mailBriefingSources(mail, now, previous, sync.store) }),
     calendars: async (now, zone) => (await Promise.all([
       sharedCalendars.briefing(now), opts.caldav === false ? [] : caldav.briefing(now, zone),
@@ -304,11 +317,17 @@ export function createApp(opts: AppOptions): App {
   const agentBrowser = opts.agentBrowser?.(db) ?? AgentBrowser.from(db, typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".browser") : join(tmpdir(), `based-browser-${process.pid}`), process.env);
   const redaction = new RunRedaction(db, () => new AgentBrain(sync.store).personNames(), opts.nowMillis);
   const audit = new AuditLog(db, opts.nowMillis, log);
-  const rawEngine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, redaction, browser: agentBrowser });
-  const engine = rawEngine && audit.guardAgentEngine(rawEngine);
-  const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
-  const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const runAccess = new RunAccess(db);
+  // Connections the owner set up for themselves: the routes refuse other accounts, and so do runs they started.
+  const personalHosts = [mailToolHost(mail), caldav.tools, sharedCalendars, kDriveTools(shared, () => true), scopedSecretTools(shared.secrets, () => ({})), approvedSecretTools(shared.secrets), agentBrowser.approved]
+    .filter((h): h is ToolHost => h !== undefined);
+  const isPersonalTool = (name: string) => name.startsWith("mcp__") || personalHosts.some(h => h.specs.some(s => s.name === name));
+  const mayUse = (id: string, tool: string) => !isPersonalTool(tool) || runAccess.personal(id);
+  const rights = runRights(runAccess, isPersonalTool, (account, work) => audit.within(() => ({ ...SERVER_ACTOR, account }), work));
+  const rawEngine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, redaction, browser: agentBrowser, access: rights });
+  const engine = rawEngine && audit.guardAgentEngine(rawEngine);
+  const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine, id => runAccess.personal(id)) : undefined;
+  const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
   const members = new MemberAccounts(db, opts.nowMillis);
   const unwatchRuns = runAccess.watch(sync.persistence, () => audit.actor());
@@ -321,7 +340,8 @@ export function createApp(opts: AppOptions): App {
       (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     effectInput: (name, args) => effectInput(name, args),
     runAllowed: id => runAccess.allowed(id),
-    approverValid: id => runAccess.allowed(id) && !approverGone(audit.approver(id)),
+    personalRun: id => runAccess.personal(id),
+    approverValid: (id, tool) => runAccess.allowed(id) && mayUse(id, tool) && !approverGone(audit.approver(id)),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(opts.coding && opts.agentModels ? { routineUsage: routineUsage(opts.coding, async () => {
       const choice = resolveServerModel(await providerStatus());
@@ -449,6 +469,7 @@ export function createApp(opts: AppOptions): App {
   const runRules = new RunRules(sync.store);
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
+    if (runID && !runAccess.personal(runID)) return github.tools.specs.length ? github.tools : undefined;
     const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), scopedSecretTools(shared.secrets, scope), agentBrowser.planTools(sync.store, runID), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
     return on.length ? combineToolHosts(...on) : undefined;
   };
@@ -463,7 +484,7 @@ export function createApp(opts: AppOptions): App {
   const approverGone = (actor: AuditActor | undefined) => !!actor?.account && members.get(actor.account)?.role !== "admin";
   const effectGate = {
     // Zwischen Start und Ausführung kann eine Verbindung erst aufgebaut werden: hier zählt, was jetzt gilt.
-    claim: (id: string, name: string, args: unknown) => runAccess.allowed(id) && !approverGone(audit.approver(id)) && !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
+    claim: (id: string, name: string, args: unknown) => runAccess.allowed(id) && mayUse(id, name) && !approverGone(audit.approver(id)) && !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
     finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
   };
   const requests = new AgentStore(sync.store);
@@ -499,8 +520,16 @@ export function createApp(opts: AppOptions): App {
         if (requests.run(id)?.data.resume?.server === id && ledger.askedElsewhere(id)) { waitElsewhere(id); continue; }
         const actor = audit.approver(id);
         if (!runAccess.allowed(id) || approverGone(actor)) { failed(id); continue; }
+        const tool = requests.run(id)?.data.resume?.name;
+        if (tool && !mayUse(id, tool)) {
+          requests.updateRun(id, { status: "failed", result: "Only the account that owns this connection can allow this. Nothing was sent or changed.", resume: null });
+          continue;
+        }
         shareRun = { creator: members.byDevice(ledger.device(id))?.id ?? actor?.account, actor };
-        const ran = pages.tools({ assets }).runApprovedRequests(effectGate, [id]);
+        // What an allowed request creates keeps the account that had a say in it (run-access.ts).
+        const steering = runAccess.accounts(id)[0];
+        const run = () => pages.tools({ assets }).runApprovedRequests(effectGate, [id]);
+        const ran = steering ? audit.during(() => ({ ...SERVER_ACTOR, account: steering }), run) : run();
         if (ran) continue;
         const pending = requests.run(id)?.data;
         if (pending?.status !== "queued" || !pending.resume?.ok) continue;
@@ -834,9 +863,12 @@ export function createApp(opts: AppOptions): App {
   });
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
   const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
-  router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => {
+  router.add("POST", "/agents/v1/runs/claim", ({ body, caller }) => handle(() => {
     const input = parseJSON(body) as { run?: unknown } | null;
     if (typeof input?.run === "string" && !runAccess.allowed(input.run)) return json({ granted: false });
+    // An app runs work with its own sign-in. It never lends that to a run another account had a say in.
+    const mine = memberOf(members, caller)?.id;
+    if (typeof input?.run === "string" && runAccess.accounts(input.run).some(account => account !== mine)) return json({ granted: false });
     const answer = claims.claim(input);
     return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
   }));
@@ -1060,10 +1092,16 @@ export function createApp(opts: AppOptions): App {
   router.add("POST", "/sync/push", tooOld);
 
   // MARK: MCP (Streamable HTTP, zustandslos: pro Anfrage ein Server + Transport, JSON-Antworten)
+  // What a run creates over MCP belongs to the account that started it, as with `RunRights.limit` in the engine.
+  const ownRun = ({ url, caller }: Pick<RouteContext, "url" | "caller">) => caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
+  const forRunAccount = (handler: Route["handler"]): Route["handler"] => (ctx) => {
+    const run = ownRun(ctx), account = run ? runAccess.accounts(run)[0] : undefined;
+    return account ? audit.within(() => ({ ...SERVER_ACTOR, account }), () => handler(ctx)) : handler(ctx);
+  };
   router.add(
     "POST",
     "/mcp",
-    async ({ req, res, body, url, caller }) => {
+    forRunAccount(async ({ req, res, body, url, caller }) => {
       let parsed: unknown;
       try {
         parsed = JSON.parse(body.toString("utf8"));
@@ -1071,7 +1109,7 @@ export function createApp(opts: AppOptions): App {
         return json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, 400);
       }
       // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
-      const run = caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
+      const run = ownRun({ url, caller });
       if (run && !runAccess.allowed(run)) return error("Run access revoked", 403);
       const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
       // Die Sitzung eines geschwärzten Laufs (run-redaction.ts): Die Zuordnung liegt hier, der Server tauscht selbst zurück.
@@ -1083,13 +1121,14 @@ export function createApp(opts: AppOptions): App {
       const methods = (Array.isArray(parsed) ? parsed : [parsed]).map((m: { method?: unknown } | null) => m?.method);
       const needsTools = methods.some((m) => m === "tools/list" || m === "tools/call");
       const needsLinked = methods.includes("tools/list") || (needsTools && body.includes("mcp__"));
-      const linkedTools = scope ? connections.host(scope) : undefined;
+      const linkedTools = scope && !(run && !runAccess.personal(run)) ? connections.host(scope) : undefined;
       if (!needsLinked) linkedTools?.catch(() => undefined);
       const personal = caller && caller.kind !== "shared" && !members.byDevice(caller.device);
       const [own, linked, plan] = needsTools
         ? await Promise.all([personal ? mcpTools(scope !== undefined) : undefined, needsLinked ? linkedTools : undefined, scope?.() ? planTools(run, scope) : undefined]) : [];
       const hosts = [own, plan, linked].filter((h) => h !== undefined);
-      const extra = hosts.length ? combineToolHosts(...hosts) : undefined;
+      const offered = hosts.length ? combineToolHosts(...hosts) : undefined;
+      const extra = run && offered ? rights.limit(run, offered) : offered;
       const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
@@ -1132,7 +1171,7 @@ export function createApp(opts: AppOptions): App {
       await server.connect(transport);
       await transport.handleRequest(req, res, parsed);
       return undefined;
-    },
+    }),
     { bodyLimit: LARGE_BODY_LIMIT },
   );
   const noSSE = () => ({ status: 405, json: { error: "SSE streaming is not supported; use POST /mcp (Streamable HTTP, JSON responses)." }, headers: { Allow: "POST" } });
