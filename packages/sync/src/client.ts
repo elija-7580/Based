@@ -441,7 +441,7 @@ const BASE_KEEP_MS = 24 * 3600_000;
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
 /**
- * JSON `{ seq, at }`, solange ein Abgleich läuft, bei dem die Gliederung vor dem Rest kam (auch über Abbruch und Neustart):
+ * JSON `{ seq, at }`, solange ein Abgleich in mehreren Teilen läuft (auch über Abbruch und Neustart):
  * Stand des eigenen Change-Logs und Uhrzeit, als er begann. Eine Seite von danach hat ihren Text vielleicht noch nicht.
  */
 const ARRIVING_KEY = "sync.v2.arriving";
@@ -871,7 +871,14 @@ export class SyncClient {
     return this.persistence.meta(ARRIVING_KEY) === undefined ? undefined : this.complete.size;
   }
 
-  /** Die Seite kam mit der Gliederung, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
+  /** Ab jetzt kommen Seiten an, deren Text noch aussteht. Gilt bis zum Ende des Abgleichs, auch über einen Neustart. */
+  private textOutstanding(): void {
+    if (this.persistence.meta(ARRIVING_KEY) !== undefined) return;
+    this.persistence.setMeta(ARRIVING_KEY, JSON.stringify({ seq: this.persistence.maxSeq(), at: Date.now() }));
+    this.opts.onArriving?.();
+  }
+
+  /** Die Seite kam mit der Gliederung oder einem frühen Teil, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
   textArriving(page: string): boolean {
     const raw = this.persistence.meta(ARRIVING_KEY), b = this.store.blocks.get(page);
     if (raw === undefined || !b || this.complete.has(page) || this.store.children("b:" + page).length > 0) return false;
@@ -1414,8 +1421,8 @@ export class SyncClient {
     let ahead: { from: number; page: Promise<PullReply> } | undefined;
     /** Von dieser Runde gemeldete Löschungen, solange Seiten vorgezogen werden (`earlyPages`). */
     const deletedHere = new Set<RecordKeyString>();
-    /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. */
-    const readPage = async (from: number, prefetch = false) => {
+    /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. `catchingUp`: Auf sie folgt der Rest der Runde. */
+    const readPage = async (from: number, prefetch = false, catchingUp = false) => {
       const early = ahead?.from === from ? ahead.page : undefined;
       ahead = undefined;
       const page = await (early ?? fetchPage(from));
@@ -1473,6 +1480,8 @@ export class SyncClient {
         removed = removed.filter((k) => !hold(k, deletions.stamps.get(k)));
       }
       if (records.length > 0 || removed.length > 0) {
+        // Vor dem Anwenden: Die Titel stehen oft in diesem Teil, der Text erst in einem späteren.
+        if (catchingUp && page.more) this.textOutstanding();
         // Auch was zusammengeführt wurde, ist angekommen (und geht mit der nächsten Runde wieder hinaus)
         result.received += records.length + removed.length;
         const here = records;
@@ -1492,10 +1501,7 @@ export class SyncClient {
     let started: Promise<unknown> | undefined, cursorSaved = () => {};
     if (muchMissing) {
       if (!this.catchUp()) this.persistence.setMeta(CATCH_UP_KEY, JSON.stringify({ since: this.store.clock.now(), purged: [] }));
-      if (this.persistence.meta(ARRIVING_KEY) === undefined) {
-        this.persistence.setMeta(ARRIVING_KEY, JSON.stringify({ seq: this.persistence.maxSeq(), at: Date.now() }));
-        this.opts.onArriving?.();
-      }
+      this.textOutstanding();
       // Angewendet wird erst mit einem Cursor über 0: Nur dann merkt ein abgebrochener erster Abgleich später, dass der
       // Server inzwischen Löschungen entfernt hat (`oldestSeq`), und räumt auf. Dafür genügt ein Eintrag.
       const saved = new Promise<void>((done) => { cursorSaved = done; });
@@ -1520,7 +1526,7 @@ export class SyncClient {
     let missed = false;
     for (;;) {
       const from = after;
-      const p = await readPage(from, started === undefined);
+      const p = await readPage(from, started === undefined, true);
       if (fullPull) {
         for (const k of p.present) seen.add(k);
         for (const k of p.missing) unreadable.add(k);

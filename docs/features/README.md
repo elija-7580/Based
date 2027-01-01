@@ -322,6 +322,8 @@ Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server
 
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
+Kommt ein großer Abgleich in mehreren Teilen an, zeigt eine Seite, deren Text noch aussteht, „Opening…“ oder ohne Verbindung „This page isn’t on this device yet“. Sie sieht nicht leer aus. Das gilt auf jedem Server. [Code](../../apps/web/src/shell/MissingPage.tsx) · [Prüfung](../../apps/server/test/first-pull.test.ts)
+
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)

@@ -536,6 +536,9 @@ der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms)
 nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
 ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
+Seit dem 01.01.2027 steht er auch ohne vorgezogene Gliederung da, sobald ein Abgleich in mehreren Teilen kommt. Form und
+Bedeutung bleiben gleich.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
