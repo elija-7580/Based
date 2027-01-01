@@ -57,6 +57,8 @@ die Änderung auch auf einem zweiten Gerät ankommt, ist separat im gekoppelten 
 
 Der Workflow `android` baut bei Pull Requests, die `apps/android` ändern, und bedient die App im Emulator hell und dunkel.
 Auf einem Branch ohne Pull Request startet man ihn von Hand („Run workflow“).
+Der Emulator hat dort Android 15. Ältere Stufen startet man von Hand, zum Beispiel Android 14:
+`gh workflow run android.yml --ref <branch> -f api=34`. Die Bilder liegen dann unter `api-34-light` und `api-34-dark`.
 Bilder und Protokolle liegen danach auf `ci-logs` unter `branch-<name>/android`, die APK hängt am Lauf.
 
 Die Testversion heißt `com.friedrichulrich.based.next.test`. Ohne eigenen Schlüssel (`BASED_ANDROID_KEYSTORE`,
