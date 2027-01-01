@@ -5,7 +5,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { contactsConnectionSource, microsoftPage, needsClient, sharedClient } from "./contactSource.js";
+import { contactsConnectionSource, microsoftPage, sharedClient } from "./contactSource.js";
 import { mergeAccounts } from "./model.js";
 import type { ConnectionItem } from "./sources.js";
 
@@ -28,8 +28,14 @@ test("contact-only sign-ins open their own credential form without sending any d
       flushSync(() => root.render(<o.Form key={o.id} onDone={() => {}} onCancel={() => {}} />));
       // Solange offen ist, ob schon ein Adressbuch abgleicht, ist „gleich abgleichen“ nicht vorgewählt.
       expect(host.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(false);
-      expect(!!host.querySelector("input[type=password]"), "Outlook braucht kein Geheimnis").toBe(o.id !== "contacts:microsoft");
+      const oauth = o.id === "contacts:google" || o.id === "contacts:microsoft";
+      expect(!!host.querySelector("input[type=password]")).toBe(!oauth);
       expect(host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(true);
+      if (oauth) {
+        await vi.waitFor(() => expect(host.textContent).toContain("Ask your administrator"));
+        expect(host.querySelector("input:not([type=checkbox])")).toBeNull();
+        flushSync(() => host.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+      }
       if (o.id === "contacts:google") {
         await vi.waitFor(() => expect(host.textContent).toContain("https://based.test/oauth/callback"));
         expect(host.textContent).toContain("People API");
@@ -55,7 +61,7 @@ test("Google Contacts reuses the Google client the server already has instead of
     expect(host.querySelector("input:not([type=checkbox])")).toBeNull();
     expect(host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(false);
     // Ein eigener Client bleibt möglich
-    const other = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Use a different Google client"))!;
+    const other = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Advanced setup"))!;
     flushSync(() => other.click());
     await vi.waitFor(() => expect(host.querySelector("input[type=password]")).toBeTruthy());
     expect(host.textContent).toContain("People API");
@@ -63,15 +69,11 @@ test("Google Contacts reuses the Google client the server already has instead of
   } finally { root.unmount(); host.remove(); }
 });
 
-test("asks for a Google client only when the server has none or another one is wanted", async () => {
-  expect(needsClient(true, false, false)).toBe(true);
-  expect(needsClient(true, true, false)).toBe(false);
-  expect(needsClient(true, true, true)).toBe(true);
-  expect(needsClient(false, true, false)).toBe(false);
+test("distinguishes missing Google setup from an unreachable server", async () => {
   expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => Response.json({ configured: true }))).toBe(true);
   expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => Response.json({ configured: "yes" }))).toBe(false);
   expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => new Response(null, { status: 404 }))).toBe(false);
-  expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => { throw new TypeError("offline"); })).toBe(false);
+  await expect(sharedClient({ url: "https://s/", token: "t" }, "google", async () => { throw new TypeError("offline"); })).rejects.toThrow("offline");
 });
 
 test("lists paused dedicated accounts and calls the owner server only after an action", async () => {

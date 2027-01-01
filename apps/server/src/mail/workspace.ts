@@ -7,7 +7,7 @@ import { z } from "zod";
 import { tokenEquals } from "../router.js";
 
 // Never return a mailbox bearer. The file view of Drive goes through `driveFile` (service.ts), agents through the MCP server.
-const services = MCP_CATALOG.filter(s => s.oauthClient === "google" && s.auth === "oauth"
+export const googleWorkspaceServices = MCP_CATALOG.filter(s => s.oauthClient === "google" && s.auth === "oauth"
   && ["google-drive", "google-docs", "google-sheets", "google-slides", "google-gmail", "google-calendar", "google-tasks"].includes(s.id)
   && s.scopes?.length && /^https:\/\/[a-z]+mcp\.googleapis\.com\/mcp\/v1$/.test(s.url ?? ""));
 export const workspaceSelection = z.array(z.object({ service: z.string().max(64), key: z.string().uuid() }).strict()).max(7);
@@ -15,7 +15,7 @@ export type WorkspaceSelection = z.infer<typeof workspaceSelection>;
 export function workspaceScopes(items: WorkspaceSelection) {
   if (new Set(items.map(i => i.service)).size !== items.length) throw new MailError("Duplicate Google service.", 400);
   return [...new Set(items.flatMap(i => {
-    const service = services.find(s => s.id === i.service);
+    const service = googleWorkspaceServices.find(s => s.id === i.service);
     if (!service) throw new MailError("Choose a supported Google service.", 400);
     return service.scopes!;
   }))];
@@ -35,7 +35,7 @@ export type WorkspaceRequest = z.infer<typeof workspaceRequest>;
 
 /** The service of a request must be one this mailbox was granted, with the key handed out at sign-in. */
 export const grantedService = (grants: WorkspaceSelection, service: string, key: string) =>
-  services.find(s => s.id === service && grants.some(g => g.service === s.id && tokenEquals(g.key, key)));
+  googleWorkspaceServices.find(s => s.id === service && grants.some(g => g.service === s.id && tokenEquals(g.key, key)));
 
 // No caller-supplied URL or arbitrary headers. The server authenticates each POST independently.
 export async function googleWorkspace(request: typeof fetch, input: WorkspaceRequest, grants: WorkspaceSelection,

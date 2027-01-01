@@ -20,6 +20,18 @@ export const googleRedirect = (server: GoogleMailServer) => server.url.replace(/
  * `signal` abgebrochen wurde. Im Browser muss der Aufruf aus einem Klick kommen (das Fenster öffnet sich zuerst).
  */
 export async function googleServerSignIn(server: GoogleMailServer, start: object, signal: AbortSignal): Promise<MailAccount | undefined> {
+  const answer = await serverAuthorization(server, signal, () =>
+    gmailRequest<{ url: string; state: string }>(server, "start", { redirect: googleRedirect(server), ...start }, signal));
+  if (!answer || signal.aborted) return;
+  const result = await gmailRequest<{ account: MailAccount }>(server, "finish", answer, signal);
+  return signal.aborted ? undefined : result.account;
+}
+
+/** Start the popup synchronously, including when preparing the selected tools takes time. */
+export async function serverAuthorization(server: GoogleMailServer, signal: AbortSignal,
+  begin: () => Promise<{ url: string; state: string }>, app?: { name: string; authorize: string }) {
+  const name = app?.name ?? "Google";
+  signal.throwIfAborted();
   let popup: Window | null = null;
   // In der iPhone-App gibt es kein zweites Fenster: Dort öffnet die Hülle das Anmeldeblatt von iOS.
   const sheet = signInSheet();
@@ -28,12 +40,15 @@ export async function googleServerSignIn(server: GoogleMailServer, start: object
   try {
     if (!sheet && !isTauri()) {
       popup = window.open("about:blank", "_blank", "popup,width=520,height=720");
-      if (!popup) throw new Error("Allow the Google sign-in window and try again.");
+      if (!popup) throw new Error(`Allow the ${name} sign-in window and try again.`);
       popup.opener = null;
     }
-    const grant = await gmailRequest<{ url: string; state: string }>(server, "start", { redirect: googleRedirect(server), ...start }, signal);
+    const grant = await begin();
     if (signal.aborted) return undefined;
-    if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
+    const target = new URL(grant.url);
+    const expected = new URL(app?.authorize ?? "https://accounts.google.com");
+    if (target.origin !== expected.origin || target.username || target.password || (app && target.pathname !== expected.pathname))
+      throw new Error(`Invalid ${name} sign-in address.`);
     if (popup) popup.location.replace(grant.url);
     else if (sheet) sheet.open(grant.url);
     else await (await import("@tauri-apps/plugin-opener")).openUrl(grant.url);
@@ -51,16 +66,16 @@ export async function googleServerSignIn(server: GoogleMailServer, start: object
     try {
       code = await waitAtServer(server, grant.state, wait.signal);
     } catch (e) {
-      if (wait.signal.aborted && !signal.aborted) throw new Error(sheet?.failed ? "The Google sign-in window couldn’t open. Try again." : "The Google sign-in window was closed before it finished. Try again.");
+      if (wait.signal.aborted && !signal.aborted) throw new Error(sheet?.failed ? `The ${name} sign-in window couldn’t open. Try again.` : `The ${name} sign-in window was closed before it finished. Try again.`);
       throw e;
     } finally {
       window.clearInterval(watch);
       signal.removeEventListener("abort", stop);
     }
     if (signal.aborted) return undefined;
-    const result = await gmailRequest<{ account: MailAccount }>(server, "finish", { state: grant.state, code }, signal);
-    return signal.aborted ? undefined : result.account;
+    return { state: grant.state, code };
   } finally {
+    signal.removeEventListener("abort", close);
     close();
   }
 }

@@ -15,7 +15,7 @@ import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";
 import { aiConfig, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
 import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
-import { connectGoogleServices, googlePermissions, googleServices, googleToolStatus } from "./googleWorkspace.js";
+import { connectGoogleServices, googlePermissions, googleServices, googleToolStatus, trustedGoogleService } from "./googleWorkspace.js";
 import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
@@ -147,8 +147,7 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
 const GOOGLE_SETUP = "https://developers.google.com/workspace/guides/configure-mcp-servers";
 
 /**
- * Verbinden per Anmeldung im Browser. Google braucht einmal den eigenen OAuth-Client (Kennung und Geheimnis, nur im
- * verschlüsselten Gerätespeicher); alle anderen registrieren Based beim ersten Mal selbst.
+ * Google uses the configured server login when sharing. Device-only connections can use a separate client.
  */
 function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: CatalogEntry; onDone(message?: string): void; onCancel(): void }) {
   const google = entry.oauthClient === "google";
@@ -157,21 +156,25 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  useEffect(() => { if (google) void googleClient.get().then((c) => setHasClient(Boolean(c))); }, [google]);
-  // K3 (einmal anmelden): hat der Based-Server schon einen Google-Client (der von Gmail), braucht es für Docs, Sheets,
-  // Slides, Gmail, Calendar und Tasks keinen zweiten am Gerät. Das steht hier, mit dem Weg dorthin.
-  const [serverClient, setServerClient] = useState(false);
+  const shared = sharedAccounts();
+  const sharedState = useSyncExternalStore(shared.subscribe, shared.getState);
+  const [legacyClient, setLegacyClient] = useState(false);
   const [viaServer, setViaServer] = useState(false);
-  useEffect(() => {
-    if (!google) return;
-    let live = true;
-    void serverAccess().then((s) => (s ? sharedClient(s, "google") : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
-    return () => { live = false; };
-  }, [google]);
-  // Falsch eingetragen oder bei Google gelöscht: der gespeicherte Client lässt sich hier ersetzen.
   const [otherClient, setOtherClient] = useState(false);
-  const needClient = google && (hasClient === false || otherClient);
-  const problem = needClient ? googleClientProblem(clientID) : undefined;
+  useEffect(() => {
+    if (!google && !entry.ownApp) return;
+    let live = true;
+    void Promise.all([google ? googleClient.get() : undefined, shared.refresh(true)]).then(async ([client]) => {
+      if (!live) return;
+      setHasClient(!!client);
+      // Older servers only offer Workspace together with a mailbox.
+      if (google && shared.getState().googleWorkspace === undefined) {
+        const server = await serverAccess();
+        if (server && await sharedClient(server, "google").catch(() => false) && live) setLegacyClient(true);
+      }
+    });
+    return () => { live = false; };
+  }, [google, shared, entry.ownApp]);
   const app = entry.ownApp;
   const [signedIn, setSignedIn] = useState<Connection[]>();
   // Snapshot once. The runtime publishes provisional records during sign-in.
@@ -179,8 +182,14 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const [another, setAnother] = useState(false);
   const [selected, setSelected] = useState<string[]>(() => existing.has(entry.id) ? [] : [entry.id]);
   // Ein älterer Server kann Google Drive nicht führen (./shared.ts); ist nur Drive gewählt, gibt es dort nichts zu teilen.
-  const serverDrive = sharedAccounts().getState().drive;
+  const serverDrive = sharedState.drive;
   const share = useShare(!google || serverDrive || selected.some((id) => id !== "google-drive"));
+  const appReady = !!app && sharedState.appSignIns?.includes(entry.id) === true;
+  const managed = share.on && !otherClient && (google ? sharedState.googleWorkspace === true : appReady);
+  const manualApp = !!app && otherClient && !signedIn;
+  const needClient = google && !managed && (hasClient === false || otherClient);
+  const setup = (needClient || (app && !managed)) && !otherClient && !signedIn;
+  const problem = needClient ? googleClientProblem(clientID) : undefined;
   // Weiterleitungsadresse dieses Geräts für den Einrichtungs-Prompt (Mac: lokaler Server, Browser: diese Seite).
   const [redirect, setRedirect] = useState<string>();
   useEffect(() => { let on = true; void signInRedirect().then(r => { if (on) setRedirect(r); }); return () => { on = false; }; }, []);
@@ -191,6 +200,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const unshared = useRef<string>(undefined);
   useEffect(() => () => running.current?.abort(), []);
   const go = () => {
+    if (setup) { setOtherClient(true); return; }
     const abort = new AbortController();
     running.current = abort;
     let popup: Window | undefined;
@@ -201,23 +211,38 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
     (async () => {
       let pending = signedIn;
       if (!pending) {
-        popup = reserveSignInWindow();
-        if (needClient) { await googleClient.set({ client_id: clientID, client_secret: clientSecret }); setHasClient(true); setOtherClient(false); }
-        if (google) pending = await connectGoogleServices(rt, selected, login, secretVault());
+        if (!managed) popup = reserveSignInWindow();
+        if (needClient) {
+          await googleClient.set({ client_id: clientID, client_secret: clientSecret });
+          setHasClient(true); setOtherClient(false); setClientSecret("");
+        }
+        if (google) pending = await connectGoogleServices(rt, selected, login, secretVault(), managed ? { shared, signal: abort.signal } : undefined);
         else {
           if (entry.id === "notion" && rt.getState().connections.some(c=>c.data.catalogID==="notion")) throw new Error("Manage the existing Notion connection to sign in again.");
-          const c = await rt.add(connectionFromCatalog(entry));
+          const active = shared.captureSession();
+          let added: Connection | undefined;
+          const prepare = async () => {
+            added = await rt.add(connectionFromCatalog(entry));
+            if (added.data.url !== entry.url || added.data.catalogID !== entry.id || added.data.exposeToAgents)
+              throw new Error("Choose a service from Connections.");
+            return added;
+          };
           try {
-            if (app) await storeOwnApp(secretVault(), oauthRefFor(c.id), { client_id: clientID, client_secret: clientSecret });
-            await login(c);
+            if (managed) {
+              await shared.signInApp(entry.id, async () => (await prepare()).id, abort.signal);
+            } else {
+              const c = await prepare();
+              if (app) await storeOwnApp(secretVault(), oauthRefFor(c.id), { client_id: clientID, client_secret: clientSecret });
+              await login(c);
+            }
           } catch (e) {
-            await rt.remove(c.id).catch(() => undefined);
+            if (added && (!managed || active())) await rt.remove(added.id).catch(() => undefined);
             throw e;
           }
-          pending = [c];
+          pending = [added!];
         }
         close();
-        if (share.on) for (const c of pending) if (rt.canShare(c)) {
+        if (share.on && !managed) for (const c of pending) if (rt.canShare(c)) {
           // Die Anmeldung selbst hat geklappt: scheitert nur das Ablegen am Server, gilt sie eben hier.
           await rt.share(c.id).catch((e: unknown) => { unshared.current = message(e); });
         }
@@ -243,9 +268,10 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
       if (!abort.signal.aborted) { setBusy(false); setError(message(e)); }
     }).finally(close);
   };
+  if ((google || app) && hasClient === undefined) return <p className="t-desc" role="status">Checking {provider} sign-in…</p>;
   if (viaServer) return <AddMailConnection google onDone={onDone} onCancel={() => setViaServer(false)} />;
   return (
-    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem))) || (Boolean(app) && !signedIn && (!clientID.trim() || !clientSecret.trim()))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
+    <ConnectionForm submit={setup ? `Set up ${provider} manually` : signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && !signedIn && !selected.length) || (needClient && !setup && !signedIn && (!clientID.trim() || Boolean(problem))) || (manualApp && (!clientID.trim() || !clientSecret.trim()))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
       {google ? signedIn ? <p className="t-desc" role="status">
         Google sign-in complete. {busy ? "Checking your tools…" : "Test again checks only the tools below. No new sign-in."}
       </p> : <>
@@ -254,7 +280,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           {choices.length ? <BasedButton variant="ghost" label={allSelected ? "Clear selection" : existing.size && !another ? "Select missing" : "Select all"}
             disabled={busy} onClick={() => setSelected(allSelected ? [] : choices.map(c => c.id))} /> : null}
         </div>
-        {serverClient ? <div className="conn-shared" data-testid="google-server-client">
+        {legacyClient && !managed ? <div className="conn-shared" data-testid="google-server-client">
           <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. {serverDrive ? "Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client." : "Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client. Only Drive signs in on this device."}</p>
           <BasedButton label="Use the server sign-in" disabled={busy} onClick={() => setViaServer(true)} />
         </div> : null}
@@ -273,14 +299,20 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
               onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />;
           })}
         </div>
-        {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>}
+        {managed ? <p className="t-desc" data-testid="google-workspace-sign-in">Choose your account on Google’s page. Only the selected tools get access. This does not connect a mailbox.</p> : null}
       </> : <p className="t-desc">
-        {entry.purpose} {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
-        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}{entry.note ? ` ${entry.note}` : ""}
+        {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
+        {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}{entry.note && !managed ? ` ${entry.note}` : ""}
       </p>}
-      {app && !signedIn ? <>
+      {app && !signedIn && (managed || manualApp) ? <BasedButton variant="ghost" disabled={busy}
+        label={manualApp ? "Close manual setup" : "Advanced setup"}
+        onClick={() => { setOtherClient(!otherClient); setClientID(""); setClientSecret(""); setError(undefined); }} /> : null}
+      {app && setup ? <p className="t-desc" role="status">{sharedState.unreachable ? "Could not reach your Based server. Check your connection and reopen this form."
+        : appReady ? `Turn on “Use on all my devices” to sign in through your server, or set up ${provider} on this device.`
+        : `Ask your administrator to enable ${provider} sign-in on your Based server, or set up your own app.`}</p> : null}
+      {app && manualApp ? <>
         <p className="t-desc" data-testid="own-app-hint">
-          {entry.name} only accepts apps you registered there. Create your own {app.kind} once and paste its client ID and secret here.{" "}
+          {entry.name} needs a registered {app.kind}. Enter the client ID and secret for your own app.{" "}
           <a href={entry.docs} target="_blank" rel="noreferrer">How it works</a>
         </p>
         <SetupPrompt disabled={busy} text={appSetupPrompt({ provider: entry.name, kind: app.kind, url: app.url, redirect, settings: app.settings })} />
@@ -288,7 +320,11 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoComplete="off" required disabled={busy} />
         <BasedField label="Client secret" type="password" value={clientSecret} onChange={(v) => { setClientSecret(v); setError(undefined); }} autoComplete="off" required disabled={busy} hint={`Stored encrypted and only sent to ${entry.name}.`} />
       </> : null}
-      {needClient && !signedIn ? (
+      {google && setup && !legacyClient ? <p className="t-desc" role="status">{sharedState.unreachable ? "Could not reach your Based server. Check your connection and reopen this form."
+        : share.on ? "Ask your administrator to enable Google sign-in on your Based server, then reopen Connections."
+        : sharedState.googleWorkspace ? "Turn on “Use on all my devices” to sign in through your server, or set up Google on this device."
+        : "Connect a Based server with Google sign-in in Settings → Sync & server, or set up Google on this device."}</p> : null}
+      {needClient && otherClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
             One-time setup for Workspace tools. Create a Google Cloud OAuth client for an AI agent.{" "}
@@ -304,8 +340,8 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}
-      {google && hasClient && !signedIn ? <BasedButton variant="ghost" label={otherClient ? "Keep the saved Google client" : "Use a different Google client"} disabled={busy}
-        onClick={() => { setOtherClient(!otherClient); setError(undefined); }} /> : null}
+      {google && !managed && (hasClient || otherClient) && !signedIn ? <BasedButton variant="ghost" label={otherClient ? "Close manual setup" : "Use a different Google client"} disabled={busy}
+        onClick={() => { setOtherClient(!otherClient); setClientID(""); setClientSecret(""); setError(undefined); }} /> : null}
       {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google && !serverDrive ? "Google Drive still signs in on each device." : "Your agents can use it once you let them."} />}
       {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}
     </ConnectionForm>
@@ -351,8 +387,21 @@ const toolSource = (client: StoreClient): ConnectionSource => {
             rt.getState().status[c.id]?.signIn
               ? { id: "reconnect", label: "Sign in again", waits: true, run: async (signal?: AbortSignal) => {
                 const everywhere = rt.getState().status[c.id]?.place === "everywhere";
-                await signIn(c, signal ? { signal } : {});
-                if (everywhere) await rt.share(c.id);
+                const shared = sharedAccounts();
+                const remote = shared.find(c);
+                const entry = catalog(c.data.catalogID);
+                const managedApp = entry?.ownApp && entry.url === c.data.url && shared.getState().appSignIns?.includes(entry.id);
+                if (everywhere && remote?.auth === "oauth" && (managedApp || (trustedGoogleService(c) && shared.getState().googleWorkspace))) {
+                  if (c.data.exposeToAgents) throw new Error("Choose “Use in chat only” before signing in again. You can allow agents afterward.");
+                  const cancel = signal ?? new AbortController().signal;
+                  if (managedApp) await shared.signInApp(entry.id, async () => c.id, cancel);
+                  else await shared.signInGoogle(async () => [{ id: c.id, service: c.data.catalogID! }], cancel);
+                } else {
+                  const popup = reserveSignInWindow();
+                  try { await signIn(c, { ...(signal ? { signal } : {}), ...(popup ? { popup } : {}) }); }
+                  finally { popup?.close(); }
+                  if (everywhere) await rt.share(c.id);
+                }
                 await rt.verify(c.id);
               } }
               : { id: "reconnect", label: state.state === "reconnect" ? "Reconnect" : "Test connection", run: async () => { await rt.verify(c.id); } },
@@ -379,7 +428,7 @@ const toolSource = (client: StoreClient): ConnectionSource => {
       ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false, oauth: true })).map((e): ConnectionOffer => ({
         ...(drive && googleServices.some((g) => g.id === e.id) ? { bundle: GOOGLE_WORKSPACE } : {}),
         id: `tool:${e.id}`, group: "tools", name: e.name, purpose: e.purpose, icon: iconFor(e), category: e.category, access: e.access,
-        how: e.ownApp ? "Your own app and sign-in" : e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.vendor ?? e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
+        how: e.ownApp && !sharedAccounts().getState().appSignIns?.includes(e.id) ? "One-time setup" : e.auth === "oauth" ? `Sign in with ${e.oauthClient === "google" ? "Google" : e.vendor ?? e.name}` : e.auth === "token" ? "Access token" : "No sign-in",
         keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
         Form: (p) => (e.auth === "oauth" ? <OAuthForm rt={rt} entry={e} {...p} /> : <ToolForm rt={rt} entry={e} {...p} />),
       })),

@@ -354,12 +354,14 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await page.getByRole("menuitem", { name: "All", exact: true }).click();
   await expect(workspace.getByTestId("connection-how")).toHaveText("Works in Chat, agents and Drive · Reads and edits · Sign in with Google");
 
-  // Google braucht einmal den eigenen Client; eine falsche ID wird erklärt
+  // Ohne Server bleibt die manuelle Einrichtung erreichbar. Erst dort werden Zugangsdaten abgefragt.
   await workspace.getByRole("button", { name: "Connect Google Workspace tools" }).click();
   const dialog = page.getByTestId("connection-dialog");
   // Felder in der Karte, kein Fenster (Elijá, 22.12.2026: „popups reduzieren“)
   await expect(workspace.getByTestId("connection-dialog")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(dialog.getByLabel("Client ID")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Set up Google manually" }).click();
   await expect(dialog.getByTestId("google-client-hint")).toBeVisible();
   await dialog.getByLabel("Client ID").fill("not-a-client");
   await expect(dialog.getByText("A Google client ID ends with .apps.googleusercontent.com.").first()).toBeVisible();
@@ -398,7 +400,7 @@ test("Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gle
   // Google Drive hat keine eigene Karte (Teil der Workspace-Werkzeuge): die Felder stehen oben auf der Seite, kein Fenster.
   const top = page.getByRole("region", { name: "Connect Google Drive" });
   await expect(top.getByRole("heading", { name: "Connect Google Drive" })).toBeInViewport();
-  await expect(top.getByTestId("connection-dialog").getByRole("button", { name: "Sign in with Google" })).toBeInViewport();
+  await expect(top.getByTestId("connection-dialog").getByRole("button", { name: "Set up Google manually" })).toBeInViewport();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -444,6 +446,7 @@ test("Einrichtung beim Anbieter: „Copy setup prompt“ steht bei den Feldern f
     if (!(await page.getByTestId("connection-dialog").count())) await page.getByRole("button", { name: "Connect Google Workspace tools" }).click();
     const card = page.getByTestId("connection-offer").filter({ has: page.getByTestId("connection-dialog") });
     const prompt = card.getByTestId("setup-prompt");
+    if (!await prompt.count()) await card.getByRole("button", { name: "Set up Google manually" }).click();
     await expect(prompt.getByRole("button", { name: "Copy setup prompt" })).toBeVisible();
     await expect(prompt).toContainText("You sign in, create the secret and paste it yourself.");
     // steht über den Feldern, die er füllt, und läuft nicht über den Rand

@@ -3,6 +3,7 @@
 
 import { connectionFromCatalog, MCP_CATALOG, oauthRefFor, type Connection } from "@based/brain";
 import { BasedOAuthProvider, type OAuthVault } from "@based/brain/mcp";
+import type { SharedAccountsClient } from "./shared.js";
 import type { McpRuntime, McpState } from "../chat/mcp.js";
 
 export const googleServices = MCP_CATALOG.filter(e => e.auth === "oauth" && e.oauthClient === "google"
@@ -45,20 +46,31 @@ export function googlePermissions(scopes: string[]) {
 /** One fresh authorization for this selection only. Never look up a different account's token.
  * Keep the verifier and client out of the other records and the entire grant out of workspace sync. */
 export async function connectGoogleServices(rt: Pick<McpRuntime, "add" | "remove">, ids: readonly string[],
-  login: (connection: Connection) => Promise<void>, vault: OAuthVault): Promise<Connection[]> {
+  login: (connection: Connection) => Promise<void>, vault: OAuthVault, server?: { shared: SharedAccountsClient; signal: AbortSignal }): Promise<Connection[]> {
   const selected = googleServices.filter(g => ids.includes(g.id));
   if (!selected.length || selected.length !== ids.length) throw new Error("Select valid Google Workspace services.");
   const scopes = [...new Set(selected.flatMap(g => g.scopes!))];
   const added: Connection[] = [];
   const credentials = (c: Connection) => new BasedOAuthProvider({ name: c.name, key: oauthRefFor(c.id), redirectUrl: "", vault });
-  try {
+  const active = server?.shared.captureSession();
+  const prepare = async () => {
     for (const service of selected) {
+      server?.signal.throwIfAborted();
+      if (active && !active()) throw new Error("Your Based account changed. Start again.");
       const c = await rt.add(connectionFromCatalog(service));
       added.push(c);
       if (!trustedGoogleService(c) || c.data.catalogID !== service.id || c.data.exposeToAgents) {
         throw new Error("This service does not match the Google Workspace catalogue.");
       }
     }
+    return added.map(c => ({ id: c.id, service: c.data.catalogID! }));
+  };
+  try {
+    if (server) {
+      await server.shared.signInGoogle(prepare, server.signal);
+      return added;
+    }
+    await prepare();
     const first = added[0]!;
     await login({ ...first, data: { ...first.data, scopes } });
     const tokens = await credentials(first).tokens();
@@ -77,7 +89,8 @@ export async function connectGoogleServices(rt: Pick<McpRuntime, "add" | "remove
     return added;
   } catch (e) {
     for (const c of added) {
-      await vault.setSecret(oauthRefFor(c.id), undefined).catch(() => undefined);
+      if (active && !active()) break;
+      if (!server) await vault.setSecret(oauthRefFor(c.id), undefined).catch(() => undefined);
       await rt.remove(c.id).catch(() => undefined);
     }
     throw e;
