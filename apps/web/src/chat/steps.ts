@@ -222,7 +222,7 @@ export function groupSteps(parts: readonly ChatPart[], keep: (p: ChatPart) => bo
     const last = out.at(-1);
     const before = last?.parts.at(-1);
     // Zusammen: gleiche fertige Leseschritte, und derselbe Schritt, der am selben Ziel mehrmals scheitert.
-    const same = !!last && !!before && last.label === label && free(p) && free(before) && (label === ASKED || (isCommand(p) && isCommand(before))
+    const same = !!last && !!before && last.label === label && free(p) && free(before) && (isCommand(p) && isCommand(before))
       || (before.status === p.status && (p.status === "done" ? isReadStep(p) && isReadStep(before) : stepTarget(p) === stepTarget(before))));
     if (same) last.parts.push(p);
     else out.push({ id: p.id, label, parts: [p] });
