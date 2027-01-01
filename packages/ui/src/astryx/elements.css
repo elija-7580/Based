@@ -75,7 +75,7 @@
 /* Tastenkappe an einem Knopf (`keys`): erst solange ⌘ gehalten wird (24.12.2026), dann halb über der unteren rechten Ecke.
    Sie liegt über dem Knopf statt in ihm: nichts verschiebt sich, und das Wort bleibt lesbar. Im Menü hält die Kappe ihren Platz. */
 .based-button-keys { position: absolute; z-index: 3; inset-inline-end: calc(-1 * var(--space-half)); inset-block-end: calc(-1 * var(--space-1)); display: none; pointer-events: none; }
-:is(.topbar, .area-topbar, .mail-row-actions, .mail-reader-bar) .based-button-keys { inset-block-end: calc(-1 * var(--space-half)); }
+:is(.topbar, .area-topbar, .mail-row-actions, .mail-reader-bar) .based-button-keys { inset-inline-end: 0; inset-block-end: calc(-1 * var(--space-half)); }
 :root[data-show-keys] .based-button-keys { display: inline-flex; }
 /* Ein gesperrter Knopf hat keine Taste, also auch keine Kappe (auch beim Halten: gleiche Stärke wie die Regel darüber). */
 :root :is(button:disabled, button[aria-disabled="true"]) .based-button-keys { display: none; }

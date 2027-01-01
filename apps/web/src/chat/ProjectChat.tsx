@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { type ReactNode, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { featureVisible } from "../shell/beta.js";
 import { ProjectChatDiscussion } from "./ProjectChatDiscussion.js";
 import { isGuest } from "../shell/guest.js";
@@ -87,6 +87,15 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
   const draftKey = JSON.stringify(["project-chat", projectID]);
   useChatInput(client, draftKey, inputID, !native && !hiddenHistory);
   useProjectScroll(client, projectID, thread, !!snap && !settings && !hiddenHistory && !native);
+  const [submitted, setSubmitted] = useState(0);
+  useLayoutEffect(() => {
+    const box = thread.current;
+    if (!box || !submitted) return;
+    // Show the newest request after sending. Its controls can otherwise sit
+    // behind the composer when the project description and discussion are tall.
+    const first = box.querySelector<HTMLElement>(".thread-entry");
+    box.scrollTop = first?.offsetTop ?? 0;
+  }, [submitted]);
   const openProject = () => history.navigate({ name: "project", id: projectID });
   const ScheduleButton = phone ? BasedButton : BasedIconButton;
   const schedule = writable && !isGuest() && !settings && <ScheduleButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />;
@@ -167,7 +176,7 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
               setError(undefined);
               await delivery.send(text);
               setSettings(false);
-              if (thread.current) thread.current.scrollTop = 0;
+              setSubmitted(n => n + 1);
             }} />
         </div>
         </>}
