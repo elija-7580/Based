@@ -273,6 +273,32 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect(waiting(device(app.url, opts, file))).toEqual(["late"]);
   }, 20_000);
 
+  it("auch nach dem Löschen der neuesten Blöcke gilt eine neue Seite als unterwegs (Import gelöscht und neu importiert)", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store;
+    const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+    const lines = (name: string, parent: string) => Array.from({ length: 6000 }, (_, n) => block(`${name}-${n}`, "text", "b:" + parent, "a" + String(n).padStart(6, "0")));
+    put([block("old", "page", "w", "a0"), block("blank", "page", "w", "a1")]);
+    put(lines("first", "old"));
+    let cut = false;
+    const file = openNodeDatabase();
+    const opts: Partial<SyncClientOptions> = { fetch: (input, init) => (cut && Number(new URL(String(input)).searchParams.get("after")) >= 16_000 ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) };
+    const a = device(app.url, opts, file);
+    await a.client.syncOnce();
+    store.transact("Gone", (tx) => { for (let n = 5999; n >= 0; n--) tx.remove(`block:first-${n}`); }, { undoable: false });
+    put([block("late", "page", "w", "a2")]);
+    put(lines("again", "old"));
+    put([block("late-text", "text", "b:late")]);
+    cut = true;
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    a.store.transact("Rename", (tx) => tx.update("blank", (x) => { x.text = "Renamed"; }));
+    for (const d of [a, device(app.url, opts, file)]) expect([d.store.blocks.has("late"), d.store.blocks.has("late-text"), d.client.textArriving("late"), d.client.textArriving("blank")]).toEqual([true, false, true, false]);
+    cut = false;
+    await a.client.syncOnce();
+    expect([a.client.arriving, a.store.blocks.has("late-text")]).toEqual([undefined, true]);
+  }, 20_000);
+
   it("eine Seite, die der Server ganz geschickt hat, ist wirklich leer", async () => {
     const { app, put } = await start(14_000);
     put([block("empty", "page", "w", "a2")]);

@@ -984,20 +984,6 @@ export class SqlitePersistence implements Persistence {
     return asInt(first(this.db, "SELECT COALESCE(MAX(seq), 0) AS m FROM changes")?.m);
   }
 
-  /**
-   * Nach welchem Record der zuletzt dazugekommene steht. Die Nummer bleibt einem Record, solange es ihn gibt, auch wenn
-   * er sich ändert (`UPSERT_SQL`), anders als `seq`.
-   */
-  lastRow(): number {
-    return asInt(first(this.db, "SELECT COALESCE(MAX(rowid), 0) AS m FROM records")?.m);
-  }
-
-  /** Kam der Record erst nach `lastRow() === row` in diese Datei? */
-  addedAfter(key: RecordKeyString, row: number): boolean {
-    const i = key.indexOf(":");
-    return this.guard("read record", () => first(this.db, "SELECT 1 AS n FROM records WHERE kind = ? AND id = ? AND rowid > ?", [key.slice(0, i), key.slice(i + 1), row]) !== undefined);
-  }
-
   // MARK: Meta
 
   meta(key: string): string | undefined {

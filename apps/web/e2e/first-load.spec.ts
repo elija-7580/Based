@@ -66,6 +66,8 @@ test.afterEach(async () => {
   const gone = new Promise((done) => server.once("exit", done));
   server.kill();
   await gone;
+  // `pnpm` endet vor dem Server darunter: Sonst spräche der nächste Test noch mit diesem.
+  await expect.poll(() => fetch(`${direct}/health`).then(() => false, () => true), { timeout: 15_000 }).toBe(true);
   rmSync(dataDir, { recursive: true, force: true });
 });
 
