@@ -3,6 +3,7 @@
 package com.friedrichulrich.based
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
@@ -34,6 +35,12 @@ fun json(value: Any?): JsonElement = when (value) {
 val JsonElement?.text: String? get() = (this as? JsonPrimitive)?.contentOrNull
 val JsonElement?.int: Int? get() = (this as? JsonPrimitive)?.intOrNull
 
+/** The workspace asks for what is open with `:popover-open`, which came with this version. Before it nothing would appear, and nobody would say why. */
+private const val LEAST_WEBVIEW = 114
+
+/** Whether a web view of this version can show the workspace. One that counts differently gets to try. */
+fun drawsWorkspace(version: String?): Boolean = (version?.substringBefore('.')?.toIntOrNull() ?: return true) >= LEAST_WEBVIEW
+
 /**
  * The only way between the workspace and the app. The web part talks to `window.webkit.messageHandlers`, as it does on the
  * iPhone; the script below puts those there. Only the bundled page itself may use it, never a frame inside of it, and
@@ -47,7 +54,8 @@ class Bridge(private val receive: (to: String, body: JsonObject, reply: (Any?, S
     private val waiting = HashMap<Int, (JsonElement?) -> Unit>()
 
     companion object {
-        val supported: Boolean get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        fun supported(context: Context): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+            drawsWorkspace(WebViewCompat.getCurrentWebViewPackage(context)?.versionName)
     }
 
     @SuppressLint("RequiresFeature")

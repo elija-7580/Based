@@ -261,7 +261,7 @@ class MainActivity : ComponentActivity() {
         shell.ready = false
         browser?.let { root.removeView(it); it.destroy() }
         browser = null
-        if (!Bridge.supported) { shell.failed = "Based needs a newer Android System WebView. Update it in the Play Store and open Based again."; return }
+        if (!Bridge.supported(this)) { shell.failed = "Based needs a newer Android System WebView. Update it in the Play Store and open Based again."; return }
         val view = BasedWebView(this)
         browser = view
         view.setBackgroundColor(Color.TRANSPARENT)

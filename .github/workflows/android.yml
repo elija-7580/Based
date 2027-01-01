@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tests: { description: "Nur diese UI-Tests (z. B. chat mail), leer = alle", default: "", type: string }
-      api: { description: "Android-Stufe des Emulators (35 = Android 15, 34 = 14, 33 = 13 …)", default: "35", type: string }
+      api: { description: "Android-Stufe des Emulators (35 = Android 15, 34-ext12 = 14 mit neuer WebView, 31 = 12 …)", default: "35", type: string }
 
 permissions:
   contents: write # Bilder und Protokoll nach ci-logs
@@ -89,7 +89,7 @@ jobs:
       - name: Debug-APK prüfen
         run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Emulator (Android 15, von Hand auch älter)
-        env: { IMAGE: "system-images;android-${{ inputs.api || '35' }};google_apis;x86_64" }
+        env: { IMAGE: "system-images;android-${{ inputs.api || '35' }};${{ contains(inputs.api, 'ext') && 'google_apis_playstore' || 'google_apis' }};x86_64" }
         run: |
           mkdir -p /tmp/out
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

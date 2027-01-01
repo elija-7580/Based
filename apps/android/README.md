@@ -2,7 +2,8 @@
 
 Stand 31. Dezember 2026, erste Testversion. Die Schirme sind in Jetpack Compose geschrieben, nach dem Vorbild der
 iPhone-App (`apps/mobile/ios/App/Screens`). Daten und Regeln bleiben im Web: Die App enthält den Arbeitsbereich aus
-`apps/web/dist` und läuft ohne Server. Android 9 oder neuer, mit einem aktuellen „Android System WebView“.
+`apps/web/dist` und läuft ohne Server. Android 9 oder neuer, mit „Android System WebView“ ab Version 114
+(Mitte 2023). Mit einer älteren sagt die App, dass sie eine neuere braucht.
 
 ## Aufbau
 
@@ -58,8 +59,9 @@ die Änderung auch auf einem zweiten Gerät ankommt, ist separat im gekoppelten 
 Der Workflow `android` baut bei Pull Requests, die `apps/android` ändern, und bedient die App im Emulator hell und dunkel.
 Auf einem Branch ohne Pull Request startet man ihn von Hand („Run workflow“).
 Der Emulator hat dort Android 15. Ältere Stufen startet man von Hand, zum Beispiel Android 14:
-`gh workflow run android.yml --ref <branch> -f api=34`. Die Bilder liegen dann unter `api-34-light` und `api-34-dark`.
-Bilder und Protokolle liegen danach auf `ci-logs` unter `branch-<name>/android`, die APK hängt am Lauf.
+`gh workflow run android.yml --ref <branch> -f api=34-ext12`. Die Bilder liegen dann unter `api-34-ext12-light` und
+`api-34-ext12-dark`. Die WebView aktualisiert sich im Emulator nicht: `34` bringt 113 mit, `31` bringt 91 mit. Dort
+läuft nur der Test `webView`, der den Hinweis auf die zu alte WebView prüft.
 
 Die Testversion heißt `com.friedrichulrich.based.next.test`. Ohne eigenen Schlüssel (`BASED_ANDROID_KEYSTORE`,
 `BASED_ANDROID_PASSWORD`, `BASED_ANDROID_ALIAS`) signiert der Debug-Schlüssel des jeweiligen Rechners. Eine neue Version
