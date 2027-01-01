@@ -1,6 +1,6 @@
 // BSD-157: inkrementeller Suchindex, Worker-Protokoll, Abbruch.
 import { describe, expect, it, vi } from "vitest";
-import { attachSearchIndex, handleSearchMessage, MemoryPersistence, SearchCorpus, SearchIndex, searchSnapshot, WorkspaceStore } from "../src/index.js";
+import { addRow, attachSearchIndex, createDatabase, createTaskTracker, handleSearchMessage, MemoryPersistence, SearchCorpus, SearchIndex, searchSnapshot, WorkspaceStore } from "../src/index.js";
 import type { Block, SearchRequest } from "../src/index.js";
 
 const page = (id: string, text: string, parent = "w", sk = "a0"): Block => ({ id, type: "page", parent, sk, text, createdAt: 0, updatedAt: 0 });
@@ -18,6 +18,21 @@ function store() {
 }
 
 describe("SearchIndex", () => {
+  it("filters tasks and pages before limiting results, excluding ordinary database rows", () => {
+    const s = store();
+    const table = createDatabase(s, { parent: "w", sampleRows: 0 });
+    const tasks = createTaskTracker(s, { parent: "w" });
+    addRow(s, table.databaseID, { title: "Alpha" });
+    const task = addRow(s, tasks.databaseID, { title: "Alpha" })!;
+    const index = SearchIndex.fromSource(s);
+    const ids = (pageKind: "page" | "task", limit: number) =>
+      index.search("alpha", { pageKind }, "bestMatch", limit, 0).map(hit => hit.pageID);
+    for (const limit of [1, 50]) {
+      expect(ids("task", limit)).toEqual([task]);
+      expect(ids("page", limit)).toEqual(["p1"]);
+    }
+  });
+
   it("folgt dem Store inkrementell wie ein Neuaufbau", () => {
     const s = store();
     const { index, dispose } = attachSearchIndex(s);
