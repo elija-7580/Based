@@ -5,9 +5,9 @@
 // Werkzeuge, Farben und Befehle wie in BoardView.tsx. Was auf der Fläche liegt, schickt boardFeed.ts daneben her.
 import { boardPagesWithoutCard, insertBoardPageCards, isShape, type WorkspaceStore } from "@based/core";
 import {
-  BOARD_TOOLS, boardCameras, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
+  BOARD_TOOLS, boardCameras, boardSelectionActions, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
   namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
-  type BoardTheme, type BoardTool, type ColorRow, type InkPreset,
+  type BoardSelectionAction, type BoardTheme, type BoardTool, type ColorRow, type InkPreset,
 } from "@based/editor";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { assets } from "../assetBridge.js";
@@ -37,6 +37,7 @@ const SYMBOLS: Record<BoardTool, string> = {
   select: "cursorarrow", hand: "hand.draw", pen: "pencil.tip", highlighter: "highlighter", eraser: "eraser", lasso: "lasso", text: "character.textbox", note: "note", shape: "square.on.circle",
   connector: "arrow.up.right", frame: "rectangle.dashed",
 };
+const DO_SYMBOLS: Record<BoardSelectionAction["id"], string> = { cleanUp: "square.on.circle", toPage: "doc.badge.plus", linkPage: "link", ask: "text.bubble" };
 const KINDS: Record<BoardTool, "tap" | "draw" | "drag" | "move"> = {
   select: "tap", hand: "move", pen: "draw", highlighter: "draw", eraser: "drag", lasso: "drag", text: "tap", note: "drag", shape: "drag", connector: "drag", frame: "drag",
 };
@@ -172,6 +173,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     ...(only && isShape(only) && (only.kind === "file" || only.kind === "image") ? [{ id: "save", label: "Save file", symbol: "square.and.arrow.down", run: () => saveBoardFile(only, (ref) => assets()?.resolveFileUrl(ref) ?? Promise.reject(new Error("no file store"))) }] : []),
     ...(locked ? [] : [
       ...(ctl.selectionLineShape === null ? [] : [{ id: "line", label: "Line", symbol: "arrow.up.right", choices: LINE_SHAPES.map(([id, label]) => ({ id, label, ...(ctl.selectionLineShape === id ? { on: true as const } : {}) })), run: (shape?: string) => ctl.setLineShape(shape as "curved") }]),
+      ...boardSelectionActions(ctl, { store, pageID, pickPage, titleOf: (id) => titles.get(id) }).map(({ id, label, run }) => ({ id, label, symbol: DO_SYMBOLS[id], run })),
       { id: "duplicate", label: "Duplicate", symbol: "plus.square.on.square", run: () => ctl.duplicateSelection() },
       { id: "front", label: "Bring to front", symbol: "arrow.up", run: () => ctl.reorder("front") },
       { id: "back", label: "Send to back", symbol: "arrow.down", run: () => ctl.reorder("back") },

@@ -10,7 +10,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { isGuest } from "../shell/guest.js";
 import type { StoreClient } from "../worker/client.js";
 import { isChatPanelOpen, openChatPanel, subscribeChatPanel } from "./panel.js";
-import { markedContext, setViewDetail, subscribeViewContext, viewContextState } from "./viewContext.js";
+import { markedBoardContext, markedContext, setViewDetail, subscribeViewContext, viewContextState } from "./viewContext.js";
 
 /** Ein Klick hier meint noch das Markierte: der Chat selbst und alles, was über der Seite liegt. */
 const KEEPS = ".chat-dock, .agent-tab, .bx2-menu, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox], .nf-layer";
@@ -29,6 +29,11 @@ export function useAskChat(pageID: string, client: StoreClient | undefined, aiOn
   const onPickText = useCallback((picked: PickedText | undefined) => {
     setViewDetail("text", picked && markedContext({ id: pageID, title: client?.getState().titles.get(pageID) }, picked));
   }, [client, pageID]);
+  /** „Ask“ auf einem Board: Die Auswahl gilt ab dem Klick, nicht schon ab dem Markieren. */
+  const onAskBoard = useCallback((picked: { blocks: string[]; text: string }) => {
+    setViewDetail("text", markedBoardContext({ id: pageID, title: client?.getState().titles.get(pageID) }, picked));
+    ask();
+  }, [client, pageID]);
   useEffect(() => {
     if (!on) return;
     const down = (e: PointerEvent) => {
@@ -40,5 +45,5 @@ export function useAskChat(pageID: string, client: StoreClient | undefined, aiOn
   const view = useSyncExternalStore(subscribeViewContext, viewContextState);
   const open = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
   if (!on) return undefined;
-  return { onPickText, onAskChat: ask, asked: open && !view.dismissed && !!view.context?.key.startsWith(`text:${pageID}/`) };
+  return { onPickText, onAskChat: ask, onAskBoard, asked: open && !view.dismissed && !!view.context?.key.startsWith(`text:${pageID}/`) };
 }

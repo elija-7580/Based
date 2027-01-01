@@ -104,6 +104,8 @@ Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](http
 
 Entwicklungsbranch · `/drawing` legt ein Board mitten in die Seite, „Open as board“ am Kopf des Blocks öffnet es groß. Auf dem Board geht Tab zuerst über die Frames, ⌘↵ zeigt sie als Folien. [Code](../../packages/editor/src/whiteboard/controller.ts) · [Prüfung](../../apps/web/e2e/board.spec.ts)
 
+Entwicklungsbranch · Was mit dem Lasso umkreist ist, bekommt ein Menü: „Clean up shapes“ macht aus wackligen Strichen saubere Formen, „Turn into page“ legt den Inhalt auf eine eigene Seite, „Link a page“ verbindet eine Seite damit, „Ask“ nimmt den Text in den Chat mit. Dieselben Einträge stehen im Rechtsklick-Menü, auf iPhone und Android ohne „Ask“. Was gerade nicht geht, fehlt. [Code](../../packages/editor/src/whiteboard/LassoMenu.tsx) · [Prüfung](../../packages/editor/test/whiteboard-lasso.test.ts)
+
 ## Dateien und Drive
 
 Dateien ablegen, Bilder und PDF ansehen, externe Speicher und freigegebene Rechnerordner durchsuchen. Der ausgewählte Rechner bestimmt die Quelle.

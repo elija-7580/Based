@@ -24,6 +24,7 @@ import { assets } from "../assetBridge.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
+import { useAskChat } from "../chat/askMarked.js";
 import { startPage } from "../shell/storage.js";
 import { firstDaysOn } from "../home/firstDays.js";
 import { hasAddressBar, openPageWindow } from "../desktop.js";
@@ -363,6 +364,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
 
   const board = isBoardPage(page);
+  const marked = useAskChat(pageID, client, board && ai);
   const mayAssign = !!page && !parentID && !guest && ai && state.ready, canAssign = mayAssign && !readOnly;
   // Schon offen bleibt das Formular auch im Schreibschutz stehen, sonst wäre der Text weg.
   const assigning = mayAssign && assignment === pageID;
@@ -442,7 +444,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
     const files = assets();
-    body = <BoardView store={store} bindFind={setBoardFind} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })}
+    body = <BoardView store={store} bindFind={setBoardFind} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
       {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {

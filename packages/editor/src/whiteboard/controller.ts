@@ -3,11 +3,11 @@
 // lebt bis zum Loslassen nur hier als Vorschau; erst dann geht sie als ein Schritt in die Sitzung (ein Undo-Schritt,
 // ein Schreiben in den Store).
 import {
-  backZ, BoardIndex, centerOn, DEFAULT_CAMERA, duplicateObjects, encodeInk, fitCamera, focusOrder, frontZs, hitHandle, inkObjectGeometry, inkPointsOf, isConnector, isShape, nudgeDelta, objectBounds,
+  backZ, BoardIndex, boardPageCardID, boardSelectionText, centerOn, danglingConnectors, DEFAULT_CAMERA, duplicateObjects, encodeInk, fitCamera, focusOrder, frontZs, hitHandle, inkObjectGeometry, inkPointsOf, isConnector, isShape, nudgeDelta, objectBounds,
   objectsInRect, panBy, pointInPolygon, readingOrder, recognizeShape, rectContains, rectFromPoints, resizeRect, scaleInto, screenToWorld, selectionBounds, shareInside, simplifyInk, unionRect,
   toggleTask, visibleRect, worldRectToScreen, zoomByWheel, zoomStep, zoomTo,
   BOARD_FILL_COLORS, BOARD_HIGHLIGHT_COLORS, BOARD_HIGHLIGHT_WIDTHS, BOARD_PEN_WIDTHS, BOARD_STROKE_COLORS, boardFileParts, FILE_CARD_SIZE, IMAGE_MAX_SIDE, PDF_PAGE_WIDTH, PREVIEW_SIZES,
-  type BoardFileInfo, type BoardPoint as Point, type ConnectorShape, type BoardRect as Rect, type BoardSize as Size, type Camera, type Handle, type InkPoint, type WBObject, type WBShape,
+  type BoardFileInfo, type BoardSelectionPage, type BoardPoint as Point, type ConnectorShape, type BoardRect as Rect, type BoardSize as Size, type Camera, type Handle, type InkPoint, type WBObject, type WBShape,
 } from "@based/core";
 import { boardTextHeight, textFieldOf } from "./markdown.js";
 import type { BoardBackground, BoardSession } from "./session.js";
@@ -28,6 +28,23 @@ export const BOARD_TOOLS: readonly { id: BoardTool; label: string; key: string; 
   { id: "connector", label: "Connector", key: "A", hint: "Connector · drag from one object to another" },
   { id: "frame", label: "Frame", key: "F", hint: "Frame · drag to group objects · moving a frame moves what is inside" },
 ];
+
+interface BoardInkShape { kind: "line" | "rect" | "oval"; bounds: Rect; from: Point; to: Point }
+/** Punkte eines Strichs auf der Fläche, auch wenn er größer oder kleiner gezogen wurde. */
+function worldInk(o: WBShape): Point[] {
+  const bw = Number(o.style?.bw) || o.w || 1, bh = Number(o.style?.bh) || o.h || 1;
+  return inkPointsOf(o.ink!).map((q) => ({ x: o.x + (q.x * o.w) / bw, y: o.y + (q.y * o.h) / bh }));
+}
+
+/** Punkte in gleichem Abstand: Gespeicherte Tinte ist ausgedünnt, das Erkennen der Form zählt aber jeden Punkt gleich. */
+function evenly(points: readonly Point[], step = 4): Point[] {
+  const out: Point[] = points.slice(0, 1);
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!, n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 1; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
+}
 
 /** Werkzeuge, die etwas anlegen oder ändern (in „nur lesen“ gesperrt). */
 const EDIT_TOOLS: ReadonlySet<BoardTool> = new Set(["pen", "highlighter", "eraser", "text", "note", "shape", "connector", "frame"]);
@@ -197,6 +214,8 @@ export interface BoardControllerOptions {
 export type BoardFile = BoardFileInfo;
 export const FILE_CARD: Size = FILE_CARD_SIZE;
 export const PAGE_CARD: Size = { w: 240, h: 72 };
+/** Abstand der Karte von „Link a page“ zur Auswahl: Platz für die Verbindung. */
+const LINK_GAP = 80;
 /** Ganze Seite auf dem Board (Elija 17.11.: Seiten als ganze zeigen und dort bearbeiten). */
 export const PAGE_FULL: Size = { w: 520, h: 620 };
 // Feststecken: nur was jemand selbst festgesteckt hat („Lock in place“). Ein früheres `locked` auf PDF-Seiten gilt
@@ -795,6 +814,119 @@ export class BoardController {
     return id;
   }
 
+  // MARK: Lasso-Menü (BSD-268)
+
+  /** Die Auswahl kommt vom Lasso: Die Ansicht zeigt dazu das Menü. Jede andere Auswahl beendet das. */
+  get lassoed(): boolean { return this.lassoSet !== undefined && this.lassoSet === this.selection; }
+  private lassoSet: ReadonlySet<string> | undefined;
+  private shapesCache: { key: string; shapes: ReadonlyMap<string, BoardInkShape> } | undefined;
+
+  /** Gewählte Stiftstriche, die als Linie, Rechteck oder Oval zu erkennen sind (Textmarker bleibt, was er ist). */
+  private cleanable(): ReadonlyMap<string, BoardInkShape> {
+    const key = `${this.session.version}:${[...this.selection].join()}`;
+    if (this.shapesCache?.key === key) return this.shapesCache.shapes;
+    const shapes = new Map<string, BoardInkShape>();
+    for (const id of this.free()) {
+      const o = this.session.get(id);
+      if (!o || !isShape(o) || o.kind !== "ink" || !o.ink || o.style?.tool === "hl") continue;
+      const points = worldInk(o), shape = recognizeShape(evenly(points));
+      if (!shape) continue;
+      // Ein Strich, der schon gerade ist, hat nur zwei Punkte: nichts aufzuräumen.
+      if (shape.kind === "line" && points.length <= 2) continue;
+      shapes.set(id, { kind: shape.kind, bounds: shape.bounds, from: points[0]!, to: points[points.length - 1]! });
+    }
+    this.shapesCache = { key, shapes };
+    return shapes;
+  }
+  get canCleanUp(): boolean { return !this.readOnly && this.cleanable().size > 0; }
+
+  /** „Clean up shapes“: Striche werden zu sauberen Formen, an ihrer Stelle und Ebene, in ihrer Farbe. Ein Undo-Schritt. */
+  cleanUpShapes(): boolean {
+    const shapes = this.cleanable();
+    if (this.readOnly || shapes.size === 0) return false;
+    const next = new Set(this.selection), lassoed = this.lassoed;
+    const done = this.session.apply((ops) => {
+      for (const [id, s] of shapes) {
+        const o = this.session.get(id) as WBShape;
+        if (s.kind === "line") {
+          const width = Number(o.style?.width) || PEN_WIDTHS[1]!;
+          const geo = inkObjectGeometry([{ ...s.from, p: 0.5 }, { ...s.to, p: 0.5 }], width);
+          if (geo) ops.patch(id, { x: geo.x, y: geo.y, w: geo.w, h: geo.h, ink: encodeInk(geo.points), style: { ...o.style, bw: geo.w, bh: geo.h } });
+          continue;
+        }
+        const r = s.bounds, color = o.style?.color;
+        // Neues Objekt statt umgewidmeter Tinte: So liest es jede Version, und Verbindungen ziehen mit um.
+        const fresh = this.newID();
+        ops.add({ id: fresh, kind: "shape", z: o.z, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), rot: 0, style: { shape: s.kind, ...(color === undefined ? {} : { color }) } });
+        for (const c of this.session.objects) {
+          if (!isConnector(c) || (c.from.id !== id && c.to.id !== id)) continue;
+          ops.patch(c.id, { ...(c.from.id === id ? { from: { ...c.from, id: fresh } } : {}), ...(c.to.id === id ? { to: { ...c.to, id: fresh } } : {}) });
+        }
+        ops.remove(id);
+        next.delete(id);
+        next.add(fresh);
+      }
+    });
+    if (!done) return false;
+    this.select(next, { quiet: true });
+    if (lassoed) this.lassoSet = this.selection;
+    this.announcement = shapes.size === 1 ? "Cleaned up 1 shape" : `Cleaned up ${shapes.size} shapes`;
+    this.changed();
+    return true;
+  }
+
+  /** Text der Auswahl in Leserichtung; leer bei bloßer Tinte (Handschrift liest hier niemand). */
+  get selectionText(): string { return boardSelectionText(this.session.objects, this.selection); }
+
+  /** Lässt sich aus der Auswahl eine Seite machen? Gesperrtes bleibt liegen, eine einzelne Seitenkarte ist schon eine. */
+  get canTurnIntoPage(): boolean {
+    if (this.readOnly) return false;
+    const ids = this.free().filter((id) => !isConnector(this.session.get(id)!));
+    return ids.length > 0 && !(ids.length === 1 && this.session.get(ids[0]!)!.kind === "page");
+  }
+  /**
+   * „Turn into page“: `make` legt die Seite mit dem Inhalt an, danach liegt an der Stelle der Auswahl ihre Karte. ⌘Z holt
+   * die Auswahl zurück; die Seite bleibt dabei als Unterseite bestehen.
+   */
+  turnIntoPage(make: (ids: ReadonlySet<string>) => BoardSelectionPage | undefined): string | undefined {
+    if (!this.canTurnIntoPage) return undefined;
+    const ids = new Set(this.withContents(this.free()));
+    const box = selectionBounds(this.session.objects, ids);
+    const page = make(ids);
+    if (!page || !box) return undefined;
+    const card = boardPageCardID(page.pageID);
+    const gone = new Set([...ids, ...danglingConnectors(this.session.objects, ids)]);
+    const z = frontZs(this.session.objects, 1)[0]!;
+    this.session.apply((ops) => {
+      for (const id of gone) ops.remove(id);
+      ops.add({ id: card, kind: "page", z, x: Math.round(box.x + box.w / 2 - PAGE_CARD.w / 2), y: Math.round(box.y + box.h / 2 - PAGE_CARD.h / 2), ...PAGE_CARD, rot: 0, ref: page.pageID, text: page.title, style: { full: false } });
+    });
+    this.select([card], { quiet: true });
+    this.announcement = `Turned into the page “${page.title}”`;
+    this.changed();
+    return card;
+  }
+
+  get canLinkPage(): boolean { return !this.readOnly && [...this.selection].some((id) => { const o = this.session.get(id); return o !== undefined && isShape(o); }); }
+  /** „Link a page“: Karte der Seite rechts neben `ids`, verbunden mit dem nächstliegenden Objekt. Ein Undo-Schritt. */
+  linkPage(pageID: string, title: string, ids: ReadonlySet<string> = this.selection): string | undefined {
+    if (this.readOnly) return undefined;
+    const here = this.session.objects.filter((o): o is WBShape => ids.has(o.id) && isShape(o));
+    const box = selectionBounds(this.session.objects, new Set(here.map((o) => o.id)));
+    const near = here.reduce<WBShape | undefined>((best, o) => (!best || o.x + o.w > best.x + best.w ? o : best), undefined);
+    // Die Auswahl ist inzwischen weg (andere Person): dann wie „Page“ in die Mitte.
+    if (!box || !near) return this.addPage(pageID, title, undefined, false);
+    const card = this.newID(), [z, zc] = frontZs(this.session.objects, 2) as [string, string];
+    const at = { x: Math.round(box.x + box.w + LINK_GAP), y: Math.round(near.y + near.h / 2 - PAGE_CARD.h / 2) };
+    if (!this.session.add([
+      { id: card, kind: "page", z, ...at, ...PAGE_CARD, rot: 0, ref: pageID, text: title || "Untitled", style: { full: false } },
+      { id: this.newID(), kind: "connector", z: zc, from: { id: near.id, side: "auto" }, to: { id: card, side: "auto" }, shape: "curved" },
+    ])) return undefined;
+    this.select([card]);
+    this.reveal({ ...at, ...PAGE_CARD });
+    return card;
+  }
+
   // MARK: Dateien
 
   /**
@@ -1265,14 +1397,12 @@ export class BoardController {
           for (const o of this.spatial.search(box)) {
             if (!isShape(o)) continue;
             if (o.kind === "ink" && o.ink) {
-              const bw = Number(o.style?.bw) || o.w || 1, bh = Number(o.style?.bh) || o.h || 1;
-              const pts = inkPointsOf(o.ink).map((q) => ({ x: o.x + (q.x * o.w) / bw, y: o.y + (q.y * o.h) / bh }));
-              if (shareInside(pts, poly) >= 0.6) ids.push(o.id);
+              if (shareInside(worldInk(o), poly) >= 0.6) ids.push(o.id);
             } else if (o.kind !== "frame" && !isLocked(o) && pointInPolygon({ x: o.x + o.w / 2, y: o.y + o.h / 2 }, poly)) ids.push(o.id);
           }
         }
         // Mit der Auswahl geht es beim Auswahl-Werkzeug weiter: verschieben, duplizieren, löschen.
-        if (ids.length) { this.tool = "select"; this.select(ids); } else this.clearSelection();
+        if (ids.length) { this.tool = "select"; this.select(ids); this.lassoSet = this.selection; } else this.clearSelection();
         break;
       }
       case "connect":

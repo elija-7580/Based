@@ -44,6 +44,7 @@ export { BoardSession } from "./whiteboard/session.js";
 // Für die Hülle, die das Board selbst zeichnet (apps/web/src/mobile/NativeBoard.tsx).
 export { FILL_COLORS, isEditTool, PEN_COLORS, PEN_WIDTHS, HIGHLIGHT_WIDTHS, SNAP_HOLD_MS, STROKE_COLORS } from "./whiteboard/controller.js";
 export type { BoardEdit, ColorRow } from "./whiteboard/controller.js";
+export { boardSelectionActions, type BoardAsk, type BoardSelectionAction } from "./whiteboard/LassoMenu.js";
 export { boardInks, connectorOps, farOf, namedTheme, PDF_SOURCE, shapeOps, shellFonts, type BoardFar, type BoardOp, type BoardWords } from "./whiteboard/ops.js";
 export { readBoardTheme, type BoardTheme } from "./whiteboard/render.js";
 export { boardTaskAt, boardTextHeight } from "./whiteboard/markdown.js";

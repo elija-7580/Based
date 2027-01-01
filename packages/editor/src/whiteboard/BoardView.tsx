@@ -17,6 +17,7 @@ import { PASTE_TEXT_MAX } from "./controller.js";
 import { drawBoardObjects, drawBoardOverlay, drawLiveInk, drawMinimap, fillToken, highlightToken, penToken, readBoardTheme, type BoardTheme } from "./render.js";
 import { BoardSession } from "./session.js";
 import { boardCameras as cameras, COLOR_NAMES, EDIT_TYPE, fitLayers, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES, type InkPreset } from "./surface.js";
+import { boardSelectionActions, LassoMenu, placeLassoMenu, type BoardAsk } from "./LassoMenu.js";
 import "./board.css";
 
 export interface BoardViewProps {
@@ -40,6 +41,8 @@ export interface BoardViewProps {
   keepOpen?: () => () => void;
   /** Meldung, wenn das Board schon nicht mehr zu sehen ist. */
   notify?: (text: string) => void;
+  /** „Ask“ zur Auswahl: öffnet den Chat damit. Ohne fehlt der Eintrag. */
+  onAsk?: ((ask: BoardAsk) => void) | undefined;
   /** Board mitten in einer Seite (Elija 18.11.): gesperrter Ausschnitt und Zugriff auf die Kamera zum Sperren. */
   embed?: BoardEmbed | undefined;
   /** Die Suche „Find in page“ der App: das Board zeichnet seinen Text auf eine Fläche, im DOM steht er nicht. */
@@ -66,6 +69,7 @@ interface FileHost {
   upload: ((file: File) => Promise<string>) | undefined; resolve: ((url: string, wanted?: () => boolean) => Promise<string>) | undefined; titles?: ReadonlyMap<string, string> | undefined;
   pickPage?: (() => Promise<string | undefined>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined;
   openPage?: ((pageID: string) => void) | undefined;
+  ask?: ((ask: BoardAsk) => void) | undefined;
   keepOpen?: (() => () => void) | undefined; notify?: ((text: string) => void) | undefined;
   /** Dateien auf ein Board legen, das gerade nicht mehr offen ist. */
   late?: (files: BoardFile[], at: Point | undefined, view: { camera: Camera; viewport: { w: number; h: number } }) => string[];
@@ -203,7 +207,7 @@ const modKey = (key: string) => (isApple() ? `⌘${key}` : `Ctrl+${key}`);
 /** Safari meldet Pinch als eigene Gesten-Ereignisse (kein Strg+Rad). */
 interface GestureEvent extends UIEvent { scale: number; clientX: number; clientY: number }
 
-export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, embed, bindFind }: BoardViewProps) {
+export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, onAsk, embed, bindFind }: BoardViewProps) {
   const embedCamera = useRef(embed?.camera);
   embedCamera.current = embed?.camera;
   const openPage = useRef(onOpenPage);
@@ -219,7 +223,7 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
     } finally { controller.destroy(); session.destroy(); }
   };
   const host = useRef<FileHost>({ upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage });
-  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, keepOpen, notify, late };
+  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, ask: onAsk, keepOpen, notify, late };
   useEffect(() => {
     const session = new BoardSession(store, pageID);
     const controller = new BoardController(session, {
@@ -262,10 +266,10 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
     const missing = boardPagesWithoutCard(store, pageID);
     if (missing.length > 0) store.transact("Board pages", (tx) => insertBoardPageCards(store, tx, pageID, missing), { undoable: false });
   }, [ctl, store, pageID, readOnly]);
-  return ctl ? <BoardSurface key={pageID} ctl={ctl} host={host} pageID={pageID} titles={pageTitles} /> : <div className="wb-root" aria-busy="true" />;
+  return ctl ? <BoardSurface key={pageID} store={store} ctl={ctl} host={host} pageID={pageID} titles={pageTitles} /> : <div className="wb-root" aria-busy="true" />;
 }
 
-function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; host: { current: FileHost }; pageID: string; titles: ReadonlyMap<string, string> | undefined }) {
+function BoardSurface({ store, ctl, host, pageID, titles }: { store: WorkspaceStore; ctl: BoardController; host: { current: FileHost }; pageID: string; titles: ReadonlyMap<string, string> | undefined }) {
   // Seitenkarte: Suche in den Titeln (lokal, ohne Anfrage), höchstens ein paar Treffer.
   // Seite wählen wie mit ⌘K (Suche der App), dann als ganze Seite aufs Board.
   const choosePage = () => {
@@ -639,6 +643,10 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     };
   }, [ctl, session]);
 
+  /** Was mit der Auswahl geht (BSD-268): nach dem Lasso als Leiste, sonst im Rechtsklick-Menü. */
+  const selectionActions = () => boardSelectionActions(ctl, {
+    store, pageID, pickPage: host.current.pickPage, titleOf: (id) => host.current.titles?.get(id), onAsk: host.current.ask, focus: () => root.current?.focus({ preventScroll: true }),
+  });
   const openPageOf = (id: string) => host.current.openPage?.(id);
   // Rechtsklick: Based-Menü mit den Befehlen für die Auswahl (nie das Systemmenü).
   useEffect(() => registerContextItems((info) => {
@@ -653,6 +661,8 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
         { label: "Delete", icon: "trash", danger: true, run: () => void ctl.deleteSelection() },
         { separator: true as const },
       ] : []),
+      ...selectionActions().map(({ label, icon, run }) => ({ label, icon, run })),
+      ...(some ? [{ separator: true as const }] : []),
       // BSD-267: Form der gewählten Verbindungen (Häkchen an der gemeinsamen Form).
       ...(edit && ctl.selectionLineShape !== null ? [
         ...LINE_SHAPES.map(([shape, label]) => ({ label, checked: ctl.selectionLineShape === shape, run: () => void ctl.setLineShape(shape) })),
@@ -669,7 +679,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       { label: "Zoom to fit", hint: modKey("0"), run: () => ctl.fit() },
       { separator: true as const },
     ];
-  }), [ctl, readOnly]);
+  }), [ctl, readOnly, store, pageID]);
 
   // Minimap: klicken oder ziehen setzt den Ausschnitt.
   const jump = (e: { clientX: number; clientY: number; currentTarget: HTMLElement }) => {
@@ -689,6 +699,10 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     // über der Auswahl; reicht der Platz nicht, darunter
     y: (selBounds.y - ctl.camera.y) * ctl.camera.zoom > 64 ? (selBounds.y - ctl.camera.y) * ctl.camera.zoom - 14 : (selBounds.y + selBounds.h - ctl.camera.y) * ctl.camera.zoom + 58,
   } : undefined;
+  // Menü nach dem Lasso: unter der Auswahl, auch unter der Farbleiste, wenn die schon dort liegt; nie in der Werkzeugleiste.
+  const lassoActions = ctl.lassoed && ctl.tool === "select" && !ctl.busy ? selectionActions() : [];
+  const lassoBounds = lassoActions.length ? ctl.scene().selectionBounds : undefined;
+  const lassoAt = lassoBounds ? placeLassoMenu(ctl, lassoBounds, selBar !== undefined) : undefined;
   const empty = session.objects.length === 0 && !ctl.editing;
   const slideCount = session.objects.reduce((n, o) => n + (o.kind === "frame" ? 1 : 0), 0);
   const canFiles = !readOnly && host.current.upload !== undefined;
@@ -819,6 +833,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
           ])}
         </div>
       ) : null}
+      {lassoAt ? <LassoMenu actions={lassoActions} {...lassoAt} act={act} /> : null}
       <div className="wb-pill wb-tools" role="toolbar" aria-label="Board tools">
         {BOARD_TOOLS.flatMap((t) => [
           ...(t.group ? [<span key={`${t.id}-sep`} className="wb-sep" aria-hidden="true" />] : []),

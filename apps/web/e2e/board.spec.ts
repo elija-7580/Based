@@ -634,6 +634,65 @@ test("Present: Frames als Folien – Knopf erscheint mit dem ersten Frame, Pfeil
   await expect(board).not.toHaveAttribute("data-present", /./);
 });
 
+// BSD-268: das Menü nach dem Lasso. Handschrift bleibt Tinte; was nicht geht, fehlt.
+test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpft eine Seite; ⌘Z holt alles zurück", async ({ page, browserName }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const menu = page.getByTestId("board-lasso-menu");
+  const circle = (x: number, y: number, w: number, h: number) => stroke(page, [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
+  await board.focus();
+  await page.keyboard.press("p");
+  await circle(c.x - 260, c.y - 120, 150, 90);
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await page.keyboard.press("l");
+  await circle(c.x - 300, c.y - 160, 230, 170);
+  await expect(menu.getByRole("button")).toHaveText(["Clean up shapes", "Turn into page", "Link a page"]); // kein „Ask“: Tinte hat keinen Text
+  await page.mouse.move(0, 0);
+  expect(await overflows(page)).toEqual([]);
+  await menu.getByRole("button", { name: "Clean up shapes" }).click();
+  await expect(board.locator(".wb-live")).toHaveText("Cleaned up 1 shape");
+  await expect(menu.getByRole("button", { name: "Clean up shapes" })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "Turn into page" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await page.keyboard.press("n");
+  await page.mouse.click(c.x + 100, c.y - 60);
+  await page.keyboard.type("Offsite plan");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await circle(c.x - 300, c.y - 170, 520, 230);
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-lasso-light.png` });
+  await menu.getByRole("button", { name: "Turn into page" }).click();
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await expect(board.locator(".wb-live")).toHaveText("Turned into the page “Offsite plan”");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(board).toHaveAttribute("data-objects", "1");
+
+  // Die Seite trägt den Text als Titel und die Form als Board darin.
+  await page.getByRole("treeitem", { name: "Offsite plan" }).click();
+  await expect(page.getByTestId("board-block").getByTestId("board")).toHaveAttribute("data-objects", "1");
+  await page.goBack();
+
+  await board.focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(c.x - 300, c.y + 160, 8));
+  await page.keyboard.press("l");
+  await circle(c.x - 330, c.y + 100, 200, 120);
+  await menu.getByRole("button", { name: "Link a page" }).click();
+  const search = page.getByRole("dialog", { name: /Search|Quick Find/i }).or(page.locator(".qf")).first();
+  await expect(search).toBeVisible();
+  await page.keyboard.type("Offsite");
+  await expect(search.getByRole("option").first()).toContainText("Offsite plan");
+  await page.keyboard.press("Enter");
+  await expect(board).toHaveAttribute("data-objects", "4"); // Karte, Tinte, neue Karte, Verbindung
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "2");
+});
+
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.
 test("Text-Werkzeug: klicken und tippen legt Text an; T und einfach lostippen auch", async ({ page }) => {
   await fresh(page);
