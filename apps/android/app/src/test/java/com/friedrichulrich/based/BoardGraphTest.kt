@@ -111,6 +111,13 @@ class BoardGraphTest {
         assertEquals("pen.red.1", model.pen!!.saved[0].id)
     }
 
+    /** #619: what lies beside the frame stays away, and only its own place can be told from a broken one. */
+    @Test fun aSlideKnowsWhereItsFrameLies() {
+        fun slide(more: String) = read<BoardModel>(json("""{"page":"p","title":"T","count":1,"tool":"select","seat":"p","present":{"at":1,"of":2,"title":"Room"$more}}"""))!!.present!!.frame
+        assertEquals(BoardRect(10.0, 20.0, 300.0, 200.0), slide(""","box":[10,20,300,200]"""))
+        for (broken in listOf("", ""","box":[]""", ""","box":[10,20,0,200]""")) assertNull(slide(broken))
+    }
+
     @Test fun writingStaysInSight() {
         assertEquals("Letters large enough", 2.0, boardNear(0.5, 8.0, 100.0, 400.0), 1e-9)
         assertEquals("No wider than the screen", 1.0, boardNear(3.0, 16.0, 368.0, 400.0), 1e-9)

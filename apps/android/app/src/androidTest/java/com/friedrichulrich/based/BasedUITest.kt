@@ -1035,6 +1035,9 @@ class BasedUITest {
         tap(allow, "Allow 7")
         check(find("Move 7 pages to the Trash", 20) != null, "No line for what was allowed")
         photo("74d-requests-allowed")
+        // What cannot be taken back is called so, as on the iPhone.
+        check(reach("Delete forever") != null && until(4) { fresh(); device.findObject(By.text("Delete forever").clickable(true)) ?: device.findObject(By.clickable(true).hasDescendant(By.text("Delete forever"))) } != null, "The button does not say that it is forever")
+        photo("74f-requests-forever")
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
         // A card doesn't take a finger until the workspace has seen the one before.
         repeat(6) { if (seen(By.text("Deny")) != null) { tap(reach("Deny"), "Deny"); pause(1.5) } }
@@ -1326,6 +1329,8 @@ class BasedUITest {
         check(wait(id("board-present-end")) != null, "No way out of the slides")
         pause(1.0)
         photo("A8-board-present")
+        // Seven objects are on the board. A screen reader hears those of the frame, not what the cover hides.
+        check(until(5) { fresh(); if (device.findObjects(id("board-object")).size < 7) true else null } == true, "What lies beside the frame is still there to be read")
         press("board-present-end", "Stop presenting")
         press("native-back", "back")
         check(gone(id("board-field")), "Back does not lead away from the board")
@@ -1376,6 +1381,10 @@ class BasedUITest {
             home("Calendar")
             pause(2.0)
             photo("90d-calendar-largest-text")
+            // Half an hour is the shortest a name still has to fit in.
+            press("calendar-view", "the view"); row("Day"); pause(1.0)
+            check(until(20) { find("Standup", 1) ?: run { drag(at(0.5, 0.5), at(0.5, 0.7)); null } } != null, "No event of half an hour")
+            photo("90i-calendar-day-largest-text")
             press("native-back", "back")
             device.executeShellCommand("settings put system font_scale 1.0")
             device.executeShellCommand("cmd locale set-app-locales ${context.packageName} --user 0 --locales ar")
