@@ -65,7 +65,8 @@ applies in both directions:
   A block edited before its last version was confirmed keeps that version as "not confirmed". Nobody knows whether it
   reached the server, so it is a merge base only for a version whose `had` names it. Otherwise the later stamp wins as a
   whole. While a block has only such versions, the push leaves it out of `seen`: naming the server's version would claim
-  that this device's version contains it.
+  that this device's version contains it. If the very first push has at most 200 records, the version it sends replaces
+  those and counts without `had`, as before.
 - **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
   the server takes no part. A client from before keeps taking the later cell or event as a whole.
   - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed

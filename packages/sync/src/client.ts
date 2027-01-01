@@ -1751,7 +1751,8 @@ export class SyncClient {
       const known = this.persistence.bases(id), [first, ...sent] = known;
       // (bei Listen auch, wenn genau dieser Stand schon einmal ohne Antwort hinausging: ein Eintrag je Stand)
       const same = first?.open && r.kind !== "block" && compareStamps((first.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) === 0;
-      if (!first || same) all.set(id, [{ at, record: r, open: true }]); // neu: Kommt er von anderen zurück, kam er an
+      // (beim allerersten Push auch, wenn hier bis jetzt nur Unbelegtes steht: Dort zählt der hinausgeschickte Stand)
+      if (!first || same || (fresh && known.every(needsProof))) all.set(id, [{ at, record: r, open: true }]); // neu: Kommt er von anderen zurück, kam er an
       else {
         // Ohne Stempel: Texte, die vielleicht über Yjs ankamen. Sie zählen nicht mit, bis ein Push bestätigt ist.
         const live = sent.filter((b) => b.open && !b.record.data.stamp), rest = sent.filter((b) => !live.includes(b) && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) !== 0);

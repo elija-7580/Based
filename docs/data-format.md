@@ -652,8 +652,12 @@ Sonst gilt wie bisher der spätere Stand ganz. Solange ein Block nur solche Stä
 hinaus: Was der Server hat, ist hier vielleicht nicht enthalten und gälte sonst als absichtlich zurückgenommen.
 Bestätigter Echtzeit-Text wird wie sonst der gemeinsame Stand.
 
-Für so einen Block sieht das Gerät vor dem Push nach, was neu ist. Fällt nur das Holen aus, wartet auch sein Push, wie
-bisher schon bei jedem Block mit Ausgangsstand.
+Für so einen Block sieht das Gerät vor dem Push nach, was neu ist. Fällt nur das Holen aus, wartet der ganze Push, nicht nur
+der Block, wie bisher schon bei jedem Block mit Ausgangsstand.
+
+Hat der allererste Push höchstens 200 Records, zählt ab ihm der hinausgeschickte Stand, auch ohne dass der Server ihn nennt,
+und ersetzt dabei Stände ohne Bestätigung. So war es schon bisher; es hilft nach einem Neustart des Servers und bei älteren
+Servern. Kam der Push nie an, kann dafür eine Änderung von davor verloren gehen, ebenfalls wie bisher.
 
 Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausging, bevor die Datei an eine Adresse gebunden
 war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
