@@ -5,6 +5,7 @@
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
+import { watchRunAccess } from "./run-access.js";
 import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
@@ -140,8 +141,10 @@ export class Scheduler {
     }) : undefined;
     const quota = opts.routineUsage && new RoutineQuota(this.agents, opts.routineUsage, this.now,
       () => this.wakeRunner("quota"), at => this.recheckQuotaAt(at));
+    const checkAccess = watchRunAccess(this.agents);
     this.runner = opts.engine
       ? new AgentRunner({
+        onChange: () => { if (this.runner) checkAccess(this.runner); },
         replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => (!run.data.placement || this.placement?.ready(run) === true) && this.tasks!.ready(run)

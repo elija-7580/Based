@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentStore, localBackend, ModelEngine, TaskRunner, type AIProvider, type ChatMessage } from "@based/brain";
+import { addCompanyPolicySource, AgentStore, localBackend, ModelEngine, TaskRunner, type AIProvider, type ChatMessage } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { openNodeDatabase } from "@based/sync/node";
 import { ServerAgents } from "../src/agent-engine.js";
@@ -64,6 +64,30 @@ describe("Server-owned project planning", () => {
     expect((await get(app.url + "/agents/v1/background", {})).status).toBe(401);
     expect((await get(app.url + "/agents/v1/background")).body).toMatchObject({ enabled: true, model: "fake/m" });
   });
+
+  it.each([{ providers: [] }, { models: ["fake/other"] }, { monthlyBudgetEUR: 0 }])(
+    "rechecks workspace rules after reservation and before the planner receives the request (%j)", async changed => {
+      const s = fixture(answer);
+      s.enable();
+      const id = s.submit();
+      let revoked = false;
+      cleanups.push(addCompanyPolicySource(() => ({ v: 1, execution: revoked ? changed : { monthlyBudgetEUR: 10 } }), s.store));
+      const stop = s.store.observe(() => {
+        if (s.a.runs().some(run => run.data.budgetHold)) revoked = true;
+      });
+      cleanups.push(stop);
+      await s.scheduler.cycle();
+      expect(revoked).toBe(true);
+      expect(s.seen).toHaveLength(0);
+      expect(s.a.task(id).data.state).toBe("failed");
+      expect(s.a.runs().some(run => run.data.budgetHold)).toBe(false);
+      stop();
+      revoked = false;
+      await s.web.retry(id);
+      await s.scheduler.cycle();
+      expect(s.seen).toHaveLength(1);
+      expect(s.a.task(id).data.state).toBe("done");
+    });
 
   it("starts a new request at once instead of at the next round, and never in a loop", async () => {
     const s = fixture(answer);
@@ -150,6 +174,28 @@ describe("Server-owned project planning", () => {
     expect(last.a.task(id).data.state).toBe("done");
     expect(s.seen).toHaveLength(2);
     expect(last.a.task(id).data.usage?.inputTokens).toBe(220);
+  });
+
+  it("hands review back to the user when the workspace withdraws model access after reservation", async () => {
+    const s = fixture(spawn, review);
+    s.enable();
+    const id = s.submit();
+    await s.scheduler.cycle();
+    await s.web.confirm(id);
+    await s.scheduler.cycle();
+    const step = s.a.task(id).data.delegatedRunIDs![0]!;
+    expect(s.a.claimRun(step, "server")).toBe(true);
+    s.a.updateRun(step, { status: "done", result: "Draft ready" });
+    let revoked = false;
+    cleanups.push(addCompanyPolicySource(() => ({ v: 1, execution: { monthlyBudgetEUR: 10, models: revoked ? [] : ["fake/m"] } }), s.store));
+    cleanups.push(s.store.observe(() => {
+      if (s.a.runs().some(run => run.data.budgetHold)) revoked = true;
+    }));
+    await s.scheduler.cycle();
+    expect(revoked).toBe(true);
+    expect(s.seen).toHaveLength(1);
+    expect(s.a.task(id).data.goalReview?.state).toBe("manual");
+    expect(s.a.runs().some(run => run.data.budgetHold)).toBe(false);
   });
 
   it("rejects duplicate delivery after restoring a pre-call task snapshot, allows an explicit retry", async () => {

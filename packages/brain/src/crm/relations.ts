@@ -274,6 +274,19 @@ export interface ContactSuggestion {
 export const SUGGESTIONS_MAX = 8;
 const SYSTEM_DOMAIN = /(^|\.)(calendar\.google\.com|resource\.calendar\.google\.com|calendar\.apple\.com|icloud\.com\.invalid)$/;
 
+// A refreshed thread or recording replaces the previous snapshot, even when
+// participants changed. A recurring calendar event can have several dates.
+function currentEncounters(seen: readonly Encounter[]): Encounter[] {
+  const latest = new Map<string, number>();
+  const entries = seen.flatMap(row => {
+    if (!Number.isFinite(row.atMs) || (row.source && !row.source.id.trim())) return [];
+    const key = row.source && row.source.kind !== "calendar" ? JSON.stringify([row.source.kind, row.source.id]) : undefined;
+    if (key) latest.set(key, Math.max(latest.get(key) ?? -Infinity, row.atMs));
+    return [{ row, key }];
+  });
+  return entries.filter(({ row, key }) => !key || latest.get(key) === row.atMs).map(({ row }) => row);
+}
+
 /**
  * Wer noch nicht in Customers steht, aber in Terminen (oder Mails) vorkommt. Nichts wird angelegt oder gespeichert –
  * die Oberfläche zeigt die Liste, der Mensch übernimmt mit einem Klick. Nicht vorgeschlagen werden automatische
@@ -291,7 +304,7 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
   const occasions = new Set<string>();
   const unique = new Set<string>();
   const attendance = new Map<string, number>();
-  for (const s of seen) {
+  for (const s of currentEncounters(seen)) {
     const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
     const occasion = JSON.stringify([s.source?.kind, s.source?.id ?? s.title, s.atMs]);
     if ((!s.source || s.source.kind === "calendar")) occasions.add(occasion);
@@ -341,15 +354,30 @@ function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[], ids: R
   }
   const linked = new Set(objectLinks(store).flatMap(({ data: { a, b } }) => (ids.has(a.id) ? [b.id] : ids.has(b.id) ? [a.id] : [])));
   if (!names.size && !emails.size && !linked.size) return [];
+  // A name alone cannot identify which of two contacts participated. Load the
+  // directory only when there is a matching name without an explicit address.
+  let ambiguous: Set<string> | undefined;
   const hit = (who: string) => {
     const w = who.trim().toLowerCase();
-    return !!w && (names.has(w) || emails.has(normalizeEmail(w) ?? ""));
+    const email = normalizeEmail(w);
+    if (email) return emails.has(email);
+    if (!names.has(w)) return false;
+    if (!ambiguous) {
+      ambiguous = new Set();
+      const seen = new Set<string>();
+      for (const person of allPeople(store)) {
+        const name = person.name.trim().toLowerCase();
+        if (seen.has(name)) ambiguous.add(name);
+        seen.add(name);
+      }
+    }
+    return !ambiguous.has(w);
   };
   const out: TimelineEvent[] = [];
   for (const b of meetingBlocks(store)) {
     if (isTrashed(store, b.id)) continue;
     const info = b.props?.meeting;
-    if (!linked.has(b.id) && ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) continue;
+    if (!linked.has(b.id) && (info?.voiceNote || ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit))) continue;
     const e: TimelineEvent = { atMs: toMs(info?.startedAt ?? b.createdAt), kind: "call", title: plainText(b.text) || "Call", target: { kind: "call", id: b.id } };
     if (info?.duration !== undefined) e.detail = `${Math.max(1, Math.round(info.duration / 60))} min`;
     out.push(e);
