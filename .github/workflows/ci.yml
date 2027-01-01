@@ -251,10 +251,7 @@ jobs:
     needs: [smoke]
     if: ${{ !cancelled() && !inputs.only && !github.event.pull_request.draft }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
-    # 01.01.2027: ARM, vier echte Kerne statt zwei mit je zwei Threads. Derselbe Teil im selben Lauf, nur Tests: WebKit 527 s
-    # (Neoverse-V3) und 738 s (N2) statt 847 s, Chromium 471 s (V3) und 656 s (N2) statt 614 s. Welche CPU ein Job bekommt,
-    # ist Zufall, auf x64 auch. x64 prüfen weiter „smoke“ und „perf“.
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 35) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
     timeout-minutes: 60
     strategy:
@@ -297,8 +294,7 @@ jobs:
         timeout-minutes: 8
       - name: Playwright-Version
         id: pw
-        # Mit Architektur, für alle Cache-Schlüssel unten: actions/cache unterscheidet sie nicht, und „smoke“ läuft auf x64.
-        run: echo "version=$(pnpm --filter @based/web exec playwright --version | awk '{print $2}')-${{ runner.arch }}" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(pnpm --filter @based/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -328,12 +324,11 @@ jobs:
           BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail
-          # WebKit rechnet je Test deutlich mehr: auf x64 rissen dort mit drei Tests auf vier Kernen Fristen von 5 Sekunden.
-          # Auf ARM gehen drei. Mit vier rissen auf einem Neoverse-N2 wieder zwei Fristen (Lauf 53178668710).
+          # WebKit rechnet je Test deutlich mehr: mit drei Tests auf vier Kernen rissen dort Fristen von 5 Sekunden.
           # Specs nach gemessener Dauer verteilt, damit alle Jobs etwa gleich lange laufen (ci/e2e-shard.mjs)
           mapfile -t specs < <(node ci/e2e-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }})
           test "${#specs[@]}" -gt 0
-          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=${{ matrix.browser == 'chromium' && 4 || 3 }} --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
+          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=${{ matrix.browser == 'chromium' && 3 || 2 }} --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
       - name: Log sichern
         if: always()
         run: |
@@ -418,8 +413,7 @@ jobs:
   repeat:
     name: Wiederholen (${{ inputs.browser }})
     if: ${{ inputs.only }}
-    # Wie „e2e“, sonst zeigte sich ein Fehler von dort hier vielleicht nicht.
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

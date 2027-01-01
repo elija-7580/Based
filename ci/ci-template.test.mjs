@@ -220,17 +220,3 @@ test("Vorlage: der Status nennt den Umfang des Laufs", () => {
   assert.match(job("report"), /SCOPE: \$\{\{ github\.event_name == 'pull_request' && 'Pull Request [^']+' \|\| 'voll' \}\}/);
   assert.match(job("report"), /Umfang: \$SCOPE/);
 });
-
-// 01.01.2027: actions/cache unterscheidet die Architektur nicht. Ohne sie im Schlüssel bekäme ein ARM-Job die x64-Browser.
-test("Vorlage: Jobs auf ARM haben eigene Caches, und „repeat“ läuft auf demselben Runner wie „e2e“", () => {
-  const runner = (name) => /\n {4}runs-on: (.*)/.exec(job(name))[1];
-  assert.equal(runner("repeat"), runner("e2e"));
-  const arm = [...yml.matchAll(/\n {2}([a-z0-9-]+):\n/g)].map((m) => m[1]).filter((name) => /\n {4}runs-on: .*-arm\b/.test(job(name)));
-  assert.ok(arm.includes("e2e"));
-  for (const name of arm) {
-    const keys = [...job(name).matchAll(/(?:key|restore-keys): .*/g)].map(([line]) => line);
-    if (!keys.length) continue;
-    assert.match(job(name), /id: pw\n[^]*?run: echo "version=.*-\$\{\{ runner\.arch \}\}" >> "\$GITHUB_OUTPUT"/, name);
-    for (const line of keys) assert.match(line, /\$\{\{ steps\.pw\.outputs\.version \}\}/, `${name}: ${line}`);
-  }
-});
