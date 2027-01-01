@@ -47,3 +47,14 @@ describe("Gewohnheit", () => {
     expect(ids(idx, "plan", { first: "none" })).toEqual(["exact", "other", "often"]);
   });
 });
+
+describe("Kurze Wörter, die es gibt, sind kein Tippfehler (#680)", () => {
+  const pages = { a: "Säge", b: "Pages and writing", c: "Your page", d: "Sägen schärfen" };
+  it("„Säge“ findet die Säge und nicht „page“ oder „Pages“", () => {
+    expect(ids(index(pages), "Säge").sort()).toEqual(["a", "d"]);
+  });
+  it("die Einzahl bleibt nah, und ein echter Tippfehler findet weiter", () => {
+    expect(ids(index(pages), "pages").sort()).toEqual(["b", "c"]);
+    expect(ids(index({ b: "Pages and writing", c: "Your page" }), "pgae")).toContain("c");
+  });
+});

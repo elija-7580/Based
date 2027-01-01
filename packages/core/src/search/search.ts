@@ -294,6 +294,9 @@ export function nearWord(word: string, term: string): boolean {
   return lw > lt ? word.slice(i + 1) === term.slice(i) : word.slice(i) === term.slice(i + 1);
 }
 
+/** So lange Wörter sind kurz: Ein Buchstabe anders ist dort meist ein anderes Wort („Säge“ und „page“). */
+const SHORT_WORD = 5;
+
 /** Was für alle Kinder eines Elternteils gleich ist (siehe `SearchIndex.placeUnder`). */
 interface Place { live: boolean; page: string | undefined; pageLive: boolean }
 type Places = Map<string, Place>;
@@ -826,6 +829,8 @@ export class SearchIndex implements SearchSource {
 
   // Fixed terms recur across successive keystrokes and the passes that omit one term.
   // Memoise only their six spelling candidates, never ranked hits, filters or snippets.
+  /** Ein kurzes Wort, das so im Workspace steht, ist kein Tippfehler. Nur seine Formen („page“, „pages“) gelten noch als nah. */
+  private meant(term: string): boolean { return term.length <= SHORT_WORD && this.words.frequencyOf(term) > 0; }
   private readonly spelling = new Map<string, { word: string; distance: number }[]>();
   private spellingFor(term: string) {
     const cached = this.spelling.get(term);
@@ -862,7 +867,7 @@ export class SearchIndex implements SearchSource {
     // The common-stem fallback is also covered. Use UTF-16 like typoDistance.
     const p0 = term.charCodeAt(0), p1 = term.charCodeAt(1), p2 = budget === 2 ? term.charCodeAt(2) : p1;
     const inPrefix = (c: number) => c === p0 || c === p1 || c === p2;
-    const distances = new Map<string, number>();
+    const distances = new Map<string, number>(), meant = this.meant(term);
     const ids = this.words.matching((length, c0, c1, c2) => length >= 4 && length <= 40 && (inPrefix(c0) || inPrefix(c1) || (budget === 2 && inPrefix(c2))), (word) => {
       if (word.includes(term)) return false; // kurze nie ungefähr; enthaltene findet schon die genaue Suche
       const lw = word.length;
@@ -880,7 +885,7 @@ export class SearchIndex implements SearchSource {
         while (i < lt && i < lw && word[i] === term[i]) i++;
         if (i >= Math.max(5, Math.ceil(Math.min(lt, lw) * 0.7))) d = budget + 0.5;
       }
-      if (d > budget + 0.5) return false;
+      if (d > budget + 0.5 || (meant && !term.startsWith(word))) return false;
       distances.set(word, d);
       return true;
     });
@@ -1119,10 +1124,10 @@ export class SearchIndex implements SearchSource {
     if (list.length < limit && q.length >= 4 && terms.length <= 2 && !/\p{N}/u.test(q)) {
       const size = (this.texts.length + 31) >>> 5, all = this.live[TITLE]!.slice(0, size);
       for (const t of terms) {
-        const bits = new Uint32Array(size), lt = t.length, t0 = t.charCodeAt(0), t1 = t.charCodeAt(1);
+        const bits = new Uint32Array(size), lt = t.length, t0 = t.charCodeAt(0), t1 = t.charCodeAt(1), meant = this.meant(t);
         // Erste Zeichen: gleich, oder die eine Änderung liegt ganz vorn.
         this.words.mark(this.words.matching((length, c0, c1) => length >= lt - 1 && (c0 === t0 || c0 === t1 || c1 === t1 || c1 === t0),
-          (w) => w.startsWith(t) || nearWord(w, t) || (w.length > lt && nearWord(w.slice(0, lt + 1), t))), bits);
+          (w) => w.startsWith(t) || (meant ? t.startsWith(w) && nearWord(w, t) : nearWord(w, t) || (w.length > lt && nearWord(w.slice(0, lt + 1), t)))), bits);
         for (let w = 0; w < size; w++) all[w]! &= bits[w]!;
       }
       eachBit(all, (e) => add(owner[e]!, BY_WORDS, EXTENDED_SCORES.fuzzyTitle));

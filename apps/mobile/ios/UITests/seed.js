@@ -61,10 +61,12 @@
     await wait(200);
   }
   localStorage.setItem("based-ui-test", "1");
+  // Der Hauptagent steht nur da, wenn AI an ist (testPadOverlays).
+  if (window.basedPad) localStorage.setItem("based.ai.enabled", "true");
   // Nur eine Tabelle, für die breite Fassung am iPad (testPad).
   if (window.basedPad) {
     const { client } = window.__based, page = await client.command({ op: "createDatabase", rows: 4, title: "Tools" }), { store } = await client.openPage(page);
-    const id = store.blocks.get(page).props.databaseID, db = store.databases.get(id), names = ["Saw", "Hammer", "Drill", "Oil can"];
+    const id = store.blocks.get(page).props.databaseID, db = store.databases.get(id), names = ["Saw", "Hammer", "Drill", "Säge"];
     store.transact("Seed", (tx) => {
       tx.put({ kind: "database", data: { ...db, properties: [{ id: "title", name: "Name", type: "title" }, { id: "tags", name: "Tags", type: "multiSelect", options: [] }, { id: "price", name: "Price", type: "number" }] } });
       store.children("d:" + id).forEach((row, i) => tx.put({ kind: "block", data: { ...store.blocks.get(row), text: names[i] } }));
