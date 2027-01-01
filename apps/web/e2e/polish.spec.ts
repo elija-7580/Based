@@ -1,3 +1,4 @@
+import { expectComposerRows } from "./composer-rows.js";
 import { areaMore } from "./area-more.js";
 import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
@@ -1253,19 +1254,19 @@ test("Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tipp
   await expect(page.getByRole("dialog", { name: /create|new/i })).toHaveCount(0);
 });
 
-test("900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an", async ({ page }) => {
+test("900 × 600: Chat-Modell über der Aktionszeile mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#chat");
-  const send = page.getByRole("button", { name: /send/i }).last();
-  const model = page.getByRole("button", { name: /No model/ }).last();
-  await expect(model).toBeVisible();
-  const [s, m] = [(await send.boundingBox())!, (await model.boundingBox())!];
-  expect(Math.abs((s.y + s.height / 2) - (m.y + m.height / 2))).toBeLessThan(6);
+  const field = page.getByTestId("chat-page").locator(".composer-field");
+  const model = field.getByRole("group", { name: "Message context" }).getByTestId("chat-model").getByText("No model", { exact: true });
+  // Knapp über der Grenze, an der die Seitenleiste einklappt, brach Senden aus der Aktionszeile um (CI-Schrift, 12.12.).
+  for (const width of [900, 880]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(model).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => model.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expectComposerRows(field);
+  }
   await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
-  // knapp über der Grenze, an der die Seitenleiste einklappt, brach Senden in eine zweite Zeile um (CI-Schrift, 12.12.)
-  await page.setViewportSize({ width: 880, height: 600 });
-  const [s2, m2] = [(await send.boundingBox())!, (await model.boundingBox())!];
-  expect(Math.abs((s2.y + s2.height / 2) - (m2.y + m2.height / 2))).toBeLessThan(6);
   await page.setViewportSize({ width: 900, height: 600 });
 
   await page.goto("/#customers-companies");
