@@ -121,6 +121,7 @@ test("Die Zeile am Rand beginnt unter der Uhr und endet über der Tastatur", asy
   // Im Browser sind beide 0; am iPad setzen sie iOS und followOverlays.
   await page.addStyleTag({ content: ":root { --safe-top: 24px; }" });
   await view.locator("[data-row-id]").first().getByRole("gridcell").first().tap();
+  await view.getByRole("button", { name: "Open Untitled" }).first().tap();
   const drawer = page.locator("dialog[data-row-peek]"), close = drawer.getByRole("button", { name: "Close" });
   await expect(close).toBeVisible();
   await expect.poll(async () => (await close.boundingBox())!.y).toBeGreaterThanOrEqual(24);
