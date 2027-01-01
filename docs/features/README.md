@@ -170,7 +170,7 @@ Tickets · [#675](https://github.com/elija-7580/Based/issues/675) · [#685](http
 
 Die [Vorarbeit für Sprachanrufe](../voice-call.md) enthält nur einen getesteten Gesprächsablauf. Es gibt keinen Anrufknopf und keine Anbindung an Mikrofon oder Wiedergabe. [Ablauftest](../../apps/web/src/chat/call.test.ts)
 
-Aufnahme starten, transkribieren und zusammenfassen. Notizen und Folgeaufgaben prüfen. Diktat im Chat kann lokal oder über den Server laufen.
+Aufnahme starten, transkribieren und zusammenfassen. Notizen und Folgeaufgaben prüfen. Diktat im Chat kann lokal oder über den Server laufen. Es lässt sich auch beim ersten Besuch gleich nach dem Laden starten (Beleg: [mac-access.spec.ts](../../apps/web/e2e/mac-access.spec.ts) mit nachgestellter Mac-Hülle und [sharedDictation.test.tsx](../../apps/web/src/components/sharedDictation.test.tsx), echte Mac- und iPhone-App nicht geprüft).
 
 Einstieg und Belege · [meeting](../../apps/web/src/meeting) · [meeting.spec.ts](../../apps/web/e2e/meeting.spec.ts) · [meeting-follow-up.spec.ts](../../apps/web/e2e/meeting-follow-up.spec.ts) · [calls.spec.ts](../../apps/web/e2e/calls.spec.ts) · [voice.spec.ts](../../apps/web/e2e/voice.spec.ts)
 

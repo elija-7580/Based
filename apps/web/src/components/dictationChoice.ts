@@ -18,7 +18,11 @@ syncConfig.subscribe(() => { sessions = new WeakMap(); });
  * URL nor credentials are written to the preference. Guests never share it. */
 export function dictationProfile(workspace: object) {
   const login = syncConfig.get(), device = deviceNode.get(), guest = isGuest(), unread = syncConfig.unread();
-  const valid = () => syncConfig.get() === login && deviceNode.get() === device && guest === isGuest() && syncConfig.unread() === unread;
+  // Auf einem neuen Gerät kommt die Kennung erst, wenn der Speicher antwortet. Die erste gehört zu diesem Gerät und gilt
+  // ab dann, jede andere ist ein Wechsel.
+  let known = device;
+  const sameDevice = () => { const now = deviceNode.get(); known ??= now; return now === known; };
+  const valid = () => syncConfig.get() === login && sameDevice() && guest === isGuest() && syncConfig.unread() === unread;
   const slot = (id?: string) => {
     const key = id && "based.dictation." + id;
     const read = (): Choice | undefined => {
