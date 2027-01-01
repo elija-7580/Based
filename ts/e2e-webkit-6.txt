@@ -1,61 +1,61 @@
-success d24f33dd6d384096af8ad21e4426c64b27bcf605
-  ✓  236 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (2.3s)
-  ✓  235 [webkit] › e2e/secrets.spec.ts:329:3 › Ansicht der Zugänge 390 dark (5.0s)
-  ✓  237 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (2.6s)
-  ✓  238 [webkit] › e2e/secrets.spec.ts:371:3 › iPhone-App › die Bitte und der eingefügte Schlüssel stehen als Hinweis in der Hülle, das Feld kommt als Blatt (3.0s)
-  ✓  239 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.4s)
-  ✓  240 [webkit] › e2e/secrets.spec.ts:403:3 › iPhone-App › aus dem Tresor wählen geht auch im Blatt (2.9s)
-  ✓  241 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (4.4s)
-  ✓  242 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.3s)
-  ✓  243 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (4.1s)
-  ✓  245 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.8s)
-  ✓  244 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.2s)
-  ✓  246 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (7.9s)
-  ✓  247 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (2.8s)
-  ✓  248 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.9s)
-  ✓  249 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.2s)
-  ✓  250 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (5.6s)
-  ✓  251 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.4s)
-  ✓  252 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.2s)
-  ✓  253 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.7s)
-  ✓  254 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (7.0s)
-  ✓  255 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.4s)
-  ✓  256 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.8s)
-  ✓  257 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.8s)
-  ✓  258 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.9s)
-  ✓  259 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.2s)
-  ✓  260 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (5.7s)
-  ✓  261 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.2s)
-  ✓  262 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.4s)
+success 353a0535af3f45fcdd62a9a14795f979f5cbb0c1
+(node:24618) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  238 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.6s)
+(node:24796) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2027-01-01T20:27:01.606Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+(node:24876) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.2s)
+  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+(node:24927) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:25297) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  236 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.1m)
 
-
-  1) [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, dark) ─────
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('chat-panel')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
-      - waiting for getByTestId('chat-panel')
-
-
-      19 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      20 |   await page.keyboard.press(`${mod}+j`);
-    > 21 |   await expect(panel(page)).toBeVisible();
-         |                             ^
-      22 | }
-      23 |
-      24 | async function script(page: Page, turns: unknown, delay = 0) {
-        at open (/home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:21:29)
-        at /home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:146:7
-
-    Error Context: test-results/chat-release-lange-und-breite-Antworten-passen-900-dark--webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, dark) ──────
-  15 skipped
-  245 passed (10.6m)
+  47 skipped
+  235 passed (10.6m)

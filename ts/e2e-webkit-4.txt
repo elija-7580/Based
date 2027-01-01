@@ -1,61 +1,61 @@
-success d24f33dd6d384096af8ad21e4426c64b27bcf605
-  ✓  189 [webkit] › e2e/sidebar-steady.spec.ts:50:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (6.5s)
-  ✓  190 [webkit] › e2e/sidebar-steady.spec.ts:85:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (4.4s)
-  ✓  187 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (24.4s)
-  ✓  192 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (5.2s)
-  ✓  191 [webkit] › e2e/sidebar-steady.spec.ts:104:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (8.4s)
-  ✓  193 [webkit] › e2e/routines.spec.ts:290:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (5.1s)
-  ✓  194 [webkit] › e2e/sidebar-steady.spec.ts:144:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (6.3s)
-  ✓  195 [webkit] › e2e/routines.spec.ts:317:1 › Create a routine for completed call transcripts (3.7s)
-  ✓  196 [webkit] › e2e/sidebar-steady.spec.ts:156:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (3.8s)
-  ✓  197 [webkit] › e2e/split.spec.ts:23:1 › ⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte (6.4s)
-  ✓  198 [webkit] › e2e/sidebar-steady.spec.ts:175:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (5.1s)
-  ✓  199 [webkit] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (6.2s)
-  ✓  200 [webkit] › e2e/sidebar-steady.spec.ts:197:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (6.2s)
-  ✓  201 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (5.6s)
-  ✓  202 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1280×820) (6.4s)
-  ✓  203 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (5.5s)
-  ✓  204 [webkit] › e2e/sidebar-steady.spec.ts:213:3 › Chat und Projects räumen die fremden Untermenüs weg (1728×1000) (6.3s)
-  ✓  205 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (3.5s)
-  ✓  207 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (4.3s)
-  ✓  206 [webkit] › e2e/sidebar-steady.spec.ts:253:1 › A pinned Meetings shortcut stays selected until returning to Calendar (8.1s)
-  ✓  208 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (6.6s)
-  ✓  209 [webkit] › e2e/steady-answers.spec.ts:23:1 › Papierkorb: Enter zweimal oder gehalten löscht nicht, Cancel hat den Fokus (4.1s)
-  ✓  211 [webkit] › e2e/steady-answers.spec.ts:37:1 › Seite im Papierkorb: Enter zweimal im Hinweis löscht nicht (4.4s)
-  ✓  210 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (5.1s)
-  ✓  213 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (3.9s)
-  ✓  212 [webkit] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (5.9s)
-  ✓  214 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (4.5s)
-  ✓  215 [webkit] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (4.5s)
-  ✓  216 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (4.0s)
-  ✓  217 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (4.4s)
-(node:22655) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-01T20:02:12.550Z","level":"warning","category":"server","message":"access denied","client":"device 29463368-2935-4608-95cc-d7d85c9dbed9","path":"/two-factor/v1/start","attempts":1}
-  ✓  219 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (9.3s)
-  ✓  220 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.3s)
-  ✓  221 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.9s)
-  ✓  222 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (4.1s)
-  ✓  218 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (20.8s)
-  ✓  223 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (5.4s)
-{"t":"2027-01-01T20:03:39.284Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  225 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (5.1s)
-  ✓  224 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (9.4s)
-  ✓  226 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (5.3s)
-{"t":"2027-01-01T20:04:12.363Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  227 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (10.9s)
-  ✓  229 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (810ms)
-  ✓  228 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (9.0s)
-  ✓  231 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (8.5s)
-  ✓  232 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (10.1s)
-  ✓  230 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (27.7s)
-  ✓  233 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (7.3s)
-  ✓  234 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.4s)
-  ✓  235 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.1s)
-  ✓  236 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (8.1s)
-  ✓  237 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (9.1s)
-  ✓  238 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (9.0s)
-  ✓  239 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (9.1s)
+success 353a0535af3f45fcdd62a9a14795f979f5cbb0c1
+  ✓  190 [webkit] › e2e/phone-native-views.spec.ts:182:1 › Einrichten bleibt im Web: „Edit form“ öffnet es, „Zurück“ führt zum Schirm der App (3.7s)
+  ✓  191 [webkit] › e2e/phone-native-views.spec.ts:195:1 › Dashboard: Karten mit Diagramm, Zahl und Zeilen, jede öffnet ihre ganze Ansicht und zurück (3.4s)
+  ✓  192 [webkit] › e2e/phone-native-views.spec.ts:226:1 › 5000 Zeilen: Zur Hülle geht nur, was zu sehen ist (3.5s)
+  ✓  189 [webkit] › e2e/project-views.spec.ts:53:1 › Pinned projects follow status on Home and saved board filters survive a browser restart (13.2s)
+  -  194 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
+  ✓  193 [webkit] › e2e/phone-native-views.spec.ts:241:1 › Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn (4.0s)
+  ✓  196 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (3.8s)
+  ✓  197 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (3.6s)
+  -  198 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
+  ✓  195 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (11.3s)
+  ✓  199 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (10.0s)
+  ✓  200 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (11.7s)
+  ✓  201 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (5.1s)
+  ✓  203 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (8.5s)
+  ✓  202 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (11.8s)
+  ✓  204 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (9.9s)
+  ✓  205 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (11.0s)
+  ✓  206 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (8.8s)
+  ✓  207 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (7.0s)
+  ✓  208 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (10.1s)
+  ✓  209 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (3.8s)
+  ✓  210 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (2.6s)
+  ✓  211 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (4.2s)
+  ✓  212 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (8.0s)
+  ✓  213 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (9.3s)
+  ✓  214 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (3.0s)
+  ✓  215 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (5.9s)
+  ✓  216 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (10.1s)
+  ✓  217 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (7.1s)
+  ✓  218 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.2s)
+  ✓  219 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.9s)
+  ✓  220 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (7.4s)
+  ✓  221 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (3.5s)
+  ✓  222 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (7.4s)
+  ✓  223 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (5.7s)
+  ✓  224 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (4.7s)
 
-  8 skipped
-  231 passed (14.7m)
+
+  1) [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      77 |   await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Based" }).click();
+      78 |   await expect(page.locator("html")).toHaveAttribute("data-typeface", "based");
+    > 79 |   expect(await page.evaluate(() => (window as unknown as { __fontAtSwitch?: boolean }).__fontAtSwitch)).toBe(true);
+         |                                                                                                         ^
+      80 | });
+      81 |
+      82 | test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/font-consistency.spec.ts:79:105
+
+    Error Context: test-results/font-consistency-Font-umsc-03a0b-ung-über-die-Ersatzschrift--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
+  4 skipped
+  218 passed (15.1m)
