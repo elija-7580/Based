@@ -1,6 +1,6 @@
 # Was Based kann
 
-[Stand der fünf P0- und 39 P1-Issues](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
+[Zweite Abnahme der fünf P0- und 39 P1-Issues](restabnahme-2027-01-01.md) · [Erste Runde](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
 
 [Arbeitsliste je Issue](backlog.md) · [Prüfprotokoll und Pflege](pflege.md) · [Plattformen](../platforms.md) · [Architektur](../architecture/README.md)
 
@@ -17,6 +17,8 @@ Wer etwa wissen will, ob Based Formeln unterstützt, findet unter **Seiten** den
 - [Sync](../sync-integrity.md) · [Server](../server.md) · [Automationen](../architecture/automation-reliability.md)
 
 ## Start und Navigation
+
+Entwicklungsbranch · Das Workspace-Menü im Web wechselt zwischen drei lokalen Speicherplätzen. [Wechseltest](../../apps/web/e2e/workspace-slots.spec.ts)
 
 Beim Start einen Workspace wählen, erste Schritte durchgehen, Seiten anheften und über Verlauf, Tabs, Tastatur oder geteilte Ansicht wieder öffnen.
 
@@ -184,7 +186,7 @@ Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](http
 
 ## Chat und Anhänge
 
-Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. Formulare ohne angebundenen Versand sind kopierbar. [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
+Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
@@ -252,7 +254,7 @@ Tickets · [#594](https://github.com/elija-7580/Based/issues/594) · [#595](http
 
 ## Messenger
 
-Entwicklungsbranch · Optional lokale Beeper-Nachrichten als Besitzer lesen, filtern und Antworten vorformulieren. Kein Versand, keine dauerhafte Ablage und kein Agentenzugriff. [Code](../../apps/server/src/beeper.ts) · [Prüfung](../../apps/server/test/beeper.test.ts)
+Entwicklungsbranch · Optional lokale Beeper-Nachrichten als Besitzer im Eingang, in der Suche und auf Home lesen, privat zuordnen und Antworten vorformulieren. [Grenzen der Sitzung](../beeper.md) Kein Versand, keine dauerhafte Ablage und kein Agentenzugriff. [Code](../../apps/server/src/beeper.ts) · [Prüfung](../../apps/server/test/beeper.test.ts)
 
 Der Eingang und die Freigabe von Mailentwürfen sind vorhanden. Eine vollständige Beeper-Anbindung ist hier nicht belegt.
 
@@ -270,7 +272,7 @@ Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](http
 
 ## Kontoschutz
 
-Entwicklungsbranch · Im geöffneten Serverprotokoll sehen Berechtigte Gruppen wiederholter Ablehnungen und bestätigter Fehlanmeldungen mit anschließendem Erfolg. Die Anzeige aktualisiert sich alle 45 Sekunden. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
+Entwicklungsbranch · Im geöffneten Serverprotokoll sehen Berechtigte bestätigte Sperren, wiederholte Ablehnungen und Fehlanmeldungen mit anschließendem Erfolg. Bei erteilter Berechtigung meldet ein offener Hintergrundtab neue dringende Ereignisse. [Meldungstest](../../apps/web/src/shell/securityAlerts.test.ts) Die Anzeige aktualisiert sich alle 45 Sekunden. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
 
 Zugänge über Tresore verwenden, App-Passwörter verwalten und Ereignisse im Aktivitätsprotokoll nachsehen.
 
