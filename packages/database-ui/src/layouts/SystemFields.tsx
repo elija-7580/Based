@@ -13,7 +13,7 @@ import { CellEditor } from "../cells/CellEditor.js";
 import { isEditable } from "../cells/editable.js";
 import { isAppProperty } from "../logic/appRows.js";
 import { ShellSlots, useDB, type Assignable, type RelationSource } from "../context.js";
-import { editText, fromInputValue, hrefOf, parseTextInput, personSuggestions, storedDate, storedIDs, toInputValue, withDate } from "../logic/values.js";
+import { editText, fromInputValue, hrefOf, parseTextInput, personSuggestions, storedDate, storedIDs, storedText, toInputValue, withDate } from "../logic/values.js";
 import { circleOfOption } from "../ui.js";
 import { fieldText, type SystemChoice } from "./SystemList.js";
 
@@ -163,7 +163,7 @@ export function SystemFields({ rowID }: { rowID: string }): ReactNode {
         const at = locked || isAppProperty(store, db, id) ? undefined : live(id);
         if (!at) return false;
         if (text === editText(at.r, at.p)) return true;
-        const value = parseTextInput(at.p.type, text, at.p.numberFormat);
+        const value = parseTextInput(at.p.type, text, at.p.numberFormat, storedText(at.r, at.p));
         if (value === undefined) return false;
         setValue(store, rowID, id, value);
         return true;

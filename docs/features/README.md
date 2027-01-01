@@ -46,6 +46,8 @@ Tickets · [#563](https://github.com/elija-7580/Based/issues/563) · [#591](http
 
 Blöcke schreiben, verschieben und verlinken, Tabellen, Code, Diagramme, Formeln und Medien einbetten. Ältere Seitenstände wiederherstellen.
 
+Eine einfache Tabelle wird über das Blockmenü mit „Turn into database“ an derselben Stelle zur Datenbank: die erste Spalte ist der Titel der Zeile, jede weitere eine Textspalte mit Formatierung, Links und Erwähnungen. Leere Zellen und Zeilen bleiben, doppelte und fehlende Spaltennamen werden eindeutig. Ein Undo holt die Tabelle zurück. Spaltentypen werden nicht erraten. Links und Erwähnungen aus der ersten Spalte stehen im Inhalt der Zeile, weil ein Titel nur Text zeigt. Geprüft im Browser, auf Mac und Telefon nicht am Gerät. [Code](../../packages/core/src/editor/commands/table-database.ts) · [Prüfung](../../packages/core/test/table-to-database.test.ts)
+
 Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-editor.spec.ts](../../apps/web/e2e/block-editor.spec.ts) · [block-drag.spec.ts](../../apps/web/e2e/block-drag.spec.ts) · [simple-table.spec.ts](../../apps/web/e2e/simple-table.spec.ts) · [history-katex.spec.ts](../../apps/web/e2e/history-katex.spec.ts) · [page-cover.spec.ts](../../apps/web/e2e/page-cover.spec.ts) · [editor-mermaid.spec.ts](../../apps/web/e2e/editor-mermaid.spec.ts)
 
 Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677)

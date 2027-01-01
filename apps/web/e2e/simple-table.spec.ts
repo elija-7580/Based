@@ -308,6 +308,48 @@ test("Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle", async ({ page
   expect((await text(page, id)).length).toBe(4);
 });
 
+// Issue 677. Bilder mit BASED_SCREENSHOTS=1 (Chromium): web-table-to-database-<schritt>-<theme>-<breite>.png
+for (const theme of ["light", "dark"] as const) {
+  stored(`Blockmenü: „Turn into database“ behält jeden Inhalt, ein ⌘Z holt die Tabelle zurück (${theme})`, async ({ page, browserName }) => {
+    const shots = async (step: string) => {
+      if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+      for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [375, 812]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.screenshot({ path: `test-results/screens/web-table-to-database-${step}-${theme}-${width}.png`, animations: "disabled" });
+      }
+      await page.setViewportSize({ width: 1280, height: 820 });
+    };
+    await page.emulateMedia({ colorScheme: theme });
+    const id = await open(page, [...ROWS, ["", "", "", ""]]);
+    const before = await saved(page, id);
+    await shots("before");
+    await cell(page, 1, 1).hover();
+    await page.locator('[data-handle="table"]').click();
+    await shots("menu");
+    await page.getByTestId("block-menu").getByRole("menuitem", { name: "Turn into database" }).click();
+
+    const db = page.locator(".shell-database.inline"), row = (name: string) => db.locator("[data-row-id]").filter({ hasText: name });
+    await expect(db.getByRole("columnheader")).toContainText(["Title", "Author", "Mood", "Notes"]);
+    await expect(db.locator("[data-row-id]")).toHaveCount(4);
+    await expect(row("Seven Harbours")).toContainText("Has a map, see publisher");
+    await expect(row("Seven Harbours").locator(".b")).toHaveText("map");
+    await expect(row("Seven Harbours").getByRole("link", { name: "publisher" })).toHaveAttribute("href", "https://example.com/harbours");
+    await expect(page.locator(".bx2-table")).toHaveCount(0);
+    await expect(page.getByText("Books for the next months.")).toBeVisible();
+    await shots("after");
+
+    await page.keyboard.press(mod("z"));
+    await expect(page.locator(".bx2-table")).toHaveCount(1);
+    await expect(db).toHaveCount(0);
+    expect(await saved(page, id)).toEqual(before);
+    await page.keyboard.press(mod("Shift+z"));
+    await expect(db.locator("[data-row-id]")).toHaveCount(4);
+    await page.reload();
+    await expect(db.locator("[data-row-id]")).toHaveCount(4);
+    await expect(row("Seven Harbours").locator(".b")).toHaveText("map");
+  });
+}
+
 test("Gesperrte Seite: lesen und kopieren geht, ändern nicht", async ({ page }) => {
   const id = await open(page);
   await page.evaluate(async (id) => {
@@ -320,6 +362,7 @@ test("Gesperrte Seite: lesen und kopieren geht, ändern nicht", async ({ page })
   await cell(page, 2, 1).click();
   await expect(grip(page, "row")).toHaveCount(0);
   await expect(page.locator(".bx2-table-plus")).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Turn into database" })).toHaveCount(0);
   await page.keyboard.type("no");
   await page.keyboard.press("Backspace");
   await page.keyboard.press(mod("Backspace"));
