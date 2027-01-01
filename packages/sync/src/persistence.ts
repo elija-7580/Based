@@ -53,6 +53,13 @@ export interface BlockBase {
   before?: boolean;
 }
 
+/**
+ * Ein eigener Stand, von dem offen ist, ob er je beim Server ankam, und vor dem kein gemeinsamer bekannt ist (`at: 0`).
+ * Ausgangsstand ist er nur für eine fremde Fassung, zu der der Server ihn in `had` nennt. Ohne diesen Beleg sähe ein
+ * älterer Stand dort aus wie eine Änderung, die die eigene zurücknimmt; dann gilt der spätere Stand ganz.
+ */
+export const needsProof = (b: BlockBase): boolean => b.open === true && b.at === 0 && b.record.data.stamp !== undefined;
+
 /** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
 const MERGED_KINDS = new Set<string>(["block", "property", "database", "workspace"]);
 /** Kennung der Ausgangsstände: bei Blöcken die Block-ID, sonst der ganze Schlüssel. `undefined`: Diese Art führt niemand zusammen. */
@@ -98,8 +105,8 @@ const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
 /**
- * Letzte Änderungsnummer beim allerersten Push dieser Datei. Was bis dahin hier stand und noch nicht bestätigt ist, kennt der
- * Server höchstens von hier: Wird es geändert, während die Antwort aussteht, ist der Stand davor der Ausgangsstand.
+ * Es ging schon etwas hinaus, bevor die Datei an eine Adresse gebunden war (die Auskunft des Servers fiel aus): Was ab
+ * jetzt geändert wird, kann ein anderes Gerät schon haben.
  */
 export const FIRST_PUSH_KEY = "sync.v2.firstPush";
 /** Steht, solange nach einem Serverwechsel noch nicht alles hinausging (`PUSH_ALL_KEY` in client.ts). */
@@ -605,8 +612,8 @@ export class SqlitePersistence implements Persistence {
       }
       return;
     }
-    const firstPush = this.metaInt(FIRST_PUSH_KEY);
-    if (upserts.length > BASE_MAX_WRITE || (this.meta(BOUND_SERVER_KEY) === undefined && firstPush === 0)) return;
+    const bound = this.meta(BOUND_SERVER_KEY) !== undefined;
+    if (upserts.length > BASE_MAX_WRITE || (!bound && this.meta(FIRST_PUSH_KEY) === undefined)) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
     // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
     const startOver = this.metaInt(START_OVER_KEY) > 0;
@@ -616,6 +623,7 @@ export class SqlitePersistence implements Persistence {
       const row = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [r.kind, r.data.id]);
       const text = asText(row?.data);
       if (text === undefined) {
+        if (!bound) continue;
         // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
         setMeta(this.db, BASE_PREFIX + id, "[]");
         ids.add(id);
@@ -623,10 +631,10 @@ export class SqlitePersistence implements Persistence {
       }
       if (startOver) continue;
       const e = this.change(keyOf(r.kind, r.data.id));
-      // Hier entstanden und noch nicht bestätigt. Aus dem ersten Push kann der Server den Stand trotzdem schon haben, und
-      // andere von ihm: ohne ihn überschriebe der nächste Push deren Änderung ungesehen. Sonst ist offen, was dort steht.
+      // Hier entstanden und noch nicht bestätigt: Kam der Stand trotzdem an (die Antwort steht aus oder ging verloren), haben
+      // ihn vielleicht schon andere, und der nächste Push überschriebe deren Änderung ungesehen (`needsProof`)
       const unconfirmed = e?.local === true && e.seq > pushed;
-      if (unconfirmed && (r.kind !== "block" || e.derived || e.seq > firstPush)) continue;
+      if (unconfirmed ? r.kind !== "block" || e.derived : !bound) continue;
       let before: unknown;
       try {
         before = JSON.parse(text);
@@ -678,7 +686,7 @@ export class SqlitePersistence implements Persistence {
     for (const [id, text] of texts) {
       const list = next.get(id) ?? this.bases(id), sure = Math.max(0, list.findLastIndex((b) => !b.open));
       const from = list[confirmed ? sure : list.length - 1]?.record;
-      if (from?.kind !== "block") continue;
+      if (from?.kind !== "block" || list.every(needsProof)) continue;
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {

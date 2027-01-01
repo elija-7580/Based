@@ -641,11 +641,17 @@ Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte sync
 Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
 Version der Workspace-Datei bleiben unverändert.
 
-### Ausgangsstand während des ersten Pushs · 01.01.2027
+### Ausgangsstand ohne Bestätigung · 01.01.2027
 
-Beim allerersten Push einer Datei, die noch nichts von einem Server geholt hat, merkt sich das Gerät im lokalen
-`meta`-Wert `sync.v2.firstPush` seine letzte Änderungsnummer. Wird ein Block aus diesem Push geändert, bevor die Antwort
-da ist, entsteht dafür `sync.base.<Block-ID>` mit dem Stand davor und `open: true`. Bisher fehlte er, wenn der Push mehr
-als 200 Records hatte: Die Änderung ging ohne `seen` hinaus und konnte die eines anderen Geräts überschreiben. Form und
-Bedeutung der Einträge bleiben gleich. Ein Serverwechsel entfernt den Wert mit den übrigen Cursorn. Fehlt er (Datei einer
-älteren Version), gilt das bisherige Verhalten; ältere Versionen lesen ihn nicht. Keine Migration, kein Record ändert sich.
+Wird ein Block geändert, dessen voriger Stand hier entstand und noch nicht bestätigt ist, entsteht dafür
+`sync.base.<Block-ID>` mit diesem Stand, `at: 0` und `open: true`. Bisher fehlte er, wenn der erste Push mehr als 200
+Records hatte: Die Änderung ging ohne `seen` hinaus und konnte die eines anderen Geräts überschreiben.
+
+Ob ein solcher Stand je beim Server ankam, ist offen. Zusammengeführt wird darauf nur, wenn der Server ihn in `had` nennt.
+Sonst gilt wie bisher der spätere Stand ganz; ist es der eigene, kommt die Fassung des Servers als gemeinsamer Stand
+dazu. Mit der Bestätigung eines späteren Pushs fallen die unbelegten Stände weg.
+
+Der lokale `meta`-Wert `sync.v2.firstPush` (`"1"`) steht, sobald etwas hinausging, bevor die Datei an eine Adresse gebunden
+war. Ein Serverwechsel entfernt ihn mit den übrigen Cursorn. Fehlt er, gilt das bisherige Verhalten; ältere Versionen
+lesen ihn nicht. Keine Migration, kein Record ändert sich. Wer mit unbestätigten Änderungen auf eine ältere Version
+zurückgeht, führt dort auch auf unbelegte Stände zusammen.
