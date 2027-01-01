@@ -74,28 +74,25 @@ test("mehrere Seiten: Liste mit Haken, Abgewähltes bleibt offen, der Rest geht 
   const asked = await requests(page, TITLES);
   await ask(page, [...asking(asked), { text: "I found 9 empty pages. Nothing has moved yet." }]);
 
-  await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
-  await expect(answer(page).getByTestId("tool-card")).toContainText("Asked for approval");
-  await expect(answer(page).getByTestId("tool-card")).toContainText("9 times");
-  await expect(list(page).getByRole("heading")).toHaveText("Move 9 pages to the Trash?");
-  await expect(list(page).getByRole("checkbox")).toHaveCount(6);
-  await expect(list(page).getByRole("button", { name: /^(Allow|Deny)/ }), "nichts erlauben, was verdeckt ist").toHaveCount(0);
-  await list(page).getByRole("button", { name: "Show all 9 to decide" }).click();
-  await expect(list(page).getByRole("checkbox")).toHaveCount(9);
-  await expect(list(page).getByText("In Old notes")).toHaveCount(9);
-  await expect(list(page).getByRole("button", { name: "Deny all 9" })).toBeVisible();
+  const approvals = answer(page).getByTestId("tool-card");
+  await expect(approvals).toHaveCount(9);
+  await expect(approvals).toContainText("Asked for approval");
+  await expect(approvals).toContainText("Packing list 2023");
+  await expect(approvals).toContainText("Gift ideas 2022");
+  await expect(list(page)).toHaveCount(0);
+  await expect(box(page).getByTestId("chat-request")).toHaveCount(9);
+  await expect(box(page).getByRole("button", { name: /^Allow/ })).toHaveCount(9);
+  await expect(box(page).getByRole("button", { name: /^Deny/ })).toHaveCount(9);
 
-  await list(page).getByRole("checkbox", { name: "Garden sketch" }).click();
-  await expect(list(page).getByText("1 left open")).toBeVisible();
-  expect(new Set(await status(page, asked)), "ohne Klick ändert sich nichts").toEqual(new Set(["needsYou"]));
-  await list(page).getByRole("button", { name: "Allow 8" }).click();
+  // Jede Freigabe bleibt als eigener, direkt erreichbarer Schritt sichtbar.
+  await box(page).getByTestId("chat-request").filter({ hasText: "Garden sketch" }).getByRole("button", { name: /^Deny/ }).click();
+  for (const title of TITLES.filter((t) => t !== "Garden sketch")) {
+    const card = box(page).getByTestId("chat-request").filter({ hasText: title });
+    await expect(card.getByRole("button", { name: /^Allow/ })).toBeEnabled();
+    await card.getByRole("button", { name: /^Allow/ }).click();
+  }
 
-  await expect(box(page).getByTestId("chat-request-outcome")).toContainText("Move 8 pages to the Trash");
-  await expect.poll(() => status(page, asked)).toEqual(TITLES.map((t) => (t === "Garden sketch" ? "needsYou" : "done")));
-  // Die letzte steht jetzt als einzelne Freigabe da und lässt sich ablehnen.
-  await expect(box(page).getByTestId("chat-request")).toContainText("Garden sketch");
-  await box(page).getByRole("button", { name: /^Deny/ }).click();
-  await expect.poll(async () => (await status(page, asked))[1]).toBe("cancelled");
+  await expect.poll(() => status(page, asked)).toEqual(TITLES.map((t) => (t === "Garden sketch" ? "cancelled" : "done")));
   await expect(box(page).getByRole("button")).toHaveCount(0);
 });
 
