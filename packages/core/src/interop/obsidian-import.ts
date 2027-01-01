@@ -19,7 +19,7 @@ import { MarkdownImporter, type MarkdownBlock } from "./markdown.js";
 import { PLAIN, toRichText } from "./runs.js";
 import { ImportCancelled } from "./zip.js";
 import { bundleTitle, highlightToMark, isBearExport, isBundleDir, isNoteFile } from "./bear.js";
-import { canvasToBoard, excalidrawToBoard, isExcalidrawMarkdown, readExcalidraw, type BoardImportContext } from "./board-import.js";
+import { canvasToBoard, excalidrawToBoard, isBoardFileName, isExcalidrawMarkdown, readExcalidraw, type BoardFileRef, type BoardImportContext } from "./board-import.js";
 import { boardObjectToBlock, BOARD_FORMAT } from "../whiteboard/records.js";
 import type { WBObject } from "../whiteboard/model.js";
 import { isLogseqGraph, logseqBlockIDs, logseqSkip, logseqTitle, logseqToMarkdown } from "./logseq.js";
@@ -67,7 +67,8 @@ export function findObsidianVault(files: ImportFiles, path: string): string | un
   // und kein HTML-Export.
   const all = files.walk(root).filter((f) => !hidden(f));
   if (all.some((f) => ["html", "htm"].includes(extname(f).toLowerCase()))) return undefined;
-  const md = all.filter((f) => extname(f).toLowerCase() === "md").slice(0, 200);
+  // Die [[…]] in einer Zeichnung nennen ihre Bilder, sie machen den Ordner nicht zum Vault.
+  const md = all.filter((f) => extname(f).toLowerCase() === "md" && !isBoardFileName(f)).slice(0, 200);
   return md.some((f) => /!?\[\[[^\]\n]+\]\]/.test(files.readText(f) ?? "")) ? root : undefined;
 }
 
@@ -351,6 +352,23 @@ export class ObsidianImporter {
     if (!this.report.warnings.includes(w)) this.report.warnings.push(w);
   }
 
+  /** Bild, das in der Zeichnung selbst steckt; dasselbe Bild zweimal auf dem Board ist eine Datei. */
+  private embeddedImage(key: string, name: string, mime: string, data: Uint8Array): BoardFileRef | undefined {
+    let asset = this.assetCache.get(key);
+    if (!asset && this.opts.assets) {
+      try {
+        asset = importAssetFrom(this.opts.assets, { size: data.length, load: () => data }, name, mime);
+      } catch (e) {
+        this.warn(e instanceof AssetRejected ? e.message : `Couldn't copy file ${name}`);
+      }
+      if (asset) {
+        this.assetCache.set(key, asset);
+        this.report.assets += 1;
+      }
+    }
+    return asset ? { ref: "based-asset:" + asset.id, name: asset.name, mime, size: asset.size ?? data.length } : undefined;
+  }
+
   private asset(path: string): { url?: string; asset?: AssetRef } {
     const cached = this.assetCache.get(path);
     if (cached) return { asset: cached };
@@ -418,7 +436,14 @@ export class ObsidianImporter {
   private board(p: string, parent: string, sk: string, id: string) {
     const title = this.title(p);
     const label = this.rel(p);
+    const images = new Map<string, string>();
     const ctx: BoardImportContext = {
+      image: (imageID, mime, data) => {
+        const ext = mime.slice("image/".length).replace("svg+xml", "svg").replace("jpeg", "jpg");
+        const name = images.get(imageID) ?? `${title} image ${images.size + 1}.${ext}`;
+        images.set(imageID, name);
+        return this.embeddedImage(`${p}#${imageID}`, name, mime, data);
+      },
       newID: () => makeRecordID(),
       warn: (m) => this.warn(m),
       page: (target) => {
@@ -488,6 +513,21 @@ export class ObsidianImporter {
     this.report.pages += 1;
     fill(id, undefined);
     return id;
+  }
+
+  /** BSD-269: nur diese Zeichnungen, je ein Board unter `w`. Bilder daneben werden gefunden, Notizen nicht mitimportiert. */
+  runBoards(paths: readonly string[], afterKey?: string): { records: WireRecord[]; rootKeys: string[]; report: ImportReport } {
+    this.index();
+    this.ids = new Map(paths.map((p) => [p, this.ids.get(p) ?? makeRecordID()]));
+    this.total = Math.max(1, paths.length);
+    const rootKeys = keysBetween(paths.length, afterKey, undefined);
+    paths.forEach((p, i) => {
+      if (this.opts.isCancelled?.()) throw new ImportCancelled();
+      const id = this.ids.get(p)!;
+      this.board(p, "w", rootKeys[i]!, id);
+      this.report.rootIDs.push(id);
+    });
+    return { records: this.records, rootKeys, report: this.report };
   }
 
   /** Den ganzen Vault als eine Seite (Titel = Vault-Name) unter `w` mit vorläufigem Schlüssel. */

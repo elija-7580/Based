@@ -98,7 +98,9 @@ Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](http
 
 Verknüpfungen als Graph untersuchen. Elemente auf einer freien Fläche anordnen, verbinden und als Board bearbeiten.
 
-Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts)
+Zeichnungen aus Excalidraw (.excalidraw) und JSON Canvas (.canvas) über Import in Web und Mac als Board übernehmen, einzeln, im Ordner oder im Obsidian-Vault. Eingebettete Bilder kommen mit, Einbettungen von Webseiten nicht.
+
+Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts) · [board-file-import.test.ts](../../packages/core/test/board-file-import.test.ts) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts)
 
 Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](https://github.com/elija-7580/Based/issues/654)
 

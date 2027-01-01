@@ -120,7 +120,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
   return (
     <Dialog title={phase.k === "notion" ? "Import from Notion" : "Import"} onClose={onClose} busy={busy}>
       <input ref={files} type="file" multiple className="sr-only" tabIndex={-1} aria-label="Choose files to import"
-        accept=".zip,.html,.htm,.md,.markdown,.csv,.txt,.json,.jsonl,.enex,.opml,.docx,.jex,.tar,.bear2bk,.textpack" onChange={(e) => void start(e.target.files)} />
+        accept=".zip,.html,.htm,.md,.markdown,.csv,.txt,.json,.jsonl,.enex,.opml,.docx,.jex,.tar,.bear2bk,.textpack,.excalidraw,.canvas" onChange={(e) => void start(e.target.files)} />
       <input ref={folder} type="file" className="sr-only" tabIndex={-1} aria-label="Choose a folder to import"
         {...{ webkitdirectory: "" }} onChange={(e) => void start(e.target.files)} />
       {phase.k === "pick" || phase.k === "error" ? (
@@ -173,6 +173,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
 export const IMPORT_SOURCES: readonly { app: string; how: string }[] = [
   { app: "Notion", how: "Settings → Export all workspace content → HTML or Markdown & CSV. Choose the .zip, all of its parts, or the unpacked folder." },
   { app: "Obsidian", how: "Choose the vault folder or a .zip of it. Canvases and Excalidraw drawings become boards." },
+  { app: "Excalidraw, JSON Canvas", how: "Choose .excalidraw or .canvas files. Each file becomes a board." },
   { app: "Logseq", how: "Choose the graph folder or a .zip of it." },
   { app: "Bear", how: "File → Export Notes as Markdown or TextBundle, or a backup (.bear2bk)." },
   { app: "Evernote", how: "Export a notebook as .enex. Each notebook becomes a database." },
