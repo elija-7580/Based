@@ -44,6 +44,7 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
 - Pro Änderung `ci/typecheck/run-ts.sh --fast` ausführen. Das umfasst Typen, Lint, Tests beider Datenformate,
   Fixtures, Laden nach Bedarf, Chromium-Smoke und Beta. Für sichtbare Änderungen `--e2e-area <Muster>` anhängen
   (Dateiname oder Titel, beide Browser). Bei parallelen Läufen getrennte `BASED_E2E_PORT` wählen, Traces ausschalten.
+  Unit- und Browser-Tests warten von selbst, solange ein anderer Arbeitsordner sie auf derselben Maschine ausführt.
   Unabhängige Prüfungen parallelisieren, ohne die Maschine zu überlasten.
 - `@smoke` bleibt Kernabläufen vorbehalten. Identische, farbunabhängige Fälle beider Themes in `ci/e2e-theme-split.json`
   eintragen, außer bei geteiltem Zustand oder abweichenden Erwartungen. Swift unter `legacy/` nur für Änderungen

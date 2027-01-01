@@ -8,7 +8,8 @@
 #                       beide Browser, z. B. --e2e-area editor  oder  --e2e-area "database-(views|create)"
 #   --e2e               dazu der volle Playwright-Lauf (WebKit + Chromium, inkl. @perf mit den lokalen Schwellen)
 #   Browser vorher mit `pnpm --filter @based/web exec playwright install --with-deps chromium webkit` holen.
-#   Mehrere Arbeitsordner auf einer Maschine: BASED_E2E_PORT=<port> setzen.
+#   Mehrere Arbeitsordner auf einer Maschine: BASED_E2E_PORT=<port> setzen. Unit- und Browser-Tests warten, bis der
+#   Durchgang eines anderen Ordners fertig ist (BASED_GATE_SLOT=off schaltet das ab).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -32,6 +33,7 @@ test_path="$PATH"
 if [[ "$OSTYPE" == darwin* ]] && brew_prefix="$(brew --prefix 2>/dev/null)"; then
   test_path="$brew_prefix/opt/coreutils/libexec/gnubin:$brew_prefix/opt/flock/bin:$brew_prefix/opt/curl/bin:$PATH"
 fi
+source ci/typecheck/gate-slot.sh
 # Typen und die übrigen schnellen Prüfungen laufen in zwei Spuren nebeneinander. Beide laufen zu Ende: ein Durchgang
 # nennt alle Fehler dieser Stufe, nicht nur den ersten.
 types() { pnpm -r --no-sort --no-bail --workspace-concurrency=4 typecheck; }
@@ -39,13 +41,13 @@ guards() {
   local failed=0
   pnpm lint || failed=1
   # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
-  PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs || failed=1
+  PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/gate-slot.test.mjs || failed=1
   node ci/design-guard.mjs --base origin/main || failed=1
   return "$failed"
 }
 types_log="$(mktemp "${TMPDIR:-/tmp}/based-types.XXXXXX")"
 types >"$types_log" 2>&1 & types_pid=$!
-trap 'kill "$types_pid" 2>/dev/null || true; rm -f "$types_log"' EXIT
+trap 'kill "$types_pid" 2>/dev/null || true; rm -f "$types_log"; gate_slot_release' EXIT
 static_failed=0
 guards || { echo "FEHLER: Lint, CI-Skripte oder Design-Wächter (siehe oben)" >&2; static_failed=1; }
 types_failed=0
@@ -53,6 +55,8 @@ wait "$types_pid" || types_failed=1
 cat "$types_log"
 (( types_failed == 0 )) || { echo "FEHLER: typecheck (siehe oben)" >&2; static_failed=1; }
 (( static_failed == 0 )) || exit 1
+# Ab hier wird es schwer. Je Maschine ein Durchgang: mehrere Arbeitsordner zugleich bremsen sich sonst gegenseitig aus.
+gate_slot_take
 # Wie in der CI ein gemeinsamer Vorrat an Prozessen für alle Pakete. Die Hälfte der Kerne lässt Platz für parallele
 # Arbeitsordner; VITEST_MAX_WORKERS geht vor.
 if [[ -z "${VITEST_MAX_WORKERS:-}" ]]; then
