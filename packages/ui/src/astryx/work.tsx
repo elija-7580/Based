@@ -38,8 +38,9 @@ export function BasedDetailPanel({ title, fields, children }: {
   return <section className="based-detail">{title}{fields}{children}</section>;
 }
 
-export function BasedTableGrid({ staticTable, ...props }: Omit<ComponentPropsWithRef<"div">, "role"> & { staticTable?: boolean }) {
-  return <div {...props} data-based-table="" role={staticTable ? "table" : "grid"} />;
+/** `tree`: Zeilen stehen untereinander verschachtelt; Ebene (`aria-level`) und auf/zu (`aria-expanded`) gehören dann an die Zeile. */
+export function BasedTableGrid({ staticTable, tree, ...props }: Omit<ComponentPropsWithRef<"div">, "role"> & { staticTable?: boolean; tree?: boolean }) {
+  return <div {...props} data-based-table="" role={staticTable ? "table" : tree ? "treegrid" : "grid"} />;
 }
 
 type GridPart = Omit<ComponentPropsWithRef<"div">, "role" | "aria-selected"> & { selected?: boolean | undefined };

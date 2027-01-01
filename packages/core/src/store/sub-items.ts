@@ -6,7 +6,7 @@
 // verschachtelt zeigt (`subItemsPropertyID`, optional). Ohne das Feld bleibt sie flach, auch in älteren Apps.
 import type { Database, DatabaseView, PropertySchema } from "../model/records.js";
 import { newID } from "./conversion.js";
-import { TASK_SUBTASKS, uniquePropertyName } from "./database-ops.js";
+import { fullPropertyList, TASK_SUBTASKS, uniquePropertyName } from "./database-ops.js";
 import type { WorkspaceStore } from "./store.js";
 
 export const PARENT_ITEM = "Parent item";
@@ -57,10 +57,12 @@ export function setSubItems(store: WorkspaceStore, viewID: string, on: boolean):
     const children: PropertySchema = { id: childrenID, name: uniquePropertyName(SUB_ITEMS, db), type: "relation", relation: { databaseID: db.id, syncedPropertyID: parentID } };
     tx.put({ kind: "database", data: { ...structuredClone(db), properties: [...structuredClone(db.properties), parent, children] } });
     // Die Verschachtelung zeigt die Beziehung schon: Die Spalten selbst stehen in keiner Tabelle, bis jemand sie einblendet.
+    // Die Liste nennt deshalb auch alle anderen Spalten; `addProperty` nimmt sie für vollständig. Andere Ansichten ohne
+    // Liste zeigen neue Spalten ohnehin nicht und bleiben, wie sie sind.
     for (const v of [...store.views.values()]) {
-      if (v.databaseID !== db.id) continue;
+      if (v.databaseID !== db.id || (v.type !== "table" && !v.properties && v.id !== viewID)) continue;
       edit(v.id, (x) => {
-        x.properties = [...(x.properties ?? []), { id: parentID, visible: false }, { id: childrenID, visible: false }];
+        x.properties = [...fullPropertyList(v, db), { id: parentID, visible: false }, { id: childrenID, visible: false }];
         if (x.id === viewID) x.subItemsPropertyID = childrenID;
       });
     }

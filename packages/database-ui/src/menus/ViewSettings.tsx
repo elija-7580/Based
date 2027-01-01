@@ -8,7 +8,7 @@ import {
   setViewType, updateChart, updateView, visiblePropertyIDs, valueCase, WIDGET_TYPES,
   type DatabaseView,
 } from "@based/core";
-import { InlineView, useDB } from "../context.js";
+import { InlineView, ShellSlots, useDB } from "../context.js";
 import { hasAppRows } from "../logic/appRows.js";
 import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
@@ -346,6 +346,8 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
   const name = typed ?? view.name;
   const commit = () => { const n = typed?.trim(); if (n && n !== view.name) renameView(store, view.id, n); setName(undefined); };
   const close = () => { commit(); onClose(); };
+  // Die iPhone-App zeichnet Tabellen selbst und kennt dort keine Unterzeilen: Ein Schalter ohne Wirkung fehlt.
+  const drawnBySystem = useContext(ShellSlots).renderSystemList !== undefined;
   const isWidget = view.widgetOf !== undefined;
   const inline = useContext(InlineView) !== null && !isWidget;
   // `from` merkt sich die Zeile, aus der man kam: zurück auf der Übersicht bekommt sie den Fokus wieder.
@@ -401,7 +403,7 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
               {t !== "chart" && (
                 <section className="dbui-config-section" aria-label="Display">
                   {t === "table" && <Toggle label="Wrap all content" checked={view.wrapCells === true} onChange={(on) => updateView(store, view.id, (v) => { if (on) v.wrapCells = true; else delete v.wrapCells; }, "Wrap cells")} />}
-                  {t === "table" && !hasAppRows(store, db) && <Toggle label="Show sub-items" checked={subItemsOf(db, view) !== undefined} onChange={(on) => setSubItems(store, view.id, on)} />}
+                  {t === "table" && !drawnBySystem && !hasAppRows(store, db) && <Toggle label="Show sub-items" checked={subItemsOf(db, view) !== undefined} onChange={(on) => setSubItems(store, view.id, on)} />}
                   {inline && <Toggle label="Show database title" checked={view.showTitle !== false} onChange={(on) => updateView(store, view.id, (v) => { if (on) delete v.showTitle; else v.showTitle = false; }, "Database title")} />}
                   <Toggle label="Show page icon" checked={view.showIcons !== false} onChange={(on) => updateView(store, view.id, (v) => { if (on) delete v.showIcons; else v.showIcons = false; }, "Icons")} />
                   <label className="dbui-field"><span className="dbui-field-label">Open pages in</span>

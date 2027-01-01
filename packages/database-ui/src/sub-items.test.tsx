@@ -3,10 +3,11 @@
 // @vitest-environment jsdom
 //
 // Unterzeilen in der Tabelle: einschalten, anlegen, ein- und ausklappen, mit der Tastatur.
+import type { ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDatabase, MemoryPersistence, pv, setGroupBy, setRelation, setSubItems, setValue, subItemsOf, plainText, WorkspaceStore } from "@based/core";
+import { addProperty, createDatabase, MemoryPersistence, pv, setGroupBy, setRelation, setSubItems, setValue, subItemsOf, plainText, WorkspaceStore } from "@based/core";
 import { DatabaseView } from "./DatabaseView.js";
 
 let host: HTMLElement, root: Root;
@@ -34,7 +35,7 @@ function make(titles = ["Lisbon", "Flights", "Seats", "Oslo"]) {
 }
 type Made = ReturnType<typeof make>;
 const act = (f: () => void) => { flushSync(f); flushSync(() => undefined); };
-const show = (m: Made, extra: { readOnly?: boolean } = {}) => act(() => root.render(<DatabaseView store={m.store} databaseID={m.databaseID} viewID={m.viewID} {...extra} />));
+const show = (m: Made, extra: Partial<ComponentProps<typeof DatabaseView>> = {}) => act(() => root.render(<DatabaseView store={m.store} databaseID={m.databaseID} viewID={m.viewID} {...extra} />));
 const pair = (m: Made) => subItemsOf(m.store.databases.get(m.databaseID)!, m.store.views.get(m.viewID)!)!;
 const nest = (m: Made) => act(() => {
   setSubItems(m.store, m.viewID, true);
@@ -42,7 +43,7 @@ const nest = (m: Made) => act(() => {
   setRelation(m.store, m.rows[2]!, pair(m).parent.id, [m.rows[1]!]);
 });
 const line = (m: Made) => [...host.querySelectorAll<HTMLElement>("[data-row-id]")].map((el) => `${el.dataset.depth ?? 0} ${plainText(m.store.blocks.get(el.dataset.rowId!)!.text)}`);
-const grid = () => host.querySelector<HTMLElement>("[role=grid]")!;
+const grid = () => host.querySelector<HTMLElement>("[role$=grid]")!;
 const press = (key: string, mods: KeyboardEventInit = {}) => act(() => { grid().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods })); });
 const click = (el: Element | null | undefined) => act(() => { el!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
 const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((b) => b.getAttribute("aria-label") === name || b.textContent === name);
@@ -119,5 +120,68 @@ describe("Unterzeilen in der Tabelle", () => {
     expect(box.checked).toBe(false);
     act(() => box.click());
     expect(pair(m).children.name).toBe("Sub-items");
+  });
+
+  it("die iPhone-App zeichnet Tabellen ohne Unterzeilen: dort fehlt der Schalter", () => {
+    const m = make();
+    show(m, { renderSystemList: () => null });
+    click(button("View settings"));
+    click([...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent?.startsWith("Layout")));
+    const labels = [...document.querySelectorAll("label")].map((l) => l.textContent);
+    expect(labels).toContain("Wrap all content");
+    expect(labels).not.toContain("Show sub-items");
+  });
+
+  const addStatus = (m: Made) => {
+    const id = addProperty(m.store, m.databaseID, "Stage", "status")!;
+    return m.store.databases.get(m.databaseID)!.properties.find((p) => p.id === id)!;
+  };
+  const pick = (m: Made, i: number) => click(host.querySelector(`[data-row-id="${m.rows[i]!}"] .dbui-row-check`));
+  const bar = () => host.querySelector(".dbui-selection-bar")?.textContent ?? "";
+
+  it("Einklappen nimmt verborgene Unterzeilen aus der Auswahl; „Delete“ löscht nur, was zu sehen ist", () => {
+    const m = make();
+    nest(m);
+    show(m);
+    pick(m, 1);
+    pick(m, 3);
+    expect(bar()).toContain("2 selected");
+    click(button("Collapse Lisbon"));
+    expect(bar()).toContain("1 selected");
+    click(button("Delete"));
+    expect(m.rows.map((id) => m.store.blocks.get(id)!.trashedAt !== undefined)).toEqual([false, false, false, true]);
+  });
+
+  it("dasselbe für eine eingeklappte Gruppe; „Select all“ nimmt nur gezeigte Zeilen", () => {
+    const m = make();
+    const status = addStatus(m);
+    act(() => {
+      m.rows.forEach((id, i) => setValue(m.store, id, status.id, pv(status.type as "status", status.options![i < 2 ? 0 : 1]!.id)));
+      setGroupBy(m.store, m.viewID, { propertyID: status.id });
+    });
+    show(m);
+    pick(m, 0);
+    pick(m, 2);
+    click(button(`Collapse ${status.options![0]!.name}`));
+    expect(bar()).toContain("1 selected");
+    click(host.querySelector(".dbui-thead .dbui-row-check"));
+    expect(bar()).toContain("2 selected");
+  });
+
+  it("für Screenreader ein Baumraster: Ebene und auf/zu stehen an der Zeile, flach bleibt es ein Raster", () => {
+    const m = make();
+    show(m);
+    const rows = () => [...host.querySelectorAll("[data-row-id]")].map((el) => [el.getAttribute("aria-level"), el.getAttribute("aria-expanded")]);
+    expect(grid().getAttribute("role")).toBe("grid");
+    expect(rows()[0]).toEqual([null, null]);
+    nest(m);
+    expect(grid().getAttribute("role")).toBe("treegrid");
+    expect(rows()).toEqual([["1", "true"], ["2", "true"], ["3", null], ["1", null]]);
+    click(button("Collapse Lisbon"));
+    expect(rows()).toEqual([["1", "false"], ["1", null]]);
+    const status = addStatus(m);
+    act(() => setGroupBy(m.store, m.viewID, { propertyID: status.id }));
+    expect(host.querySelector("[data-group-head]")!.getAttribute("aria-level")).toBe("1");
+    expect(rows()[0]![0]).toBe("2");
   });
 });
