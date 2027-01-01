@@ -171,12 +171,22 @@ test("Vorlage: ts-fast ist nur grün, wenn Typen, Lint, Unit-Tests in beiden For
 test("Vorlage: der fertige Test-Build hat dieselben Schalter wie der Bau in playwright.config.ts", () => {
   const config = readFileSync(join(here, "../apps/web/playwright.config.ts"), "utf8");
   const wanted = [.../env: \{ (BASED_[^}]+) \}/.exec(config)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort();
-  const build = steps(job("smoke")).find((s) => s.includes("name: Test-Build"));
-  assert.ok(wanted.length > 0 && build);
+  assert.ok(wanted.length > 0);
   assert.match(config, /BASED_LAZY_SHELL: process\.env\.BASED_CHANNEL === "beta" \? "off" : process\.env\.BASED_LAZY_SHELL \?\? "on"/);
   wanted.push(["BASED_LAZY_SHELL", '"on"']);
   wanted.sort();
-  assert.deepEqual([.../env: \{ ([^}]+) \}/.exec(build)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort(), wanted);
+  for (const [name, title] of [["smoke", "name: Test-Build"], ["e2e", "und App bauen"]]) {
+    const build = steps(job(name)).find((s) => s.includes(title));
+    assert.ok(build, `${name} baut die App nicht`);
+    assert.deepEqual([.../env: \{ ([^}]+) \}/.exec(build)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort(), wanted, name);
+  }
+});
+
+// 01.01.2027: Die Browser-Jobs warteten fast fünf Minuten auf „smoke“, ohne etwas daraus zu übernehmen.
+test("Vorlage: die Browser-Jobs beginnen sofort, und erst „report“ verlangt Merge-Check und Browser", () => {
+  assert.doesNotMatch(job("e2e"), /\n {4}needs:/);
+  assert.match(job("report"), /needs: \[ts-fast, e2e, perf\]/);
+  assert.match(job("report"), /\[ "\$FAST" = success \] && \[ "\$E2E" = success \]/);
 });
 
 test("Workflow und Vorlage sind gleich", () => {
