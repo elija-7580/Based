@@ -30,7 +30,7 @@ export class ViewBoundary extends Component<Props, { failed: boolean }> {
     return (
       <section className="view-error" role="alert" data-testid="view-error">
         <h2 className="t-section">Something went wrong</h2>
-        <p className="t-desc">Only this view stopped. The rest of Based keeps working.</p>
+        <p className="t-desc">The rest of Based keeps working.</p>
         <div className="view-error-actions">
           <BasedButton label="Reload this view" onClick={() => this.setState({ failed: false })} />
           <BasedButton label="Report" variant="ghost" onClick={() => void import("./reportUI.js").then(m => m.startReport())} />

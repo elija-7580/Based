@@ -365,7 +365,7 @@ test("Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can 
     await expect(status).toContainText("Old links stop working");
     await lookAgain(guest);
     await expect(guest.getByRole("heading", { name: "This link no longer works" })).toBeVisible({ timeout: 20_000 });
-    await expect(guest.getByText("The owner turned off this link, or it was removed. Ask them for a new one.", { exact: true })).toBeVisible();
+    await expect(guest.getByText("Ask the owner for a new one.", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Open Based" })).toBeVisible();
     await expect(guest.getByTestId("page-content")).toHaveCount(0);
   } finally {
@@ -479,7 +479,7 @@ test("Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z na
     await expect(guest.getByTestId("page-content")).toContainText("Second edition.", { timeout: 25_000 });
     const trashRow = guest.getByTestId("guest-trash");
     await expect(trashRow).toBeVisible();
-    await expect(trashRow).toContainText("1");
+    await expect(trashRow).toHaveText("Trash");
     // … für den Lesenden ist sie weg, und er hat keinen Papierkorb.
     await expect(reader.getByTestId("page-content")).toContainText("Second edition.", { timeout: 25_000 });
     await expect(treeitem(reader, "Onboarding")).toHaveCount(0);
@@ -717,7 +717,7 @@ test("Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen komme
     expect((await grant(ada!.userID, null)).ok).toBe(true);
     await lookAgain(guest);
     await expect(guest.getByRole("heading", { name: "This page is no longer shared with you" })).toBeVisible({ timeout: 20_000 });
-    await expect(guest.getByText("The owner removed your access, or deleted the page. Ask them to share it again.", { exact: true })).toBeVisible();
+    await expect(guest.getByText("Ask the owner to share it again.", { exact: true })).toBeVisible();
     await expect(guest.getByRole("button", { name: "Open Based" })).toBeVisible();
     await expect(guest.getByTestId("page-content")).toHaveCount(0);
     await expect(guest.getByTestId("app-notice")).toHaveCount(0);

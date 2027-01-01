@@ -43,11 +43,11 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   // Dieselben Kennungen und Adressen wie am Server (apps/server/src/agent-engine.ts, KEY_PROVIDERS): ein Agent mit „mistral/…“ läuft an beiden Orten.
   { kind: "google", name: "Google Gemini", hint: "Gemini models with your own API key", defaultBaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", needsKey: true, modelsPlaceholder: "Model ids from Google AI Studio, comma-separated" },
   { kind: "mistral", name: "Mistral", hint: "Mistral models with your own API key", defaultBaseURL: "https://api.mistral.ai/v1", needsKey: true, modelsPlaceholder: "Model ids from your Mistral account, comma-separated" },
-  { kind: "deepseek", name: "DeepSeek", hint: "DeepSeek models with your own API key. DeepSeek stores data in China, so keep private pages away from it.", defaultBaseURL: "https://api.deepseek.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your DeepSeek account, comma-separated" },
-  { kind: "ollama", name: "Ollama", hint: "Use models on an Ollama server. For browser access, allow this app’s address in OLLAMA_ORIGINS.", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
-  { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT subscription through Codex on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
-  { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through Claude Code on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
-  { kind: "openrouter", name: "OpenRouter", hint: "Claude, GPT, Gemini and other models through one OpenRouter account, with sign-in instead of a copied API key", defaultBaseURL: "https://openrouter.ai/api/v1", needsKey: true, modelsPlaceholder: "Model ids from openrouter.ai/models, comma-separated" },
+  { kind: "deepseek", name: "DeepSeek", hint: "DeepSeek models with your own API key. Stores data in China.", defaultBaseURL: "https://api.deepseek.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your DeepSeek account, comma-separated" },
+  { kind: "ollama", name: "Ollama", hint: "Models on an Ollama server. In a browser, allow this address in OLLAMA_ORIGINS.", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
+  { kind: "chatgpt", name: "ChatGPT", hint: "Your ChatGPT plan through Codex, on your Mac or Based server", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
+  { kind: "claude", name: "Claude plan", hint: "Your Claude plan through Claude Code, on your Mac or Based server", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
+  { kind: "openrouter", name: "OpenRouter", hint: "Claude, GPT, Gemini and more through one OpenRouter account", defaultBaseURL: "https://openrouter.ai/api/v1", needsKey: true, modelsPlaceholder: "Model ids from openrouter.ai/models, comma-separated" },
   { kind: "compatible", name: "OpenAI-compatible server", hint: "LM Studio, OpenRouter, vLLM or any server with a /chat/completions endpoint", defaultBaseURL: "", needsKey: false, optionalKey: true, modelsPlaceholder: "Model ids your server offers, comma-separated" },
 ];
 

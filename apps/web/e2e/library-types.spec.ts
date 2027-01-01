@@ -44,8 +44,8 @@ test("Library types: assign an existing database, filter, pin and create a secon
   await library.getByRole("button", { name: "Type: Pflanze" }).click();
   await page.getByRole("menuitem", { name: "Pages and databases" }).click();
   await expect(library.getByRole("listitem", { name: "Erde" })).toBeVisible();
-  // Beide Formen der Art: der bloße Text („Page“) und die Marke einer zugewiesenen Art („Boden“).
-  for (const kind of [".lib-kind:not([data-typed])", ".lib-kind[data-typed]"]) {
+  // Nur die zugewiesene Art („Boden“) steht als Marke da; „Page“ sagt schon das Zeichen davor.
+  for (const kind of [".lib-kind[data-typed]"]) {
     const row = library.locator(".lib-list .lib-row", { has: page.locator(kind) }).first();
     await expect(row.locator(".lib-kind"), kind).toBeVisible();
     const widths = await row.evaluate((el) => {

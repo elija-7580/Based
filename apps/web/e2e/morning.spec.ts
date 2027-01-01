@@ -4,6 +4,10 @@
 import { expect, test } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 import { openAgenda, openAsk } from "./phone-helpers.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
   const phone = width < 600;

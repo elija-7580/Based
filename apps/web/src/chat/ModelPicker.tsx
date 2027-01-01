@@ -34,6 +34,8 @@ interface Props {
   label?: string;
   /** Am Knopf nur der Name („ChatGPT“); `thinking` nennt dazu die Denkstufe oder zeigt ihre eigene Pille. Was extra kostet, steht immer dabei, alles Übrige im Menü. */
   short?: "name" | "thinking" | undefined;
+  /** Where the column is narrow: the name without the subscription or the usual thinking level (chat.css). */
+  brief?: boolean;
   fallback?: string;
   disabled?: boolean;
   /** `kind`: der Anbieter, dessen Zeile gewählt wurde. */
@@ -65,7 +67,7 @@ export function accountRows(config: AiConfig, rows: ModelRow[], chosen: ModelCho
   return [...stars, ...result.filter(r => !r.favorite)];
 }
 
-export function ModelPicker({ config, fixed, short, testID, label = "Model", fallback, setup, disabled }: Props) {
+export function ModelPicker({ config, fixed, short, brief, testID, label = "Model", fallback, setup, disabled }: Props) {
   useSyncExternalStore(config.subscribe, config.getState);
   const [asked, setPending] = useState<ModelRow>();
   // Gesperrt heißt ganz: auch eine schon offene Kostenfrage und die Denkstufe (Astra, E4-019).
@@ -117,7 +119,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
     if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
   };
   return <>
-    <BasedQuickPicker {...{ label, scope, title, testID }} value={selected?.id ?? value ?? ""} icon={(active || fixed?.value) && <ModelLogo model={active?.ref ?? fixed?.value} />} disabled={!!disabled}
+    <BasedQuickPicker {...{ label, scope, title, testID }} brief={!brief || unavailable ? undefined : named ?? (selected && shortTitle(config, selected, selected.choice?.model !== "auto"))} value={selected?.id ?? value ?? ""} icon={(active || fixed?.value) && <ModelLogo model={active?.ref ?? fixed?.value} />} disabled={!!disabled}
       placeholder="Search models or thinking levels…" {...(setup && !fixed ? { shortcut: visibleKeys("Mod+Shift+M") } : {})}
       options={rows.map(row => {
         const effort = row.choice?.kind === "chatgpt" ? efforts[row.choice.model] : undefined;
@@ -152,7 +154,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         else config.setModel(chosen.ref, next);
         if (next) void load(chosen.ref, next);
       }} /> : null}
-    {short !== "name" && <ThinkingPicker config={config} chosen={chosen} testID={testID + "-thinking"} onChange={think} disabled={!!disabled} />}
+    {short !== "name" && <ThinkingPicker config={config} chosen={chosen} testID={testID + "-thinking"} onChange={think} disabled={!!disabled} brief={!!brief} />}
     {pending && (nativeScreens() ? <BasedConfirm open danger={false} title="Allow separate charges?"
       description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
       actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={confirm} />
@@ -164,11 +166,11 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
 }
 
 /** Denkstufe des Modells. Ohne `chosen` die des Modells, mit dem der Chat antwortet; hat es keine, steht hier nichts. */
-export function ThinkingPicker({ config, chosen, testID, onChange, plain = false, disabled = false }: { config: AiConfig; chosen: ModelChoice | undefined; testID: string; onChange: (effort: string) => void; /** Der Name steht schon daneben. */ plain?: boolean; disabled?: boolean }) {
+export function ThinkingPicker({ config, chosen, testID, onChange, plain = false, brief = false, disabled = false }: { config: AiConfig; chosen: ModelChoice | undefined; testID: string; onChange: (effort: string) => void; /** Der Name steht schon daneben. */ plain?: boolean; /** Where the column is narrow: only the level, or the word while it is the usual one. */ brief?: boolean; disabled?: boolean }) {
   const thinking = config.thinking(chosen);
   if (!thinking) return null;
   const standard = thinking.standard?.name ?? "Default";
-  return <BasedPicker label="Thinking" testID={testID} disabled={disabled} value={thinking.value} defaultValue=""
+  return <BasedPicker label="Thinking" testID={testID} disabled={disabled} value={thinking.value} defaultValue="" short={brief ? thinking.efforts.find(e => e.id === thinking.value)?.name ?? "Thinking" : undefined}
     emptyLabel={plain ? standard : "Thinking: " + standard} onChange={onChange}
     options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
       ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />;

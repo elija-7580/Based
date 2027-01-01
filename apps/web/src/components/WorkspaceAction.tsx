@@ -3,7 +3,7 @@
 
 import { BasedButton, BasedDialog, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import type { JSONValue } from "@based/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import type { StoreClient } from "../worker/client.js";
 import { RelatedPassages } from "./RelatedPassages.js";
@@ -58,16 +58,17 @@ function ActionForm({ client, job, id, close }: Omit<ActionProps, "job"> & { job
     finally { setBusy(false); }
   };
   const read = job === "person_context";
-  const label = undo ? "Undo" : read ? "Show" : job === "update_rows" && !preview ? "Preview" : "Apply";
+  // Nur lesen braucht keinen zweiten Klick.
+  useEffect(() => { if (read) void submit(); }, []);
+  const label = undo ? "Undo" : read ? "Try again" : job === "update_rows" && !preview ? "Preview" : "Apply";
   return <BasedDialog open form onSubmit={() => { if (!result) void submit(); }} title={jobs[job]} onClose={close} busy={busy} actions={<>
     <BasedButton label="Close" variant="ghost" onClick={close} disabled={busy} />
-    {(!result || undo) && <BasedButton label={label} keys={undo ? undefined : "Mod+Enter"} variant="primary" busy={busy} onClick={() => void submit()} />}
+    {(read ? error : !result || undo) && <BasedButton label={label} keys={undo ? undefined : "Mod+Enter"} variant="primary" busy={busy} onClick={() => void submit()} />}
   </>}>
     {result ? <pre tabIndex={0}>{result}</pre> : <>
       {job === "add_log" && <BasedField autoFocus label="Title" value={title} onChange={setTitle} />}
       {job === "update_run" && <BasedPicker label="Status" value={status} options={["unchanged", "running", "needsYou", "done", "failed"].map(id => ({ id, label: id }))} onChange={setStatus} />}
-      {job === "person_context" ? <p className="t-desc">Show contact history and related records for this person.</p> :
-        <BasedTextArea autoFocus={job !== "add_log"} label={job === "update_rows" ? "Rows (JSON array, up to 200)" : job === "update_run" ? "Replacement result (optional)" : "Text"}
+      {read ? !error && <p role="status" className="t-desc">Loading…</p> : <BasedTextArea autoFocus={job !== "add_log"} label={job === "update_rows" ? "Rows (JSON array, up to 200)" : job === "update_run" ? "Replacement result (optional)" : "Text"}
           value={text} disabled={busy} onChange={value => { setText(value); setPreview(""); }}
           placeholder={job === "update_rows" ? JSON.stringify([{ id, title: "New title", values: { Status: "Done" } }]) : ""} />}
       {preview && <ChangePreview text={preview} />}

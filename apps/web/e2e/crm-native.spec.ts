@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { areaMain, areaMore } from "./area-more.js";
+import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 async function capture(page: Page, screen: string, theme: string) {
@@ -19,9 +19,9 @@ for (const theme of ["light", "dark"]) {
     await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
     await page.goto("/#customers-companies");
     const screen = page.getByTestId("customers-screen");
-    const head = page.getByTestId("area-topbar");
     await expect(screen).toHaveAttribute("data-loaded", "");
-    await areaMain(page, "New company").click();
+    // Ohne Firmen steht der Knopf in der leeren Liste statt im Kopf.
+    await page.getByTestId("customers-empty").getByRole("button", { name: /^New company/ }).click();
     const form = page.getByTestId("customers-new-company");
     await form.getByLabel("Domain").fill("https://www.acme.com/pricing");
     await expect(form.getByLabel("Company name")).toHaveAttribute("placeholder", "Acme");
@@ -43,7 +43,7 @@ for (const theme of ["light", "dark"]) {
       return (globalThis as unknown as { __based: { client: Client } }).__based.client.command({ op: "createPage", title: "Daily notes" });
     });
     await page.goto("/#customers-companies");
-    await expect(head.getByText("Partners", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("customers-nav-companies")).toHaveText("Partners");
     await areaMore(page, /^Remove from Favorites/);
     await areaMore(page, /^Embed in page/);
     await page.getByTestId("page-picker").getByText("Daily notes").click();

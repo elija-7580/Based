@@ -403,7 +403,7 @@ it("E5-010: Umbenennen schickt nur den Namen, beim Agenten wie beim Squad", asyn
 });
 
 const board = (s: AgentSnapshot, readOnly = false, approvals: object[] = [], decide = vi.fn(async () => undefined)) =>
-  <SquadsBoard client={client} snap={s} now={1} readOnly={readOnly} approvals={approvals as never} decide={decide} onNavigate={() => {}} onEdit={() => {}} />;
+  <SquadsBoard client={client} snap={s} now={1} readOnly={readOnly} approvals={approvals as never} decide={decide} onNavigate={() => {}} onAssign={() => {}} onEdit={() => {}} />;
 const addAgent = async (name: string) => {
   view.press(/^Add agent/);
   const items = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].filter((o) => o.textContent?.includes(name));
@@ -492,11 +492,11 @@ it("E5-024: Schreibziele, Skills und Verbindungen laden nach einem Fehler nach",
   answers.set("connections", () => { if (broken) throw new Error("offline"); return []; });
   mount(<AgentForm client={client} snap={snap({ agents: [rec("a", "Ada", {})] })} id="a" onClose={() => {}} />);
   await vi.waitFor(() => expect(text()).toContain("Could not load the skills"));
-  expect(text()).not.toContain("None shared");
   broken = false;
   buttons("Try again")[0]!.click();
   await vi.waitFor(() => expect(text()).toContain("Sources"));
-  expect(text()).toContain("None shared");
+  // Nichts freigegeben: kein leerer Abschnitt
+  expect(text()).not.toContain("Could not load");
 });
 
 it("E5-029: die Leitung in eine volle Reihe ziehen überschreitet das Limit nicht", () => {

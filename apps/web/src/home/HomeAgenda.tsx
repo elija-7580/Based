@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { dayStart, dayText, type HomeList } from "@based/brain/home";
 import type { CalendarEvent } from "@based/brain/calendar";
@@ -14,15 +14,11 @@ import type { CallListItem } from "../worker/calls.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import "./desktopAgenda.css";
 
-export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay, all, now, events, notice, desktop, allWork, onAllWork }: {
+export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay, all, now, events, desktop, allWork, onAllWork }: {
   desktop?: boolean; allWork?: boolean; onAllWork?: () => void;
   lastMeeting: boolean; client: StoreClient; state: ShellState; onNavigate: (route: Route) => void;
-  notice?: string | undefined;
   events: readonly CalendarEvent[]; day: number | undefined; onDay: (day: number | undefined) => void; all: HomeList; now: number;
 }) {
-  const lang = document.documentElement.lang || navigator.language || "en";
-  const dates = useMemo(() => new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short" }), [lang]);
-  const weekdays = useMemo(() => new Intl.DateTimeFormat(lang, { weekday: "short" }), [lang]);
   const [recent, setRecent] = useState<CallListItem>();
   useEffect(() => {
     if (!lastMeeting || !state.ready || !commandVisible("calls")) return;
@@ -45,22 +41,21 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
       </nav>
     </header>
     <div className="agenda-date t-meta">
-      <span>{dates.format(selected ?? now)}</span>
+      <span>{dayText(selected ?? now, "weekdayDay")}</span>
       {desktop && onAllWork && <BasedButton label={allWork ? "Today" : "All work"} variant="ghost"
         onClick={allWork ? () => onDay(undefined) : onAllWork} />}
-      {notice && <span role="status">{notice}</span>}
     </div>
     <ol className="agenda-strip" aria-label="Next seven days" data-chosen={days.includes(selected ?? NaN) ? "" : undefined}>
       {days.map((at, i) => {
         const date = new Date(at);
-        const label = dayText(at, "long");
+        const label = dayText(at, "long"), weekday = dayText(at, "weekday");
         // Desktop counts just what can be opened here, excluding elapsed or snoozed appointments.
         const count = desktop ? all.items.filter(item => onAgendaDay(item, at)).length
           : daySchedule(events, at).length + all.items.filter(item => item.kind === "due" && onAgendaDay(item, at)).length;
         const active = at === selected;
         const action = !active ? "Show " : !desktop ? "Show all days, selected " : i === 0 ? "Selected " : "Show today, selected ";
         return <li key={at} data-today={i === 0 ? "" : undefined} data-active={active ? "" : undefined}>
-          <span className="t-meta" aria-hidden="true" data-short={weekdays.format(date).slice(0, 2)}>{i === 0 ? "Today" : weekdays.format(date)}</span>
+          <span className="t-meta" aria-hidden="true" data-short={weekday.slice(0, 2)}>{i === 0 ? "Today" : weekday}</span>
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
             ariaLabel={action + label + ", " + count + (all.groups.some(g => g.cut?.includes(at)) ? "+" : "") + " scheduled"}
             onClick={() => onDay(active || (desktop && i === 0) ? undefined : at)} />

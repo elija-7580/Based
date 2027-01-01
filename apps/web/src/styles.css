@@ -274,7 +274,6 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 .synced { margin-top: auto; padding: var(--space-3); display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .dot.error-dot { background: var(--danger); }
 .dot { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--line); flex: none; }
-.dot.synced-dot { background: var(--synced); }
 
 .main { flex: 1; min-width: 0; min-height: 0; padding: var(--space-3) var(--space-3) var(--space-3) 0; display: flex; }
 [data-sidebar="hidden"] .main { padding-left: var(--space-3); }
@@ -408,11 +407,12 @@ html:not([data-phone]) {
     max-height: min(8lh, round(down, min(28dvh, max(3lh, 45dvh - var(--composer-rest, 0px))), 1lh));
   }
   .composer-bar { gap: var(--space-1); flex-wrap: wrap; }
-  /* The selected recipient and access are read together with the existing model controls, above the action row. */
-  .composer-context { display: flex; flex: 0 0 100%; align-items: center; flex-wrap: wrap; gap: var(--space-1); min-width: 0; padding-block-end: var(--space-1); border-bottom: 1px solid var(--line); }
+  /* One row of controls (1. 1. 2027): what goes in on the left, who answers on the right, next to Send.
+     Too narrow for both, the choices move next to Send in a second row instead of losing their names. */
+  .composer-context { display: flex; flex: 1 1 max-content; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-1); }
   .composer-context .home-planner { display: contents; }
   .request-context { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .composer-context .request-context { color: var(--ink); font-weight: var(--type-label-weight); padding-inline: var(--space-2); }
+  .composer-context .request-context { color: var(--muted); font-weight: var(--type-label-weight); padding-inline: var(--space-2); }
   .composer-bar :is(.based-quick, .based-picker) { min-width: 0; max-width: 100%; }
   .composer-bar :is(.based-quick-trigger, .based-picker .astryx-button) {
     min-width: 0; min-height: var(--control-md); padding-inline: var(--space-2); gap: var(--space-1); border-color: transparent; border-radius: var(--radius-md);
@@ -694,7 +694,6 @@ html:not([data-phone]) {
 
 .page-grid { max-width: var(--page-measure); display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--space-3); }
 .margin-note { text-align: right; padding-top: var(--space-1); }
-.meta-line { display: flex; gap: var(--space-4); margin-top: var(--space-2); flex-wrap: wrap; }
 .prose { display: flex; flex-direction: column; gap: var(--space-3); }
 .code-block { background: var(--surface-soft); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); }
 .todo { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-1) 0; cursor: pointer; }
@@ -982,8 +981,6 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .notion-import { display: flex; flex-direction: column; gap: var(--space-3); }
 .dialog:has(.notion-import) { width: min(600px, 92vw); max-height: 86vh; }
 .notion-import > p { margin: 0; }
-.notion-help > summary { cursor: pointer; color: var(--muted); padding: var(--space-1) 0; }
-.notion-help[open] > summary { margin-bottom: var(--space-2); }
 .notion-steps { list-style: decimal; margin: 0; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6); border-radius: var(--radius-lg); background: var(--surface-raised); display: flex; flex-direction: column; gap: var(--space-1); }
 .notion-steps strong { color: var(--ink); font-weight: var(--type-meta-weight); }
 .field-row { display: flex; gap: var(--space-2); }
@@ -1068,7 +1065,6 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 /* BSD-317: Hybrid-Notion-Import (Export-ZIP + API) */
 .hybrid-zip { align-items: center; }
 .hybrid-zip-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); }
-.hybrid-zip-name[data-empty] { color: var(--muted); }
 .hybrid-note { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised); }
 .hybrid-note > p { margin: 0; flex: 1; min-width: 0; }
 .hybrid-note strong { color: var(--ink); font-weight: var(--type-meta-weight); }
@@ -1114,7 +1110,6 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .sync-card-row { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); }
 .sync-card-label { color: var(--muted); }
 .sync-card-value { overflow-wrap: anywhere; }
-.sync-card-hint { color: var(--muted); padding-top: var(--space-1); }
 
 /* Element-System (docs/design/elements.md, Stil „Feine Kante“, 21.12.2026): Felder haben eine dünne Kante wie Buttons; den Fokus zeigt allein der Fokusrahmen. */
 /* BSD-616: das mehrzeilige Feld (.astryx-text-area: Problem melden, Formular, Einstellungen) genauso. */
@@ -1301,7 +1296,6 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
   .page:not(.page-database):not(:has(.page-cover)) { padding-top: var(--space-2); }
   .page:not(.page-database) > .page-grid { row-gap: var(--space-2); }
   .page:not(.page-database) .page-head { margin-bottom: 0; }
-  .page:not(.page-database) .meta-line { min-height: var(--control-md); align-items: center; margin-top: 0; gap: var(--space-2); }
   .page-icon-row:has(.page-comment-jump) { flex-wrap: wrap; }
   .page-comment-jump { margin-inline-start: auto; }
   .page:has(.backlinks button) .page-links-jump,

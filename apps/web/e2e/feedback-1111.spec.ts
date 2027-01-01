@@ -30,7 +30,11 @@ test("schmale Seitenleiste: Trash und Settings bleiben ganz sichtbar, der Status
     expect(b.x + b.width).toBeLessThanOrEqual(side.x + side.width);
   }
   // auch mit langem Status (z. B. „· 411 files uploading“) bleibt die Zeile in der Leiste
-  await page.getByTestId("sync-status").locator(".synced-text").evaluate((el) => { el.textContent = "On this device · 411 files uploading"; });
+  await page.evaluate(() => {
+    const { client } = (globalThis as unknown as { __based: { client: { getState(): { status: object }; set(patch: object): void } } }).__based;
+    client.set({ status: { ...client.getState().status, state: "offline", assets: { uploads: 411, downloads: 0, failed: 0, paused: "offline" } } });
+  });
+  await expect(page.getByTestId("sync-status")).toHaveText(/411 files/);
   const status = (await page.getByTestId("sync-status").boundingBox())!;
   expect(status.x + status.width).toBeLessThanOrEqual(side.x + side.width);
   await tools.getByRole("button", { name: "Settings" }).click();

@@ -11,17 +11,15 @@ import { HomeAgenda } from "./HomeAgenda.js";
 
 vi.mock("../shell/beta.js", () => ({ commandVisible: () => true }));
 
-it.each(["de-AT", "en-GB"])("keeps the calendar reachable across a month boundary in %s", lang => {
+it.each(["de-AT", "en-GB"])("keeps the calendar reachable across a month boundary and writes US dates on a page in %s", lang => {
   const before = document.documentElement.lang;
   document.documentElement.lang = lang;
   const now = +new Date(2026, 11, 31, 10), day = +new Date(2027, 0, 1);
   const go = vi.fn(), select = vi.fn();
   const view = mount(<HomeAgenda lastMeeting={false} client={{} as StoreClient} state={{ ready: false } as ShellState}
-    onNavigate={go} day={day} onDay={select} now={now} events={[]} all={{ groups: [], items: [], waiting: 0 }}
-    notice="Calendar sync incomplete" />);
+    onNavigate={go} day={day} onDay={select} now={now} events={[]} all={{ groups: [], items: [], waiting: 0 }} />);
   try {
-    expect(view.text()).toContain(new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short" }).format(day));
-    expect(view.text()).toContain("Calendar sync incomplete");
+    expect(view.text()).toContain("Fri, Jan 1");
     const days = [...document.querySelectorAll(".agenda-strip li")];
     expect(days).toHaveLength(7);
     expect(days[0]?.hasAttribute("data-today")).toBe(true);
@@ -76,7 +74,7 @@ it("names separate schedule and due sections for the same date and keeps their o
   try {
     const groups = [...view.host.querySelectorAll('[role="group"]')];
     const headings = groups.map(group => document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent);
-    expect(headings).toEqual(["Schedule1", "Due today1"]);
+    expect(headings).toEqual(["Schedule", "Due today"]);
     groups.forEach((group, i) => {
       group.querySelector<HTMLElement>('[role="option"]')!.click();
       expect(select).toHaveBeenLastCalledWith(list.items[i]!.key);

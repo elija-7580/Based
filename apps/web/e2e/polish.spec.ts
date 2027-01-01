@@ -3,6 +3,7 @@ import { areaMore } from "./area-more.js";
 import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor, focusEditorEnd } from "./editor-helpers.js";
+import { classicHome } from "./classic-home.js";
 
 // Feinschliff (docs/quality/checklist.md): Mängel aus dem Durchgang vom 11. 11., jeweils mit einem Test, der den
 // Rückfall verhindert.
@@ -12,12 +13,21 @@ const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
 
 async function fresh(page: Page) {
   await page.goto("/");
+  // Erst wenn Home seine Ansicht gelesen hat: sonst schreibt die App nach dem Leeren den Standard, und classicHome gilt nicht mehr.
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
 }
 
+/** Ein Zustand der Synchronisierung, den der Worker hier nicht von selbst meldet. */
+const forceStatus = (page: Page, patch: { state: string; persistent?: boolean }) => page.evaluate((p) => {
+  const { client } = (globalThis as unknown as { __based: { client: { getState(): { status: object }; set(patch: object): void } } }).__based;
+  client.set({ status: { ...client.getState().status, ...p } });
+}, patch);
+
 test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz sichtbar", async ({ page }) => {
+  await classicHome(page);
   for (const [width, height] of [[1280, 820], [1280, 720], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
     await fresh(page);
@@ -38,13 +48,14 @@ test("Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz si
 
 // 22.12.2026: In 900 × 600 war „Events“ am Rand der Tagesspalte abgeschnitten und „No model“ auf „N…“ gekürzt.
 test("Home in 900 × 600: Umschalter der Projekte und Modellauswahl stehen ganz da", async ({ page }) => {
+  await classicHome(page);
   await page.setViewportSize({ width: 900, height: 600 });
   await fresh(page);
   const column = (await page.locator(".home-side").boundingBox())!;
   const timeline = (await page.getByRole("radio", { name: "Timeline" }).boundingBox())!;
   expect(timeline.x + timeline.width).toBeLessThanOrEqual(column.x + column.width);
   await expect(page.locator(".home-dock").getByRole("button", { name: "Send", exact: true })).toBeInViewport({ ratio: 1 });
-  const model = page.getByTestId("home-planner").getByText("No model", { exact: true });
+  const model = page.getByTestId("home-planner").getByText("Set up a model", { exact: true });
   expect(await model.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
 
@@ -81,29 +92,23 @@ test("Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit d
   expect(color).toBe(ink);
 });
 
-test("Seitenleiste: Sync-Status in der offenen Leiste immer mit Punkt und ungekürztem Text (BSD-308)", async ({ page }) => {
+test("Seitenleiste: Der Sync-Status steht nur da, wenn etwas nicht stimmt, mit Punkt und ungekürztem Text (BSD-308)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   const status = page.getByTestId("sync-status");
-  const text = status.locator(".synced-text");
-  const set = (state: string, label: string) => status.evaluate((el, [s, l]) => {
-    el.setAttribute("data-state", s!);
-    el.querySelector(".synced-text")!.textContent = l!;
-  }, [state, label]);
-
-  for (const [state, label] of [["local", "On this device"], ["synced", "Synced"]] as const) {
-    await set(state, label);
+  const text = status.locator(".nav-row-label");
+  await expect(status).toHaveClass("sr-only"); // gespeichert: nur für Screenreader
+  await expect(status).toHaveText("On this device");
+  const settings = page.getByRole("button", { name: "Settings", exact: true }), before = (await settings.boundingBox())!;
+  await forceStatus(page, { state: "memory", persistent: false });
+  await expect(status).toHaveAttribute("aria-label", "Sync status: Not saved");
+  expect(await settings.boundingBox()).toEqual(before); // Papierkorb und Einstellungen bleiben stehen
+  for (const [state, label] of [["memory", "Not saved"], ["offline", "Offline"], ["error", "Sync error"], ["readonly", "Read-only"]] as const) {
+    await forceStatus(page, { state });
+    await expect(text, state).toHaveText(label);
     await expect(text, state).toBeVisible();
     expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth), `${state} ungekürzt`).toBe(true);
     await expect(status.locator(".dot")).toBeVisible();
-    await expect(status).toHaveText(label); // bleibt für Screenreader lesbar
-    // BSD-422: statt Tooltip eine Karte mit Details (eigener Test unten); der Name bleibt für Screenreader
-    await expect(status).toHaveAttribute("aria-label", /^Sync status: /);
-  }
-  for (const [state, label] of [["memory", "Not saved"], ["offline", "Offline"], ["error", "Sync error"], ["readonly", "Read-only"], ["syncing", "Syncing…"], ["starting", "Opening…"]] as const) {
-    await set(state, label);
-    await expect(text, state).toBeVisible();
-    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth), `${state} ungekürzt`).toBe(true);
   }
 });
 
@@ -449,13 +454,14 @@ test("Luft unter der letzten Zeile nur auf langen Seiten", async ({ page }) => {
 // Zustand, Klick öffnet Einstellungen → Sync.
 test("Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet die Sync-Einstellungen", async ({ page }) => {
   await fresh(page);
+  await forceStatus(page, { state: "memory", persistent: false });
   const status = page.getByTestId("sync-status");
   const card = page.getByTestId("sync-card");
   await expect(card).toBeHidden();
   await status.hover();
   await expect(card).toBeVisible();
   await expect(card).toContainText("Stored");
-  await expect(card).toContainText(/This device only|In memory only/); // WebKit: frisches Profil ohne OPFS
+  await expect(card).toContainText("In memory only");
   await expect(card).toContainText("Status");
   // Karte ganz im Fenster und über dem Status
   const box = (await card.boundingBox())!;
@@ -480,10 +486,10 @@ test("Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet di
   }
   await page.mouse.move(700, 400);
   await expect(card).toBeHidden();
-  await status.focus();
+  await status.getByRole("button").focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
-  await expect(status).toBeFocused();
+  await expect(status.getByRole("button")).toBeFocused();
   await expect(card).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#prefs-sync/);
@@ -791,6 +797,8 @@ test("Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const list = dialog.getByTestId("import-sources");
+  await expect(list).toBeHidden();
+  await dialog.getByText("Where to find your export").click();
   await expect(list.locator("dt")).toHaveCount(14);
   await expect(list.locator("dt").first()).toHaveText("Notion");
   await expect(list.locator(".import-sources-row").filter({ hasText: "Obsidian" })).toContainText("Canvases and Excalidraw drawings become boards");
@@ -880,7 +888,7 @@ test("Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort 
   const cal = page.getByTestId("calendar-screen");
   await expect(cal.getByTestId("calendar-empty")).toHaveText("No events");
   await expect(cal.getByLabel("Time grid")).toBeVisible();
-  await page.getByTestId("area-topbar").getByRole("button", { name: "New event" }).click();
+  await page.locator(".area-topbar").getByRole("button", { name: "New event" }).click();
   await expect(page.getByTestId("event-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("event-dialog")).toBeHidden();
@@ -916,7 +924,7 @@ test("Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agent
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const tops: Record<string, number> = {};
-  for (const [hash, name] of [["library", "Library"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", "Calendar"], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Tasks"]] as const) {
+  for (const [hash, name] of [["library", "Pages"], ["notifications", "Notifications"], ["trash", "Trash"], ["calendar", /\d{4}$/], ["team", "Agents"], ["connections", "Connections"], ["tasks", "Task list"]] as const) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const h1 = page.getByRole("heading", { level: 1, name, exact: true });
     await expect(h1).toBeVisible();
@@ -1053,9 +1061,9 @@ test("Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma", async (
   });
   expect(out).not.toMatch(/unknown|error/i);
   await page.goto("/#library");
-  await expect(page.getByTestId("library-count")).toContainText(/1,0\d\d items/);
-  await expect(page.getByTestId("library-count")).toHaveCSS("font-variant-numeric", "normal");
   await page.getByRole("searchbox").first().fill("Second Brain");
+  await expect(page.getByTestId("library-count")).toContainText(/of 1,0\d\d items/);
+  await expect(page.getByTestId("library-count")).toHaveCSS("font-variant-numeric", "normal");
   const row = page.getByRole("listitem").filter({ hasText: "Second Brain" }).first();
   await expect(row).toBeVisible();
   await expect(row).not.toContainText("phosphor:");
@@ -1093,6 +1101,7 @@ async function seedRuns(page: Page) {
 }
 
 test("Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt", async ({ page }) => {
+  await classicHome(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await seedRuns(page);
@@ -1141,6 +1150,7 @@ test("Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“", async ({ 
 });
 
 test("Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab", async ({ page }) => {
+  await classicHome(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#tasks");
   const tracker = page.getByTestId("tasks-tracker");
@@ -1258,7 +1268,7 @@ test("900 × 600: Chat-Modell über der Aktionszeile mit Senden, Customers-Suche
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#chat");
   const field = page.getByTestId("chat-page").locator(".composer-field");
-  const model = field.getByRole("group", { name: "Message context" }).getByTestId("chat-model").getByText("No model", { exact: true });
+  const model = field.getByRole("group", { name: "Message context" }).getByTestId("model-setup").getByText("Set up a model", { exact: true });
   // Knapp über der Grenze, an der die Seitenleiste einklappt, brach Senden aus der Aktionszeile um (CI-Schrift, 12.12.).
   for (const width of [900, 880]) {
     await page.setViewportSize({ width, height: 600 });
@@ -1269,6 +1279,8 @@ test("900 × 600: Chat-Modell über der Aktionszeile mit Senden, Customers-Suche
   await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 900, height: 600 });
 
+  // Gesucht wird, sobald es etwas zu suchen gibt
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { customers(q: object): Promise<unknown> } } }).__based.client.customers({ op: "createCompany", name: "Acme", domain: "acme.example" }));
   await page.goto("/#customers-companies");
   await expect(page.getByRole("searchbox", { name: "Search companies" })).toBeVisible();
   const [q, l] = [(await page.locator(".cust-search").boundingBox())!, (await page.locator(".cust-bar").boundingBox())!];
@@ -1325,6 +1337,7 @@ test("Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Tast
 });
 
 test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page }) => {
+  await classicHome(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);
   await seedRuns(page);
@@ -1375,14 +1388,14 @@ test("Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den I
   await expect(page.locator(".panel .settings-nav")).toHaveCount(1);
 
   await page.goto("/#team");
-  await expect(page.getByTestId("area-topbar").getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Agents");
+  await expect(page.locator(".area-topbar").getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Agents");
   await page.locator("main .panel").first().focus();
   expect(await page.locator("main .panel").first().evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
 
   await page.goto("/#customers");
   // Der Bereich steht seit 26.12.2026 als Kopf über seiner Spalte, nicht noch einmal im Pfad.
   await expect(page.getByTestId("area-column-head")).toHaveText("Library");
-  await expect(page.getByTestId("area-topbar").locator(".crumb-label")).toHaveCount(0);
+  await expect(page.locator(".area-topbar").locator(".crumb-label")).toHaveCount(0);
 });
 
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Aufgabe zeigte nur „Search… / New page“ – die Tabelle hatte als
@@ -1474,7 +1487,7 @@ test("Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in T
   await fresh(page);
   await page.goto("/#team");
   await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
-  await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
+  await page.locator(".area-topbar").getByRole("button", { name: /^Assign task/ }).click();
   const dialog = page.getByTestId("team-assignment");
   await expect(dialog.getByTestId("team-no-model")).toContainText("No model is set up yet");
   await dialog.getByRole("textbox", { name: "Task" }).fill("Offene Aufgaben zusammenfassen");
@@ -1516,15 +1529,16 @@ test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N
   await fresh(page);
   const areas: Record<string, string | undefined> = {
     home: "New idea", notifications: "New idea", library: "New page", tasks: "New task", calendar: "New event", meetings: "New meeting",
-    calls: "New meeting", customers: "New person", "customers-companies": "New company", drive: "Upload files", team: "Assign task",
-    "team-runs": "Assign task", "team-squads": "New squad", "team-routines": "New routine", "team-plans": "New plan", "team-projects": "New project",
+    // Companies, Drive, Squads und Plans sind hier leer: dort steht der Knopf in der Mitte statt im Kopf (review-library.spec).
+    calls: "New meeting", customers: "New person", "customers-companies": undefined, drive: undefined, team: "Assign task",
+    "team-runs": "Assign task", "team-squads": undefined, "team-routines": "New routine", "team-plans": undefined, "team-projects": "New project",
     graph: undefined, trash: undefined,
   };
   for (const [hash, label] of Object.entries(areas)) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     // Home und Notifications haben beide „New idea“. Erst nach dem Wechsel die neue Leiste messen.
     if (hash === "notifications") await expect(page.getByTestId("notifications-screen")).toBeVisible();
-    const bar = page.getByTestId("area-topbar");
+    const bar = page.locator(".area-topbar");
     const text = bar.locator("[data-area-actions] button").filter({ hasText: /[a-z]{2}/ });
     if (label) {
       await expect(text, hash).toHaveCount(1);

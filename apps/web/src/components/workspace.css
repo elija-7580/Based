@@ -1,8 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
-/* Eine Leiste (22.12.2026, elements.md „Leiste“): Kopf, Create, Bereiche mit Unterseiten, Seitenbaum, Fuß. */
+/* Eine Leiste (22.12.2026, elements.md „Leiste“): Kopf, Create, Bereiche mit Unterseiten, Seitenbaum, Fuß.
+   Zwei Kanten für alles (01.01.2027): Jedes Zeichen steht mittig in einer Spalte von --space-5, jeder Name beginnt
+   --space-2 dahinter. Das gilt für Workspace, Create, Bereiche, Seiten und die Knöpfe am Fuß. */
+.sidebar-view { --row-hover: color-mix(in srgb, var(--selected) 45%, var(--sidebar)); }
+.area-column { --row-hover: color-mix(in srgb, var(--selected) 45%, var(--bg)); }
+/* Überfahren ist nur ein Hauch, gewählt ist die Fläche (Elijá, 01.01.2027: beides sah gleich aus und wuchs zu einem Klotz
+   zusammen). Der durchsichtige Rand lässt zwischen zwei Flächen Luft, die Zeile bleibt zum Klicken lückenlos. */
+.sidebar-view :is(.sidebar-create, .workspace-nav .rail-btn, .tree-row), .area-column .nav-row { border: 0 solid transparent; border-block-width: 1px; background-clip: padding-box; }
 .sidebar .sidebar-view {
-  --nav-row: var(--control-md);
   padding: var(--space-3) var(--space-3) var(--space-2);
   gap: 0;
   min-height: 0;
@@ -12,28 +18,32 @@
 }
 .sidebar-view .workspace-head { display: flex; align-items: center; flex: none; min-height: var(--control-md); margin-bottom: var(--space-1); }
 .sidebar-view .workspace-head .based-menu-host { flex: 1 1 0; min-width: 0; }
-.sidebar-view .workspace-head .based-menu-host .astryx-button { justify-content: flex-start; padding-inline: var(--space-2) 0; }
+.sidebar-view .workspace-head .based-menu-host .astryx-button { justify-content: flex-start; padding-inline: var(--space-3) 0; }
 .sidebar-view .workspace-head .t-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-view .workspace-head :is(.sidebar-search, .sidebar-hide) { width: var(--control-sm); height: var(--control-sm); margin: 0; opacity: 1; color: var(--muted); }
+.sidebar-view { --nav-row: var(--control-md); }
+/* Create steht in derselben Spalte wie alles darunter. Nur das Plus ist eine Fläche, so groß wie das Zeichen des Workspace. */
 .sidebar-create {
-  display: flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; min-height: var(--control-md); margin-bottom: var(--space-2);
-  border: 0; border-radius: var(--radius-control); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink);
-  font: var(--weight-heading) var(--type-ui-size)/1 var(--font-ui); cursor: pointer; user-select: none;
+  display: flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--control-md); margin-bottom: var(--space-1); padding: 0 var(--space-3);
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink);
+  font: var(--type-meta-weight) var(--type-ui-size)/1 var(--font-ui); text-align: start; cursor: pointer; user-select: none;
 }
+.sidebar-view :is(.sidebar-create, .workspace-nav .rail-btn) > svg:first-child { width: var(--space-5); flex: none; }
+.sidebar-create > svg:first-child { box-sizing: border-box; height: var(--space-5); padding: var(--space-1); border-radius: var(--radius-sm); background: var(--surface-card); box-shadow: var(--shadow-control); }
 .sidebar-create[data-size="compact"] { min-height: var(--control-sm); }
 .sidebar-create[data-size="large"] { min-height: var(--control-lg); }
-.sidebar-create:hover { background: var(--surface-soft); }
+.sidebar-create:hover { background-color: var(--row-hover); }
 /* Bereiche: Symbol, Name, rechts die Zahl. Bei wenig Höhe rollt dieser Teil, der Seitenbaum behält drei Zeilen. */
 .workspace-nav { display: flex; flex-direction: column; flex: 0 1 auto; min-height: calc(4 * var(--nav-row)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .sidebar-view .workspace-nav .rail-btn {
-  position: relative; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); flex: none;
+  position: relative; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); flex: none;
   width: 100%; height: var(--nav-row); padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--ink);
 }
 .sidebar-view .workspace-nav .rail-btn > * { pointer-events: none; flex: none; }
 .sidebar-view .workspace-nav .rail-btn > svg { color: var(--muted); }
 .sidebar-view .workspace-nav .rail-btn .rail-label { flex: 1 1 0; min-width: 0; max-width: none; text-align: start; font-size: var(--type-ui-size); font-weight: var(--type-meta-weight); letter-spacing: normal; }
-.sidebar-view .workspace-nav .rail-btn:hover { background: var(--selected); }
-.sidebar-view .workspace-nav .rail-btn[aria-current="page"] { background: var(--selected); }
+.sidebar-view .workspace-nav .icon-btn.rail-btn:hover { background: var(--row-hover) padding-box; }
+.sidebar-view .workspace-nav .icon-btn.rail-btn[aria-current="page"] { background: var(--selected) padding-box; }
 .sidebar-view .workspace-nav .rail-btn[aria-current="page"] > svg { color: var(--accent); }
 .sidebar-view .workspace-nav .rail-btn[aria-current="page"] .rail-label { font-weight: var(--weight-heading); }
 .sidebar-view .rail-btn:focus-visible { outline-offset: calc(-1 * var(--space-half)); }
@@ -51,30 +61,41 @@
 .sidebar-view .rail-more.rail-more-open > .rail-btn:first-child { flex: 1 1 0; min-width: 0; }
 .sidebar-view .rail-more.rail-more-open > [data-testid="rail-more"] { flex: none; width: var(--nav-row); justify-content: center; padding: 0; }
 .sidebar-view .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
-/* Fuß: Stand der Synchronisierung, daneben Papierkorb und Einstellungen als Symbole. */
+/* Fuß: Stand der Synchronisierung (nur bei Abweichung), daneben Papierkorb und Einstellungen als Symbole. */
 .sidebar-foot { display: flex; align-items: center; gap: var(--space-1); flex: none; margin-top: auto; padding-top: var(--space-1); }
 .sidebar-foot .synced-row { flex: 1 1 0; min-width: 0; }
-.workspace-tools { display: flex; flex: none; gap: var(--space-half); }
-.sidebar-view .workspace-tools .rail-btn { position: relative; width: var(--control-sm); height: var(--control-sm); border-radius: var(--radius-md); color: var(--muted); }
-.sidebar-view .workspace-tools .rail-btn:hover { background: var(--selected); color: var(--ink); }
-.sidebar-view .workspace-tools .rail-btn[aria-current="page"] { background: var(--selected); color: var(--accent); }
+.workspace-tools { display: flex; flex: none; gap: var(--space-half); padding-inline-start: var(--space-2); }
+.sidebar-view .workspace-tools .rail-btn { position: relative; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-md); color: var(--muted); }
+.sidebar-view .workspace-tools .icon-btn.rail-btn:hover { background: var(--row-hover); color: var(--ink); }
+.sidebar-view .workspace-tools .icon-btn.rail-btn[aria-current="page"] { background: var(--selected); color: var(--accent); }
 .sidebar-view .workspace-tools .rail-btn > * { pointer-events: none; }
 .sidebar-view .workspace-tools .rail-btn .nav-icon-badge { display: none; }
 .sidebar-view .workspace-tools .rail-btn.nav-drop-before { box-shadow: inset var(--space-half) 0 var(--focus-ring); }
 .sidebar-view .workspace-tools .rail-btn.nav-drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 var(--focus-ring); }
 /* Seitenbaum: dieselbe Kante wie die Bereiche, die offene Seite in Grau (Blau ist nur, was auf dich wartet, und Knöpfe). */
 .sidebar-view .tree { min-height: calc(3 * var(--space-6)); margin-top: var(--space-3); }
-.sidebar-view .tree-header { padding-inline-start: var(--space-3); }
+/* Die Überschrift steht dicht über ihren Zeilen und mit Abstand unter dem Abschnitt davor, bei gleicher Zeilenhöhe. */
+.sidebar-view .tree-header { padding-inline-start: calc(var(--space-3) + var(--space-1)); }
+.sidebar-view .tree-header-label { padding-block-start: var(--space-2); }
+.sidebar-view .tree-header .tree-action { align-self: flex-end; }
+/* Aktionen einer App erscheinen wie die einer Seite beim Überfahren, mit dem Fokus und solange ihr Menü offen ist. */
+@media (hover: hover) {
+  .sidebar-view .tree-row > .based-menu-host { opacity: 0; }
+  .sidebar-view .tree-row:hover > .based-menu-host, .sidebar-view .tree-row:focus-within > .based-menu-host, .sidebar-view .tree-row:has([aria-expanded="true"]) > .based-menu-host { opacity: 1; }
+}
 .sidebar-view .tree-row { --tree-gap: var(--space-2); }
-.sidebar-view .tree-row.active { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
+.sidebar-view .tree-row:hover { --row-fill: var(--row-hover); background-color: var(--row-hover); }
+.sidebar-view .tree-row:is(.active, .picked) { --row-fill: var(--selected); background-color: var(--selected); }
+.sidebar-view .tree-row > .tree-actions { background: linear-gradient(to right, transparent, var(--row-fill, var(--sidebar)) var(--space-2)); }
+.area-column .nav-row:hover { background: var(--row-hover) padding-box; }
+.area-column .nav-row[aria-current="page"] { background: var(--selected) padding-box; }
+.sidebar-view .tree-row.active { color: var(--ink); font-weight: var(--weight-heading); }
+/* Dieselbe Seite noch einmal (Favorites und Private): gefüllt ist immer nur eine Zeile, die andere nur fett. */
+.sidebar-view .tree-row.active-again:not(.picked) { color: var(--ink); font-weight: var(--weight-heading); }
 .layout-options { display: grid; gap: var(--space-3); justify-items: start; min-width: 0; }
 .layout-options > p { margin: 0; }
-@container workspace (max-width: 14rem) {
- .sidebar-view :is(.workspace-nav,.workspace-tools) .rail-btn { padding-inline: var(--space-1); gap: var(--space-1); }
-}
 @media (max-height: 40rem) {
  .sidebar-view .workspace-head { padding-bottom: 0; }
- .sidebar-view { --nav-row: var(--control-sm); }
  .sidebar-view .workspace-nav { max-height: 64dvh; padding-bottom: 0; }
  .sidebar-view .tree { min-height: calc(2 * var(--space-6)); margin-top: var(--space-1); }
  .sidebar-view .sidebar-files { display: grid; grid-template-columns: auto minmax(0,1fr); }
@@ -115,23 +136,18 @@
   .time-navigation ~ .area-actions .based-button-keys { display: none; }
 }
 .chat-setup { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-2); }
-.chat-setup p { margin: 0; flex: 1 0 100%; }
 .chat-setup .ai-actions { flex-wrap: wrap; }
-/* Niedriges Fenster: ein Satz und ein Weg in einer Zeile; die Anbieter stehen dahinter (Astra, 26. 12. 2026, Befund 71). */
+/* Niedriges Fenster: Der Weg zum Modell steht im Feld, die Anbieter dahinter (Astra, 26. 12. 2026, Befund 71). */
 @media (max-height: 43rem) {
-  .shell:not([data-phone]) .chat-setup { flex-wrap: nowrap; p { flex: 0 1 auto; } .ai-actions { display: none; } }
+  .shell:not([data-phone]) .chat-setup { display: none; }
 }
 
 html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + var(--space-2)); }
-.sidebar-view .synced-row .synced:is([data-state="local"], [data-state="synced"]):not([data-assets]) .synced-text {
-  position: static; width: auto; height: auto; clip: auto; color: var(--muted);
-}
-.sidebar-view .synced-row .synced { padding-inline: var(--space-2); }
-.sidebar-view .synced-row .synced:hover { background: var(--selected); }
-.sidebar-view .tree-type { max-width: 40%; overflow: hidden; flex-shrink: 0; }
-.sidebar-view .tree-type > * { background: none; color: var(--muted); font-weight: var(--type-meta-weight); }
-.sidebar-view .tree-type > *::before { display: none; }
-.tree-row:hover > .tree-type, .tree-row:focus-within > .tree-type { visibility: hidden; }
+/* Der Fuß nennt den Stand nur, wenn etwas nicht stimmt (syncConcern); dann ist er eine Zeile über den freien Platz. */
+.sidebar-view .synced-row .synced { color: var(--ink); }
+.sidebar-view .synced-row .synced:has(> .nav-row) { padding: 0; }
+.sidebar-view .synced-row .nav-row { flex: 1; min-width: 0; height: var(--control-sm); padding-inline: var(--space-2); gap: var(--space-2); }
+.sidebar-view .synced-row .synced:has(:focus-visible) ~ .sync-card { opacity: 1; visibility: visible; }
 .shell[data-settings] > :is(.sidebar,.sidebar-peek-zone,.sidebar-show,.sidebar-resize),
 .shell[data-settings] > .main > .tabbar,
 .shell[data-settings] .panes.split > :not(.panel[data-active]) { display: none; }

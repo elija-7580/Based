@@ -12,12 +12,12 @@ export type ModelSetup = (target: typeof settings | typeof sync) => void;
 const messages = {
   chat: "Draft now. Connect a model to send.",
   summary: "No summary yet. Connect a model to summarize the transcript.",
-  team: "No model connected. Agents need a model to run.",
-  assignment: "No model is set up yet. Tasks are saved. If a run fails, open it and choose Retry after setup.",
+  team: "No model connected.",
+  assignment: "No model is set up yet. Tasks are saved.",
   feed: "Connect a model to get agent suggestions.",
   suggestion: "This run needs a model and may fail without one.",
-  planner: "New requests will wait.",
-  // The task header and the project chat already describe the waiting state.
+  // The task header says it once a request waits, the field itself offers the setup.
+  planner: "",
   project: "",
   task: "",
 };
@@ -28,6 +28,17 @@ type NoticeProps = {
   testID?: string;
 };
 
+/** No model anywhere: nothing on this device, no server that could answer, and nothing still being checked. */
+export function useModelMissing(config: AiConfig = aiConfig()) {
+  const model = useModel(config);
+  return config.getState().loaded && !model.ready && !model.checking && config.serverModel() === undefined;
+}
+
+/** Stands where the model is chosen as long as there is none to choose. */
+export function ModelSetupButton({ onSetup }: { onSetup: () => void }) {
+  return <BasedButton label="Set up a model" variant="ghost" testID="model-setup" onClick={onSetup} />;
+}
+
 export function ModelNotice({ context, onSetup, testID }: NoticeProps) {
   return (
     <BasedInlineStatus testID={testID} message={messages[context]}
@@ -37,7 +48,8 @@ export function ModelNotice({ context, onSetup, testID }: NoticeProps) {
 }
 
 // A scripted runtime can serve a request even without a configured provider.
-export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProps & { ready?: boolean; config?: AiConfig }) {
+// `inField`: the message field already carries the setup button, so only real problems are reported here.
+export function ModelState({ ready, inField = false, config = aiConfig(), ...notice }: NoticeProps & { ready?: boolean; inField?: boolean; config?: AiConfig }) {
   const model = useModel(config);
   const { loaded } = config.getState();
   useEffect(() => {
@@ -61,5 +73,5 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
     return <BasedInlineStatus testID={notice.testID} message="The selected model is unavailable here."
       action={<BasedButton label="Check model settings" variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
   }
-  return <ModelNotice {...notice} />;
+  return inField ? null : <ModelNotice {...notice} />;
 }

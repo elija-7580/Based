@@ -28,7 +28,7 @@ test("Library: Suche, Filter und Sortierung bleiben beim Öffnen und Zurück; gl
   await expect(lib.getByRole("listitem")).toHaveCount(3);
   await lib.getByRole("button", { name: /^Sort:/ }).click();
   await page.getByRole("menuitem", { name: "Title", exact: true }).click();
-  await areaMore(page, /1 title is used more than once in this list/);
+  await areaMore(page, /^Find same titles/);
   await expect(lib.getByRole("listitem")).toHaveCount(2);
 
   await lib.getByRole("button", { name: "Bake bread", exact: true }).first().click();
@@ -86,8 +86,7 @@ test("People: der Zähler folgt dem Archiv, der Name wird nicht gekürzt, solang
   }
   await customers(page, { op: "update", id: tom.id, patch: { archived: true } });
   await expect(head).toContainText("1 person");
-  await page.getByRole("button", { name: "Show: Visible" }).click();
-  await page.getByRole("menuitem", { name: "Archived", exact: true }).click();
+  await areaMore(page, /^Show archived people/);
   await expect(head).toContainText("1 archived person");
   await leaveAndReturn(page, "#customers");
   await expect(page.getByRole("button", { name: "Show: Archived" })).toBeVisible();
@@ -176,11 +175,51 @@ test("Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einr
 test("Drive und Projekte: die Suche steht nach Weg und Zurück noch da", async ({ page }) => {
   await library(page);
   await page.evaluate(() => (globalThis as unknown as { __based: { client: { agents(a: unknown): Promise<unknown> } } }).__based.client.agents({ op: "createProject", name: "Garden" }));
+  // Ohne Inhalt hat Drive keine Suche: es gäbe nichts zu finden.
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { drive(a: unknown): Promise<unknown> } } }).__based.client.drive({ op: "createFolder", name: "Garden" }));
   for (const [hash, name] of [["#drive", "Search Drive"], ["#team-projects", "Find projects"]] as const) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     const field = page.getByRole("searchbox", { name });
     await field.fill("gar");
     await leaveAndReturn(page, hash);
     await expect(field, hash).toHaveValue("gar");
+  }
+});
+
+test("Ein leerer Bereich bietet das Anlegen einmal an: in der Mitte statt im Kopf, mit derselben Taste", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await library(page);
+  const head = page.getByTestId("area-topbar").locator("[data-area-actions]");
+  const areas = [
+    { hash: "#customers-companies", empty: "customers-empty", label: "New company" },
+    { hash: "#customers-pipelines", empty: "customers-empty", label: "New pipeline" },
+    { hash: "#drive", empty: "drive-empty", label: "Upload files" },
+  ];
+  for (const { hash, empty, label } of areas) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await expect(page.getByTestId(empty).getByRole("button", { name: new RegExp("^" + label) }), hash).toBeVisible();
+    await expect(head.getByRole("button", { name: new RegExp("^" + label) }), hash).toHaveCount(0);
+  }
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("n");
+  await chooser;
+  await page.evaluate(() => { location.hash = "#customers-companies"; });
+  await expect(page.getByTestId("customers-empty")).toBeVisible();
+  await page.keyboard.press("n");
+  await expect(page.getByRole("textbox", { name: /^(Company|Name)/ }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Mit dem ersten Eintrag zieht der Knopf in den Kopf.
+  await customers(page, { op: "createCompany", name: "Northwind" });
+  await expect(head.getByRole("button", { name: /^New company/ })).toBeVisible();
+});
+
+test("Ohne Spalte führen dieselben Reiter durch Pages, People und Drive", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await library(page);
+  for (const [hash, label] of [["#customers", "People"], ["#drive", "Drive"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    const tabs = page.getByLabel("Library view");
+    await expect(tabs, hash).toHaveCount(1);
+    await expect(tabs.getByText(label, { exact: true }), hash).toBeVisible();
   }
 });

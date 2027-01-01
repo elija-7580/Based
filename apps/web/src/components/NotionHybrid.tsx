@@ -31,16 +31,16 @@ export function HybridRunning({ status, onClose }: { status: HybridStatus; onClo
       <ol className="hybrid-steps t-desc">
         <li data-state={content ? "done" : "now"}>
           <span className="hybrid-step-mark" aria-hidden="true">{content ? <Icon name="check" size={14} /> : "1"}</span>
-          <span><strong>Structure</strong> — pages, databases, views and relations from Notion</span>
+          <span>Structure</span>
         </li>
         <li data-state={content ? "now" : "next"}>
           <span className="hybrid-step-mark" aria-hidden="true">2</span>
-          <span><strong>Content</strong> — read from your export, most recently edited pages first</span>
+          <span>Content</span>
         </li>
       </ol>
       <p className="t-desc" aria-live="polite" data-testid="hybrid-progress">
         {content
-          ? total > 0 ? `${n(done)} of ${pages(total)} loaded. You can close this and keep working — pages unlock as their content arrives.` : "Your pages are here. Loading content…"
+          ? total > 0 ? `${n(done)} of ${pages(total)} loaded. You can close this; pages unlock as their content arrives.` : "Loading content…"
           : p?.message ?? "Connecting to Notion…"}
       </p>
       <Bar fraction={content ? (total > 0 ? done / total : 0) : p?.fraction ?? 0} label="Import progress" />
@@ -65,7 +65,6 @@ export function HybridReport({ status, onClose, deviationWarnings, copyReport }:
     <div className="hybrid-run" data-testid="hybrid-report">
       <p role="status" data-testid="hybrid-summary">
         {s.mode === "delta" ? "Updated from Notion: " : "Imported "}{parts.join(", ")}.
-        {" "}{n(s.done.fromZip)} loaded from the export, {n(s.done.viaApi)} through Notion’s API.
         {status.remaining > 0 ? ` ${pages(status.remaining)} still waiting for content.` : ""}
       </p>
       {shown.length ? (

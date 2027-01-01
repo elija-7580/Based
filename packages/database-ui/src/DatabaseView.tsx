@@ -11,7 +11,7 @@ import {
 import { hasAppRows } from "./logic/appRows.js";
 import { dropDraft, keepDraft, noteDraft } from "./logic/draftRow.js";
 import { joinUndo, undoOwner } from "./logic/undoOwner.js";
-import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type CellDrafts, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
+import { DBContext, INLINE_PAGE_SIZE, ClearSearch, OwnFilters, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type CellDrafts, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
@@ -213,7 +213,8 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit, pill, listed =
     observer.observe(row);
     return () => observer.disconnect();
   }, [active.id, names, inline, pill, locked]);
-  const seen = views.filter((v) => !over.includes(v.id)), hidden = views.filter((v) => over.includes(v.id));
+  // Als Pille gibt es keine Reiter: Was vorher nicht passte, gilt nicht weiter.
+  const seen = views.filter((v) => !over.includes(v.id)), hidden = pill ? [] : views.filter((v) => over.includes(v.id));
   useLayoutEffect(() => {
     const bar = barRef.current;
     const tab = bar?.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
@@ -370,7 +371,8 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   });
   return (
     <div className="dbui-actions" ref={actions}>
-      {showsRows && <span className="dbui-rowcount"><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
+      {/* Die Anzahl steht nur da, wenn Suche oder Filter sie zur Antwort machen; vorgelesen wird sie immer. */}
+      {showsRows && <span className={chips.length > 0 || nested > 0 || search.trim() ? "dbui-rowcount" : "dbui-rowcount dbui-sr"}><span className="dbui-data" aria-label="Pages in view">{result.rows.length.toLocaleString("en-US")}</span> {result.rows.length === 1 ? (noun?.[0] ?? "page") : (noun?.[1] ?? "pages")}</span>}
       {showsRows && (chips.length > 0 || nested > 0) && <div className="dbui-rules">
         {chips.map(({ condition }) => {
           const label = describeCondition(store, db, condition);
@@ -736,7 +738,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
         {setup === active.id && !system && <span data-native-back=""><BasedButton label="Done" variant="primary" onClick={() => setSetup(undefined)} /></span>}
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
-          <RowNoun.Provider value={noun}><ClearSearch.Provider value={search ? clearSearch : undefined}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
+          <RowNoun.Provider value={noun}><ClearSearch.Provider value={search ? clearSearch : undefined}><PhoneRows.Provider value={!!phone}><OwnFilters.Provider value={tools}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
             views={views.map((v) => ({ id: v.id, name: phoneViewName(v, active, shown.type), type: v.id === active.id ? shown.type : v.type, on: v.id === active.id }))}
             tools={[
               // Fragen und Widgets legt man im Web an und ordnet sie dort; „Done“ führt zurück.
@@ -748,7 +750,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
               ]),
               ...(ctx.readOnly ? [] : [{ id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") }]),
               ...(active.type === "table" ? [{ id: "table", label: shown.type === "table" ? "Show as list" : "Show as table", icon: shown.type === "table" ? "list" : "table", on: false, run: () => showTable(shown.type !== "table") }] : []),
-            ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</PhoneRows.Provider></ClearSearch.Provider></RowNoun.Provider>
+            ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</OwnFilters.Provider></PhoneRows.Provider></ClearSearch.Provider></RowNoun.Provider>
         </TableHistoryContext.Provider>
       </div>
       <AutoFill />

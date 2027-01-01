@@ -154,12 +154,11 @@ export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[]
     .filter((g) => g.items.length > 0);
 }
 
-/** Zeile neben dem Titel: „4 connections · 1 needs attention“. `unread`: ein Teil der Liste ließ sich nicht laden. */
+/** Neben dem Titel, nur wenn etwas abweicht: „1 needs attention“. `unread`: ein Teil der Liste ließ sich nicht laden. */
 export function summary(items: readonly ConnectionItem[], unread = false): string {
-  if (!items.length) return unread ? "Could not be loaded" : "No connections yet";
+  if (!items.length) return unread ? "Could not be loaded" : "";
   const broken = items.filter((i) => i.state === "reconnect").length;
-  const paused = items.filter((i) => i.state === "paused").length;
-  return [plural(items.length, "connection"), broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", paused ? `${paused} paused` : "", unread ? "some could not be loaded" : ""].filter(Boolean).join(" · ");
+  return [broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", unread ? "Some could not be loaded" : ""].filter(Boolean).join(" · ");
 }
 
 /** Was eine Verbindung braucht, zuerst: neu verbinden, dann laufende, angehaltene zuletzt; darin nach Name. */
@@ -199,6 +198,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     const edit = parts.find((p) => p.Edit)?.Edit;
     // Lehnt die Mail das Passwort ab, hilft „Check again“ am Kalender nicht: dann führt der Weg über „Edit“.
     const fixInEdit = parts.some((p) => p.Edit && p.state === "reconnect" && !p.actions.some((a) => a.id === "reconnect"));
+    const notice = parts.map((p) => p.notice).filter(Boolean).join(" · ");
     const text = parts.filter((p) => (p.state === state || p.actions.some(a => a.id.startsWith("contacts-"))) && p.stateText).map((p) => p.stateText!);
     out.push({
       ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
@@ -206,7 +206,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
       detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state, serves: parts.map((p) => (p.icon === "calendar" ? "calendar" : "mail")),
       serviceStates: { mail: parts[0]!.state, calendar: parts[1]!.state },
       ...(parts[1]!.calendarRead ? { calendarRead: parts[1]!.calendarRead } : {}),
-      ...(text.length ? { stateText: text.join(" · ") } : {}),
+      ...(text.length ? { stateText: text.join(" · ") } : {}), ...(notice ? { notice } : {}),
       actions: [
         ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),
         ...(removes.length ? [{ id: "remove", label: "Remove", danger: true, confirm: "Based forgets this account and its password for mail and calendar. Nothing changes in the account itself.", run: async () => { for (const a of removes) await a.run(); } }] : []),

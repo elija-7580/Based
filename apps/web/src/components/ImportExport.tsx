@@ -3,6 +3,7 @@
 // Export: Seite als Markdown, HTML (eigenständige Datei oder ZIP mit Unterseiten/assets) oder PDF (Druckansicht);
 // Workspace als ZIP (Markdown oder HTML mit assets/) oder Based-Archiv, als Download.
 import { Icon } from "../icons.js";
+import { Fold } from "./Fold.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
@@ -125,7 +126,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
         {...{ webkitdirectory: "" }} onChange={(e) => void start(e.target.files)} />
       {phase.k === "pick" || phase.k === "error" ? (
         <>
-          <p className="t-desc">Choose an export from one of these apps, or files and folders. Importing the same Notion export again updates those pages and keeps what you changed in Based.</p>
+          <Fold label="Where to find your export">
           <dl className="import-sources" aria-label="What you can import" data-testid="import-sources">
             {IMPORT_SOURCES.map((src) => (
               <div key={src.app} className="import-sources-row">
@@ -134,11 +135,12 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
               </div>
             ))}
           </dl>
+          </Fold>
           {phase.k === "error" ? <p role="alert" className="dialog-error">Import failed: {phase.message}</p> : null}
           <button type="button" className="import-source" onClick={() => setPhase({ k: "notion" })}>
             <span className="grow">
               <strong>Connect Notion directly</strong>
-              <span className="t-desc">Keeps database views, layouts and page structure. Uses a Notion integration token.</span>
+              <span className="t-desc">Keeps database views and layouts. Needs an integration token.</span>
             </span>
             <span aria-hidden="true" className="import-source-arrow">→</span>
           </button>
@@ -214,17 +216,17 @@ function ImportReport({ summary, report, onClose, onDone, onMore, onOpenPage }: 
 
 type PageFormat = PageExportFormat | "pdf";
 const PAGE_FORMATS: { value: PageFormat; label: string; hint: string }[] = [
-  { value: "markdown", label: "Markdown", hint: "A .md file (databases as .csv)" },
-  { value: "html", label: "HTML", hint: "A standalone web page you can open anywhere" },
-  { value: "pdf", label: "PDF", hint: "Opens the print dialog — choose “Save as PDF” there" },
-  { value: "docx", label: "Word", hint: "A .docx document for Word, Pages or Google Docs (images included)" },
-  { value: "opml", label: "OPML", hint: "An outline for Workflowy, Dynalist, OmniOutliner, Logseq …" },
-  { value: "json", label: "JSON", hint: "Structured data for scripts and other apps (blocks, properties, rows)" },
+  { value: "markdown", label: "Markdown", hint: "Databases as .csv" },
+  { value: "html", label: "HTML", hint: "A web page" },
+  { value: "pdf", label: "PDF", hint: "Choose “Save as PDF” in the print dialog" },
+  { value: "docx", label: "Word", hint: "Images included" },
+  { value: "opml", label: "OPML", hint: "For outliners like Workflowy or Logseq" },
+  { value: "json", label: "JSON", hint: "For scripts and other apps" },
 ];
 const WORKSPACE_FORMATS: { value: WorkspaceExportFormat; label: string; hint: string }[] = [
-  { value: "markdown", label: "Markdown", hint: "ZIP with .md and .csv files, sub-pages in folders, assets/" },
-  { value: "html", label: "HTML", hint: "ZIP with web pages, sub-pages in folders, images and files in assets/" },
-  { value: "archive", label: "Based archive", hint: "Everything, lossless — import it into Based again" },
+  { value: "markdown", label: "Markdown", hint: "ZIP with .md and .csv files" },
+  { value: "html", label: "HTML", hint: "ZIP with web pages" },
+  { value: "archive", label: "Based archive", hint: "Everything. Based can import it again" },
 ];
 
 /** Export-Dialog: mit `pageID` die Seite, sonst der ganze Workspace. */
@@ -284,7 +286,7 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
   const zip = subpages || images === "folder";
   return (
     <Dialog title={pageID ? "Export page" : "Export workspace"} onClose={onClose} busy={busy}>
-      <div id={labelID} className="t-meta">Format</div>
+      <div id={labelID} className="sr-only">Format</div>
       <div role="radiogroup" aria-labelledby={labelID} className="dialog-options" data-arrow-nav="off" onKeyDown={arrows}>
         {formats.map((f) => (
           <button key={f.value} type="button" role="radio" aria-checked={format === f.value} tabIndex={format === f.value ? 0 : -1} className="dialog-option" disabled={busy} onClick={() => choose(f.value)}>
@@ -298,15 +300,15 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       </div>
       {pageID && format === "html" ? (
         <div className="export-options" data-testid="html-export-options">
-          <CheckboxInput label="Include sub-pages" description="Each sub-page becomes its own file, in a folder next to this page." value={subpages} isDisabled={busy} onChange={option(setSubpages)} />
+          <CheckboxInput label="Include sub-pages" value={subpages} isDisabled={busy} onChange={option(setSubpages)} />
           <BasedSwitcher label="Images" value={images} disabled={busy} onChange={option((v: string) => setImages(v === "folder" ? "folder" : "embed"))}
             items={[{ id: "embed", label: "Embedded in the page" }, { id: "folder", label: "In an assets folder" }]} />
-          <p className="t-desc">{zip ? "You get a ZIP with the page" + (subpages ? ", its sub-pages" : "") + (images === "folder" ? " and an assets folder." : ".") : "You get one .html file. Attached files that can't be embedded (PDF, video) come along in a ZIP."}</p>
+          <p className="t-desc">{zip ? "You get a ZIP." : "Files that can't be embedded (PDF, video) come along in a ZIP."}</p>
         </div>
       ) : null}
       {format === "markdown" ? (
         <div className="export-options" data-testid="markdown-export-options">
-          <CheckboxInput label="Properties as YAML front matter" description="Title, dates and properties at the top of each file — for Obsidian and other Markdown tools." value={frontmatter} isDisabled={busy} onChange={option(setFrontmatter)} />
+          <CheckboxInput label="Properties as YAML front matter" description="For Obsidian and other Markdown tools" value={frontmatter} isDisabled={busy} onChange={option(setFrontmatter)} />
         </div>
       ) : null}
       {result ? <p ref={showResult} role={result.ok ? "status" : "alert"} className={result.ok ? "t-desc" : "dialog-error"} data-testid="export-result">{result.text}</p> : null}
@@ -332,7 +334,6 @@ export function ImportExportSettings({ client, onOpenPage }: { client: StoreClie
     <>
       <div style={{ marginTop: "var(--space-5)" }}>
         <h2 className="t-heading">Import &amp; export</h2>
-        <p className="t-desc" style={{ marginTop: "var(--space-1)" }}>Bring in a Notion export or Markdown files, or take everything with you.</p>
       </div>
       <div className="setting inline">
         <div className="setting-label">Import</div>

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Home, 24.12.2026 (Elija nach dem Test am Mac). Jeder Test hält eine Behebung fest:
 //   · mehrere Einträge mit Shift wählen und auf einmal erledigen, mit einem Undo für alle;
@@ -185,7 +189,7 @@ test("Home: Kästchen aus Seiten und Aufgaben sind eine Liste, ältere klappen m
   await expect(page.locator("[data-testid=home-group][data-group=todos]")).toHaveCount(0);
   const open = group(page, "open");
   await expect(open.locator(".home-group-label")).toContainText("No date");
-  await expect(open.locator(".home-group-count")).toHaveText("8");
+  await expect(open.locator(".home-group-count")).toHaveCount(0);
   const more = open.getByTestId("home-more");
   await expect(more).toContainText("2 more to-dos in pages");
   await shots(page, "one-list");

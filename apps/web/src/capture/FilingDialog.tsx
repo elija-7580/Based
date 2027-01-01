@@ -6,6 +6,7 @@
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { workspaceAPI } from "../home/BackgroundWork.js";
+import { routeToHash } from "../shell/router.js";
 import { syncConfig } from "../shell/storage.js";
 import { VoiceModel } from "../desktop/IdeaFiling.js";
 import type { StoreClient } from "../worker/client.js";
@@ -18,12 +19,13 @@ export function IdeaFilingHost({ client }: { client: StoreClient }) {
   const open = useSyncExternalStore(ideaFiling.subscribe, ideaFiling.get);
   if (!open) return null;
   return <BasedDialog open onClose={ideaFiling.close} title="File ideas automatically" testID="idea-filing">
-    <div className="idea-settings"><Filing client={client} back={ideaFiling.close} /><VoiceModel /></div>
+    <div className="idea-settings"><Filing client={client} back={ideaFiling.close}
+      onServer={() => { ideaFiling.close(); window.location.hash = routeToHash({ name: "settings", page: "sync" }); }} /><VoiceModel /></div>
   </BasedDialog>;
 }
 
 /**
- * An einer Idee im Eingang: sagt, dass sie dort bleibt, solange keine Ablage eingerichtet ist, und führt zum Dialog.
+ * An einer Idee im Eingang: sagt, dass keine Ablage eingerichtet ist, und führt zum Dialog.
  * Erscheint nur ohne Server oder mit ausgeschalteter Regel; ist der Server gerade nicht erreichbar, bleibt es still.
  */
 export function FilingHint() {
@@ -40,8 +42,8 @@ export function FilingHint() {
     return () => controller.abort();
   }, [target, open]);
   if (!off) return null;
-  return <p className="t-desc" data-testid="inbox-filing-hint">
-    Ideas stay in the Inbox until filing is set up. Then an agent works each one out and files it on the page you choose.{" "}
-    <BasedButton label="Set up filing" variant="ghost" onClick={ideaFiling.open} />
-  </p>;
+  return <div className="inbox-idea" data-testid="inbox-filing-hint">
+    <span className="t-desc">Automatic filing is off.</span>
+    <BasedButton label="Set up filing" onClick={ideaFiling.open} />
+  </div>;
 }

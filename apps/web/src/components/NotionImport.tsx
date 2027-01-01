@@ -13,6 +13,8 @@ import type { StoreClient } from "../worker/client.js";
 import { ImportCancelledError } from "../worker/importClient.js";
 import type { ImportSummary } from "../worker/interop.js";
 import { NotionImportError, runNotionImport, type NotionImportJob } from "../worker/notionApiClient.js";
+import { Fold } from "./Fold.js";
+import "./notionImport.css";
 
 type Phase =
   | { k: "form" }
@@ -44,6 +46,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   const [links, setLinks] = useState("");
   const [subpages, setSubpages] = useState(true);
   const [files, setFiles] = useState(true);
+  const [more, setMore] = useState(false);
   const [rowContent, setRowContent] = useState(true);
   const [check, setCheck] = useState<{ k: "idle" } | { k: "busy" } | { k: "ok"; who: string } | { k: "bad"; message: string }>({ k: "idle" });
   const job = useRef<NotionImportJob | undefined>(undefined);
@@ -192,7 +195,6 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   return (
     <form className="notion-import" onSubmit={(e) => { e.preventDefault(); void start(); }}>
       <p className="t-desc">
-        Brings pages over with their layout — columns, toggles, callouts — and databases with every view: filters, sorts, groups, boards, calendars, timelines, charts and dashboards.
         Importing again updates those pages and keeps what you changed in Based.
       </p>
       {hybrid.k === "paused" ? (
@@ -205,7 +207,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
         </div>
       ) : earlier?.watermark !== undefined && earlier.phase === "done" ? (
         <div className="hybrid-note" data-testid="hybrid-update">
-          <p className="t-desc"><strong>Already imported.</strong> Fetch what changed in Notion since {shortDate(earlier.watermark)} — pages you edited in Based stay as they are.</p>
+          <p className="t-desc"><strong>Already imported.</strong> Fetch what changed in Notion since {shortDate(earlier.watermark)}. Pages you edited in Based stay as they are.</p>
           <button type="button" className="btn" disabled={!token.trim() && !saved} onClick={() => void startHybrid("delta")}>Update from Notion</button>
         </div>
       ) : null}
@@ -216,14 +218,13 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
           {hybrid.diagnostic ? <CopyReport report={hybrid.diagnostic} /> : null}
         </div>
       ) : null}
-      <details className="notion-help" open={!saved}>
-        <summary className="t-meta">How to get a token</summary>
+      <Fold label="How to get a token" open={!saved}>
         <ol className="notion-steps t-desc">
           <li>In Notion, open <strong>Settings → Connections → Develop or manage integrations</strong> and create an internal integration with read access.</li>
           <li>Share the pages you want with it: <strong>••• → Connections</strong> on each top page.</li>
           <li>Paste the integration’s token here. It stays on this device, encrypted, and is only sent to Notion.</li>
         </ol>
-      </details>
+      </Fold>
       <label className="field">
         <span className="t-meta">Integration token</span>
         <span className="field-row">
@@ -239,31 +240,35 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
         <CheckboxInput label="Remember the token on this device" value={remember} onChange={setRemember} />
         {saved ? <button type="button" className="btn ghost" onClick={() => void notionToken.set(undefined).then(() => { setSaved(false); forgetCheck(); })}>Forget saved token</button> : null}
       </div>
+      <Fold label="Options" open={more || hybrid.waitingForZip > 0} onToggle={setMore}>
+      <div className="notion-more">
       <div className="field">
-        <span className="t-meta" id="notion-zip-label">Notion export for large workspaces (optional)</span>
+        <span className="t-meta" id="notion-zip-label">Notion export for large workspaces</span>
         <span className="field-row hybrid-zip">
           <input ref={zipInput} type="file" accept=".zip" multiple className="sr-only" tabIndex={-1} aria-labelledby="notion-zip-label" data-testid="hybrid-zip"
             onChange={(e) => { setZips(Array.from(e.target.files ?? [])); if (hybrid.k === "error") hybridImport.dismiss(); }} />
-          <span className="hybrid-zip-name t-desc" data-empty={zip ? undefined : ""}>{zip ? zipsLabel(zips) : "No export chosen"}</span>
+          {zip ? <span className="hybrid-zip-name t-desc">{zipsLabel(zips)}</span> : null}
           {zip ? <button type="button" className="btn ghost" onClick={() => { setZips([]); if (zipInput.current) zipInput.current.value = ""; }}>Remove</button> : null}
           <button type="button" className="btn" onClick={() => zipInput.current?.click()}>{zip ? "Change…" : "Choose ZIP…"}</button>
         </span>
         <span className="t-desc">
-          In Notion: Settings → Export all workspace content → HTML, with subpages and folders. A large export comes in several parts – choose them all at once. Page content is then read from the file and Notion only supplies structure — thousands of pages take minutes instead of hours.
+          Minutes instead of hours for thousands of pages. In Notion: Settings → Export all workspace content → HTML, with subpages and folders. Choose all parts at once.
         </span>
       </div>
       {zip ? null : <label className="field">
-        <span className="t-meta">Pages or databases (optional)</span>
+        <span className="t-meta">Only these pages or databases</span>
         <textarea className="input notion-links" rows={3} aria-label="Notion links" spellCheck={false}
-          placeholder="Paste Notion links, one per line. Leave empty to import everything shared with the integration."
+          placeholder="Notion links, one per line. Empty imports everything shared."
           value={links} onChange={(e) => setLinks(e.target.value)} />
       </label>}
-      {!zip && unreadable > 0 ? <p className="dialog-error" role="alert">{wrongLinks ? "No valid Notion link. Fix it, or clear the field to import everything." : unreadable === 1 ? "One line isn’t a Notion link or ID and will be skipped." : `${unreadable} lines aren’t Notion links or IDs and will be skipped.`}</p> : null}
       <div className="notion-options">
         {zip ? null : <CheckboxInput label="Include sub-pages" value={subpages} onChange={setSubpages} />}
         <CheckboxInput label="Copy images and files" value={files} onChange={setFiles} />
         {zip ? null : <CheckboxInput label="Content inside database rows" value={rowContent} onChange={setRowContent} />}
       </div>
+      </div>
+      </Fold>
+      {!zip && unreadable > 0 ? <p className="dialog-error" role="alert">{wrongLinks ? "No valid Notion link. Fix it, or clear the field to import everything." : unreadable === 1 ? "One line isn’t a Notion link or ID and will be skipped." : `${unreadable} lines aren’t Notion links or IDs and will be skipped.`}</p> : null}
       {phase.k === "error" ? (
         <div className="dialog-report" role="alert">
           <p className="dialog-error">Import failed: {phase.message}</p>

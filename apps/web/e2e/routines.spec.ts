@@ -14,6 +14,9 @@ const hook = (page: Page, fn: string, ...args: unknown[]) =>
 const tab = (page: Page, name: string) => page.getByTestId(`team-tab-${name.toLowerCase()}`).or(page.getByRole("form").getByRole("radio", { name })).or(page.getByRole("form").getByRole("tab", { name })).first();
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
+/** Aktionen einer Zeile blenden beim Überfahren ein (BasedListRow). */
+const press = async (b: Locator) => { await b.hover({ force: true }); await b.click(); };
+
 async function openRoutines(page: Page) {
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -42,7 +45,7 @@ async function fits(page: Page) {
     await page.setViewportSize(size);
     await page.waitForTimeout(150);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const bad = await page.getByTestId("team-screen").locator(".group .row").evaluateAll((rows) => rows.filter((r) => {
+    const bad = await page.getByTestId("team-screen").locator(".group .row, .team-rows .based-row").evaluateAll((rows) => rows.filter((r) => {
       const box = r.getBoundingClientRect(), list = r.parentElement!.getBoundingClientRect();
       return box.right > list.right + 1 || [...r.querySelectorAll("button")].some((b) => b.getBoundingClientRect().right > box.right + 1 || b.scrollWidth > b.clientWidth + 1);
     }).length);
@@ -88,8 +91,8 @@ for (const theme of ["light", "dark"] as const) {
     const list = routines.getByRole("list", { name: "Your routines" });
     const dialog = page.getByRole("form");
 
-    // leer: ein Satz, was eine Routine ist, und die Vorlagen (nach der Uhr und mit Ereignis)
-    await expect(routines).toContainText("on a schedule, or when something happens");
+    // leer: nur die Vorlagen (nach der Uhr und mit Ereignis), kein einleitender Satz
+    await expect(routines).not.toContainText("on a schedule, or when something happens");
     await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(10);
     await fits(page);
     await shots(page, "empty", theme, browserName);
@@ -103,6 +106,8 @@ for (const theme of ["light", "dark"] as const) {
     await pick(page, "routine-starts", "When a page is created");
     await expect(dialog.getByRole("textbox", { name: /^When/ })).toHaveCount(0);
     await expect(dialog.getByLabel("Title contains")).toBeVisible();
+    await expect(dialog.getByLabel("Only if")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "More options" }).click();
     await expect(dialog.getByLabel("Also when an agent made the change")).not.toBeChecked();
     await dialog.getByRole("button", { name: "Create routine" }).click();
     await expect(dialog).toContainText("Say what the agent should do.");
@@ -118,7 +123,7 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page);
 
     // Ändern: Name, „Title contains“; ein Termin-Auslöser prüft die Minuten und sagt ehrlich, dass kein Kalender verbunden ist
-    await list.getByRole("button", { name: /^Edit Summarise/ }).click();
+    await press(list.getByRole("button", { name: /^Edit Summarise/ }));
     await expect(dialog.getByRole("textbox", { name: /^Name/ })).toBeEnabled();
     await dialog.getByRole("textbox", { name: /^Name/ }).fill("Summarise new pages");
     await pick(page, "routine-starts", "Before a calendar event");
@@ -131,6 +136,7 @@ for (const theme of ["light", "dark"] as const) {
     await pick(page, "routine-starts", "When a page is created");
     await expect(dialog).not.toContainText("Use a whole number");
     await dialog.getByLabel("Title contains").fill("Idea");
+    await dialog.getByRole("button", { name: "More options" }).click();
     await dialog.getByLabel("Only if").fill("The page has more than a title");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("form")).toHaveCount(0);
@@ -138,15 +144,16 @@ for (const theme of ["light", "dark"] as const) {
     await expect(row).toContainText("When a page is created with “Idea” in the title");
 
     // Verlauf ist leer; „Run now“ legt einen Lauf an, der von selbst startet
-    await row.getByRole("button", { name: "Edit Summarise new pages" }).click();
+    await press(row.getByRole("button", { name: "Edit Summarise new pages" }));
     await tab(page, "Recent runs").click();
     await expect(dialog.getByTestId("routine-runs-empty")).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await hook(page, "useAgentScript", [{ text: "Added a summary." }], 50);
-    await row.getByRole("button", { name: "Run Summarise new pages now" }).click();
+    await press(row.getByRole("button", { name: "Run Summarise new pages now" }));
     await expect(row.locator(".routine-last")).toHaveAttribute("data-status", "done", { timeout: 15_000 });
-    await expect(row.locator(".routine-last")).toHaveText("Last run: done, just now");
-    await row.getByRole("button", { name: "Edit Summarise new pages" }).click();
+    await expect(row.locator(".routine-last")).toHaveText("just now");
+    await expect(row.locator(".routine-last")).toHaveAttribute("data-tip", "Last run: done, just now");
+    await press(row.getByRole("button", { name: "Edit Summarise new pages" }));
     await tab(page, "Recent runs").click();
     const runs = dialog.getByTestId("routine-runs");
     await expect(runs.getByRole("listitem")).toHaveCount(1);
@@ -166,7 +173,7 @@ for (const theme of ["light", "dark"] as const) {
     await hook(page, "flushRoutines", 120_000);
     await page.goto("/#team");
     await tab(page, "Routines").click();
-    await row.getByRole("button", { name: "Edit Summarise new pages" }).click();
+    await press(row.getByRole("button", { name: "Edit Summarise new pages" }));
     await tab(page, "Recent runs").click();
     await expect(runs.getByRole("listitem")).toHaveCount(2);
     const fired = runs.getByRole("listitem", { name: "New page “Idea for the launch”" });
@@ -181,10 +188,10 @@ for (const theme of ["light", "dark"] as const) {
     await tab(page, "Routines").click();
 
     // Pausieren und fortsetzen
-    await row.getByRole("button", { name: "Pause Summarise new pages" }).click();
+    await press(row.getByRole("button", { name: "Pause Summarise new pages" }));
     await expect(row).toContainText("in the title · off");
     await expect(row).toHaveAttribute("data-off", "");
-    await row.getByRole("button", { name: "Resume Summarise new pages" }).click();
+    await press(row.getByRole("button", { name: "Resume Summarise new pages" }));
     await expect(row).not.toContainText("· off");
 
     // „When a row changes“: Datenbank und Property wählen, „Becomes“ als Text; die Zeile nennt beide beim Namen
@@ -193,7 +200,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator(".shell-database.full").getByRole("columnheader", { name: /Name/ }).first()).toBeVisible();
     await page.goto("/#team");
     await tab(page, "Routines").click();
-    await page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Follow up on done tasks" }).click();
+    await press(page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Follow up on done tasks" }));
     await expect(dialog.getByRole("textbox", { name: /^Name/ })).toHaveValue("Follow up on done tasks");
     await expect(dialog.getByTestId("routine-starts")).toContainText("When a row changes");
     await expect(dialog.getByTestId("routine-property")).toHaveCount(0);
@@ -216,7 +223,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "list", theme, browserName);
 
     // Entfernen fragt nach
-    await follow.getByRole("button", { name: "Edit Follow up on done tasks" }).click();
+    await press(follow.getByRole("button", { name: "Edit Follow up on done tasks" }));
     await expect(dialog.getByTestId("routine-property")).toContainText("Tags");
     await expect(dialog.getByLabel("Becomes")).toHaveValue("Urgent");
     await dialog.getByRole("button", { name: "Remove routine" }).click();
@@ -270,7 +277,7 @@ test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ 
   await page.keyboard.press("p");
   await expect(row.getByRole("button", { name: /^Pause/ })).toBeVisible();
   await page.keyboard.press("r");
-  await expect(row).toContainText("Last run:");
+  await expect(row.locator(".routine-last")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(dialog).toContainText("Edit routine");
   await page.keyboard.press("j"); // bei offenem Dialog: nur ein Buchstabe im Namen, deshalb fragt Escape einmal nach
@@ -309,14 +316,14 @@ test("Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto",
   const row = page.getByRole("list", { name: "Your routines" }).getByRole("listitem", { name: "Sort invoices" });
   await expect(row).toContainText("When mail arrives from “billing@” with “Invoice” in the subject");
   // Neu öffnen: die Auswahl bleibt „When mail arrives“, nicht „unbekanntes Ereignis“
-  await row.getByRole("button", { name: /^Edit/ }).click();
+  await press(row.getByRole("button", { name: /^Edit/ }));
   await expect(dialog.getByTestId("routine-starts")).toContainText("When mail arrives");
   await expect(dialog.getByLabel("From contains")).toHaveValue("billing@");
 });
 
 test("Create a routine for completed call transcripts", async ({ page }) => {
   await openRoutines(page);
-  await page.getByRole("button", { name: "Add Follow up after calls" }).click();
+  await press(page.getByRole("button", { name: "Add Follow up after calls" }));
   const dialog = page.getByRole("form");
   await expect(dialog.getByTestId("routine-starts")).toContainText("After a call is transcribed");
   await dialog.getByRole("button", { name: "Create routine" }).click();

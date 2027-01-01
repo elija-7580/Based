@@ -92,7 +92,7 @@ interface Props {
   /** BSD-281: Reiter Pages/Graph. */
   /** Legt eine Seite in „Private“ an und öffnet sie (Kopfzeile, Taste N). */
   onNewPage?: () => void;
-  onSwitch?: (to: "drive" | LibraryPlace) => void;
+  onSwitch?: (to: LibraryPlace) => void;
 }
 
 /** Alle Sammelaktionen teilen sich einen Platz: Zwei zugleich gälten derselben Auswahl. */
@@ -298,19 +298,17 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
         <span className="lib-check">
           <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={(_, e) => toggle(item.id, (e.nativeEvent as unknown as globalThis.MouseEvent).shiftKey === true)} />
         </span>
-        <span className="lib-icon" aria-hidden="true"><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
+        <span className="lib-icon" role="img" aria-label={KIND_LABEL[item.kind]}><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
         <button {...keys.titleProps(i)} type="button" className="lib-title link-button" title={item.parentID ? `${item.title} (in ${item.location})` : item.title} onClick={() => onOpenPage(item.id)}>
           <span className="lib-title-text">{item.title}</span>
-          {/* Fehlt die Spalte „Location“, sagt die Zeile selbst, woher sie kommt: „Bake bread“ steht sonst zwölfmal gleich da. */}
-          {item.parentID ? <span className="lib-from t-desc" aria-hidden="true">{item.location}</span> : null}
+          {/* Die Herkunft steht am Namen: „Bake bread“ steht sonst zwölfmal gleich da. Der Bereich nur, wenn es mehrere gibt. */}
+          {item.parentID || (sections.length > 1 && activeSection === undefined) ? <span className="lib-from t-desc" aria-hidden="true">{item.location}</span> : null}
           {item.favorite ? <span className="lib-fav" role="img" aria-label="Favorite"><Icon name="star" size={14} filled /></span> : null}
         </button>
         <span className="lib-kind t-desc" data-typed={item.libraryType ? "" : undefined}>
-          {item.libraryType ? <LibraryTypeBadge type={item.libraryType} onClick={() => filterType(item.libraryType!)} /> : KIND_LABEL[item.kind]}
+          {item.libraryType ? <LibraryTypeBadge type={item.libraryType} onClick={() => filterType(item.libraryType!)} /> : item.kind === "row" ? KIND_LABEL.row : null}
         </span>
-        <span className="lib-location t-desc" title={item.location}>{item.location}</span>
-        <span className="lib-date t-meta">{relative(fromSwift(item.edited), now)}</span>
-        <span className="lib-date t-meta">{relative(fromSwift(item.created), now)}</span>
+        <span className="lib-date t-meta">{relative(fromSwift(sort === "created" ? item.created : item.edited), now)}</span>
       </div>
     );
   };
@@ -329,16 +327,16 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     const t = setTimeout(() => setNotice(undefined), 6000);
     return () => clearTimeout(t);
   }, [system, notice]);
-  const counted = filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
+  // Die Anzahl sagt nur gefiltert etwas: wie viel gerade fehlt.
+  const counted = filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : "";
   const head = (
     <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
-        {items === undefined ? "Loading…" : counted}
-        {notice ? ` · ${notice}` : ""}
+        {[items === undefined ? "Loading…" : counted, notice].filter(Boolean).join(" · ")}
       </p>}
       main={onNewPage && !readOnly ? { label: "New page", onClick: onNewPage } : undefined}
       more={[
-        { label: sameTitle ? "Show all titles" : "Find same titles", description: duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once in this list` : "No title is used more than once in this list", onSelect: () => setSameTitle(!sameTitle) },
-        { label: "Manage types…", description: "Types like Task or Person, and their databases", onSelect: () => setManaging(true) },
+        { label: sameTitle ? "Show all titles" : "Find same titles", disabled: !sameTitle && duplicates === 0, onSelect: () => setSameTitle(!sameTitle) },
+        { label: "Manage types…", onSelect: () => setManaging(true) },
       ]} />
   );
   const dialogs = <>
@@ -375,7 +373,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   }
   const tabs = onSwitch && !sideShown ? <LibraryTabs key="tabs" value="library" onNavigate={onSwitch} /> : null;
   // Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten).
-  const search = <span key="search" className={isPhone ? "lib-search" : "based-tools-search lib-search"}><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>;
+  const search = <span key="search" className={isPhone ? "lib-search" : "based-tools-search lib-search"}><BasedField type="search" label="Search the library" labelHidden placeholder="Search library" value={text} onChange={setText} /></span>;
   // Mit Schlüssel: Beim Wechsel zwischen einer und zwei Zeilen (Fenster schmaler oder breiter) bleibt dasselbe Feld stehen. Neu
   // gebaut verlöre es mitten im Suchen den Fokus.
   // Mit Umschalter zwei Zeilen: Umschalter und Suche, darunter alle Filter. Am Telefon bleibt er in der Reihe der Filter.
@@ -388,7 +386,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
         <>
           {twoLines ? null : tabs}
           <FilterMenu label="Type" value={typeLabel} items={typeItems} />
-          <FilterMenu label="In" value={locationLabel} items={locationItems} />
+          {sections.length > 1 || activeSection !== undefined ? <FilterMenu label="In" value={locationLabel} items={locationItems} /> : null}
           <BasedIconButton label="Favorites" icon={<Icon name="star" size={16} filled={favoritesOnly} />} pressed={favoritesOnly} onClick={() => setFavoritesOnly(!favoritesOnly)} />
           <FilterMenu label="Sort" value={sortLabel} items={sortItems} />
           {sameTitle ? <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed onPressedChange={() => setSameTitle(false)} /> : null}
@@ -428,17 +426,15 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
       ) : null}
 
       <div className="lib-table" data-show-types={types.length ? "" : undefined}>
-        <div className="lib-row lib-columns t-meta">
+        <div className="lib-row lib-columns t-meta" hidden={items !== undefined && rows.length === 0}>
           <span className="lib-check">
             <CheckboxInput label="Select all" isLabelHidden isDisabled={rows.length === 0} value={allVisible ? true : selectedRows.length > 0 ? "indeterminate" : false}
               onChange={() => setSelected(allVisible ? new Set() : new Set(rows.map((r) => r.id)))} />
           </span>
           <span className="lib-icon" />
           <span className="lib-title">Name</span>
-          <span className="lib-kind">Type</span>
-          <span className="lib-location">Location</span>
-          <span className="lib-date">Edited</span>
-          <span className="lib-date">Created</span>
+          <span className="lib-kind" />
+          <span className="lib-date">{sort === "created" ? "Created" : "Edited"}</span>
         </div>
         {/* Die Zeilen von vorhin bleiben stehen: Ausgewähltes ist sonst nicht zu sehen (Astra, E14-004). */}
         {failed ? (
@@ -449,7 +445,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
             <BasedEmpty
               {...(total === 0 ? { figure: <EmptyDesk area="library" /> } : { icon: <Icon name="search" /> })}
               title={total === 0 ? "Nothing here yet" : "Nothing matches"}
-              description={total === 0 ? "Pages, databases and rows you create show up here." : "Try a different search or clear the filters."}
+              {...(total === 0 ? { description: "Pages and databases you create show up here." } : {})}
               {...(filtered && total > 0 ? { action: { label: "Clear search and filters", onClick: () => { setText(""); clearFilters(); } } } : {})}
             />
           </div>

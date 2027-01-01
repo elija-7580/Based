@@ -3,6 +3,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ready } from "./crawl-tools.js";
 import { fillWorkspace } from "./full-workspace.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 // Astras Befunde zur Mac-App (26. 12. 2026), Teil Home, geteilte Ansicht, Agents und Chat. Die Nummern sind die der Liste.
 // Bilder (BASED_SHOTS=<ordner>): review-home-<name>.png.
@@ -130,7 +134,7 @@ test("40, 66: Analytics merkt sich Zeitraum und Größe und sagt, was die Balken
   const head = page.getByTestId("team-chart-head");
   await expect(head).toContainText("Runs per day · highest 16");
   await expect(head).toContainText("Failed");
-  await expect(page.getByTestId("team-analytics")).toContainText("Done and Failed are shares of the finished runs.");
+  await expect(page.getByTestId("team-analytics").locator('[data-tip="Share of finished runs"]').first()).toBeVisible();
   await shot(page, "analytics");
   await page.getByTestId("team-period").getByRole("radio", { name: "90 days" }).click();
   await page.getByTestId("team-metric").getByRole("radio", { name: "Run time" }).click();
@@ -198,12 +202,12 @@ test("69: „Jump back in“ zeigt lange Namen in zwei Zeilen, alle Karten gleic
   await shot(page, "jump");
 });
 
-test("71: Chat ohne Modell im niedrigen Fenster: ein Satz, ein Weg, das Eingabefeld", async ({ page }) => {
+test("71: Chat ohne Modell im niedrigen Fenster: ein Weg, im Eingabefeld", async ({ page }) => {
   await open(page, "chat", [900, 600], false);
-  const setup = page.getByTestId("chat-setup"), one = setup.getByRole("button", { name: "Set up a model" });
+  const one = page.getByRole("button", { name: "Set up a model" });
+  await expect(one).toHaveCount(1);
   await expect(one).toBeInViewport({ ratio: 1 });
-  await expect(setup.getByRole("button")).toHaveCount(1);
-  expect((await setup.boundingBox())!.height).toBeLessThan(60);
+  await expect(page.getByTestId("chat-setup")).toBeHidden();
   await shot(page, "chat-900");
   await one.click();
   await expect(page.getByTestId("ai-provider")).toBeVisible();

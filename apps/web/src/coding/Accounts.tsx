@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState } from "react";
 import { StatusCircle } from "@based/ui";
-import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedField, BasedMenu, BasedPicker } from "@based/ui/astryx";
+import { Icon } from "../icons.js";
 import type { CodingClient } from "@based/brain";
 import { ChatGPTLogin } from "../chat/ChatGPTLogin.js";
 import { ClaudeLogin, ownClaudeSignIn } from "../chat/ClaudeLogin.js";
@@ -70,24 +71,28 @@ function AccountRow({ target, row, change, local, ownLogin }: { target: Target; 
       .catch(() => setReport({state:"unavailable",windows:[]})).finally(() => setBusy(false));
   };
   const Form = row.provider === "codex" ? ChatGPTLogin : ClaudeLogin;
-  const state = row.disconnected ? "Disconnected" : report?.state === "ready" ? "Ready" : report?.state === "signedOut" ? (ownLogin ? "Not signed in" : "Sign in") : report ? "Could not reach the program" : "Not checked";
+  const state = row.disconnected ? "Disconnected" : report?.state === "signedOut" ? "Not signed in" : report && report.state !== "ready" ? "Could not reach the program" : "";
   return <li className="row">
     <StatusCircle state={row.disconnected ? "stopped" : report?.state === "ready" ? "done" : "open"} />
     <section className="grow team-text">
       <strong>{row.name} · {row.provider === "codex" ? "ChatGPT" : "Claude"}</strong>
-      <p className="t-desc" role="status">{state}{report?.plan && " · " + report.plan}</p>
+      {(state || report?.plan) && <p className="t-desc" role="status">{[state, report?.plan].filter(Boolean).join(" · ")}</p>}
       {report?.windows.map(w => <p key={w.label} className="t-desc">{w.label} · {Math.round(100-w.usedPercent)}% left {resetText(w.resetsAt,Date.now())}</p>)}
-      {report?.state === "ready" && !report.windows.length && <p className="t-desc">The program did not report a limit.</p>}
-      {ownLogin && !row.disconnected && report?.state === "signedOut" && <p className="t-desc">Sign in to Claude Code yourself, in a terminal on the connected computer. Then check again.</p>}
+      {report?.state === "ready" && !report.windows.length && <p className="t-desc">No limit reported.</p>}
+      {ownLogin && !row.disconnected && report?.state === "signedOut" && <p className="t-desc">Sign in to Claude Code in a terminal on that computer, then check again.</p>}
       {rename !== undefined ? <section className="ai-actions">
         <BasedField label="Account name" value={rename} onChange={setRename} autoFocus />
         <BasedButton label="Cancel" variant="ghost" onClick={()=>setRename(undefined)} />
         <BasedButton label="Save name" onClick={()=>change("rename",row.id,rename)} />
       </section> : <section className="ai-actions">
         {!row.disconnected && <BasedButton label="Check plan" busy={busy} onClick={check} />}
-        {!row.disconnected && !ownLogin && <BasedButton label={login ? "Back" : report?.state === "ready" ? "Sign in again" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
-        <BasedButton label="Rename" variant="ghost" onClick={()=>setRename(row.name)} />
-        <BasedButton label={row.disconnected ? "Reconnect" : "Disconnect"} variant="ghost" onClick={()=>change(row.disconnected ? "connect" : "disconnect",row.id)} />
+        {!row.disconnected && !ownLogin && (login || report?.state !== "ready") && <BasedButton label={login ? "Back" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
+        {row.disconnected && <BasedButton label="Reconnect" variant="ghost" onClick={()=>change("connect",row.id)} />}
+        <BasedMenu label={"Actions for " + row.name} variant="ghost" icon={<Icon name="more" size={16} />} items={[
+          ...(!row.disconnected && !ownLogin && !login && report?.state === "ready" ? [{ label: "Sign in again", onSelect: () => setLogin(true) }] : []),
+          { label: "Rename", onSelect: () => setRename(row.name) },
+          ...(row.disconnected ? [] : [{ label: "Disconnect", description: "Based stops using it. Its history stays on this computer.", onSelect: () => change("disconnect",row.id) }]),
+        ]} />
       </section>}
       {login && <Form local={local} target={{ ...target, account:row.id }} onReady={()=>{ setLogin(false); check(); }} />}
     </section>
@@ -118,7 +123,6 @@ export function AccountList() {
   return <section aria-label="Subscription accounts">
     <header className="ai-actions"><h2 className="grow">Your accounts</h2>
       {!provider && programs[0] && <BasedButton label="Add account" onClick={()=>setProvider(programs[0]!.provider)} />}</header>
-    <p className="t-desc">Only you can choose these accounts. Disconnecting stops Based from using the account and keeps its history on this computer.</p>
     {error && <p role="alert">{error}</p>}
     {failed && <LoadProblem what="the latest accounts" retry={retry} />}
     {provider && <section className="ai-actions">

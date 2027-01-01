@@ -44,7 +44,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#chat");
     await ready(page);
     const context = page.getByRole("group", { name: "Message context" });
-    await expect(context.getByText("General chat", { exact: true })).toBeVisible();
+    await expect(context.getByTestId("chat-permission")).toBeVisible();
+    await expect(context).not.toContainText("General chat");
+    await expect(page.getByRole("button", { name: "Dictation settings" })).toHaveCount(0);
     await page.locator("textarea.composer-input").fill(draft);
     for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
       await page.setViewportSize({ width, height });

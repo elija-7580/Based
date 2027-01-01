@@ -329,7 +329,7 @@ it("„Cancel invite“ nimmt auch „Invite ready“ mit, aber nur für diese E
   const shown = () => document.querySelector("[data-testid=share-invite]")?.getAttribute("data-url");
   const cancel = async (n: number) => {
     await ready();
-    const rows = [...document.querySelectorAll<HTMLElement>("li, [role=listitem]")].filter((el) => el.textContent?.includes("hasn't joined yet"));
+    const rows = [...document.querySelectorAll<HTMLElement>("li, [role=listitem]")].filter((el) => el.textContent?.includes("Invited"));
     const open = rows[n]!.querySelector<HTMLButtonElement>("button")!;
     open.click();
     await vi.waitFor(() => {

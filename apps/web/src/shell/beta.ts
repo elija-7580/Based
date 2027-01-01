@@ -113,30 +113,14 @@ export function productName(channel: Channel = CHANNEL): string {
   return channel === "beta" ? "Based Notes Beta" : channel === "stable" ? "Based Notes" : "Based Next";
 }
 
-/** BSD-485: Kurzbeschreibung auf der Über-Seite – auf beta ohne Agenten (die gibt es dort nicht). */
-export function productBlurb(channel: Channel = CHANNEL): string {
-  return channel === "beta"
-    ? "Local-first notes and databases. Your workspace lives on your device."
-    : "Local-first notes, databases and agents. Your workspace lives on your device.";
-}
-
 /** BSD-483: Hinweis unter Settings → General → Name – Teilen nur nennen, wo es Teilen gibt. */
 export function workspaceNameHint(channel: Channel = CHANNEL): string {
   return featureVisible("sharing", channel) ? "Used for exports and shown to people you share with" : "Used for exports";
 }
 
-/** BSD-483: Diagnostics → Crash reports → Sending – auf beta der Weg zu uns (BSD-467: Mail an hello@basednotes.app). */
-/** Feedback 20. 11.: Satz unter „Copy report“ in Diagnostics → Overview; auf beta der Weg zu uns (wie BSD-483).
- *  BSD-646: zuerst „Send to Based“ (⇧⌘B, BSD-632), Mail als zweiter Weg – wie docs/beta/README.md. */
-export function copyReportHint(channel: Channel = CHANNEL): string {
-  return channel !== "dev"
-    ? "Report a Problem (⇧⌘B) sends it to us in one click with Send to Based. Or copy this report and email it to hello@basednotes.app. It holds the state, hangs and log — never page content."
-    : "Copy the report and pass it on. It holds the state, hangs and log — never page content.";
-}
-
-/** BSD-646: Absturzberichte gehen nicht von selbst raus – der Weg zu uns ist „Send to Based“ (⇧⌘B), dann Mail. */
+/** BSD-483, BSD-646: Absturzberichte gehen nicht von selbst raus – der Weg zu uns ist „Send to Based“ (⇧⌘B), dann Mail. */
 export function reportSendingHint(channel: Channel = CHANNEL): string {
   return channel !== "dev"
-    ? "Crash reports are never sent on their own. To reach us, use Report a Problem (⇧⌘B) → Send to Based, or save the report as a file and email it to hello@basednotes.app."
-    : "Not available in this beta yet — save the report as a file or copy it and pass it on.";
+    ? "Never sent on its own. Use Report a Problem (⇧⌘B) → Send to Based, or email the saved file to hello@basednotes.app."
+    : "Never sent on its own. Save or copy the report to pass it on.";
 }

@@ -74,11 +74,11 @@ function CompareDialogContent({ config, controller, close, settings }: {
       close();
     } catch (e) { setSaving(false); setError(message(e)); }
   }
-  return <BasedDialog open title="Compare models" width={880} form onClose={close} busy={saving} testID="compare-models">
-    {models.length < 2 && !columns.length ? <>
-      <p>{models.length ? "Only one model is available. Add another model to compare answers." : "Set up at least two models to compare answers."}</p>
-      <BasedButton label="Chat settings" onClick={settings} />
-    </> : columns.length ? <>
+  return <BasedDialog open title="Compare models" width={880} form onClose={close} busy={saving} testID="compare-models"
+    actions={models.length < 2 && !columns.length ? <BasedButton label="Chat settings" variant="primary" onClick={settings} />
+      : columns.length ? running ? <BasedButton label="Stop" onClick={stop} /> : <BasedButton label="Change prompt or models" disabled={saving} onClick={() => setColumns([])} />
+      : <BasedButton label="Send to models" variant="primary" disabled={!ready} onClick={send} />}>
+    {models.length < 2 && !columns.length ? <p>{models.length ? "Only one model is set up. Add another to compare." : "Set up two models to compare."}</p> : columns.length ? <>
       <strong>{question}</strong>
       <div className="compare-answers">
         {columns.map(({ model, answer, error, ...rest }) => <section key={model} aria-label={model}>
@@ -90,13 +90,10 @@ function CompareDialogContent({ config, controller, close, settings }: {
           </> : <p role="status">{error || "Waiting for answer…"}</p>}
         </section>)}
       </div>
-      {running ? <BasedButton label="Stop" onClick={stop} /> : <BasedButton label="Change prompt or models" variant="ghost" disabled={saving} onClick={() => setColumns([])} />}
       {error && <p role="alert">{error}</p>}
     </> : <>
-      <p className="t-desc">Only this prompt goes to the selected models. Sensitive details are masked when privacy checks are enabled. Provider charges may apply. Choosing an answer adds it to this chat and selects that model for follow-ups.</p>
       {models.map(m => <BasedCheck key={m.ref} label={m.ref} {...(billed(m) ? { description: modelText(config, m).detail + ". Billed separately." } : {})} checked={picked.includes(m.ref)} onChange={on => setPicked(p => on ? [...p, m.ref] : p.filter(r => r !== m.ref))} />)}
-      <BasedTextArea label="Comparison prompt" value={draft} onChange={setDraft} rows={4} />
-      <BasedButton label="Send to models" disabled={!ready} onClick={send} />
+      <BasedTextArea label="Comparison prompt" hint="The models don’t see this chat." value={draft} onChange={setDraft} rows={4} autoFocus />
     </>}
   </BasedDialog>;
 }

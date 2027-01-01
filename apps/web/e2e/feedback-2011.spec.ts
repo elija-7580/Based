@@ -72,7 +72,6 @@ test("General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb", asy
   const section = page.getByTestId("settings-section-workspace");
   await expect(section.getByTestId("workspace-name").getByRole("textbox", { name: "Workspace name" })).toBeVisible();
   await expect(page.getByTestId("workspace-icon")).toBeHidden();
-  await expect(section.getByTestId("workspace-counts")).toHaveText("1 page · 0 databases");
   await shoot(page, "settings-workspace", browserName);
   await section.getByRole("button", { name: "Add a workspace icon" }).click();
   await expect(page.getByTestId("workspace-icon")).toBeVisible();
@@ -84,7 +83,8 @@ test("Diagnostics: Übersicht mit einem Knopf, Details als Umschalter", async ({
   await ready(page, "prefs-diagnostics");
   const overview = page.getByTestId("settings-section-diagnostics-status");
   // WebKit-Testprofile haben kein OPFS (Warnung „Memory only“) – dann steht oben, was anzusehen ist
-  await expect(overview).toContainText(/Nothing to report|1 thing to look at/);
+  await expect(overview).toContainText(/Report|1 thing to look at/);
+  await expect(overview).not.toContainText("Nothing to report");
   await expect(overview.getByRole("button", { name: "Copy report" })).toBeVisible();
   const details = page.getByTestId("settings-section-diagnostics-details");
   await expect(details.getByRole("radio", { name: "Hangs", exact: true })).toBeChecked();

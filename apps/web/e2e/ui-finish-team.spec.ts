@@ -14,7 +14,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await goHash(page, "#team-analytics");
     const stats = page.getByTestId("team-analytics");
     await expect(stats).toBeVisible();
-    await expect(stats.locator("dt")).toHaveCount(6);
+    // Runs, Done, Failed, Run time; Tokens und Cost stehen nur mit einem Wert da
+    await expect(stats.locator("dt")).toHaveText(["Runs", "Done", "Failed", "Run time"]);
     await expect(stats.locator("dd").first()).toContainText("16");
     for (const width of [1280, 900, 1728]) {
       await page.setViewportSize({ width, height: 820 });

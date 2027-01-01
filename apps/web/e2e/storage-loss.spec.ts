@@ -82,7 +82,7 @@ for (const [width, height] of [[1280, 820], [393, 852]] as const) {
     });
     await ready(page, "/#home");
     await expect(notice(page)).toHaveAttribute("data-kind", "full");
-    await expect(notice(page)).toContainText("nothing you write here is saved");
+    await expect(notice(page)).toContainText("nothing is saved");
     await expect(notice(page)).toBeInViewport();
     const asked: string[] = [];
     page.on("dialog", (d) => { asked.push(d.type()); void d.accept(); });

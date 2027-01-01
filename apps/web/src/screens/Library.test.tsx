@@ -51,6 +51,23 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); while (takeStep()); vi.unstubAllGlobals(); });
 
+it("nennt keine Gesamtzahl; erst eine Suche macht die Anzahl zur Antwort", async () => {
+  await show();
+  expect(count()).toBe("");
+  const type = async (text: string) => {
+    const field = host.querySelector<HTMLInputElement>("input[type=search]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+  };
+  await type("b");
+  expect(count()).toContain("1 of 2 items");
+  await type(""); // die Suche merkt sich die Fläche
+  expect(count()).toBe("");
+});
+
 it("lehnt der Worker ab (geschützt), steht nichts von „Moved“ da und die Auswahl bleibt", async () => {
   answer = async () => [];
   await show();

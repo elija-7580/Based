@@ -5,7 +5,7 @@ import { BasedButton, BasedInlineForm, BasedLinkRow } from "@based/ui/astryx";
 import type { AgentSnapshot } from "@based/brain";
 import { computerRoots, type ComputerRoot } from "./computer.js";
 import { isTauri } from "../desktop.js";
-import { DriveSourceIcon, Icon } from "../icons.js";
+import { Icon } from "../icons.js";
 import { aiSetting } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
@@ -16,7 +16,10 @@ import { driveReview } from "../team/routines.js";
 const Routine = lazy(() => import("../team/RoutineEditor.js").then(m => ({ default: m.RoutineEditor })));
 export type DrivePanel = "icloud" | "google" | "automate";
 
-/** Show actual account state separately from the permissions for each agent. */
+/**
+ * Zugriff der AI auf iCloud und Google Drive und die Routine für geänderte Dateien, aus „More“. Die Ablagen selbst
+ * stehen in der Spalte (DriveSidebar). Show actual account state separately from the permissions for each agent.
+ */
 export function DriveSources({ client, navigate, google, panel, show }: {
   /** Offenes Blatt; auch das Menü „More“ der Kopfzeile öffnet es. */
   panel: DrivePanel | undefined;
@@ -50,8 +53,9 @@ export function DriveSources({ client, navigate, google, panel, show }: {
   const connected = ai && !!account?.data.enabled;
   const status = !ai ? "AI is off" : !account ? "Not connected" : !connected ? "Paused" :
     mode === "off" ? "AI access off" : (account.data.exposeToAgents ? "Permitted agents" : "Chat only") + (mode === "read" ? " · Read" : mode === "create" ? " · Create" : " · Edit");
-  const count = (n: number) => n === 1 ? "1 shared folder" : n + " shared folders";
+  const open = panel === "icloud" || panel === "google";
   useEffect(() => {
+    if (!open) return;
     const controller = new AbortController();
     const refresh = () => { void computerRoots(undefined, controller.signal).then(r => {
       if (!controller.signal.aborted) update(r);
@@ -59,7 +63,7 @@ export function DriveSources({ client, navigate, google, panel, show }: {
     refresh();
     window.addEventListener("focus", refresh);
     return () => { controller.abort(); window.removeEventListener("focus", refresh); };
-  }, []);
+  }, [open]);
   const go = (r: Route) => { show(undefined); navigate(r); };
   const settings = () => go({ name: "settings", page: "sync-advanced" });
   const agents = () => go({ name: "settings", page: "agents" });
@@ -71,15 +75,8 @@ export function DriveSources({ client, navigate, google, panel, show }: {
   };
   const googleTab = panel === "google";
   const list = googleTab ? desktopGoogle : cloud;
-  return <section className="drive-sources" aria-label="Connected storage">
-    <div className="drive-sources-head"><span className="t-meta">Cloud storage</span>
-    </div>
-    <div className="drive-source-grid">
-      <BasedLinkRow label="iCloud Drive" snippet={cloud.length ? count(cloud.length) : "Choose folders on your Mac"} icon={<DriveSourceIcon google={false}/>}
-        meta={cloud.length ? "Manage" : "Set up"} onClick={()=>show("icloud")} testID="source-icloud"/>
-      <BasedLinkRow label="Google Drive" snippet={desktopGoogle.length && !connected ? count(desktopGoogle.length) : status}
-        icon={<DriveSourceIcon google/>} meta={account || desktopGoogle.length ? "Manage" : "Set up"} onClick={()=>show("google")} testID="source-google"/>
-    </div>
+  if (!panel && !snap) return null;
+  return <section className="drive-sources" aria-label="Storage access">
     {panel && <BasedInlineForm title={panel==="automate" ? "Review changed files" : googleTab ? "Google Drive" : "iCloud Drive"}
       onClose={()=>show(undefined)} actions={<>
         <BasedButton variant="ghost" label="Close" onClick={()=>show(undefined)}/>
@@ -90,24 +87,24 @@ export function DriveSources({ client, navigate, google, panel, show }: {
       </>}>
       <div className="drive-setup">
         {panel==="automate" ? <>
-          <p>Choose an agent and a schedule to review new or updated files. The routine starts only after you save it.</p>
-          <p className="t-desc">With Based closed, a running server with a model and separate folder permissions is required. Google Drive must be synced to that computer.</p>
+          <p>An agent looks at new or updated files on a schedule.</p>
+          <p className="t-desc">While Based is closed, this needs a running server with a model and its own folder permissions. Google Drive must be synced to that computer.</p>
           {error && <p role="alert">{error}</p>}
         </> : <>
           {googleTab && <>
-            <strong>{status}</strong>
-            <p>{!ai ? "Enable AI in Settings → Models, then return here to connect a Google account." :
-              connected ? "Open Google Drive to select folders and permissions. Under Connections, choose “Let agents use it” to allow delegated tasks." :
-              "Sign in through Connections. Chat can read files within your Google permissions. Access for agents is a separate choice."}</p>
+            {account && <strong>{status}</strong>}
+            <p>{!ai ? "Turn on AI to connect a Google account." :
+              connected ? "Choose folders and permissions in Google Drive. For delegated tasks, turn on “Let agents use it” in Connections." :
+              "Chat reads files within your Google permissions. Agents need a separate choice."}</p>
           </>}
-          <strong>{googleTab ? "Google Drive for desktop" : "Folders on your Mac"}</strong>
-          <p>{isTauri() ? "In Sync & server → Advanced, choose a provider and a synced folder. Keep its files downloaded on this Mac." :
-            "In the Mac app, open Sync & server → Advanced → Connected folders and choose a downloaded folder. Pair this device with that server to see it here."}</p>
+          {googleTab && <strong>Google Drive for desktop</strong>}
+          {list.length === 0 && <p>{isTauri() ? "Choose a synced folder in Sync & server → Advanced. Keep its files downloaded on this Mac." :
+            "In the Mac app, choose a downloaded folder in Sync & server → Advanced → Connected folders. Then pair this device with that server."}</p>}
           {list.map(r=><BasedLinkRow key={r.id} label={r.name} icon={<Icon name="folder" size={16}/>} meta="Open"
             onClick={()=>go({name:"drive",source:"computer",cloudFolder:r.id})}/>)}
-          <p className="t-desc">Each Mac folder needs a separate grant for chat or an agent. Creating files requires confirmation.</p>
-          {(googleTab || list.length>0) && <BasedButton label="Folder settings" onClick={settings}/>}
-          {googleTab && list.length>0 && <BasedButton label="Manage access" onClick={folders}/>}
+          <p className="t-desc">Each folder needs its own permission for chat or an agent. Creating files asks you first.</p>
+          {(googleTab || list.length>0) && <BasedButton variant="ghost" label="Folder settings" onClick={settings}/>}
+          {googleTab && list.length>0 && <BasedButton variant="ghost" label="Manage access" onClick={folders}/>}
         </>}
       </div>
     </BasedInlineForm>}

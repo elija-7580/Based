@@ -205,11 +205,11 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
       {quiet && !items.length ? null : <div className="connected-head">
         <h2 className="t-section">Connected</h2>
         {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
-        {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
+        {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", onSelect: () => setAddingTask(true) }]} />}
       </div>}
       {failed && <LoadProblem what="new connections" retry={retry} />}
       {taskForm}
-      {items.length === 0 ? (quiet || empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(visible).map((g) => (
+      {items.length === 0 ? (quiet || !empty ? null : <p className="t-desc">{empty}</p>) : groupConnected(visible).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
           <h3 className="t-meta backlinks-head">{g.label}</h3>
           <ul className="backlinks-list">

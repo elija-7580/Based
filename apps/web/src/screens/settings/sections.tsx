@@ -10,7 +10,7 @@ import { TEAMSPACE_ICONS } from "../../components/TeamspaceDialog.js";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover, BasedSwitcher } from "@based/ui/astryx";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
@@ -25,7 +25,7 @@ import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
-import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
+import { canPasteLink, PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
 import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
 import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
@@ -62,7 +62,7 @@ import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountIn
 import { clockSkewText } from "./clockSkew.js";
 import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
-import { featureVisible, productBlurb, productName, workspaceNameHint } from "../../shell/beta.js";
+import { featureVisible, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
@@ -76,8 +76,8 @@ interface Choice { key: ChoiceKey; label: string; hint?: string; options: { valu
 
 const CHOICES: Choice[] = [
   // Elija 18.11.: Schrift und Stil getrennt – „Font“ wählt die Schrift der ganzen App, „Style“ nur noch Größe und Gewicht.
-  { key: "font", label: "Font", hint: "Based uses Schibsted Grotesk.", options: [{ value: "system", label: "System" }, { value: "based", label: "Based" }] },
-  { key: "style", label: "Style", hint: "Larger titles and heavier headings in Bold.", options: [{ value: "default", label: "Default" }, { value: "bold", label: "Bold" }] },
+  { key: "font", label: "Font", options: [{ value: "system", label: "System" }, { value: "based", label: "Based" }] },
+  { key: "style", label: "Style", options: [{ value: "default", label: "Default" }, { value: "bold", label: "Bold" }] },
   {
     key: "marker", label: "Marker", hint: "Highlight color for agent edits",
     options: (["butter", "mint", "sky", "rose"] as const).map((m) => ({ value: m, label: m[0]!.toUpperCase() + m.slice(1), swatch: m })),
@@ -86,7 +86,6 @@ const CHOICES: Choice[] = [
 ];
 
 const nativeStorage = () => isTauri() || isMobileShell() || !!appShellPort();
-const localStorageLabel = () => nativeStorage() ? "Saved on this device" : "Saved in this browser";
 
 function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -114,8 +113,8 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
       {/* BSD-459: Marker und Calm mode handeln nur von Agenten – auf beta ausgeblendet (Beta-Gate). */}
       {featureVisible("agentMarks") || ai ? (
         <Group>
-          {featureVisible("agentMarks") ? toggle("calm", "Calm mode", "Agent marks turn grey — on with Focus") : null}
-          {ai ? toggle("agentDetails", "Show agent details", "Thinking level on Home, every step and run time in chat") : null}
+          {featureVisible("agentMarks") ? toggle("calm", "Calm mode", "Agent marks turn grey") : null}
+          {ai ? toggle("agentDetails", "Show agent details", "Thinking level, steps and run times") : null}
         </Group>
       ) : null}
     </VStack>
@@ -342,31 +341,31 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     try { host = new URL(host).host; } catch { /* Adresse bleibt */ }
     return (
       <Group>
-        <Row label="Shared link" hint="Edits go directly to the owner’s server. Nothing is stored on this device.">
+        <Row label="Shared link" hint="Edits go to the owner’s server. Nothing is stored on this device.">
           <Value testID="sync-guest">{host || "Shared link"}</Value>
         </Row>
-        <Row label="Status"><Value testID="sync-settings-status">{status.state === "memory" ? "Shared link" : SYNC_LABEL[status.state]}</Value></Row>
+        {status.state === "memory" ? null : <Row label="Status"><Value testID="sync-settings-status">{SYNC_LABEL[status.state]}</Value></Row>}
       </Group>
     );
   }
   return (
     <Group>
-      <Row label="Status" hint={status.persistent ? connected ? (nativeStorage() ? "This device" : "This browser") + " keeps a full copy, so you can work without the server." : localStorageLabel() + "." : nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}>
+      <Row label="Status" hint={status.persistent ? undefined : nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}>
         <Value testID="sync-settings-status">{syncText(status)}{status.assets ? ` · ${assetsLabel(status.assets)}` : ""}</Value>
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
       {status.storageWarnings?.length ? (
-        <Row label="Storage" hint={nativeStorage() ? "These parts start empty again when Based restarts. Close Based and open it again; if it stays, copy the report under Diagnostics." : "These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics."}>
+        <Row label="Storage" hint={nativeStorage() ? "These parts start empty when Based restarts. Close Based and open it again. If it stays, copy the report under Diagnostics." : "These parts start empty after a reload. Close other Based tabs and reload. If it stays, copy the report under Diagnostics."}>
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
         </Row>
       ) : null}
       {status.goneOnServer?.length ? (
-        <Row label="Deleted on the server" hint="You changed this here while this device was offline. It stays only on this device until you decide.">
+        <Row label="Deleted on the server" hint="Changed here while offline. Stays only on this device until you decide.">
           <BasedButton label={`Review ${status.goneOnServer.length}`} onClick={goneReview.open} testID="sync-gone-review" />
         </Row>
       ) : null}
       {status.clockSkew !== undefined ? (
-        <Row label="Clock" hint="Using server time. Enable automatic date and time on this device.">
+        <Row label="Clock" hint="Turn on automatic date and time. Based uses server time until then.">
           <Value testID="sync-clock-skew">{clockSkewText(status.clockSkew)}</Value>
         </Row>
       ) : null}
@@ -374,16 +373,16 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         <VStack gap={4}>
           <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
             onChange={typeAddress} {...(error ? { error } : {})}
-            hint={connected ? (status.sync ?? status.state) === "offline" ? "Sync resumes when the server is online." : "Disconnect to use another server." : ticket ? "Check this address before approving access." : "Paste a pairing link, or enter the server URL and the code from your other device."} />
+            {...(connected ? {} : ticket ? { hint: "Check this address before approving access." } : url.trim() ? {} : canPasteLink() ? {} : { hint: "Or paste a pairing link." })} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {company.waiting ? company.panel() : signingIn && url.trim() ? <>
             <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
-            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once. All other devices are signed out, and your company sign-in is disconnected." /> : null}
+            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="Works once. Signs out all other devices and disconnects your company sign-in." /> : null}
             <BasedField label={recover ? "New password" : "Password"} type="password" autoComplete={recover ? "new-password" : "current-password"} value={password} disabled={saving} onChange={setPassword} {...(recover ? { hint: "At least 12 characters." } : {})} />
             {second.field({ disabled: saving })}
           </> : null}
           {company.error ? <p role="alert" className="dialog-error">{company.error}</p> : null}
-          {!signingIn && !typed && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
+          {!signingIn && !typed && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="Or the short code from your other device." /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
@@ -434,8 +433,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         {account?.session && !account.admin ? <CompanyLoginGroup key={"company" + saved.url + saved.token} server={saved} onChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
       </> : null}
       {saved && !denied && /^bdo_/.test(saved.token) && account && !account.manage ? <Row label="Add a device"
-        hint={account.configured ? "Sign in on this device first. A connected device can use the workspace, but only a signed-in one can let others in." : "Open Settings, Sync & server on the device you set up first."} /> : null}
-      {keep ? <Row label={nativeStorage() ? "Storage on this device" : "Browser storage"} hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+        hint={account.configured ? "Sign in on this device first." : "Use the device you set up first."} /> : null}
+      {keep && keepState !== "kept" ? <Row label={nativeStorage() ? "Storage on this device" : "Browser storage"} hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
     </Group>
   );
 }
@@ -480,18 +479,18 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   };
   return (
     <Group>
-      {featureVisible("realtimeText") ? <Switch label="Real-time text" description={connected ? "Show typing from your other devices as it happens. Applies to pages you open next." : "Shows typing from your other devices as it happens. Connect a server first."}
+      {featureVisible("realtimeText") ? <Switch label="Real-time text" description={connected ? "Show typing from your other devices as it happens, on pages you open next." : "Connect a server first."}
         value={connected && collab} isDisabled={saving || !connected} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
-        ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
+        ? "Older versions of Based can’t open this workspace."
         : !status.persistent ? "Converting reloads Based. This workspace isn't saved on this device, so its changes would be lost."
-        : "Editing separate columns on two devices at once can overwrite one change."}>
+        : "Two devices editing one row at once can overwrite a change."}>
         {status.propertyRecords
           ? <Value testID="property-records-status">Synced one by one</Value>
           : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => { setUnsaved(false); setConvert(true); }} />}
       </Row>
       {unsaved ? <p role="alert" className="dialog-error">Something open in another view isn't saved yet. Save or discard it, then convert.</p> : null}
-      {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Load page content on demand. Applies after you restart Based."
+      {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Applies after you restart Based."
         value={fastStart} onChange={(on: boolean) => { setFastStart(on); lazyStoreSetting.set(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="fast-start" /> : null}
       <BasedConfirm open={convert && status.persistent} busy={converting} onClose={() => setConvert(false)} title="Store each column on its own?"
         description="Based converts this workspace once and reloads. Rows and pages are not touched, and a copy of every database is kept. After this, older versions of Based and a server that has not been converted can't sync with this device. Convert the server first."
@@ -504,10 +503,10 @@ function ImportSection({ client, navigate }: SettingsSectionProps) {
   const [open, setOpen] = useState<"import" | "export" | undefined>();
   return (
     <Group>
-      <Row label="Import" hint="Notion, Obsidian, Evernote, Markdown, CSV or a Based archive">
+      <Row label="Import" hint="Notion, Obsidian, Evernote, Markdown, CSV">
         <BasedButton label="Import…" onClick={() => setOpen("import")} />
       </Row>
-      <Row label="Export" hint="Markdown, HTML or a lossless Based archive">
+      <Row label="Export">
         <BasedButton label="Export workspace…" onClick={() => setOpen("export")} />
       </Row>
       {open === "import" ? <ImportDialog client={client} onClose={() => setOpen(undefined)} onOpenPage={(id) => navigate({ name: "page", id })}
@@ -529,7 +528,6 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
   const [confirm, setConfirm] = useState<TrashItem[]>();
   // Projekte im Papierkorb kennt erst dieser Stand; ohne ihn zählte „Empty Trash…“ das Falsche.
   const unread = useSnapshot(client, "agents", state.ready && !state.agents);
-  const nodes = Object.values(state.outline?.nodes ?? {});
   const waiting = trashItems(state), trash = waiting.length;
   const kind = (list: readonly TrashItem[]) => (list.some((e) => e.project) ? "item" : "page");
   const icon = state.outline?.workspaceIcon;
@@ -554,20 +552,15 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         </Row>
       </Group>
       <Group>
-        <Row label="Contents" hint="Excludes Trash.">
-          <Value testID="workspace-counts">{count(nodes.filter((n) => n.kind === "page").length, "page")} · {count(nodes.filter((n) => n.kind === "database").length, "database")}</Value>
-        </Row>
-      </Group>
-      <Group>
-        <Row label="Trash" hint={trash ? `${count(trash, kind(waiting))} waiting in the Trash` : "The Trash is empty"}>
+        <Row label="Trash" hint={trash ? count(trash, kind(waiting)) : undefined}>
           <HStack gap={2}>
-            <BasedButton label="Open Trash" variant="ghost" onClick={() => navigate({ name: "trash" })} />
-            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0 || !state.agents} onClick={() => setConfirm(waiting)} /> : null}
+            <BasedButton label="Open" ariaLabel="Open Trash" variant="ghost" onClick={() => navigate({ name: "trash" })} />
+            {trash && mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={!state.agents} onClick={() => setConfirm(waiting)} /> : null}
           </HStack>
         </Row>
         {trash ? unread : null}
+        <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, kind(confirm ?? []))} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await emptyTrashItems(client, confirm); }} />
       </Group>
-      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, kind(confirm ?? []))} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await emptyTrashItems(client, confirm); }} />
     </VStack>
   );
 }
@@ -659,15 +652,15 @@ function MeetingsSection(_: SettingsSectionProps) {
     <Group>
       {/* Feedback 18. 11.: nur die Mac-App sieht, welche App das Mikrofon nutzt */}
       {isTauri() ? (
-        <Switch label="Ask when a meeting starts" description="Offer transcription when a call app starts using the microphone."
+        <Switch label="Ask when a meeting starts" description="Offers transcription when a call app uses the microphone."
           value={detect} onChange={(on) => meetingDetectPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
       ) : null}
       {isTauri() ? (
-        <Switch label="Stop when the call ends" description="Stops recordings started from the prompt when the call app releases the microphone."
+        <Switch label="Stop when the call ends" description="Only recordings started from the prompt."
           value={autoStop} onChange={(on) => meetingAutoStopPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
       ) : null}
       <Row label="Transcribe recordings" hint={when === "plugged-in"
-        ? "On battery, recording continues. Plug in or choose “Transcribe now” to start transcription."
+        ? "On battery, choose “Transcribe now” to start earlier."
         : undefined}>
         <Selector
           label="Transcribe recordings"
@@ -685,10 +678,8 @@ function MeetingsSection(_: SettingsSectionProps) {
 function DeviceSection({ state }: SettingsSectionProps) {
   return (
     <Group>
-      <Row label="Device ID" hint={nativeStorage() ? "Identifies this device when it syncs" : "Identifies this browser when it syncs"}><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
-      <Row label="Storage">
-        <Value>{state.status.persistent ? localStorageLabel() : "Memory only — not saved"}</Value>
-      </Row>
+      <Row label="Device ID" ><Value mono testID="device-id">{deviceNode.get() ?? "not assigned yet"}</Value></Row>
+      {state.status.persistent ? null : <Row label="Storage" hint={nativeStorage() ? "Closing this app will erase your changes." : "Closing this tab will erase your changes."}><Value>Not saved</Value></Row>}
     </Group>
   );
 }
@@ -699,12 +690,12 @@ function DeviceSection({ state }: SettingsSectionProps) {
 function BillingSection() {
   return (
     <Group>
-      <Row label="Current plan" hint="All features included. No card required.">
+      <Row label="Current plan">
         <Value>Free</Value>
       </Row>
       {isPhoneApp() ? null : (
-        <Row label="For companies" hint="Paid support and a license other than the AGPL are planned, not on sale yet. The app stays free.">
-          <Value>hello@basednotes.app</Value>
+        <Row label="For companies" hint="Paid support and a license other than the AGPL are planned. The app stays free.">
+          <Link href="mailto:hello@basednotes.app">hello@basednotes.app</Link>
         </Row>
       )}
     </Group>
@@ -716,7 +707,7 @@ function SupportSection() {
   const open = (href: string) => { setFailed(false); void openExternal(href).catch(() => setFailed(true)); };
   return (
     <Group>
-      <Row label="Sponsor Based" hint="Donations pay for the servers. Sponsorship adds no extra features.">
+      <Row label="Sponsor Based" hint="Donations pay for the servers and add no extra features.">
         <HStack gap={2}>
           <BasedButton label="Give once" variant="ghost" onClick={() => open(GIVE_ONCE_URL)} />
           <BasedButton label="Sponsor on GitHub" variant="secondary" onClick={() => open(SPONSOR_URL)} />
@@ -741,8 +732,8 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        {appShellPort() ? <Row label={`Based for ${appShellName()}`} hint={appShellName() === "Android" ? "This is a test version. Install a newer file to update it." : "New versions come through TestFlight or the App Store."}><Value>{BUILD.version || "Development build"}</Value></Row>
-          : <Row label="Web app" hint="Reload to get the latest version." />}
+        {appShellPort() ? <Row label={`Based for ${appShellName()}`} hint={appShellName() === "Android" ? "Test version. Install a newer file to update it." : "Updates come through TestFlight or the App Store."}><Value>{BUILD.version || "Development build"}</Value></Row>
+          : <Row label="Version"><Value>{BUILD.version || "Development build"}</Value></Row>}
       </Group>
     );
   }
@@ -751,7 +742,7 @@ function UpdatesSection() {
       <Row label={app ? `${app.name} ${app.version}` : "Desktop app"}>
         <BasedButton label="Check for updates…" busy={busy} onClick={() => { setBusy(true); void checkForUpdates({ interactive: true }).finally(() => setBusy(false)); }} />
       </Row>
-      <Switch label="Check automatically" description="At startup and every few hours." value={auto} onChange={(on) => autoUpdatePref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
+      <Switch label="Check automatically" value={auto} onChange={(on) => autoUpdatePref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
     </Group>
   );
 }
@@ -768,7 +759,7 @@ function LicensesDialog({ onClose }: { onClose: () => void }) {
     return () => { live = false; };
   }, []);
   return (
-    <BasedDialog open onClose={onClose} title="Open source licenses" subtitle="Based is built with these packages. Thank you." width={720} testID="licenses-dialog"
+    <BasedDialog open onClose={onClose} title="Open source licenses" width={720} testID="licenses-dialog"
       actions={<BasedButton label="Close" variant="secondary" onClick={onClose} />}>
       <pre className="licenses-text" tabIndex={0} aria-label="License texts">{text ?? "Loading…"}</pre>
     </BasedDialog>
@@ -776,25 +767,19 @@ function LicensesDialog({ onClose }: { onClose: () => void }) {
 }
 
 function AboutSection() {
-  const id = useId();
   const [licenses, setLicenses] = useState(false);
   return (
     <Group>
-      <Row label={productName()} labelID={id} hint={productBlurb()} />
-      <Row label="License" hint="Free software under the GNU Affero General Public License, version 3 or later"><Value>AGPL-3.0 · open source</Value></Row>
+      <Row label="License" hint="GNU Affero General Public License, version 3 or later" />
       <Row label="Privacy policy">
         <Link href="https://basednotes.app/privacy/" target="_blank">basednotes.app/privacy</Link>
       </Row>
       <Row label="Source code">
         <Link href="https://github.com/elija-7580/Based" target="_blank">github.com/elija-7580/Based</Link>
       </Row>
-      <Row label="Fonts" hint="Schibsted Grotesk and Literata (SIL Open Font License 1.1)">
-        <Text type="supporting" color="secondary">No requests to font servers</Text>
-      </Row>
-      <Row label="Icons" hint="Phosphor Icons (MIT License, © Phosphor Icons)">
-        <Text type="supporting" color="secondary">phosphoricons.com</Text>
-      </Row>
-      <Row label="Open source packages" hint="Names and license texts of everything built into Based">
+      <Row label="Fonts" hint="Schibsted Grotesk and Literata (SIL Open Font License 1.1)" />
+      <Row label="Icons" hint="Phosphor Icons (MIT License, © Phosphor Icons)" />
+      <Row label="Open source packages">
         <BasedButton label="Show licenses" onClick={() => setLicenses(true)} />
       </Row>
       {licenses ? <LicensesDialog onClose={() => setLicenses(false)} /> : null}
@@ -821,23 +806,15 @@ function StartPageSection({ state, navigate }: SettingsSectionProps) {
   const fallback = ai ? TODAY_NAME : firstPage ? state.titles.get(firstPage) || "Untitled" : "No page chosen";
   return (
     <Group>
-      <Row label="Home" hint={ai
-        ? `Opens at startup and in new tabs. ${TODAY_NAME} stays available in the sidebar.`
-        : "Opens at startup and in new tabs."}>
+      <Row label="Opens at startup">
         <HStack gap={2} vAlign="center">
           <Text type="body" color="secondary" data-testid="home-current">{current ?? fallback}</Text>
           {current ? <BasedButton label="Reset" variant="ghost" onClick={() => startPage.set(undefined)} /> : null}
           <BasedButton label="Choose page…" variant="secondary" onClick={() => setPicking(true)} />
         </HStack>
       </Row>
-      {AI_OPTION && <Row label={TODAY_NAME} hint={ai ? "See your work list, calendar and main agent together." : `Enable AI features on this device to use ${TODAY_NAME}. You choose the model and permissions.`}>
-        <HStack gap={2} vAlign="center">
-          {ai && current ? <BasedButton label="Set as Home" onClick={() => startPage.set(undefined)} /> : null}
-          <BasedButton label={ai ? `Open ${TODAY_NAME}` : `Enable AI and open ${TODAY_NAME}`} variant="secondary" onClick={() => {
-            if (!ai) aiSetting.set(true);
-            navigate({ name: "home" });
-          }} />
-        </HStack>
+      {AI_OPTION && !ai && <Row label={TODAY_NAME} hint="Needs AI features. You choose the model and permissions.">
+        <BasedButton label={`Enable AI and open ${TODAY_NAME}`} variant="secondary" onClick={() => { aiSetting.set(true); navigate({ name: "home" }); }} />
       </Row>}
       {picking ? (
         <PagePickerDialog state={state} title="Choose Home" onClose={() => setPicking(false)}
@@ -856,7 +833,7 @@ function WritingSection(_: SettingsSectionProps) {
   return (
     <VStack gap={0}>
       <Group>
-        <Row label="Default font" hint="Change it per page in the ••• menu.">
+        <Row label="Default font">
           <SegmentedControl label="Font for new pages" value={fmt.font} onChange={(v) => newPageFormat.set({ ...fmt, font: v as typeof fmt.font })}>
             {FONTS.map((f) => <SegmentedControlItem key={f.value} value={f.value} label={f.label} />)}
           </SegmentedControl>
@@ -881,7 +858,7 @@ function AiSwitchSection(_: SettingsSectionProps) {
     <Group>
       <Switch
         label="AI features"
-        description="Show Agents, chat and external MCP tools. When off, Home is a page and nothing is sent to a model. Tasks, local search and access to Based from other MCP apps stay available."
+        description="Agents, chat and external MCP tools. Off: nothing is sent to a model, and other AI apps keep their access to Based."
         value={on}
         onChange={aiSetting.set}
         labelPosition="start"
@@ -892,18 +869,9 @@ function AiSwitchSection(_: SettingsSectionProps) {
   );
 }
 
-/** Was ein Bereich ist, in einem Satz (Schalter je Bereich). */
+/** Was ein Bereich ist, wo der Name allein es nicht sagt. */
 const AREA_HINTS: Partial<Record<NavID, string>> = {
-  notifications: "Approvals, mentions and suggestions",
-  library: "Pages and databases",
-  customers: "People and companies",
-  team: "Agents, squads and their runs",
-  projects: "Goals, their tasks and who works on them",
-  mail: "Mail accounts on your Based server",
-  connections: "Accounts, calendars and tools",
   foryou: "What agents found for you",
-  calls: "Calls and meeting notes",
-  graph: "How your pages link",
   coding: "Terminal sessions",
 };
 
@@ -922,11 +890,11 @@ function SidebarLayoutSection(_: SettingsSectionProps) {
   const prefs = useLayoutOptions();
   return (
     <Group>
-      <Row label="Create and Search" hint="How large the two buttons at the top are.">
+      <Row label="Create and Search">
         <BasedSwitcher label="Shortcut size" value={prefs.actions} items={SHORTCUT_SIZES} onChange={(v) => updateLayout({ actions: v === "large" || v === "compact" ? v : "regular" })} />
       </Row>
       <LayoutSwitch id="create" label="Show Create" />
-      <LayoutSwitch id="pageTree" label="Show all pages" hint="Off: only Favorites and Recent. All pages stay in the Library." />
+      <LayoutSwitch id="pageTree" label="Show all pages" hint="Off: only Favorites and Recent." />
       <LayoutSwitch id="railLabels" label="Show names when collapsed" />
     </Group>
   );
@@ -937,7 +905,7 @@ function TodayLayoutSection(_: SettingsSectionProps) {
   const prefs = useLayoutOptions();
   return (
     <Group>
-      <Row label="Work list" hint="Decisions that need you stay visible in every view.">
+      <Row label="Work list">
         <BasedSwitcher label="Default work view" items={workViews} value={prefs.view} onChange={(v) => updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" })} />
       </Row>
       <LayoutSwitch id="calendar" label="Calendar and events" />
@@ -967,7 +935,7 @@ function AreasSection({ appearance }: SettingsSectionProps) {
   const custom = shortcuts.railLabels || !shortcuts.create || shortcuts.actions !== "regular" || prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
   return (
     <Group>
-      <Row label="Daily sidebar" hint="Move Agents to the bottom and unpin secondary areas. Hidden areas stay hidden.">
+      <Row label="Daily sidebar" hint="Moves Agents to the bottom and unpins secondary areas.">
         <BasedButton label="Use daily sidebar" onClick={() => {
           const next = dailyNavigation(prefs);
           sidebarNavPrefs.set(next);
@@ -981,7 +949,7 @@ function AreasSection({ appearance }: SettingsSectionProps) {
           onChange={(on) => sidebarNavPrefs.set(on ? showNav(prefs, n.id) : hideNav(prefs, n.id))}
           labelPosition="start" labelSpacing="spread" width="100%" />
       ))}
-      {custom ? <Row label="Reset" hint="Back to the areas and sizes Based starts with.">
+      {custom ? <Row label="Reset">
         <BasedButton label="Reset sidebar" onClick={resetSidebar} />
       </Row> : null}
     </Group>
@@ -1023,8 +991,8 @@ export function registerBuiltinSettings() {
     keywords: ["Permissions", "Privacy", "Access", "Microphone", "Speech recognition", ["Dictation", "Speech recognition"], "System audio", "Accessibility", "System Settings"] });
   registerSettingsSection({ id: "language", page: "language", title: "Week", order: 30, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", ["Monday", "Start week on"], ["Sunday", "Start week on"], ["Calendar", "Start week on"]] });
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
-    keywords: ["Workspace name", ["Rename workspace", "Workspace name"], ["Workspace icon", "Name and icon"], ["Export all content", "Contents"], "Trash", "Empty trash"] });
-  registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: [["Import from Notion", "Import"], ["Markdown", "Import"], "Export", ["ZIP", "Import"]] });
+    keywords: ["Workspace name", ["Rename workspace", "Workspace name"], ["Workspace icon", "Name and icon"], "Trash", "Empty trash"] });
+  registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: [["Import from Notion", "Import"], ["Markdown", "Import"], "Export", ["Export all content", "Export"], ["ZIP", "Import"]] });
   registerSettingsSection({ id: "sync-advanced", page: "sync-advanced", title: "Advanced", order: 10, component: SyncAdvancedSection,
     keywords: ["Database columns", ["Convert", "Database columns"], ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "activity-log", page: "activity", title: "Activity log", order: 10, component: ActivityLogSection,
@@ -1034,17 +1002,17 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", ["Price", "Current plan"], ["Pricing", "Current plan"], "Free", ...(isPhoneApp() ? [] : ["For companies", ["Paid support", "For companies"] as const, ["Commercial license", "For companies"] as const])] });
   if (!isPhoneApp()) registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
     keywords: ["Sponsor Based", ["Donate", "Sponsor Based"], ["Donation", "Sponsor Based"], "Give once", ["GitHub Sponsors", "Sponsor on GitHub"], "Support"] });
-  registerSettingsSection({ id: "device", page: "account", title: "This device", order: 10, component: DeviceSection, keywords: ["Device ID", "Storage"] });
+  registerSettingsSection({ id: "device", page: "account", title: "This device", order: 10, component: DeviceSection, keywords: ["Device ID"] });
   registerSettingsSection({ id: "updates", page: "updates", title: "Updates", order: 10, component: UpdatesSection, provides: ["Automatic update checks on or off"], keywords: ["Check for updates", "Check automatically", "Version"] });
   // BSD-319: Diagnostics in Gruppen (diagnostics.tsx)
   registerSettingsSection({ id: "diagnostics-status", page: "diagnostics", title: "Overview", order: 10, component: OverviewSection, keywords: ["Version", "Sync", "Storage", "Clock", ["Problems", "Copy report"], ["Errors", "Copy report"], ["Warnings", "Copy report"], ["Freezes", "Copy report"], "Copy report"] });
   // Feedback 20. 11.: Hangs, Log, Absturz- und Fehlerberichte in einem Abschnitt mit Umschalter
   registerSettingsSection({ id: "diagnostics-details", page: "diagnostics", title: "Details", order: 20, component: DetailsSection, provides: ["Hang reports", "Logs", "Layout audit"], keywords: ["Hangs", ["Freeze", "Hangs"], ["Slow", "Hangs"], "Log", ["Events on this device", "Log"], "Crash reports", ["Offer a report after a crash", "Crash reports"], ["Send report", "Reports"], ["Report a problem", "Reports"], ["Bug report", "Reports"], ["Feedback", "Reports"]] });
   registerSettingsSection({ id: "diagnostics-dev", page: "diagnostics", title: "For developers", order: 50, component: DeveloperSection, keywords: ["Developer view", "Editor recording", "Design kit"] });
-  if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", ["Turn AI off", "AI features"]] });
+  if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "Models", order: 5, component: AiSwitchSection, keywords: ["AI features", ["Turn AI off", "AI features"]] });
   // BSD-159: Anbieter, Schlüssel, Modelle und Freigaben aus dem Chat-Bereich.
   registerSettingsSection({ id: "notify-about", page: "notifications", title: "Notify me about", order: 10, ai: true, component: NotifyAboutSection, keywords: ["Approvals", "Agents", "Routines", "Due tasks", "Calendar", "Comments", "Mute", "Inbox"] });
-  registerSettingsSection({ id: "notify-device", page: "notifications", title: "On this device", order: 20, ai: true, component: NotifyDeviceSection, keywords: ["Desktop notifications", ["Alerts", "Desktop notifications"], ["Banner", "Desktop notifications"], "Mail", ["Badge", "unread number on the app icon"], ["Permission", "Desktop notifications"]] });
+  registerSettingsSection({ id: "notify-device", page: "notifications", title: "On this device", order: 20, ai: true, component: NotifyDeviceSection, keywords: ["Desktop notifications", ["Alerts", "Desktop notifications"], ["Banner", "Desktop notifications"], "Mail", ["Badge", "number on the app icon"], ["Permission", "Desktop notifications"]] });
   registerSettingsSection({ id: "notify-more", page: "notifications", title: "Related", order: 30, ai: true, component: NotifyMoreSection });
   registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: [["Orchestration", "Work on this device"], ["GitHub", "GitHub issues"], ["Server", "Work on this device"], ["Webhooks", "GitHub issues"], ["Issues", "GitHub issues"], ["Sync", "Work on this device"], "Projects"] });

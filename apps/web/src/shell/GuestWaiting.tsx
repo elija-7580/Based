@@ -10,9 +10,9 @@ export function GuestWaiting({ away, busy, onRetry }: { away: boolean; busy: boo
   return (
     <main className="guest-waiting" data-testid="guest-waiting">
       {away
-        ? <BasedEmpty headingLevel={1} title="Can’t reach the server" description="The shared page opens here as soon as the server answers."
+        ? <BasedEmpty headingLevel={1} title="Can’t reach the server" description="The page opens here as soon as it answers."
           action={{ label: "Try again", busy, onClick: onRetry }} />
-        : <BasedEmpty headingLevel={1} title="Opening…" description="Waiting for the server." />}
+        : <BasedEmpty headingLevel={1} title="Opening…" />}
     </main>
   );
 }

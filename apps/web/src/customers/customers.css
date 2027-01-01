@@ -24,6 +24,8 @@
 }
 .cust-flag { flex: none; color: var(--muted); white-space: nowrap; user-select: none; }
 .cust-tile { font-weight: var(--weight-heading); user-select: none; }
+/* Ohne Spalte stehen die Reiter der Library und die Listen dicht beieinander, wie in Drive. */
+.cust-bar-under { margin-top: calc(var(--space-4) * -1); }
 .cust-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: 0; }
 .cust-empty p { margin: 0; }
 /* Mehrere wählen: das Kästchen liegt über der Kachel, damit nichts verrutscht, und zeigt sich unter dem Zeiger, beim
@@ -61,6 +63,9 @@
 .cust-props [data-testid="customer-description"] { align-items: start; padding-block: var(--space-1); }
 .cust-props [data-testid="customer-description"] .based-inline-name { max-width: none; }
 .cust-aside { color: var(--muted); }
+/* Der Text des Menüs steht auf der Kante der Namen darüber. */
+:is([data-testid="customer-last"], .cust-suggest) button[data-variant="ghost"]:first-child { margin-inline-start: calc(-1 * var(--space-3)); }
+.cust-add-detail { align-self: flex-start; margin-inline-start: calc(-1 * var(--space-3)); color: var(--muted); }
 /* Zeilen ohne Kasten: ihr Inhalt steht auf der Kante der Seite, die Fläche unter dem Zeiger ragt darüber hinaus. */
 .cust-page .group { border: 0; border-radius: 0; padding: 0; margin-inline: calc(-1 * var(--space-3)); }
 /* Knöpfe ohne Fläche: ihr Text endet auf der rechten Kante, wie die Zeiten darunter. */
@@ -78,6 +83,12 @@
 /* Zeile mit einer Aktion daneben (Beziehung entfernen, Dublette zusammenführen): der Link füllt, der Knopf steht rechts. */
 .cust-list li.cust-pair { display: flex; align-items: center; gap: var(--space-2); }
 .cust-pair > .row { flex: 1; min-width: 0; }
+/* Seltenes an einer Zeile: hält seinen Platz und zeigt sich unter dem Zeiger und beim Fokus; ohne Zeiger immer. */
+.cust-quiet { flex: none; display: flex; align-items: center; }
+@media (hover: hover) {
+  .cust-quiet { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  li:hover > .cust-quiet, li:focus-within > .cust-quiet { opacity: 1; }
+}
 .cust-static { cursor: default; }
 .cust-written { overflow-wrap: anywhere; }
 /* Sales: Zahlen einer Pipeline je Stage – Spalten rechtsbündig, Ziffern gleich breit. */

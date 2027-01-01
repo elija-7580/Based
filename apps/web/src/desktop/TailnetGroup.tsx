@@ -44,16 +44,16 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
     <Group>
       <Switch
         label="Reachable from your phone"
-        description="Through Tailscale only – never over Wi-Fi or the open internet. Each phone gets its own key, which you can revoke here."
+        description="Through Tailscale only, never over Wi-Fi or the open internet."
         value={s.tailnet} onChange={(on) => { void ls.setTailnet(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="tailnet-switch"
       />
-      {!syncing && s.tailnet && running ? <Row label="Separate workspace" hint="The phone will connect to this computer’s local server. Select it for sync above to share the workspace shown on this Mac." /> : null}
+      {!syncing && s.tailnet && running ? <Row label="Separate workspace" hint="The phone sees the local server, not this workspace. Use the local server for sync to share it." /> : null}
       {s.tailnet && running ? (
         urls && urls.length > 0 ? (
-          <Row label="Address for your phone" hint="Your computer in Tailscale"><Value testID="tailnet-address">{urls.join(" · ")}</Value></Row>
+          <Row label="Address for your phone"><Value testID="tailnet-address">{urls.join(" · ")}</Value></Row>
         ) : (
           <div data-testid="tailnet-missing">
-            <Row label="Tailscale isn't running" hint="Sign in to Tailscale on this computer. Retry restarts your local server.">
+            <Row label="Tailscale isn't running" hint="Sign in to Tailscale on this computer. Retry restarts the local server.">
               <BasedButton label="Retry" busy={retrying} onClick={async () => {
                 setRetrying(true);
                 try { await ls.setTailnet(true); } finally { setRetrying(false); }
@@ -141,13 +141,13 @@ function ServerDevices({ server }: { server: SyncConfig }) {
   };
   return <VStack gap={2}>
     <AddDevice address={server.url} access={access} onChange={load} />
-    <Row label="Devices" hint="Every signed-in or paired device has its own key. Revoke a key if a device is lost.">
+    <Row label="Devices" >
       <BasedButton label="Refresh" onClick={() => void load()} />
     </Row>
     {devices?.length ? <List aria-label="Devices" data-testid="server-devices">
       {orderDevices(devices, current).map((device) => <ListItem key={device.id} label={device.name} description={deviceLine(device, device.id === current)}
         {...(device.id === current ? {} : { endContent: <BasedButton label="Revoke" ariaLabel={"Revoke " + device.name} variant="ghost" onClick={() => setRevoke(device)} /> })} />)}
-    </List> : devices ? <Text type="supporting">No other devices yet.</Text> : null}
+    </List> : null}
     {error ? <Text type="supporting" role="alert">{error}</Text> : null}
     <RevokeConfirm device={revoke} onClose={() => setRevoke(undefined)} onConfirm={(d) => void remove(d)} />
   </VStack>;

@@ -51,7 +51,7 @@ export function SlashMenu({ items, active, onPick }: { items: readonly ChatComma
 export function EditingBar({ onCancel }: { onCancel: () => void }) {
   return (
     <div className="chat-editing" role="status" data-testid="chat-editing">
-      <span className="t-desc">Editing a message. Sending replaces it and everything after it.</span>
+      <span className="t-desc">Sending replaces this message and everything after it.</span>
       <BasedButton variant="ghost" label="Cancel" keys="Escape" onClick={onCancel} />
     </div>
   );
@@ -79,7 +79,7 @@ function SaveSkillDialogContent({ draft, onClose, onSave }: { draft: SkillDraft 
       actions={<><BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={onClose} /><BasedButton variant="primary" label="Save skill" keys="Mod+Enter" busy={busy} onClick={submit} /></>}>
       <BasedField label="Name" value={value.name} onChange={(name) => setValue((v) => ({ ...v, name }))} autoFocus />
       <BasedField label="When to use it" value={value.description} onChange={(description) => setValue((v) => ({ ...v, description }))} />
-      <BasedTextArea label="Instructions" rows={8} value={value.body} onChange={(body) => setValue((v) => ({ ...v, body }))} hint="Based follows these when the skill is on. Type / and the name to use it in a message." error={error} />
+      <BasedTextArea label="Instructions" rows={8} value={value.body} onChange={(body) => setValue((v) => ({ ...v, body }))} error={error} />
     </BasedDialog>
   );
 }

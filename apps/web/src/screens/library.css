@@ -5,8 +5,8 @@
 .lib-switch { flex: none; }
 .lib-switch > .lib-toolbar { flex: 0 1 auto; width: auto; min-width: 0; }
 .lib-switch.lib-with-tabs > .lib-toolbar { flex-basis: 100%; }
-/* Das Suchfeld teilt sich die Zeile mit fünf Reitern: Es wird schmaler, statt eine eigene Zeile zu nehmen. */
-.lib-switch.lib-with-tabs > .lib-search { flex: 1 1 11rem; max-width: 16rem; min-width: 0; }
+/* Das Suchfeld teilt sich die Zeile mit sechs Reitern: Es wird schmaler, statt eine eigene Zeile zu nehmen. */
+.lib-switch.lib-with-tabs > .lib-search { flex: 1 1 9rem; max-width: 16rem; min-width: 0; }
 /* Die Filter bleiben eine Zeile: fehlt ein Stück, kürzt nur die Art ihren Text. Erst in einer schmalen Hälfte brechen sie um. */
 @container (min-width: 34rem) {
   .lib-switch.lib-with-tabs [role="toolbar"], .lib-switch.lib-with-tabs [role="toolbar"] > * { flex-wrap: nowrap; }
@@ -22,47 +22,48 @@
 
 .lib-table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lib-row {
-  display: grid; grid-template-columns: var(--space-6) var(--space-5) minmax(0, 3fr) calc(var(--space-8) + var(--space-6)) minmax(0, 1.4fr) calc(var(--space-8) + var(--space-5)) calc(var(--space-8) + var(--space-5));
+  /* Die Art nimmt nur, was sie braucht (höchstens 29 %): Der Name bekommt den Platz. */
+  display: grid; grid-template-columns: var(--space-5) minmax(0, 1fr) fit-content(29%) calc(var(--space-8) + var(--space-5));
   align-items: center; gap: var(--space-3); height: 100%; padding: 0 var(--space-3); border-radius: var(--radius-md); min-width: 0;
 }
 .lib-columns { flex: none; height: var(--space-6); color: var(--muted); border-bottom: 1px solid var(--line); border-radius: 0; }
+.lib-columns[hidden] { display: none; }
 .lib-list { flex: 1; min-height: 0; }
 .lib-list .lib-row { border-bottom: 1px solid var(--line); border-radius: 0; cursor: pointer; }
 .lib-list .lib-row:hover { background: var(--surface-raised); }
 .lib-list .lib-row.selected { background: var(--selected); }
-.lib-check { display: inline-flex; align-items: center; justify-content: center; }
+/* Auswahl und Zeichen teilen sich den Platz: So steht der Name unter den Filtern, und beim Zeigen verschiebt sich nichts. */
+.lib-check, .lib-icon { grid-area: 1 / 1; }
+.lib-check { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+.lib-list .lib-row:hover .lib-icon, .lib-list .lib-row:focus-within .lib-icon, .lib-list .lib-row.selected .lib-icon, .lib:has(.lib-bulk) .lib-icon { opacity: 0; }
 .lib-icon { display: inline-flex; justify-content: center; color: var(--muted); }
 .lib-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-weight: var(--type-meta-weight); color: var(--ink); }
 .lib-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.lib-title:hover .lib-title-text { text-decoration: underline; text-underline-offset: 3px; }
 .lib-fav { display: inline-flex; color: var(--muted); flex: none; }
-.lib-kind, .lib-location { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-kind { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-date { color: var(--muted); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
-.lib-columns .lib-date { text-align: right; }
 .lib-empty { display: flex; justify-content: center; }
 .lib-failed { padding: var(--space-3) var(--space-2); }
 
-/* Wo „Location“ fehlt, steht die Herkunft hinter dem Namen (am Telefon bleibt die Zeile, wie sie ist). */
-.lib-from { display: none; flex: 0 9 auto; min-width: var(--space-7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: normal; }
+/* Die Herkunft steht hinter dem Namen (am Telefon fehlt der Platz dafür). */
+.shell[data-phone] .lib-from { display: none; }
+.lib-from { flex: 0 9 auto; min-width: var(--space-7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: normal; }
 @media (max-width: 900px) {
-  .shell:not([data-phone]) .lib-from { display: block; }
   .shell[data-phone] .lib { padding: var(--space-4) var(--space-3) 0; }
-  .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
-  .lib-kind, .lib-location, .lib-date:last-child { display: none; }
 }
-/* Geteilte Ansicht: die halbe Fläche ist so schmal wie ein kleines Fenster, auch wenn das Fenster breit ist. Dann
-   zählt die Breite der Library selbst, und der Name bekommt den Platz von Art, Ort und Angelegt. */
 .lib { container-type: inline-size; }
-@container (max-width: 47rem) {
-  .shell:not([data-phone]) .lib-from { display: block; }
-  .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
-  .lib-kind, .lib-location, .lib-date:last-child { display: none; }
-}
 .lib-bulk strong { color: var(--ink); }
 /* Dichtes Zeilenmuster (11.12.2026): Zeile in Bedienhöhe, keine Linie je Zeile, Auswahlkästchen erst bei Bedarf. */
 .lib-list .lib-row { border-bottom: 0; border-radius: var(--radius-md); }
 .lib-list .lib-row .lib-check { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .lib-list .lib-row:hover .lib-check, .lib-list .lib-row:focus-within .lib-check, .lib-list .lib-row.selected .lib-check, .lib:has(.lib-bulk) .lib-check { opacity: 1; }
+@media (hover: hover) {
+  .lib-columns .lib-check { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .lib-table:hover .lib-columns .lib-check, .lib-columns:focus-within .lib-check, .lib:has(.lib-bulk) .lib-columns .lib-check { opacity: 1; }
+  .lib-source .lib-rare:not([data-on]) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+  .lib-source:hover .lib-rare, .lib-source:focus-within .lib-rare { opacity: 1; }
+}
 
 /* Audit A14: Suche und Zustand über der Meeting-Liste */
 .meet-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -73,19 +74,18 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 .lib-switch > .lib-manage { flex: 1; justify-content: flex-end; }
 .lib-manage > * { max-width: 100%; }
 .lib-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+/* Der Name öffnet die Datenbank; seine Schrift steht bündig mit dem Rand. */
+.lib-source-open { min-width: 0; margin-inline-start: calc(-1 * var(--space-3)); }
 .lib-source-info { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .lib-source .lib-source-info { flex: 1 1 calc(var(--control-md) * 5); }
 .lib-source .lib-source-info > .t-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-source > .lib-type-controls { margin-left: auto; }
-@container (min-width: 47.01rem) {
-  .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 3fr) calc(var(--space-8) * 3) minmax(0, 1.4fr) calc(var(--space-8) + var(--space-5)) calc(var(--space-8) + var(--space-5)); }
-}
-@container (max-width: 47rem) {
+/* Schmal (Telefon): Gibt es Arten, ersetzen sie das Datum. */
+@container (max-width: 30rem) {
   .lib-table[data-show-types] .lib-kind { display: flex; justify-content: flex-end; }
   .lib-table[data-show-types] .lib-date { display: none; }
   .lib-table[data-show-types] .lib-row {
-    /* Die Art nimmt nur, was sie braucht (höchstens 29 %): „Page“ soll dem Namen nicht ein Drittel der Zeile nehmen. */
-    grid-template-columns: var(--control-sm) var(--icon-sm) minmax(0, 1fr) fit-content(29%);
+    grid-template-columns: var(--space-5) minmax(0, 1fr) fit-content(29%);
     padding-inline: var(--space-1); gap: var(--space-2);
   }
 }

@@ -2,12 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 
+import type { ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { AiConfig } from "../chat/aiConfig.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
-import { ModelState } from "./ModelState.js";
+import { ModelNotice, ModelSetupButton, ModelState } from "./ModelState.js";
 
 test("model status distinguishes loading, missing configuration, runtime failure and a scripted engine", async () => {
   const host = document.createElement("div");
@@ -52,5 +53,17 @@ test("Ist der Server nicht erreichbar, führt „Sync & server…“ zu Sync und
   reachable = true;
   press();
   expect(onSetup).toHaveBeenLastCalledWith({ name: "settings", page: "agents" });
+  root.unmount();
+});
+
+test("sagt je Ort einen kurzen Satz, und im Feld steht nur der Knopf", () => {
+  const host = document.createElement("div"), root = createRoot(host);
+  const text = (node: ReactElement) => { flushSync(() => root.render(node)); return host.textContent; };
+  expect(text(<ModelNotice context="team" onSetup={vi.fn()} />)).toBe("No model connected.Set up a model");
+  expect(text(<ModelNotice context="assignment" onSetup={vi.fn()} />)).toBe("No model is set up yet. Tasks are saved.Set up a model");
+  const onSetup = vi.fn();
+  expect(text(<ModelSetupButton onSetup={onSetup} />)).toBe("Set up a model");
+  host.querySelector("button")!.click();
+  expect(onSetup).toHaveBeenCalledOnce();
   root.unmount();
 });

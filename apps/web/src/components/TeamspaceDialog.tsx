@@ -63,7 +63,7 @@ function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { clien
         <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
         <BasedButton label={isNew ? "Create" : "Save"} variant="primary" disabled={trimmed === ""} busy={busy} onClick={() => void save()} />
       </>}>
-      <BasedField label="Name" placeholder="Research" value={name} onChange={setName} onEnter={() => void save()} autoFocus required />
+      <BasedField label="Name" placeholder="Research" value={name} onChange={setName} onEnter={() => void save()} autoFocus />
       <VStack gap={2}>
         <Text type="label">Icon</Text>
         <HStack gap={1} wrap="wrap" role="group" aria-label="Icon">

@@ -73,14 +73,14 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
 
   const fact = (f: ImportedFact) => {
     const on = kept(f);
-    return <SetupRow key={f.fact} mark={icon(on ? "check" : "close")} title={f.fact} text={on ? `${f.kind} · from ${from}` : "Left out"}
+    return <SetupRow key={f.fact} mark={icon(on ? "check" : "close")} title={f.fact} text={on ? f.kind : "Left out"}
       aside={<BasedButton label={on ? "Leave out" : "Keep"} ariaLabel={`${on ? "Leave out" : "Keep"}: ${f.fact}`} variant="ghost" disabled={busy} onClick={() => flip(f.fact)} />} />;
   };
 
   const lead = [
-    found.incomplete ? "The answer is incomplete. These are the entries that came through whole." : "",
+    found.incomplete ? "The answer is incomplete. These entries came through whole." : "",
     found.left ? `These are the first ${found.facts.length} of ${found.facts.length + found.left}. The rest follows after you save.` : "",
-    "Keep what is right. Nothing is saved before you say so.",
+    `${found.from ? `From ${found.from}. ` : ""}Keep what is right.`,
   ].filter(Boolean).join(" ");
   if (reviewing && found.facts.length) return (
     <SetupFrame step="context" steps={steps} title={`${things(found.facts.length)} about you`} lead={lead}
@@ -88,8 +88,8 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
       next={{ label: keep.length ? `Save ${memories(keep.length)}` : "Save", onClick: () => void save(), busy, disabled: !keep.length }}>
       <BasedShowMore items={plain} limit={6} noun="memories">{(shown) => <ul className="tour-points" data-testid="setup-facts">{shown.map(fact)}</ul>}</BasedShowMore>
       {hidden.length ? <ul className="tour-points" data-testid="setup-private">
-        <SetupRow mark={icon("lock")} title={hidden.length === 1 ? "1 private detail" : `${hidden.length} private details`} text="Health, money and similar things stay out until you decide."
-          aside={<BasedButton label={open ? "Hide" : "Look at it"} variant="secondary" onClick={() => setOpen(!open)} />} />
+        <SetupRow mark={icon("lock")} title={hidden.length === 1 ? "1 private detail" : `${hidden.length} private details`} text="Left out until you decide."
+          aside={<BasedButton label={open ? "Hide" : "Show"} ariaLabel={`${open ? "Hide" : "Show"} private details`} variant="secondary" onClick={() => setOpen(!open)} />} />
         {open ? hidden.map(fact) : null}
       </ul> : null}
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
@@ -98,19 +98,19 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
 
   const ready = found.facts.length > 0, more = found.facts.length + (found.left ?? 0);
   return (
-    <SetupFrame step="context" steps={steps} title="Bring what they know" lead="Your old assistants know you. Take that along, so nobody starts from zero."
+    <SetupFrame step="context" steps={steps} title="Bring what they know" lead="So nobody starts from zero."
       back={back} leave={{ label: "Skip", onClick: skip }} {...(ready ? {} : { forward: next })}
       next={ready ? { label: `Look at ${things(found.facts.length)}`, onClick: () => setReviewing(true) } : { label: "Continue", onClick: next }}>
       <ul className="tour-points">
         <SetupRow testID="setup-memories" mark={icon("agent")} title="Memories from ChatGPT, Claude or Gemini"
-          text={saved ? `Saved ${memories(saved.count)} from ${saved.from}. ${ready ? `${more} more to look at.` : "Ask the next assistant if you have one."}` : "Copy our question, ask your old assistant, then paste its answer here."}
+          text={saved ? `Saved ${memories(saved.count)} from ${saved.from}. ${ready ? `${more} more to look at.` : "Ask the next assistant if you have one."}` : "Ask your old assistant our question, then paste its answer."}
           aside={<BasedButton label={copied ? "Copied" : "Copy question"} variant="secondary" onClick={() => void copyQuestion()} />}>
           <BasedTextArea label="Answer" value={answer} onChange={write} rows={3} placeholder="Paste the answer here"
             {...(answer.trim() && !ready ? { error: known.length && parseMemoryImport(answer).facts.length ? "Based already knows all of this." : found.incomplete ? "This answer is incomplete. Copy all of it, or ask again with our question." : "There is no list in this answer. Ask again with our question." } : {})} />
           {copied === false ? <p className="t-desc">Your browser didn’t allow copying. Select this text instead: <span className="ai-command">{MEMORY_IMPORT_QUESTION}</span></p> : null}
         </SetupRow>
-        <SetupRow mark={icon("chat")} title="Old chats" text="The export file from ChatGPT or Claude. Each chat becomes a page you can search." aside={<BasedButton label="Choose file" variant="secondary" onClick={onImport} />} />
-        <SetupRow mark={icon("page")} title="Notion and other notes" text="Pages, databases and relations." aside={<BasedButton label="Import" ariaLabel="Import notes" variant="secondary" onClick={onImport} />} />
+        <SetupRow mark={icon("chat")} title="Old chats" text="From an export file. Each chat becomes a page." aside={<BasedButton label="Choose file" variant="secondary" onClick={onImport} />} />
+        <SetupRow mark={icon("page")} title="Notion and other notes" aside={<BasedButton label="Import" ariaLabel="Import notes" variant="secondary" onClick={onImport} />} />
       </ul>
     </SetupFrame>
   );

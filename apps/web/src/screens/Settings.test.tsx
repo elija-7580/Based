@@ -37,25 +37,34 @@ it("opens device status through sync on a phone and keeps developer controls opt
     id: page === "diagnostics" ? "diagnostics-dev" : page,
     page, title: "Section", component: () => <span>{page + " controls"}</span>,
   }));
+  let sync: "synced" | "offline" = "synced";
   const render = (page?: string) => flushSync(() => root.render(
     <Theme theme={astryxThemes.comfortable} mode="light">
       <Settings page={page} value={DEFAULT_APPEARANCE} onChange={vi.fn()} onClose={vi.fn()}
-        client={{} as StoreClient} state={{ status: { state: "synced" } } as ShellState} onNavigate={go} />
+        client={{} as StoreClient} state={{ status: { state: sync } } as ShellState} onNavigate={go} />
     </Theme>,
   ));
   const button = (label: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === label);
   try {
     render();
     expect(host.querySelector(".narrow-nav")).not.toBeNull();
+    // Ruhe (elements.md v13, Punkt 15): die Liste nennt den Abgleich erst, wenn er abweicht.
     const first = host.querySelector<HTMLButtonElement>('[data-testid="settings-link-sync"] button')!;
-    expect(first.textContent).toContain("Synced");
+    expect(first.textContent).not.toContain("Synced");
+    sync = "offline";
+    render();
+    expect(first.textContent).toContain("Offline");
+    sync = "synced";
+    render();
     expect(host.querySelector('[data-testid="settings-link-account"]')).toBeNull();
     expect(host.querySelector('[data-testid="settings-link-people"]')).toBeNull();
-    expect(host.textContent).toContain("Mail & calendar");
+    expect(host.textContent).not.toContain("Mail & calendar");
     flushSync(() => first.click());
     expect(go).toHaveBeenCalledWith({ name: "settings", page: "sync" });
     render("sync");
     expect(host.querySelector(".narrow-page")).not.toBeNull();
+    // Kein erklärender Satz unter dem Titel (er bleibt nur für die Suche).
+    expect(host.textContent).not.toContain("Connect a device, manage server access");
     flushSync(() => host.querySelector<HTMLButtonElement>('[data-testid="settings-open-account"] button')!.click());
     expect(go).toHaveBeenCalledWith({ name: "settings", page: "account" });
     render("account");

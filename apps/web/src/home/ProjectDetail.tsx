@@ -4,14 +4,13 @@
 // läuft oder wartet), der Text der Projektseite zum Schreiben, Aufgaben, Meilensteine, Verbundenes und der Verlauf.
 // Das Eingabefeld an den Hauptagenten steht unten fest wie auf Home. Leere Abschnitte erklären sich nicht, sie fehlen.
 import { sendProjectTurn } from "../chat/sendMainTurn.js";
-import { dateText } from "@based/core";
 import { guarded } from "../shell/ViewBoundary.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { changeProject, type ProjectPatch } from "./projectChange.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { hasAttachedDocument, MAIN_AGENT_ID, toMs, untouchedIssue, type domain, type ProjectStatus } from "@based/brain";
-import { projectDetail, taskCard } from "@based/brain/home";
+import { dayText, projectDetail, taskCard } from "@based/brain/home";
 import { ProgressCircle, StatusCircle, circleOf, type CircleState } from "@based/ui";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
@@ -32,13 +31,12 @@ import { projectTaskRoute } from "../tasks/projectIntent.js";
 import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
-import { formatDay } from "./milestoneDay.js";
 import { useNow, when } from "./hooks.js";
 import "../team/team.css";
 import "./home.css";
+import "./projects.css";
 
 const STATUS: Record<ProjectStatus, string> = { active: "Active", paused: "Paused", done: "Done" };
-const MILESTONE: Record<domain.MilestoneState, string> = { done: "done", onTrack: "on track", late: "late" };
 const TASK_CIRCLE: Record<domain.TaskPhase, CircleState> = { open: "open", active: "running", waiting: "open", review: "needs", done: "done", cancelled: "stopped", failed: "failed" };
 const RUN_WORD: Record<string, string> = { needsYou: "Needs you", queued: "Queued", running: "Running" };
 const eur = (n: number) => `${n.toFixed(2)} €`;
@@ -60,7 +58,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const snap = state.agents;
   const now = useNow(5000);
   const [edit, setEdit] = useState<"name" | "goal" | "budget">();
-  const [road, setRoad] = useState<domain.ProjectRoadmap>();
+  // „Project agent“ steht erst da, wenn einer gewählt ist oder jemand ihn gerade wählen will (je Projekt).
+  const [choosing, setChoosing] = useState<string>();
+  const props = useRef<HTMLElement>(null);
   const [showDone, setShowDone] = useState(false);
   const [error, setError] = useState<string>();
   const body = useRef<HTMLDivElement>(null);
@@ -128,7 +128,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const team = lead?.squadID && snap.squads?.find(q => q.id === lead.squadID && q.data.leaderID === lead.agentID);
   const recipient = !lead ? "Main agent" : !agent || (lead.squadID && !team) ? "Choose agent" : team ? team.name + " · " + agent.name : agent.name;
   const canAssign = writable && p.data.status === "active";
-  const fmtDay = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
+  const fmtDay = (ms: number) => dayText(ms, "day");
   const option = tasks?.linked[0];
   const toTasks = (view?: "timeline") => {
     if (!option) return;
@@ -149,9 +149,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   };
   const say = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
-  // Wie weit: eine Aussage aus den Aufgaben und dem nächsten Meilenstein. Läufe zählen nicht als Fortschritt.
+  // Wie weit: eine Aussage aus den Aufgaben. Läufe zählen nicht als Fortschritt, Meilensteine stehen in ihrem Abschnitt.
   const total = tasks ? tasks.open + tasks.done : 0;
-  const next = road?.milestones.find((m) => m.state !== "done");
   const spent = d.metrics[3]!;
   const budget = p.data.budgetEUR !== undefined ? `${spent.value} of ${eur(p.data.budgetEUR)} in ${spent.label.slice(7)}` : spent.value === eur(0) ? "" : `${spent.value} in ${spent.label.slice(7)}`;
 
@@ -160,7 +159,17 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const order = (st: string) => st === "needsYou" ? 0 : st === "running" ? 1 : 2;
   const running = [...d.running].sort((a, b) => order(a.data.status) - order(b.data.status));
   const hasNow = asked.length + running.length + d.upNext.length > 0;
-  const progress = [total ? `${tasks!.done} of ${total} tasks done` : !tasks ? tasksFailed ? "Tasks could not be loaded" : "Loading tasks…" : hasNow ? undefined : "No tasks yet", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
+  // Eine Eigenschaft steht da, sobald sie etwas sagt; die übrigen stehen unter „Add property“.
+  const leadShown = !!lead || choosing === p.id, budgetShown = !!budget || edit === "budget";
+  const unset = !writable ? [] : [
+    ...(leadShown ? [] : [{ label: "Project agent", onSelect: () => {
+      setChoosing(p.id);
+      // Nach dem Menü, das hierher führte: das gibt seinen Fokus erst im nächsten Bild zurück
+      requestAnimationFrame(() => requestAnimationFrame(() => props.current?.querySelector<HTMLElement>("[data-testid=project-lead] button")?.click()));
+    } }]),
+    ...(budgetShown ? [] : [{ label: "Monthly budget", onSelect: () => setEdit("budget") }]),
+    ...(p.data.autoReview ? [] : [{ label: "Automatic review", description: "Based checks results first; uses the budget", onSelect: () => void update({ autoReview: true }).catch(say) }]),
+  ];
 
   // Verlauf: was hier gelandet ist und was Agenten fertig gemeldet haben, jedes einmal, Neuestes zuerst
   const activity = [
@@ -201,8 +210,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
       <div className="project-page-inner">
         <AreaActions main={canAssign && !assigning ? { label: "Assign task", icon: null, onClick: () => { if (phone) ask.current?.querySelector("textarea")?.focus(); else setAssigning({ to: "auto" }); } } : undefined}
           more={[
-            ...(writable ? [{ label: "Edit project…", description: "Permissions, server work and everything else", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
-            { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
+            ...(writable ? [{ label: "Edit project…", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
+            { label: "Open chat", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
             ...(pageID ? [{ label: "Open notes as a page", onSelect: () => onOpenPage(pageID) }] : []),
             ...(writable ? [{}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
           ]} />
@@ -221,44 +230,45 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             </span>
           </header>
 
-          <section className="project-page-props" aria-label="Properties" data-testid="project-properties">
-            <BasedPropertyRow label="Project agent">
+          <section ref={props} className="project-page-props" aria-label="Properties" data-testid="project-properties">
+            {leadShown ? <BasedPropertyRow label="Project agent" testID="project-lead">
               {writable ? <BasedMenu variant="ghost" label={recipient} items={[
                 { label: "Main agent", disabled: !lead, onSelect: () => void update({ lead: null }).catch(say) },
-                ...(snap.agents ?? []).map(a => ({ label: a.name, description: a.data.model || a.data.role || "Default model",
+                ...(snap.agents ?? []).map(a => ({ label: a.name, ...(a.data.model || a.data.role ? { description: a.data.model || a.data.role } : {}),
                   onSelect: () => void update({ lead: { agentID: a.id } }).catch(say) })),
                 ...(snap.squads ?? []).flatMap(q => {
                   const leader = snap.agents?.find(a => a.id === q.data.leaderID);
-                  return leader ? [{ label: q.name + " · " + leader.name, description: "Lead and team",
+                  return leader ? [{ label: q.name + " · " + leader.name,
                     onSelect: () => void update({ lead: { agentID: leader.id, squadID: q.id } }).catch(say) }] : [];
                 }),
                 { label: "Manage agents", onSelect: () => onNavigate({ name: "team" }) },
               ]} /> : <span>{recipient}</span>}
-              <BasedButton variant="ghost" label="Open chat" onClick={() => onNavigate({ name: "chat", projectID: p.id })} />
-            </BasedPropertyRow>
+            </BasedPropertyRow> : null}
             <BasedPropertyRow label="Status">
               {writable
                 ? <BasedMenu label={STATUS[p.data.status]} variant="ghost" items={(Object.keys(STATUS) as ProjectStatus[]).map((id) => ({ label: STATUS[id], disabled: id === p.data.status, onSelect: () => void update({ status: id }).catch(say) }))} />
                 : <span>{STATUS[p.data.status]}</span>}
+              {writable && p.data.status !== "active" ? <BasedButton variant="ghost" label="Reopen" onClick={() => void update({ status: "active" }).catch(say)} /> : null}
             </BasedPropertyRow>
-            <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress || "In progress"}</span></BasedPropertyRow>
-            <BasedPropertyRow label="Budget">
+            {total ? <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={tasks!.done / total} size={18} /><span>{`${tasks!.done} of ${total} tasks done`}</span></BasedPropertyRow> : null}
+            {budgetShown ? <BasedPropertyRow label="Budget">
               {edit === "budget"
                 ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" allowEmpty testID="project-budget" onClose={() => setEdit(undefined)}
                     onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error(`Enter an amount like 20 or 12.50.${p.data.budgetEUR === undefined ? "" : ` The limit is still ${eur(p.data.budgetEUR)}.`}`); return update({ budgetEUR: v }); }} />
                 : <>
-                    <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" {...(phone ? {} : { mark: <Icon name="edit" size={16} /> })} />
-                    {writable && p.data.budgetEUR !== undefined ? <BasedButton variant="ghost" label="Remove limit" onClick={() => void update({ budgetEUR: null }).catch(say)} /> : null}
+                    <BasedEditableText label="Budget" value={budget} onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" {...(phone ? {} : { mark: <Icon name="edit" size={16} /> })} />
+                    {writable && p.data.budgetEUR !== undefined ? <span className="quiet-action"><BasedButton variant="ghost" label="Remove limit" onClick={() => void update({ budgetEUR: null }).catch(say)} /></span> : null}
                   </>}
-            </BasedPropertyRow>
-            <BasedPropertyRow label="Review">
+            </BasedPropertyRow> : null}
+            {p.data.autoReview ? <BasedPropertyRow label="Review">
               {writable
-                ? <BasedMenu label={p.data.autoReview ? "Automatic" : "Manual"} variant="ghost" items={[
-                    { label: "Manual", description: "You look at each result", disabled: !p.data.autoReview, onSelect: () => void update({ autoReview: false }).catch(say) },
-                    { label: "Automatic", description: "Based checks results first; uses the budget", disabled: p.data.autoReview === true, onSelect: () => void update({ autoReview: true }).catch(say) },
+                ? <BasedMenu label="Automatic" variant="ghost" items={[
+                    { label: "Manual", description: "You look at each result", onSelect: () => void update({ autoReview: false }).catch(say) },
+                    { label: "Automatic", description: "Based checks results first; uses the budget", disabled: true },
                   ]} />
-                : <span>{p.data.autoReview ? "Automatic" : "Manual"}</span>}
-            </BasedPropertyRow>
+                : <span>Automatic</span>}
+            </BasedPropertyRow> : null}
+            {unset.length ? <span className="project-page-add" data-testid="project-add-property"><BasedMenu label="Add property" variant="ghost" items={unset} /></span> : null}
             {error ? <p className="t-desc" role="alert">{error}</p> : null}
           </section>
 
@@ -290,23 +300,26 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
               <h2 className="t-section">Tasks</h2>
               {option ? <BasedButton variant="ghost" label="Open in Tasks" onClick={() => toTasks()} /> : null}
               {candidates.length && writable ? <BasedMenu label="Choose…" align="end" items={candidates.map((c, i) => ({
-                label: sameTitles ? `${c.name} · ${c.trackerTitle} (${i + 1})` : `${c.name} · ${c.trackerTitle}`, description: "Show its tasks in this project", onSelect: () => choose(c),
+                label: sameTitles ? `${c.name} · ${c.trackerTitle} (${i + 1})` : `${c.name} · ${c.trackerTitle}`, onSelect: () => choose(c),
               }))} /> : null}
             </span>
-            {candidates.length ? <p className="t-desc">{`More than one project is named “${candidates[0]!.name}”. Choose the one in Tasks that is this project.`}</p> : null}
+            {candidates.length ? <p className="t-desc">{`More than one project is named “${candidates[0]!.name}”. Choose the one that belongs here.`}</p> : null}
             {linkError ? <p className="t-desc" role="alert">{linkError}</p> : null}
             <BasedShowMore items={openTasks} limit={12} noun="tasks">{(shown) => shown.map(taskRow)}</BasedShowMore>
             {doneTasks.length ? <BasedLinkRow label={`${doneTasks.length} done`} expanded={showDone} onClick={() => setShowDone((v) => !v)} icon={<StatusCircle state="done" />} testID="project-tasks-done" /> : null}
             {showDone ? <BasedShowMore items={doneTasks} limit={12} noun="tasks">{(shown) => shown.map(taskRow)}</BasedShowMore> : null}
           </section> : null}
 
-          {tasks ? <ProjectRoadmap client={client} projectID={p.id} projectName={p.name} writable={writable} refresh={tasks} hasTasks={tasks.tasks.length > 0} onRoad={setRoad}
+          {/* Leere Abschnitte bestehen nur aus ihrer Aktion und stehen zusammen in einer Zeile (projects.css). */}
+          <div className="project-page-more">
+          {tasks ? <ProjectRoadmap client={client} projectID={p.id} writable={writable} refresh={tasks}
             onOpenTask={onOpenPage} onOpenTimeline={option ? () => toTasks("timeline") : undefined} /> : null}
 
-          <section className="project-page-section" aria-label="Connected to the project">
+          <section className="project-page-section project-page-connected" aria-label="Connected to the project">
             <Connected client={client} id={p.id} title={p.name} empty="" readOnly={!writable}
               hide={(c) => c.type === "run" || c.type === "request" || c.id === pageID || (c.type === "task" && !!tasks?.tasks.some((t) => t.id === c.id))} />
           </section>
+          </div>
 
           {activity.length ? <section className="project-page-section" aria-label="Activity" data-testid="project-landed">
             <h2 className="t-section">Activity</h2>
@@ -319,24 +332,20 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
       </div>
 
       {/* Am Rechner steht hier kein eigenes Feld mehr (Elijá, 28.12.2026): Der Hauptagent unten rechts kennt das offene Projekt. */}
-      {editing || (canAssign && !assigning && !phone) ? null : (
+      {/* Pausiert oder fertig: das sagt der Stand oben, mit „Reopen“ daneben. */}
+      {!editing && (assigning ? canAssign || !writable : canAssign && phone) ? (
         <div className="project-page-dock" ref={ask} key={p.id}>
-          {(canAssign || !writable) && assigning
+          {assigning
             // Dasselbe Formular wie unter Agents, an der Stelle des Eingabefelds, mit diesem Projekt (Astra, 26.12.2026, Befund 13)
             ? <TaskAssignment client={client} snap={snap} projectID={p.id} requested={assigning} ready={ui.ready} readOnly={!writable} onNavigate={onNavigate}
                 onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />
-            : canAssign
-            ? <RequestComposer snap={snap} projectID={p.id} client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
+            : <RequestComposer snap={snap} projectID={p.id} client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => {
                   if (lead || hasAttachedDocument(text)) await sendProjectTurn(client, p.id, text, lead ?? { agentID: MAIN_AGENT_ID });
                   else await rt.submit(text, { projectID: p.id });
-                }} />
-            : writable ? <p className="project-page-closed t-desc">
-                <span>{p.data.status === "paused" ? `${p.name} is paused.` : `${p.name} is done.`}</span>
-                <BasedButton label="Reopen" onClick={() => void update({ status: "active" }).catch(say)} />
-              </p> : null}
+                }} />}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

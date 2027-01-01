@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { agentName, runActorName, MAIN_AGENT_ID, resultLine, type AgentSnapshot } from "@based/brain";
-import type { HomeItem, HomeList } from "@based/brain/home";
+import { approvalText, type HomeItem, type HomeList } from "@based/brain/home";
 
 export interface ProjectBranch {
   id: string;
@@ -24,7 +24,7 @@ export function projectFlow(snap: AgentSnapshot, list: HomeList): ProjectBranch[
     const who = run && run.data.agentID !== MAIN_AGENT_ID ? runActorName(run.data, (id) => agentName(id, snap.agents ?? [])) : "";
     const description = item.kind === "queued" && item.ring?.waitingFor ? item.title + " · " + item.ring.waitingFor
       : item.needs?.kind === "task" ? resultLine(item.needs.card.result || item.needs.card.question?.text) || item.title
-      : item.needs?.kind === "approval" ? item.needs.tool.replace(/_/g, " ") + " · " + item.title
+      : item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args) + " · " + item.title
       : item.title;
     const status = item.group === "needs" ? "Needs you" : item.kind === "running" ? "Running"
       : item.kind === "queued" ? item.ring?.waitingFor?.startsWith("Blocked") ? "Blocked" : "Queued"

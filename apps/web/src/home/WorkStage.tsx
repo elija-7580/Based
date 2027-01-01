@@ -3,12 +3,11 @@
 //
 // Die Bühne von Home (Elija, 22.12.2026, nach Vorbildern ausgewählt): „Overview“ zeigt die Projekte als Baum mit ihren
 // Schritten (Linear), „Timeline“ dieselben Schritte auf einer Zeitachse mit Abhängigkeiten (Notion). Ein Klick auf ein
-// Projekt macht es zum Thema des Eingabefelds, ein Klick auf einen Schritt öffnet ihn an Ort und Stelle.
-import { dateText } from "@based/core";
+// Projekt öffnet es, ein Klick auf einen Schritt öffnet ihn an Ort und Stelle.
 import { ProgressCircle } from "@based/ui";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { AgentSnapshot } from "@based/brain";
-import { dayStart } from "@based/brain/home";
+import { dayStart, dayText } from "@based/brain/home";
 import { BasedButton, BasedEmpty, BasedIconButton, BasedMenu, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -57,7 +56,7 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   const form = adding ? <NewProject key="new-project" client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
   return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
     {/* Das Formular steht mit und ohne Projekte an derselben Stelle, sonst finge es beim ersten Projekt leer von vorn an (Astra, E1-003). */}
-    {!map.length ? form ? null : <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
+    {!map.length ? form ? null : <BasedEmpty title="No projects yet"
       {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} /> : view === "timeline" ? <Axis map={map} now={now} onStep={onStep} onOpen={all} /> : <>
       <ul className="stage-tree">
         {map.map((p) => {
@@ -67,11 +66,12 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
           const open = isOpen(p), steps = lineSteps(own, SHOWN), rest = p.steps.length - steps.length;
           return <li key={p.id || "none"} data-testid="home-project">
             <BasedWorkRow title={p.name || "No project"} detail={p.goal} mark={<Part p={p} />} status={STATUS[p.status]} state={STATE[p.status]}
-              progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.flatMap((s) => s.people ?? [s.who]))]} time={p.steps.length ? ago(p.atMs, now) : ""} selected={!!p.id && p.id === focus}
+              progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.flatMap((s) => s.people ?? [s.who]))]} time={p.steps.length ? ago(p.atMs, now) : ""} selected={p.id && p.id === focus ? true : undefined}
               {...(p.steps.length ? { toggle: { open, icon: <Icon name="chevron" size={16} />, onToggle: () => flip((f) => { const n = new Set(f); if (!n.delete(p.id)) n.add(p.id); return n; }) } } : {})}
-              onClick={() => p.id && p.status !== "paused" ? onFocus(p.id === focus ? "" : p.id) : all(p)}
+              onClick={() => all(p)}
               actions={p.id ? <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
-                { label: "Open", onSelect: () => all(p) },
+                // Der Name öffnet das Projekt, hier wählt man es für die nächste Nachricht (#705).
+                ...(p.status === "paused" ? [] : [{ label: "Ask about this project", onSelect: () => onFocus(p.id) }]),
                 { label: "Open chat", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
                 ...(writable ? [{}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
               ]} /> : <BasedIconButton label="Open all runs" icon={<Icon name="forward" size={16} />} onClick={() => all(p)} />} />
@@ -95,7 +95,7 @@ export function Axis({ map, now, onStep, onOpen }: { onOpen: (project: MapProjec
   const [shift, setShift] = useState(0);
   const today = dayStart(now), from = dayStart(now, shift - BEFORE), to = dayStart(now, shift + DAYS - BEFORE);
   const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, shift + i - BEFORE));
-  const shown = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
+  const shown = (ms: number) => dayText(ms, "day");
   const at = ((now - from) / (to - from)) * 100;
   // Elija 24.12.2026: Auf die Zeitachse gehören Projekte. Einzelne Läufe und Fragen ohne Projekt stehen in den Runs.
   const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => inWindow(s, from, to, now)), 6), from, to, now) })).filter((g) => g.rows.length);
@@ -107,7 +107,7 @@ export function Axis({ map, now, onStep, onOpen }: { onOpen: (project: MapProjec
       <BasedIconButton label="Later" tooltip="One week later" icon={<Icon name="forward" size={16} />} onClick={() => setShift((n) => n + 7)} />
     </div>
     <div className="axis-days">{days.map((d) => <span key={d} className="t-meta" data-today={d === today ? "" : undefined} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined}>
-      {dateText(d, { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>
+      {dayText(d, "weekday")} <b>{new Date(d).getDate()}</b></span>)}</div>
     <div className="axis-body">
       <div className="axis-grid" aria-hidden="true">{days.map((d) => <span key={d} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined} />)}</div>
       {at >= 0 && at <= 100 ? <i className="axis-now" aria-hidden="true" /> : null}
@@ -119,7 +119,7 @@ export function Axis({ map, now, onStep, onOpen }: { onOpen: (project: MapProjec
           {after.map((n) => <i key={n} className="axis-dep" aria-hidden="true" style={{ "--x": `${rows[n]!.from}%`, "--w": `${x - rows[n]!.from}%`, "--rows": i - n } as CSSProperties} />)}
           <BasedWorkBar title={step.title} state={step.state} who={step.who} from={x} to={end} mark={<Mark state={step.state} />} onClick={() => onStep(step)} testID="axis-step" />
         </li>)}</ol>
-      </section>) : <p className="t-desc axis-none">Nothing planned or worked on in your projects these days. Single runs are under Agents.</p>}
+      </section>) : <p className="t-desc axis-none">Nothing planned on these days</p>}
     </div>
   </div>;
 }

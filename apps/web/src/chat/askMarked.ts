@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // Markierter Text einer Seite im Chat daneben: Der Editor meldet, was markiert ist (packages/editor picked.ts), die Zeile
-// „Looking at“ nennt es, und mit der nächsten Nachricht geht der Wortlaut mit. „Ask in chat“ öffnet das Panel und stellt
+// Die Pille im Feld nennt es, und mit der nächsten Nachricht geht der Wortlaut mit. „Ask in chat“ öffnet das Panel und stellt
 // den Cursor ins Eingabefeld. Am Telefon gibt es kein Panel, für Gäste keinen Chat: dort bleibt alles, wie es ist.
 import type { PickedText } from "@based/editor";
 import { useCallback, useEffect, useSyncExternalStore } from "react";

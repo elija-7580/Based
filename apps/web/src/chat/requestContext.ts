@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { Permissions, type AgentSnapshot } from "@based/brain";
-import { PERMISSIONS } from "./permissionChoices.js";
+import { DEFAULT_PERMISSION, PERMISSIONS } from "./permissionChoices.js";
 
 // Mirror AgentRunner's layers. Explicit tool rules and write scopes still apply.
 export function requestContext(snap: AgentSnapshot, projectID: string) {
@@ -16,5 +16,8 @@ export function requestContext(snap: AgentSnapshot, projectID: string) {
   const mode = Permissions.from(main.rules, main.mode).layered(agent?.data.permissions?.rules).layered(project?.data.permissions).mode;
   const access = PERMISSIONS.find(p => p.mode === mode)!.name;
   const name = agent ? (squad ? squad.name + " · " : "") + agent.name : "Main agent";
-  return { name, access, agent, label: [name, agent && (agent.data.model || "Default model"), access].filter(Boolean).join(" · ") };
+  // At the field only what differs from the usual: another agent, or other rights than "Ask before edits".
+  const unusual = mode === DEFAULT_PERMISSION ? "" : access;
+  const note = [agent && name, unusual].filter(Boolean).join(" · ");
+  return { name, access, unusual, agent, note, label: [name, agent && (agent.data.model || "Default model"), access].filter(Boolean).join(" · ") };
 }

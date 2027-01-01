@@ -496,8 +496,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const moreIcon = useMemo(() => <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => actOnCurrent.current()} />, []);
   const back = () => { setActionQuery(""); setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
-    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
-    : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
+    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "")
+    : q ? (items.length ? "" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
   const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0 && !messages.length;
   const native = !desktop && !!onCommand && nativeScreens();
   const nativeList = nativeRows();
@@ -519,7 +519,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       ...(currentPage && pageSearch ? [{ id: "inPage", label: "In this page", on: filters.inPage }] : []),
       ...DATE_OPTIONS.filter((o) => pageSearch && o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
     ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
-    ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
+    ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "Try without the filters." : "Try fewer words." } } : {}),
     ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.` } : {}),
   }, { ...nativeList.on, close: onClose, retry, query: changeQuery, go: () => enter(),
     chip: (id: string) => id.startsWith("type:") ? selectType(id.slice(5) === type ? "all" : id.slice(5) as SearchType) : change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
@@ -549,7 +549,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             aria-controls={actions ? listID + "-actions" : listID}
             aria-activedescendant={actions ? (filteredActions?.[actions.at] ? `${listID}-act-${actions.at}` : undefined) : items[cur] ? `${listID}-${cur}` : undefined}
             aria-label={actions ? `Filter actions for ${actions.title || "Untitled"}` : desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
-            placeholder={actions ? `Filter actions for ${actions.title || "Untitled"}…` : objects ? "Search workspace…" : "Search pages…"}
+            placeholder={actions ? "Filter actions…" : objects ? "Search workspace…" : "Search pages…"}
             value={actions ? actionQuery : query}
             onChange={(e) => {
               if (actions) {
@@ -644,7 +644,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
           </label>
           </>}
         </div> : null}
-        {(actions || q || !desktop) && <div className="qf-head t-meta" data-testid="qf-head">{head}</div>}
+        {(actions || q || !desktop) && head && <div className="qf-head t-meta" data-testid="qf-head">{head}</div>}
         {actions ? (
           <ul ref={actionList} id={listID + "-actions"} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
             {(filteredActions ?? []).length ? (filteredActions ?? []).map((a, i) => "separator" in a ? <li key={"sep" + i} role="presentation" className="qf-sep" /> : (
@@ -703,7 +703,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
                   {h.path ? <span className="t-desc qf-path"> — {h.path}</span> : null}
                   {h.snippet ? <span className="t-desc qf-snippet" data-testid="qf-snippet"><Highlight text={h.snippet} query={query} /></span> : null}
                 </span>
-                {objects ? <span className={desktop && !q ? "qf-kind sr-only" : "t-desc qf-kind"}>{resolving(h) ? "Checking…" : h.libraryType ? <LibraryTypeBadge type={h.libraryType} /> : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
+                {objects ? <span className={q && (resolving(h) || h.libraryType) ? "t-desc qf-kind" : "qf-kind sr-only"}>{resolving(h) ? "Checking…" : h.libraryType ? <LibraryTypeBadge type={h.libraryType} /> : h.task ? "Task" : KIND_NOUN[h.kind]}</span> : null}
                 {hint(i)}{more(i)}
               </li>
             )}
@@ -711,7 +711,6 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
           {none ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
-              <span className="t-desc">{narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
               {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ type: "all", titleOnly: false, inPage: false, date: "any" })} />
                 : <BasedButton label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }} />}
             </li>
@@ -736,7 +735,8 @@ const ResultTitle = memo(function ResultTitle({ text, query, desktop }: { text: 
 
 const isDestination = (id: string) => id === "meetings" || id === "dashboard" || NAV.some(n => n.id === id);
 
-const COMMAND_ICON: Record<string, IconName> = { notifications: "inbox", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", apps: "apps", templates: "template", trash: "trash", settings: "settings" };
+const COMMAND_ICON: Record<string, IconName> = { notifications: "inbox", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", apps: "apps", templates: "template", trash: "trash", settings: "settings",
+  projects: "folder", connections: "link", drive: "drive", foryou: "bulb", dashboard: "board", ideaFiling: "bulb", report: "flag" };
 
 const PAGE = 8;
 

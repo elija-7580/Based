@@ -8,6 +8,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 
 const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
@@ -147,7 +148,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(detail).toContainText("all devices");
     await phone.page.getByTestId("connections-models").getByRole("button", { name: "Manage" }).click();
     await phone.page.getByRole("menuitem", { name: "Edit…" }).click();
-    await expect(phone.page.getByText("The key is on your Based server.", { exact: false })).toBeVisible();
+    await expect(phone.page.getByText("On your Based server. Enter it again only to replace it", { exact: false })).toBeVisible();
     await shots(phone.page, "schluessel-zweites", theme, browserName);
     await phone.page.keyboard.press("Escape");
     await phone.page.goto("/#chat");
@@ -236,10 +237,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(entry(mac.page, "Offers")).toBeVisible();
     const agents = mac.page.getByRole("button", { name: "Let agents use it" });
     await expect(agents).toHaveAttribute("aria-pressed", "false");
-    await expect(mac.page.getByText("Only you can browse this drive in Based.", { exact: false })).toBeVisible();
+    await expect(mac.page.getByText("can't delete any", { exact: false })).toHaveCount(0);
     await agents.click();
     await expect(agents).toHaveAttribute("aria-pressed", "true");
-    await expect(mac.page.getByText("They ask you before they create or change one, and cannot delete any.", { exact: false })).toBeVisible();
+    await expect(mac.page.getByText("ask you before they create or change one, and can't delete any", { exact: false })).toBeVisible();
     await shots(mac.page, "kdrive-agenten", theme, browserName);
 
     const phone = await device(browser, baseURL!, theme);
@@ -249,7 +250,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(phone.received.length).toBeGreaterThan(0);
     expect(phone.received.join("\n")).not.toContain("app-secret");
 
-    await mac.page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await areaMore(mac.page, /^Disconnect/);
     const ask_ = mac.page.getByRole("alertdialog").or(mac.page.getByRole("dialog"));
     await expect(ask_).toContainText("on all your devices");
     await shots(mac.page, "kdrive-trennen", theme, browserName);

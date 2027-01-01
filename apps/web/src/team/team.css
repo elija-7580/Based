@@ -3,7 +3,6 @@
 .team-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
 .team-text { display: flex; flex-direction: column; min-width: 0; }
 .team-text strong, .team-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-open { flex: none; white-space: nowrap; user-select: none; }
 .team-work { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
 .team-work h2 { margin: 0; }
 .team-members { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
@@ -12,15 +11,19 @@
 .team-routines, .team-stats { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .team-routines h2, .team-stats h2 { margin: var(--space-2) 0 0; }
 .team-routines p, .team-stats p { margin: 0; }
-.team-routines .group.lines .row { padding: var(--space-3) 0; }
-.routine-icon { display: inline-flex; flex: none; color: var(--muted); }
-.team-routines .row[data-off] strong { color: var(--muted); }
+.team-routines .based-row[data-off] .based-row-title { color: var(--muted); }
 .team-stats { container-type: inline-size; }
 /* Kennzahlen auf gemeinsamen Grundlinien, in schmalen Fenstern je drei pro Zeile. */
-.team-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; font-variant-numeric: tabular-nums; }
+.team-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-3); margin: var(--space-2) 0; font-variant-numeric: tabular-nums; }
 .team-tile { display: flex; flex-direction: column; gap: var(--space-half); min-width: 0; overflow-wrap: anywhere; }
 .team-tile dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
-@container (max-width: 46rem) { .team-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 46rem) {
+  .team-tiles { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Vier Kacheln: zwei volle Reihen statt drei und eine */
+  .team-tiles:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Ganz schmal zählen die Zahlen: Der Balken fällt weg, die Tabelle passt ohne Rollen. */
+@container (max-width: 30rem) { .team-table .team-rank, .team-table .team-rank-head { display: none; } .team-stats-table .team-table :is(th, td) { padding-inline: var(--space-2); } }
 .team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding-inline: var(--space-3); user-select: none; }
 .team-chart-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .team-chart-day .t-meta { white-space: nowrap; }
@@ -36,8 +39,6 @@
 .team-table tbody tr { border-top: 1px solid var(--line); }
 .team-table tbody th { color: var(--ink); }
 /* Routinen mit Auslösern: Auswahl-Pillen des Dialogs in einer umbrechenden Reihe, Fehler am Formular. */
-/* Der Satz „was sie startet“ darf zwei Zeilen haben (900 px: drei Aktionen daneben), erst dann kürzt er. */
-.team-routines .team-text .t-desc:not(.routine-last) { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .routine-pickers { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
 .routine-text { margin: 0; }
 .routine-error { margin: 0; color: var(--danger); }
@@ -51,7 +52,6 @@
 .team-rows { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .team-rows .team-avatar { display: inline-flex; }
 .team-avatar > .status-circle, .team-avatar .team-presence, .team-avatar .dot { position: absolute; right: calc(var(--space-half) * -1); bottom: calc(var(--space-half) * -1); border-radius: var(--radius-pill); background: var(--bg); }
-.team-avatar .dot.synced-dot { background: var(--synced); }
 .team-presence { display: inline-flex; flex: none; }
 .team-spark { flex: none; display: flex; align-items: flex-end; gap: var(--space-half); height: var(--space-5); user-select: none; }
 .team-spark-day { display: flex; align-items: flex-end; width: calc(var(--space-1) * 1.5); height: 100%; }
@@ -59,8 +59,6 @@
 .team-spark-bar[data-empty] { background: var(--muted); opacity: 0.35; }
 .team-spark-ok { background: var(--muted); }
 .team-spark-failed { background: var(--danger); }
-.team-squad-dots { flex: none; display: flex; align-items: center; gap: var(--space-1); }
-.team-squad-dots > span { display: flex; }
 /* Analytics: Zeitraum und Größe als Umschalter, fehlgeschlagener Anteil im Balken, Rangliste mit Balken, Fehlergründe, Aktivität als Kalender. */
 .team-chart[data-dense] { gap: var(--space-half); }
 .team-chart-bar { display: flex; flex-direction: column; overflow: hidden; }
@@ -96,7 +94,9 @@
 /* Squad als Bild: Leitung oben, Mitglieder darunter; Linien wie ein Organigramm (1-px-Linie), eine laufende Übergabe als Marker. */
 .squad-map { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); min-width: 0; }
 .squad-map h2 { margin: 0; }
-.squad-map-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.squad-map-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.squad-map:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: var(--space-1); border-radius: var(--radius-lg); }
+.squad-map-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .squad-none { box-sizing: border-box; width: 100%; margin: 0; padding: var(--space-5); border: 1px dashed var(--line); border-radius: var(--radius-lg); text-align: center; user-select: none; }
 .squad-none[data-drop] { background: var(--selected); }
 .squad-canvas { display: flex; flex-direction: column; align-items: center; padding: var(--space-4) 0; overflow-x: auto; }
@@ -190,7 +190,6 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-col-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); user-select: none; }
 .runs-col-title { font-size: var(--type-ui-size); font-weight: var(--weight-heading); color: var(--ink); }
 .runs-col-head .t-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.runs-col-empty { margin: 0; user-select: none; }
 .runs-card {
   position: relative; display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-2) var(--space-3); min-width: 0;
   border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-control); color: var(--ink); text-decoration: none; user-select: none;
@@ -216,19 +215,8 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-col-new { color: var(--ink); }
 /* Mehrfachauswahl (Vorbild Orca): gewählte Karten `selected`, die Leiste darunter wirkt auf alle. */
 .runs-card[data-picked] { background: var(--selected); box-shadow: none; }
-/* Polish 12.12.: In 900 × 600 blieb dem Namen des Agenten neben Wochenbalken, „1 open“ und drei Knöpfen nichts
-   („Main a…“). Schmal treten Balken und Zahl zurück; der Name und was er gerade tut, bleiben lesbar. */
-[data-testid="team-squads"] { container: team-rows / inline-size; }
 /* Breites Fenster: „Review“ und „Create“ bleiben bei ihrem Vorschlag, wie die Knöpfe unter „Needs you“ (elements.md). */
 [data-testid="squad-ideas"] .team-rows { max-width: 46rem; }
-@container team-rows (max-width: 36rem) {
-  .team-open { display: none; }
-  [data-testid="team-squads"] .based-row-line { flex-wrap: wrap; row-gap: 0; }
-  [data-testid="team-squads"] .based-fit { display: contents; }
-  [data-testid="team-squads"] .based-row-end { margin-inline-start: auto; }
-  [data-testid="team-squads"] .based-row-desc { order: 1; flex: 0 0 100%; white-space: normal; overflow-wrap: anywhere; }
-  .team-squad-dots { max-width: 4rem; flex-wrap: wrap; }
-}
 
 /* Abo-Verbrauch (12.12.2026, Vorbild Orca): Balken je Fenster in Agents → Runtimes, ab 80 % in danger; Hinweis oben im Bereich */
 .team-usage { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); max-width: 28rem; }
@@ -243,7 +231,6 @@ a.plan-tile:hover { background: var(--surface-raised); }
 
 /* Etappe 7: Kopf einer Agenten-Gruppe im Reiter „Memory“ – „Show all agents“ rechts in derselben Zeile */
 .team-memory-head { display: flex; align-items: center; gap: var(--space-1); }
-.team-memory-head > :last-child:not(.t-meta) { margin-left: auto; }
 /* Codex-Review F17: Schritte eines Plans frei bauen – je Schritt eine Fläche, „Waits for“ als Ankreuzliste */
 .plan-step-edit { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
 .plan-step-edit:first-of-type { border-top: 0; padding-top: 0; }
@@ -251,7 +238,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .plan-step-deps { display: flex; flex-direction: column; gap: var(--space-1); }
 .plan-step-remove { display: flex; justify-content: flex-end; }
 /* Codex-Review F04–F06: Ziel eines Links auf Agent, Squad oder Routine */
-.team-routines .row[data-target], [data-testid=team-squads] .based-row[data-target] { background: var(--selected); }
+.team-routines .based-row[data-target], .squad-map[data-target] { background: var(--selected); }
 
 .squad-unit { width: 100%; max-width: 18rem; overflow-wrap: anywhere; }
 .squad-unit .squad-node { cursor: pointer; }
@@ -261,7 +248,16 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .squad-unit pre { max-height: 12rem; overflow: auto; }
 .memory-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .memory-controls .grow { flex: 1 1 16rem; white-space: normal; overflow-wrap: anywhere; }
-.memory-controls[role=group] + .memory-controls { margin-top: var(--space-4); }
+.memory-controls[role=group] { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.memory-controls [role=status]:empty { display: none; }
+.memory-row { position: relative; }
+.memory-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* Wie die Knöpfe der Listenzeile: mit der Maus oder dem Fokus an der Zeile, ohne dass etwas rückt; am Finger immer. */
+@media (hover: hover) {
+  .memory-actions { position: absolute; right: var(--space-2); top: 50%; translate: 0 -50%; border-radius: var(--radius-md); background: var(--surface-raised); }
+  .memory-actions:not([data-picked]) { opacity: 0; }
+  .memory-row:hover .memory-actions, .memory-row:focus-within .memory-actions { opacity: 1; }
+}
 
 .agent-request { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .agent-request p { margin: 0; white-space: pre-wrap; }
@@ -290,7 +286,8 @@ a.plan-tile:hover { background: var(--surface-raised); }
    jede Spalte rollt für sich, 1-px-Linien trennen sie. Schmal liegt die Vorschau über den Aufgaben. */
 .area-topbar ~ .content[data-fill], .panel .area-topbar ~ .content[data-fill] { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; }
 /* Schmales Fenster ohne Spalte des Bereichs: die Reiter stehen über der Fläche, nicht daneben. */
-.content[data-fill] > .area-strip { flex: none; margin: 0; padding-inline: var(--space-4); }
+/* An derselben Stelle wie über den übrigen Orten (styles.css, `.area-topbar ~ .content`): beim Wechsel springt kein Reiter. */
+.content[data-fill] > .area-strip { flex: none; margin: var(--space-3) 0 0; padding-inline: var(--space-6); }
 .content[data-fill] > .column { flex: 1; min-width: 0; min-height: 0; gap: 0; }
 /* Runs: die Datenbank füllt die Fläche unter dem Kopf, es rollt nur ihr Inhalt. */
 .content[data-fill="runs"] > .column { max-width: none; }
@@ -308,16 +305,14 @@ a.plan-tile:hover { background: var(--surface-raised); }
 /* Eng gehört die Zeile dem Titel; was dahinter stünde, steht in der Vorschau. */
 @container agents-tasks (max-width: 36rem) { .shell:not([data-phone]) .agents-groups .based-row-desc { visibility: hidden; } }
 /* Ganz eng (Spalte des Bereichs daneben, 1280 px) fällt auch die Spalte „Agent“ weg: er steht in der Vorschau. */
-@container agents-tasks (max-width: 28rem) { .shell:not([data-phone]) :is(.agents-cols > .agents-cols-agent, .agents-groups .based-row-info) { display: none; } }
+@container agents-tasks (max-width: 28rem) { .shell:not([data-phone]) .agents-groups .based-row-info { display: none; } }
 .agents-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--bg); border-bottom: 1px solid var(--line); }
 .agents-bar h2, .agents-bar p { margin: 0; }
 .agents-bar-text { flex: 1 1 10rem; min-width: 0; }
 .agents-bar-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agents-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
-.agents-cols { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-1); user-select: none; }
-.agents-cols > :first-child { flex: 1; padding-inline-start: var(--space-6); }
-.agents-cols > .agents-cols-agent, .agents-groups .based-row-info { flex: 0 0 7rem; max-width: none; }
-.agents-cols > :last-child, .agents-groups .based-row-end { flex: 0 0 3.5rem; text-align: right; justify-content: flex-end; }
+.agents-groups .based-row-info { flex: 0 0 7rem; max-width: none; }
+.agents-groups .based-row-end { flex: 0 0 3.5rem; text-align: right; justify-content: flex-end; }
 .agents-note:has(> *) { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
 .agents-approval .approval-details { padding: 0; }
 .agents-groups { padding: 0 var(--space-2) var(--space-4); outline: none; }
@@ -378,4 +373,3 @@ a.plan-tile:hover { background: var(--surface-raised); }
 }
 /* Telefon: die Gruppen stehen schon in einer Karte, eine zweite darin wäre doppelt; Name des Agenten unter dem Titel. */
 .shell[data-phone] .agents-groups div:has(> .based-row):not(:has(> .based-row .based-row)) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.shell[data-phone] .agents-tasks > .agents-cols { display: none; }

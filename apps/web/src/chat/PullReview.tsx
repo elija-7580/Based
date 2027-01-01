@@ -91,7 +91,7 @@ export function PullReview({ server, projectID }: { server: SyncConfig; projectI
   return <>
     <BasedButton variant="ghost" label="Close pull request checks" onClick={() => { invalidate(); show(false); }} />
     <BasedField label="GitHub repository" placeholder="owner/repository" value={repo} onChange={v => { invalidate(); setRepo(v); }} />
-    <BasedField label="Pull requests in merge order" placeholder="12, 17" value={list} hint="Enter 2–16 numbers for one target branch." onChange={v => { invalidate(); setList(v); }} />
+    <BasedField label="Pull requests in merge order" placeholder="12, 17" value={list} hint="2 to 16, same target branch" onChange={v => { invalidate(); setList(v); }} />
     <BasedButton label={first ? "Refresh commits" : "Load commits"} disabled={!valid || !!busy} onClick={() => void submit(false)} />
     {result && <p ref={feedback} role="status" className="t-label">Combined · {labels[result.status]}
       {result.conflictingPull && result.status === "conflict" ? " at #" + result.conflictingPull + " · " + result.files?.join(", ") : ""}
@@ -99,7 +99,7 @@ export function PullReview({ server, projectID }: { server: SyncConfig; projectI
     {first && preview && <>
       <p className="t-desc">Base · {first.target} · {first.base}</p>
       {preview.rows.map((r, i) => <p key={r.number} className="t-desc">{i + 1}. #{r.number} {r.title} · CI {r.checks} · {r.head}</p>)}
-      <p className="t-desc">{preview.checker ? "Run the approved project checker in a temporary copy." : "Conflicts only. No project checker configured."} No changes will be published.</p>
+      <p className="t-desc">{preview.checker ? "Runs the project checker in a temporary copy." : "Checks for conflicts only."} Nothing is published.</p>
       <BasedButton variant="primary" label="Check combination" disabled={!!busy} onClick={() => void submit(true)} />
     </>}
     {busy && <><p role="status">{busy}</p><BasedButton label="Cancel" onClick={() => { invalidate(); setMessage("Canceled"); }} /></>}

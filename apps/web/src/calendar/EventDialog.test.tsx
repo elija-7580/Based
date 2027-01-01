@@ -61,6 +61,21 @@ it("shows guests, notes and the actual link in a read-only calendar without enab
   expect(agents).not.toHaveBeenCalled();
 });
 
+it("keeps the event form quiet: times first, no restated calendar or default time zone", () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  flushSync(() => root.render(<EventDialog {...props} event={{ ...event, zone }} />));
+  const form = document.querySelector("[data-testid=event-dialog]")!;
+  const before = (a: string, b: string) => form.textContent!.indexOf(a) < form.textContent!.indexOf(b);
+  expect(before("All day", "Show as")).toBe(true);
+  expect(form.textContent).not.toContain("Task due date unchanged");
+  expect(form.textContent).not.toContain("Time zone:");
+  expect([...form.querySelectorAll(".t-desc")].map((e) => e.textContent)).not.toContain(LOCAL_CALENDAR.name);
+  // Weicht die Zone von der des Geräts ab, steht sie da.
+  const other = zone === "Asia/Tokyo" ? "UTC" : "Asia/Tokyo";
+  flushSync(() => root.render(<EventDialog key="other" {...props} event={{ ...event, zone: other }} />));
+  expect(document.body.textContent).toContain("Time zone:");
+});
+
 it("schedules the selected task at the dragged times", () => {
   const { startMs, endMs } = event;
   flushSync(() => root.render(<EventDialog {...props} defaultStart={startMs} defaultEnd={endMs}

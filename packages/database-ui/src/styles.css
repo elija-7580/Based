@@ -111,6 +111,7 @@
 .dbui-root:not(.inline) .dbui-chip.primary { background: var(--button); box-shadow: none; color: var(--button-ink); }
 .dbui-root:not(.inline) .dbui-chip.primary:hover { background: color-mix(in srgb, var(--button) 88%, var(--ink)); }
 .dbui-rowcount { padding: 0 var(--space-2); }
+.dbui-rowcount.dbui-sr { padding: 0; }
 /* 11. 12. 2026 (Elija: „verpackt, nicht funktional“): auf der ganzen Seite sind Filter, Sortierung, Suche und Anzahl
    immer voll sichtbar – vorher traten sie auf 45 % zurück und waren erst beim Überfahren zu erkennen. */
 .dbui-rowcount { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums !important; }

@@ -56,7 +56,7 @@ for (const theme of ["light", "dark"] as const) {
           await expect(name).toHaveText("Projects");
           if (phone) await name.tap();
           else {
-            await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+            await expect(page.getByRole("heading", { name: width < 1120 ? "Library" : "Pages" })).toBeFocused();
             await page.keyboard.press("j");
             await expect(name).toBeFocused();
             await page.keyboard.press("x");

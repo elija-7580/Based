@@ -59,13 +59,19 @@ const openView = async (page: Page, name: string) => {
   await page.getByTestId("mail-more").getByRole("button").click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 };
-/** Konto wählen, hinzufügen, einstellen: Zeile in der Leiste, ohne Leiste ein Eintrag im Konto-Menü. */
+/** Was zu einem Konto gehört, steht im Menü an seiner Zeile; bei einem einzigen Konto im Kopf der Postfächer. */
+const accountOption = async (page: Page, item: string, who?: string) => {
+  if (who) await sideRow(page, "mail-account").filter({ hasText: who }).hover();
+  await (who ? side(page).getByRole("button", { name: `Options for ${who}` }) : sideRow(page, "mail-account-options")).click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+/** Konto wählen, hinzufügen, einstellen: in der Leiste, ohne Leiste ein Eintrag im Konto-Menü. */
 const pickAccount = async (page: Page, item: string | RegExp) => {
   await expect.poll(async () => (await side(page).isVisible()) || (await page.getByTestId("mail-views").isVisible())).toBe(true);
   if (!(await side(page).isVisible())) { await accountMenu(page).click(); await page.getByRole("menuitem", { name: item }).click(); return; }
   if (String(item).includes("All accounts")) await sideRow(page, "mail-account-all").click();
-  // Die Leiste ist schmal, dort steht das Konto hinten: „Signature: Work“ statt „Work signature…“.
-  else await side(page).getByRole("button", { name: typeof item === "string" ? item.replace(/^(\S+) signature…$/, "Signature: $1").replace(/^(?!Account)(\S+) settings$/, "Settings: $1") : item }).first().click();
+  else if (item === "Add account") await sideRow(page, "mail-add-account").click();
+  else { const [who, what] = String(item).split(" "); await accountOption(page, what === "settings" ? "Account settings" : "Signature…", who); }
 };
 const calls = (page: Page, method: string) => control(page, ({ c, arg }) => c.calls.filter((x) => x.method === arg).map((x) => x.args), method);
 
@@ -123,14 +129,15 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   await expect(first).toHaveAttribute("data-unread", "");
   await expect(first.locator("[data-glyph=attachment]")).toBeVisible();
   await expect(row(page, "Contract draft v3").locator("[data-glyph=flag]")).toBeVisible();
-  await expect(page.getByTestId("mail-unread-count")).toHaveText("1 unread");
+  await expect(sideRow(page, "mail-view-inbox").locator(".nav-row-count")).toHaveText("1");
+  await expect(page.getByTestId("mail-unread-count")).toHaveCount(0); // die Zahl steht schon in der Spalte
   await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
   await expect(pane(page)).toHaveCount(0);
-  // ein Konto: keine Konten in der Leiste; „Add account“, „Account settings“ und „Signature…“ stehen an ihrem Ende
+  // ein Konto: keine Konten in der Leiste; „Account settings“, „Signature…“ und „Add account“ stehen im ⋯ seiner Postfächer
   await expect(sideRow(page, "mail-account-all")).toHaveCount(0);
-  await expect(side(page).getByRole("button", { name: "Add account" })).toBeVisible();
-  await expect(side(page).getByRole("button", { name: "Account settings" })).toBeVisible();
-  await expect(side(page).getByRole("button", { name: "Signature…" })).toBeVisible();
+  await sideRow(page, "mail-account-options").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Account settings", "Signature…", "Add account"]);
+  await page.keyboard.press("Escape");
 
   // Der virtuelle Ausschnitt enthält je nach Höhe unterschiedlich viele Zeilen.
   // Das Grid nennt die Anzahl aller geladenen Unterhaltungen, auch außerhalb des Ausschnitts.
@@ -147,7 +154,7 @@ test("Mail: Konto verbinden, lesen, antworten, archivieren und zurücknehmen", a
   await expect(reader.getByTestId("mail-text")).toContainText("the Q4 numbers are attached");
   await expect(first).not.toHaveAttribute("data-unread", "");
   await expect(first).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByTestId("mail-unread-count")).toHaveCount(0);
+  await expect(sideRow(page, "mail-view-inbox").locator(".nav-row-count")).toHaveCount(0);
   await expect.poll(async () => (await calls(page, "setFlags")).length).toBe(1);
   expect((await calls(page, "setFlags"))[0]).toMatchObject([[expect.any(String)], { unread: false }]);
   // Link im Text öffnet ein neues Fenster, Anhänge zeigt die Vorschau, von dort laden sie als Datei
@@ -337,7 +344,7 @@ test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Kon
   await expect(page.getByTestId("mail-more")).toHaveCount(0);
   await expect(page.getByTestId("mail-filter")).toBeVisible();
   const labels = () => side(page).locator(".nav-row-label").allTextContents();
-  await expect.poll(labels).toEqual(["All inboxes", "Work", "Private", "Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash", "Add account", "Settings: Work", "Settings: Private", "Signature: Work", "Signature: Private"]);
+  await expect.poll(labels).toEqual(["All inboxes", "Work", "Private", "Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash"]);
   const count = (id: string, text?: string) => (text ? sideRow(page, id).filter({ hasText: text }) : sideRow(page, id)).locator(".nav-row-count");
   // Zahlen: Ungelesene je Konto und im Posteingang
   await expect(count("mail-account-all")).toHaveText("1");
@@ -351,18 +358,17 @@ test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Kon
   await sideRow(page, "mail-view-archive").click();
   await expect(sideRow(page, "mail-view-archive")).toHaveAttribute("aria-current", "page");
   await expect(sideRow(page, "mail-view-inbox")).not.toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("mail-list").getByRole("heading", { name: "Archive" })).toBeVisible();
+  await expect(page.getByTestId("area-topbar").getByRole("heading", { name: "Archive" })).toBeVisible();
   await expect(rows(page).first()).toContainText("Old invoice");
 
-  // Konto wählen: nur dessen Mails; unter „More“ stehen seine übrigen Ordner, am Ende nur noch dieses Konto
+  // Konto wählen: nur dessen Mails; unter „More“ stehen seine übrigen Ordner
   await sideRow(page, "mail-account").filter({ hasText: "Private" }).click();
   await expect(sideRow(page, "mail-account").filter({ hasText: "Private" })).toHaveAttribute("aria-current", "page");
   await expect(row(page, "The Weekly Brief")).toBeVisible();
   await expect(row(page, "Contract draft v3")).toHaveCount(0);
   await expect(side(page).locator("section[aria-label=More]")).toBeVisible();
-  await expect(side(page).getByRole("button", { name: "Account settings" })).toBeVisible();
   await sideRow(page, "mail-folder").filter({ hasText: "Newsletters" }).click();
-  await expect(page.getByTestId("mail-list").getByRole("heading", { name: "Newsletters" })).toBeVisible();
+  await expect(page.getByTestId("area-topbar").getByRole("heading", { name: "Newsletters" })).toBeVisible();
   await expect(rows(page)).toHaveCount(1);
   await expect(sideRow(page, "mail-folder").filter({ hasText: "Newsletters" })).toHaveAttribute("aria-current", "page");
   await sideRow(page, "mail-account-all").click();
@@ -387,20 +393,30 @@ test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Kon
   await expect(row(page, "The Weekly Brief")).toHaveCount(0);
   await sideRow(page, "mail-account-all").click();
 
-  // Konto am Ende der Leiste: hinzufügen, Einstellungen, Signatur
+  // Hinzufügen über „+“; Einstellungen und Signatur im Menü des Kontos: ⋯ an der Zeile, Rechtsklick, mit der Tastatur Tab
   await sideRow(page, "mail-add-account").click();
   const dialog = page.getByTestId("mail-account-dialog");
   await expect(dialog.getByRole("heading", { name: "Add email account" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await side(page).getByRole("button", { name: "Settings: Work" }).click();
+  const more = (who: string) => side(page).getByRole("button", { name: `Options for ${who}`, includeHidden: true });
+  await page.mouse.move(1, 1);
+  await expect(more("Work")).toBeHidden(); // in Ruhe steht an der Zeile nur die Zahl
+  await accountOption(page, "Account settings", "Work");
   await expect(dialog.getByRole("heading", { name: "Edit Work" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await side(page).getByRole("button", { name: "Signature: Private" }).click();
-  await expect(page.getByTestId("mail-signature-dialog")).toBeVisible();
+  await sideRow(page, "mail-account").filter({ hasText: "Private" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Signature…" }).click();
+  await expect(page.getByTestId("mail-signature-dialog")).toContainText("ann.lee@icloud.example");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("mail-signature-dialog")).toBeHidden();
+  await sideRow(page, "mail-account").filter({ hasText: "Work" }).focus();
+  await expect(more("Work")).toBeVisible();
+  await more("Work").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem")).toHaveText(["Account settings", "Signature…"]);
+  await page.keyboard.press("Escape");
 
   // ⌘\ blendet die Leiste aus: die Ansichten bleiben als Reiter erreichbar, das Konto über die Pille – und zurück
   await row(page, "Quarterly numbers are in").focus();
@@ -428,17 +444,17 @@ test("Mail ohne Leiste (Seitenleiste ausgeblendet): Reiter der Ansichten, Konto-
   await expect(rows(page).first()).toBeVisible();
   // die Leiste des Bereichs ist nicht zu sehen: die sechs Ansichten sind Reiter, davor die Konto-Pille
   await expect(side(page)).toBeHidden();
-  // Konto und Reiter stehen auf einer Linie, der Filter darüber auf der Linie des Titels; Reiter: Schrift 14 px, Klickfläche mindestens 24 px
+  // Konto und Reiter stehen auf einer Linie, der Filter darüber auf der Linie der Suche; Reiter: Schrift 14 px, Klickfläche mindestens 24 px
   const mid = async (l: ReturnType<Page["locator"]>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
   expect(Math.round((await accountMenu(page).boundingBox())!.height)).toBe(32);
-  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(page.locator(".mail-head-title h2"))))).toBeLessThanOrEqual(2);
+  expect(Math.abs((await mid(page.getByTestId("mail-filter"))) - (await mid(page.locator(".mail-search"))))).toBeLessThanOrEqual(2);
   expect(Math.abs((await mid(accountMenu(page))) - (await mid(page.getByTestId("mail-views"))))).toBeLessThanOrEqual(2);
   for (const r of await page.locator("[data-testid=mail-views] [role=tab]").evaluateAll((els) => els.map((e) => ({ h: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) })))) { expect(r.h).toBeGreaterThanOrEqual(24); expect(r.size).toBeGreaterThanOrEqual(14); }
   expect(await tabNames(page)).toEqual(["Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash"]);
   await expect(tab(page, "Inbox")).toHaveAttribute("aria-selected", "true");
   await expect(accountMenu(page)).toHaveText("All accounts");
   await accountMenu(page).click();
-  await expect(page.getByRole("menuitem")).toHaveText([/^All accounts/, /^Work/, /^Private/, "Add account", "Work settings", "Private settings", "Work signature…", "Private signature…"]);
+  await expect(page.getByRole("menuitem")).toHaveText([/^All accounts/, /^Work/, /^Private/, "Add account", "Work settings", "Private settings"]);
   await expect(page.getByRole("menuitem", { name: /^Work(?! s)/ })).toContainText("1 unread");
   await page.keyboard.press("Escape");
 
@@ -492,6 +508,12 @@ test("Mail ohne Leiste (Seitenleiste ausgeblendet): Reiter der Ansichten, Konto-
   await control(page, ({ c }) => c.receive("Just arrived while you watched"), null);
   await expect(rows(page).first()).toContainText("Just arrived while you watched");
   await expect(page.getByTestId("mail-unread-count")).toHaveText("2 unread");
+  // Am Telefon steht die Zahl neben „Unread“ nur für Vorleser da.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("mail-unread-count")).toHaveClass(/sr-only/);
+  await page.setViewportSize(wide);
+  await expect(page.getByTestId("mail-unread-count")).not.toHaveClass(/sr-only/);
   await accountMenu(page).click();
   await expect(page.getByRole("menuitem", { name: /^Work(?! s)/ })).toContainText("2 unread");
 
@@ -499,7 +521,9 @@ test("Mail ohne Leiste (Seitenleiste ausgeblendet): Reiter der Ansichten, Konto-
   await page.getByRole("menuitem", { name: "Work settings" }).click();
   const dialog = page.getByTestId("mail-account-dialog");
   await expect(dialog.getByRole("heading", { name: "Edit Work" })).toBeVisible();
-  await expect(dialog.getByLabel("Email address")).toBeDisabled();
+  // Die verbundene Adresse steht fest: Text unter dem Titel, kein gesperrtes Feld
+  await expect(dialog).toContainText("ann@work.example");
+  await expect(dialog.getByLabel("Email address")).toHaveCount(0);
   await expect(dialog.getByText("Leave empty to keep the current password.")).toBeVisible();
   await dialog.getByLabel("Your name").fill("Ann L.");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -558,7 +582,7 @@ test("Mail: HTML nur im abgeschotteten Rahmen, Bilder erst nach Erlaubnis, Zitat
   // Ein Newsletter mit 560 px fester Breite passt in die schmalere Lesefläche, ohne seitlich zu rollen
   expect(await page.frameLocator("[data-testid=mail-frame]").locator("html").evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   const banner = reader.getByTestId("mail-images-banner");
-  await expect(banner).toContainText("Images from the web are not loaded");
+  await expect(banner).toContainText("Images are blocked");
   await page.waitForTimeout(300);
   expect(requests).toEqual([]);
   // „Load images“: nur für diese Nachricht, nur https
@@ -607,7 +631,7 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   const to = dialog.getByRole("combobox", { name: "To", exact: true });
   await expect(to).toBeFocused();
   // zwei Konten: Absender wählbar
-  await expect(page.getByTestId("mail-composer-from")).toContainText("From: ann@work.example");
+  await expect(page.locator(".mail-composer-from")).toContainText(/From.*ann@work\.example/);
   // ohne Empfänger und mit kaputter Adresse: Grund am Feld, nichts gesendet
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog.getByTestId("mail-composer").getByText("Add at least one recipient.")).toBeVisible();
@@ -687,7 +711,6 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await expect(dialog).toContainText("ann@work.example");
   await expect(dialog.getByRole("button", { name: /Use for.*Default/ })).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "Signature", exact: true })).toBeFocused();
-  await expect(page.getByTestId("mail-signature-empty")).toContainText("No signature yet.");
   await page.keyboard.insertText("Ann Lee\nNorthwind");
   await expect(page.getByTestId("mail-signature-empty")).toHaveCount(0);
   await page.keyboard.press(`${MOD}+Enter`);
@@ -729,7 +752,6 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await expect(dialog.getByRole("radio", { name: "HTML" })).toBeChecked();
   const code = dialog.getByRole("textbox", { name: "HTML code", exact: true });
   await expect(code).toBeVisible();
-  await expect(dialog).toContainText("Recipients see this HTML. A plain-text version is created automatically");
   await code.focus();
   await page.keyboard.insertText(`${SIGNATURE_HTML}<script>document.body.insertAdjacentHTML("beforeend", "<p id=pwned>pwned</p>")</script>`);
   // Vorschau im abgeschotteten Rahmen: Tabelle, Logo, Link – das Skript läuft nicht
@@ -809,7 +831,7 @@ test("Mail-Signatur: Text und HTML bearbeiten (nur Tastatur), Vorschau beim Schr
   await expect(dialog.getByRole("textbox", { name: "HTML code", exact: true })).toBeFocused();
   await page.keyboard.press(`${MOD}+a`);
   await page.keyboard.press("Backspace");
-  await expect(page.getByTestId("mail-signature-empty")).toContainText("Save to remove the signature.");
+  await expect(page.getByTestId("mail-signature-empty")).toContainText("Save to remove this signature.");
   await expect(page.getByTestId("mail-signature-preview")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -842,7 +864,7 @@ test("Mail ohne Server, mit zu altem Server, mit Fehler und offline", async ({ p
   await local({ status: "off" });
   await page.evaluate(() => { location.hash = "#mail"; });
   await expect(page.getByRole("heading", { name: "Turn on the local server" })).toBeVisible();
-  await expect(page.getByTestId("mail-empty")).toContainText("Mail runs through Based's local server on this Mac");
+  await expect(page.getByTestId("mail-empty")).toContainText("Your password and your mail stay on this Mac.");
   await expect(page.getByRole("button", { name: "Turn on local server" })).toBeVisible();
   await local({ status: "failed", error: "Node.js was not found." });
   await expect(page.getByTestId("mail-empty")).toContainText("The local server did not start. Node.js was not found.");
@@ -857,7 +879,7 @@ test("Mail: Server zu alt, Fehler mit „Try again“, offline bleibt die Liste 
   await start(page, { accounts: 2, accountsError: { message: "Your Based server is too old for mail. Update it and try again.", status: 404 } }, { hash: "#home" });
   await page.evaluate(() => { location.hash = "#mail"; });
   await expect(screen(page)).toHaveAttribute("data-state", "server-too-old");
-  await expect(page.getByTestId("mail-empty")).toContainText("Your Based server is too old for mail.");
+  await expect(page.getByTestId("mail-empty")).toContainText("Update your Based server");
   // Nicht erreichbar: was passiert ist und was man tun kann
   await control(page, ({ c }) => { c.fail.accounts = { message: "The Based server could not be reached.", status: 0 }; }, null);
   await page.getByRole("button", { name: "Try again" }).click();
@@ -891,8 +913,9 @@ test("Mail: Server zu alt, Fehler mit „Try again“, offline bleibt die Liste 
   await control(page, ({ c }) => { c.fail.wait = { message: "The Based server could not be reached.", status: 0 }; c.receive("wake the poll"); }, null);
   const firstRow = (await rows(page).first().boundingBox())!;
   await expect(page.getByTestId("mail-offline")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("mail-offline")).toHaveText("Offline · last loaded mail");
   await expect(rows(page).nth(3)).toBeVisible();
-  // … und schiebt nichts: sie steht im Kopf neben dem Titel
+  // … und schiebt nichts: sie steht im Kopf neben dem Filter
   expect((await rows(page).first().boundingBox())!.y).toBe(firstRow.y);
   await control(page, ({ c }) => { delete c.fail.wait; }, null);
   await expect(page.getByTestId("mail-offline")).toHaveCount(0, { timeout: 15_000 });
@@ -1052,8 +1075,11 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await expect(page.getByTestId("mail-views")).toHaveCount(0);
   await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
   for (const h of await side(page).getByRole("button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBe(32);
-  // Eine Kante: Titel, Gruppenüberschrift, und Absender beginnen an derselben Stelle
-  const edge = (await box(".mail-head-title h2")).x;
+  // Die Ansicht steht im Kopf des Bereichs, nicht noch einmal über der Liste (Elija 01.01.2027)
+  await expect(page.getByTestId("area-topbar").getByRole("heading", { level: 1 })).toHaveText("Inbox");
+  await expect(page.getByTestId("mail-list").getByRole("heading", { name: "Inbox" })).toHaveCount(0);
+  // Eine Kante: Filter, Gruppenüberschrift, und Absender beginnen an derselben Stelle
+  const edge = sw.x;
   for (const sel of [".mail-group .t-meta", ".mail-row-names"]) expect(Math.abs((await box(sel)).x - edge)).toBeLessThanOrEqual(1);
   // Der Punkt „ungelesen“ steht mittig neben dem Absender, in seiner eigenen Spalte links davon
   const dot = await box(".mail-row[data-unread] .mail-row-dot"), from = await box(".mail-row[data-unread] .mail-row-names");
@@ -1369,7 +1395,7 @@ test("Mail: Bilder laden von selbst über den Based-Server, das Gerät fragt nie
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await row(page, "The Weekly Brief").click();
   const banner = reader.getByTestId("mail-images-banner");
-  await expect(banner).toContainText("Images from the web are not loaded");
+  await expect(banner).toContainText("Images are blocked");
   expect(await calls(page, "images")).toEqual([]);
   await banner.getByRole("button", { name: "Load images" }).click();
   await expect(inside.getByAltText("A desk by a window")).toHaveAttribute("src", /^data:image\/gif;base64,/);
@@ -1671,7 +1697,6 @@ test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platz
   // Posteingang leer: Figur, ein Satz, eine leise Zeile, in der Mitte der Liste; Kopf und Reiter bleiben stehen
   const empty = page.getByTestId("mail-list-empty");
   await expect(empty).toContainText("You're all caught up");
-  await expect(empty).toContainText("New mail shows up here by itself.");
   await expect(empty.locator(".based-empty-desk")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Compose" })).toBeVisible();
   await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
@@ -1707,7 +1732,32 @@ test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platz
   await expect(page.getByRole("searchbox", { name: "Search mail" })).toBeFocused();
   await page.keyboard.type("zzz nothing");
   await expect(empty).toContainText("No matches");
-  await expect(empty).toContainText("No conversation in Archive matches “zzz nothing”, on the mail server either.");
+  await expect(empty.locator(".t-desc")).toHaveCount(0);
+  // Die Filter der Suche stehen in einem Menü: einer setzt sein Wort ein, der Zeiger steht wieder im Feld
+  const filters = page.getByRole("button", { name: "Add filter" });
+  await filters.click();
+  await expect(page.getByRole("menuitem")).toHaveText(["From", "To", "Subject", "Before", "Attachment", "Unread", "Or another word", "Exclude a word"]);
+  await page.getByRole("menuitem", { name: "From" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search mail" })).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search mail" })).toHaveValue("zzz nothing from:");
+  await filters.click();
+  await expect(page.getByRole("menuitem")).toHaveText(["To", "Subject", "Before", "Attachment", "Unread", "Or another word", "Exclude a word"]);
+  // Verbinden und Ausschließen ohne Zeiger und ohne die Schreibweise zu kennen: nichts davon steht nur in einem Tooltip.
+  const field = page.getByRole("searchbox", { name: "Search mail" });
+  await expect(page.locator(".mail-search")).not.toHaveAttribute("title");
+  await page.getByRole("menuitem", { name: "Or another word" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("zzz nothing from: OR ");
+  await page.keyboard.type("receipt");
+  await filters.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Exclude a word" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("zzz nothing from: OR receipt -");
+  // Wo gesucht wird, steht im leeren Feld und bei einer Suche ohne Treffer.
+  await expect(empty).toContainText("No matches in Archive");
+  await field.fill("");
+  await expect(field).toHaveAttribute("placeholder", "Search Archive");
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -1954,12 +2004,12 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe
     await page.getByRole("menuitem", { name: entry }).click();
   };
   await pick("Text size", "Large");
-  await pick("Text colour", "Red");
+  await pick("Text color", "Red");
   await expect(rich.locator("font[color]")).toHaveText("Plan");
   // „Default“ nimmt die Farbe ganz weg (kein festes Schwarz, das dunkel verschwände).
-  await pick("Text colour", "Default");
+  await pick("Text color", "Default");
   await expect(rich.locator("font[color]")).toHaveCount(0);
-  await pick("Text colour", "Red");
+  await pick("Text color", "Red");
   await expect(rich.locator("font[color]")).toHaveText("Plan");
   await expect(rich.locator("font[size='4']")).toHaveText("Plan");
   await rich.focus();
@@ -2019,7 +2069,7 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await expect(fill).toBeHidden();
   await expect(page.getByTestId("mail-row").first()).toBeVisible();
   // Konto mit Servereinstellungen: „Port“ ist ein Feld mit Breite (im Formular auf der Seite war es 0 px breit).
-  await page.getByRole("button", { name: "Add account" }).click();
+  await accountOption(page, "Add account");
   await fill.getByLabel("Email address").fill("a@unknown-host.example");
   await page.keyboard.press("Enter");
   await expect(fill.getByLabel("Password")).toBeVisible();
@@ -2029,7 +2079,7 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await page.keyboard.press("Escape");
   await expect(fill).toBeHidden();
   for (const name of ["Signature…", "Add account"]) {
-    await page.getByRole("button", { name }).click();
+    await accountOption(page, name);
     await noWindow();
     await page.keyboard.press("Escape");
     await expect(fill).toBeHidden();

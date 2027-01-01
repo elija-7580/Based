@@ -67,11 +67,11 @@ describe("Verbindungen: Suche, Gruppen, Zusammenfassung", () => {
   });
 
   it("fasst zusammen und stellt nach vorn, was einen Blick braucht", () => {
-    expect(summary([])).toBe("No connections yet");
+    expect(summary([])).toBe("");
     expect(summary([], true)).toBe("Could not be loaded");
-    expect(summary(items.slice(0, 1), true)).toBe("1 connection · some could not be loaded");
-    expect(summary(items)).toBe("3 connections · 1 needs attention · 1 paused");
-    expect(summary(items.slice(0, 1))).toBe("1 connection");
+    expect(summary(items.slice(0, 1), true)).toBe("Some could not be loaded");
+    expect(summary(items)).toBe("1 needs attention");
+    expect(summary(items.slice(0, 1))).toBe("");
     expect(sortConnections(items).map((i) => i.name)).toEqual(["GitHub", "Work", "Anthropic"]);
   });
 });

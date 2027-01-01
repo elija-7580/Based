@@ -107,7 +107,7 @@ test("der Besitzer legt Regeln fest, und sie gelten im Chat auch bei „Work fre
   expect((await api("/account/v1/setup", { login: LOGIN, password: PASSWORD })).status).toBe(201);
   await openAgents(page);
   const summary = page.getByTestId("company-rules-summary");
-  await expect(summary).toHaveText("No rules yet. What agents may do is up to each person.");
+  await expect(summary).toHaveText("No rules. Each person decides.");
   await summary.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shots(page, "empty", browserName);
 
@@ -217,7 +217,7 @@ test("Schwärzen gilt mit einem Schalter auch am Server, und ein zweites Gerät 
   const open = async (p: Page) => {
     await connect(p, TOKEN);
     await p.goto("/#prefs-agent-privacy");
-    await expect(p.getByText("The same setting applies to agent runs on your Based server and on your other devices.")).toBeVisible();
+    await expect(p.getByText("Also applies to runs on your server and your other devices")).toBeVisible();
   };
   const saved = async () => (await api("/agents/v1/redaction")).json;
   await open(page);

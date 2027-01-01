@@ -71,21 +71,21 @@ export function BackgroundWork({ state, navigate }: SettingsSectionProps) {
       <BasedButton label={target ? "Refresh" : "Connect server"} onClick={() => target ? reload() : navigate({ name: "settings", page: "sync" })} />
     </div>
     <p className="t-desc">{data?.enabled
-      ? "New requests in enabled projects can continue on the server while the app is closed. It must stay awake and online. Model: " + (data.model ?? "Server default")
-      : data ? "Set BASED_PROJECT_MODEL to provider/model on the server. Configure the matching provider and restart the server." : target ? "" : "Connect a server to keep projects running when you close Based."}</p>
+      ? "Projects keep running while Based is closed and the server is online. Model: " + (data.model ?? "server default")
+      : data ? "To run projects on the server, set BASED_PROJECT_MODEL to provider/model there, set up that provider and restart." : target ? "" : "Projects pause when you close Based."}</p>
     <div className="work-head">
       <BasedButton label="Projects" onClick={() => navigate({ name: "team", tab: "projects" })} />
       {target ? <BasedButton label="Sync & server" variant="ghost" onClick={() => navigate({ name: "settings", page: "sync" })} /> : null}
     </div>
     <strong>GitHub issues</strong>
     {data?.github.repositories.length ? <>
-      <p className="t-desc">{data.github.webhookEnabled ? "Webhook configured." : "Webhook off."} New issues wait for your decision before planning.</p>
+      <p className="t-desc">{data.github.webhookEnabled ? "" : "Webhook off. "}New issues wait for your decision.</p>
       {data.github.repositories.map((r) => <div className="work-head" key={r.repo}>
         <div><strong>{r.repo}</strong><p className="t-desc">{state.agents?.projects.find((p) => p.id === r.projectID)?.name ?? r.projectID} · {r.count} issues
           {r.lastDeliveryAt ? " · " + new Date(r.lastDeliveryAt).toLocaleString() : ""}</p></div>
         {data.github.pullEnabled ? <BasedButton label="Sync issues" busy={syncing === r.repo} disabled={!!syncing} onClick={() => void pull(r.repo)} /> : null}
       </div>)}
-    </> : <p className="t-desc">No repositories linked. Map a repository to a project on your Based server to receive issues.</p>}
+    </> : <p className="t-desc">No repositories. Map one to a project on your Based server.</p>}
     {message ? <p role="status" className="t-desc">{message}</p> : null}
   </section>;
 }

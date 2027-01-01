@@ -68,6 +68,7 @@ test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur un
   await dialog.getByRole("button", { name: "Check" }).click();
   await expect(dialog.getByTestId("notion-verified")).toHaveText("Connected as Based import · Elija");
 
+  await dialog.getByText("Options", { exact: true }).click();
   await dialog.getByLabel("Notion links").fill(input.targets[0]! + "\nnot a link");
   await expect(dialog.getByRole("alert")).toContainText("One line isn’t a Notion link");
   await dialog.getByLabel("Notion links").fill(input.targets[0]!);
@@ -98,6 +99,7 @@ test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur un
   await page.getByRole("button", { name: /Connect Notion directly/ }).click();
   const again = page.getByRole("dialog", { name: "Import from Notion" });
   await expect(again.getByLabel("Integration token")).toHaveAttribute("placeholder", /Saved on this device/);
+  await again.getByText("Options", { exact: true }).click();
   await again.getByLabel("Notion links").fill(input.targets[0]!);
   await again.getByRole("button", { name: "Import 1 link" }).click();
   await expect(summary).toBeVisible({ timeout: 60_000 });
@@ -112,6 +114,7 @@ test("Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts", async 
   await fakeNotion(page, input.api, seen);
   const dialog = await openNotionImport(page);
   await dialog.getByLabel("Integration token").fill("ntn_test_token");
+  await dialog.getByText("Options", { exact: true }).click();
   await dialog.getByLabel("Notion links").fill(input.targets[0]!);
   await dialog.getByRole("button", { name: "Import 1 link" }).click();
   await expect(page.getByTestId("notion-progress")).toBeVisible();

@@ -65,9 +65,9 @@ function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(m
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!url.trim()} onSubmit={add} onCancel={onCancel}>
       <p className="t-desc">{kind.steps}</p>
-      <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar: its events show in Calendar and on Home, and you cannot change them here.{share.offered ? "" : " The link is stored encrypted on this device and is not synced."}</p>
+      <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar.{share.offered ? "" : " The link stays encrypted on this device."}</p>
       <BasedField label="Calendar link" type="url" disabled={busy} value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
-      <BasedField label="Name" value={name} onChange={setName} disabled={busy} placeholder="Optional, for example Work" />
+      <BasedField label="Name" value={name} onChange={setName} disabled={busy} placeholder="Optional" />
       <ShareCheck share={share} disabled={busy} then="Your other devices show these events too." />
     </ConnectionForm>
   );
@@ -130,15 +130,12 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
   };
   return (
     <ConnectionForm submit="Connect" busy={busy} disabled={!name.trim() || !url.trim() || Boolean(problem) || (entry?.auth === "token" && !token.trim())} onSubmit={add} onCancel={onCancel}>
-      <p className="t-desc">
-        {entry ? `${entry.purpose} ` : "Any MCP server with a Streamable HTTP address. "}
-        {share.offered ? "Tools are available in chat." : "Tools are available in chat. Choose “Let agents use it” in Connections to share them with agents."}
-      </p>
+      <p className="t-desc">Only chat can use it until you choose “Let agents use it”.</p>
       <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required disabled={busy} {...(entry ? {} : { autoFocus: true })} />
       {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />}
       <BasedField label="Token" type="password" value={token} disabled={busy} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
         placeholder={entry?.auth === "token" ? "Paste your access token" : "Optional"} {...(error ? { error } : {})}
-        hint={entry?.note ? `${entry.note} It is only sent to ${entry.name}.` : entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
+        hint={entry?.note ? `${entry.note} It is only sent to ${entry.name}.` : entry?.auth === "token" ? `A personal access token from ${entry.name}. ${share.offered ? "Only" : "Stored encrypted on this device and only"} sent to ${entry.name}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
       <ShareCheck share={share} disabled={busy} then="Your agents can use it once you let them." />
     </ConnectionForm>
   );
@@ -247,23 +244,20 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   return (
     <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem))) || (Boolean(app) && !signedIn && (!clientID.trim() || !clientSecret.trim()))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
       {google ? signedIn ? <p className="t-desc" role="status">
-        Google sign-in complete. {busy ? "Checking your tools…" : "Test again checks only the tools below. No new sign-in."}
+        Google sign-in complete. {busy ? "Checking your tools…" : "Testing again needs no new sign-in."}
       </p> : <>
         <div className="conn-google-summary">
-          <strong aria-live="polite">{selected.length ? "1 sign-in" : "No sign-in yet"} · {selected.length} of {googleServices.length} selected</strong>
+          <strong aria-live="polite">{selected.length} of {googleServices.length} selected</strong>
           {choices.length ? <BasedButton variant="ghost" label={allSelected ? "Clear selection" : existing.size && !another ? "Select missing" : "Select all"}
             disabled={busy} onClick={() => setSelected(allSelected ? [] : choices.map(c => c.id))} /> : null}
         </div>
         {serverClient ? <div className="conn-shared" data-testid="google-server-client">
-          <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. {serverDrive ? "Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client." : "Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client. Only Drive signs in on this device."}</p>
+          <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. {serverDrive ? "No second Google client needed." : "No second Google client needed. Only Drive signs in on this device."}</p>
           <BasedButton label="Use the server sign-in" disabled={busy} onClick={() => setViaServer(true)} />
         </div> : null}
-        <p className="t-desc">New tools start in chat only. To share a tool with agents later, choose Manage → Let agents use it. No extra sign-in.</p>
-        {existing.size ? <>
-          <p className="t-desc">Existing connections stay separate. Use Manage to resume or reconnect a tool, or sign in once for additional tools.</p>
-          <BasedCheck label="Connect another account" checked={another} disabled={busy}
-            onChange={next => { setAnother(next); setSelected([]); }} />
-        </> : null}
+        <p className="t-desc">Only chat can use them until you choose “Let agents use it”.</p>
+        {existing.size ? <BasedCheck label="Connect another account" checked={another} disabled={busy}
+          onChange={next => { setAnother(next); setSelected([]); }} /> : null}
         <div className="conn-google-options" role="group" aria-label="Google Workspace services">
           {googleServices.map(service => {
             const configured = !another && existing.get(service.id);
@@ -273,25 +267,25 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
               onChange={checked => setSelected(ids => checked ? [...ids, service.id] : ids.filter(id => id !== service.id))} />;
           })}
         </div>
-        {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>}
+        {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device.</p>}
       </> : <p className="t-desc">
-        {entry.purpose} {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
+        {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
         {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}{entry.note ? ` ${entry.note}` : ""}
       </p>}
       {app && !signedIn ? <>
         <p className="t-desc" data-testid="own-app-hint">
-          {entry.name} only accepts apps you registered there. Create your own {app.kind} once and paste its client ID and secret here.{" "}
+          {entry.name} only accepts your own {app.kind}. Create it once and paste its client ID and secret.{" "}
           <a href={entry.docs} target="_blank" rel="noreferrer">How it works</a>
         </p>
         <SetupPrompt disabled={busy} text={appSetupPrompt({ provider: entry.name, kind: app.kind, url: app.url, redirect, settings: app.settings })} />
-        {redirect ? <BasedField label="Redirect address" value={redirect} readOnly hint={`Enter this address in your ${entry.name} app.`} /> : null}
+        {redirect ? <BasedField label="Redirect address" value={redirect} readOnly hint={`For your ${entry.name} app.`} /> : null}
         <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoComplete="off" required disabled={busy} />
         <BasedField label="Client secret" type="password" value={clientSecret} onChange={(v) => { setClientSecret(v); setError(undefined); }} autoComplete="off" required disabled={busy} hint={`Stored encrypted and only sent to ${entry.name}.`} />
       </> : null}
       {needClient && !signedIn ? (
         <>
           <p className="t-desc" data-testid="google-client-hint">
-            One-time setup for Workspace tools. Create a Google Cloud OAuth client for an AI agent.{" "}
+            One-time setup: create a Google Cloud OAuth client.{" "}
             <a href={GOOGLE_SETUP} target="_blank" rel="noreferrer">How to create it</a>
           </p>
           <SetupPrompt disabled={busy} text={googleSetupPrompt({
@@ -374,7 +368,7 @@ const toolSource = (client: StoreClient): ConnectionSource => {
     offers: () => [
       // Googles Werkzeuge als ein Eintrag (Name und Text: ./providers.ts). Die einzelnen bleiben für „MCP servers“ und
       // Sprünge aus anderen Bereichen (Drive → „Connect Google Drive“) und tragen `bundle`.
-      ...(drive ? [{ id: GOOGLE_WORKSPACE, group: "tools", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets, Slides, Calendar, Gmail and Tasks as tools for chat and agents.", icon: "drive", access: "write", how: "Sign in with Google",
+      ...(drive ? [{ id: GOOGLE_WORKSPACE, group: "tools", name: "Google Workspace tools", purpose: "Drive, Docs, Sheets and more", icon: "drive", access: "write", how: "Sign in with Google",
         Form: (p) => <OAuthForm rt={rt} entry={drive} {...p} /> } satisfies ConnectionOffer] : []),
       ...MCP_CATALOG.filter((e) => catalogUsable(e, { stdio: false, oauth: true })).map((e): ConnectionOffer => ({
         ...(drive && googleServices.some((g) => g.id === e.id) ? { bundle: GOOGLE_WORKSPACE } : {}),
@@ -383,9 +377,9 @@ const toolSource = (client: StoreClient): ConnectionSource => {
         keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
         Form: (p) => (e.auth === "oauth" ? <OAuthForm rt={rt} entry={e} {...p} /> : <ToolForm rt={rt} entry={e} {...p} />),
       })),
-      { id: "tool:own", group: "tools", category: OWN_CATEGORY, name: "Your own service", purpose: "An app you host yourself, a device in your home network or a program on your Mac. Based finds out what it can do.", icon: "terminal", access: "write", how: "Address and sign-in",
+      { id: "tool:own", group: "tools", category: OWN_CATEGORY, name: "Your own service", purpose: "An app, device or program of your own", icon: "terminal", access: "write", how: "Address and sign-in",
         keywords: ["own", "self-hosted", "selfhosted", "local", "localhost", "home", "server", "nas", "api", "rest", "openapi", "swagger", "docker", "home assistant", "n8n", "program", "command", "stdio", "mcp", "webhook"], Form: (p) => <OwnServiceForm rt={rt} {...p} /> },
-      { id: "tool:custom", group: "tools", category: OWN_CATEGORY, name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
+      { id: "tool:custom", group: "tools", category: OWN_CATEGORY, name: "Custom MCP server", purpose: "Any MCP server by its address", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
     ],
     refresh: () => void rt.refresh().catch(() => undefined),
   });
@@ -444,7 +438,7 @@ const modelSource = (): ConnectionSource => {
       const canShare = !x.viaServer && config.canShareKey(x.kind, l.baseURL);
       const place = x.viaServer ? undefined : config.sharedKey(x.kind) ? "everywhere" : canShare ? "device" : undefined;
       const reach = !x.viaServer && base.state === "configured" ? keyReach(x.kind, config.providers(), place) : undefined;
-      const state = reach ? { ...base, stateText: [base.stateText, reach].filter(Boolean).join(" · ") } : base;
+      const state = reach ? { ...base, stateText: [base.stateText, reach].filter(Boolean).join(" · "), ...(reach.includes("need their own key") ? { notice: reach } : {}) } : base;
       const first = config.models().find((m) => m.kind === x.kind && m.usable);
       return {
         id: `model:${x.kind}`, group: "models", name: x.name, icon: "model", ...state,
@@ -516,5 +510,5 @@ export function registerBuiltinConnections(client: StoreClient): void {
     items: () => mailConnectionSource.items().map(mailProvider).map(contacts.withSharedContacts),
     // Gmail ist ein eigenes Angebot (vorher nur im Menü „Google“ und versteckt hinter „Email (IMAP)“): dieselbe
     // Anmeldung am Server wie bisher, nur auffindbar. Kennung wie an den bestehenden Gmail-Zeilen (`mail:google`).
-    offers: () => [{ id: "mail:google", group: "accounts", name: "Gmail", purpose: "Read, answer and send your Gmail in Mail.", icon: "mail", Form: GmailForm }, ...mailConnectionSource.offers()] });
+    offers: () => [{ id: "mail:google", group: "accounts", name: "Gmail", purpose: "Read and send Gmail in Mail", icon: "mail", Form: GmailForm }, ...mailConnectionSource.offers()] });
 }

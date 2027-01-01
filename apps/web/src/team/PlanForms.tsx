@@ -15,10 +15,10 @@ import { parseEuro, planNameFromGoal } from "./planGraph.js";
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const euro = (n: number) => `€${n.toFixed(2)}`;
-/** Kurze Namen für den Umschalter; der ganze Name und die Beschreibung stehen darunter. */
+/** Kurze Namen für den Umschalter; der ganze Name und die Zahl der Schritte stehen darunter. */
 const SHORT: Record<string, string> = { feature: "Feature", research: "Research", inbox: "Inbox", blank: "Blank" };
 /** „Blank“: eigener Plan ohne Vorlage, ein Schritt aus dem Ziel; die Schritte baut man danach mit „Edit steps“ (E). */
-const BLANK = { id: "blank", name: "Your own steps", description: "Starts with one step. Add steps and say which step waits for which with Edit steps (E).", nodes: [{}] };
+const BLANK = { id: "blank", name: "Your own steps", description: "Starts with one step. Add more with Edit steps (E).", nodes: [{}] };
 const BUDGET_HINT = "Steps run on the low model from 80 % and stop at 100 %.";
 
 export interface NewPlanFormProps {
@@ -57,18 +57,18 @@ function NewPlanFormContent({ client, snap, onClose, onCreated }: NewPlanFormPro
   };
 
   return (
-    <BasedInlineForm onClose={onClose} title="New plan" subtitle="A draft from a template. You check the steps, then start it." busy={busy} testID="team-plan-form" onSubmit={create}
+    <BasedInlineForm onClose={onClose} title="New plan" busy={busy} testID="team-plan-form" onSubmit={create}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Create plan" variant="primary" onClick={create} busy={busy} keys="Mod+Enter" />
       </>}>
       <BasedSwitcher label="Template" items={[...PLAN_TEMPLATES.map((t) => ({ id: t.id, label: SHORT[t.id] ?? t.name })), { id: BLANK.id, label: SHORT.blank! }]} value={templateID} onChange={setTemplateID} fill testID="team-plan-template" />
-      <p className="t-desc plan-template-desc" data-testid="team-plan-template-desc"><strong>{template.name}</strong>{template.id === BLANK.id ? "" : ` · ${template.nodes.length} steps`}. {template.description}</p>
+      <p className="t-desc plan-template-desc" title={template.description} data-testid="team-plan-template-desc">{template.name}{template.id === BLANK.id ? "" : ` · ${template.nodes.length} steps`}</p>
       <BasedField label="Goal" value={goal} onChange={(v) => { setGoal(v); setError(undefined); }} placeholder="Publish the launch post on Friday" autoFocus required {...err("goal")} onEnter={create} />
       <BasedField label="Name" value={name} onChange={setName} placeholder={goal.trim() ? planNameFromGoal(goal) : "Taken from the goal"} onEnter={create} />
-      <BasedField label="Budget (€)" value={budget} onChange={(v) => { setBudget(v); setError(undefined); }} inputMode="decimal" placeholder="No limit" hint={BUDGET_HINT} {...err("budget")} onEnter={create} />
+      <BasedField label="Budget (€)" value={budget} onChange={(v) => { setBudget(v); setError(undefined); }} inputMode="decimal" placeholder="No limit" {...(budget.trim() ? { hint: BUDGET_HINT } : {})} {...err("budget")} onEnter={create} />
       {projects.length ? (
-        <BasedPicker label="Project" options={[{ id: NONE, label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-plan-project" />
+        <BasedPicker label="Project" options={[{ id: NONE, label: "No project" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} value={projectID} onChange={setProjectID} defaultValue={NONE} testID="team-plan-project" />
       ) : null}
       {error?.field === "form" ? <p className="t-desc plan-error" role="alert">{error.message}</p> : null}
     </BasedInlineForm>
@@ -100,13 +100,13 @@ function BudgetFormContent({ client, planID, spentEUR, initialEUR, started, onCl
     client.agents({ op: "updatePlan", id: planID, patch: { budgetEUR: budgetEUR ?? 0 } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <BasedInlineForm onClose={onClose} title="Budget" subtitle={`${euro(spentEUR)} spent so far.`} busy={busy} testID="team-plan-budget-form" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Budget" {...(spentEUR ? { subtitle: `${euro(spentEUR)} spent` } : {})} busy={busy} testID="team-plan-budget-form" onSubmit={save}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
         <BasedButton label="Save budget" variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
       </>}>
       <BasedField label="Budget (€)" value={value} onChange={(v) => { setValue(v); setError(undefined); }} inputMode="decimal" placeholder="No limit" autoFocus
-        hint={`${BUDGET_HINT} Leave empty for no limit.`} {...(error ? { error } : {})} onEnter={save} />
+        {...(value.trim() ? { hint: BUDGET_HINT } : {})} {...(error ? { error } : {})} onEnter={save} />
     </BasedInlineForm>
   );
 }
@@ -219,7 +219,7 @@ function PlanStepsFormContent({ client, snap, plan, onClose }: { client: StoreCl
     client.agents({ op: "updatePlan", id: plan.id, patch: { nodes } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <BasedInlineForm onClose={onClose} title="Edit steps" subtitle={`${plan.name} · A step starts when the steps it waits for are done.`} busy={busy} unsaved={JSON.stringify(nodesFromSteps(steps)) !== JSON.stringify(nodesFromSteps(start)) || steps.some(isUnnamed)} testID="team-plan-steps-form" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Edit steps" busy={busy} unsaved={JSON.stringify(nodesFromSteps(steps)) !== JSON.stringify(nodesFromSteps(start)) || steps.some(isUnnamed)} testID="team-plan-steps-form" onSubmit={save}
       actions={<>
         <BasedButton label="Add step" variant="ghost" onClick={add} disabled={busy} />
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />

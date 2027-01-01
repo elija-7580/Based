@@ -56,7 +56,7 @@ async function lisbonFlow(page: Page) {
   await page.keyboard.press(`${mod}+j`);
   await expect(panel(page)).toBeVisible();
   // ohne Modell: Hinweis statt Fehler
-  await expect(panel(page).getByRole("heading", { name: "No model set up" })).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Set up a model" })).toHaveCount(1);
   const send = panel(page).getByRole("button", { name: "Send", exact: true });
   await expect(input(page)).toBeEditable();
   await input(page).fill("Make a page for my Lisbon trip");
@@ -383,8 +383,11 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
         await expect(chat.getByTestId("user-message")).toHaveCount(0);
         if (touch) await setup.tap();
         else {
-          await page.keyboard.press("Shift+Tab");
-          await expect(setup).toBeFocused();
+          // Die Einrichtung steht in der Leiste des Felds, hinter dem Text.
+          await expect.poll(async () => {
+            await page.keyboard.press("Tab");
+            return await setup.evaluate((el) => el === document.activeElement);
+          }, { intervals: [50] }).toBe(true);
           await page.keyboard.press("Enter");
         }
         await expect(chat.getByTestId("ai-settings")).toBeVisible();

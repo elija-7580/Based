@@ -65,6 +65,7 @@ import { trashPages } from "../shell/pageUndo.js";
 import { LiveState, useShell, useTitle, useTitles } from "../shell/shellState.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
+import "./pageView.css";
 
 // Nachgeladen: Die Liste zieht Agenten-Code mit, den die Beta nie laden darf (BSD-595, e2e/beta-build.spec.ts).
 const FirstDays = lazy(() => import("../home/FirstDaysList.js").then((m) => ({ default: m.FirstDays })));
@@ -83,6 +84,8 @@ interface Props {
 }
 
 const noop = () => () => undefined;
+/** Alles läuft oder kommt gleich von selbst an: dazu steht nichts im Kopf. */
+const QUIET_SYNC = new Set(["synced", "local", "syncing", "starting"]);
 
 function useRevision(store: WorkspaceStore | undefined) {
   return useSyncExternalStore(store ? (fn) => store.observe(() => fn()) : noop, () => store?.revision ?? -1);
@@ -353,14 +356,12 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const isHome = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get) === pageID;
-  // BSD-391: Inline-Datenbanken stehen in der Gliederung unter ihrer Seite, sind aber keine Unterseiten.
-  const subpages = (outline?.children[pageID] ?? []).filter((id) => store?.blocks.get(id)?.type !== "databaseInline").length;
   // BSD-255: eine Inline-Datenbank lässt sich per „Open as full page“ wie eine Datenbankseite öffnen.
   const dbID = page?.type === "databasePage" || page?.type === "databaseInline" ? page.props?.databaseID : undefined;
   const editedAt = useLastEdited(store, pageID, revision);
   const edited = store && page ? editedLabel(editedAt) : undefined;
   // Datumstexte sind teuer (~0,4 ms), und die Seite zeichnet bei jeder Taste.
-  const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
+  const created = useMemo(() => (page ? `Created ${longDate(fromSwift(page.createdAt))}` : undefined), [page?.createdAt]);
 
   const board = isBoardPage(page);
   const mayAssign = !!page && !parentID && !guest && ai && state.ready, canAssign = mayAssign && !readOnly;
@@ -425,7 +426,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     if (document.activeElement === was) focusTitle(); // inzwischen woanders hin geklickt: dort bleiben
   }, [loading]);
   let body;
-  if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
+  if (failed) body = <><p className="t-desc" role="alert">Couldn't open this page: {failed} <BasedButton label="Try again" onClick={() => { setFailed(undefined); setAttempt((n) => n + 1); }} /></p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest && guestStillComing(pageID, state.status.sync ?? state.status.state)) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
@@ -496,11 +497,12 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       board,
       trash: fixed ? undefined : () => { void trashPages(client, [pageID], pageID).then((gone) => { if (!gone) onOpenPage(pageID); }); onNavigate({ name: "home" }); },
       edited,
+      created,
     } : undefined,
   });
   return (
     <>
-      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} notes={pageNotes(standing())} onNote={(note, pressed) => void onNote(note, pressed)} find={find?.focus} onOpenPage={onOpenPage} onWeb={(id) => { openButtonSetup(id); setAim(id); setPlain(pageID); }} /> : null}
+      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} readOnly={readOnly} notes={pageNotes(standing())} onNote={(note, pressed) => void onNote(note, pressed)} find={find?.focus} onOpenPage={onOpenPage} onWeb={(id) => { openButtonSetup(id); setAim(id); setPlain(pageID); }} /> : null}
       {native && parentID && Properties ? parentDB
         ? <Properties key={"native-" + pageID} drawn rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID} store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
         : <NativeFieldsWaiting rowID={pageID} failed={schemaError} onRetry={() => setSchemaAttempt((n) => n + 1)} /> : null}
@@ -536,7 +538,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           ))}
         </>}>
         <LiveState client={client}>{({ status: { state: sync } }) =>
-          <span className="spacer" data-testid="page-edited" title={sync === "synced" || sync === "local" ? "Saved" : sharedNotice && sync === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{sync === "synced" || sync === "local" ? (edited ?? "Saved") : sharedNotice && sync === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[sync]}</span>}</LiveState>
+          // Gespeichert ist der Normalfall und bleibt still. Wann zuletzt, steht im Menü der Seite.
+          <span className="spacer" data-testid="page-edited" title={sharedNotice && sync === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{QUIET_SYNC.has(sync) ? null : sharedNotice && sync === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[sync]}</span>}</LiveState>
         {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
         {/* Am Telefon ist im Kopf kein Platz dafür; die Schreibmarken im Text zeigen es auch dort. */}
         {phone ? null : <BasedPresence peers={peers} />}
@@ -577,7 +580,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         ) : null}
         </span>
       </BasedPageHeader>
-      {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} title={title} snap={state.agents}
+      {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} snap={state.agents}
         kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}
       {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); if (id === pageID && !board) focusTitle(); else onOpenPage(id); }} /> : null}
       {menu ? (
@@ -640,6 +643,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {assign}
+                {page && !dbID ? <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span> : null}
                 {parentID && !readOnly && <span className="page-comment-jump"><BasedButton variant="ghost" label="Comment" keys="Mod+Shift+M" onClick={() => jumpTo(".task-activity-compose textarea")} /></span>}
                 {iconPicker && !readOnly ? (
                   <>
@@ -677,13 +681,6 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
                 : <p role="status" className="t-desc">{schemaError ? <>Properties unavailable. <BasedButton label="Try again" onClick={() => setSchemaAttempt(n => n + 1)} /></> : "Loading properties…"}</p>
             )} />
-            {page ? (
-              <div className="meta-line t-desc">
-                <span>Created {created}</span>
-                {!dbID && <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span>}
-                {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
-              </div>
-            ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
             <LiveState client={client}>{({ agents }) => <VoiceStatus data={voiceReceipt(agents, pageID)} onOpen={onOpenPage} />}</LiveState>
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
@@ -842,6 +839,7 @@ interface PageActions {
   trash?: (() => void) | undefined;
   /** „Edited …“ als Fußzeile. */
   edited?: string | undefined;
+  created?: string | undefined;
 }
 
 /** Letzte Änderung an der Seite oder ihrem Inhalt (Swift-Zeit), `undefined` ohne Zeitstempel. */
@@ -919,7 +917,7 @@ function pageCommands(actions: PageActions | undefined) {
 /** Dasselbe Menü für die iPhone-App: dort öffnet es iOS (mobile/nativeBars.ts). */
 export function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMenuContent): MenuEntry[] {
   const { format, set } = options ?? {};
-  const foot = [actions?.stats ? count(actions.stats.words, "word") : "", actions?.edited ?? ""].filter(Boolean).join(" · ");
+  const foot = [actions?.stats ? count(actions.stats.words, "word") : "", actions?.edited ?? "", actions?.created ?? ""].filter(Boolean).join(" · ");
   return [
     ...pageCommands(actions).map(({ label, icon, run }) => ({ label, icon, run })),
     { separator: true },
@@ -983,6 +981,7 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
           <div className="menu-sep" role="separator" />
           {actions.trash ? <button type="button" role="menuitem" className="menu-item danger" onClick={() => { onClose(); actions.trash?.(); }}><Icon name="trash" size={18} />Move to Trash</button> : null}
           {actions.stats ? <p className="menu-foot t-meta" data-testid="page-menu-words">{count(actions.stats.words, "word")} · {count(actions.stats.characters, "character")}</p> : null}
+          {actions.created ? <p className="menu-foot t-meta" data-testid="page-menu-created">{actions.created}</p> : null}
           {actions.edited ? <p className="menu-foot t-meta" data-testid="page-menu-edited">{actions.edited}</p> : null}
         </>
       ) : null}

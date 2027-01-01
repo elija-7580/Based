@@ -34,12 +34,9 @@ const ago = (ms: number, now = Date.now()) => {
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : min < 24 * 60 ? `${Math.round(min / 60)} h ago` : new Date(ms).toLocaleDateString();
 };
 
-/** „214 people in step · synced 2 min ago“ */
+/** Wann zuletzt abgeglichen wurde; ob es an ist, sagt schon der Knopf. */
 export function syncLine(a: SyncAccount, now = Date.now()): string {
-  if (!a.enabled) return a.linked ? `Off · ${a.linked} people were in step` : "Off";
-  const parts = [a.linked === 1 ? "1 person in step" : `${a.linked} people in step`];
-  if (a.lastRunMs) parts.push(`synced ${ago(a.lastRunMs, now)}`);
-  return parts.join(" · ");
+  return a.enabled && a.lastRunMs ? `Synced ${ago(a.lastRunMs, now)}` : "";
 }
 
 /**
@@ -77,7 +74,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
 
   const load = useCallback(async () => {
     const s = await serverAccess();
-    if (!s) { setProblem("Connect Based to your server first (Settings → Sync). Your contacts are kept in step from there."); return; }
+    if (!s) { setProblem("Connect Based to your server first (Settings → Sync)."); return; }
     const r = await call<{ accounts: SyncAccount[] }>("/contacts/v1/sync");
     setUnloaded("failed" in r);
     if ("failed" in r) { setProblem(r.failed === "old" ? "Your server doesn't sync contacts yet. Update it, then try again." : UNREACHABLE); setAccounts([]); return; }
@@ -108,21 +105,19 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
 
   return (
     <BasedDialog open onClose={onClose} title="Sync contacts" width={520} testID="phone-dialog"
-      subtitle="Keep the people in Based in step with your address book, both ways. With iCloud they also appear in the Contacts app on your iPhone and Mac."
+      subtitle="Copies people both ways. Anyone with an email address or phone number can be uploaded to each account you turn on."
       actions={<BasedButton label="Done" variant={accounts?.some((a) => a.enabled) || !accounts?.length ? "primary" : "secondary"} onClick={onClose} />}>
       {problem ? <p className="t-desc" role="alert">{problem}</p> : null}
       {unloaded ? <BasedButton label="Try again" onClick={() => void load()} /> : null}
 
       {accounts && !unloaded ? (
         <section className="phone-sync" data-testid={accounts.length ? "phone-sync-add" : "phone-sync-empty"}>
-          {accounts.length ? null : <p className="t-desc">Choose where your contacts are. You sign in once, then Based keeps both sides in step.</p>}
           <span className="phone-sync-actions">
             <BasedButton label="iCloud…" onClick={() => connect("contacts:icloud")} />
             <BasedButton label="Google…" onClick={() => connect("contacts:google")} />
             <BasedButton label="Outlook…" onClick={() => connect("contacts:microsoft")} />
             <BasedButton label="Other…" ariaLabel="Other contact providers…" onClick={() => connect("part:contacts")} />
           </span>
-          <p className="t-desc">Turning on sync copies people in both directions. People with an email address or phone number can be uploaded to each enabled account.</p>
         </section>
       ) : null}
 
@@ -132,7 +127,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
             <span className="phone-sync-name">
               {a.provider ? <span className="t-desc">{a.user} · {a.book}</span> : null}
               <span className="t-label">{a.name}</span>
-              <span className="t-meta" data-testid="phone-sync-status">{syncLine(a)}</span>
+              {syncLine(a) ? <span className="t-meta" data-testid="phone-sync-status">{syncLine(a)}</span> : null}
             </span>
             {a.enabled ? (
               <span className="phone-sync-actions">
@@ -143,13 +138,13 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
               <BasedButton label={busy === a.id ? "Syncing…" : "Turn on"} variant="primary" disabled={busy !== undefined /* ob gefragt werden muss, steht erst mit der Antwort fest (E8-001) */} onClick={() => (mixesAccounts(a, accounts) ? setJoining(a) : void turnOn(a))} />
             )}
           </span>
-          {a.enabled && a.report && !a.error ? <p className="t-desc" data-testid="phone-sync-report">{reportLine(a.report)}</p> : null}
+          {a.enabled && a.report && !a.error && reportLine(a.report) ? <p className="t-desc" data-testid="phone-sync-report">{reportLine(a.report)}</p> : null}
           {a.error ? <p className="t-desc" role="alert" data-testid="phone-sync-error">{a.error}</p> : null}
           {a.report?.held ? <BasedButton label="Apply deletions" variant="danger" disabled={busy !== undefined} onClick={() => setDeletions(a)} /> : null}
         </section>
       ))}
       {accounts?.length ? (
-        <p className="t-desc">New contacts in your address book appear in People; people you add here with a phone number or email appear there. Edits go both ways; when both sides change the same field, the address book wins. Photos, addresses and extra numbers stay in the address book.</p>
+        <p className="t-desc">If both sides change the same field, the address book wins. Photos, addresses and extra numbers stay there.</p>
       ) : null}
 
       {!readOnly ? (
@@ -163,16 +158,16 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
       ) : null}
       {readOnly && setup ? (
         <section className="phone-sync" data-testid="phone-readonly">
-          <p className="t-desc">For a phone without iCloud contacts: your server as a read-only address book, through Tailscale. Don't use it together with the sync above, or every person shows up twice.</p>
+          <p className="t-desc">Don't use this together with the sync above, or everyone shows up twice.</p>
           <img className="phone-qr" src={qrDataURL(setup.profile)} alt="QR code for the contacts profile" width={160} height={160} data-testid="phone-qr" />
           <ol className="t-desc phone-steps">
             <li>On your iPhone, open Tailscale and make sure it is on.</li>
             <li>Scan the code with the camera and open the link in Safari. Allow the download.</li>
             <li>Open Settings, tap “Profile Downloaded” and install “Based contacts”.</li>
           </ol>
-          <p className="t-meta" data-testid="phone-count">{setup.people === 1 ? "1 person with a phone number or email" : `${setup.people} people with a phone number or email`}</p>
+          {setup.people ? null : <p className="t-desc" data-testid="phone-count">No one here has a phone number or email yet.</p>}
           <BasedButton label={copied === "link" ? "Link copied" : "Copy link"} onClick={() => copy("link", setup.profile)} />
-          <p className="t-desc">Or add it by hand: Settings → Apps → Contacts → Contacts Accounts → Add Account → Other → Add CardDAV Account.</p>
+          <p className="t-desc">By hand: Settings → Apps → Contacts → Contacts Accounts → Add Account → Other → Add CardDAV Account.</p>
           <BasedField label="Server" value={`${setup.server.replace(/^https?:\/\//, "")}${setup.path}`} readOnly />
           <BasedField label="User name" value={setup.username} readOnly />
           <BasedField label="Password" value={setup.password} readOnly hint="Opens only this address book, nothing else on your server." />
@@ -192,7 +187,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
   );
 }
 
-/** Was der letzte Lauf getan hat, in einem Satz. */
+/** Was der letzte Lauf geändert hat, in einem Satz; nichts geändert: leer. */
 export function reportLine(r: SyncReport): string {
   const parts: string[] = [];
   const n = (k: number, one: string, many: string) => (k === 1 ? one : many.replace("#", String(k)));
@@ -204,5 +199,5 @@ export function reportLine(r: SyncReport): string {
   const waiting = [r.held?.inBased ? `${r.held.inBased} in Based` : "", r.held?.onPhone ? `${r.held.onPhone} in your address book` : ""].filter(Boolean).join(" and ");
   const done = parts.length ? `Last change: ${parts.join(", ")}.` : "";
   if (r.held) return [done, waiting ? `Deletions waiting for your OK: ${waiting}.` : "Deletions are waiting for your OK."].filter(Boolean).join(" ");
-  return done || "Everything is in step.";
+  return done;
 }

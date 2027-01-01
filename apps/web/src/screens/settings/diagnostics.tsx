@@ -10,7 +10,7 @@ import { BasedButton, BasedConfirm, BasedField, BasedSwitcher } from "@based/ui/
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { syncText } from "../../shell/syncText.js";
 import { appShellName, appShellPort, isTauri } from "../../desktop.js";
-import { copyReportHint, reportSendingHint } from "../../shell/beta.js";
+import { reportSendingHint } from "../../shell/beta.js";
 import { BUILD, recorder } from "../../shell/bugReport.js";
 import { copyText } from "../../shell/copyText.js";
 import { diagnosticsLog, diagnosticsReport, previousSessionText, stallCount } from "../../shell/diagnostics.js";
@@ -49,6 +49,9 @@ function reportFacts(state: SettingsSectionProps["state"]) {
 /** Warnungen, die schon als Hänger zählen, nicht doppelt als „Warnings“. */
 const HANG_WARNING = /^(main thread blocked|slow input|slow store request|store busy|previous session ended in a hang)/;
 
+/** Ein Hinweis des Browsers zum Layout, kein Fehler: er bleibt im Log, zählt aber nicht. */
+const BROWSER_NOTE = /^(Uncaught (Error: )?)?ResizeObserver loop/;
+
 /**
  * Übersicht: ein Satz (alles gut / so viele Dinge zum Ansehen), der eine Knopf „Copy report“, darunter die Probleme
  * (letzte Sitzung, Freezes, Fehler, Warnungen) und der Zustand (Version, Sync, Speicher, Uhr, Hülle, Seiten).
@@ -59,7 +62,7 @@ export function OverviewSection({ state }: SettingsSectionProps) {
   // BSD-418: endete die vorige Sitzung in einem Hänger, steht das hier – auch wenn sie danach „sauber“ schloss (Neuladen)
   const hang = useSyncExternalStore(hangHistory.subscribe, hangHistory.get).endedInHang;
   const freezes = stallCount();
-  const errors = log.filter((e) => e.level === "error");
+  const errors = log.filter((e) => e.level === "error" && !BROWSER_NOTE.test(e.message));
   const warnings = log.filter((e) => e.level === "warning" && !HANG_WARNING.test(e.message));
   const issues = [hang || notice ? 1 : 0, freezes ? 1 : 0, errors.length ? 1 : 0, warnings.length ? 1 : 0].reduce((a, b) => a + b, 0);
   const [copied, setCopied] = useState<"" | "ok" | "failed">("");
@@ -70,14 +73,12 @@ export function OverviewSection({ state }: SettingsSectionProps) {
   return (
     <VStack gap={4}>
       <Group>
-        <Row label={issues ? `${plural(issues, "thing")} to look at` : "Nothing to report"}
-          hint={issues ? copyReportHint() : "No crashes, freezes or errors on this device since Based started."}>
+        <Row label={issues ? `${plural(issues, "thing")} to look at` : "Report"} hint="State, hangs and log, never page content.">
           <BasedButton label={copied === "ok" ? "Copied" : copied === "failed" ? "Couldn’t copy – try again" : "Copy report"} variant="primary" onClick={copy} />
         </Row>
-        {issues ? null : <Note>{copyReportHint()}</Note>}
         {hang ? <Row label="Last session" hint={ongoingHangNotice(hang.marker)}><Value testID="diagnostics-last-session">Ended in a hang</Value></Row>
           : notice ? <Row label="Last session" hint={notice}><Value testID="diagnostics-last-session">Ended unexpectedly</Value></Row> : null}
-        {freezes ? <Row label="Freezes" hint="The app stopped responding for two seconds or longer"><Value testID="diagnostics-freezes">{freezes}</Value></Row> : null}
+        {freezes ? <Row label="Freezes" hint="Two seconds or longer"><Value testID="diagnostics-freezes">{freezes}</Value></Row> : null}
         {errors.length ? <Row label="Errors" hint={last(errors)}><Value testID="diagnostics-errors">{errors.length}</Value></Row> : null}
         {warnings.length ? <Row label="Warnings" hint={last(warnings)}><Value testID="diagnostics-warnings">{warnings.length}</Value></Row> : null}
       </Group>
@@ -119,11 +120,11 @@ export function CrashReportsSection(_: SettingsSectionProps) {
   const report = useMemo(() => previousCrashReport(), []);
   return (
     <Group>
-      <Switch label="Offer a report after a crash or freeze" description="Ask at next startup. Reports exclude pages, titles and text."
+      <Switch label="Offer a report after a crash or freeze" description="Reports hold no pages, titles or text."
         value={on} onChange={(v) => crashConsentPref.set(v)} labelPosition="start" labelSpacing="spread" width="100%" data-testid="crash-consent" />
-      <Row label="Last session" hint={report ? (report.kind === "hang" ? "Ended in a hang" : report.kind === "crash" ? "Didn’t close normally" : `Froze ${plural(report.session.freezes, "time")}`) : "Closed normally — nothing to report"}>
-        <BasedButton label="Prepare report…" variant="ghost" disabled={!report} onClick={() => crashPrompt.show()} />
-      </Row>
+      {report ? <Row label="Last session" hint={report.kind === "hang" ? "Ended in a hang" : report.kind === "crash" ? "Didn’t close normally" : `Froze ${plural(report.session.freezes, "time")}`}>
+        <BasedButton label="Prepare report…" variant="ghost" onClick={() => crashPrompt.show()} />
+      </Row> : null}
       <Row label="Sending" hint={reportSendingHint()} />
     </Group>
   );
@@ -167,14 +168,14 @@ export function ReportsSection(_: SettingsSectionProps) {
   const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return (
     <Group>
-      <Row label="Report a problem" hint="Saves the last editor events, the layout and a screenshot · ⇧⌘B anywhere">
+      <Row label="Report a problem" hint="Saves the last editor events, the layout and a screenshot (⇧⌘B)">
         {/* Der Dialog kommt erst nach dem Bildschirmfoto – bis dahin sagt der Knopf, dass etwas passiert. */}
         <BasedButton label={preparing ? "Preparing report…" : "Report a problem…"} disabled={preparing} busy={preparing} onClick={() => void startReport()} />
       </Row>
       <VStack gap={4} data-testid="diagnostics-reports">
         {failed ? <LoadFailure label="your reports" retry={retry} /> : null}
         {reports === undefined ? null : reports.length === 0 ? (
-          <Row label="No reports yet" hint={canReveal ? "Reports are saved in ~/.config/based/reports — agents list them with `based reports`." : `Reports are kept ${appShellPort() ? "on this device" : "in this browser"}.`} />
+          <Note>{canReveal ? "No reports yet. They are saved in ~/.config/based/reports." : "No reports yet."}</Note>
         ) : reports.map((r) => (
           <Row key={r.id} label={r.broken ? "This report can’t be read" : r.note || "No description"} hint={r.broken ? `${r.id} · Its file is damaged, so it can’t be sent.` : `${when(r.createdAt)} · ${plural(r.events, "event")}${r.issues ? ` · ${plural(r.issues, "layout issue")}` : ""}${r.screenshot ? " · screenshot" : ""}`}>
             <HStack gap={2}>
@@ -225,9 +226,9 @@ export function LogSection(_: SettingsSectionProps) {
   };
   return (
     <Group>
-      <Row label="Events on this device" hint="Newest last — no page content">
+      <Row label="Events on this device">
         {/* BSD-300: Kopieren kann scheitern (keine Berechtigung für die Zwischenablage) – dann das sagen, nicht still bleiben. */}
-        <BasedButton label={logCopied === "ok" ? "Copied" : logCopied === "failed" ? "Couldn’t copy – try again" : `Copy log (${shown.length})`} variant="ghost" onClick={copyLog}
+        <BasedButton label={logCopied === "ok" ? "Copied" : logCopied === "failed" ? "Couldn’t copy – try again" : "Copy log"} variant="ghost" onClick={copyLog}
           disabled={shown.length === 0} />
       </Row>
       <HStack gap={3} vAlign="end" wrap="wrap">
@@ -237,7 +238,7 @@ export function LogSection(_: SettingsSectionProps) {
         </StackItem>
       </HStack>
       <div className="diagnostics-log" data-testid="diagnostics-log" role="log" aria-label="Diagnostics log" tabIndex={0} onKeyDown={selectLog}>
-        {shown.length === 0 ? <Value>{log.length ? "No matching entries" : "—"}</Value> : shown.map((e, i) => (
+        {shown.length === 0 ? <Value>{log.length ? "No matching entries" : "No entries yet"}</Value> : shown.map((e, i) => (
           <div key={`${e.at}-${i}`} className="diagnostics-log-line" data-level={e.level}>{logLine(e)}</div>
         ))}
       </div>
@@ -256,18 +257,18 @@ export function DeveloperSection({ navigate }: SettingsSectionProps) {
   }, []);
   return (
     <Group>
-      <Switch label="Developer view" description="Shows block bounds, layers and focus, and the last editor events live. Helps with the daily acceptance test."
+      <Switch label="Developer view" description="Shows block bounds, layers, focus and the last editor events."
         value={dev} onChange={(on) => devViewPref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
-      <Row label="Editor recording" hint="Always on · the last two minutes, in memory only">
+      <Row label="Editor recording" hint="The last two minutes, in memory only">
         <HStack gap={2} vAlign="center">
           <Value testID="diagnostics-recording">{plural(size, "event")}</Value>
           <BasedButton label="Clear" variant="ghost" disabled={size === 0} onClick={() => { recorder.clear(); setSize(0); }} />
         </HStack>
       </Row>
-      <Row label="Design kit" hint="Preview Based controls.">
+      <Row label="Design kit">
         <BasedButton label="Open design kit" variant="ghost" onClick={() => navigate({ name: "settings", page: "kit" })} />
       </Row>
-      <Row label="UX upgrade demo" hint="Interactive preview of proposed UX improvements.">
+      <Row label="UX upgrade demo">
         <BasedButton label="Open UX demo" variant="ghost" onClick={() => navigate({ name: "settings", page: "ux-demo" })} />
       </Row>
     </Group>

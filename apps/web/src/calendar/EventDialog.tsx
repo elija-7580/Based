@@ -100,8 +100,7 @@ function EventDetails({ event, close, onMeetingNotes }: { event: CalendarEvent; 
       {event.notes ? <div><span className="t-meta">Notes</span><p>{event.notes}</p></div> : null}
       {event.url ? <div><span className="t-meta">Link</span><p>{event.url}</p></div> : null}
       <EventActions onMeetingNotes={onMeetingNotes} value={event.url ?? ""} location={event.location} notes={event.notes} />
-      <p className="t-desc">{event.free ? "Free" : "Busy"} · {event.locked
-        ? "Edit guests or repeats in the original calendar app." : "Read-only calendar"}</p>
+      <p className="t-desc">{event.free ? "Free · " : ""}{event.locked ? "Change guests or repeats in the original calendar app." : "Read-only calendar"}</p>
     </div>
   </BasedInlineForm>;
 }
@@ -294,7 +293,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     ...(task && !tasks?.some((it) => it.id === task) ? [{ id: task, label: props.defaultTask?.label ?? "Linked task" }] : []),
     ...(tasks ?? [])];
   const taskLabel = schedule && !tasks?.length && !task ? tasks ? "Create a task first." : "Loading tasks…" :
-    task ? (already ? `Already on your calendar: ${already}. ` : "") + "Task due date unchanged." : "";
+    task && already ? `Already on your calendar: ${already}.` : "";
   const missing = event || schedule ? undefined : props.missing;
   const instead = savedInstead(missing, target, local);
   const canChangeCalendar = !event && !schedule && writable.length + (missing?.names.length ?? 0) > 1;
@@ -327,7 +326,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     modify(setTask, id);
   };
   const pickScope = (value: string) => { if (value !== scope) { if (changed) setConfirm("switch"); else switchScope(nextScope); } };
-  const scopeNote = instance ? event?.recurrence && repeatLabel(event.recurrence) : "Dates apply to the first event. Edited occurrences keep their details.";
+  const scopeNote = instance ? event?.recurrence && repeatLabel(event.recurrence) : "Dates are those of the first event. Edited occurrences stay as they are.";
   const showAs = [{ id: "busy", label: "Busy" }, { id: "free", label: "Free" }];
   const canPickTask = local && !loadError && (schedule || !!task || !!tasks?.length);
 
@@ -346,7 +345,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       { id: "free", label: "Show as", symbol: "circle.lefthalf.filled", value: free ? "free" : "busy", choices: showAs },
       ...(local && !time.allDay ? [{ id: "remind", label: "Reminder", symbol: "bell", value: remind, choices: remindChoices }] : [])],
     ...(canPickTask ? { task: { label: taskChoices.find((it) => it.id === task)?.label ?? "No linked task", ...(taskLabel ? { note: taskLabel } : {}) } } : {}),
-    where: instead ? instead : !target || canChangeCalendar ? "" : local ? "In the Based calendar." : "Syncs to " + target.name + ".", remove: event?.ref ? removeLabel : undefined,
+    where: instead ? instead : !target || canChangeCalendar || local ? "" : "Syncs to " + target.name + ".", remove: event?.ref ? removeLabel : undefined,
   });
   useNativeForm(native ? sheet() : undefined, {
     close, asks: true, save: () => (reads ? props.edit() : save()),
@@ -379,6 +378,13 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const ask = confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}
     onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null;
   if (native) return ask;
+  // Beim Einplanen ist die Aufgabe die erste Frage, sonst eine Angabe am Rand.
+  const linked = canPickTask || (local && taskLabel && !loadError) ? <div className="event-strip">
+    {canPickTask ? <EventChoice label="Task" selected={task} items={taskChoices} pick={pickTask} none={schedule ? undefined : "Link a task"} /> : null}
+    {local && event && fields.taskID && task === fields.taskID ? <BasedButton label="Open task" variant="ghost" disabled={changed || busy}
+      onClick={() => { window.location.hash = routeToHash({ name: "page", id: task }); }} /> : null}
+    {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
+  </div> : null;
 
   return <BasedInlineForm busy={busy} guard={false} onClose={close} onSubmit={confirm ? undefined : () => save()}
     title={event ? "Edit event" : schedule ? "Schedule a task" : "New event"} testID="event-dialog"
@@ -393,25 +399,14 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
           onChange={pickScope} />
         <span className="t-desc">{scopeNote}</span>
       </> : null}
-      <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} onEnter={() => save()} autoFocus required />
-      <div className="event-strip">
-        {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={calendarOptions}
-          onChange={pickCalendar} /> : <span className="t-desc">{target?.name ?? "Calendar unavailable"}</span>}
-        <BasedPicker label="Show as" value={free ? "free" : "busy"} options={showAs}
-          onChange={(v) => modify(setFree, v === "free")} />
-        {local && !time.allDay ? <BasedPicker label="Reminder" value={remind}
-          options={remindChoices} onChange={pickRemind} /> : null}
-        {canPickTask ?
-          <EventChoice label="Task" selected={task} items={taskChoices} pick={pickTask} /> : null}
-        {local && event && fields.taskID && task === fields.taskID ? <BasedButton label="Open task" variant="ghost" disabled={changed || busy}
-          onClick={() => { window.location.hash = routeToHash({ name: "page", id: task }); }} /> : null}
-      </div>
-      {instead ? <span className="t-desc" role="status" data-testid="event-saved-instead">{instead}</span> : null}
-      {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
+      <BasedField label="Title" labelHidden placeholder="Title" value={title} onChange={(v) => modify(setTitle, v)} onEnter={() => save()} autoFocus required />
+      {schedule ? linked : null}
       <EventTiming time={time} change={(next) => modify(setTime, next)} onEditing={setEditingDuration} />
       {!time.allDay && !free && typeof wanted !== "string" ? props.clash?.(wanted, (startMs, endMs) => modify(setTime, readTime({ startMs, endMs, allDay: false, zone: time.zone })), !series || !instance) : null}
-      {canRepeat ? <div className="event-strip">
-        <RepeatPicker day={time.day} value={repeat} onChange={(v) => modify(setRepeat, v)} />
+      {canRepeat || (local && !time.allDay) ? <div className="event-strip">
+        {canRepeat ? <RepeatPicker day={time.day} value={repeat} onChange={(v) => modify(setRepeat, v)} /> : null}
+        {local && !time.allDay ? <BasedPicker label="Reminder" value={remind}
+          options={remindChoices} onChange={pickRemind} /> : null}
       </div> : null}
       <div className="event-clock-row">
         <BasedField label="Location" value={location} onChange={(v) => modify(setLocation, v)} />
@@ -420,7 +415,15 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       <EventActions value={url} location={location} notes={notes}
         onMeetingNotes={scope === "occurrence" ? props.onMeetingNotes : undefined} disabled={changed || busy} />
       <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
-      {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
+      <div className="event-strip">
+        {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={calendarOptions}
+          onChange={pickCalendar} /> : null}
+        <BasedPicker label="Show as" value={free ? "free" : "busy"} options={showAs}
+          onChange={(v) => modify(setFree, v === "free")} />
+      </div>
+      {schedule ? null : linked}
+      {instead ? <span className="t-desc" role="status" data-testid="event-saved-instead">{instead}</span>
+        : !local && target && !canChangeCalendar ? <span className="t-desc">Syncs to {target.name}.</span> : null}
       {problem ? <p className="event-warning" role="alert">{problem}</p> : null}
       {ask}
     </div>

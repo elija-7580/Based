@@ -8,12 +8,12 @@
 import { commandVisible } from "./beta.js";
 import { hiddenRoute } from "./hiddenRoute.js";
 import { BasedMenu, BasedIconButton, BasedPageHeader, BasedSwitcher, visibleKeys } from "@based/ui/astryx";
-import { useSyncExternalStore, type MouseEvent } from "react";
+import { useContext, useSyncExternalStore, type MouseEvent } from "react";
 import { Icon } from "../icons.js";
 import { NAV } from "./sidebarNav.js";
 import { routeToHash, type PaneHistory, type Route } from "./router.js";
 import "./breadcrumbs.css";
-import { areaSlot, useAreaSidebarShown } from "./areaSidebar.js";
+import { ActivePane, areaSlot, useAreaHead, useAreaSidebarShown } from "./areaSidebar.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/tabs.js";
@@ -104,7 +104,9 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   const sideShown = useAreaSidebarShown();
   const phone = useIsPhone();
   // Steht der Bereich schon als Kopf über seiner Spalte daneben, nennt der Pfad ihn nicht noch einmal (Elijá 26.12.2026).
-  const named = useSyncExternalStore(areaSlot.subscribe, areaSlot.name, () => "") === areaCrumbs(route)?.area;
+  const head = useAreaHead();
+  const active = useContext(ActivePane);
+  const place = useSyncExternalStore(areaSlot.subscribe, areaSlot.place, () => "");
   const voice = useCallKind(route.name === "call" ? route.id : undefined) === "voiceNote";
   useSyncExternalStore(appLooks.subscribe, appLooks.get);
   const crumbs = areaCrumbs(route, voice);
@@ -114,6 +116,10 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   const raw: typeof crumbs = phone && inbox ? { area: crumbs.area, root: crumbs.root } : crumbs;
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
   const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
+  const named = head === c.area;
+  // Hat der Bereich in der Route keinen Ort, nennt ihn seine Spalte: „Inbox“ statt zweimal „Mail“ (Elija 01.01.2027).
+  // Ein Lauf heißt wie seine Arbeit, auch ohne Spalte; die nicht aktive Hälfte kennt ihn nicht und sagt „Run“.
+  const title = (route.name === "agent" && active && place) || (c.place ?? (named && place ? place : c.area));
   const go = (event: MouseEvent<HTMLAnchorElement>, target: Route) => {
     event.preventDefault();
     if (routeToHash(target) !== routeToHash(route) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
@@ -138,12 +144,12 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
     content?.scrollTo({ top: 0 });
     panel?.scrollTo({ top: 0 });
   };
-  const here = <a href={"#" + routeToHash(route)} className="crumb-destination" title={c.place ?? c.area} onClick={e => go(e, route)}>{c.place ?? c.area}</a>;
+  const here = <a href={"#" + routeToHash(route)} className="crumb-destination" title={title} onClick={e => go(e, route)}>{title}</a>;
   return (
-    <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={c.place ?? c.area}
+    <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={title}
       current={titled(route) ? <h1 className="area-title" {...(route.name === "library" ? { "data-route-focus": "", tabIndex: -1 } : {})}>{here}</h1> : here}
       history={<HistoryButtons history={history} />} path={
-        (c.place ? [...(sideShown && named ? [] : [{ label: c.area, route: c.root }]), ...(c.mid ? [c.mid] : [])] : []).map((l) => (
+        (c.place ? [...(named ? [] : [{ label: c.area, route: c.root }]), ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">
             <a className="crumb-link" aria-label={l.label} title={l.label} href={"#" + routeToHash(l.route)} onClick={e => go(e, l.route)}>
               <span className="crumb-label">{l.label}</span>

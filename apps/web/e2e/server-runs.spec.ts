@@ -68,7 +68,9 @@ test("Server führt aus: die App lässt wartende Läufe liegen, die Einstellunge
   expect(await status(page, id)).toBe("queued");
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents", exact: true }).click();
-  await expect(page.getByTestId("schedules-where")).toContainText("run on your server");
+  // Normal ist still: nur wenn geplante Läufe am offenen Based hängen, sagt es die Seite (Test unten).
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "agent-work");
+  await expect(page.getByTestId("schedules-where")).toHaveCount(0);
 });
 
 test("Server führt nicht aus: die App führt den Lauf selbst aus", async ({ page }) => {

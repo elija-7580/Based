@@ -752,7 +752,7 @@ test("Board in der Seite: Icon ändern, Ausschnitt sperren, Doppelklick zum Betr
   // Betreten und daneben klicken verlässt auch
   await block.getByTestId("board-shield").dblclick();
   await expect(block).toHaveAttribute("data-entered", "");
-  await page.getByTestId("page-edited").click();
+  await page.getByLabel("Page title").click();
   await expect(block.getByTestId("board-shield")).toBeVisible();
 
   // Entsperren

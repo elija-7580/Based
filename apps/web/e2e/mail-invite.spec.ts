@@ -33,11 +33,11 @@ test("Mail: Einladung annehmen trägt den Termin ein, absagen nimmt ihn heraus",
   const card = page.getByTestId("mail-invite"), state = page.getByTestId("mail-invite-state");
   await expect(card).toContainText("09:00 – 10:00");
   await expect(card).toContainText("Atelier Weber, Vienna · Invited by Jonas Weber with 2 people");
-  await expect(state).toContainText("Nothing else is planned then.");
+  await expect(state).toHaveCount(0); // nichts überschneidet sich: dazu steht nichts
   // Nichts geht hinaus, bevor man antwortet
   expect(await calls(page, "answerInvite")).toEqual([]);
   await button(page, "Accept").click();
-  await expect(state).toHaveText("You accepted. It is in your Based calendar.");
+  await expect(state).toHaveText("You accepted.");
   expect((await calls(page, "answerInvite"))[0]![1]).toBe("accepted");
 
   // Der Termin steht wirklich im Kalender
@@ -50,7 +50,7 @@ test("Mail: Einladung annehmen trägt den Termin ein, absagen nimmt ihn heraus",
   await button(page, "Change answer").click();
   await button(page, "Decline").click();
   await expect(state).toHaveText("You declined.");
-  expect((await calls(page, "linkInvite")).map((a) => a[1] === null)).toEqual([false, true]);
+  await expect.poll(async () => (await calls(page, "linkInvite")).map((a) => a[1] === null)).toEqual([false, true]);
   await expect(button(page, "Show in calendar")).toHaveCount(0);
   await expect(await planned(page)).toHaveCount(0);
 });
@@ -63,7 +63,7 @@ test("Mail: abgesagter Termin lässt sich aus dem Kalender nehmen, die Antwort e
   await expect(page.getByTestId("mail-invite").getByRole("button")).toHaveCount(0);
   await row(page, "Invitation: Kick-off").click();
   await button(page, "Maybe").click();
-  await expect(page.getByTestId("mail-invite-state")).toHaveText("You answered maybe. It is in your Based calendar.");
+  await expect(page.getByTestId("mail-invite-state")).toHaveText("You answered maybe.");
   await page.evaluate(() => (globalThis as unknown as { __mailFake: MailFakeControl }).__mailFake.cancelInvite!());
   await row(page, "Cancelled: Kick-off").click();
   await expect(page.getByTestId("mail-invite-state")).toHaveText("Jonas Weber cancelled this event.");
@@ -87,7 +87,7 @@ test("Mail: Einladung in allen Größen, hell und dunkel", async ({ page }, info
       if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-invite-${what}-${theme}-${width}.png`, animations: "disabled" });
     };
     await row(page, "Invitation: Kick-off").click();
-    await expect(page.getByTestId("mail-invite-state")).toBeVisible();
+    await expect(page.getByTestId("mail-invite")).toBeVisible();
     for (const size of SIZES) { await page.setViewportSize(size); await shot("open", size.width); }
     expect((await new AxeBuilder({ page }).include("[data-testid=mail-invite]").analyze()).violations).toEqual([]);
     await button(page, "Accept").click();

@@ -126,11 +126,11 @@ test("Sync-Formular prüft die Adresse, bevor es verbindet", async ({ page }) =>
   await expect(page.getByLabel("Server URL")).toBeEnabled();
 });
 
-test("General: Zahlen aus dem Workspace, Papierkorb leeren mit Rückfrage", async ({ page }) => {
+test("General: Papierkorb leeren mit Rückfrage, der Knopf steht nur da, wenn etwas darin liegt", async ({ page }) => {
   await open(page, "prefs-workspace");
-  await expect(page.getByTestId("workspace-counts")).toHaveText(/^1 page · 0 databases$/);
+  await expect(page.getByTestId("workspace-name")).toBeVisible();
   const empty = page.getByRole("button", { name: "Empty Trash…" });
-  await expect(empty).toBeDisabled();
+  await expect(empty).toHaveCount(0);
 
   await page.evaluate(async () => {
     const based = (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string>; getState(): { outline?: { children: Record<string, string[]> } } } } }).__based;
@@ -138,7 +138,7 @@ test("General: Zahlen aus dem Workspace, Papierkorb leeren mit Rückfrage", asyn
     await based.client.command({ op: "trash", ids: [id] });
   });
   await expect(empty).toBeEnabled();
-  await expect(page.getByText("1 page waiting in the Trash")).toBeVisible();
+  await expect(page.getByTestId("settings-section-workspace").getByText("1 page", { exact: true })).toBeVisible();
   await empty.click();
   const dialog = page.getByRole("alertdialog", { name: "Empty the Trash?" });
   await expect(dialog).toBeVisible();
@@ -148,8 +148,7 @@ test("General: Zahlen aus dem Workspace, Papierkorb leeren mit Rückfrage", asyn
   await empty.click();
   await dialog.getByRole("button", { name: "Empty Trash" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("The Trash is empty")).toBeVisible();
-  await expect(empty).toBeDisabled();
+  await expect(empty).toHaveCount(0);
 });
 
 test("Account und Diagnostics zeigen echten Gerätezustand", async ({ page }) => {
@@ -206,7 +205,8 @@ test("Registry: ein anderer Bereich hängt einen Abschnitt ein, ohne Settings.ts
     });
   });
   await expect(page.getByTestId("settings-section-test-keys")).toContainText("Registered by another area");
-  await expect(page.getByRole("heading", { level: 2, name: "Members list" })).toBeVisible();
+  // Ein einzelner Abschnitt trägt keine eigene Überschrift, ein zweiter bringt sie zurück.
+  await expect(page.getByRole("heading", { level: 2, name: "Members list" })).toHaveCount(0);
   await expect(page.getByTestId("settings-missing").getByText("Members", { exact: true })).toHaveCount(0);
   await expect(navRow(page, "People")).not.toContainText("Not yet");
   await page.evaluate(() => (globalThis as unknown as { __off: () => void }).__off());
@@ -256,9 +256,12 @@ test("Sync & server zeigt, ob der Browser-Speicher geschützt ist", async ({ pag
   await page.goto("/#prefs-sync");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByTestId("sync-settings-status").click(); // erste Eingabe: jetzt wird angefragt
+  // Normal ist still: die Zeile steht nur da, wenn der Browser den Workspace verwerfen darf.
+  const kept = await page.evaluate(() => navigator.storage.persisted());
   const row = page.getByTestId("sync-browser-keep");
-  await expect(row).toHaveText(/^(Protected|Not protected)$/);
-  await expect(page.getByText(/This browser keeps your workspace|Browsers may clear unused data/)).toBeVisible();
+  if (kept) return expect(row).toHaveCount(0);
+  await expect(row).toHaveText("Not protected");
+  await expect(page.getByText(/Browsers may clear unused data/)).toBeVisible();
 });
 
 // ADR 0017 A3, Checkliste: die Zeile „Browser storage“ in drei Fenstergrößen, hell und dunkel – nichts gekürzt,
@@ -273,9 +276,10 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await page.getByTestId("sync-settings-status").click();
       const row = page.getByTestId("sync-browser-keep");
-      await expect(row).toHaveText(/^(Protected|Not protected)$/);
+      test.skip(await page.evaluate(() => navigator.storage.persisted()), "Der Browser behält den Workspace: dann steht hier keine Zeile");
+      await expect(row).toHaveText("Not protected");
       await row.scrollIntoViewIfNeeded();
-      const hint = page.getByText(/This browser keeps your workspace|Browsers may clear unused data/);
+      const hint = page.getByText(/Browsers may clear unused data/);
       await expect(hint).toBeVisible();
       for (const el of [row, hint]) {
         expect(await el.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "Text nicht abgeschnitten").toBe(true);
@@ -323,10 +327,10 @@ for (const theme of ["light", "dark"] as const) {
       expect(after.fullLoads).toEqual([]);
       // BSD-515 Teil 1: Library und Graph kommen aus dem Gerüst – auch sie laden nicht alles nach
       await page.goto("/#library");
-      await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: w < 1120 ? "Library" : "Pages" })).toBeVisible();
       await expect(page.getByText(/^Loading/)).toHaveCount(0, { timeout: 15_000 });
       await page.goto("/#graph");
-      await expect(page.getByTestId("graph-stats")).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId("graph-canvas")).toBeVisible({ timeout: 15_000 });
       expect((await info()).fullLoads, "Library und Graph laden nicht alles").toEqual([]);
       await page.goto("/#prefs-sync-advanced");
       await expect(page.getByRole("switch", { name: "Fast start (beta)" })).toBeChecked();
@@ -430,9 +434,6 @@ test("Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führe
   await nav(page).getByRole("button", { name: "Overview", exact: true }).click();
   await page.getByTestId("settings-needs").getByRole("button", { name: /Choose a model/ }).click();
   await expect(settings).toHaveAttribute("data-page", "agents");
-  await nav(page).getByRole("button", { name: "Overview", exact: true }).click();
-  await page.getByTestId("settings-open-overview-sync").click();
-  await expect(settings).toHaveAttribute("data-page", "sync");
 });
 
 test("Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin", async ({ page }) => {

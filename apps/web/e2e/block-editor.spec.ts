@@ -560,7 +560,7 @@ test("Blockmenü-Fotos: Suchfeld, gefiltert, leer", async ({ page, browserName }
   await newPage(page);
   await startTyping(page);
   await page.keyboard.type("A heading to open the block menu on");
-  await expect(page.getByTestId("save-status").or(page.getByText("Edited just now").first())).toBeVisible();
+  await expect(editor(page)).toContainText("open the block menu on");
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.reload();

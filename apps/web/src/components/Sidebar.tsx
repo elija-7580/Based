@@ -23,7 +23,7 @@ import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } fro
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { clockSkewText } from "../screens/settings/clockSkew.js";
-import { SYNC_LABEL, syncText } from "../shell/syncText.js";
+import { SYNC_LABEL, syncConcern, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
@@ -33,7 +33,7 @@ import { mailUnread } from "../mail/alerts.js";
 import { isMemberSession } from "../shell/members.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { AreaFamily, AreaName, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
+import { AreaFamily, AreaName, AreaPlace, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
 import { CalendarPlaces, TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
 import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { resetSidebar } from "../shell/resetSidebar.js";
@@ -43,7 +43,6 @@ import { meetingHost } from "../editorSlot.js";
 import { IconView } from "@based/editor";
 import { keyLabel } from "../shell/keyHints.js";
 import { AI_OPTION } from "../shell/ai.js";
-import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
 import { LiveState, useShell, useStatus, useTitle } from "../shell/shellState.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -403,6 +402,9 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     drop: onDrop,
   };
 
+  // Gefüllt ist die Zeile im Baum; steht die Seite nur unter Favorites oder Recent, dann dort die erste.
+  const inTree = rowIndexOf(rows, activeID);
+  const activeIndex = inTree >= 0 ? inTree : rows.findIndex((r) => r.kind === "page" && r.id === activeID);
   const renderRow = (i: number, style: CSSProperties) => {
     const row = rows[i]!;
     const dropClass = drop?.key === row.key ? ` drop-${drop.zone}` : "";
@@ -492,8 +494,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         style={style}
         client={client}
         icon={outlineNode(outline, row.id)?.icon}
-        libraryType={outline?.nodes[row.id]?.libraryType}
         active={row.id === activeID}
+        again={row.id === activeID && i !== activeIndex}
         picked={picked.has(row.id)}
         favorite={outline?.favorites.includes(row.id) ?? false}
         renaming={renaming === row.key}
@@ -504,7 +506,6 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     );
   };
 
-  const trashCount = outline?.trash.length ?? 0;
   // Expanded shortcuts and the collapsed rail share saved area visibility and order.
   const options = useLayoutOptions();
   const [navPrefs, setNavPrefs] = useState<NavPrefs>(() => cleanNavPrefs(sidebarNavPrefs.get()));
@@ -513,7 +514,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const changeNav = (f: (p: NavPrefs) => NavPrefs) => sidebarNavPrefs.set(f(cleanNavPrefs(sidebarNavPrefs.get())));
   // Eine Wahl, zwei Orte: das Menü hier und die Schalter je Bereich in den Einstellungen.
   useEffect(() => sidebarNavPrefs.subscribe(() => setNavPrefs(cleanNavPrefs(sidebarNavPrefs.get()))), []);
-  type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
+  type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; /** Nur was auf einen wartet. */ badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“). */ badgeLabel?: string; go: () => void };
   // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
   const personalCount = usePersonalCount(client);
   const mailCount = useSyncExternalStore(mailUnread.subscribe, mailUnread.get);
@@ -535,10 +536,10 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     graph: { id: "graph", name: "Graph", icon: "graph", active: route.name === "graph", go: () => onNavigate({ name: "graph" }) },
     templates: { id: "templates", name: "Templates", icon: "template", active: route.name === "templates", go: () => onNavigate({ name: "templates" }) },
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
-    trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
+    trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
     foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "notifications" }) },
-    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(personalCount ? { badge: unreadLabel(personalCount), badgeLabel: `${personalCount} for you` } : {}), go: () => onNavigate({ name: "notifications" }) },
+    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(personalCount ? { badge: unreadLabel(personalCount), badgeLabel: `${personalCount} need you` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const columnRoom = useAreaColumnRoom();
   const subFilled = useAreaSubFilled();
@@ -573,7 +574,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Keep the correct heading even when a hidden destination is opened via a deep link.
   const openTop = entries.chat.active ? "chat" : entries.projects.active ? "projects"
     : openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
-      ?? (entries.coding.active ? "coding" : undefined);
+      ?? (entries.coding.active ? "coding" : entries.foryou.active ? "notifications" : undefined);
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
@@ -681,7 +682,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Name steht zusätzlich im Tooltip (mit Taste) und für Screenreader im Label.
   // `named`: als Zeile im „More“-Menü, mit Namen neben dem Icon.
   const railButton = (n: NavEntry, list: "top" | "footer", named = false, testID?: string) => (
-    <button key={n.id} data-nav-id={n.id} data-testid={testID} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? `${n.badge} ${n.badge === "1" ? "page" : "pages"}`}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
+    <button key={n.id} data-nav-id={n.id} data-testid={testID} type="button" className={named ? "menu-item" : "icon-btn ghost nav-icon rail-btn" + (list === "top" && labelled ? " rail-named" : "") + dropClass(n.id)} aria-label={n.badge ? `${n.name}, ${n.badgeLabel ?? n.badge}` : n.name} title={n.key ? `${n.name} (${n.key})` : jumpOf(n.id) ? `${n.name} (G ${jumpOf(n.id)!.toUpperCase()})` : n.name}
       aria-current={n.active ? "page" : undefined} {...(n.id === "search" && !railOnly ? {} : { onContextMenu: onNavMenu(n.id), "aria-keyshortcuts": "Shift+F10", ...navDrag(n.id, list, n.go) })}
       // Mit der Maus gewählt: der Fokus bleibt nicht auf dem Symbol, sonst öffnet Enter nach j/k wieder den Bereich statt
       // der gewählten Zeile (Home, Tasks, Customers, Calls). Mit der Tastatur gewählt (detail 0) bleibt er in der Leiste.
@@ -692,34 +693,28 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     </button>
   );
   // BSD-422: Überfahren oder Tastaturfokus zeigt, was genau los ist (Speicherort, Zustand, Dateien, Uhr, Warnungen);
-  // Klick öffnet Einstellungen → Sync.
+  // Klick öffnet Einstellungen → Sync. Solange alles in Ordnung ist, steht hier nichts zu sehen: nur Screenreader lesen es.
   // Wer mit eigenem Zugang da ist, hat keinen Link geöffnet.
   const guestLabel = memberServer ? "Shared with you" : "Shared link";
-  const waitingForServer = status.unsent && status.sync === "syncing";
-  const statusLabel = guest && status.state === "memory" ? (waitingForServer ? SYNC_LABEL.syncing : guestLabel) : SYNC_LABEL[status.state];
-  const syncLines = syncDetails(status, syncConfig.get()?.url, isGuest());
-  const syncStatus = (
-    <div className="synced t-meta" data-testid="sync-status" data-state={status.state} data-sync={status.sync ?? status.state} data-assets={assetsLabel(status.assets) || undefined}
-      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${statusLabel}`}
-      // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
-      onClick={guest ? undefined : () => onNavigate({ name: "settings", page: "sync" })}
-      onKeyDown={guest ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
-      <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
-      <span className="synced-text">
-        {statusLabel}
-        {status.assets ? <span data-testid="sync-assets"> · {assetsLabel(status.assets)}</span> : null}
-      </span>
+  const concern = syncConcern(status, guest), files = assetsLabel(status.assets);
+  const statusText = [concern, files].filter(Boolean).join(" · ");
+  const statusData = { "data-testid": "sync-status", "data-state": status.state, "data-sync": status.sync ?? status.state, "data-assets": files || undefined };
+  const syncLines = statusText ? syncDetails(status, syncConfig.get()?.url, isGuest()) : [];
+  const dot = <span className={"dot" + (concern && status.state !== "offline" ? " error-dot" : "")} aria-hidden="true" />;
+  const syncStatus = !statusText ? <span className="sr-only" {...statusData}>{guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}</span> : (
+    // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
+    <div {...statusData} className={guest ? "synced t-meta" : "synced"} aria-describedby="sync-card" aria-label={`Sync status: ${statusText}`} role={guest ? "note" : "group"} tabIndex={guest ? 0 : undefined}>
+      {guest ? <>{dot}<span className="synced-text">{statusText}</span></> : <BasedNavRow label={statusText} icon={dot} onClick={() => onNavigate({ name: "settings", page: "sync" })} />}
     </div>
   );
   // Karte neben (nicht in) dem Status: der Status kürzt seinen Text (overflow hidden), Tests lesen seinen Text.
-  const syncCard = (
+  const syncCard = syncLines.length ? (
     <div className="sync-card" id="sync-card" role="tooltip" aria-label={syncLines.map(l => l.label + ": " + l.value).join(". ")} data-testid="sync-card">
-      {syncLines.map((l) => (
-        <div key={l.label} className="sync-card-row"><span className="sync-card-label">{l.label}</span><span className="sync-card-value">{l.value}</span></div>
+      {syncLines.map((l, i) => (
+        <div key={l.label + i} className="sync-card-row"><span className="sync-card-label">{l.label}</span><span className="sync-card-value">{l.value}</span></div>
       ))}
-      {guest ? null : <div className="sync-card-hint">Click for sync settings</div>}
     </div>
-  );
+  ) : null;
   const menuSection = menu ? outline?.nodes[menu.id]?.section : undefined;
 
   // „Show sidebar“: im schmalen Fenster oben links über der Seite, sonst (⌘\) oben in der Icon-Leiste. Überfahren
@@ -797,7 +792,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       {rail && navigation}
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="workspace-head">
-        {guest ? <span className="t-label guest-workspace" data-testid="guest-workspace" title={guestWorkspaceName()}>{guestWorkspaceName() ?? "Shared pages"}</span> :
+        {guest ? <span className="t-label guest-workspace" data-testid="guest-workspace" title={[guestWorkspaceName(), "On the server, not on this device"].filter(Boolean).join(" · ")}>{guestWorkspaceName() ?? "Shared pages"}</span> :
           <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => { requestSettingsSection("areas"); onNavigate({ name: "settings", page: "sidebar" }); }} />}
         {guest || !navPrefs.hidden.includes("search") ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
@@ -818,11 +813,13 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       {!rail && !guest && navigation}
       {todayBeside && entries.home.active ? (
         <AreaFamily label="Home">
+          {route.name === "home" ? <AreaPlace name={TODAY_NAME} /> : null}
           <BasedNavRow label="Home" icon={<Icon name="home" size={16} />} current={route.name !== "home"} onClick={entries.home.go} testID="family-home" />
           <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
         </AreaFamily>
       ) : null}
       {openTop ? <AreaName name={entries[openTop].name} /> : null}
+      {route.name === "agent" ? <LiveState key="run" client={client}>{({ agents }) => <AreaPlace name={agents?.runs.find((r) => r.id === route.id)?.data.title ?? ""} />}</LiveState> : null}
       {familyMode && route.name === "project" ? <AreaFamily label="Projects">
         <BasedNavRow label="All projects" icon={<Icon name="folder" size={16} />} onClick={entries.projects.go} testID="family-projects" />
         <LiveState client={client}>{({ agents }) => <>{agents?.projects.filter(p => p.data.status === "active" || p.id === route.id).map(p =>
@@ -833,6 +830,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
       {familyOf && familyOf.parent !== "team" && !calendarPlaces && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
         <AreaFamily label={entries[familyOf.parent].name}>
+          {familyHead && !openChild ? <AreaPlace name={familyOf.label} /> : null}
           {!familyHead ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
           {/* Neben Unterseiten ohne Zeichen (Reiter von Tasks und Agents) stehen auch diese Zeilen ohne. */}
           {familyRows.map((n) => <BasedNavRow key={n.id} label={n.name} {...(subFilled || ownPlaces ? {} : { icon: <Icon name={n.icon} size={16} /> })} current={n.active} onClick={n.go} testID={"family-" + n.id} />)}
@@ -863,7 +861,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           kurz auf und führte in eine leere Liste. */}
       {guest ? (
         <div className="area-section sidebar-files" role="group" aria-label="Shared view">
-          {guestKeepsTrash() && outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} count={outline.trash.length} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
+          {guestKeepsTrash() && outline?.trash.length ? <BasedNavRow label="Trash" icon={<Icon name="trash" size={16} />} current={route.name === "trash"} onClick={() => onNavigate({ name: "trash" })} testID="guest-trash" /> : null}
           <BasedNavRow label="Open Based" icon={<Icon name="home" size={16} />} onClick={() => leaveGuest()} testID="guest-leave" />
         </div>
       ) : null}
@@ -872,10 +870,10 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       {memberServer ? <div><MemberAccount server={memberServer} unsent={() => (client.getState().status.unsent ? client.unsentText() : undefined)} onSignedOut={() => leaveGuest()} /></div> : null}
       {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="sidebar-foot">
-        <div className="synced-row">{syncStatus}{syncCard}</div>
         {!rail && !guest ? <div className="workspace-tools" role="group" aria-label="Workspace tools">
           {layout.footer.map((id) => railButton(entries[id], "footer"))}
         </div> : null}
+        <div className="synced-row">{syncStatus}{syncCard}</div>
       </div>
       </div>
       {moreAt && inMore.length ? (
@@ -1012,8 +1010,9 @@ interface RowProps {
   row: PageRowData;
   style: CSSProperties;
   icon: string | undefined;
-  libraryType: import("@based/core").LibraryType | undefined;
   active: boolean;
+  /** Die offene Seite steht schon an einer anderen Stelle gefüllt (Favorites und Baum). */
+  again: boolean;
   picked: boolean;
   favorite: boolean;
   renaming: boolean;
@@ -1098,7 +1097,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       aria-selected={p.active || p.picked}
       aria-label={title}
       tabIndex={p.active ? 0 : -1}
-      className={"tree-row" + (p.active ? " active" : "") + (p.picked ? " picked" : "") + p.dropClass}
+      className={"tree-row" + (p.again ? " active-again" : p.active ? " active" : "") + (p.picked ? " picked" : "") + p.dropClass}
       data-picked={p.picked ? "" : undefined}
       style={{ ...p.style, paddingLeft: indent(row.depth) }}
       draggable={!p.renaming}
@@ -1151,7 +1150,6 @@ const PageRow = memo(function PageRow(p: RowProps) {
       ) : (
         <span className="tree-title" title={title}>{title}</span>
       )}
-      {p.libraryType && !p.renaming && <span className="tree-type" aria-hidden="true"><LibraryTypeBadge type={p.libraryType} /></span>}
       <span className="tree-actions">
         <button
           type="button"
