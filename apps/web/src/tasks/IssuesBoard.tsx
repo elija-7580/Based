@@ -47,7 +47,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   const assign = useRef<HTMLSpanElement>(null);
   const repos = useMemo(() => issueRepos(snap.tasks), [snap.tasks]);
   const shownRepo = repos.includes(repo) ? repo : ALL;
-  const cols = useMemo(() => issueColumns(snap, now, { query, ...(shownRepo === ALL ? {} : { repo: shownRepo }) }), [snap, now, query, shownRepo]);
+  const cols = useMemo(() => issueColumns(snap, now, { personal, query, ...(shownRepo === ALL ? {} : { repo: shownRepo }) }), [snap, now, query, shownRepo, personal]);
   const sizes = cols.map((c) => c.cards.length);
   // Die Auswahl hängt am Issue: wechselt es die Spalte, bleibt es gewählt.
   const at = useMemo<BoardCursor | undefined>(() => {
@@ -152,9 +152,9 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
             {col.cards.length === 0 ? <p className="t-meta runs-col-empty">{query || shownRepo !== ALL ? "No match." : col.empty}</p> : null}
             {col.cards.map((c) => (
               <div key={c.taskID} className="runs-card" role="button" data-issue={c.taskID} data-status={c.failed ? "failed" : c.column === "needsYou" ? "needsYou" : c.column === "working" ? "running" : c.column === "closed" ? "cancelled" : "done"}
-                tabIndex={selected?.taskID === c.taskID ? 0 : -1} aria-current={selected?.taskID === c.taskID ? "true" : undefined} aria-label={`${c.repo} #${c.number}: ${c.title}, ${labelOf(c)}, ${c.state}${c.people.length ? `, ${c.people.join(", ")}` : ""}`}
+                tabIndex={selected?.taskID === c.taskID ? 0 : -1} aria-current={selected?.taskID === c.taskID ? "true" : undefined} aria-label={`${c.repo} #${c.number}: ${c.title}, ${labelOf(c)}, ${c.personalLabel ? c.personalLabel + ", " : ""}${c.state}${c.people.length ? `, ${c.people.join(", ")}` : ""}`}
                 onFocus={() => setPicked(c.taskID)} onClick={() => open(c)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); open(c); } }}>
-                <span className="t-meta runs-card-who"><span className="runs-card-agent">{repos.length > 1 ? `${c.repo} ` : ""}#{c.number}</span></span>
+                <span className="t-meta runs-card-who"><span className="runs-card-agent">{repos.length > 1 ? `${c.repo} ` : ""}#{c.number}{c.personalLabel && " · " + c.personalLabel}</span></span>
                 {/* Am Handy steht die Karte in einer Zeile: Ohne diese Punkte hieße sie „#131Export button“. */}
                 <span className="issue-dot"> · </span>
                 <span className="runs-card-title">{c.title}</span>
@@ -177,7 +177,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
             {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <BasedButton label="Plan a response" onClick={() => { const id = detail.taskID, mine = ++attempt.current; setError(undefined); planIssue(client, detailTask).catch((e: unknown) => mine === attempt.current && setError({ id, text: e instanceof Error ? e.message : String(e) })); }} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}
             {snap.issueRows && !snap.issueRows.some(row => row.taskID === detail.taskID) ? <span className="t-meta">This issue has no linked task.</span> :
-              detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account</span> :
+              detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account{adopted && " · Stays in My tasks if reassigned"}</span> :
               <BasedButton label={adopted ? "Remove from my tasks" : "Add to my tasks"} disabled={!writable} onClick={() => {
                 setError(undefined);
                 void client.agents({ op: "setPersonalIssue", id: detail.taskID, personal: !adopted })

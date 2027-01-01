@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArtifactPanel, type Mode } from "./ArtifactPanel.js";
 import type { History } from "../shell/router.js";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -15,6 +15,7 @@ import "./artifacts.css";
 
 type Selection = { item: Artifact; mode: Mode; scope: string };
 type Shelf = {
+  register: (text: string) => () => void;
   parts: Map<string, ReturnType<typeof splitArtifacts>>;
   items: Artifact[];
   open: (item: Artifact, mode: Mode, trigger?: HTMLElement) => void;
@@ -47,6 +48,11 @@ export function ArtifactMenu() {
 /** Parse the original answer, before citations and internal links are rewritten. */
 export function ArtifactText({ text, render }: { text: string; render: (s: string) => ReactNode }) {
   const shelf = useContext(ShelfContext);
+  // Main loads transcripts per turn, outside the list of pre-indexed chat sources.
+  const register = shelf?.register;
+  useEffect(() => {
+    if (register && /based_v1/i.test(text)) return register(text);
+  }, [register, text]);
   const parts = shelf?.parts.get(text);
   if (!parts || !shelf || (parts.length === 1 && typeof parts[0] === "string")) return render(text);
   return parts.map((part, i) => typeof part === "string"
@@ -61,7 +67,19 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
 }) {
   const [selected, select] = useState<Selection>();
   const trigger = useRef<HTMLElement | null>(null);
-  // Streaming updates replace the transcript object. Reuse parses for unchanged text in this chat only.
+  const [visible, setVisible] = useState<Map<symbol, { scope: string; text: string; pieces: ReturnType<typeof splitArtifacts> }>>(() => new Map());
+  const register = useCallback((text: string) => {
+    const pieces = splitArtifacts(text, true);
+    if (!pieces.some(p => typeof p !== "string")) return () => undefined;
+    const id = Symbol();
+    setVisible(current => new Map(current).set(id, { scope, text, pieces }));
+    return () => setVisible(current => {
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  }, [scope]);
+  // Only fully indexed sources can be reused outside the per-turn comparison list.
   const previous = useRef<Shelf["parts"]>(new Map());
   const { parts, items } = useMemo(() => {
     const parts: Shelf["parts"] = new Map();
@@ -72,15 +90,20 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
       parts.set(text, pieces);
       for (const p of pieces) if (typeof p !== "string") unique.set(artifactID(p), p);
     }
+    for (const { text, pieces, scope: owner } of visible.values()) {
+      if (owner !== scope || parts.has(text)) continue;
+      parts.set(text, pieces);
+      for (const p of pieces) if (typeof p !== "string") unique.set(artifactID(p), p);
+    }
     return { parts, items: [...unique.values()] };
-  }, [sources]);
-  useLayoutEffect(() => { previous.current = parts; }, [parts]);
+  }, [sources, visible, scope]);
+  useLayoutEffect(() => { previous.current = new Map(sources.map(text => [text, parts.get(text)!])); }, [parts, sources]);
   const index = selected?.scope === scope ? items.findIndex(a => a.format === selected.item.format && a.source === selected.item.source) : -1;
   useEffect(() => { if (index < 0 && selected) select(undefined); }, [index, selected]);
-  const shelf = useMemo<Shelf>(() => ({ parts, items, open: (item, mode, at) => {
+  const shelf = useMemo<Shelf>(() => ({ parts, items, register, open: (item, mode, at) => {
     trigger.current = at ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     select({ item, mode, scope });
-  } }), [parts, items, scope]);
+  } }), [parts, items, scope, register]);
   const close = () => {
     select(undefined);
     const el = trigger.current;

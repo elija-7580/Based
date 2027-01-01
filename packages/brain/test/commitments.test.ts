@@ -258,3 +258,31 @@ it("consumes approval for the exact send confirmation once through the main conv
   expect((await call()).isError).toBe(true);
   expect(followUpSince(t.open())).toBe(start);
 });
+
+it("binds a deadline choice to the account and direction without exposing the account", () => {
+  const t = setup();
+  const key = t.question().key;
+  t.sources.reverse();
+  expect(t.question().key).toBe(key);
+  t.sources[0]!.account = "another-account";
+  expect(t.question().key).not.toBe(key);
+  expect(JSON.stringify(t.question())).not.toContain("another-account");
+  t.sources[0]!.account = "account";
+  t.chat.direction = "out";
+  expect(t.question().key).not.toBe(key);
+});
+
+it("rechecks the channel set for a send confirmation and respects gaps in duplicate feeds", () => {
+  const t = setup();
+  t.follow();
+  const current = () => commitmentStates(t.store, t.sources, nextDay)[0]!.followUp!;
+  const key = current().key!;
+  t.sources.push({ ...t.sources[1]!, gap: "Partial" });
+  expect(current().status).toBe("unknown");
+  t.sources.pop();
+  t.sources.push({ ...t.sources[1]!, account: "new", items: [] });
+  expect(current().key).not.toBe(key);
+  expect(() => changeCommitment(t.store, t.sources, nextDay, {
+    op: "confirm_sent", taskRowID: t.taskRowID, key, sentMs: nextDay, dueMs: nextDay + hour,
+  })).toThrow(/current follow-up/);
+});

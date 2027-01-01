@@ -32,8 +32,31 @@ const day = (at: number | undefined) => (at !== undefined && Number.isFinite(at)
  * übrigen. `ranked`: IDs aus der Suche nach Bedeutung. `agent`: dazu, wie der Lauf sich auf eine Entscheidung beruft.
  */
 export function standingContext(input: { memories: readonly MemoryRecord[]; query: string; ranked?: readonly string[]; agent?: boolean }): string {
-  const own = input.memories.filter(isStanding).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-  if (!own.length) return "";
+  const active = input.memories.filter(isStanding).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  if (!active.length) return "";
+  // A shared heading is not a shared scope. Keep competing facts out of the list of instructions,
+  // including when ranking or truncation would otherwise leave just the newest one.
+  const topics = new Map<string, MemoryRecord[]>();
+  for (const m of active) {
+    const key = normalizedWords(m.title);
+    const group = topics.get(key) ?? [];
+    group.push(m);
+    topics.set(key, group);
+  }
+  const uncertain = new Set<MemoryRecord>();
+  for (const group of topics.values()) {
+    if (new Set(group.map(m => factText(m.body))).size > 1) for (const m of group) uncertain.add(m);
+  }
+  const own = active.filter(m => !uncertain.has(m));
+  const ranked = new Set(input.ranked);
+  const match = relevantMemories([...uncertain], input.query, 1)[0] ?? active.find(m => uncertain.has(m) && ranked.has(m.id));
+  const cases = match ? topics.get(normalizedWords(match.title))! : [];
+  const clarification = match ? [
+    "# Check the scope before acting",
+    "These entries may refer to different people, projects or periods. Do not act on them or use them for approval. If still unclear, ask one question: keep the previous decision, accept the change, treat as separate cases, or decide later?",
+    ...cases.slice(0, 3).map(m => `- ${day(m.createdAt)}${oneLine(m.title, 60)}: ${oneLine(factText(m.body), 160)}${m.about?.length ? " (about " + oneLine(m.about.join(", "), 100) + ")" : ""}`),
+  ].join("\n").slice(0, 1400) + "\n" : "";
+  if (!own.length) return clarification.trimEnd();
   const preferences = own.filter((m) => m.kind === "Preference").slice(0, MAX_PREFERENCES);
   const decisions = own.filter((m) => m.kind === "Decision");
   const byID = new Map(own.map((m) => [m.id, m]));
@@ -44,7 +67,7 @@ export function standingContext(input: { memories: readonly MemoryRecord[]; quer
   const how = input.agent
     ? "\nWhen one of them settles a change you would otherwise need permission for, call use_decision (through run_tool if it is not in your list) with its id and the tool, then make the change. Use it only if the decision really covers this change; if you are unsure, just make the call and the user is asked."
     : "";
-  let left = STANDING_CONTEXT_CHARS - head.length - how.length;
+  let left = STANDING_CONTEXT_CHARS - clarification.length - head.length - how.length;
   const lines: string[] = [];
   const shown = new Set<string>();
   // Entscheidungen, die zur Anfrage passen, vor den allgemeinen Vorlieben: bei wenig Platz zählen sie mehr.
@@ -57,7 +80,7 @@ export function standingContext(input: { memories: readonly MemoryRecord[]; quer
   }
   const rest = own.filter((m) => !shown.has(m.id)).slice(0, MAX_TITLES).map((m) => oneLine(m.title, 60));
   const more = rest.length ? `\nAlso decided, look them up with recall before you ask: ${rest.join("; ")}.` : "";
-  return head + how + "\n" + lines.join("\n") + (more.length <= left ? more : "");
+  return clarification + head + how + "\n" + lines.join("\n") + (more.length <= left ? more : "");
 }
 
 /** Zusatz zum System-Prompt eines Chats: was der Nutzer entschieden hat, dazu weitere Memories, die zur Frage passen. */

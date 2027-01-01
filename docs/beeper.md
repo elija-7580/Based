@@ -21,6 +21,24 @@ Die Ansicht enthält nur die manuell geladenen Nachrichten. „For you“ erkenn
 und Zusagen anhand des Textes. „New since refresh“ vergleicht die letzte Seite mit der vorherigen
 Ansicht. Beim ersten Abruf erscheinen alle geladenen Nachrichten. Es gibt keine Hintergrundabfrage,
 keine Agentenfreigabe und keinen Versand. Ein Entzug wird beim nächsten betroffenen Abruf erkannt.
-Entwürfe, Suchergebnisse und ausgeblendete Hinweise bleiben nur in der geöffneten Ansicht.
-Verlassen, „Disconnect“ und Abruffehler leeren sie. Zur dauerhaften Deaktivierung die Variable
-entfernen und den Dienst neu starten. Den Token bei Beeper separat widerrufen.
+Bei Folgeabrufen vergleicht der Dienst auch die Benutzerkennung des gewählten Kontos.
+
+## Im aktuellen Tab
+
+- Die Inbox zeigt unter „For you“ je Gespräch höchstens einen offenen Hinweis, unter „All“ die
+  geladenen Nachrichten. Der Beeper-Lesestand stammt von der Chatauswahl. „Dismiss“, „Restore“
+  und „Snooze for 1 hour“ ändern nur die lokalen Hinweise. Eine erkannte Lieferung kann eine
+  passende Zusage desselben Absenders ausblenden. Die Erkennung ist eine Texthilfe und kann irren.
+- Quick Find durchsucht die geladenen Nachrichten mit den übrigen Treffern. Chatname, Netzwerk,
+  Konto, Absender und Text sind durchsuchbar. Ein Treffer öffnet die Nachricht in der Based-Inbox.
+  Die Suche schreibt keine Nachricht in den Workspace-Index. Bei sichtbarem Tagesbriefing zeigt
+  Home bis zu vier Änderungen oder offene Hinweise als lokale Belege außerhalb des Modellkontexts.
+- „Details“ vermerkt Person und Firma als private Beschriftung der einzelnen Nachricht. Vorhandene
+  Projekte und Aufträge lassen sich über ihre ID auswählen und öffnen. Diese Zuordnung ändert keine
+  Aufgabe und keine Kontaktseite. „Reply to this message“ legt einen bearbeitbaren Entwurf für
+  dieses Gespräch an. Er bleibt beim Wechsel der Ansicht erhalten. Wenn der Bezug beim Aktualisieren
+  wegfällt oder sich der Beleg ändert, entfällt auch der darauf bezogene Entwurf.
+- „Remove“ entfernt ein Gespräch. „Disconnect“, Neuladen, ein gemeldeter Wechsel der Sync-Verbindung
+  und Abruffehler leeren den Bestand einschließlich Entwürfen und Zuordnungen. Es gibt keine
+  dauerhafte Speicherung oder Übertragung auf andere Geräte. Zur dauerhaften Deaktivierung die
+  Variable entfernen und den Dienst neu starten. Den Token bei Beeper separat widerrufen.

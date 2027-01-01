@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { inWorkspace } from "./persistent-workspace.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMailFake, type MailFakeControl } from "./mail-fake.js";
 
@@ -280,10 +281,8 @@ for (const area of ["home", "chat"]) test(area + " previews a chosen page and pr
 
 for (const area of ["home", "chat", "comment"]) test(area + " distinguishes two Based events and inserts only the chosen reference", async ({ page, playwright, browserName, baseURL }) => {
   // The chat test reloads the actual workspace. Private WebKit pages discard it.
-  const context = area === "chat" ? await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! }) : undefined;
-  try {
-    await chooseEvent(context ? context.pages()[0] ?? await context.newPage() : page, area);
-  } finally { await context?.close(); }
+  if (area === "chat") await inWorkspace(playwright[browserName], baseURL!, p => chooseEvent(p, area));
+  else await chooseEvent(page, area);
 });
 
 async function chooseEvent(page: Page, area: string) {

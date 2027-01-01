@@ -49,12 +49,13 @@ test("opt-in, owner only, no previews or other accounts, only local GETs even on
     expect(chats).toMatchObject({ chats: [{ id: "!c", accountID: "a", title: "Sam", type: "single" }] });
     const result = await (await read(input)).json();
     expect(result).toMatchObject({ messages: [expect.objectContaining({ text: "Offer", isSender: true })], cursor: "a+b" });
+    expect((await read({ ...input, userID: "previous-owner" })).status).toBe(502);
     revoked = true;
     const failure = await read(input);
     expect(failure.status).toBe(502);
     expect(await failure.text()).not.toContain("fictional");
     await chmod(file, 0o644);
     expect((await read(input)).status).toBe(502);
-    expect(calls).toEqual(["accounts", "accounts", "chats?accountIDs=a&limit=100", "accounts", "chats/!c/messages?cursor=a%2Bb&direction=before", "accounts"].map(p => "GET http://127.0.0.1:23373/v1/" + p));
+    expect(calls).toEqual(["accounts", "accounts", "chats?accountIDs=a&limit=100", "accounts", "chats/!c/messages?cursor=a%2Bb&direction=before", "accounts", "accounts"].map(p => "GET http://127.0.0.1:23373/v1/" + p));
   } finally { server.close(); await rm(dir, { recursive: true }); }
 });

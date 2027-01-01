@@ -44,3 +44,17 @@ it("disconnecting one account cancels only its requests", async () => {
   expect(signals.map(signal => signal.aborted)).toEqual([true, false]);
   shared.close();
 });
+
+it("retiring AI access does not cancel the personal Drive session or revive an old grant", () => {
+  const shared = new SharedAccounts();
+  shared.putConnection("drive", DRIVE_MCP_URL, grant("first"), "edit");
+  const personal = shared.connectionLifetime("drive"), tools = shared.toolLifetime("drive");
+  shared.setDriveAccess("drive", "edit");
+  expect(tools.aborted).toBe(false);
+  shared.setDriveAccess("drive", "off");
+  shared.setDriveAccess("drive", "edit");
+  expect(tools.aborted).toBe(true);
+  expect(personal.aborted).toBe(false);
+  expect(shared.toolLifetime("drive").aborted).toBe(false);
+  shared.close();
+});

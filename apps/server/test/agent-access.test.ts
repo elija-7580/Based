@@ -251,3 +251,17 @@ describe("Läufe über ein Abo", () => {
     expect(asked).toEqual([[Date.parse("2026-10-24T22:00:00Z"), Date.parse("2026-10-25T23:00:00Z")]]);
   });
 });
+
+it("a revoked Drive tool host stays retired after re-enabling the same account", async () => {
+  const { app, shared, state } = await drive("edit");
+  const id = startRun(app);
+  const scope = () => runScope(app.sync.store, id);
+  const old = (await app.connections.host(scope))!;
+  shared.setDriveAccess("drive", "off");
+  shared.setDriveAccess("drive", "edit");
+  expect(await old.call(READ[0]!, {})).toMatchObject({ isError: true });
+  expect(state.calls).toEqual([]);
+  const fresh = (await app.connections.host(scope))!;
+  expect((await fresh.call(READ[0]!, {})).isError).toBe(false);
+  expect(state.calls).toEqual(["search_files"]);
+});

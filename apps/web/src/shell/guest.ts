@@ -4,6 +4,8 @@
 // einen eigenen, vom Besitzer getrennten Store: eigener Lock-/Kanal-Name, nur im Speicher (der OPFS-Pool gehört dem
 // Store-Tab des Besitzers), Sync mit dem Link-Geheimnis als Token. Der Server filtert, was der Gast sieht und ändern darf.
 
+import { activeSlot, workspaceAddress } from "./localWorkspace.js";
+
 export interface GuestConfig {
   /** Server-Basis, z. B. https://based.example.com (ohne /s/…). */
   server: string;
@@ -52,7 +54,7 @@ export function guestIDFromSearch(search: string): string | undefined {
  * Adresse des Gast-Tabs. Die Seite aus dem Link steht in ihr, nicht beim Zugang: Zwei Links derselben Freigabe teilen
  * sich den Zugang, aber jeder Tab öffnet nach dem Neuladen seine Seite (Astra, E15-011).
  */
-export const guestSearch = (id: string, page?: string): string => `?guest=${id}` + (page ? `&page=${encodeURIComponent(page)}` : "");
+export const guestSearch = (id: string, page?: string): string => `?guest=${id}` + (activeSlot === 1 ? "" : `&workspace=${activeSlot}`) + (page ? `&page=${encodeURIComponent(page)}` : "");
 
 /** `&page=<id>` lesen: die Unterseite aus dem Link dieses Tabs. */
 export const guestPageFromSearch = (search: string): string | undefined => new URLSearchParams(search).get("page") || undefined;
@@ -206,7 +208,7 @@ export function guestGone(o: { known: boolean; home?: { title: string } | undefi
  * Die Gast-Sitzung liegt nur im Speicher; der Link öffnet sie wieder.
  */
 export function leaveGuest(loc: Pick<Location, "replace" | "pathname"> = location) {
-  loc.replace(loc.pathname);
+  loc.replace(workspaceAddress(loc.pathname));
 }
 
 /** Seite, auf der der Gast landet (aus dem Link, sonst die erste geteilte); „Home“ des Gast-Tabs. */

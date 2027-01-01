@@ -153,7 +153,7 @@ const scope = ["contactID", "projectID", "periodID"] as const;
 const consistent = (items: BriefingItem[]) => scope.every(k => new Set(items.flatMap(item => item[k] ? [item[k]] : [])).size <= 1);
 const fingerprint = (item: BriefingItem) => derivedID("deadline-evidence", item.id, item.href, item.revision ?? "", item.title, item.detail ?? "", String(item.atMs), String(item.dueMs), ...scope.map(k => item[k] ?? ""));
 
-function conflict(currentMs: number, items: BriefingItem[], nowMs: number, a: Agreement): CommitmentState["conflict"] {
+function conflict(currentMs: number, items: BriefingItem[], nowMs: number, a: Agreement, channels: Map<BriefingItem, string>): CommitmentState["conflict"] {
   const previous = a.decisions.at(-1);
   if (previous?.choice === "later" && nowMs < previous.atMs + DAY_MS) return;
   // Deferring a new proposal must not revive older, already rejected alternatives.
@@ -162,9 +162,11 @@ function conflict(currentMs: number, items: BriefingItem[], nowMs: number, a: Ag
     (!resolved || i.atMs > resolved.atMs || day(i.dueMs!) === day(currentMs)));
   const alternatives = dates.filter(i => day(i.dueMs!) !== day(currentMs));
   if (!alternatives.length || !consistent(dates) || new Set(alternatives.map(i => day(i.dueMs!))).size !== 1) return;
-  const evidence = [...new Map(dates.map(i => [fingerprint(i), i])).values()].sort((a, b) => a.atMs - b.atMs || fingerprint(a).localeCompare(fingerprint(b), "en"));
+  // Account and authorship are part of the choice, even when two accounts mirror the same message.
+  const sourceKey = (i: BriefingItem) => derivedID("choice-source", channels.get(i)!, fingerprint(i), i.direction ?? "", i.reply ?? "");
+  const evidence = [...new Map(dates.map(i => [sourceKey(i), i])).values()].sort((a, b) => a.atMs - b.atMs || sourceKey(a).localeCompare(sourceKey(b), "en"));
   const proposedMs = alternatives[0]!.dueMs!;
-  const key = derivedID("deadline-choice", a.taskRowID, day(currentMs), previous?.choice === "later" ? String(previous.atMs) : "", ...evidence.map(fingerprint));
+  const key = derivedID("deadline-choice", a.taskRowID, day(currentMs), previous?.choice === "later" ? String(previous.atMs) : "", ...evidence.map(sourceKey));
   const label = (at: number) => new Date(at).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
   return { currentMs, proposedMs, evidence, key, question: "Keep " + label(currentMs) + " or move the deadline to " + label(proposedMs) + "?" };
 }
@@ -191,7 +193,7 @@ function followUp(f: Follow, items: BriefingItem[], channels: readonly BriefingS
   if (f.state === "paused") return result("paused", "Follow-up paused.");
   if (nowMs < f.dueMs || quiet) return result("waiting", "Waiting for the agreed time.");
   const covered = new Set(channels.filter(s => !s.gap && s.fromMs <= f.sinceMs && s.toMs >= nowMs).map(channelID));
-  if (!covered.size || channels.some(s => !covered.has(channelID(s))) || f.channels.some(id => !covered.has(id))) {
+  if (!covered.size || channels.some(s => s.gap || !covered.has(channelID(s))) || f.channels.some(id => !covered.has(id))) {
     return result("unknown", "Reply status unknown. A channel or part of the waiting period is unavailable.");
   }
   if (uncertain || (!f.contact && !f.thread)) return result("unknown", "Reply status unknown. Check the person and topic.");
@@ -206,11 +208,15 @@ export function commitmentStates(store: WorkspaceStore, sources: readonly Briefi
   const quiet = !inHours(c?.checkIn ?? CHECK_IN_DEFAULT, nowMs, c?.timeZone);
   const channels = sources.filter(isChannel);
   const groups = new Map<string, BriefingItem[]>();
+  const origins = new Map<BriefingItem, string>();
   for (const s of channels) {
+    const channel = channelID(s);
     for (const item of s.items) {
       if (!item.taskRowID || item.atMs > nowMs || item.atMs < s.fromMs || item.atMs > s.toMs) continue;
       const list = groups.get(item.taskRowID) ?? [];
-      list.push(commitmentEvidence(item));
+      const evidence = commitmentEvidence({ ...item });
+      origins.set(evidence, channel);
+      list.push(evidence);
       groups.set(item.taskRowID, list);
     }
   }
@@ -222,7 +228,7 @@ export function commitmentStates(store: WorkspaceStore, sources: readonly Briefi
     if (!row) continue;
     const a = read(store, taskRowID) ?? { v: 1, taskRowID, decisions: [] };
     const state: CommitmentState = { taskRowID, title: row.title };
-    const q = row.currentMs === undefined ? undefined : conflict(row.currentMs, items, nowMs, a);
+    const q = row.currentMs === undefined ? undefined : conflict(row.currentMs, items, nowMs, a, origins);
     if (q) state.conflict = (received ??= acknowledgements(store, nowMs)).asked.has(q.key) ?
       { ...q, asked: true, question: "Already asked. Awaiting a choice between " + day(q.currentMs) + " and " + day(q.proposedMs) + "." } : q;
     const f = a.follow && ((received ??= acknowledgements(store, nowMs)).answered(taskRowID, a.follow)
@@ -230,7 +236,7 @@ export function commitmentStates(store: WorkspaceStore, sources: readonly Briefi
       : followUp(a.follow, items, channels, nowMs, row.title, quiet));
     if (f && a.follow) {
       state.followUp = f.status === "due"
-        ? { ...f, key: derivedID("follow-cycle", taskRowID, String(a.follow.sinceMs), String(f.dueMs)) }
+        ? { ...f, key: derivedID("follow-cycle", taskRowID, String(a.follow.sinceMs), String(f.dueMs), row.title, ...[...new Set(channels.map(channelID))].sort()) }
         : f;
     }
     if (q || f) out.push(state);

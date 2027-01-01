@@ -106,3 +106,12 @@ describe("server security notices", () => {
     expect(reserveSecurityNotification(notice, { ...device, claim: () => true })).toBeDefined();
   });
 });
+
+it("groups only confirmed locks and keeps distinct rules and workspaces apart", () => {
+  const lock = { ...success(4), action: "access_locked" as const };
+  const notices = read(...sequence, lock, lock, { ...lock, seq: 5, at: 5 * minute });
+  expect(notices).toHaveLength(2);
+  expect(notices[0]).toMatchObject({ rule: "access_locked", first: 4 * minute, last: 5 * minute, count: 2, triggered: 4 });
+  expect(JSON.stringify(notices)).not.toContain(actor.label);
+  expect(securityNotices(log(lock), { ...context, scope: "other" }, now).notices[0]?.id).not.toBe(notices[0]?.id);
+});

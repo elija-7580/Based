@@ -1,5 +1,6 @@
 // BSD-159: der eine ChatController der App und der Haken für Tests/E2E (`globalThis.__basedChat`): eine
 // ScriptedEngine statt eines echten Anbieters einsetzen – deterministisch, ohne Netz.
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { syncChatPages, withPageReads } from "./pageRead.js";
 import { keepWaiting } from "./waitingDraft.js";
 import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, Permissions, ScriptedEngine, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
@@ -73,7 +74,7 @@ export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { ch
     }
   }
 }
-const LAST_KEY = "based.chat";
+const LAST_KEY = workspaceKey("based.chat");
 
 function remember(id: string | undefined) {
   try {

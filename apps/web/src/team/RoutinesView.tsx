@@ -4,6 +4,7 @@
 // Bereich „Team“ → Reiter „Routines“ (Elija 11.12.2026): die Routinen mit dem, was sie startet (Uhr oder Ereignis),
 // wer sie ausführt und wie der letzte Lauf ausging; je Zeile „Run now“, Pause/Resume und Edit. Darunter die Vorlagen.
 // Das Formular liegt in ./RoutineEditor.tsx, gerechnet wird in ./routines.ts.
+import { RoutineWorkflow } from "./ProjectWorkflows.js";
 import { triggerOf, type AgentSnapshot, type RoutineTrigger } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -106,6 +107,7 @@ export function RoutinesView({ client, snap, onEdit, target, readOnly }: Routine
                 <span className="t-desc" title={r.detail}>{r.detail}</span>
                 {r.last ? <span className="t-desc routine-last" data-status={r.last.status}>{r.last.text}</span> : null}
               </span>
+              {snap && <RoutineWorkflow client={client} snap={snap} id={r.id} readOnly={readOnly} />}
               {readOnly ? null : <><BasedButton label="Run now" ariaLabel={`Run ${r.name} now`} onClick={() => runNow(r.id)} busy={starting.has(r.id)} />
               <BasedButton label={r.enabled ? "Pause" : "Resume"} ariaLabel={`${r.enabled ? "Pause" : "Resume"} ${r.name}`} variant="ghost" onClick={() => toggle(r.id, !r.enabled)} />
               <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${r.name}`} onClick={() => onEdit({ id: r.id })} /></>}

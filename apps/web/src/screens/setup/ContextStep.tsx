@@ -10,12 +10,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BrainClient } from "../../brain/client.js";
 import { Icon, type IconName } from "../../icons.js";
 import { copyText } from "../../shell/copyText.js";
+import { workspaceKey } from "../../shell/localWorkspace.js";
 import { firstRun } from "../../shell/firstRun.js";
 import type { SetupProps } from "../AiSetup.js";
 import { SetupFrame, SetupRow } from "./SetupFrame.js";
 
 /** Die eingefügte Antwort übersteht ein Neuladen, aber nicht das Schließen des Fensters. */
-const KEY = "based.welcome.answer";
+const KEY = workspaceKey("based.welcome.answer");
 const draft = {
   get: () => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } },
   set: (v: string) => { try { if (v) sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY); } catch { /* nur für diesen Schritt */ } },

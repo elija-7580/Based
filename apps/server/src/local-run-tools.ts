@@ -22,9 +22,11 @@ export class LocalRunTools {
     if (!start || start.status !== "running" || start.pendingEffect) return [];
     // A prepared host belongs to this attempt and target, even if a later one also has access.
     const attempt = runAttempt(start), device = env.BASED_AGENT_DEVICE_ID;
+    const leaseOwner = start.lease?.owner;
     const allowed = (key: string) => {
       const run = agents.run(runID)?.data;
-      if (!run || run.status !== "running" || run.agentID !== agentID) return false;
+      if (!run || run.external || run.status !== "running" || run.agentID !== agentID || run.lease?.owner !== leaseOwner) return false;
+      if (run.lease && run.lease.until <= agents.store.now()) return false;
       if (runAttempt(run) !== attempt || run.projectID !== start.projectID || run.account !== start.account
         || run.deviceID !== start.deviceID || device !== env.BASED_AGENT_DEVICE_ID || (run.deviceID && run.deviceID !== device)) return false;
       const assigned = (env.BASED_LOCAL_TOOL_AGENTS ?? MAIN_AGENT_ID).split(",").map(s => s.trim());
@@ -39,6 +41,7 @@ export class LocalRunTools {
         (!req.project?.connections || req.project.connections.includes(key));
     };
     const hosts: ToolHost[] = [];
+    const dispatched = new Set<string>();
     const attach = (key: string, init: () => ToolHost | undefined) => {
       if (!allowed(key)) return;
       const host = init();
@@ -55,13 +58,22 @@ export class LocalRunTools {
         isWrite: name => host.isWrite(name),
         call: async (name, input, signal) => {
           if (signal?.aborted || !allowed(key)) return { isError: true, text: "This device no longer grants access to the requested tool." };
+          // beforeWrite marks the approved step pending immediately before dispatch.
+          // A prepared host must not dispatch it again or take another path while it is unresolved.
+          const run = agents.run(runID)!.data;
+          if (run.pendingEffect) {
+            if (run.writeAttempt !== name || dispatched.has(run.pendingEffect)) {
+              return { isError: true, text: "Check the outcome of the previous action before continuing." };
+            }
+            dispatched.add(run.pendingEffect);
+          }
           return host.call(name, input, signal);
         },
       });
     };
     if (env.BASED_WASI_PYTHON) attach("local-python", () => pythonTools(env));
     if (env.BASED_BROWSER_ORIGINS) attach("local-browser", () => this.browsers.host(runID, env, () => allowed("local-browser")));
-    if (env.BASED_DESKTOP_APPS) attach("local-desktop", () => desktopControlHost(env, undefined, () => allowed("local-desktop")));
+    if (device && start.deviceID === device && env.BASED_DESKTOP_APPS) attach("local-desktop", () => desktopControlHost(env, undefined, () => allowed("local-desktop")));
     return hosts;
   }
 }

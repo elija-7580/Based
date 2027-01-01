@@ -44,6 +44,7 @@ import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
 import { useChatScroll } from "./useChatScroll.js";
+import { formReply } from "./formReply.js";
 import { sendMainTurn } from "./sendMainTurn.js";
 import { subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
@@ -318,7 +319,11 @@ const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver
   }, [client, d.chatID, setEvents, p.onError, writable]);
   // Wie im Chat: Was sich Based gemerkt hat, steht unter der Antwort.
   const plain = useContext(AnswerHooksContext);
-  const hooks = useMemo<AnswerHooks>(() => (memory ? { ...plain, turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> } : plain), [plain, memory, events]);
+  const hooks = useMemo<AnswerHooks>(() => ({
+    ...plain,
+    ...(memory && { turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> }),
+    reply: writable && d.status === "done" ? formReply(client, run, p.snap.runs) : undefined,
+  }), [plain, memory, events, writable, d.status, client, run, p.snap.runs]);
   return <AnswerHooksContext.Provider value={hooks}><div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}

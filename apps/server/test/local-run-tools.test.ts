@@ -82,4 +82,19 @@ it("keeps local tools on the selected device and declines a second route after a
   env.BASED_AGENT_DEVICE_ID = "mac";
   agents.updateRun(id, { pendingEffect: "awaiting-confirmation" });
   expect(local.forRun(agents, req, env)).toHaveLength(0);
+  expect((await host!.call("browser_snapshot", {})).text).toContain("previous action");
+  agents.updateRun(id, { writeAttempt: "browser_open" });
+  expect((await host!.call("browser_open", {})).text).toContain("Invalid browser arguments");
+  expect((await host!.call("browser_open", {})).text).toContain("previous action");
+});
+
+it("requires a pinned desktop and stops a prepared browser when another runner takes over", async () => {
+  const agents = new AgentStore(new WorkspaceStore({ node: "fixture", persistence: new MemoryPersistence() }));
+  const { id } = agents.createRun({ agentID: MAIN_AGENT_ID, kind: "subagent", title: "Read agenda", status: "running" });
+  const req = { runID: id, agentID: MAIN_AGENT_ID, policy: { mode: "free" as const } };
+  const env = { BASED_AGENT_DEVICE_ID: "mac", BASED_DESKTOP_APPS: '{"com.example.App":["Open"]}', BASED_BROWSER_ORIGINS: "https://example.org" };
+  const hosts = new LocalRunTools().forRun(agents, req, env);
+  expect(hosts.flatMap(h => h.specs.map(s => s.name))).not.toContain("local_app_control");
+  agents.updateRun(id, { lease: { owner: "another", until: 9999999999 } });
+  expect(await hosts[0]!.call("browser_snapshot", {})).toMatchObject({ isError: true, text: expect.stringContaining("no longer grants") });
 });

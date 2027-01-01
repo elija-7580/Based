@@ -36,7 +36,7 @@ function ContextSource({ source }: { source: string }) {
 }
 
 export function ContextDetails({ events, label, detail }: { events: readonly StoredChatEvent[]; label: string; detail: string }) {
-  const { sources, at, changes, values, size, remaining, messages, tools, pictures, summarized, call } = contextHistory(events);
+  const { documents, cacheRead, cacheWrite, sources, at, changes, values, size, remaining, messages, tools, pictures, summarized, call } = contextHistory(events);
   const delta = values.length > 1 ? values.at(-1)! - values.at(-2)! : undefined;
   return <section className="chat-usage" data-testid="chat-usage-details">
     <strong>{label}</strong>
@@ -50,6 +50,8 @@ export function ContextDetails({ events, label, detail }: { events: readonly Sto
       <p className="t-meta">{delta > 0 ? "+" : ""}{number(delta)} tokens since previous reading</p>
     </>}
     {call && <p className="t-desc">Last call · {number(call.input)} in · {number(call.output)} out</p>}
+    {cacheRead !== undefined && <p className="t-desc">Cache read · {number(cacheRead)} tokens</p>}
+    {cacheWrite !== undefined && <p className="t-desc">Cache write · {number(cacheWrite)} tokens</p>}
     {changes.length > 0 && <>
       <strong>Token change by turn</strong>
       <dl>{changes.map((change) => <div key={change.message}><dt>Message {change.message}</dt>
@@ -58,7 +60,7 @@ export function ContextDetails({ events, label, detail }: { events: readonly Sto
     {!!(messages || pictures || tools || summarized) && <>
       <strong>Transcript activity</strong>
       {sources.map(source => <ContextSource key={source} source={source} />)}
-      <dl>{[["Your messages", messages], ["Pictures", pictures], ["Tool results", tools], ["Summarized turns", summarized]].map(([name, value]) =>
+      <dl>{[["Your messages", messages], ["Documents", documents], ["Pictures", pictures], ["Tool results", tools], ["Summarized turns", summarized]].map(([name, value]) =>
         value ? <div key={name}><dt>{name}</dt><dd>{value}</dd></div> : null)}</dl>
       <p className="t-meta">Token counts by source are unavailable.</p>
     </>}

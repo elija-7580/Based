@@ -70,6 +70,18 @@ export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAg
   }
 }
 
+/** Discovery verifies the endpoint only. Never invoke a tool to check account permissions. */
+export function toolAccess(status: ToolStatusLike | undefined, enabled: boolean, forAgents: boolean, drive?: "off" | "read" | "edit"): string {
+  if (!enabled || status?.status === "disabled") return "Paused. Resume this connection to use its tools.";
+  if (status?.status !== "ready") return status?.status === "failed" || status?.status === "unsupported"
+    ? "Unavailable here. Check the connection on the device that runs it." : "Checking the tool list…";
+  const use = drive === "off" ? "Chat and agents off" : [
+    drive === "read" ? "Read only" : drive === "edit" ? "Edits require approval" : "",
+    forAgents ? "Agent access unverified" : "Chat only",
+  ].filter(Boolean).join(" · ");
+  return [plural(status.tools, "tool") + " listed", placeText(status.place), use, "Account access unverified"].filter(Boolean).join(" · ");
+}
+
 // MARK: KI-Anbieter
 
 export interface ProviderLike { needsKey: boolean; viaServer?: boolean | undefined; hasKey: boolean; baseURL: string; models: readonly string[]; active: boolean }

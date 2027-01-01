@@ -1,5 +1,7 @@
 // Grobe Kostenschätzung aus dem Modellnamen (Swift `ModelPricing`, BasedBrain/Agent/AgentBudget.swift): Preisklassen
 // in USD je Million Tokens. Nur eine Schätzung – im Chat als solche gekennzeichnet; lokale Modelle kosten nichts.
+import { MODEL_CATALOG } from "./modelCatalog.js";
+export { MODEL_CATALOG, modelDetails, updateModelCatalog } from "./modelCatalog.js";
 import type { Usage } from "./messages.js";
 
 export interface Price {
@@ -16,6 +18,8 @@ export const PRICE_CLASSES = {
 
 /** Preisklasse aus dem Modellnamen (Anbieter-Präfix erlaubt, z. B. „ollama/llama3“). */
 export function priceFor(model: string): Price {
+  const exact = MODEL_CATALOG.entries.find(e => e.access === "api" && e.provider + "/" + e.model === model);
+  if (exact?.estimate) return { ...exact.estimate };
   const ref = model.toLowerCase();
   const slash = ref.indexOf("/");
   const provider = slash < 0 ? undefined : ref.slice(0, slash);

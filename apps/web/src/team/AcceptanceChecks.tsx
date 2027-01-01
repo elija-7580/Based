@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedDialog, BasedField, BasedLinkRow, BasedPicker, BasedTextArea } from "@based/ui/astryx";
-import type { StoreClient } from "../worker/client.js";
+import { useRunWritten } from "../home/RunWritten.js";
+import type { PageReplica, StoreClient } from "../worker/client.js";
 import "./acceptanceChecks.css";
-import { manualChecks, validCheck, type Criterion, type ManualCheck } from "./acceptanceEvidence.js";
+import { manualChecks, pageRevision, validCheck, type Criterion, type ManualCheck } from "./acceptanceEvidence.js";
 
 const labels = { unchecked: "Unchecked", stale: "Outdated", confirmed: "Manually confirmed", failed: "Manual check failed" };
 const artifacts = [
   { id: "result", label: "Run output" },
   { id: "commit", label: "Git commit" },
+  { id: "page", label: "Based page written by this run" },
   { id: "document", label: "Document revision" },
 ];
 
@@ -23,19 +25,35 @@ function ReviewNote({ proof, outdated }: { proof: NonNullable<Criterion["receipt
   </section>;
 }
 
-function ManualReview({ item, close, record }: {
+function ManualReview({ item, client, close, record }: {
+  client: StoreClient;
   item: Criterion;
   close: () => void;
-  record: (item: Criterion, check: ManualCheck) => boolean;
+  record: (item: Criterion, check: ManualCheck, page?: PageReplica) => boolean;
 }) {
   const [history, setHistory] = useState(false);
   const [note, setNote] = useState("");
   const [artifact, setArtifact] = useState<ManualCheck["artifact"]>("result");
   const [revision, setRevision] = useState("");
   const [changed, setChanged] = useState(false);
+  const written = useRunWritten(client, artifact === "page" ? item.runID : undefined);
+  const [pageID, selectPage] = useState("");
+  const [page, setPage] = useState<PageReplica>();
+  const selected = artifact === "page" && written?.pages.some(p => p.pageID === pageID) ? pageID : "";
+  useEffect(() => {
+    if (!selected) return;
+    let live = true, opened: PageReplica | undefined;
+    void client.openPage(selected).then(p => {
+      if (!live) { p.close(); return; }
+      opened = p;
+      setPage(p);
+      setRevision(pageRevision(p));
+    }, () => { if (live) setChanged(true); });
+    return () => { live = false; opened?.close(); };
+  }, [selected, client]);
   const check: ManualCheck = { source: "manual", verdict: "confirmed", artifact, note, revision };
   const submit = (verdict: ManualCheck["verdict"]) => {
-    if (record(item, { ...check, verdict })) close();
+    if (record(item, { ...check, verdict }, artifact === "page" ? page : undefined)) close();
     else setChanged(true);
   };
   const proof = item.receipt;
@@ -54,14 +72,20 @@ function ManualReview({ item, close, record }: {
       {item.previous.length > 0 && <>
         <BasedButton label={history ? "Hide earlier checks" : "Show earlier checks"} variant="ghost" onClick={() => setHistory(!history)} />
         {history && [...item.previous].reverse().map((entry, index) =>
-          <ReviewNote key={index} proof={entry} outdated={entry.version !== item.version} />)}
+          <ReviewNote key={index} proof={entry} outdated={!!entry.outdated || entry.version !== item.version} />)}
       </>}
       {item.version ? <>
         <p className="t-desc">Current output · {item.version}</p>
         <p>{item.result}</p>
         <BasedPicker label="Reviewed" value={artifact} options={artifacts}
-          onChange={id => { setArtifact(id as ManualCheck["artifact"]); setRevision(""); }} />
-        {artifact !== "result" && <BasedField label={artifact === "commit" ? "Full Git commit ID" : "Document and revision ID"}
+          onChange={id => { setArtifact(id as ManualCheck["artifact"]); selectPage(""); setPage(undefined); setRevision(""); }} />
+        {artifact === "page" && <>
+          <BasedPicker label="Written page" value={selected} options={[{ id: "", label: "Choose a page" },
+            ...(written?.pages ?? []).map(p => ({ id: p.pageID, label: p.label || p.pageID }))]}
+            onChange={id => { selectPage(id); setPage(undefined); setRevision(""); }} />
+          <p className="t-desc">{written && !written.pages.length ? "No written pages available." : revision || "Select the page you reviewed."}</p>
+        </>}
+        {(artifact === "commit" || artifact === "document") && <BasedField label={artifact === "commit" ? "Full Git commit ID" : "Document and revision ID"}
           value={revision} onChange={setRevision} hint="Entered manually. Based cannot detect external changes." />}
         <BasedTextArea label={proof ? "New observation" : "What did you check?"} value={note} onChange={setNote}
           placeholder="Describe what you observed yourself." maxLength={2000} rows={3} />
@@ -92,6 +116,6 @@ export function AcceptanceChecks({ client, planID, runID }: { client: StoreClien
       <BasedDialog open title="Review changed" onClose={() => setShown(undefined)}>
         <p>Reopen this criterion to check the latest result.</p>
       </BasedDialog> :
-      <ManualReview item={shown} close={() => setShown(undefined)} record={book.record} />)}
+      <ManualReview client={client} item={shown} close={() => setShown(undefined)} record={book.record} />)}
   </section>;
 }

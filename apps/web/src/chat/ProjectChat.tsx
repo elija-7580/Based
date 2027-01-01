@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { type ReactNode, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { featureVisible } from "../shell/beta.js";
+import { ProjectChatDiscussion } from "./ProjectChatDiscussion.js";
 import { isGuest } from "../shell/guest.js";
 import { useProjectDelivery } from "./projectDelivery.js";
 import { useChatInput } from "./chatInput.js";
@@ -51,6 +53,8 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
   const inputID = useId();
   const thread = useRef<HTMLDivElement>(null);
   const project = snap?.projects.find((p) => p.id === projectID);
+  const pageID = project?.data.pageID;
+  const discussion = state.ready && pageID && state.titles.has(pageID) && featureVisible("sharing") ? pageID : undefined;
   const lead = project?.data.lead;
   const delivery = useProjectDelivery(client, projectID, snap);
   const { entries, openCode, replyModel } = delivery;
@@ -124,6 +128,8 @@ export function ProjectChat({ client, history, projectID, mode = "page", navigat
             {app ? null : <h2 className="t-section">{project.name}</h2>}
             {project.data.goal && <p className="t-desc">{project.data.goal}</p>}
           </header>}
+          {discussion && snap && <ProjectChatDiscussion key={JSON.stringify([projectID, discussion])} client={client}
+            projectID={projectID} pageID={discussion} snap={snap} writable={writable} />}
           {trashed ? <div className="thread-intro">
             <p role="status">{status}</p>
             {state.status.state !== "readonly" && !isGuest() && <div className="thread-actions"><RestoreProject client={client} project={trashed} /></div>}

@@ -170,4 +170,6 @@ it("shows a decision and both late findings once, with controls on the original 
   expect(ready.match(/37 seats\./g)).toHaveLength(1);
   expect(ready.match(/Friday confirmed\./g)).toHaveLength(1);
   expect(ready).not.toContain("Send answer");
+  expect(ready).toContain("Which Friday?");
+  expect(ready).toContain("Your answer · Next Friday");
 });

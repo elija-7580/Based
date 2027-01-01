@@ -10,7 +10,7 @@ import { calendarStore } from "../calendar/store.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { keepSame } from "../shell/shellState.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { RELATION_CHOICES } from "@based/brain/crm/types";
+import { RHYTHMS, RELATION_CHOICES } from "@based/brain/crm/types";
 import type { AddEntryResult, CompanyItem, Created, CustomersOverview, Encounter, LinkResult, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
 import { companyNameFromDomain, domainOfEmail, isCompanyDomain, isPersonalDomain, normalizeDomain, normalizeEmail, personNameFromEmail } from "./domains.js";
 import { initial } from "./model.js";
@@ -183,7 +183,8 @@ function NewContactDialogContent({ client, onClose, onDone, company, data, sugge
   const [email, setEmail] = useState(suggestion?.email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [linkCompany, setLinkCompany] = useState(true);
+  const [linkCompany, setLinkCompany] = useState(!suggestion);
+  const [rhythm, setRhythm] = useState("");
   const normalized = normalizeEmail(email);
   const existing = normalized && data?.people.find(p => p.email?.toLowerCase() === normalized);
   const domain = normalized && domainOfEmail(normalized);
@@ -194,7 +195,7 @@ function NewContactDialogContent({ client, onClose, onDone, company, data, sugge
     if (!ok || busy) return;
     setBusy(true);
     try {
-      onDone(await client.customers<Created>({ op: "createContact", name, email, linkCompany, ...(company ? { companyID: company.id } : {}) }));
+      onDone(await client.customers<Created>(suggestion ? { op: "acceptSuggestion", name, email, linkCompany, rhythm } : { op: "createContact", name, email, linkCompany, ...(company ? { companyID: company.id } : {}) }));
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -209,6 +210,8 @@ function NewContactDialogContent({ client, onClose, onDone, company, data, sugge
           hint={existing ? `Already saved as ${personLabel(existing)}. No duplicate will be created.`
             : normalized && !name.trim() ? `Save as ${personNameFromEmail(normalized)}.` : "Optional. Enter a work address to link a company."}
           {...(badEmail ? { error: "Enter an address like jane@acme.com." } : {})} onEnter={() => void save()} />
+        {suggestion && !existing ? <BasedPicker label="Stay in touch" value={rhythm} onChange={setRhythm}
+          options={[{ id: "", label: "No reminder" }, ...RHYTHMS.map(r => ({ id: r.id, label: r.name }))]} /> : null}
         {!existing && !company && domain && isCompanyDomain(domain) ? (
           <BasedCheck label={match ? `Link to ${companyLabel(match)}` : `Create and link ${companyNameFromDomain(domain)}`}
             description={domain} checked={linkCompany} onChange={setLinkCompany} />

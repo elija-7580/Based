@@ -30,6 +30,13 @@ function Steps({ value }: { value: ProjectWorkflow }) {
   </section>;
 }
 
+function workflowChoices(projects: AgentSnapshot["projects"]) {
+  return projects.filter(p => p.data.status === "active").flatMap(p => (p.data.workflows ?? []).filter(w => !w.disabled).map(value => {
+    const ref = projectWorkflowRef(p.id, value);
+    return { id: JSON.stringify(ref), label: p.name + " · " + value.name + " v" + value.version, ref, value };
+  }));
+}
+
 export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
   const [dialog, show] = useState<"save" | "draft" | "disable">();
   const [selected, select] = useState("");
@@ -42,10 +49,7 @@ export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
   const projects = snap.projects.filter(p => p.data.status === "active");
   const source = projects.find(p => p.id === plan?.data.projectID);
   const canSave = source && plan && !plan.data.foreign && planProgress(plan.data, snap.runs).status === "done";
-  const choices = projects.flatMap(p => (p.data.workflows ?? []).filter(w => !w.disabled).map(value => {
-    const ref = projectWorkflowRef(p.id, value);
-    return { id: JSON.stringify(ref), label: p.name + " · " + value.name + " v" + value.version, ref, value };
-  }));
+  const choices = workflowChoices(projects);
   const current = choices.find(c => c.id === selected);
   const target = projects.find(p => p.id === projectID);
   const lead = target?.data.lead;
@@ -127,4 +131,52 @@ export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
       </section>
     </BasedDialog>}
   </section>;
+}
+
+export function RoutineWorkflow({ client, snap, id, readOnly }: {
+  client: StoreClient; snap: AgentSnapshot; id: string; readOnly: boolean;
+}) {
+  const schedule = snap.schedules.find(s => s.id === id);
+  const [review, setReview] = useState<typeof schedule>();
+  const [selected, select] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!schedule) return null;
+  const { projectID, workflow, checkIn, conversation } = schedule.data;
+  const project = snap.projects.find(p => p.id === projectID && p.data.status === "active");
+  const choices = review ? workflowChoices(snap.projects) : [];
+  const current = choices.find(c => c.id === selected);
+  const label = workflow ? workflow.name + " v" + workflow.version : "Set workflow";
+  if (readOnly || !project || checkIn || conversation) return workflow ? <span className="t-meta">{label}</span> : null;
+  if (!workflow && !review && !snap.projects.some(p => p.data.status === "active" && p.data.workflows?.some(w => !w.disabled))) return null;
+  const disabled = !review || (!!selected && !current) || (!selected && !workflow) || selected === JSON.stringify(workflow);
+  const submit = async () => {
+    if (!review || busy || disabled) return;
+    setBusy(true);
+    try {
+      await client.agents({ op: "projectWorkflow", action: { kind: "bind", scheduleID: id, expected: review.data, ref: current?.ref ?? null } });
+      setReview(undefined);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <BasedButton label={label} variant="ghost" ariaLabel={"Workflow for " + schedule.name}
+      onClick={() => { setReview(schedule); select(workflow ? JSON.stringify(workflow) : ""); setError(""); }} />
+    {review && <BasedDialog open title={"Workflow for " + review.name} busy={busy} onClose={() => setReview(undefined)}
+      actions={<>
+        <BasedButton label="Cancel" disabled={busy} onClick={() => setReview(undefined)} />
+        <BasedButton label={selected ? "Use version" : "Remove workflow"} variant="primary" busy={busy} disabled={disabled} onClick={submit} />
+      </>}>
+      <section className="workflow-review">
+        <p>{project.name} · {review.data.prompt}</p>
+        <BasedPicker label="Workflow version" value={selected} options={[
+          { id: "", label: "Routine only" },
+          ...(selected && !current ? [{ id: selected, label: "Unavailable version" }] : []), ...choices,
+        ]} onChange={value => { select(value); setError(""); }} />
+        {current && <Steps value={current.value} />}
+        <p>Future runs use this version with the routine’s instructions and budget. Steps run in order in one run and must use the same skills. Any read-only step makes the entire run read-only.</p>
+        {error && <p role="alert">{error}</p>}
+      </section>
+    </BasedDialog>}
+  </>;
 }

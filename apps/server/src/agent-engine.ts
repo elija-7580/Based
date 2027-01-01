@@ -2,7 +2,7 @@
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { checkRunModel, AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
+import { modelDetails, ModelPolicyError, checkRunModel, AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
 import { kDrivePermits, kDriveTools } from "./kdrive-tools.js";
@@ -51,6 +51,23 @@ export function serverModelFor(ref: string | undefined, fallback: string): strin
   return ref.slice(0, slash) === "anthropic" && ref.length > slash + 1 ? ref.slice(slash + 1) : fallback;
 }
 
+// A direct stream has no run on which to hold and book API charges. With a workspace cap,
+// require a metered run even if a key is available. Re-read the rules on each provider call.
+function checkServerRequest(store: WorkspaceStore, ref: string, runID?: string) {
+  const cap = checkRunModel(store, ref);
+  if (!runID && cap !== undefined && !isLocalModel(ref.split("/")[0]!))
+    throw new ModelPolicyError("The workspace budget requires a metered agent run for this model.");
+}
+
+function guardedModel(store: WorkspaceStore, engine: ModelEngine, runID?: string) {
+  checkServerRequest(store, engine.label, runID);
+  const guarded = engine.withStream(provider => (messages, options) => {
+    checkServerRequest(store, provider.id + "/" + options.model, runID);
+    return provider.stream(messages, options);
+  });
+  return Object.assign(guarded, { modelRef: engine.label });
+}
+
 /** Engine-Fabrik für den AgentRunner des Servers. */
 export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOptions): AgentRunnerOptions["engine"] {
   const provider = new AnthropicProvider({ apiKey: o.apiKey, ...(o.baseURL ? { baseURL: o.baseURL } : {}), ...(o.fetch ? { fetch: o.fetch } : {}) });
@@ -61,7 +78,10 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail, { pdf: pdfTextNode })] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []), ...(o.github ? [o.github] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
-  return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy });
+  return (req) => {
+    if (req.model?.includes("/") && !/^anthropic\/\S+$/.test(req.model)) throw new Error("Selected provider unavailable.");
+    return guardedModel(store, new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy }), req.runID);
+  };
 }
 
 // MARK: Alle Anbieter (11.12.2026): Abo-Anmeldungen und API-Keys
@@ -99,6 +119,7 @@ export interface ServerProviderStatus {
   /** Der Schlüssel kam aus der App (shared-accounts.ts); `models` stehen damit auf allen Geräten im Chat. */
   shared?: true;
   models?: string[];
+  details?: ReturnType<typeof modelDetails>[];
 }
 
 export interface ServerAgentConfig {
@@ -224,17 +245,23 @@ export class ServerAgents {
 
   async chatProvider(ref: string) {
     const asked = splitRef(ref);
-    if (asked && this.fromApp(asked.kind)?.models.includes(asked.model)) {
-      checkRunModel(this.store, ref);
-      const provider = this.provider(asked.kind);
-      return provider && { provider, model: asked.model };
+    if (!asked) return;
+    if (!this.fromApp(asked.kind)?.models.includes(asked.model)) {
+      const model = resolveServerModel(await this.status());
+      if (!model.ready || model.source !== "server" || model.ref !== ref) return;
     }
-    const model = resolveServerModel(await this.status());
-    if (!model.ready || model.source !== "server" || model.ref !== ref) return undefined;
-    checkRunModel(this.store, ref);
-    const choice = splitRef(ref)!;
-    const provider = this.provider(choice.kind);
-    return provider && { provider, model: choice.model };
+    checkServerRequest(this.store, ref);
+    const inner = this.provider(asked.kind);
+    if (!inner) return;
+    const provider: AIProvider = {
+      id: inner.id, displayName: inner.displayName, models: inner.models, imageInput: inner.imageInput === true,
+      stream: async (messages, options) => {
+        if (options.model !== asked.model) throw new ModelPolicyError();
+        checkServerRequest(this.store, ref);
+        return inner.stream(messages, options);
+      },
+    };
+    return { provider, model: asked.model };
   }
 
   /** Weitere Agenten-CLIs dieses Servers (Gemini, OpenCode, Copilot …): alles außer Claude Code und Codex. */
@@ -294,8 +321,9 @@ export class ServerAgents {
       const workspace = (talk && isConversationTurn(talk) ? (talkTools ??= new WorkspaceTools(this.store, { commitmentApprovals: true })) : workspaceTools).host(req.runID);
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       // A run pinned to a subscription must never silently spend API credit on retry.
-      if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);
-      const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
+      if (asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);
+      if (req.model?.includes("/") && !asked) throw new Error("Invalid model selection.");
+      const choice = asked ?? await this.defaultChoice();
       if (!choice || !this.usable(choice.kind)) return undefined;
       const low = (this.c.env.BASED_AGENT_LOW_MODEL ?? "").trim();
       const lowRef = splitRef(low);
@@ -352,7 +380,7 @@ export class ServerAgents {
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;
       const own = attributeMemories(host, { id, name, runID: req.runID });
-      return Object.assign(new ModelEngine({ provider, model, tools: hiding ? hiding.guard(own) : own, policy: req.policy }), { modelRef: choice.kind + "/" + model });
+      return guardedModel(this.store, new ModelEngine({ provider, model, tools: hiding ? hiding.guard(own) : own, policy: req.policy }), req.runID);
     };
   }
 
@@ -396,6 +424,11 @@ export class ServerAgents {
     if (selected && def) {
       selected.isDefault = true;
       if (selected.ready && def.model) selected.model = def.model;
+    }
+    for (const row of out) {
+      const models = new Set([...(row.models ?? []), ...(row.model ? [row.model] : [])]);
+      const access = row.kind === "plan" ? "subscription" : isLocalModel(row.id) ? "local" : "api";
+      if (models.size) row.details = [...models].map(model => modelDetails(row.id, model, access));
     }
     return out;
   }

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { createContext, useContext, useRef, useState } from "react";
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
+import { pastedSecret } from "@based/brain/secrets";
 import { copyText } from "../shell/copyText.js";
 import { fieldError, sortedRows, type Field, type parseAnswerBlock } from "./answerBlockFormat.js";
 import "./answer-block.css";
@@ -9,31 +10,36 @@ import "./answer-block.css";
 // Only the host knows the conversation and the persisted question identity.
 // It must submit an ordinary message and confirm it before resolving.
 export const AnswerReply = createContext<((code: string) => {
-  key: string; conversation: string; answered: boolean; send: (text: string) => Promise<boolean>;
+  draft?: string[][]; remember?: (values: string[][] | undefined) => void;
+  key: string; suffix?: string; conversation: string; answered: boolean; send: (text: string) => Promise<boolean>;
 } | undefined) | undefined>(undefined);
 
 function Reply({ title, fields, target }: {
   title: string; fields: Field[]; target: ReturnType<NonNullable<React.ContextType<typeof AnswerReply>>>;
 }) {
-  const [values, setValues] = useState<string[][]>(() => fields.map(() => []));
+  const [values, setValues] = useState<string[][]>(() => target?.draft ?? fields.map(() => []));
   const [checked, setChecked] = useState(false);
   const [status, setStatus] = useState<"idle" | "busy" | "failed" | "copied" | "sent">("idle");
   const pending = useRef(false);
   const errors = fields.map((field, i) => fieldError(field, values[i]!));
-  const text = [title, ...fields.map((field, i) => field.label + ": " + values[i]!.join(", ").trim())].join("\n");
+  const text = [title, ...fields.map((field, i) => field.label + ": " + values[i]!.join(", ").trim())].join("\n") + (target?.suffix ?? "");
+  const secret = target && pastedSecret(text);
   const busy = status === "busy";
   if (target?.answered || status === "sent") return <span role="status">Answered</span>;
   function change(index: number, next: string[]) {
     setStatus("idle");
-    setValues(current => current.map((v, i) => i === index ? next : v));
+    const updated = values.map((v, i) => i === index ? next : v);
+    setValues(updated);
+    target?.remember?.(pastedSecret(updated.flat().join("\n")) ? undefined : updated);
   }
   async function submit() {
     setChecked(true);
-    if (pending.current || errors.some(Boolean)) return;
+    if (pending.current || secret || errors.some(Boolean)) return;
     pending.current = true;
     setStatus("busy");
     try {
       const ok = await (target ? target.send(text) : copyText(text));
+      if (ok) target?.remember?.(undefined);
       setStatus(ok ? target ? "sent" : "copied" : "failed");
     } catch { setStatus("failed"); }
     finally { pending.current = false; }
@@ -54,8 +60,9 @@ function Reply({ title, fields, target }: {
       </div>;
     })}
     {target && <strong>Reply to {target.conversation}</strong>}
-    {!errors.some(Boolean) && <div className="answer-block-preview">{text}</div>}
-    <BasedButton label={target ? "Send reply" : "Copy reply"} busy={busy} onClick={() => void submit()} />
+    {secret && <span role="alert">Remove the key before sending.</span>}
+    {!secret && !errors.some(Boolean) && <div className="answer-block-preview">{text}</div>}
+    <BasedButton label={target ? "Send reply" : "Copy reply"} busy={busy} disabled={!!secret} onClick={() => void submit()} />
     {status === "copied" && <span role="status">Copied. Paste into your chat to send.</span>}
     {status === "failed" && <span role="alert">{target ? "Couldn’t send." : "Couldn’t copy."} Your answers are still here.</span>}
   </>;

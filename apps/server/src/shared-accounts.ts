@@ -128,6 +128,7 @@ export class SharedAccounts {
   private readonly request: typeof fetch;
   private readonly now: () => number;
   private readonly renewing = new WeakMap<ConnectionRow, Promise<void>>();
+  private readonly toolGrants = new WeakMap<ConnectionRow, AbortController>();
   private readonly lifetimes = new WeakMap<ConnectionRow, AbortController>();
 
   private readonly listeners = new Set<() => void>();
@@ -197,6 +198,18 @@ export class SharedAccounts {
   connectionLifetime(id: string): AbortSignal {
     const row = this.data.connections.find(r => r.id === id);
     return row ? this.lifetime(row) : AbortSignal.abort();
+  }
+
+  /** A change to AI permissions cancels tool calls without interrupting the personal file view. */
+  toolLifetime(id: string): AbortSignal {
+    const row = this.data.connections.find(r => r.id === id);
+    if (!row) return AbortSignal.abort();
+    let grant = this.toolGrants.get(row);
+    if (!grant) {
+      grant = new AbortController();
+      this.toolGrants.set(row, grant);
+    }
+    return AbortSignal.any([this.lifetime(row), grant.signal]);
   }
 
   private retire(row: ConnectionRow) {
@@ -324,6 +337,10 @@ export class SharedAccounts {
   setDriveAccess(id: string, access: DriveAccess): SharedConnectionInfo {
     const row = this.data.connections.find((r) => r.id === id && r.url === DRIVE_MCP_URL);
     if (!row) throw new SharedAccountError("This connection is not on the server.", 404);
+    if ((row.access ?? "read") !== access) {
+      this.toolGrants.get(row)?.abort();
+      this.toolGrants.delete(row);
+    }
     row.access = access;
     this.save();
     return info(row);

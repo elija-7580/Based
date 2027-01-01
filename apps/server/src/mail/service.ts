@@ -1180,7 +1180,7 @@ export class MailService implements MailApi {
     return driveRequest(this.options.googleFetch ?? fetch, input.url, token, signal, input.upload);
   }
 
-  startGmail(given: GmailStart) {
+  startGmail(given: GmailStart, device?: string) {
     const old = given.accountID ? this.grantOf(this.requireAccount(given.accountID)) : undefined;
     // „Google Calendar“ zu einer bestehenden Anmeldung: eine erneute Zustimmung, und was nicht genannt ist, bleibt –
     // Kontakte, Kalender und die Werkzeuge samt ihren Schlüsseln (die Verknüpfungen der Geräte gelten weiter).
@@ -1194,16 +1194,19 @@ export class MailService implements MailApi {
     if (input.accountID && input.includeCalendar === undefined && old?.calendar)
       throw new MailError("Update Based to choose whether to keep Google Calendar when signing in again.", 409);
     const email = input.accountID ? this.requireAccount(input.accountID).email : input.email;
-    return this.gmail.begin({ ...input, email }, client);
+    return this.gmail.begin({ ...input, email }, client, device);
   }
 
-  async finishGmail(state: string, code: string, hasStandaloneContacts?: (email: string) => boolean): Promise<MailAccount> {
-    const { email, accountID, grant, access, includeContacts, includeCalendar } = await this.gmail.finish(state, code);
+  async finishGmail(state: string, code: string, hasStandaloneContacts?: (email: string) => boolean, device?: string, current: () => boolean = () => true): Promise<MailAccount> {
+    const { email, accountID, grant, access, includeContacts, includeCalendar } = await this.gmail.finish(state, code, device);
+    const revoked = () => new MailError("Your session changed. Sign in again.", 403);
+    if (!current()) throw revoked();
     const duplicate = () => includeContacts && hasStandaloneContacts?.(email);
     const conflict = () => new MailError("Google Contacts is already connected. Sign in with Gmail only or disconnect the separate contact account first.", 409);
     if (duplicate()) throw conflict();
     await this.verify(this.gmail.credentials(email, grant, () => true, () => undefined, access), email);
     if (this.closed) throw new MailError("The server is shutting down.", 503);
+    if (!current()) throw revoked();
     if (accountID) {
       this.googleClient(accountID);
       await this.dropWorker(accountID);
@@ -1219,9 +1222,10 @@ export class MailService implements MailApi {
       state: old?.paused ? "paused" : "connecting", stateText: undefined, firstSyncDone: old?.firstSyncDone ?? false,
     };
     // A standalone account may have been enrolled while verifying IMAP and stopping IDLE.
-    if (duplicate()) {
+    const expired = !current();
+    if (expired || duplicate()) {
       if (old && !old.paused && this.started && !this.closed) this.worker(id).start();
-      throw conflict();
+      throw expired ? revoked() : conflict();
     }
     const saved: GmailGrant = { ...grant, ...(includeCalendar ? { calendar: true as const } : {}), ...(includeContacts ? {
       contactsID: (old && this.contactsID(old)) || "gmail-" + randomBytes(12).toString("hex"),

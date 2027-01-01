@@ -39,7 +39,9 @@ export function meteredEngine(
       const count = messages.reduce((sum, m) => sum + (m.images?.length ?? 0), 0);
       const billable = count ? messages.map(m => m.images ? { ...m, images: undefined } : m) : messages;
       const inputTokens = new TextEncoder().encode(JSON.stringify([billable, opts.tools])).length + 256 + count * ContextBudget.imageTokens;
-      const amount = estimateCost(model, { inputTokens, outputTokens: opts.maxTokens });
+      // Cache hits are unknown before dispatch. Reserve for a full write on supported routes.
+      const amount = estimateCost(model, { inputTokens, outputTokens: opts.maxTokens,
+        ...(opts.cache && provider.id === "anthropic" && { cacheWriteTokens: inputTokens }) });
       await reserve(amount, model);
       try {
         if (opts.signal?.aborted) throw new AbortError();

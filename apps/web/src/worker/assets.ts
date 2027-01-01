@@ -40,9 +40,9 @@ export class MemoryAssetStore implements AssetStore {
 const DB_NAME = "based-assets";
 const STORE = "files";
 
-function open(factory: IDBFactory): Promise<IDBDatabase> {
+function open(factory: IDBFactory, name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = factory.open(DB_NAME, 1);
+    const req = factory.open(name, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error("IndexedDB unavailable"));
@@ -59,11 +59,11 @@ const done = <T>(req: IDBRequest<T>): Promise<T> =>
 /** Speicher in IndexedDB. Die Verbindung entsteht beim ersten Zugriff; Fehler (privates Fenster, Kontingent) kommen als Ablehnung. */
 export class IDBAssetStore implements AssetStore {
   private db: Promise<IDBDatabase> | undefined;
-  constructor(private readonly factory: IDBFactory = globalThis.indexedDB) {}
+  constructor(private readonly factory: IDBFactory = globalThis.indexedDB, private readonly name = DB_NAME) {}
 
   private conn(): Promise<IDBDatabase> {
     if (!this.factory) return Promise.reject(new Error("IndexedDB unavailable"));
-    this.db ??= open(this.factory).catch((e: unknown) => {
+    this.db ??= open(this.factory, this.name).catch((e: unknown) => {
       this.db = undefined;
       throw e;
     });

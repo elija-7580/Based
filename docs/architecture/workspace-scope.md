@@ -30,5 +30,14 @@ Kontext. Sie verleihen keine Rechte. Ältere Clients ohne Header unterliegen wei
 
 Die Prüfung verhindert versehentliche Verwechslungen auf den unterstützten Pfaden. Sie schützt nicht vor einem
 manipulierten Server. Die erste Zuordnung einer alten Datei ohne Kennung lässt sich nicht nachträglich beweisen.
-Getrennte lokale Dateien, Tabs und Entwürfe je Konto, ein Wechselassistent, Widerruf in laufenden Aufträgen,
-Team- und Feldrechte sowie der vollständige Abgleich von Suche, Export, Anhängen und Agenten bleiben eigene Prüfungen.
+
+## Lokaler Wechsel im Web
+
+Das Workspace-Menü wechselt zwischen drei festen lokalen Speicherplätzen. Der erste öffnet die bisherige Datei.
+Dateien, Tabs, Entwürfe und Suchzustand sind pro Platz getrennt. Andere Tabs müssen den Dateipool freigeben.
+Ein Speicherplatz ist keine Zugriffsschranke für Personen mit demselben Browserprofil. Die Serverrechte
+gelten unabhängig von der Wahl des Platzes. [Wechsel mit gleichnamigen Seiten](../../apps/web/e2e/workspace-slots.spec.ts)
+
+Laufende Downloads prüfen entzogene Freigaben erneut. Der Entzug kann bereits übertragene Daten nicht zurückholen.
+Offen bleiben ein Verzeichnis der Organisationen, der native Wechsel, laufende Agentenaufträge, Team- und Feldrechte
+sowie der vollständige Abgleich von Suche, Export und Anhängen.

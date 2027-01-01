@@ -169,6 +169,7 @@ export interface RunData {
   foreign?: boolean;
   /** Woher eine Nachricht im Gespräch kam, wenn nicht aus der App (heute nur „mail“). */
   via?: string;
+  projectComment?: { pageID: string; threadID: string; revision: string };
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
   conversation?: string;
@@ -286,6 +287,7 @@ export interface SquadData {
 }
 
 export interface ScheduleData {
+  workflow?: import("./workflows.js").ProjectWorkflowRef;
   /** Target of future runs only. */
   deviceID?: string;
   /** Ceiling for one run. Otherwise use the task budget of the workspace. */

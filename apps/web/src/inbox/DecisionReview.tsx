@@ -68,7 +68,7 @@ export function DecisionReview({ cards, initial, client, snap, writable, onClose
     setBusy(true);
     try {
       const live = client.getState();
-      if (!writable || live.status.state === "readonly" || !live.agents || !stillOpen(live.agents, card)) throw new Error("Decision changed");
+      if (!writable || !live.ready || live.status.state === "readonly" || !live.agents || !stillOpen(live.agents, card)) throw new Error("Decision changed");
       await send();
       setAnswered(previous => new Set(previous).add(card.version));
     } catch (e) {
@@ -106,6 +106,7 @@ export function DecisionReview({ cards, initial, client, snap, writable, onClose
     onPointerDownCapture={e => {
       press.current = { version: card?.version, button: (e.target as Element).closest("button") };
     }}
+    onPointerCancelCapture={() => { press.current = { version: undefined, button: null }; }}
     onClickCapture={e => {
       // A touch can outlast the timer, even across a round trip back to the same question.
       // Keyboard and assistive activation have no pointer press.

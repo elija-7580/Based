@@ -41,7 +41,7 @@ export async function applyCommitment(store: WorkspaceStore, runID: string, inpu
   const authorized = () => {
     const run = getRecord<RunData>(store, RUN_TYPE, runID)?.data;
     if (signal?.aborted || run?.status !== "running" || !run.lease || run.lease.until <= store.now() ||
-        !isConversationTurn(run) || run.agentID !== MAIN_AGENT_ID || run.grantedCall?.name !== name ||
+        run.external || run.projectID || !isConversationTurn(run) || run.agentID !== MAIN_AGENT_ID || run.grantedCall?.name !== name ||
         !canonicalEqual(run.grantedCall.arguments, input)) throw new ToolError("Confirm this change in the main conversation.");
     return run.lease.owner;
   };

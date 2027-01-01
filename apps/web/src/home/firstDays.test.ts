@@ -91,6 +91,32 @@ describe("firstDays", () => {
     expect(firstDays.get()).toEqual(mark);
   });
 
+  it("isolates the task and guide in each local workspace", async () => {
+    firstDays.set(mark);
+    vi.stubGlobal("location", { search: "?workspace=2" });
+    vi.resetModules();
+    const other = (await import("./firstDays.js")).firstDays;
+    expect(other.get()).toBeUndefined();
+    other.set({ startedAt: TUE, guide: "team" });
+    firstDays._reset();
+    expect(firstDays.get()).toEqual(mark);
+    expect(kept.has("w2-based.firstDays")).toBe(true);
+    vi.resetModules();
+  });
+
+  it("keeps explicit setup checks on this device when switching guides", () => {
+    firstDays.set({ ...mark, guide: "team" });
+    firstDays.check("members", true);
+    firstDays.check("client", true);
+    firstDays.update({ guide: "freelance" });
+    firstDays._reset();
+    expect(firstDays.get()).toEqual({ ...mark, guide: "freelance", checked: ["members", "client"] });
+    firstDays.check("client", false);
+    firstDays.update({ guide: "team" });
+    firstDays._reset();
+    expect(firstDays.get()?.checked).toEqual(["members"]);
+  });
+
   it("verschwindet nach 14 Tagen; ein unlesbarer Merker zeigt nichts", () => {
     expect(firstDaysShown({ startedAt: MON }, at(17, 23))).toBe(true);
     expect(firstDaysShown({ startedAt: MON }, at(18))).toBe(false);

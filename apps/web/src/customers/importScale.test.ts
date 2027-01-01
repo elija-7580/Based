@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { createPipeline, deals, importContacts, overview, saveDeal } from "@based/brain/crm";
+import { keysBetween, makeBlock, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { P, pv, salesSummary, createPipeline, deals, importContacts, overview, saveDeal } from "@based/brain/crm";
 import { expect, it } from "vitest";
 import { contactsFromCSV, peopleCSV } from "./csv.js";
 
@@ -27,4 +27,23 @@ it.runIf(process.env.BASED_CRM_SCALE === "1")("@perf stage 10,000 contacts with 
   for (let i = 0; i < 101; i++) store.undo();
   expect(overview(store)).toMatchObject({ companies: [], people: [] });
   expect(deals(store, Date.now())).toHaveLength(0);
+}, 60_000);
+
+it.runIf(process.env.BASED_CRM_SCALE === "1")("@perf reports 100,000 live deals with bounded source detail", () => {
+  const store = new WorkspaceStore({ node: "sales", persistence: new MemoryPersistence() });
+  const p = createPipeline(store, "Sales", "company", ["Demo", "Won", "Lost"]);
+  const keys = keysBetween(100_000, undefined, undefined);
+  const now = store.now();
+  store.transact("Fixture", tx => {
+    keys.forEach((sk, i) => tx.put({ kind: "block", data: makeBlock({
+      id: crypto.randomUUID(), type: "page", parent: "d:" + p.id, sk, text: "Deal",
+      values: { [P.revenue]: pv("number", 100), [P.stage]: pv("select", p.stages[i % 4 < 2 ? 0 : i % 4 - 1]!.id) },
+    }, now) }));
+  }, { undoable: false });
+  const start = performance.now();
+  const result = salesSummary(store, Date.now(), { pipelineID: p.id, state: "open", limit: 50 });
+  console.info("CRM report", { elapsedMs: performance.now() - start });
+  expect(result.pipelines[0]).toMatchObject({ open: { count: 50_000, amount: 5_000_000, weighted: 2_000_000 }, won: { count: 25_000 }, lost: { count: 25_000 } });
+  expect(result.detail?.total).toBe(50_000);
+  expect(result.detail?.rows).toHaveLength(50);
 }, 60_000);

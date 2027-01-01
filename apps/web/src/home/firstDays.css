@@ -27,3 +27,5 @@
 .first-days section p { margin: var(--space-2) 0; }
 .first-days .backlink .backlink-title { white-space: normal; overflow-wrap: anywhere; }
 .first-days .backlink { height: auto; min-height: var(--control-md); }
+.first-days-guide-step { display: flex; align-items: center; gap: var(--space-2); }
+.first-days-guide-step > :last-child { flex: 1; min-width: 0; }

@@ -1,6 +1,7 @@
 // BSD-153: was die Web-Shell im Browser behält (nicht im Workspace): Gerätekennung, Sync-Server, zuletzt geöffnete
 // Seiten, aufgeklappte Seiten in der Seitenleiste. Alles über localStorage; scheitert das (privater Modus), gilt es
 // nur für diese Sitzung. Ausnahme: Sync-Server und Token liegen verschlüsselt in IndexedDB (secrets.ts).
+import { activeSlot, workspaceKey } from "./localWorkspace.js";
 import { WELCOME_TITLE } from "./names.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { indexedDBKV, memoryKV, SecretStore } from "./secrets.js";
@@ -16,7 +17,7 @@ function storage(): Storage | undefined {
 
 function read<T>(key: string, fallback: T): T {
   try {
-    const raw = storage()?.getItem(key);
+    const raw = storage()?.getItem(workspaceKey(key));
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
@@ -25,8 +26,8 @@ function read<T>(key: string, fallback: T): T {
 
 function write(key: string, value: unknown) {
   try {
-    if (value === undefined) storage()?.removeItem(key);
-    else storage()?.setItem(key, JSON.stringify(value));
+    if (value === undefined) storage()?.removeItem(workspaceKey(key));
+    else storage()?.setItem(workspaceKey(key), JSON.stringify(value));
   } catch {
     // nur für diese Sitzung
   }
@@ -59,7 +60,7 @@ export const lazyStoreSetting = {
 };
 
 let secrets: SecretStore | undefined;
-const secretStore = () => (secrets ??= new SecretStore(typeof indexedDB === "undefined" ? memoryKV() : indexedDBKV(undefined, { mayBeMissing: () => read<unknown>(SYNC_SAVED, false) !== true })));
+const secretStore = () => (secrets ??= new SecretStore(typeof indexedDB === "undefined" ? memoryKV() : indexedDBKV(workspaceKey("based-secrets"), { mayBeMissing: () => read<unknown>(SYNC_SAVED, false) !== true })));
 /** Die verschlüsselte Ablage (IndexedDB; ohne IndexedDB nur für diese Sitzung im Speicher – nie Klartext im localStorage). */
 export const secretVault = (): SecretStore => secretStore();
 let syncCache: SyncConfig | undefined;
@@ -117,7 +118,7 @@ export const syncConfig = {
     const rev = syncRev;
     try {
       const s = secretStore();
-      if (!noMigrate) await s.migrate(storage());
+      if (!noMigrate && activeSlot === 1) await s.migrate(storage());
       const read = await s.getSync();
       if (rev !== syncRev) return this.load();
       syncCache = read;
@@ -361,7 +362,7 @@ globalThis.window?.addEventListener?.("storage", (e) => {
 function devicePref<T>(key: string, fallback: T, valid: (v: unknown) => v is T) {
   const listeners = new Set<() => void>();
   let cache: { v: T } | undefined;
-  devicePrefs.set(key, () => { cache = undefined; listeners.forEach((fn) => fn()); });
+  devicePrefs.set(workspaceKey(key), () => { cache = undefined; listeners.forEach((fn) => fn()); });
   return {
     get: (): T => {
       if (!cache) {
@@ -477,7 +478,7 @@ export const guestDeviceNode = (id: string) => ({
 export const OLD_EDITOR_KEYS = ["based.newEditor", "based.legacyEditor"] as const;
 export function migrateEditorPref() {
   try {
-    for (const key of OLD_EDITOR_KEYS) storage()?.removeItem(key);
+    for (const key of OLD_EDITOR_KEYS) storage()?.removeItem(workspaceKey(key));
   } catch {
     // ohne Speicher gilt ohnehin der Standard
   }

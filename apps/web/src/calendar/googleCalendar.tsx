@@ -32,9 +32,15 @@ export async function addGoogleCalendar(mailbox: string, signal: AbortSignal = n
   await caldavStore().load(true);
   if (signal.aborted) return undefined;
   const state = caldavStore().getState();
+  const linked = state.accounts.find(a => a.auth === "google" && a.mailbox === mailbox);
   if (state.server?.url !== server.url || state.server.token !== server.token || state.unread ||
-      !state.accounts.some(a => a.auth === "google" && a.mailbox === mailbox)) {
+      !linked) {
     throw new Error("Calendar access was not confirmed for this Google account. Check the calendar permission and try again.");
+  }
+  const problem = state.problems.find(p => p.account === linked.id);
+  if (problem || state.failed || !state.read) {
+    throw new Error(problem?.pending ? "Google sign-in complete. Calendars are still loading. Check Connections for progress."
+      : "Google sign-in complete, but calendars could not be read. Choose Check again in Connections.");
   }
   return account;
 }

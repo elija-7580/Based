@@ -200,3 +200,11 @@ test("a held touch cannot confirm a successor after the guard expires and two de
   flushSync(() => { release(); });
   expect(runtime.answer).toHaveBeenCalledWith("t2", "Second", { questionAt: 98 });
 });
+
+test("a cancelled touch cannot become a confirmation even on the same card", () => {
+  render(); click("Review one by one"); arm(); click("First");
+  const confirm = button("Confirm answer")!;
+  for (const type of ["pointerdown", "pointercancel"]) confirm.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  expect(confirm.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))).toBe(false);
+  expect(runtime.answer).not.toHaveBeenCalled();
+});

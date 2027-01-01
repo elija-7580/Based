@@ -34,6 +34,7 @@ export type SecurityNotice = Period & {
   /** Nummer der ersten Auslösung, null bei abgeschnittenem Zeitfenster (kein Nachholen). */
   triggered: number | null;
 } & (
+  | { source: "sign_in"; rule: "access_locked"; urgency: "urgent"; accuracy: "audit_entries" }
   | { source: "sign_in"; rule: "success_after_failures"; urgency: "urgent"; accuracy: "minimum" }
   | { source: "agents"; rule: "repeated_denial"; urgency: "normal"; accuracy: "audit_entries"; tool: Tool; runID?: string }
 );
@@ -59,7 +60,7 @@ export function securityNotices(audit: Pick<AuditLog, "list">, context: Context,
       for (const row of page.entries) {
         if (row.at > now || row.at < since) continue;
         if (row.action === "log_entries_missed") partial = true;
-        if (["sign_in_failed", "sign_in", "agent_request_denied"].includes(row.action)) rows.set(row.seq, row);
+        if (["access_locked", "sign_in_failed", "sign_in", "agent_request_denied"].includes(row.action)) rows.set(row.seq, row);
       }
       if (!page.more) break;
       const next = page.entries.at(-1)?.seq;
@@ -79,6 +80,14 @@ export function securityNotices(audit: Pick<AuditLog, "list">, context: Context,
       const { at, seq, actor, target } = row;
       const window = Math.floor(at / WINDOW);
       const trigger = window === truncatedWindow ? null : seq;
+      if (row.action === "access_locked") {
+        const id = key(context.scope, window, "access_locked", "server");
+        const previous = notices.get(id);
+        notices.set(id, { id, triggered: previous ? previous.triggered : trigger,
+          first: previous?.first ?? at, last: at, count: (previous?.count ?? 0) + 1,
+          source: "sign_in", rule: "access_locked", urgency: "urgent", accuracy: "audit_entries" });
+        continue;
+      }
       if (row.action === "agent_request_denied") {
         if (target?.kind !== "run" || !target.id) continue;
         const tool = tools.find((name) => name === row.detail?.tool);

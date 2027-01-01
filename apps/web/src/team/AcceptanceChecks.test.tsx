@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
+import { createPage, MemoryPersistence, renamePage, WorkspaceStore } from "@based/core";
 import type { AgentSnapshot } from "@based/brain";
 import { expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { mount } from "../shell/testDom.js";
-import type { ShellState, StoreClient } from "../worker/client.js";
+import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { AcceptanceChecks } from "./AcceptanceChecks.js";
-import { manualChecks, type ManualCheck } from "./acceptanceEvidence.js";
+import { manualChecks, pageRevision, type ManualCheck } from "./acceptanceEvidence.js";
 
 const guest = vi.hoisted(() => ({ value: false }));
 vi.mock("../shell/guest.js", () => ({ isGuest: () => guest.value }));
@@ -122,4 +123,22 @@ it("invalidates changed step instructions and preserves earlier evidence for jus
     expect(view.text()).toContain("Previous version");
     expect(view.text()).toContain(review.note);
   } finally { view.unmount(); }
+});
+
+it("tracks the selected Based page and expires only its criterion after an edit, even on a late confirmation", () => {
+  const { book, state } = fixture();
+  const store = new WorkspaceStore({ node: "one", persistence: new MemoryPersistence() });
+  const pageID = createPage(store, { title: "Original" });
+  state.titles = new Map([[pageID, "Original"]]);
+  const release = vi.fn();
+  const page = { pageID, store, hold: () => release } as unknown as PageReplica;
+  const check = { ...review, artifact: "page" as const, revision: pageRevision(page) };
+  const [first, second, third] = book.read("p");
+  expect(book.record(first!, check, page)).toBe(true);
+  expect(book.record(second!, review)).toBe(true);
+  renamePage(store, pageID, "Updated");
+  expect(book.read("p").map(c => c.status)).toEqual(["stale", "confirmed", "unchecked"]);
+  expect(release).toHaveBeenCalledOnce();
+  expect(book.record(third!, check, page)).toBe(false);
+  expect(book.record(book.read("p")[0]!, { ...check, revision: pageRevision(page) }, page)).toBe(true);
 });

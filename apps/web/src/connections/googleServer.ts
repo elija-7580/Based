@@ -24,6 +24,8 @@ export function readLink(raw: string | undefined): Link | undefined {
 export function workspaceFetch(c: Connection, raw: string | undefined): typeof fetch | undefined {
   const link = readLink(raw);
   if (!link) return;
+  // A live MCP session belongs to the login that initialized it, even at the same server URL.
+  let sessionToken: string | undefined;
   return async (url, init) => {
     if (!trustedGoogleService(c) || link.service !== c.data.catalogID || String(url) !== c.data.url)
       throw Error("Google service changed. Reconnect Gmail.");
@@ -31,12 +33,16 @@ export function workspaceFetch(c: Connection, raw: string | undefined): typeof f
     const { serverAccess } = await import("../mail/store.js");
     const server = await serverAccess();
     if (!server || server.url !== link.server) throw Error("Reconnect to the original Based server.");
+    sessionToken ??= server.token;
+    if (server.token !== sessionToken) throw Error("Your Based account changed. Reconnect Google Workspace.");
     const { gmailRequest } = await import("../mail/gmail.js");
     const headers = new Headers(init.headers);
     const reply = await gmailRequest<{ status: number; type?: string; session?: string; body: string }>(server, "workspace", {
       accountID: link.accountID, service: link.service, key: link.key, message: JSON.parse(init.body),
       session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
     }, init.signal ?? undefined);
+    const active = await serverAccess();
+    if (active?.url !== link.server || active.token !== sessionToken) throw Error("Your Based account changed. Reconnect Google Workspace.");
     const response = new Headers({ "Content-Type": reply.type ?? "application/json" });
     if (reply.session) response.set("mcp-session-id", reply.session);
     return new Response(reply.body || null, { status: reply.status, headers: response });

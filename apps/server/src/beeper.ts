@@ -19,8 +19,8 @@ const message = z.object({
 });
 const query = z.discriminatedUnion("read", [
   z.object({ read: z.literal("accounts") }).strict(),
-  z.object({ read: z.literal("chats"), accountID: id, cursor: id.optional() }).strict(),
-  z.object({ read: z.literal("messages"), accountID: id, chatID: id.refine(v => v !== "." && v !== ".."), cursor: id.optional() }).strict(),
+  z.object({ read: z.literal("chats"), accountID: id, userID: id.optional(), cursor: id.optional() }).strict(),
+  z.object({ read: z.literal("messages"), accountID: id, userID: id.optional(), chatID: id.refine(v => v !== "." && v !== ".."), cursor: id.optional() }).strict(),
 ]);
 
 class BeeperError extends Error {}
@@ -53,7 +53,7 @@ export async function readBeeper(input: z.infer<typeof query>, token: string, si
   const accounts = z.array(account).parse(await get("accounts"));
   if (input.read === "accounts") return { accounts };
   const selected = accounts.find(a => a.accountID === input.accountID);
-  if (!selected || (selected.status && !["connected", "backfilling"].includes(selected.status))) {
+  if (!selected || (input.userID && selected.user.id !== input.userID) || (selected.status && !["connected", "backfilling"].includes(selected.status))) {
     throw new BeeperError("Reconnect this account in Beeper and choose it again.");
   }
   const params = new URLSearchParams();

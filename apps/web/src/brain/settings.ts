@@ -1,5 +1,6 @@
 // Einstellungen des Agent Brain auf diesem Gerät (localStorage, nichts Geheimes): Privacy-Redact (opt-in, BSD-199),
 // automatische Skill-Auswahl (BSD-198), Memory-Vorschläge (BSD-163) und die Korrekturen an Skill-Chips.
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { REDACT_KINDS, type RedactKind, type SkillCorrection } from "@based/brain";
 
 export interface BrainSettings {
@@ -32,8 +33,8 @@ export const DEFAULT_BRAIN_SETTINGS: BrainSettings = {
   memories: { suggest: false },
 };
 
-const KEY = "based.brain";
-const CORRECTIONS_KEY = "based.brain.corrections";
+const KEY = workspaceKey("based.brain");
+const CORRECTIONS_KEY = workspaceKey("based.brain.corrections");
 const MAX_CORRECTIONS = 200;
 
 function read<T>(key: string): T | undefined {

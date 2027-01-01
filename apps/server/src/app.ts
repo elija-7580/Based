@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
-import { pipeline } from "node:stream";
+import { pipeline, Transform } from "node:stream";
 import { createServer, type Server } from "node:http";
 import { httpDefaults, privateResponse } from "./http-policy.js";
 import { tmpdir } from "node:os";
@@ -378,6 +378,9 @@ export function createApp(opts: AppOptions): App {
   const router = new Router({ refuse: (caller, method, path, req) => {
     const workspace = req.headers["x-based-workspace"], member = req.headers["x-based-member"];
     if ((workspace !== undefined && workspace !== workspaceID) || (member !== undefined && member !== scopeOf(caller)?.memberID)) return "Workspace or account changed";
+    // Server-wide connections are personal until a separate delegation can be proved.
+    if (caller.kind !== "shared" && /^\/(?:connections\/v1|accounts\/v1|mail\/v1|calendar\/v1|contacts\/v1|local\/bridge)(?:\/|$)/.test(path)
+      && members.byDevice(caller.device)) return "This connection belongs to another account";
     if (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device)) return "Only the owner can do this on this server";
     return undefined;
   }, within: (caller, run, at) => audit.within(() => actorOf(caller), async () => {
@@ -697,7 +700,15 @@ export function createApp(opts: AppOptions): App {
       });
       if (found.size === 0) res.end();
       // `pipeline` schließt die Datei auch, wenn der Empfänger mittendrin auflegt.
-      else pipeline(createReadStream(found.path, { start, end }), res, () => {});
+      else if (caller?.kind === "shared") {
+        const check = new Transform({
+          transform(chunk, _encoding, done) {
+            if (!guestMayRead(caller, hash)) return done(new Error("Access ended"));
+            done(null, chunk);
+          },
+        });
+        pipeline(createReadStream(found.path, { start, end }), check, res, () => {});
+      } else pipeline(createReadStream(found.path, { start, end }), res, () => {});
       return undefined;
     }), { access: "shared" },
   );
@@ -900,6 +911,7 @@ export function createApp(opts: AppOptions): App {
   signOutExpired();
   const companySweep = setInterval(signOutExpired, 60_000);
   companySweep.unref();
+  router.guard.onLock = () => { audit.add("access_locked", { actor: SERVER_ACTOR }); };
   registerAudit(router, audit, mainOnly, opts.nowMillis);
   router.add("GET", "/audit/v1/notices", ({ caller }) => {
     const result = securityNotices(audit, {
@@ -1046,8 +1058,9 @@ export function createApp(opts: AppOptions): App {
       const needsLinked = methods.includes("tools/list") || (needsTools && body.includes("mcp__"));
       const linkedTools = scope ? connections.host(scope) : undefined;
       if (!needsLinked) linkedTools?.catch(() => undefined);
+      const personal = caller && caller.kind !== "shared" && !members.byDevice(caller.device);
       const [own, linked, plan] = needsTools
-        ? await Promise.all([mcpTools(scope !== undefined), needsLinked ? linkedTools : undefined, scope?.() ? planTools(run, scope) : undefined]) : [];
+        ? await Promise.all([personal ? mcpTools(scope !== undefined) : undefined, needsLinked ? linkedTools : undefined, scope?.() ? planTools(run, scope) : undefined]) : [];
       const hosts = [own, plan, linked].filter((h) => h !== undefined);
       const extra = hosts.length ? combineToolHosts(...hosts) : undefined;
       const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;

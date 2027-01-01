@@ -213,6 +213,10 @@ for (const theme of ["light", "dark"] as const) {
     await form.getByRole("button", { name: "Cancel" }).click();
     await expect(suggested.locator("li")).toHaveCount(2);
     await suggested.getByRole("button", { name: "Review Omar Haddad" }).click();
+    const company = form.getByRole("checkbox", { name: /Link to Acme/ });
+    await expect(company).not.toBeChecked();
+    await company.click();
+    await expect(company).toBeChecked();
     await form.getByRole("button", { name: "Create person" }).click();
     await expect(page.getByTestId("customer-name")).toHaveText("Omar Haddad");
 

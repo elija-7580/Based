@@ -79,3 +79,28 @@ it("opens the original turn and resolved mail thread, with no fallback account i
     expect(open).toHaveBeenLastCalledWith(objectLink({ type: "run", id: "turn" }));
   } finally { off(); view.unmount(); }
 });
+
+it("shows a late message once, opens the local source and drops withdrawn previews", async () => {
+  const { connect, disconnect, receive } = await import("../messenger/session.js");
+  const chat = { id: "c", accountID: "work", title: "Sam", type: "single" };
+  const page = { at: nowMs, cursor: null, messages: [{ id: "a", chatID: "c", accountID: "work", senderID: "sam",
+    timestamp: new Date(nowMs - 86400000).toISOString(), isSender: false, text: "Moved to Monday" }] };
+  connect("Test Mac", [{ accountID: "work", user: { id: "me" } }]);
+  receive(chat, page, false);
+  const go = vi.fn();
+  const view = mount(<DailyBriefLink runs={[]} nowMs={nowMs} onNavigate={go} />);
+  try {
+    expect(view.text()).toContain("Moved to Monday");
+    view.host.querySelectorAll("button")[1]!.click();
+    expect(go).toHaveBeenCalledExactlyOnceWith({ name: "notifications" });
+    receive(chat, page, false);
+    await settle();
+    expect(view.text()).not.toContain("Moved to Monday");
+    receive(chat, { ...page, messages: [{ ...page.messages[0]!, text: "Moved to Tuesday" }] }, false);
+    await settle();
+    expect(view.text()).toContain("Moved to Tuesday");
+    disconnect();
+    await settle();
+    expect(view.text()).not.toContain("Moved to Tuesday");
+  } finally { view.unmount(); disconnect(); }
+});

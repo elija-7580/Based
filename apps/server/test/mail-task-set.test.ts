@@ -32,6 +32,16 @@ it("requires the reviewed mail tasks even after completion and accepts an intent
     };
     const empty = mailTaskSet(source, []);
     expect((await make(mailTaskSet(mailSourceID("other", thread.id), [])))?.status).toBe(409);
+    const before = [...store.blocks.keys()];
+    for (const failure of ["RAISE(ABORT, 'link failed')", "RAISE(IGNORE)"]) {
+      app.mail.store.db.exec(`CREATE TEMP TRIGGER fail_link BEFORE INSERT ON server_mail_links
+        BEGIN SELECT ${failure}; END;`);
+      expect((await make(empty))?.status).toBe(409);
+      expect([...store.blocks.keys()]).toEqual(before);
+      expect(domain.objectLinks(store)).toHaveLength(0);
+      expect(app.mail.store.db.all("SELECT * FROM server_mail_links")).toHaveLength(0);
+      app.mail.store.db.exec("DROP TRIGGER fail_link");
+    }
     const [first, repeated] = await Promise.all([make(empty), make(empty)]);
     expect(first?.status).toBe(200);
     expect(repeated?.status).toBe(409);

@@ -56,6 +56,9 @@ export function linkMailObject(mail: MailService, store: WorkspaceStore, account
     store.transact("Link mail thread", tx => putRecord(store, tx, domain.OBJECT_LINK_TYPE, linkID, "", { v: 1, a: { type: "mail", id: sourceID }, b: target }));
   }
   mail.store.db.run("INSERT OR IGNORE INTO server_mail_links VALUES (?, ?, ?, ?)", [sourceID, accountID, threadID, target.id]);
+  // An ignored insert is only a successful retry if the exact reverse reference exists.
+  if (!mail.store.db.all("SELECT 1 FROM server_mail_links WHERE id=? AND target=? AND account=? AND thread=?",
+    [sourceID, target.id, accountID, threadID]).length) throw new Error("Cannot link this conversation.");
   return { sourceID, existed };
 }
 
@@ -114,7 +117,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
     if (!target) return error("That item is gone.", 404);
     if (target.type === "mail" || !domain.LINKABLE.includes(target.type)) return error("This can't be linked.", 409);
     if (store.isReadOnly) return error("This workspace is read-only.", 409);
-    try { return json({ ...linkMailObject(mail, store, input.accountID, input.threadID, target), type: target.type }); }
+    try { return store.atomic("Link mail thread", () => json({ ...linkMailObject(mail, store, input.accountID, input.threadID, target), type: target.type })); }
     catch { return error("Cannot link this conversation.", 409); }
   });
   // Aufgabe aus einer Mail: derselbe Weg wie überall (`createTask`), ohne Agentenlauf. Den Titel tippt oder bestätigt
@@ -144,8 +147,13 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
         }
         const made = createTask(store, { title: input.title, ...(input.due ? { due: input.due } : {}), ...(input.priority ? { priority: input.priority } : {}) });
         if (!made.ok) { reason = made.message; throw rejected; }
-        const { sourceID } = linkMailObject(mail, store, input.accountID, input.threadID, { type: "task", id: made.rowID });
-        return json({ sourceID, rowID: made.rowID });
+        try {
+          const { sourceID } = linkMailObject(mail, store, input.accountID, input.threadID, { type: "task", id: made.rowID });
+          return json({ sourceID, rowID: made.rowID });
+        } catch {
+          reason = "Could not link the conversation. No task was created. Try again.";
+          throw rejected;
+        }
       });
     } catch (e) {
       if (e === rejected) return error(reason, 409);

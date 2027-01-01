@@ -13,7 +13,7 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { historyOf } from "./history.js";
-import { meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
 import { allPeople,
@@ -233,7 +233,31 @@ export function touch(store: WorkspaceStore, id: string, atMs: number): boolean 
 // MARK: Vorschläge aus Kalender und Mail
 
 /** Jemand, mit dem man zu tun hatte oder haben wird: Teilnehmer eines Termins, Absender einer Mail. */
-export interface Encounter { source?: { kind: "calendar" | "mail"; id: string }; email: string; name?: string; title: string; atMs: number }
+export interface Encounter { source?: { kind: "calendar" | "mail" | "call"; id: string }; email: string; name?: string; title: string; atMs: number }
+
+/** A selected call only. Never return transcript excerpts, draft segments or voice notes. */
+export function reviewCalls(store: WorkspaceStore) {
+  return meetingBlocks(store).filter(b => !isTrashed(store, b.id) && !b.props?.meeting?.voiceNote)
+    .map(b => ({ id: b.id, title: plainText(b.text) || "Call", atMs: toMs(b.props?.meeting?.startedAt ?? b.createdAt) }))
+    .sort((a, b) => b.atMs - a.atMs);
+}
+
+export function callEncounters(store: WorkspaceStore, id: string): Encounter[] {
+  const call = reviewCalls(store).find(c => c.id === id);
+  if (!call) return [];
+  const addresses = new Set<string>();
+  for (const attendee of store.blocks.get(id)?.props?.meeting?.attendees ?? []) {
+    const email = normalizeEmail(attendee);
+    if (email) addresses.add(email);
+  }
+  for (const segment of meetingTranscript(store, id, false)) {
+    for (const match of segment.t.matchAll(/(?<![\w.+@-])[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+\b/g)) {
+      const email = normalizeEmail(match[0]);
+      if (email) addresses.add(email);
+    }
+  }
+  return [...addresses].map(email => ({ email, title: call.title, atMs: call.atMs, source: { kind: "call", id } }));
+}
 
 export interface ContactSuggestion {
   sources?: Encounter[];
@@ -270,12 +294,12 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
   for (const s of seen) {
     const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
     const occasion = JSON.stringify([s.source?.kind, s.source?.id ?? s.title, s.atMs]);
-    if (s.source?.kind !== "mail") occasions.add(occasion);
+    if ((!s.source || s.source.kind === "calendar")) occasions.add(occasion);
     if (!email || !domain || isRoleAddress(email) || SYSTEM_DOMAIN.test(domain)) continue;
     const key = JSON.stringify([email, occasion]);
     if (unique.has(key)) continue;
     unique.add(key);
-    if (s.source?.kind !== "mail") attendance.set(email, (attendance.get(email) ?? 0) + 1);
+    if ((!s.source || s.source.kind === "calendar")) attendance.set(email, (attendance.get(email) ?? 0) + 1);
     const cur = byEmail.get(email);
     if (cur) {
       cur.count += 1;

@@ -285,3 +285,61 @@ it.each(["accounts", "events"])("drops cached calendars and late range results w
   expect(store.getState().read).toBeUndefined();
   expect(calendarStore().getState().events.map(e => e.id)).not.toContain("old");
 });
+
+it("shows only the last successful read when offline and drops it on denied range access", async () => {
+  const store = caldavStore(), source = caldavConnectionSource();
+  answer = () => ({ calendars: [{ id: "c", name: "Team", readOnly: false }], events: [] });
+  await store.load(true);
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+  await store.loadEvents();
+  const row = source.items()[0]!;
+  expect(row.state).toBe("reconnect");
+  expect(row.calendarRead?.detail).toMatch(/^Last successful read .*Current access unverified$/);
+  expect(row.calendarRead?.detail).not.toContain("Team");
+  const tools = store.tools()!;
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({}, { status: 403 }));
+  await expect(store.eventsBetween(1, 2)).rejects.toThrow("HTTP 403");
+  expect(source.items()).toEqual([]);
+  const before = vi.mocked(fetch).mock.calls.length;
+  await expect(tools.call("calendar_list", {})).rejects.toMatchObject({ name: "AbortError" });
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(before);
+});
+
+it("does not restore a saved calendar when the session was revoked during setup", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  let finish!: (r: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  const adding = store.add({ server: ACCOUNT.server, user: ACCOUNT.user, password: "fixture" });
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({}, { status: 401 }));
+  await store.load(true);
+  finish(Response.json({ account: ACCOUNT, calendars: 1 }));
+  await expect(adding).rejects.toMatchObject({ name: "AbortError" });
+  expect(store.getState().accounts).toEqual([]);
+});
+
+it("retires tools immediately on a same-server session change, even if account IDs match", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  const tools = store.tools()!;
+  store.sessionChanged();
+  expect(store.getState().accounts).toEqual([]);
+  expect(store.getState().server).toBeUndefined();
+  await store.load();
+  expect(store.getState().accounts).toEqual([ACCOUNT]);
+  await expect(tools.call("calendar_list", {})).rejects.toMatchObject({ name: "AbortError" });
+  expect(asked.every(path => path.startsWith("GET "))).toBe(true);
+});
+
+it.each(["pending", "failed", "ready"] as const)("distinguishes discovery from a %s first agenda read", async firstRead => {
+  const store = caldavStore();
+  await store.load(true);
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ account: ACCOUNT, calendars: 1 }));
+  answer = () => ({ calendars: [], events: [], problems: firstRead === "ready" ? [] : [
+    { account: ACCOUNT.id, message: "Reading calendars", pending: firstRead === "pending" },
+  ] });
+  const result = await store.add({ server: ACCOUNT.server, user: ACCOUNT.user, password: "fixture" });
+  expect(result).toMatchObject({ calendars: 1, firstRead });
+  expect(asked.filter(path => path.includes("/tool"))).toEqual([]);
+});

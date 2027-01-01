@@ -23,6 +23,8 @@ export type CompanyEffect = "ask" | "deny";
 const executionSchema = z.strictObject({
   providers: z.array(z.string().regex(/^[a-zA-Z0-9._-]+$/)).optional(),
   models: z.array(z.string().regex(/^[a-zA-Z0-9._-]+\/\S+$/)).optional(),
+  // Only for unbound schedules on a default subscription. No keys or named account profiles.
+  subscriptionFallback: z.enum(["claude/auto", "chatgpt/auto"]).optional(),
   monthlyBudgetEUR: z.number().finite().nonnegative().optional(),
 });
 
@@ -182,7 +184,7 @@ export function companyPolicies(store?: WorkspaceStore): CompanyPolicy[] {
 }
 
 export class ModelPolicyError extends Error {
-  constructor() { super("Stopped: this model is not allowed by the workspace rules."); }
+  constructor(message = "Stopped: this model is not allowed by the workspace rules.") { super(message); }
 }
 
 /** Re-read the authoritative source at each reservation, including summary and consultation calls. */
@@ -196,6 +198,22 @@ export function checkRunModel(store: WorkspaceStore, ref: string | undefined): n
     if (monthlyBudgetEUR !== undefined) cap = Math.min(cap ?? Infinity, monthlyBudgetEUR);
   }
   return cap;
+}
+
+/** An alternative needs explicit consent and both routes must pass every workspace restriction. */
+export function subscriptionFallback(store: WorkspaceStore, source: string): string | undefined {
+  if (source !== "claude/auto" && source !== "chatgpt/auto") return;
+  const target = source === "claude/auto" ? "chatgpt/auto" : "claude/auto";
+  const choices = companyPolicies(store).flatMap(p => p.execution?.subscriptionFallback ?? []);
+  if (!choices.length || choices.some(choice => choice !== target)) return;
+  try {
+    checkRunModel(store, source);
+    checkRunModel(store, target);
+    return target;
+  } catch (e) {
+    if (!(e instanceof ModelPolicyError)) throw e;
+    return;
+  }
 }
 
 /** Fassung der geltenden Regeln, um eine Änderung zu erkennen. */

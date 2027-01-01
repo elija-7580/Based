@@ -8,6 +8,7 @@
 //   BASED_AI_DEFAULT=on → Standard „an“ statt „aus“ (nur für E2E und Entwicklung).
 // Die Wahl gilt pro Gerät (localStorage), wie die anderen „My settings“.
 
+import { workspaceKey } from "./localWorkspace.js";
 import { isGuest } from "./guest.js";
 
 declare const __BASED_AI_OPTION__: boolean | undefined;
@@ -17,13 +18,13 @@ declare const __BASED_AI_DEFAULT__: boolean | undefined;
 export const AI_OPTION: boolean = typeof __BASED_AI_OPTION__ === "boolean" ? __BASED_AI_OPTION__ : true;
 const AI_DEFAULT: boolean = typeof __BASED_AI_DEFAULT__ === "boolean" ? __BASED_AI_DEFAULT__ : false;
 
-const KEY = "based.ai.enabled";
+const KEY = workspaceKey("based.ai.enabled");
 /**
  * Bis Dezember 2026 lag der Schalter unter dem Schlüssel, unter dem `chat/aiConfig.ts` die Modelle speichert: ein
  * gewähltes Modell schaltete AI beim nächsten Laden aus, der Schalter löschte Anbieter und Modellwahl. Steht dort noch
  * ein Boolean, war es der Schalter; er zieht um, bevor die Modelle ihn überschreiben.
  */
-const OLD_KEY = "based.ai";
+const OLD_KEY = workspaceKey("based.ai");
 
 /** Reine Regel (getestet): AI ist an, wenn der Build sie anbietet und die gespeicherte Wahl (sonst der Standard) an ist. */
 export function aiOn(option: boolean, stored: unknown, fallback: boolean): boolean {

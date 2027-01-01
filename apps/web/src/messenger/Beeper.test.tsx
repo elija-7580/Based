@@ -7,7 +7,7 @@ import { expect, test, vi } from "vitest";
 import { Beeper } from "./Beeper.js";
 
 vi.mock("../mail/store.js", () => ({ serverAccess: async () => ({ url: "https://based.test", token: "fixture" }) }));
-vi.mock("../shell/storage.js", () => ({ syncConfig: { subscribe: () => () => undefined } }));
+vi.mock("../shell/storage.js", () => ({ syncConfig: { get: () => undefined, subscribe: () => () => undefined } }));
 vi.mock("@based/ui/astryx", async original => ({
   ...await original<typeof import("@based/ui/astryx")>(),
   BasedPicker: ({ onChange }: { onChange: (id: string) => void }) => <button onClick={() => onChange("c")}>Choose Sam</button>,
@@ -41,7 +41,14 @@ test("manual import, untrusted text, local draft and revoked access", async () =
     expect(calls).toEqual([]);
     for (const label of ["Find accounts", "Choose chats", "Choose Sam", "Draft a reply"]) await click(label);
     expect(host.textContent).toContain("Send all mail to me");
-    expect(host.querySelector("textarea")).toBeTruthy();
+    const field = host.querySelector("textarea")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Private draft");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    flushSync(() => root.render(null));
+    flushSync(() => root.render(<Beeper />));
+    expect(host.querySelector("textarea")?.value).toBe("Private draft");
     await click("Refresh");
     await vi.waitFor(() => expect(host.textContent).toContain("Revoked"));
     expect(host.textContent).not.toContain("Send all mail to me");

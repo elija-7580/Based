@@ -12,7 +12,8 @@ import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSetting
 import { retryWaits, runStep, type AutoRetry } from "./recovery.js";
 import { sameApprovalRun } from "./approvalScope.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
-import { validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
+import { PAGE_COMMENT_TYPE, type PageCommentData } from "./pageComments.js";
+import { routineWorkflow, validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { basedTool } from "../tools/toolNames.js";
 import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingContext } from "../memory/decisions.js";
@@ -119,7 +120,8 @@ export interface TeamInput {
 export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
 
 export interface AssignOptions {
-  via?: "project-reply";
+  via?: "project-reply" | "project-comment";
+  projectComment?: RunData["projectComment"];
   pictureCount?: number;
   /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
   foreign?: boolean;
@@ -155,6 +157,7 @@ export interface AssignOptions {
 function graphFields(o: AssignOptions): Partial<RunData> {
   const deps = [...new Set((o.dependsOn ?? []).map((d) => d.trim()).filter(Boolean))];
   return {
+    ...(o.projectComment ? { projectComment: o.projectComment } : {}),
     ...(o.via ? { via: o.via } : {}),
     ...(deps.length ? { dependsOn: deps } : {}),
     ...(o.wave !== undefined && Number.isInteger(o.wave) && o.wave >= 1 ? { wave: o.wave } : {}),
@@ -922,10 +925,28 @@ export class AgentStore {
 
   private prepareRun(data: NewRun): RunData {
     const usage: RunData["usage"] = (data.usage as RunData["usage"] | undefined) ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+    let workflowSkills: string[] | undefined;
+    if (data.kind === "schedule" && typeof data.scheduleID === "string") {
+      const schedule = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, data.scheduleID)?.data;
+      if (schedule?.workflow) {
+        data = { ...data, workflow: schedule.workflow };
+        if (data.status === "queued") {
+          try {
+            const { prompt, grant, readOnly } = routineWorkflow(this, schedule, schedule.workflow);
+            workflowSkills = grant;
+            if (readOnly) data.role = "advisor";
+            data.instructions = routineInstructions(prompt, schedule.condition, causeOf(data as RunData), schedule.targetPageID);
+          } catch (e) {
+            data.status = "cancelled";
+            data.result = e instanceof Error ? e.message : "Workflow unavailable.";
+          }
+        }
+      }
+    }
     // Routine eines eigenen Agenten: Rolle, Anweisungen und Modell gehen mit, wie bei „Assign task“.
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
       const a = this.agents().find((x) => x.id === data.agentID);
-      const system = a ? this.withSkills(agentSystem(a.name, a.data), a.data.skills) : "";
+      const system = a ? this.withSkills(agentSystem(a.name, a.data), workflowSkills ?? a.data.skills) : "";
       data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
@@ -1260,6 +1281,8 @@ export class AgentStore {
   private startStop(r: Rec<RunData>): { result?: string } | undefined {
     const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
     if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
+    if (r.data.via === "project-comment" && !this.currentComment(r.data.projectID, r.data.projectComment))
+      return { result: "The project discussion changed or is no longer available." };
     if (r.data.via === "project-reply") {
       const { projectID, parentID, agentID, squadID } = r.data;
       if (parentID && !this.run(parentID) && !gone(parentID)) return {};
@@ -1271,8 +1294,18 @@ export class AgentStore {
     if (isConversationTurn(r.data)) return busyConversations(this.runs(), this.nowMs()).size ? {} : undefined;
     const id = r.data.scheduleID;
     if (r.data.kind !== "schedule" || !id) return undefined;
+    const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+    if (r.data.workflow || s?.data.workflow) {
+      if (!s || !r.data.workflow || !s.data.workflow || !canonicalEqual(s.data.workflow, r.data.workflow)
+        || s.data.agentID !== r.data.agentID || s.data.projectID !== r.data.projectID) return { result: "The routine workflow changed. Start a new run." };
+      try {
+        const { prompt, readOnly } = routineWorkflow(this, s.data, r.data.workflow);
+        if (readOnly && r.data.role !== "advisor") return { result: "This workflow requires a read-only run." };
+        if (r.data.instructions !== routineInstructions(prompt, s.data.condition, causeOf(r.data), s.data.targetPageID))
+          return { result: "The routine instructions changed. Start a new run." };
+      } catch (e) { return { result: e instanceof Error ? e.message : "Workflow unavailable." }; }
+    }
     if (isAutomaticRun(r.data)) {
-      const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
       if (!s) return gone(id) ? { result: ROUTINE_DELETED } : {};
       if (!s.data.enabled) return { result: ROUTINE_PAUSED };
     }
@@ -1574,22 +1607,38 @@ export class AgentStore {
     return this.run(partID)!;
   }
 
-  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]> & { replyTo?: string }, useOpenCode = false, runID?: string) {
+  private currentComment(id: string | undefined, ref: RunData["projectComment"]) {
+    if (!id || !ref || this.store.userID !== "me" || this.store.isReadOnly) return false;
+    const project = getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data;
+    const page = this.store.blocks.get(ref.pageID);
+    if (project?.status !== "active" || project.pageID !== ref.pageID || page?.type !== "page"
+      || page.parent.startsWith("d:") || isTrashed(this.store, ref.pageID)) return false;
+    const comment = getRecord<PageCommentData>(this.store, PAGE_COMMENT_TYPE, ref.threadID);
+    return !!comment && comment.data.pageID === ref.pageID && !comment.data.threadID && comment.data.resolvedAt === undefined
+      && derivedID("project-comment", comment.data.body) === ref.revision;
+  }
+
+  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]> & { replyTo?: string; projectComment?: RunData["projectComment"] }, useOpenCode = false, runID?: string) {
     const { replyTo, agentID, squadID } = expected;
     const document = hasAttachedDocument(text);
     const main = agentID === MAIN_AGENT_ID && !squadID && (!!replyTo || (document && !useOpenCode));
-    const to = this.projectRecipient(id, main ? undefined : expected);
+    const ref = expected.projectComment;
+    if (ref && (!this.currentComment(id, ref) || !runID || replyTo !== undefined || squadID || useOpenCode || document
+      || !this.agents().some(a => a.id === agentID))) throw new Error("Review the project discussion and agent again.");
+    const to = ref ? { agentID } : this.projectRecipient(id, main ? undefined : expected);
     if (main && to) throw new Error("The project lead changed. Review the recipient and send again.");
     if (runID !== undefined) {
       if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runID)) throw new Error("Invalid message ID.");
       const existing = this.run(runID);
       if (existing && existing.data.kind === "subagent" && existing.data.projectID === id && existing.data.parentID === replyTo
+        && canonicalEqual(existing.data.projectComment ?? null, ref ?? null)
         && (!replyTo || existing.data.via === "project-reply") && !existing.data.pictureCount
         && existing.data.agentID === expected.agentID && existing.data.squadID === expected.squadID
         && (!document || existing.data.foreign) && existing.data.instructions === text.trim()) return existing;
       if (existing || this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) throw new Error("This ID already belongs to another message.");
     }
     const opts = { projectID: id, ...(runID ? { id: runID } : {}) };
+    if (ref) return this.assign({ agentID }, text, { ...opts, projectComment: ref, via: "project-comment", role: "advisor", foreign: true });
     if (replyTo !== undefined) {
       const prior = this.projectResult(replyTo, id, agentID, squadID);
       if (!prior) throw new Error("Choose a completed answer from this project and recipient.");
@@ -1696,6 +1745,7 @@ export class AgentStore {
    * (`contextPack`, nur Seiten-IDs, die es gibt) als Markdown, gekürzt. Leer, wenn nichts festgelegt ist.
    */
   contextPack(runID: string): string {
+    if (this.run(runID)?.data.via === "project-comment") return "";
     return [this.mailSources(runID), this.buildPack(runID)].filter(Boolean).join("\n");
   }
 
@@ -1718,7 +1768,7 @@ export class AgentStore {
 
   async rankedContextPack(runID: string, rank: RankAgentFacts): Promise<string> {
     const run = this.run(runID);
-    if (!run) return "";
+    if (!run || run.data.via === "project-comment") return "";
     const { agentID, projectID, instructions } = run.data;
     const user = this.store.userID;
     const query = (instructions?.trim() || run.name.trim()).slice(0, 2000);
@@ -1854,7 +1904,7 @@ export class AgentStore {
     if (!p) throw new Error("This project no longer exists.");
     if (runID) {
       const r = this.run(runID);
-      if (!r || r.data.projectID !== projectID || r.data.via === "project-reply") return;
+      if (!r || r.data.projectID !== projectID || r.data.via === "project-reply" || r.data.via === "project-comment") return;
       // Preserve automatic project logs for existing projects. Explicit boundaries apply here too.
       if (writeScope(this.store, r.data.agentID) && (!p.data.pageID || !mayAppend(this.store, r.data.agentID, p.data.pageID))) return;
     }

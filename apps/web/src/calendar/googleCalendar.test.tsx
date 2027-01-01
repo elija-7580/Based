@@ -173,3 +173,12 @@ it("does not confirm a Google calendar when only a different mailbox has access"
   });
   await expect(addGoogleCalendar(MAIL.id)).rejects.toThrow("Calendar access was not confirmed");
 });
+
+it("does not report calendar success when consent worked but the selected account could not be read", async () => {
+  mail.state.accounts = [MAIL];
+  serve({ accounts: [], events: () => Response.json({ calendars: [], events: [], problems: [{ account: GOOGLE.id, message: "Unavailable" }] }) });
+  vi.spyOn(window, "open").mockReturnValue({ location: { replace: vi.fn() }, close: vi.fn(), closed: false } as unknown as Window);
+  await caldavStore().load(true);
+  await expect(addGoogleCalendar(MAIL.id)).rejects.toThrow("calendars could not be read");
+  expect(caldavConnectionSource().items()[0]?.state).toBe("reconnect");
+});

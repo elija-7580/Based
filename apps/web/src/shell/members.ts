@@ -6,7 +6,7 @@
 // Mail: Einladen und Zurücksetzen geben einen Einmal-Code, den man selbst weitergibt.
 import type { SyncConfig } from "../worker/protocol.js";
 import { call, failure, NoAnswer, once, SecondFactorNeeded, sessionFrom, thisDeviceName } from "./account.js";
-import { rememberGuest } from "./guest.js";
+import { guestSearch, rememberGuest } from "./guest.js";
 import { secretVault } from "./storage.js";
 
 export type MemberRole = "admin" | "member";
@@ -154,7 +154,7 @@ export const isMemberSession = (device: SyncConfig) => device.token.startsWith("
  */
 export async function openAsMember(device: SyncConfig): Promise<void> {
   const id = await rememberGuest(secretVault(), { server: device.url, secret: device.token });
-  location.replace(`${location.pathname}?guest=${id}`);
+  location.replace(location.pathname + guestSearch(id));
 }
 
 /** Text zum Weitergeben: Adresse des Servers und Code, in dieser Reihenfolge gebraucht. */

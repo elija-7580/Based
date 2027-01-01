@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { attachedDocuments } from "./AttachedDocuments.js";
 import { isKnownChatEvent, type StoredChatEvent } from "@based/brain";
 
 // A single reading, never transcript totals. Stop at the start of a new turn or
@@ -35,13 +36,15 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
   const sources = new Set<string>();
   let ordinal = 0;
   let model: string | undefined, size = 0, source = "";
-  let messages = 0, tools = 0, pictures = 0, summarized = 0;
+  let documents = 0, messages = 0, tools = 0, pictures = 0, summarized = 0;
   let input = 0, output = 0;
+  let cacheRead: number | undefined, cacheWrite: number | undefined;
+  const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
   for (const e of events) {
     if (!isKnownChatEvent(e)) continue;
     if (e.type === "compacted") {
       values.length = turns.length = 0;
-      messages = tools = pictures = 0;
+      documents = messages = tools = pictures = 0;
       sources.clear();
       summarized = e.turns;
     } else if (e.type === "userMessage" && !e.agentPrompt) {
@@ -50,6 +53,7 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
         sources.delete(key);
         sources.add(key);
       }
+      documents += attachedDocuments(e.text)?.files.length ?? 0;
       ordinal++;
       messages++;
       if (typeof e.pictureCount === "number" && Number.isSafeInteger(e.pictureCount) && e.pictureCount > 0) pictures += e.pictureCount;
@@ -69,6 +73,8 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
       // Several calls within one turn are snapshots, not separate messages.
       if (messages && turns.at(-1)?.message === ordinal) turns.pop();
       if (messages) turns.push({ message: ordinal, used: c.used });
+      cacheRead = count(e.cacheReadTokens);
+      cacheWrite = count(e.cacheWriteTokens);
       input = e.inputTokens;
       output = e.outputTokens;
     }
@@ -79,6 +85,6 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
     return previous && previous.message + 1 === turn.message
       ? [{ message: turn.message, delta: turn.used - previous.used }] : [];
   });
-  return { sources: [...sources].slice(-3), changes, at: values.length ? at : undefined, values: values.slice(-12), size, remaining: Math.max(0, size - last), messages, tools, pictures, summarized,
-    call: values.length && source === "budget" ? { input, output } : undefined };
+  return { documents, cacheRead: values.length ? cacheRead : undefined, cacheWrite: values.length ? cacheWrite : undefined, sources: [...sources].slice(-3), changes, at: values.length ? at : undefined, values: values.slice(-12), size, remaining: Math.max(0, size - last), messages, tools, pictures, summarized,
+    call: values.length && source === "budget" && count(input) !== undefined && count(output) !== undefined ? { input, output } : undefined };
 }

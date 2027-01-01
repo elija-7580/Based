@@ -97,11 +97,9 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
   // A floating panel from a previous page must not cover Home when leaving
   // a full conversation. Keep intentional docking and wide split views.
   const atHome = route.name === "home" || (route.name === "page" && route.id === homePage);
-  const previous = useRef(route.name);
   useLayoutEffect(() => {
-    if (previous.current === "chat" && atHome && floats && open && !asked) setOpenSaved(false);
-    previous.current = route.name;
-  }, [route.name, atHome, floats, open, asked, setOpenSaved]);
+    if (atHome && floats && open && !asked) setOpenSaved(false);
+  }, [atHome, floats, open, asked, setOpenSaved]);
 
   const toChat = useCallback(() => {
     let left: () => void = () => undefined;

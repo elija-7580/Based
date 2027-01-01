@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { waitsForUser, type AgentSnapshot, type TranscriptItem } from "@based/brain";
+import { parseAnswerBlock } from "./answerBlockFormat.js";
 import { blockCommands } from "@based/core";
 
 export type Format = "html" | "svg" | "markdown";
@@ -28,20 +29,28 @@ export function artifactPrompt(text: string): string {
 }
 
 /** A fence inside a Markdown example is not an artifact. Leave incomplete blocks as ordinary text. */
-export function splitArtifacts(text: string): Piece[] {
-  if (!/(?:`{3}|~{3})[ \t]*(?:html?|svg|markdown|md)\b/i.test(text)) return [text];
+export function splitArtifacts(text: string, comparisonsOnly = false): Piece[] {
+  if (!/(?:`{3}|~{3})[ \t]*(?:html?|svg|markdown|md|based_v1)\b/i.test(text)) return [text];
   const pieces: Piece[] = [];
   let start = 0;
-  let open: { marker: string; format: Format | undefined; start: number; body: number } | undefined;
+  let open: { marker: string; format: Format | "comparison" | undefined; start: number; body: number } | undefined;
   for (const line of text.matchAll(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)/gm)) {
     const marker = line[1]!, info = line[2]!.trim();
     const end = line.index + line[0].length;
     if (!open) {
       if (marker[0] === "`" && info.includes("`")) continue;
-      const format = /^html?$/i.test(info) ? "html" : /^svg$/i.test(info) ? "svg" : /^(md|markdown)$/i.test(info) ? "markdown" : undefined;
+      const format = /^based_v1$/i.test(info) ? "comparison" : comparisonsOnly ? undefined : /^html?$/i.test(info) ? "html" : /^svg$/i.test(info) ? "svg" : /^(md|markdown)$/i.test(info) ? "markdown" : undefined;
       open = { marker, format, start: line.index, body: end };
     } else if (!info && marker.startsWith(open.marker)) {
-      if (open.format && line.index - open.body <= blockCommands.HTML_FILE_MAX_CHARS + 2) {
+      if (open.format === "comparison") {
+        // Keep the entire fence as Markdown so the preview uses the same inert, sortable table.
+        const table = parseAnswerBlock(text.slice(open.body, line.index).replace(/\r?\n$/, ""));
+        if (table?.kind === "table" && table.rows.length > 10) {
+          if (start < open.start) pieces.push(text.slice(start, open.start));
+          pieces.push({ title: table.title, format: "markdown", source: text.slice(open.start, end).trimEnd() });
+          start = end;
+        }
+      } else if (open.format && line.index - open.body <= blockCommands.HTML_FILE_MAX_CHARS + 2) {
         const source = text.slice(open.body, line.index).replace(/\r?\n$/, "");
         const format = open.format;
         const sample = source.slice(0, 8192);

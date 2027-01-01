@@ -95,20 +95,26 @@ export interface BrowserToolOptions {
 export function browserToolHost(act: BrowserAct, o: BrowserToolOptions): ToolHost {
   const asks = (name: string) => name === BROWSER_SEND || name === BROWSER_HANDOFF || (o.careful === true && (name === "browser_go" || name === "browser_type"));
   const fields = (input: JSONValue): Record<string, unknown> => (input && typeof input === "object" && !Array.isArray(input) ? input : {});
-  const owner = (a: Record<string, unknown>) => o.agent ?? (typeof a.agent === "string" ? a.agent : bad("No browser."));
+  const owner = (a: Record<string, unknown>) => {
+    if (o.agent && a.agent !== undefined && a.agent !== o.agent) return bad("The selected browser changed. Check the session first.");
+    return o.agent ?? (typeof a.agent === "string" && a.agent ? a.agent : bad("No browser."));
+  };
   const result = (r: DeskReply): ToolResult => ({ text: r.signedIn && !r.error ? `${SIGNED_IN_PAGE}\n\n${r.text}` : r.text, isError: r.error === true, ...(r.jpeg && !r.error ? { jpeg: r.jpeg } : {}) });
   return {
     specs: BROWSER_SPECS,
     isWrite: asks,
     asks,
     async settle(name, input, signal) {
+      signal?.throwIfAborted();
       const a = fields(input), agent = owner(a);
       if (name === BROWSER_SEND) {
         const r = await act(agent, { op: "waiting" }, signal);
-        return r.held ? { agent, ...r.held } as unknown as JSONValue : bad(r.text);
+        signal?.throwIfAborted();
+        return !r.error && r.held ? { agent, ...r.held } as unknown as JSONValue : bad(r.text);
       }
       if (name === BROWSER_HANDOFF) {
         const r = await act(agent, { op: "handoff" }, signal);
+        signal?.throwIfAborted();
         return r.error ? bad(r.text) : { agent, site: r.text, reason: String(a.reason ?? "").slice(0, 300) };
       }
       actionOf(name, a);
@@ -116,6 +122,7 @@ export function browserToolHost(act: BrowserAct, o: BrowserToolOptions): ToolHos
     },
     async call(name, input, signal) {
       try {
+        signal?.throwIfAborted();
         const a = fields(input), agent = owner(a);
         if (name === BROWSER_HANDOFF) return result(await act(agent, { op: "handback" }, signal));
         if (name === BROWSER_SEND) {

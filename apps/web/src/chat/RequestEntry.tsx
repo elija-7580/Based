@@ -24,7 +24,9 @@ import { statusLabel } from "../team/model.js";
 import { ProjectStep } from "./ProjectStep.js";
 import type { StoreClient } from "../worker/client.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
-import type { projectThread } from "./projectThread.js";
+import { AnswerReply } from "./AnswerBlock.js";
+import { formReply } from "./formReply.js";
+import { projectFollowUp, type projectThread } from "./projectThread.js";
 
 type Entry = ReturnType<typeof projectThread>[number];
 type Run = Entry["runs"][number];
@@ -43,7 +45,7 @@ function ProjectOutput({ client, run: { data } }: { client: StoreClient; run: Ru
   if (status === "needsYou" && !data.approval) return <AgentQuestion text={text} />;
   return status === "done"
     ? <ArtifactText text={text} render={s => <AgentText text={s} className="thread-result" />} />
-    : <AgentText text={text} className="thread-result" />;
+    : <AgentText text={text} className="thread-result" incomplete />;
 }
 
 function ProjectApproval({ client, run, onNavigate }: { client: StoreClient; run: Run; onNavigate: (r: Route) => void }) {
@@ -57,10 +59,11 @@ function ProjectApproval({ client, run, onNavigate }: { client: StoreClient; run
   </>;
 }
 
-export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou, status, teamResult }, client, runner, projectName, writable, disabled, busy, act, onNavigate }: {
+export function RequestEntry({ entry, client, runner, projectName, writable, disabled, busy, act, onNavigate }: {
   entry: Entry; client: StoreClient; runner: Pick<TaskRunner, "answer" | "confirm" | "dismiss" | "retry" | "undo">; projectName: (id: string) => string | undefined;
   writable: boolean; disabled: boolean; busy: boolean; act: (id: string, action: () => Promise<unknown>) => void; onNavigate: (r: Route) => void;
 }) {
+  const { key, request, runs, updatedAt, needsYou, status, teamResult } = entry;
   const card = request && taskCard(request, runs, projectName);
   const said = card && (card.answer || card.result || card.error);
   const deciding = card?.phase === "question" || card?.phase === "proposal";
@@ -69,6 +72,12 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
   const attachments = useMemo(() => input ? attachedDocuments(input) : undefined, [input]);
   const snap = runs.length ? client.getState().agents : undefined;
   const project = lead?.data.projectID && projectName(lead.data.projectID);
+  const projectID = lead?.data.projectID ?? request?.data.projectID;
+  const target = projectID && writable && !runs.some(r => r.data.pendingEffect) && projectFollowUp([entry], projectID);
+  const original = target && snap?.runs.find(r => r.id === target.replyTo);
+  const name = projectID && projectName(projectID);
+  const reply = target && original && name && projectID && snap && original.data.status === "done"
+    ? formReply(client, original, snap.runs, { ...target, id: projectID, name }) : undefined;
   const actor = lead && askingAgent(lead, snap);
   const delegated = !!lead && (runs.length > 1 || !!lead.data.squadPartIDs?.length);
   const retryBlocked = request?.data.state === "failed" && (taskRetryBlock(request.data)
@@ -102,24 +111,30 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
           <BasedButton label="Stop" variant="secondary" disabled={disabled} onClick={() => act(id, () => tasksRuntime(client).stopRun(id))} />
         </div>}
         {data.deviceID && (!lead || data.status !== "queued" || data.paused) && <p className="t-meta">Assigned to {data.deviceID}</p>}
-        {data.pendingEffect && !isRunFinished(data.status) && <p className="t-desc" role="status">Waiting for confirmation of the external action. Check the outcome before trying again.</p>}
+        {data.pendingEffect && <p className="t-desc" role="status">
+          {!isRunFinished(data.status) && "Waiting for confirmation of the external action. "}Check the outcome before trying again.
+        </p>}
+        {data.squadQuestion?.answer !== undefined && <div className="thread-input">
+          <strong>{data.squadQuestion.text}</strong>
+          <p>Your answer · {data.squadQuestion.answer}</p>
+        </div>}
         {missing && <p className="t-desc">No confirmed findings. Open this step to review the transcript.</p>}
         {lead && !missing && !teamResult && data.status !== "queued" && !(data.status === "needsYou" && data.squadQuestion)
-          && !(run === lead && delegated && data.status === "done") && <ProjectOutput client={client} run={run} />}
-        {lead && <ProjectStep {...{ run, client, writable, disabled, act }} />}
+          && !(run === lead && delegated && data.status === "done") && <AnswerReply.Provider value={lead === run ? reply : undefined}><ProjectOutput client={client} run={run} /></AnswerReply.Provider>}
+        {lead && !data.pendingEffect && <ProjectStep {...{ run, client, writable, disabled, act }} />}
         {writable && !disabled && !data.pendingEffect && data.status === "needsYou" && data.approval &&
           <ProjectApproval key={JSON.stringify(data.approval)} client={client} run={run} onNavigate={onNavigate} />}
         {writable && data.planID && <AcceptanceChecks client={client} planID={data.planID} runID={id} />}
       </Fragment>;
     })}
-    {teamResult && <ArtifactText text={teamResult} render={text => <AgentText text={text} className="thread-result" />} />}
+    {teamResult && <AnswerReply.Provider value={reply}><ArtifactText text={teamResult} render={text => <AgentText text={text} className="thread-result" />} /></AnswerReply.Provider>}
     {delegated && status === "running" && !canStop && <p className="t-desc" role="status">Waiting for the remaining results to sync.</p>}
     <div className="thread-actions">
       {runs.map((run) => isRunFinished(run.data.status) ? <WrittenPages key={run.id} client={client} run={run} skip={run.data.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null)}
     </div>
     {card && <>
       {request?.data.state === "done" && (card.answer || card.result)
-        ? <ArtifactText text={card.answer || card.result!} render={text => <AgentText text={text} className="thread-result" />} />
+        ? <AnswerReply.Provider value={reply}><ArtifactText text={card.answer || card.result!} render={text => <AgentText text={text} className="thread-result" />} /></AnswerReply.Provider>
         : said && !(card.phase === "question" && card.question?.text.includes(said)) && <AgentText text={said} className="thread-result" />}
       {request?.data.goalReview?.state === "complete" && <AgentText text={request.data.goalReview.text} className="thread-result" />}
       {card.question && card.phase === "question" && <AgentQuestion text={card.question.text} />}

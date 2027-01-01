@@ -6,6 +6,7 @@
 // BSD-257: „ChatGPT“ ist kein API-Anbieter: Based nutzt den Login der offiziellen Codex-CLI auf dem based-server
 // (ACP-Sitzung, BSD-223). Kein Schlüssel, kein OAuth-Client, nichts Geheimes im Browser. Modelle und Denkstufen
 // eines Abos meldet die CLI selbst (`planModels`); bis die Liste da ist, gelten die Stufen Low/Auto/High (BSD-242).
+import { workspaceKey } from "../shell/localWorkspace.js";
 import {
   AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type Redactor, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
@@ -103,9 +104,9 @@ export interface AiState {
   keysUnreadable?: boolean;
 }
 
-const STORAGE_KEY = "based.ai.models";
+const STORAGE_KEY = workspaceKey("based.ai.models");
 /** Zuletzt gelesene Modelllisten der Abos (je Server), damit die Auswahl ohne Warten steht. Nichts Geheimes. */
-const PLAN_MODELS_KEY = "based.ai.planModels";
+const PLAN_MODELS_KEY = workspaceKey("based.ai.planModels");
 const PLAN_MODELS_TTL = 30 * 60_000;
 export type PlanKind = "chatgpt" | "claude";
 const PLAN_AGENT: Record<PlanKind, string> = { chatgpt: "codex", claude: "claude" };
@@ -122,7 +123,7 @@ function readPlanModels(raw: unknown, server: string | undefined): Partial<Recor
   return out;
 }
 /** Zuletzt gelesene Modelllisten der Anbieter mit Schlüssel oder eigener Adresse (nur Modellnamen, je Adresse). */
-const CATALOG_KEY = "based.ai.catalog";
+const CATALOG_KEY = workspaceKey("based.ai.catalog");
 const CATALOG_TTL = 30 * 60_000;
 const CATALOG_TIMEOUT = 8_000;
 interface ModelCatalog { server: string; at: number; models: string[] }
@@ -299,7 +300,7 @@ export class AiConfig {
     this.planAccess = accessOf(this.server());
     let raw: unknown;
     try {
-      raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? this.storage?.getItem("based.ai") ?? "null");
+      raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? this.storage?.getItem(workspaceKey("based.ai")) ?? "null");
     } catch {
       raw = undefined;
     }
@@ -1090,7 +1091,7 @@ let shared: AiConfig | undefined;
 /** Die Einstellungen dieser App (ein Objekt für Chat und Einstellungen). */
 export const aiConfig = (): AiConfig => (shared ??= appConfig());
 
-const PLAN_ADOPTED = "based.ai.serverPlanAdopted";
+const PLAN_ADOPTED = workspaceKey("based.ai.serverPlanAdopted");
 
 /** Der Workspace-Server entscheidet. Ohne ihn kann die Desktop-App den lokalen CLI-Server verwenden. */
 function appConfig(): AiConfig {

@@ -330,9 +330,9 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(await label(a, { model: "openai/gpt-x" })).toContain("gpt-x");
     expect(await label(a, { model: "mistral/mistral-large" })).toContain("mistral-large");
     expect(await label(a, { model: "ollama/llama" })).toContain("llama");
-    // Anbieter ohne Zugang (oder Abo ohne Sitzungen) → Standard
-    expect(await label(a, { model: "groq/x" })).toContain("claude-sonnet-5");
-    expect(await label(a, { model: "claude/auto" })).toContain("claude-sonnet-5");
+    // Auch Hilfsanfragen ohne Laufkennung behalten die ausdrückliche Wahl.
+    await expect(label(a, { model: "groq/x" })).rejects.toThrow("unavailable");
+    await expect(label(a, { model: "claude/auto" })).rejects.toThrow("unavailable");
     const status = await a.status();
     expect(status.filter((p) => p.ready).map((p) => p.id)).toEqual(["anthropic", "openai", "mistral", "ollama"]);
     expect(status.find((p) => p.isDefault)?.id).toBe("anthropic");

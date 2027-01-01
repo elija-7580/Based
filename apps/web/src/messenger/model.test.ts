@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "vitest";
-import { followUp, importPage, participantKey, threadKey, type Message } from "./model.js";
+import { entries, suggestions, searchText, followUp, importPage, participantKey, threadKey, type Message } from "./model.js";
 
 const chat = { accountID: "work", network: "Example", id: "c", title: "Sam", type: "single" };
 const message = (id: string, text: string, isSender = false): Message => ({
@@ -36,5 +36,45 @@ test("promises retain direction after thanks, group posts never become assignmen
     const messages = page(offer, message("2", "Danke", !own));
     expect(followUp(importPage(chat, messages))?.reason).toBe(own ? "Your promise" : "Waiting for them");
     expect(followUp(importPage({ ...chat, type: "group" }, messages))).toBeUndefined();
+  }
+});
+
+test("an acknowledgment does not resolve a promise, a matching delivery by its sender does", () => {
+  const promise = message("1", "Ich schicke dir morgen das Angebot");
+  const thanks = message("2", "Danke", true);
+  const own = message("3", "I will send the invoice", true);
+  const first = importPage(chat, page(promise, thanks, own, own));
+  expect(suggestions(first).map(s => s.reason)).toEqual(["Your promise", "Waiting for them"]);
+  expect(entries([first], "forYou")).toHaveLength(1);
+  first.decisions!.set("3", 100);
+  expect(followUp(first, 90)?.message).toBe(promise);
+  expect(followUp(first, 100)?.message).toBe(own);
+  const delivery = message("4", "Hier ist das Angebot");
+  const next = importPage(chat, page(promise, thanks, own, delivery), first);
+  expect(suggestions(next)).toEqual([{ message: own, reason: "Your promise" }]);
+  expect(entries([next], "brief").map(e => e.message.id)).toEqual(["4", "3"]);
+  expect(suggestions(importPage(chat, page(message("5", "Ich schicke vielleicht das Angebot"))))).toEqual([]);
+});
+
+test("private labels and draft references do not transfer between group members, accounts or edited evidence", () => {
+  const group = { ...chat, type: "group" };
+  const a = message("1", "Monday instead?");
+  const b = { ...message("2", "Private"), senderID: "another" };
+  const first = importPage(group, page(a, b));
+  first.notes!.set(a.id, { person: "Sam A", project: "P1" });
+  first.draft = { body: "Confirmed", original: a.id };
+  const links = { tasks: [], projects: [{ id: "P1", name: "Alpha" }, { id: "P2", name: "Beta" }] };
+  expect(searchText(first, a, links)).toContain("Alpha");
+  expect(searchText(first, a, links)).not.toContain("Beta");
+  expect(searchText(first, b, links)).not.toContain("Alpha");
+  expect(searchText(first, a)).not.toContain("Alpha");
+  expect(entries([first], "forYou")).toEqual([]);
+  const replay = importPage(group, page(a, b), first);
+  expect(entries([replay], "brief")).toEqual([]);
+  expect(replay.draft).toEqual(first.draft);
+  for (const result of [importPage(group, page(b), replay), importPage(group, page({ ...a, senderID: "another" }), replay),
+    importPage({ ...group, accountID: "private" }, page(a), replay)]) {
+    expect(result.notes?.size).toBe(0);
+    expect(result.draft).toBeUndefined();
   }
 });

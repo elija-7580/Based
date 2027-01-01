@@ -3,11 +3,12 @@
 // Schreibstil (Einstellungen → Memories → „Learn how I write“, opt-in): höchstens wöchentlich liest das Chat-Modell
 // Schreibproben und beschreibt den Stil. Regeln, Prompt und Budget: packages/brain/src/memory/learn.ts. Der Stand steht
 // auf diesem Gerät (localStorage). Mehrere Tabs: nur einer liest (Web Lock). Tatsachen werden aus Seiten nicht gelernt.
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { markStyle, parseLearnState, parseStyle, Redactor, styleDue, stylePrompt, STYLE_REFRESH_MS, STYLE_SYSTEM, type LearnState } from "@based/brain";
 import type { BrainClient } from "./client.js";
 import type { BrainSettingsStore } from "./settings.js";
 
-const KEY = "based.brain.learn";
+const KEY = workspaceKey("based.brain.learn");
 export const LEARN_TICK_MS = 60_000;
 
 export interface LearnerOptions {
@@ -68,7 +69,7 @@ export class Learner {
   private async tickLocked() {
     const locks = globalThis.navigator?.locks;
     if (!locks) return void (await this.tick());
-    await locks.request("based.brain.learn", { ifAvailable: true }, async (lock) => {
+    await locks.request(workspaceKey("based.brain.learn"), { ifAvailable: true }, async (lock) => {
       if (lock) await this.tick();
     });
   }

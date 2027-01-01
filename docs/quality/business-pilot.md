@@ -43,3 +43,10 @@ Ein geöffneter Bereich zählt nicht als erledigter Schritt. Für Projekte muss 
 Lokaler Web-Build aus der gemeinsam bearbeiteten Arbeitskopie auf `adbe7224c`, mit synthetischen Daten und per Test aktiviertem Einstieg. Die zehn Unit-Tests in `firstDays.test.ts` und die zehn Chromium-Fälle in `first-days.spec.ts` bestanden. In WebKit bestanden der Solo-Fall ohne KI sowie beide neuen Fälle für den Wechsel der Auswahl und das Anlegen von Firma und Projekt. Für die beiden neuen Fälle waren getrennte lokale Origins nötig. Beim wiederholten Start unter derselben Origin fehlte der Willkommensschritt trotz neuem Profil. Der vollständige WebKit-Lauf bleibt offen.
 
 Die Teamansicht wurde in Chromium in Hell und Dunkel bei 900 × 600, 1280 × 820 und 1728 × 1000 geprüft. Die Checkliste hatte jeweils dieselbe sichtbare und scrollbare Breite. Geprüft wurde der Weg zur Mitgliederverwaltung. Rollenvergabe, gemeinsame Konten und Freigabe mit mehreren Personen wurden dabei nicht ausgeführt.
+
+### Lokaler Dreierlauf · zweite Runde
+
+Der [automatisierte Pilot](../../apps/server/test/business-pilot.test.ts) verwendet einen lokalen HTTP-Server und
+drei getrennte SQLite-Datenbanken. Besitzer, Bearbeiter und Leser arbeiten mit Testdaten. Der Test prüft die
+Zuordnung gleichnamiger Inhalte, Offlineänderungen, Serverneustart und den Entzug einer Freigabe.
+Er ersetzt weder die Wiederherstellung aus einer Sicherung noch den gemeinsamen Arbeitstag auf Mac, Web und iPhone.

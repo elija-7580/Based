@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { AgentStore, fromMs, MAIN_AGENT_ID, ScriptedEngine, WorkspaceTools, type NewRun } from "@based/brain";
+import { addCompanyPolicySource, AgentStore, fromMs, MAIN_AGENT_ID, ScriptedEngine, WorkspaceTools, type NewRun } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { checkQuota, RoutineQuota, type PlanReport } from "../src/routine-quota.js";
 import { Scheduler } from "../src/scheduler.js";
@@ -189,4 +189,65 @@ it("applies scoped weekly windows only to the selected Claude family and respect
     expect(checkQuota({ ...report, model: other }, start).state).toBe("unknown");
   }
   expect(checkQuota(sample(start, 100, "3 hours"), start)).toMatchObject({ state: "exhausted", reason: "ChatGPT reached the 3-hour limit." });
+});
+
+it("switches only unbound schedules to a fresh, explicitly permitted alternative", async () => {
+  const { agents, store, queue, now } = fixture();
+  const target = "claude/auto";
+  const inspect = vi.fn(async (ref, account) => ({ ...sample(start, ref === target ? 80 : 100), model: ref ?? model, account }));
+  const quota = new RoutineQuota(agents, inspect, now, () => {});
+  const stop = addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target } }), store);
+  try {
+    const run = queue(), fixed = queue({ model }), named = queue({ account: "personal" });
+    for (const r of [run, fixed, named]) expect(quota.ready(r)).toBe(false);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(quota.ready(run)).toBe(false);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(quota.ready(run)).toBe(true);
+    expect(agents.run(run.id)?.data).toMatchObject({ modelRef: target, result: expect.stringContaining("approved alternative") });
+    expect(quota.ready(fixed)).toBe(false);
+    expect(quota.ready(named)).toBe(false);
+    expect(agents.run(named.id)?.data.modelRef).toBe(model);
+    expect(inspect).toHaveBeenCalledTimes(4);
+  } finally { stop(); }
+});
+
+it.each(["revoked", "stale", "blocked", "different account"])("waits when an alternative is %s", async problem => {
+  const { agents, store, queue, now } = fixture();
+  const target = "claude/auto";
+  const quota = new RoutineQuota(agents, async ref => ref === target
+    ? { ...sample(start - (problem === "stale" ? 121000 : 0), 30), model: target, ...(problem === "different account" && { account: "other" }) }
+    : sample(start, 100), now, () => {});
+  const stop = addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target,
+    ...(problem === "blocked" && { providers: ["chatgpt"] }) } }), store);
+  try {
+    const run = queue();
+    expect(quota.ready(run)).toBe(false);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(quota.ready(run)).toBe(false);
+    await new Promise(resolve => setImmediate(resolve));
+    if (problem === "revoked") stop();
+    expect(quota.ready(run)).toBe(false);
+    expect(agents.run(run.id)?.data).toMatchObject({ modelRef: model, result: expect.stringContaining("Next check") });
+  } finally { stop(); }
+});
+
+it("dispatches the approved plan exactly once over concurrent scheduler cycles", async () => {
+  const { agents, store, queue, now } = fixture();
+  const run = queue();
+  const target = "claude/auto";
+  const stop = addCompanyPolicySource(() => ({ v: 1, execution: { subscriptionFallback: target } }), store);
+  const calls: (string | undefined)[] = [];
+  const server = new Scheduler(store, { now, routineUsage: async ref => ({ ...sample(start, ref === target ? 32 : 100), model: ref ?? model }),
+    engine: ({ policy, model: ref }) => {
+      calls.push(ref);
+      return new ScriptedEngine({ policy, tools: new WorkspaceTools(store), script: [{ text: "Done" }] });
+    } });
+  try {
+    await server.cycle();
+    await Promise.all([server.cycle(), server.cycle()]);
+    await vi.waitFor(() => expect(agents.run(run.id)?.data.status).toBe("done"));
+    expect(calls).toEqual([target]);
+    expect(agents.run(run.id)?.data.modelRef).toBe(target);
+  } finally { await server.stop(); stop(); }
 });

@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
 import { mount, settle } from "../shell/testDom.js";
 import type { StoreClient } from "../worker/client.js";
-import { ProjectWorkflows } from "./ProjectWorkflows.js";
+import { ProjectWorkflows, RoutineWorkflow } from "./ProjectWorkflows.js";
 
 it("requires a review before saving, then opens a new draft without starting any runs", async () => {
   const store = new AgentStore(new WorkspaceStore({ node: "a", persistence: new MemoryPersistence() }));
@@ -64,6 +64,30 @@ it("keeps a selected version pinned and blocks a broken graph before draft creat
     view.render(panel());
     expect(view.text()).toContain("This version is no longer available.");
     expect(view.button("Create draft")?.disabled).toBe(true);
+    expect(agents).not.toHaveBeenCalled();
+  } finally { view.unmount(); }
+});
+
+it("shows an unavailable routine binding without silently switching", async () => {
+  const store = new AgentStore(new WorkspaceStore({ node: "a", persistence: new MemoryPersistence() }));
+  const project = store.createProject("Launch");
+  const routine = store.createSchedule("Weekly", "daily 09:00", "Prepare report", { projectID: project.id });
+  const snap = store.snapshot();
+  const schedule = snap.schedules.find(s => s.id === routine.id)!;
+  schedule.data.workflow = { name: "Report", sourceID: project.id, version: 1, fingerprint: "old" };
+  const agents = vi.fn(async () => undefined);
+  const client = { agents } as unknown as StoreClient;
+  const panel = (readOnly: boolean) => <RoutineWorkflow client={client} snap={snap} id={routine.id} readOnly={readOnly} />;
+  const view = mount(panel(true));
+  try {
+    expect(view.text()).toContain("Report v1");
+    expect(view.button("Workflow for Weekly")).toBeUndefined();
+    view.render(panel(false));
+    view.press("Workflow for Weekly");
+    expect(view.text()).toContain("Unavailable version");
+    expect(view.button("Use version")?.disabled).toBe(true);
+    view.press("Cancel");
+    await settle();
     expect(agents).not.toHaveBeenCalled();
   } finally { view.unmount(); }
 });

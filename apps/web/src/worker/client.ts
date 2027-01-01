@@ -2,6 +2,7 @@
 // React (`subscribe`/`getState`, passend zu useSyncExternalStore) und Seiten-Repliken: ein kleiner WorkspaceStore
 // pro offener Seite, auf dem Editor und Lese-Ansicht arbeiten. Lokale Änderungen der Replik gehen an den Worker
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { isIdeaWindow } from "../capture/ideaWindow.js";
 import { AwayClock } from "./awayClock.js";
 import {
@@ -140,7 +141,7 @@ export interface JournalStorage {
   setItem(k: string, v: string): void;
   removeItem(k: string): void;
 }
-export const JOURNAL_PREFIX = "based.unsavedJournal.";
+export const JOURNAL_PREFIX = workspaceKey("based.unsavedJournal.");
 const JOURNAL_MAX_CHARS = 2_000_000;
 
 export class StoreClient {

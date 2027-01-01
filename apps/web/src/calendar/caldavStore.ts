@@ -15,7 +15,7 @@
 import { agendaWindow, CALENDAR_UNSURE, httpCalDavTools, markUnanswered, noReply, OpenOperations, withOperation, type CalDavAccountInfo, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { mailStore, serverAccess } from "../mail/store.js";
-import { knownCalendars } from "../shell/storage.js";
+import { knownCalendars, syncConfig } from "../shell/storage.js";
 import { calendarStore, type CalendarState } from "./store.js";
 import { rememberCalendars } from "./known.js";
 
@@ -44,6 +44,11 @@ class CalDavStore {
   private state: State = { accounts: [], loaded: false, problems: NONE };
   private readonly listeners = new Set<() => void>();
   private generation = 0;
+  private access = new AbortController();
+  private retireAccess() {
+    this.access.abort();
+    this.access = new AbortController();
+  }
   /** Zählt die Abrufe der nächsten Tage: nur die Antwort auf den jüngsten gilt. */
   private round = 0;
   private loading: Promise<void> | undefined;
@@ -57,6 +62,7 @@ class CalDavStore {
   private set(p: Partial<State>) { this.state = { ...this.state, ...p }; for (const fn of this.listeners) fn(); }
 
   private forgetAccounts() {
+    this.retireAccess();
     this.generation++;
     this.asking.clear();
     clearTimeout(this.late);
@@ -64,6 +70,15 @@ class CalDavStore {
     knownCalendars.set([]);
     calendarStore().setWritable([], []);
     this.set({ accounts: [], read: undefined, problems: NONE, syncing: false, failed: true, loaded: true });
+  }
+
+  /** A different member can sign in to the same URL. Clear the old session before awaiting discovery. */
+  sessionChanged() {
+    const current = this.state.server, selected = syncConfig.get();
+    if (current && selected?.url === current.url && selected.token === current.token) return;
+    this.forgetAccounts();
+    this.set({ server: undefined, loaded: false, unread: undefined });
+    void this.load(true);
   }
 
   private readonly operations = new OpenOperations();
@@ -134,12 +149,14 @@ class CalDavStore {
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
       if (!server) {
+        this.retireAccess();
         if (this.state.server) knownCalendars.set([]);
         calendarStore().setWritable([], []);
         this.set({ server: undefined, accounts: [], loaded: true, syncing: false, failed: false, unread: undefined, problems: NONE, read: undefined });
         return;
       }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
+        this.retireAccess();
         calendarStore().setWritable([], []);
         // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
         if (this.state.server) knownCalendars.set([]);
@@ -152,6 +169,7 @@ class CalDavStore {
         const changed = accounts.length !== this.state.accounts.length || accounts.some(a => !this.state.accounts.some(b =>
           a.id === b.id && a.user === b.user && a.server === b.server && a.mailbox === b.mailbox && a.auth === b.auth));
         if (changed) {
+          this.retireAccess();
           if (this.state.accounts.length) knownCalendars.set([]);
           calendarStore().setWritable([], []);
         }
@@ -217,7 +235,11 @@ class CalDavStore {
   async rangeBetween(fromMs: number, toMs: number, partial = false): Promise<{ events: CalendarEvent[]; problems: readonly CalDavProblem[] }> {
     if (!this.state.accounts.length) return { events: [], problems: NONE };
     const generation = this.generation;
-    const r = await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial);
+    const r = await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial).catch((e: unknown) => {
+      const status = (e as { status?: number })?.status;
+      if (generation === this.generation && (status === 401 || status === 403)) this.forgetAccounts();
+      throw e;
+    });
     if (generation !== this.generation) throw new Error("Calendar accounts changed. Try again.");
     return { events: r.events, problems: problemsOf(r) };
   }
@@ -241,28 +263,38 @@ class CalDavStore {
     return r.text;
   }
 
-  async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
+  async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number; firstRead: "pending" | "failed" | "ready" }> {
+    const { signal } = this.access;
     const r = await this.write<{ account: CalDavAccountInfo; calendars: number }>("/calendar/v1/accounts", input);
+    signal.throwIfAborted();
+    const session = this.state.server;
     await this.changed([...this.state.accounts.filter((a) => a.id !== r.account.id), r.account]);
-    return r;
+    if (session !== this.state.server || !this.state.accounts.some(a => a.id === r.account.id))
+      throw new Error("Calendar accounts changed. Check Connections before trying again.");
+    const problem = this.state.problems.find(p => p.account === r.account.id);
+    return { ...r, firstRead: problem?.pending ? "pending" : problem || this.state.failed || !this.state.read ? "failed" : "ready" };
   }
 
   async remove(id: string): Promise<void> {
+    const { signal } = this.access;
     try {
       await this.call("DELETE", `/calendar/v1/accounts/${encodeURIComponent(id)}`);
     } catch (e) {
       // Google Calendar hängt an der Anmeldung des Postfachs: wurde das Postfach eben entfernt (eine Zeile, „Remove“
       // für beide), ist der Kalender schon mit weg.
+      signal.throwIfAborted();
       const account = this.state.accounts.find((a) => a.id === id);
       if (account?.auth !== "google") throw e;
       const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
       if (accounts.some((a) => a.id === id)) throw e;
     }
+    signal.throwIfAborted();
     await this.changed(this.state.accounts.filter((a) => a.id !== id));
   }
 
   /** Andere Konten: was noch unterwegs ist, kennt sie nicht und darf nichts Getrenntes zurückbringen. */
   private changed(accounts: CalDavAccountInfo[]): Promise<void> {
+    this.retireAccess();
     this.generation += 1;
     this.asking.clear();
     // Wurde die Liste noch geholt, ist sie hier nicht vollständig.
@@ -282,7 +314,15 @@ class CalDavStore {
   tools(): ToolHost | undefined {
     const { server, accounts } = this.state;
     // Google Calendar zählt hier nicht: der Server gibt ihn Chat und Agenten nicht (Googles MCP-Server sind der Weg).
-    return server && accounts.some((a) => a.auth !== "google") ? httpCalDavTools(server) : undefined;
+    if (!server || !accounts.some(a => a.auth !== "google")) return undefined;
+    const { signal } = this.access;
+    return httpCalDavTools(server, { fetch: async (url, init) => {
+      signal.throwIfAborted();
+      const response = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal });
+      signal.throwIfAborted();
+      if (response.status === 401) this.forgetAccounts();
+      return response;
+    } });
   }
 }
 
@@ -290,6 +330,7 @@ let shared: CalDavStore | undefined;
 export const caldavStore = (): CalDavStore => {
   if (!shared) {
     const store = shared = new CalDavStore();
+    syncConfig.subscribe(() => store.sessionChanged());
     calendarStore().addSource(() => store.refreshEvents());
     void store.load();
     // Google Calendar hängt an der Anmeldung eines Postfachs: verschwindet das Postfach („Remove“ in Connections oder

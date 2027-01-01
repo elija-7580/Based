@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { activeSlot, slots, switchWorkspace } from "../shell/localWorkspace.js";
 import { useLayoutEffect, useRef } from "react";
 import { BasedMenu } from "@based/ui/astryx";
 import { routeToHash, type Route } from "../shell/router.js";
@@ -25,8 +26,11 @@ export function WorkspaceMenu({ name, route, navigate, customize }: {
       items={[
         { label: "Home & pages", onSelect: () => open("editor") },
         { label: "Customize sidebar", onSelect: customize },
-        { label: "Workspace settings", description: name, onSelect: () => open("workspace") },
+        { label: "Workspace settings", description: switchWorkspace ? `${name} · Workspace ${activeSlot}` : name, onSelect: () => open("workspace") },
         { label: "Settings", onSelect: () => open() },
+        ...(switchWorkspace ? slots.filter(slot => slot !== activeSlot).map(slot => ({
+          label: `Switch to workspace ${slot}`, description: "On this browser", onSelect: () => { void switchWorkspace?.(slot); },
+        })) : []),
       ]} />
   </span>;
 }

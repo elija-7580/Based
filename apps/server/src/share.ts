@@ -20,7 +20,7 @@ export type ShareRole = "view" | "comment" | "edit" | "full";
 export const SHARE_ROLES: readonly ShareRole[] = ["view", "comment", "edit", "full"];
 const RANK: Record<ShareRole, number> = { view: 0, comment: 1, edit: 2, full: 3 };
 export const ROLE_LABEL: Record<ShareRole, string> = { view: "Can view", comment: "Can comment", edit: "Can edit", full: "Full access" };
-export const isRole = (s: unknown): s is ShareRole => typeof s === "string" && s in RANK;
+export const isRole = (s: unknown): s is ShareRole => typeof s === "string" && Object.hasOwn(RANK, s);
 const maxRole = (a: ShareRole | undefined, b: ShareRole | undefined) => (a === undefined ? b : b === undefined ? a : RANK[a] >= RANK[b] ? a : b);
 export const canEdit = (r: ShareRole | undefined) => r !== undefined && RANK[r] >= RANK.edit;
 export const canShare = (r: ShareRole | undefined) => r === "full";
@@ -83,7 +83,9 @@ export interface ShareState {
   links: SharingLink[];
 }
 
-export type SharePrincipal = { kind: "owner" } | { kind: "user"; user: ShareUser } | { kind: "link"; link: SharingLink };
+// Nur am authentifizierten Principal, nie im gespeicherten Nutzer oder in JSON.
+const deviceHash = Symbol("deviceHash");
+export type SharePrincipal = { kind: "owner" } | { kind: "user"; user: ShareUser; [deviceHash]?: string } | { kind: "link"; link: SharingLink };
 export const OWNER: SharePrincipal = { kind: "owner" };
 
 /** Längste Laufzeit eines Links: hundert Jahre. Ohne Angabe gilt er unbegrenzt. */
@@ -139,7 +141,8 @@ const MAX_DEPTH = 400;
 
 /** Bereich eines Principals, solange sich nichts ändert (siehe `ShareService.area`). */
 interface Area {
-  of: ShareUser | SharingLink;
+  of: SharePrincipal;
+  expiresAt: SwiftDate | undefined;
   /** Stand des Stores (`revision`), für den er gilt. */
   revision: number;
   direct: ReadonlyMap<string, ShareRole>;
@@ -328,7 +331,7 @@ export class ShareService {
 
   /**
    * BSD-284: Neue Freigabe für einen schon verbundenen Nutzer: die Seite bekommt einen frischen Log-Eintrag (Inhalt
-   * unverändert, gleicher Stempel) und gilt als „hineingewandert“ – sein nächster Pull bringt sie mit Inhalt.
+   * unverändert, gleicher Stempel). Der nächste Pull liefert den Inhalt oder bei Entzug die Löschungen.
    */
   private relogForScope(pageID: string) {
     const rec = this.store.record(keyOf("block", pageID));
@@ -405,7 +408,7 @@ export class ShareService {
       if (!user) return undefined;
       user.lastSeen = this.now; // nur im Speicher; gespeichert mit der nächsten Änderung
       if (this.unused.has(user.id)) this.arrived(user.id);
-      return { kind: "user", user };
+      return { kind: "user", user, [deviceHash]: h };
     }
     if (token.startsWith("bdl_")) {
       const link = this.index().linkBySecret.get(h);
@@ -426,10 +429,23 @@ export class ShareService {
 
   // MARK: Rollen
 
+  // Nach einem Rollback kann der Principal noch auf die vorherige Fassung zeigen.
+  private currentLink(previous: SharingLink): SharingLink | undefined {
+    const link = this.index().linkByID.get(previous.id);
+    return link && link.kind !== "invite" && link.secretHash === previous.secretHash ? link : undefined;
+  }
+
+  private activeUser(p: Extract<SharePrincipal, { kind: "user" }>): boolean {
+    const hash = p[deviceHash];
+    return hash === undefined ? this.user(p.user.id) !== undefined : this.index().userByToken.get(hash)?.id === p.user.id;
+  }
+
   private directRoles(p: SharePrincipal): Map<string, ShareRole> {
     const out = new Map<string, ShareRole>();
-    if (p.kind === "link") out.set(p.link.pageID, p.link.role);
-    else if (p.kind === "user") {
+    if (p.kind === "link") {
+      const link = this.currentLink(p.link);
+      if (link && this.isActive(link)) out.set(link.pageID, link.role);
+    } else if (p.kind === "user" && this.activeUser(p)) {
       for (const g of this.grantsOf(p.user.id)) out.set(g.pageID, maxRole(out.get(g.pageID), g.role)!);
     }
     return out;
@@ -442,9 +458,11 @@ export class ShareService {
    * oder am Papierkorb der Gäste: Die nächste Anfrage rechnet immer neu, ein Widerruf gilt sofort.
    */
   private area(p: Exclude<SharePrincipal, { kind: "owner" }>): Area {
-    const of = p.kind === "user" ? p.user : p.link;
-    if (this.near?.of === of && this.near.revision === this.store.revision) return this.near;
-    const made: Area = { of, revision: this.store.revision, direct: this.directRoles(p), who: ShareService.who(p), places: new Map() };
+    // Zwei Geräte desselben Nutzers können unabhängig voneinander abgemeldet werden.
+    const near = this.near;
+    if (near?.of === p && near.revision === this.store.revision && (near.expiresAt === undefined || near.expiresAt > this.now)) return near;
+    const expiresAt = p.kind === "link" ? this.currentLink(p.link)?.expiresAt : undefined;
+    const made: Area = { of: p, expiresAt, revision: this.store.revision, direct: this.directRoles(p), who: ShareService.who(p), places: new Map() };
     this.near = made;
     queueMicrotask(() => { if (this.near === made) this.near = undefined; });
     return made;
@@ -505,6 +523,10 @@ export class ShareService {
   roots(p: SharePrincipal): { pageID: string; role: ShareRole }[] {
     const direct = this.directRoles(p);
     return [...direct.entries()]
+      .filter(([id]) => {
+        const block = this.store.blocks.get(id);
+        return block && this.canRead(p, { kind: "block", data: block });
+      })
       .filter(([id]) => !this.chainOfParent("b:" + id).slice(1).some((a) => direct.has(a)))
       .map(([pageID, role]) => ({ pageID, role }))
       .sort((a, b) => (a.pageID < b.pageID ? -1 : 1));
@@ -841,11 +863,11 @@ export class ShareService {
     const mine = this.rolePage(by, pageID);
     if (!canShare(mine)) throw new ShareError(403, "Sharing needs full access to the page.");
     if (role !== null && RANK[role] > RANK[mine!]) throw new ShareError(403, "You can't give more access than you have.");
-    const was = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID), old = was?.role ?? null, before = old !== null;
+    const was = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID), old = was?.role ?? null;
     this.state.grants = this.state.grants.filter((g) => !(g.userID === userID && g.pageID === pageID));
     if (role !== null) this.state.grants.push({ id: secureToken("", 9), pageID, userID, role, createdAt: this.now, ...this.giver(was, role, by.kind === "user" ? by.user.id : account) });
     this.save();
-    if (role !== null && !before) this.later(() => this.relogForScope(pageID));
+    if (old !== role) this.later(() => this.relogForScope(pageID));
     return old !== role;
   }
 
@@ -881,6 +903,7 @@ export class ShareService {
       return [{ ...rest, role: from }];
     });
     this.save();
+    for (const id of new Set(given.map(({ grant }) => grant.pageID))) this.later(() => this.relogForScope(id));
     return given;
   }
 
@@ -940,11 +963,14 @@ export class ShareService {
    * Imports bleiben auf dem Server (core `import-marks.ts`): sie nennen auch gelöschte Spalten.
    */
   pull(p: SharePrincipal, sync: SyncService, after: number, limit: number, maxBytes?: number): PullPage {
+    if (p.kind === "owner") return sync.pull(after, limit, maxBytes);
+    const direct = this.directRoles(p);
+    // Ein abgemeldetes Gerät erhält auch keine Schlüssel oder Fortschrittsdaten. Ein angemeldetes
+    // Gerät ohne verbliebene Freigabe braucht dagegen noch die Löschungen seines letzten Bereichs.
+    if (p.kind === "link" ? direct.size === 0 : !this.activeUser(p)) return { records: [], deletions: [], next: after, more: false };
     const page = sync.pull(after, limit, maxBytes);
-    if (p.kind === "owner") return page;
     const records: WireRecord[] = [];
     // BSD-285: Löschungen nur aus dem Bereich des Gastes (sonst sähe er, wie viel anderswo gelöscht wird).
-    const direct = this.directRoles(p);
     const deletions: WireDeletion[] = page.deletions.filter((d) => this.deletionVisible(direct, `${d.kind}:${d.id}`) !== false);
     const seen = new Set<string>(deletions.map((d) => `${d.kind}:${d.id}`));
     const drop = (key: RecordKeyString) => {
@@ -958,8 +984,13 @@ export class ShareService {
         continue;
       }
       if (r.kind === "workspace") continue; // Gäste haben keinen Workspace-Record
-      if (r.kind === "block" && isPageLike(r.data)) for (const k of this.subtreeKeys(r.data.id)) drop(k);
-      else drop(keyOf(r.kind, r.data.id));
+      if (r.kind === "block" && isPageLike(r.data)) {
+        // Ein eigener Zugriff auf einen Teilbaum bleibt nach Entzug der übergeordneten Freigabe bestehen.
+        for (const k of this.subtreeKeys(r.data.id)) {
+          const child = direct.size ? this.store.record(k) : undefined;
+          if (!child || !this.canRead(p, child)) drop(k);
+        }
+      } else drop(keyOf(r.kind, r.data.id));
     }
     // BSD-284: hineingewanderte Blöcke bringen ihren (unveränderten) Inhalt mit.
     const moved = this.movedBetween(after, page.next);

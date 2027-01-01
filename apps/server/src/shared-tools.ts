@@ -146,7 +146,7 @@ export class SharedConnectionTools {
     if (cur) this.drop(c.id);
     const fetch = this.shared.fetchFor(c.id);
     const conn = new McpConnection(c.name, () => httpTransport(addressOf(c)!, { fetch }), { timeoutMs: 60_000 });
-    const next: Live = { lifetime: this.shared.connectionLifetime(c.id), url: addressOf(c)!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
+    const next: Live = { lifetime: this.shared.toolLifetime(c.id), url: addressOf(c)!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
     this.live.set(c.id, next);
     return next;
   }
@@ -183,7 +183,13 @@ export class SharedConnectionTools {
     // Eigene Dienste kennt Based nicht: was dort etwas ändert, fragt auch, wenn der Agent sonst frei arbeitet.
     const isOwn = (name: string) => { const id = idOf(name); return records.some((c) => c.id === id && c.data.service !== undefined); };
     const isWrite = (name: string) => tools.isWrite(name) && !(isDrive(name) && driveReads(toolOf(name), false));
-    const specs = tools.specs.filter((s) => permitted(s.name));
+    const latest = scope();
+    if (!latest) return undefined;
+    const allowed = new Set(connectionsFor(this.records(), latest).map(c => c.id));
+    const specs = tools.specs.filter((s) => {
+      const id = idOf(s.name);
+      return id && allowed.has(id) && use.get(id)?.lifetime.aborted === false && permitted(s.name);
+    });
     if (!specs.length) return undefined;
     return {
       specs,
@@ -196,7 +202,7 @@ export class SharedConnectionTools {
         const l = this.live.get(id);
         if (!l || l.lifetime.aborted || l !== use.get(id) || !this.allowed(scope, id)) return gone;
         l.used = this.now();
-        const result = await tools.call(name, input, signal);
+        const result = await tools.call(name, input, signal ? AbortSignal.any([signal, l.lifetime]) : l.lifetime);
         return !l.lifetime.aborted && permitted(name) && this.allowed(scope, id) ? result : gone;
       },
     };

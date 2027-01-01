@@ -1,6 +1,8 @@
 // Quick Find (⌘K): sucht im Store-Worker über den Volltextindex (Titel, Inhalt mit Snippet, Zeilen). Jede Eingabe bricht die vorige
 // Suche ab; ohne Eingabe stehen die zuletzt geöffneten Seiten da. Pfeiltasten wählen, Enter öffnet, Esc schließt.
 // BSD-206: Filter wie in Notion – nur Titel, in der aktuellen Seite, Zeitraum, Sortierung (shell/quickFindFilters.ts).
+import { focusMessage, useBeeper } from "../messenger/session.js";
+import { byline, entries, label, searchText } from "../messenger/model.js";
 import { composing } from "../shell/composing.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -148,7 +150,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const type = filters.type ?? "all";
   const pageSearch = type === "all" || type === "page" || type === "task";
   const searchDirectory = !filters.inPage && (type === "all" || (!pageSearch && type !== "chat"));
-  const types = directory && onCommand ? TYPE_OPTIONS.filter(o => ai || o.id !== "chat") : [];
+  const beeper = useBeeper();
+  const types = directory && onCommand ? TYPE_OPTIONS.filter(o => ai || beeper?.threads.length || o.id !== "chat") : [];
   const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id, attempt]) : "";
   const hits = result?.key === searchKey ? result.hits : undefined;
   const current = !searchKey || !!hits;
@@ -254,7 +257,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Beim ersten Buchstaben gibt es noch keine Treffer: vom zuletzt Geöffneten nur, was wirklich passt, nie als falscher Treffer.
   const held = result ? result.hits.filter((h) => (!result.resolving || h.kind !== "row") && fits(h.title, h.snippet)) : recentHits.filter((h) => matching(h.title));
   const pages = !q ? (type === "all" ? recentHits : []) : hits ?? (type === "all" && !filters.titleOnly ? held : []);
-  useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
+  const snapshot = useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
@@ -283,7 +286,23 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     return { object, libraryType: page.libraryType };
   });
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
-  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked && type === "all" ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && current && hits !== undefined && hits.length === 0 && !others.length))];
+  // Private hits never enter search habits, object links or the command dispatcher.
+  const messages = useMemo(() => {
+    if (!beeper?.threads.length || !q || !onCommand || linked || filters.inPage || (type !== "all" && type !== "chat")) return [];
+    const after = toSearchFilters(filters, undefined, new Date(since)).editedAfter;
+    const matches = entries(beeper.threads, "all").filter(({ thread, message }) =>
+      (after === undefined || Date.parse(message.timestamp) >= (after + 978307200) * 1000) &&
+      matching(filters.titleOnly ? label(thread.chat) : searchText(thread, message, snapshot)));
+    if (filters.sort.endsWith("Oldest")) matches.reverse();
+    return matches.slice(0, 12)
+      .map(({ thread, message }): QuickCommand & { message: typeof message } => ({
+        id: "beeper:" + JSON.stringify([message.accountID, message.chatID, message.id]),
+        icon: "chat", noun: "Go to", keywords: [], message,
+        label: "Beeper · " + label(thread.chat) + " · " + byline(message),
+        where: message.text?.slice(0, 120),
+      }));
+  }, [beeper, q, onCommand, linked, filters, type, since, snapshot]);
+  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked && type === "all" ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && current && hits !== undefined && hits.length === 0 && !others.length && !messages.length))];
   if (desktop) commands.sort((a, b) => Number(fold(b.label) === fold(q)) - Number(fold(a.label) === fold(q)));
   const jumps: Item[] = desktop && !q && onCommand && type === "all" ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
     .map(n => ({ command: { id: n.id, label: n.name, keywords: [] } })) : [];
@@ -300,7 +319,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const first = [...quick.create, ...named, ...commands];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const { ahead, rest } = namesFirst(q, pageItems.map((it) => "object" in it ? it.object : it as QuickFindHit), others.filter(o => !matched.has(o.link)));
-  const listed: Item[] = [...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...jumps, ...further.map((c) => ({ command: { ...c, keywords: [] } }))];
+  const listed: Item[] = [...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...messages.map(command => ({ command })), ...jumps, ...further.map((c) => ({ command: { ...c, keywords: [] } }))];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const identity = (it: Item) => {
     if ("command" in it) return "command:" + it.command.id;
@@ -361,6 +380,11 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       return;
     }
     opened.current = true;
+    if ("command" in it && it.command.id.startsWith("beeper:")) {
+      const hit = messages.find(m => m.id === it.command.id);
+      if (hit && focusMessage(hit.message)) onCommand?.("notifications");
+      return;
+    }
     if (learning && q) recordPick(q, identity(it));
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
@@ -463,7 +487,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
     : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
-  const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0;
+  const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0 && !messages.length;
   const native = !desktop && !!onCommand && nativeScreens();
   const nativeList = nativeRows();
   const nativeRow = (it: Item, i: number) => {

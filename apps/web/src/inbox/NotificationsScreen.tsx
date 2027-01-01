@@ -9,6 +9,8 @@
 import { dateText, sameJSON } from "@based/core";
 import { EmptyDesk } from "../screens/Desk.js";
 import { offerUndo } from "../shell/pageUndo.js";
+import { useBeeper, focusMessage } from "../messenger/session.js";
+import { entries, label, byline, type Message } from "../messenger/model.js";
 import { Beeper } from "../messenger/Beeper.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -20,7 +22,7 @@ import { FileCapture } from "./FileCapture.js";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedInlineForm, BasedLinkRow, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { pastedFile } from "./pastedFile.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { LateDetail, useLate } from "../shell/LateDetail.js";
@@ -92,6 +94,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [capture, setCapture] = useState<{ file?: File; text?: string; seq?: number }>();
   const writable = state.status.state !== "readonly";
   const [settings, setSettings] = useState<boolean | "beeper">(false);
+  const beeper = useBeeper();
+  const messages = useMemo(() => beeper?.threads.length && (view === "forYou" || (view === "all" && filter === ALL))
+    ? entries(beeper.threads, view, now) : [], [beeper, view, filter, now]);
+  useEffect(() => { if (beeper?.target) setSettings("beeper"); }, [beeper?.target]);
+  const showMessage = (message: Message) => { if (focusMessage(message)) setSettings("beeper"); };
+  const closeMessages = () => { focusMessage(); setSettings(false); };
   const listRef = useRef<HTMLUListElement>(null);
   const phone = useIsPhone();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -402,11 +410,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter }
       : deck && (waiting || project !== ALL_PROJECTS) ? { filters: deck.options, filter: project } : {}),
-    sections: [...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
+    sections: [...(messages.length ? [{ id: "beeper", title: "Beeper", rows: messages.map(({ thread, message, reason }, i) =>
+      nativeList.row({ id: "beeper-" + i, title: label(thread.chat), detail: [reason, byline(message), message.text?.slice(0, 120)].filter(Boolean).join(" · "), lead: symbolLead("chat") }, () => showMessage(message))) }] : []), ...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })), ...filed],
-    ...(rows.length || filed.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
+    ...(rows.length || filed.length || messages.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
   }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: id => { if (deck?.options.some(p => p.id === id)) setProject(id); else if (view === "all" && FILTERS.some(f => f.id === id)) setFilter(id); }, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
 
   return (
@@ -430,7 +439,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           {showSuggestions ? <BasedNavRow label="Suggestion lists" onClick={() => onNavigate({ name: "foryou", at: "today" })} testID="inbox-nav-foryou" /> : null}
           {showSuggestions ? <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} /> : null}
       </>} />
-      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? view === "forYou" ? inboxCountLabel(rows.length, rows.filter(r => r.unseen).length) : inboxCountLabel(total, unread) : ""}</p>}
+      <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="notifications-count">{snap ? view === "forYou" ? inboxCountLabel(rows.length + messages.length, rows.filter(r => r.unseen).length) : inboxCountLabel(total + messages.length, unread) : ""}</p>}
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
@@ -449,7 +458,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         setCapture((now) => (next ? { file: next, seq: (now?.seq ?? 0) + 1 } : undefined));
         if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}
-      {settings === "beeper" ? <BasedInlineForm title="Beeper messages" onClose={() => setSettings(false)} actions={<BasedButton label="Close" onClick={() => setSettings(false)} />}><Beeper /></BasedInlineForm> : settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
+      {settings === "beeper" ? <BasedInlineForm title="Beeper messages" onClose={closeMessages} actions={<BasedButton label="Close" onClick={closeMessages} />}><Beeper state={state} navigate={onNavigate} /></BasedInlineForm> : settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
       <div className="form-behind" hidden={!!settings}>
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v as InboxView)} testID="notifications-views"
@@ -460,6 +469,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         </> : null}
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
+      {!drawn && messages.slice(0, 2).map(({ thread, message, reason }) =>
+        <BasedLinkRow key={JSON.stringify([message.accountID, message.chatID, message.id])}
+          label={label(thread.chat)} meta={reason ?? "Beeper"} snippet={byline(message) + " · " + (message.text ?? "No text").slice(0, 120)}
+          onClick={() => showMessage(message)} />)}
+      {messages.length > 2 && !drawn && <BasedPicker label={"Beeper · " + messages.length} value="" options={[
+        { id: "", label: view === "forYou" ? "Open conversations" : "Messages" },
+        ...messages.map(({ thread, message, reason }, i) => ({ id: String(i), label: [reason, label(thread.chat), byline(message), message.text?.slice(0, 90)].filter(Boolean).join(" · ") })),
+      ]} onChange={id => { const hit = id && messages[Number(id)]; if (hit) showMessage(hit.message); }} />}
       {picked.size > 0 && view !== "suggestions" ? (
           <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
             <span className="t-label">{picked.size} selected</span>
@@ -468,7 +485,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </div>
         ) : null}
       {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div ref={panesRef} className="inbox-panes" onDoubleClick={(e) => { if (fresh.current && e.target === e.currentTarget) open(fresh.current); }}>
-        {rows.length === 0 ? (
+        {rows.length === 0 ? messages.length ? null : (
           <div className="inbox-empty">
             {snap ? <BasedEmpty testID="notifications-empty" figure={<EmptyDesk area="inbox" />} title={empty.title} description={empty.text} /> : loadError ?? <p className="t-desc" role="status">Loading…</p>}
           </div>

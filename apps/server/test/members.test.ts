@@ -515,3 +515,13 @@ it("keeps a stable workspace identity across restarts and distinguishes accounts
     expect((await server().call("GET", "/sync/v2/info", TOKEN)).json.scope.workspaceID).not.toBe(owner.workspaceID);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it("keeps personal server connections separate from workspace administration", async () => {
+  const { call, join } = server();
+  const admin = await join("admin@example.org", "admin");
+  for (const path of ["/mail/v1/accounts", "/calendar/v1/accounts", "/connections/v1"]) {
+    expect((await call("GET", path, admin.token)).status, path).toBe(403);
+    expect((await call("GET", path, TOKEN)).status, path).toBe(200);
+  }
+  expect((await call("GET", "/members/v1", admin.token)).status).toBe(200);
+});
