@@ -188,6 +188,11 @@
 .b { font-weight: var(--weight-heading); } .i { font-style: italic; } .u { text-decoration: underline; } .s { text-decoration: line-through; }
 .c { font-family: var(--font-mono); font-size: var(--type-data-size); background: var(--surface-soft); border-radius: var(--radius-xs); padding: 0 var(--space-1); }
 .tc-gray { color: var(--muted); } .tc-red { color: var(--danger); } .tc-green { color: var(--synced); }
+.tc-brown { color: var(--block-brown-text); } .tc-orange { color: var(--block-orange-text); } .tc-yellow { color: var(--block-yellow-text); }
+.tc-blue { color: var(--block-blue-text); } .tc-purple { color: var(--block-purple-text); } .tc-pink { color: var(--block-pink-text); }
+.tb-gray { background: var(--surface-soft); } .tb-brown { background: var(--block-brown); } .tb-orange { background: var(--block-orange); }
+.tb-yellow { background: var(--block-yellow); } .tb-green { background: var(--block-green); } .tb-blue { background: var(--block-blue); }
+.tb-purple { background: var(--block-purple); } .tb-pink { background: var(--block-pink); } .tb-red { background: var(--block-red); }
 
 /* Tabelle */
 .dbui-table { position: relative; outline: none; margin: 0 var(--dbui-inset); }
