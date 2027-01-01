@@ -441,8 +441,8 @@ const BASE_KEEP_MS = 24 * 3600_000;
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
 /**
- * JSON `{ seq, at }`, solange ein Abgleich in mehreren Teilen läuft (auch über Abbruch und Neustart):
- * Stand des eigenen Change-Logs und Uhrzeit, als er begann. Eine Seite von danach hat ihren Text vielleicht noch nicht.
+ * JSON `{ seq, at, row }`, solange ein Abgleich in mehreren Teilen läuft (auch über Abbruch und Neustart):
+ * Stand des eigenen Change-Logs, Uhrzeit und letzter Record (`lastRow`), als er begann. Eine Seite von danach hat ihren Text vielleicht noch nicht.
  */
 const ARRIVING_KEY = "sync.v2.arriving";
 /** `createdAt` zählt Sekunden seit 2001. */
@@ -874,7 +874,7 @@ export class SyncClient {
   /** Ab jetzt kommen Seiten an, deren Text noch aussteht. Gilt bis zum Ende des Abgleichs, auch über einen Neustart. */
   private textOutstanding(): void {
     if (this.persistence.meta(ARRIVING_KEY) !== undefined) return;
-    this.persistence.setMeta(ARRIVING_KEY, JSON.stringify({ seq: this.persistence.maxSeq(), at: Date.now() }));
+    this.persistence.setMeta(ARRIVING_KEY, JSON.stringify({ seq: this.persistence.maxSeq(), at: Date.now(), row: this.persistence.lastRow() }));
     this.opts.onArriving?.();
   }
 
@@ -882,14 +882,16 @@ export class SyncClient {
   textArriving(page: string): boolean {
     const raw = this.persistence.meta(ARRIVING_KEY), b = this.store.blocks.get(page);
     if (raw === undefined || !b || this.complete.has(page) || this.store.children("b:" + page).length > 0) return false;
-    let began: { seq?: unknown; at?: unknown } | null;
+    let began: { seq?: unknown; at?: unknown; row?: unknown } | null;
     try {
       began = JSON.parse(raw) as typeof began;
     } catch {
       return false;
     }
     const entry = this.persistence.change(keyOf("block", page));
-    // Schon vorher hier, oder seither auf diesem Gerät angelegt (nicht nur umbenannt)
+    // Schon vorher hier. `seq` wandert mit jeder Änderung und reicht dafür nicht; es gilt nur, wo eine ältere Version begann.
+    if (typeof began?.row === "number" && !this.persistence.addedAfter(keyOf("block", page), began.row)) return false;
+    // Oder seither auf diesem Gerät angelegt (nicht nur umbenannt)
     if (!entry || typeof began?.seq !== "number" || typeof began.at !== "number" || entry.seq <= began.seq) return false;
     return !(entry.local && (b.createdAt + SWIFT_EPOCH) * 1000 >= began.at);
   }

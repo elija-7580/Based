@@ -53,3 +53,54 @@ it("wartet auf den Text, bis er da ist oder die Seite wirklich leer ist; danach 
   expect([arriving, asked]).toEqual([false, 0]);
   await act(async () => root.unmount());
 });
+
+/** Je Zeichnen die Antwort des Hooks; der Worker antwortet erst auf `answer`. */
+function watching() {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const listeners = new Set<() => void>(), seen: boolean[] = [];
+  const pending: ((waiting: boolean) => void)[] = [];
+  let status: { arriving?: number } = {};
+  const client = {
+    subscribe: (f: () => void) => { listeners.add(f); return () => listeners.delete(f); },
+    getState: () => ({ status }),
+    command: () => new Promise<boolean>((done) => { pending.push(done); }),
+  } as unknown as StoreClient;
+  const Probe = ({ id }: { id: string }) => { seen.push(useTextArriving(client, id, true)); return null; };
+  const root = createRoot(document.createElement("div"));
+  return {
+    seen,
+    show: (id: string) => act(async () => root.render(createElement(Probe, { id }))),
+    become: (next: typeof status) => act(async () => { status = next; for (const f of listeners) f(); }),
+    answer: (waiting: boolean) => act(async () => { for (const done of pending.splice(0)) done(waiting); }),
+    done: () => act(async () => root.unmount()),
+  };
+}
+
+it("beginnt ein großer Abgleich, während eine leere Seite offen ist, bleibt sie ohne Unterbrechung stehen", async () => {
+  const w = watching();
+  await w.show("open");
+  await w.become({ arriving: 0 });
+  await w.answer(false);
+  await w.become({ arriving: 1 });
+  await w.become({});
+  // Auch beim nächsten Mal
+  await w.become({ arriving: 0 });
+  await w.answer(false);
+  expect(new Set(w.seen)).toEqual(new Set([false]));
+  await w.done();
+});
+
+it("nach einem Neustart kommt der Stand etwas später: Dann wird die Seite doch noch zum Hinweis", async () => {
+  const w = watching();
+  await w.show("half");
+  await w.become({ arriving: 0 });
+  await w.answer(true);
+  expect(w.seen.at(-1)).toBe(true);
+  // Eine alte Antwort gilt nicht für den nächsten Abgleich
+  await w.become({});
+  const from = w.seen.length;
+  await w.become({ arriving: 0 });
+  await w.answer(false);
+  expect(new Set(w.seen.slice(from))).toEqual(new Set([false]));
+  await w.done();
+});

@@ -45,12 +45,13 @@ export function arrivingText(sync: SyncState): { title: string; text: string } |
 
 /**
  * Steht der Text dieser Seite noch aus? `empty`: Sie hat hier keinen Inhalt; `undefined`, solange sie selbst fehlt.
- * Eine Seite, die schon zu sehen war, wird nicht wieder zum Hinweis, auch wenn jemand alles daraus löscht.
+ * Eine Seite, die schon zu sehen war, wird nicht wieder zum Hinweis, auch wenn jemand alles daraus löscht. War sie offen,
+ * bevor der Abgleich begann, bleibt sie bis zur Antwort stehen: Sonst verlöre der Editor Cursor und Eingabe.
  */
 export function useTextArriving(client: StoreClient, pageID: string, empty: boolean | undefined): boolean {
   const count = useSyncExternalStore(client.subscribe, () => client.getState().status.arriving);
   const [known, setKnown] = useState<{ id: string; arriving: boolean }>();
-  const shown = useRef<string>(undefined);
+  const shown = useRef<string>(undefined), before = useRef<string>(undefined);
   const ask = empty === true && count !== undefined && shown.current !== pageID;
   useEffect(() => {
     if (!ask) return;
@@ -58,8 +59,14 @@ export function useTextArriving(client: StoreClient, pageID: string, empty: bool
     void client.command({ op: "textArriving", id: pageID }).then((r) => r === true, () => false).then((arriving) => { if (live) setKnown({ id: pageID, arriving }); });
     return () => { live = false; };
   }, [client, pageID, ask, count]);
-  const arriving = ask && (known?.id !== pageID || known.arriving);
-  const here = empty === false || (empty === true && count !== undefined && !arriving);
+  const answer = known?.id === pageID ? known.arriving : undefined;
+  const arriving = ask && (answer ?? before.current !== pageID);
+  const here = empty === false || (empty === true && count !== undefined && answer === false);
+  useEffect(() => {
+    if (count !== undefined) return;
+    setKnown(undefined);
+    if (empty) before.current = pageID;
+  }, [count, empty, pageID]);
   useEffect(() => { if (here) shown.current = pageID; else if (shown.current !== pageID) shown.current = undefined; }, [here, pageID]);
   return arriving;
 }

@@ -247,6 +247,32 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect([b.store.blocks.has("small"), told]).toEqual([true, 0]);
   }, 20_000);
 
+  it("eine leere Seite, die schon hier war, wartet auf nichts, auch wenn sie während des Abgleichs umbenannt wird", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store;
+    const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+    put(["known", "elsewhere"].map((id, i) => block(id, "page", "w", "a" + i)));
+    let cut = false;
+    const file = openNodeDatabase();
+    const opts: Partial<SyncClientOptions> = { fetch: (input, init) => (cut && /after=1\d{4}\b/.test(String(input)) ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) };
+    const a = device(app.url, opts, file);
+    await a.client.syncOnce();
+    const mine = createPage(a.store, { title: "Mine" });
+    // Eine andere Seite kommt neu dazu, die eine von hier benennt ein anderes Gerät um
+    put([block("late", "page", "w", "a5"), { kind: "block", data: { ...block("elsewhere", "page", "w", "a1").data, text: "Renamed there" } } as WireRecord]);
+    for (let i = 0; i < 12_000; i += 4000) put(Array.from({ length: 4000 }, (_, n) => block(`fill-${i + n}`, "text", "b:late", "a" + String(i + n).padStart(6, "0"))));
+    store.transact("Empty", (tx) => { for (let i = 0; i < 12_000; i++) tx.put(block(`fill-${i}`, "text", "b:other", "a" + String(i).padStart(6, "0"))); }, { undoable: false });
+    cut = true;
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    expect(a.client.arriving).toBeDefined();
+    const pages = ["known", "elsewhere", mine, "late"], waiting = (d: typeof a) => pages.filter((id) => d.client.textArriving(id));
+    expect(waiting(a)).toEqual(["late"]);
+    for (const id of ["known", mine, "late"]) a.store.transact("Rename", (tx) => tx.update(id, (x) => { x.text = "Renamed"; }));
+    expect(waiting(a)).toEqual(["late"]);
+    expect(waiting(device(app.url, opts, file))).toEqual(["late"]);
+  }, 20_000);
+
   it("eine Seite, die der Server ganz geschickt hat, ist wirklich leer", async () => {
     const { app, put } = await start(14_000);
     put([block("empty", "page", "w", "a2")]);

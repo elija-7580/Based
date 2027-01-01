@@ -536,8 +536,10 @@ der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms)
 nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
 ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
-Seit dem 01.01.2027 steht er auch ohne vorgezogene Gliederung da, sobald ein Abgleich in mehreren Teilen kommt. Form und
-Bedeutung bleiben gleich.
+Seit dem 01.01.2027 steht er auch ohne vorgezogene Gliederung da, sobald ein Abgleich in mehreren Teilen kommt. Neu ist
+das optionale Feld `row`: die `rowid` des letzten Records zu Beginn. Nur Seiten, die danach in die Datei kamen, warten auf
+Text; eine ältere, die währenddessen umbenannt wird, nicht. Ohne `row` (von einer älteren Version begonnen) gilt `seq` wie
+bisher. Ältere Versionen übergehen das Feld.
 
 ### Benannte Abo-Konten · 26.12.2026
 
