@@ -1,61 +1,61 @@
-success 27d85a82d6f4d3aa78ba50d60543a0a30cd674fa
-  ✓  397 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (4.9s)
-  ✓  401 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (4.2s)
-  ✓  399 [chromium] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (5.4s)
-  ✓  400 [chromium] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (6.3s)
-  ✓  402 [chromium] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (4.2s)
-  ✓  403 [chromium] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (4.3s)
-(node:17957) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 3daac79f3eaef9de5bf4a4b25642697c743b69d3
+  ✓  370 [chromium] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (3.6s)
+  ✓  372 [chromium] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (4.1s)
+  ✓  371 [chromium] › e2e/project-one.spec.ts:161:1 › Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledigt markieren, bleibt nach dem Neuladen (8.0s)
+  ✓  369 [chromium] › e2e/phone-voice-server.spec.ts:205:3 › Sprachnotiz am Handy mit echtem Server › App wird mitten in der Aufnahme beendet: die Aufnahme ist beim nächsten Start da (10.5s)
+  ✓  373 [chromium] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (2.1s)
+  ✓  374 [chromium] › e2e/project-one.spec.ts:269:34 › Project chat → lead → project keeps its draft at 900px (2.9s)
+  ✓  377 [chromium] › e2e/project-one.spec.ts:269:34 › Project chat → lead → project keeps its draft at 1280px (3.2s)
+  ✓  376 [chromium] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (5.0s)
+  ✓  378 [chromium] › e2e/select-all.spec.ts:22:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (1.9s)
+  ✓  380 [chromium] › e2e/select-all.spec.ts:35:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (1.6s)
+  ✓  375 [chromium] › e2e/phone-voice-server.spec.ts:239:3 › Sprachnotiz am Handy mit echtem Server › die alte Seite hängt beim nächsten Start noch nach: die Aufnahme kommt trotzdem (9.3s)
+  ✓  379 [chromium] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (4.1s)
+  ✓  381 [chromium] › e2e/select-all.spec.ts:46:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.4s)
+  ✓  384 [chromium] › e2e/select-all.spec.ts:55:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.3s)
+  ✓  385 [chromium] › e2e/select-all.spec.ts:72:1 › im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter (890ms)
+  ✓  383 [chromium] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (5.1s)
+  ✓  386 [chromium] › e2e/select-all.spec.ts:85:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (2.0s)
+  ✓  387 [chromium] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (1.8s)
+  ✓  382 [chromium] › e2e/phone-voice-server.spec.ts:264:3 › Sprachnotiz am Handy mit echtem Server › Aufnahme läuft nebenher: Ort wechseln, Notiz tippen, App verstecken; danach Text und Eingang von selbst (8.3s)
+  -  390 [chromium] › e2e/phone-voice-server.spec.ts:303:3 › Sprachnotiz am Handy mit echtem Server › die App transkribiert nicht: der Server gibt der Notiz Text und Titel, sie liegt in „Voice notes“
+  ✓  388 [chromium] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (4.8s)
+  ✓  389 [chromium] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (4.6s)
+  ✓  391 [chromium] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (2.5s)
+  ✓  393 [chromium] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (2.1s)
+  ✓  394 [chromium] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.0s)
+  ✓  395 [chromium] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (1.9s)
+  ✓  392 [chromium] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (4.6s)
+  ✓  396 [chromium] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.3s)
+  ✓  397 [chromium] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (4.2s)
+  ✓  398 [chromium] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (4.8s)
+  ✓  399 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.3s)
+  ✓  400 [chromium] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (2.9s)
+  ✓  401 [chromium] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (2.5s)
+(node:17579) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  405 [chromium] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (4.2s)
-  ✓  407 [chromium] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (4.2s)
-  ✓  408 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (2.3s)
-  ✓  406 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (12.0s)
-  ✓  409 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (3.2s)
-  ✓  411 [chromium] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.6s)
-  ✓  412 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.8s)
-  ✓  410 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (11.5s)
-  ✓  413 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (3.5s)
-(node:18426) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  402 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.3s)
+  ✓  404 [chromium] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (2.4s)
+  ✓  406 [chromium] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.0s)
+  ✓  407 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (1.7s)
+  ✓  405 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.5s)
+  ✓  408 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (1.7s)
+  ✓  410 [chromium] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.3s)
+  ✓  411 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (2.8s)
+  ✓  409 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (7.8s)
+  ✓  412 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (2.3s)
+  ✓  413 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (2.3s)
+(node:18059) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  414 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.7s)
-(node:18465) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:18075) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:18477) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:18087) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:18493) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:18105) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:18758) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:18361) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  404 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.1m)
+  ✓  403 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (49.2s)
 
-
-  1) [chromium] › e2e/mail-marks.spec.ts:147:1 › Mail: neue Zustände in drei Größen, hell und dunkel 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('mail-preview').locator('img')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('mail-preview').locator('img') with timeout 5000ms
-      - waiting for getByTestId('mail-preview').locator('img')
-
-
-      171 |       await page.keyboard.press("Escape");
-      172 |       await reader(page).getByRole("button", { name: /^Open Floor plan/ }).click();
-    > 173 |       await expect(page.getByTestId("mail-preview").locator("img")).toBeVisible();
-          |                                                                     ^
-      174 |       await shot("preview");
-      175 |       if (size === SIZES[0]) expect((await new AxeBuilder({ page }).include("[data-testid=mail-preview]").analyze()).violations).toEqual([]);
-      176 |       await leave();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-marks.spec.ts:173:69
-
-    Error Context: test-results/mail-marks-Mail-neue-Zustände-in-drei-Größen-hell-und-dunkel-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/mail-marks.spec.ts:147:1 › Mail: neue Zustände in drei Größen, hell und dunkel 
   4 skipped
-  408 passed (14.2m)
+  409 passed (9.8m)

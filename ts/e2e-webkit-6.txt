@@ -1,13 +1,11 @@
-success 27d85a82d6f4d3aa78ba50d60543a0a30cd674fa
-(node:24774) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 3daac79f3eaef9de5bf4a4b25642697c743b69d3
+(node:24867) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  238 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.7s)
-(node:24951) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  238 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (12.4s)
+(node:25001) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-01T21:27:12.289Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-(node:25031) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.2s)
+{"t":"2027-01-01T22:49:22.464Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.6s)
   -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
   -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
   -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
@@ -51,11 +49,13 @@ success 27d85a82d6f4d3aa78ba50d60543a0a30cd674fa
   -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-(node:25076) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25032) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:25456) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25081) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  236 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.0m)
+(node:25464) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  237 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.3m)
 
   47 skipped
-  235 passed (10.8m)
+  235 passed (13.2m)

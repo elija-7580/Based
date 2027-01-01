@@ -1,61 +1,61 @@
-success 27d85a82d6f4d3aa78ba50d60543a0a30cd674fa
+success 3daac79f3eaef9de5bf4a4b25642697c743b69d3
+  ✓  182 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - light (7.1s)
+  ✓  183 [webkit] › e2e/project-team.spec.ts:13:49 › Two project findings and an exact follow-up · dark (5.0s)
+  ✓  184 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - dark (6.2s)
+  ✓  186 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light (6.1s)
+  ✓  185 [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen (9.9s)
+  ✓  188 [webkit] › e2e/property-records.spec.ts:98:1 › neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übersteht Neuladen (5.8s)
+  ✓  187 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark (6.6s)
+  ✓  189 [webkit] › e2e/select-all.spec.ts:22:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.1s)
+  ✓  190 [webkit] › e2e/shell-layout.spec.ts:14:1 › Dokument scrollt nie, die Kopfzeile bleibt beim Scrollen der Seite stehen (3.3s)
+  ✓  191 [webkit] › e2e/select-all.spec.ts:35:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.4s)
+  ✓  192 [webkit] › e2e/shell-layout.spec.ts:33:1 › Seitenleiste: Breite ziehen (gemerkt), ⌘\ blendet aus und ein (5.1s)
+  ✓  193 [webkit] › e2e/select-all.spec.ts:46:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.6s)
+  ✓  195 [webkit] › e2e/select-all.spec.ts:55:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.2s)
+  ✓  194 [webkit] › e2e/shell-layout.spec.ts:63:1 › „/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite (6.3s)
+  ✓  196 [webkit] › e2e/select-all.spec.ts:72:1 › im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter (2.8s)
+  ✓  197 [webkit] › e2e/shell-layout.spec.ts:83:1 › Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-367) (2.3s)
+  ✓  198 [webkit] › e2e/select-all.spec.ts:85:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.1s)
+  ✓  199 [webkit] › e2e/shell-layout.spec.ts:99:1 › Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite (4.7s)
+  ✓  200 [webkit] › e2e/sidebar-inline-db.spec.ts:10:1 › Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich als ganze Seite (5.1s)
+  ✓  201 [webkit] › e2e/shell-layout.spec.ts:119:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (5.0s)
+  ✓  202 [webkit] › e2e/steady-answers.spec.ts:23:1 › Papierkorb: Enter zweimal oder gehalten löscht nicht, Cancel hat den Fokus (3.3s)
+  ✓  204 [webkit] › e2e/steady-answers.spec.ts:37:1 › Seite im Papierkorb: Enter zweimal im Hinweis löscht nicht (3.1s)
+  ✓  203 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (7.8s)
+  ✓  205 [webkit] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (4.7s)
+  ✓  207 [webkit] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (3.3s)
+  ✓  208 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (2.6s)
+  ✓  206 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (9.2s)
+  ✓  210 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (2.9s)
+  ✓  209 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (7.3s)
+  ✓  211 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (2.9s)
+  ✓  212 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.9s)
+  ✓  213 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (3.7s)
+  ✓  214 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.3s)
+  ✓  216 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.1s)
+  ✓  215 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (5.9s)
+  ✓  217 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.0s)
+  ✓  218 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (5.3s)
+  ✓  219 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.9s)
+  ✓  220 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (4.1s)
+  ✓  221 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.9s)
+  ✓  222 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.0s)
+  ✓  224 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.6s)
+  ✓  223 [webkit] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (9.4s)
+  ✓  225 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.8s)
+  ✓  227 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.5s)
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.3s)
+  ✓  229 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (4.7s)
+  ✓  230 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.6s)
+  ✓  226 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (21.2s)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.3s)
+  ✓  233 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (4.0s)
+  ✓  232 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (9.8s)
+  ✓  234 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.7s)
+  ✓  236 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.2s)
+  ✓  235 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (6.8s)
+  ✓  237 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.6s)
+  ✓  238 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (5.7s)
 
-  1) [webkit] › e2e/no-center-windows.spec.ts:41:1 › Eine Rückfrage steht beim Knopf, der fragt, und bleibt im Bild 
-
-    Error: expect(locator).toBeFocused() failed
-
-    Locator:  getByRole('form').getByRole('button', { name: 'Remove agent' })
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeFocused" getByRole('form').getByRole('button', { name: 'Remove agent' }) with timeout 5000ms
-      - waiting for getByRole('form').getByRole('button', { name: 'Remove agent' })
-        14 × locator resolved to <button type="button" data-size="md" data-elevation="none" data-astryx-pressable="" data-variant="destructive" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90…>…</button>
-           - unexpected value "inactive"
-
-
-      58 |   await page.keyboard.press("Escape");
-      59 |   await expect(ask).toHaveCount(0);
-    > 60 |   await expect(button).toBeFocused();
-         |                        ^
-      61 | });
-      62 |
-      63 | test("Viele gleiche Anfragen einer KI-App sind auf Home eine Zeile mit dem Namen der App", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/no-center-windows.spec.ts:60:24
-
-    Error Context: test-results/no-center-windows-Eine-Rüc-88143-er-fragt-und-bleibt-im-Bild-webkit/error-context.md
-
-  2) [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('row-peek').getByTestId('task-activity').getByTestId('task-comment').first()
-    Expected substring: "edited"
-    Received string:    "YYoujust nowEdit comment@Main agent what comes first?CancelescSave⌘↩"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "toContainText" getByTestId('row-peek').getByTestId('task-activity').getByTestId('task-comment').first() with timeout 5000ms
-      - waiting for getByTestId('row-peek').getByTestId('task-activity').getByTestId('task-comment').first()
-        14 × locator resolved to <li tabindex="-1" data-author="me" data-testid="task-comment" class="task-activity-comment">…</li>
-           - unexpected value "YYoujust nowEdit comment@Main agent what comes first?CancelescSave⌘↩"
-
-
-      461 |   await activity.getByRole("button", { name: "Save" }).click();
-      462 |   await expect(activity.getByTestId("task-comment").first()).toContainText("what comes first?");
-    > 463 |   await expect(activity.getByTestId("task-comment").first()).toContainText("edited");
-          |                                                              ^
-      464 |   await expect(activity.getByTestId("task-run")).toHaveCount(1);
-      465 |   // Schnellaktion: ein Klick fragt den Hauptagenten, ohne das Feld zu leeren
-      466 |   await activity.getByTestId("task-quick").getByRole("button", { name: "Next steps" }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/tasks-area.spec.ts:463:62
-
-    Error Context: test-results/tasks-area-Tasks-Kommentar-b2f64-ie-Antwort-steht-im-Verlauf-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/no-center-windows.spec.ts:41:1 › Eine Rückfrage steht beim Knopf, der fragt, und bleibt im Bild 
-    [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf 
   2 skipped
-  234 passed (10.6m)
+  236 passed (10.5m)

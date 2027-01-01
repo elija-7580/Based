@@ -1,61 +1,61 @@
-success 27d85a82d6f4d3aa78ba50d60543a0a30cd674fa
-  ✓  241 [webkit] › e2e/polish.spec.ts:1357:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.1s)
-  ✓  242 [webkit] › e2e/settings-search.spec.ts:42:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (1.7s)
-  ✓  244 [webkit] › e2e/settings-search.spec.ts:50:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (2.5s)
-  ✓  243 [webkit] › e2e/polish.spec.ts:1390:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.9s)
-  ✓  245 [webkit] › e2e/settings-search.spec.ts:105:1 › Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist (2.3s)
-  ✓  246 [webkit] › e2e/polish.spec.ts:1414:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.9s)
-  ✓  247 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (2.2s)
-  ✓  249 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (2.5s)
-  ✓  250 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (2.1s)
-  ✓  248 [webkit] › e2e/polish.spec.ts:1448:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (7.9s)
-  ✓  252 [webkit] › e2e/polish.spec.ts:1472:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.6s)
-  ✓  251 [webkit] › e2e/shell.spec.ts:34:1 › Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig löschen @smoke (5.5s)
-  ✓  253 [webkit] › e2e/polish.spec.ts:1489:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.7s)
-  ✓  255 [webkit] › e2e/polish.spec.ts:1501:1 › Tasks: the switcher stays on a phone screen (1.5s)
-  ✓  254 [webkit] › e2e/shell.spec.ts:97:1 › Vor und zurück; Favoriten; Ziehen sortiert um @smoke (3.6s)
-  ✓  257 [webkit] › e2e/shell.spec.ts:117:1 › Drop ohne vorheriges dragover auf dieselbe Zeile: Zone aus der Drop-Position (2.5s)
-  ✓  256 [webkit] › e2e/polish.spec.ts:1514:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.9s)
-  ✓  258 [webkit] › e2e/shell.spec.ts:131:1 › Klick mit leichtem Zittern öffnet die Seite und die Suche (3.0s)
-  ✓  259 [webkit] › e2e/polish.spec.ts:1546:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (2.2s)
-  ✓  261 [webkit] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (2.8s)
-  ✓  262 [webkit] › e2e/shortcuts.spec.ts:41:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (3.3s)
-  ✓  260 [webkit] › e2e/shell.spec.ts:219:1 › Neuladen behält Daten (OPFS) @smoke (8.5s)
-  ✓  263 [webkit] › e2e/shortcuts.spec.ts:70:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (3.5s)
-  ✓  265 [webkit] › e2e/shortcuts.spec.ts:93:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (2.5s)
-  ✓  264 [webkit] › e2e/shell.spec.ts:247:1 › Sync-Server in den Einstellungen: Status in der Seitenleiste (4.1s)
-  ✓  266 [webkit] › e2e/shortcuts.spec.ts:127:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (3.1s)
-  ✓  267 [webkit] › e2e/shell.spec.ts:263:1 › Verschieben und Umbenennen in der Seitenleiste: Undo am Hinweis und mit ⌘Z (4.4s)
-  ✓  268 [webkit] › e2e/shortcuts.spec.ts:150:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (3.9s)
-  ✓  269 [webkit] › e2e/shell.spec.ts:297:1 › Hinweis mit langem Titel: „Undo“ bleibt ganz lesbar, auch schmal (3.4s)
-  ✓  270 [webkit] › e2e/shortcuts.spec.ts:198:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.3s)
-  ✓  272 [webkit] › e2e/shortcuts.spec.ts:228:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.3s)
-  ✓  273 [webkit] › e2e/shortcuts.spec.ts:248:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (2.6s)
-  ✓  274 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (1.4s)
-  ✓  271 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (10.2s)
-  ✓  275 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (3.8s)
-  ✓  277 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.7s)
-  ✓  276 [webkit] › e2e/simple-table.spec.ts:77:1 › Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und Neuladen (6.0s)
-  ✓  279 [webkit] › e2e/simple-table.spec.ts:109:1 › Schreiben: ⌫ löscht zeichenweise, die Schreibmarke bleibt an ihrer Stelle (2.6s)
-  ✓  280 [webkit] › e2e/simple-table.spec.ts:120:1 › Der blaue Rahmen: genau eine Zelle, und nur einer zur Zeit (2.6s)
-  ✓  278 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (5.9s)
-  ✓  281 [webkit] › e2e/simple-table.spec.ts:134:1 › Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen (3.4s)
-  ✓  282 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.0s)
-  ✓  283 [webkit] › e2e/simple-table.spec.ts:164:1 › Aus Excel und Google Sheets einfügen (2.3s)
-  ✓  284 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.8s)
-  ✓  285 [webkit] › e2e/simple-table.spec.ts:174:1 › Griffe: Klick öffnet das Menü, Ziehen verschiebt Zeile und Spalte (3.4s)
-  ✓  286 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.6s)
-  ✓  287 [webkit] › e2e/simple-table.spec.ts:206:1 › Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü (6.0s)
-  ✓  288 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.9s)
-  ✓  289 [webkit] › e2e/simple-table.spec.ts:235:1 › „+“ an den Rändern: Klick eine, Ziehen mehrere, zurück nur Leere (3.0s)
-  ✓  290 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.2s)
-  ✓  291 [webkit] › e2e/simple-table.spec.ts:254:1 › Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes, Escape wählt den Block (3.0s)
-  ✓  292 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.1s)
-  ✓  293 [webkit] › e2e/simple-table.spec.ts:275:1 › @ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link (3.2s)
-  ✓  294 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.6s)
-  ✓  295 [webkit] › e2e/simple-table.spec.ts:294:1 › Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle (2.6s)
-  ✓  296 [webkit] › e2e/simple-table.spec.ts:311:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (1.4s)
-  ✓  297 [webkit] › e2e/simple-table.spec.ts:331:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (1.7s)
+success 3daac79f3eaef9de5bf4a4b25642697c743b69d3
+  ✓  285 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (7.8s)
+  ✓  286 [webkit] › e2e/simple-table.spec.ts:206:1 › Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü (9.4s)
+  ✓  287 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (4.6s)
+  ✓  288 [webkit] › e2e/simple-table.spec.ts:235:1 › „+“ an den Rändern: Klick eine, Ziehen mehrere, zurück nur Leere (4.4s)
+  ✓  289 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (5.1s)
+  ✓  290 [webkit] › e2e/simple-table.spec.ts:254:1 › Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes, Escape wählt den Block (4.0s)
+  ✓  291 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (5.3s)
+  ✓  292 [webkit] › e2e/simple-table.spec.ts:275:1 › @ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link (5.0s)
+  ✓  293 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (5.3s)
+  ✓  294 [webkit] › e2e/simple-table.spec.ts:294:1 › Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle (4.6s)
+  ✓  295 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (5.1s)
+  ✓  296 [webkit] › e2e/simple-table.spec.ts:311:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (3.9s)
+  ✓  298 [webkit] › e2e/simple-table.spec.ts:331:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (4.2s)
+  ✓  297 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (6.6s)
 
+
+  1) [webkit] › e2e/composer-controls.spec.ts:76:3 › Touch › Only one attachment entry at 375px ────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: locator('form.composer-field').filter({ has: locator('textarea') }).getByRole('textbox')
+    Timeout: 5000ms
+    Expected: "Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    Review the garden plan with the project lead.
+    "
+    Received: ""
+
+    Call log:
+      - Expect "toHaveValue" locator('form.composer-field').filter({ has: locator('textarea') }).getByRole('textbox') with timeout 5000ms
+      - waiting for locator('form.composer-field').filter({ has: locator('textarea') }).getByRole('textbox')
+        14 × locator resolved to <textarea rows="1" class="composer-input" id="chat-input-page-main" placeholder="Message your main agent"></textarea>
+           - unexpected value ""
+
+
+      14 |   const send = bar.getByRole("button", { name: "Send", exact: true });
+      15 |   await expect(send).toBeInViewport({ ratio: 1 });
+    > 16 |   await expect(field.getByRole("textbox")).toHaveValue(draft);
+         |                                            ^
+      17 |   await resized(page);
+      18 |   await expect.poll(() => field.evaluate((form) => {
+      19 |     const input = form.querySelector("textarea")!;
+        at inspect (/home/runner/work/Based/Based/apps/web/e2e/composer-controls.spec.ts:16:44)
+        at /home/runner/work/Based/Based/apps/web/e2e/composer-controls.spec.ts:81:5
+
+    Error Context: test-results/composer-controls-Touch-Only-one-attachment-entry-at-375px-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/composer-controls.spec.ts:76:3 › Touch › Only one attachment entry at 375px ─────
   4 skipped
-  293 passed (9.5m)
+  292 passed (14.6m)
