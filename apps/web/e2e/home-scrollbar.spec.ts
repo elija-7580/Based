@@ -24,4 +24,18 @@ test("Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide
       expect(await column.evaluate((e) => [...e.querySelectorAll(".home-idle, .home-idle > *")].filter((x) => x.getBoundingClientRect().right > e.getBoundingClientRect().right).length), `${view} ${size.width}`).toBe(0);
     }
   }
+
+  // Auch bei geöffneter Vorschau bleibt das Eingabefeld an den Kanten der Projektspalte.
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  const edges = () => field.evaluate(el => {
+    const { left, right } = el.getBoundingClientRect();
+    return [left, right];
+  });
+  const before = await edges();
+  await page.getByTestId("home-row").first().click();
+  await expect(page.getByTestId("home-preview")).toBeVisible();
+  expect(await edges()).toEqual(before);
+  await page.keyboard.press("Escape");
+  await expect(head).toBeVisible();
+  expect(await edges()).toEqual(before);
 });
