@@ -20,8 +20,8 @@ export const googleRedirect = (server: GoogleMailServer) => server.url.replace(/
  * `signal` abgebrochen wurde. Im Browser muss der Aufruf aus einem Klick kommen (das Fenster öffnet sich zuerst).
  */
 export async function googleServerSignIn(server: GoogleMailServer, start: object, signal: AbortSignal): Promise<MailAccount | undefined> {
-  const answer = await serverAuthorization(server, signal, () =>
-    gmailRequest<{ url: string; state: string }>(server, "start", { redirect: googleRedirect(server), ...start }, signal));
+  const answer = await serverAuthorization(server, signal, redirect =>
+    gmailRequest<{ url: string; state: string }>(server, "start", { redirect, ...start }, signal));
   if (!answer || signal.aborted) return;
   const result = await gmailRequest<{ account: MailAccount }>(server, "finish", answer, signal);
   return signal.aborted ? undefined : result.account;
@@ -29,7 +29,7 @@ export async function googleServerSignIn(server: GoogleMailServer, start: object
 
 /** Start the popup synchronously, including when preparing the selected tools takes time. */
 export async function serverAuthorization(server: GoogleMailServer, signal: AbortSignal,
-  begin: () => Promise<{ url: string; state: string }>, app?: { name: string; authorize: string }) {
+  begin: (redirect: string) => Promise<{ url: string; state: string }>, app?: { name: string; authorize: string }) {
   const name = app?.name ?? "Google";
   signal.throwIfAborted();
   let popup: Window | null = null;
@@ -43,7 +43,7 @@ export async function serverAuthorization(server: GoogleMailServer, signal: Abor
       if (!popup) throw new Error(`Allow the ${name} sign-in window and try again.`);
       popup.opener = null;
     }
-    const grant = await begin();
+    const grant = await begin(googleRedirect(server));
     if (signal.aborted) return undefined;
     const target = new URL(grant.url);
     const expected = new URL(app?.authorize ?? "https://accounts.google.com");

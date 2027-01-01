@@ -21,6 +21,7 @@ import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolAccess, toolState, type CalendarKind } from "./model.js";
+import { serverAuthorization } from "../mail/googleSignIn.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
 import { missingCalendar } from "./linkedAccounts.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
@@ -216,7 +217,8 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           await googleClient.set({ client_id: clientID, client_secret: clientSecret });
           setHasClient(true); setOtherClient(false); setClientSecret("");
         }
-        if (google) pending = await connectGoogleServices(rt, selected, login, secretVault(), managed ? { shared, signal: abort.signal } : undefined);
+        const serverLogin = { shared, signal: abort.signal, authorize: serverAuthorization };
+        if (google) pending = await connectGoogleServices(rt, selected, login, secretVault(), managed ? serverLogin : undefined);
         else {
           if (entry.id === "notion" && rt.getState().connections.some(c=>c.data.catalogID==="notion")) throw new Error("Manage the existing Notion connection to sign in again.");
           const active = shared.captureSession();
@@ -229,7 +231,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           };
           try {
             if (managed) {
-              await shared.signInApp(entry.id, async () => (await prepare()).id, abort.signal);
+              await shared.signInApp(entry.id, async () => (await prepare()).id, serverLogin);
             } else {
               const c = await prepare();
               if (app) await storeOwnApp(secretVault(), oauthRefFor(c.id), { client_id: clientID, client_secret: clientSecret });
@@ -394,8 +396,9 @@ const toolSource = (client: StoreClient): ConnectionSource => {
                 if (everywhere && remote?.auth === "oauth" && (managedApp || (trustedGoogleService(c) && shared.getState().googleWorkspace))) {
                   if (c.data.exposeToAgents) throw new Error("Choose “Use in chat only” before signing in again. You can allow agents afterward.");
                   const cancel = signal ?? new AbortController().signal;
-                  if (managedApp) await shared.signInApp(entry.id, async () => c.id, cancel);
-                  else await shared.signInGoogle(async () => [{ id: c.id, service: c.data.catalogID! }], cancel);
+                  const serverLogin = { signal: cancel, authorize: serverAuthorization };
+                  if (managedApp) await shared.signInApp(entry.id, async () => c.id, serverLogin);
+                  else await shared.signInGoogle(async () => [{ id: c.id, service: c.data.catalogID! }], serverLogin);
                 } else {
                   const popup = reserveSignInWindow();
                   try { await signIn(c, { ...(signal ? { signal } : {}), ...(popup ? { popup } : {}) }); }

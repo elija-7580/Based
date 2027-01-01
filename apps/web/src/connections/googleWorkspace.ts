@@ -3,7 +3,7 @@
 
 import { connectionFromCatalog, MCP_CATALOG, oauthRefFor, type Connection } from "@based/brain";
 import { BasedOAuthProvider, type OAuthVault } from "@based/brain/mcp";
-import type { SharedAccountsClient } from "./shared.js";
+import type { ServerSignIn, SharedAccountsClient } from "./shared.js";
 import type { McpRuntime, McpState } from "../chat/mcp.js";
 
 export const googleServices = MCP_CATALOG.filter(e => e.auth === "oauth" && e.oauthClient === "google"
@@ -46,7 +46,7 @@ export function googlePermissions(scopes: string[]) {
 /** One fresh authorization for this selection only. Never look up a different account's token.
  * Keep the verifier and client out of the other records and the entire grant out of workspace sync. */
 export async function connectGoogleServices(rt: Pick<McpRuntime, "add" | "remove">, ids: readonly string[],
-  login: (connection: Connection) => Promise<void>, vault: OAuthVault, server?: { shared: SharedAccountsClient; signal: AbortSignal }): Promise<Connection[]> {
+  login: (connection: Connection) => Promise<void>, vault: OAuthVault, server?: ServerSignIn & { shared: SharedAccountsClient }): Promise<Connection[]> {
   const selected = googleServices.filter(g => ids.includes(g.id));
   if (!selected.length || selected.length !== ids.length) throw new Error("Select valid Google Workspace services.");
   const scopes = [...new Set(selected.flatMap(g => g.scopes!))];
@@ -67,7 +67,7 @@ export async function connectGoogleServices(rt: Pick<McpRuntime, "add" | "remove
   };
   try {
     if (server) {
-      await server.shared.signInGoogle(prepare, server.signal);
+      await server.shared.signInGoogle(prepare, server);
       return added;
     }
     await prepare();

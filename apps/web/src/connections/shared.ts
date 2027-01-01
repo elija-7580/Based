@@ -8,7 +8,7 @@
 import { addressOf, catalogEntry, type Connection } from "@based/brain";
 import { deviceZone, withOperation } from "@based/brain/calendar";
 import type { OAuthRecord, StaticClient } from "@based/brain/mcp";
-import { serverAuthorization, googleRedirect } from "../mail/googleSignIn.js";
+import type { serverAuthorization } from "../mail/googleSignIn.js";
 import { syncConfig } from "../shell/storage.js";
 
 /** Was KI in Google Drive darf, wenn die Anmeldung am Server liegt (apps/server/src/google-drive.ts). */
@@ -73,6 +73,9 @@ export const SHARED_SIGN_IN = "Sign in again.";
 
 const NONE: SharedState = { available: false, manage: false, drive: false, unreachable: false, connections: [], models: [], calendars: [] };
 const FRESH_MS = 30_000;
+
+// Das Formular öffnet das Fenster direkt beim Klick. Chat und Synchronisierung brauchen dafür keine Mail-Module.
+export interface ServerSignIn { signal: AbortSignal; authorize: typeof serverAuthorization }
 
 export class SharedAccountsClient {
   private state = NONE;
@@ -194,20 +197,20 @@ export class SharedAccountsClient {
   find(c: Pick<Connection, "id" | "data">): SharedConnection | undefined {
     return this.state.connections.find((x) => x.id === c.id && x.url === addressOf(c));
   }
-  signInGoogle(prepare: () => Promise<{ id: string; service: string }[]>, cancel: AbortSignal) {
-    return this.signInTools(prepare, cancel);
+  signInGoogle(prepare: () => Promise<{ id: string; service: string }[]>, login: ServerSignIn) {
+    return this.signInTools(prepare, login);
   }
-  async signInApp(service: string, prepare: () => Promise<string>, cancel: AbortSignal) {
+  async signInApp(service: string, prepare: () => Promise<string>, login: ServerSignIn) {
     const entry = catalogEntry(service);
     if (!entry?.ownApp || !this.state.appSignIns?.includes(service)) throw new Error("Check sign-in on your Based server.");
-    return this.signInTools(async () => [{ id: await prepare(), service }], cancel,
+    return this.signInTools(async () => [{ id: await prepare(), service }], login,
       { service, name: entry.name, authorize: entry.ownApp.authorize });
   }
-  private async signInTools(prepare: () => Promise<{ id: string; service: string }[]>, cancel: AbortSignal,
+  private async signInTools(prepare: () => Promise<{ id: string; service: string }[]>, login: ServerSignIn,
     app?: { service: string; name: string; authorize: string }) {
     const provider = app?.name ?? "Google";
     const path = "/connections/v1/" + (app ? "apps/" + app.service : "google");
-    const signal = AbortSignal.any([cancel, this.currentGeneration()]);
+    const signal = AbortSignal.any([login.signal, this.currentGeneration()]);
     const server = this.o.server();
     if (!server || !this.canShare() || (!app && !this.state.googleWorkspace)) throw new Error(`Check ${provider} sign-in on your Based server.`);
     const active = this.captureSession();
@@ -223,9 +226,9 @@ export class SharedAccountsClient {
       if (!r.ok || !data) throw new Error(data?.error || `Could not finish ${provider} sign-in. Try again.`);
       return data;
     };
-    const answer = await serverAuthorization(server, signal, async () => {
+    const answer = await login.authorize(server, signal, async redirect => {
       const tools = await prepare();
-      return post<{ url: string; state: string }>(path + "/start", { tools, redirect: googleRedirect(server) });
+      return post<{ url: string; state: string }>(path + "/start", { tools, redirect });
     }, app);
     if (!answer) throw new Error(`${provider} sign-in canceled.`);
     await post(withOperation(path + "/finish"), answer);
