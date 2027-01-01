@@ -261,6 +261,23 @@ Unterschiede zum Import mit Token:
   Untergruppen, Titelbild und Kartengröße, Zeilenumbruch und feste Spalten: sie stehen als unbekannter Schlüssel im Bericht und
   werden nicht geraten. Das Symbol einer Ansicht hat in Based keinen Platz.
 
+## „Markdown & CSV“ (gewöhnlicher ZIP-Import)
+
+Geprüft am 01.01.2027 mit einem echten Export (GitHub #622). Code: `interop/notion-import.ts`, Aufbau der Dateien in
+`interop/notion-markdown-layout.ts`, Tests mit erfundenen Daten: `packages/core/test/notion-markdown-layout.test.ts`.
+Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was hier fehlt, steht unter den Grenzen.
+
+| Im Export | In Based |
+| --- | --- |
+| `attachments/<uuid>/Name`, auch `.md`, `.csv`, `.html`, `.zip` | Anhang der Seite, die darauf verweist, nie eine eigene Seite; was keine Seite nennt, zählt eine Warnung |
+| `X <id>.md` neben `X <id>_all.csv` (nur Verweis, `filters:`, `sort:`) | keine Seite, sondern die Beschreibung der Datenbank: Name und Sortierung. Filter nennt der Export ohne Werte, sie werden gemeldet |
+| `X <id>_Quelle <id>_all.csv` | je Quelle eine Datenbank; die Zeilenseiten aus dem gemeinsamen Ordner finden über Titel und Werte zu ihrer Quelle |
+| gleichnamige Seiten oder Datenbanken mit einem gemeinsamen Ordner | jede Unterseite kommt zu der Seite, die auf sie verweist |
+| `@Not found/`, Linkpfade ohne passenden Ordner | Zuordnung über die Notion-ID im Dateinamen, sonst unter die nächste Seite darüber, mit Warnung |
+| `Private & Shared/`, Ordner des Exports | durchsichtig |
+| `Name/<32 hex>/` (Teamspace) | eine Seite mit dem Namen des Teamspace, Kennung `derivedID(<uuid>, "teamspace")` |
+| `Untitled (Ordner/Titel%20<id>.md)` in Titeln und Textzellen | Titel der erwähnten Seite |
+
 ## Bekannte Grenzen
 
 - Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
@@ -279,5 +296,6 @@ Unterschiede zum Import mit Token:
   4xx ablehnt, hält den Import nicht auf; sie steht als Warnung im Bericht.
 - Zeigt ein verknüpfter Block in Notion später eine andere Ansicht derselben Quelle, erkennt ein erneuter Lauf das nicht.
 - „Markdown & CSV“ (gewöhnlicher ZIP-Import): Der Export nennt keine Block-Kennungen, keine Relationen als solche und keine
-  Zugehörigkeit einer Zeile zu einer benannten Ansicht. Zahlen mit Dezimalkomma werden erkannt; mischt eine Spalte
+  Zugehörigkeit einer Zeile zu einer benannten Ansicht. Relationsspalten können ganz fehlen; Filterwerte, weitere Ansichten,
+  Farben der Optionen, Formeln, Rollups, Kommentare und Zeiten fehlen immer. Zahlen mit Dezimalkomma werden erkannt; mischt eine Spalte
   „12,5“ und „1,234“, bleibt sie Text. Gleich aufgebaute Tabellen gelten nur bei gleichen Werten als verknüpfte Ansicht.

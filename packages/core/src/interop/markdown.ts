@@ -470,6 +470,16 @@ class InlineParser {
     return true;
   }
 
+  /** Ende eines Linkziels: Klammern darin zählen paarweise („Seite%20(AT).md“). Gehen sie nicht auf, gilt die erste „)“. */
+  private linkEnd(from: number): number | undefined {
+    let depth = 0;
+    for (let i = from; i < this.chars.length && !/\s/.test(this.chars[i]!); i++) {
+      if (this.chars[i] === "(") depth += 1;
+      else if (this.chars[i] === ")" && depth-- === 0) return i;
+    }
+    return this.find(")", from);
+  }
+
   /** Index des schließenden Trenners (Escapes beachtet). */
   find(d: string, from: number): number | undefined {
     let k = from;
@@ -558,7 +568,7 @@ class InlineParser {
       if (handled) continue;
       if (c === "[") {
         const mid = this.find("](", i + 1);
-        const close = mid !== undefined ? this.find(")", mid + 2) : undefined;
+        const close = mid !== undefined ? this.linkEnd(mid + 2) : undefined;
         if (mid !== undefined && close !== undefined) {
           flush();
           const label = chars.slice(i + 1, mid).join("");
