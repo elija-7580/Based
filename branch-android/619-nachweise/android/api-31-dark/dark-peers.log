@@ -1,0 +1,1060 @@
+--------- beginning of system
+01-01 23:56:20.491 D/CompatibilityChangeReporter(  525): Compat change id reported: 168419799; UID 10112; state: DISABLED
+--------- beginning of main
+01-01 23:56:20.505 I/PackageIntentOperation( 5467): Feature flags not enabled, skipping. [CONTEXT service_id=258 ]
+01-01 23:56:20.507 I/Fitness ( 5354): FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_DATA_CLEARED [CONTEXT service_id=17 ]
+01-01 23:56:20.510 D/CompatibilityChangeReporter(10831): Compat change id reported: 171979766; UID 10112; state: DISABLED
+01-01 23:56:20.515 D/nativeloader(10831): classloader namespace configured for unbundled product apk. library_path=/product/app/Drive/lib/x86_64:/product/app/Drive/Drive.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+01-01 23:56:20.528 I/Icing   ( 5467): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=30
+01-01 23:56:20.528 V/GraphicsEnvironment(10831): ANGLE Developer option for 'com.google.android.apps.docs' set to: 'default'
+01-01 23:56:20.528 V/GraphicsEnvironment(10831): Neither updatable production driver nor prerelease driver is supported.
+01-01 23:56:20.529 D/NetworkSecurityConfig(10831): Using Network Security Config from resource network_security_config debugBuild: false
+01-01 23:56:20.529 D/NetworkSecurityConfig(10831): Using Network Security Config from resource network_security_config debugBuild: false
+01-01 23:56:20.536 I/MediaProvider( 1436): Begin Intent { act=android.intent.action.PACKAGE_DATA_CLEARED dat=package:com.friedrichulrich.based.next.debug flg=0x1000010 cmp=com.google.android.providers.media.module/com.android.providers.media.MediaService (has extras) }
+01-01 23:56:20.539 D/MediaProvider( 1436): Deleted 0 Android/media items belonging to com.friedrichulrich.based.next.debug on /data/user/0/com.google.android.providers.media.module/databases/external.db
+01-01 23:56:20.547 I/MediaProvider( 1436): End Intent { act=android.intent.action.PACKAGE_DATA_CLEARED dat=package:com.friedrichulrich.based.next.debug flg=0x1000010 cmp=com.google.android.providers.media.module/com.android.providers.media.MediaService (has extras) }
+01-01 23:56:20.551 W/droid.apps.doc(10831): Accessing hidden field Ljava/util/Collections$SynchronizedCollection;->mutex:Ljava/lang/Object; (max-target-o, reflection, denied)
+01-01 23:56:20.551 W/droid.apps.doc(10831): Accessing hidden method Ljava/util/Collections$SynchronizedSet;-><init>(Ljava/util/Set;Ljava/lang/Object;)V (max-target-o, reflection, denied)
+01-01 23:56:20.551 W/droid.apps.doc(10831): Accessing hidden method Ljava/util/Collections$SynchronizedCollection;-><init>(Ljava/util/Collection;Ljava/lang/Object;)V (max-target-o, reflection, denied)
+01-01 23:56:20.568 D/AndroidRuntime(10849): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+01-01 23:56:20.571 I/AndroidRuntime(10849): Using default boot image
+01-01 23:56:20.571 I/AndroidRuntime(10849): Leaving lock profiling enabled
+01-01 23:56:20.571 W/libc    (10849): Access denied finding property "odsign.verification.success"
+01-01 23:56:20.572 W/app_process(10849): ART APEX data files are untrusted.
+01-01 23:56:20.572 I/app_process(10849): Core platform API reporting enabled, enforcing=false
+01-01 23:56:20.576 I/GAv4    (10831): Google Analytics 212.4.12 is starting up. To enable debug logging on a device run:
+01-01 23:56:20.576 I/GAv4    (10831):   adb shell setprop log.tag.GAv4 DEBUG
+01-01 23:56:20.576 I/GAv4    (10831):   adb logcat -s GAv4
+01-01 23:56:20.579 D/CompatibilityChangeReporter(10831): Compat change id reported: 160794467; UID 10112; state: DISABLED
+01-01 23:56:20.582 W/FieldDefinition(10831): [RxCachedThreadScheduler-12] Ignoring isIndexed constraint as field also has uniqueness constraint (on just this field, and therefore SQLite will have to create an index on that. For field: blj$a@b12f65
+01-01 23:56:20.564 W/app_process(10849): type=1400 audit(0.0:391): avc: denied { read } for name="u:object_r:odsign_prop:s0" dev="tmpfs" ino=206 scontext=u:r:shell:s0 tcontext=u:object_r:odsign_prop:s0 tclass=file permissive=0
+01-01 23:56:20.596 I/Icing   ( 5467): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:56:20.597 I/Icing   ( 5467): doRemovePackageData com.friedrichulrich.based.next.debug
+01-01 23:56:20.609 I/ProvidersCache( 6370): Provider returned no roots. Possibly naughty: com.google.android.apps.docs.storage
+01-01 23:56:20.616 E/CelloDelayUploadFixer(10831): [RxCachedThreadScheduler-13] Cleanup delay upload complete
+01-01 23:56:20.617 E/NotificationAccessor(10831): Cannot delete notification channel. Channel not found.
+01-01 23:56:20.617 E/NotificationAccessor(10831): Cannot delete notification channel. Channel not found.
+01-01 23:56:20.617 E/NotificationAccessor(10831): Cannot delete notification channel. Channel not found.
+01-01 23:56:20.632 D/PackageManager(  525): Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+01-01 23:56:20.632 D/PackageManager(  525): Clear ephemeral installer activity
+01-01 23:56:20.640 W/SystemServiceRegistry( 5354): No service published for: persistent_data_block
+01-01 23:56:20.644 W/oid.documentsu( 6370): Long monitor contention with owner pool-18-thread-1 (10824) at void com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.handleDocumentsProvider(android.content.pm.ProviderInfo, com.android.documentsui.base.UserId)(ProvidersCache.java:646) waiters=4 in void com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.handleDocumentsProvider(android.content.pm.ProviderInfo, com.android.documentsui.base.UserId) for 178ms
+01-01 23:56:20.649 D/app_process(10849): Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+01-01 23:56:20.649 D/app_process(10849): I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt68l.dat
+01-01 23:56:20.653 W/app_process(10849): Unexpected CPU variant for X86 using defaults: x86_64
+01-01 23:56:20.662 D/AndroidRuntime(10849): Calling main entry com.android.commands.am.Am
+01-01 23:56:20.668 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.sync.syncadapter.DocsSyncAdapterService
+01-01 23:56:20.668 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.drive.directsharing.ChooserTargetService
+01-01 23:56:20.668 D/PackageManager(  525): Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+01-01 23:56:20.668 D/PackageManager(  525): Clear ephemeral installer activity
+01-01 23:56:20.671 I/ActivityManager(  525): Force stopping com.friedrichulrich.based.next.debug appid=10145 user=0: start instr
+01-01 23:56:20.673 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.documentcreation.WidgetDocumentCreatorActivity
+01-01 23:56:20.673 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.documentcreation.ExternalDocumentCreatorActivity
+01-01 23:56:20.673 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.widgets.NewDocumentWidgetActivity
+01-01 23:56:20.673 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.export.FileContentProvider
+01-01 23:56:20.673 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.copypaste.AndroidClipboardContentProvider
+01-01 23:56:20.674 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.copypaste.AndroidImageContentProvider
+01-01 23:56:20.674 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.inserttool.clipboard.InsertToolClipboardContentProvider
+01-01 23:56:20.674 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.shared.inserttool.clipboard.InsertToolImageContentProvider
+01-01 23:56:20.674 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.kix.conversion.KixOnlineImportActivity
+01-01 23:56:20.675 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.ritz.conversion.RitzOnlineImportActivity
+01-01 23:56:20.675 W/GmsIpProtection(10831): [Binder:10831_3] Error changing state for com.google.android.apps.docs.editors.punch.conversion.PunchOnlineImportActivity
+01-01 23:56:20.676 D/CompatibilityChangeReporter(  525): Compat change id reported: 135634846; UID 10145; state: DISABLED
+01-01 23:56:20.677 D/CompatibilityChangeReporter(  525): Compat change id reported: 143937733; UID 10145; state: ENABLED
+01-01 23:56:20.679 W/GAv4    (10831): CampaignTrackingReceiver is not registered, not exported or is disabled. Installation campaign tracking is not possible. See http://goo.gl/8Rd3yj for instructions.
+01-01 23:56:20.681 D/Zygote  (  327): Forked child process 10928
+01-01 23:56:20.681 I/ActivityManager(  525): Start proc 10928:com.friedrichulrich.based.next.debug/u0a145 for added application com.friedrichulrich.based.next.debug
+01-01 23:56:20.687 I/ased.next.debu(10928): Late-enabling -Xcheck:jni
+01-01 23:56:20.699 W/ased.next.debu(10928): Unexpected CPU variant for X86 using defaults: x86_64
+01-01 23:56:20.701 I/adbd    (  427): jdwp connection from 10928
+01-01 23:56:20.712 D/CompatibilityChangeReporter(10928): Compat change id reported: 171979766; UID 10145; state: ENABLED
+01-01 23:56:20.715 W/ActivityThread(10928): Package uses different ABI(s) than its instrumentation: package[com.friedrichulrich.based.next.debug]: x86_64, null instrumentation[com.friedrichulrich.based.next.debug.test]: null, null
+01-01 23:56:20.717 W/ased.next.debu(10928): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1585996318])
+01-01 23:56:20.718 W/ased.next.debu(10928): ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1585996318:/system/framework/android.test.mock.jar*3278543460])
+01-01 23:56:20.724 V/GraphicsEnvironment(10928): ANGLE Developer option for 'com.friedrichulrich.based.next.debug' set to: 'default'
+01-01 23:56:20.724 V/GraphicsEnvironment(10928): Neither updatable production driver nor prerelease driver is supported.
+01-01 23:56:20.725 D/ApplicationLoaders(10928): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+01-01 23:56:20.726 D/ApplicationLoaders(10928): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+01-01 23:56:20.726 W/ased.next.debu(10928): ClassLoaderContext shared library size mismatch. Expected=0, found=2 (PCL[] | PCL[]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]})
+01-01 23:56:20.727 W/ased.next.debu(10928): ClassLoaderContext shared library size mismatch. Expected=0, found=3 (PCL[] | PCL[]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]#PCL[/system/framework/android.test.runner.jar*1585996318]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]}};PCL[/system/framework/android.test.runner.jar*1585996318:/system/framework/android.test.mock.jar*3278543460:/system/framework/android.test.base.jar*3790657674:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk*3322658959:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes2.dex*2343501881:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes3.dex*2345113657:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes4.dex*3147161479:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk*2055587202:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes2.dex*1107939676:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes3.dex*2649630155:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes4.dex*3314936397:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes5.dex*4282724179:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes6.dex*2017658711])
+01-01 23:56:20.728 W/ased.next.debu(10928): ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system/framework/android.test.runner.jar*1585996318]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]#PCL[/system/framework/android.test.runner.jar*1585996318]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]}};PCL[/system/framework/android.test.runner.jar*1585996318:/system/framework/android.test.mock.jar*3278543460:/system/framework/android.test.base.jar*3790657674:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk*3322658959:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes2.dex*2343501881:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes3.dex*2345113657:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes4.dex*3147161479:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk*2055587202:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes2.dex*1107939676:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes3.dex*2649630155:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes4.dex*3314936397:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes5.dex*4282724179:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes6.dex*2017658711])
+01-01 23:56:20.728 W/ased.next.debu(10928): ClassLoaderContext classpath size mismatch. expected=0, found=2 (PCL[] | PCL[/system/framework/android.test.runner.jar*1585996318:/system/framework/android.test.mock.jar*3278543460]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]#PCL[/system/framework/android.test.runner.jar*1585996318]{PCL[/system/framework/android.test.base.jar*3790657674]#PCL[/system/framework/android.test.mock.jar*3278543460]}};PCL[/system/framework/android.test.runner.jar*1585996318:/system/framework/android.test.mock.jar*3278543460:/system/framework/android.test.base.jar*3790657674:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk*3322658959:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes2.dex*2343501881:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes3.dex*2345113657:/data/app/~~VEUc4L4tVDz3pr4SGI87lw==/com.friedrichulrich.based.next.debug.test-r9wl_5kpvcUmDevkYQlKYw==/base.apk!classes4.dex*3147161479:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk*2055587202:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes2.dex*1107939676:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes3.dex*2649630155:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes4.dex*3314936397:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes5.dex*4282724179:/data/app/~~DQ5c1hiET_qaytGiKEj7cg==/com.friedrichulrich.based.next.debug-pGvb6F3tWIOAFobRCo3YRA==/base.apk!classes6.dex*2017658711])
+01-01 23:56:20.733 D/NetworkSecurityConfig(10928): Using Network Security Config from resource network debugBuild: true
+01-01 23:56:20.734 D/NetworkSecurityConfig(10928): Using Network Security Config from resource network debugBuild: true
+01-01 23:56:20.734 I/AndroidJUnitRunner(10928): newApplication android.app.Application
+01-01 23:56:20.766 I/AndroidJUnitRunner(10928): onCreate Bundle[mParcelledData.dataSize=152]
+01-01 23:56:20.766 D/AndroidJUnitRunner(10928): Use the raw file system for managing file I/O.
+01-01 23:56:20.770 V/TestEventClient(10928): No service name argument was given (testDiscoveryService, testRunEventService or orchestratorService)
+01-01 23:56:20.770 D/AndroidJUnitRunner(10928): onStart is called.
+01-01 23:56:20.785 I/TestRunner(10928): run started: 1 tests
+01-01 23:56:20.786 I/TestRunner(10928): started: peers(com.friedrichulrich.based.BasedUITest)
+01-01 23:56:20.790 I/UiDevice(10928): Creating a new instance, old instance exists: false
+01-01 23:56:20.794 D/BatterySaverPolicy(  525): accessibility changed to true, updating policy.
+01-01 23:56:20.796 I/A       ( 8871): NGA disabled since it's running Panthera and at least one a11y feature is on.
+01-01 23:56:20.796 I/A       ( 8871): Nga state changed to DISABLED
+01-01 23:56:20.797 I/A       ( 1457): [Memory] eligibility: StashEligibility{4}
+01-01 23:56:20.798 V/UiAutomation(10928): Init UiAutomation@4633514[id=7, flags=0]
+01-01 23:56:20.799 D/UiDevice(10928): Setting accessibility service flags: 65618
+01-01 23:56:20.799 I/A       ( 1457): Disconnecting from SysUi, flag disabled.
+01-01 23:56:20.799 I/A       ( 1457): Disconnecting from SysUi, VM not enabled.
+01-01 23:56:20.799 I/A       ( 1457): Disconnected
+01-01 23:56:20.804 I/ActivityTaskManager(  525): START u0 {flg=0x10008000 cmp=com.friedrichulrich.based.next.debug/com.friedrichulrich.based.MainActivity (has extras)} from uid 10145
+01-01 23:56:20.804 W/ActivityTaskManager(  525): Can't find TaskDisplayArea to determine support for multi window. Task id=19 attached=false
+01-01 23:56:20.805 D/CompatibilityChangeReporter(  525): Compat change id reported: 174042980; UID 10145; state: DISABLED
+01-01 23:56:20.805 D/CompatibilityChangeReporter(  525): Compat change id reported: 184838306; UID 10145; state: DISABLED
+01-01 23:56:20.805 D/CompatibilityChangeReporter(  525): Compat change id reported: 185004937; UID 10145; state: DISABLED
+01-01 23:56:20.805 D/CompatibilityChangeReporter(  525): Compat change id reported: 181136395; UID 10145; state: DISABLED
+01-01 23:56:20.805 D/CompatibilityChangeReporter(  525): Compat change id reported: 174042936; UID 10145; state: DISABLED
+01-01 23:56:20.806 D/PhoneStartingWindowTypeAlgorithm(  767): preferredStartingWindowType newTask:true taskSwitch:true processRunning:true allowTaskSnapshot:true activityCreated:false useEmptySplashScreen:true legacySplashScreen:false topIsHome:false
+01-01 23:56:20.806 D/StartingSurfaceDrawer(  767): addSplashScreen com.friedrichulrich.based.next.debug theme=7f1000a1 task=19 suggestType=3
+01-01 23:56:20.808 D/StartingSurfaceDrawer(  767): window attributes color: 0 icon null duration 0 brandImage null
+01-01 23:56:20.808 D/SplashScreenView(  767): Build android.window.SplashScreenView{824a21 V.E...... ......ID 0,0-0,0}
+01-01 23:56:20.808 D/SplashScreenView(  767): Icon: view: null drawable: null size: 0
+01-01 23:56:20.808 D/SplashScreenView(  767): Branding: view: android.view.View{95ce46 G.ED..... ......I. 0,0-0,0 #10204a6 android:id/splashscreen_branding_view} drawable: null size w: 0 h: 0
+01-01 23:56:20.808 D/StartingSurfaceDrawer(  767): fillViewWithIcon surfaceWindowView android.window.SplashScreenView{824a21 V.E...... ......ID 0,0-0,0}
+01-01 23:56:20.817 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:20.856 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: PRE_ON_CREATE
+01-01 23:56:20.865 D/libEGL  (10928): loaded /vendor/lib64/egl/libEGL_emulation.so
+01-01 23:56:20.866 D/libEGL  (10928): loaded /vendor/lib64/egl/libGLESv1_CM_emulation.so
+--------- beginning of kernel
+01-01 23:56:21.142 I/logd    (    0): logdr: UID=2000 GID=2000 PID=10947 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:20.898 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f70a8000 0x3f7a8c000]
+01-01 23:56:20.903 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f49e4000 0x3f53c8000]
+01-01 23:56:20.911 D/libEGL  (10928): loaded /vendor/lib64/egl/libGLESv2_emulation.so
+01-01 23:56:20.926 I/GsaVoiceInteractionSrv( 1457): Handling ACTION_STOP_HOTWORD
+01-01 23:56:20.926 E/HwDetectorWithState( 1457): a: 3
+01-01 23:56:20.954 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3fa6a9000 0x3fb08d000]
+01-01 23:56:20.980 I/WebViewFactory(10928): Loading com.google.android.webview version 91.0.4472.114 (code 447211487)
+01-01 23:56:20.999 W/ased.next.debu(10928): Accessing hidden method Landroid/os/Trace;->isTagEnabled(J)Z (unsupported, reflection, allowed)
+01-01 23:56:21.000 W/ased.next.debu(10928): Accessing hidden method Landroid/os/Trace;->traceBegin(JLjava/lang/String;)V (unsupported, reflection, allowed)
+01-01 23:56:21.000 W/ased.next.debu(10928): Accessing hidden method Landroid/os/Trace;->traceEnd(J)V (unsupported, reflection, allowed)
+01-01 23:56:21.000 W/ased.next.debu(10928): Accessing hidden method Landroid/os/Trace;->asyncTraceBegin(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+01-01 23:56:21.000 W/ased.next.debu(10928): Accessing hidden method Landroid/os/Trace;->asyncTraceEnd(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+01-01 23:56:21.003 D/EGL_emulation( 1018): app_time_stats: avg=138.44ms min=6.70ms max=757.68ms count=8
+01-01 23:56:21.046 I/cr_VariationsUtils(10928): Failed reading seed file "/data/user/0/com.friedrichulrich.based.next.debug/app_webview/variations_seed_new"
+01-01 23:56:21.046 I/cr_VariationsUtils(10928): Failed reading seed file "/data/user/0/com.friedrichulrich.based.next.debug/app_webview/variations_seed"
+01-01 23:56:21.047 I/cr_VariationsUtils(10928): Requesting new seed from IVariationsSeedServer
+01-01 23:56:21.055 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: CREATED
+01-01 23:56:21.068 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: STARTED
+01-01 23:56:21.071 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: RESUMED
+01-01 23:56:21.087 I/AlarmManager( 5354): setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 1235864]
+01-01 23:56:21.092 D/CompatibilityChangeReporter(  525): Compat change id reported: 171306433; UID 10102; state: ENABLED
+01-01 23:56:21.134 E/WakeLock( 5354): GCM_HB_ALARM release without a matched acquire!
+01-01 23:56:21.157 I/cr_VariationsUtils( 6168): Throttling seed download job
+01-01 23:56:21.157 I/cr_VariationsUtils( 6168): Writing new seed to app's data directory
+01-01 23:56:21.160 W/ActivityManager(  525): Unable to start service Intent { act=android.service.smartspace.SmartspaceService cmp=com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService } U=0: not found
+01-01 23:56:21.163 W/RemoteSmartspaceService(  525): could not bind to Intent { act=android.service.smartspace.SmartspaceService cmp=com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService } using flags 67112961
+01-01 23:56:21.164 W/ActivityManager(  525): Unbind failed: could not find connection for android.app.LoadedApk$ServiceDispatcher$InnerConnection@7738d65
+01-01 23:56:21.345 D/CompatibilityChangeReporter(  525): Compat change id reported: 158002302; UID 10145; state: ENABLED
+01-01 23:56:21.346 D/HostConnection(10928): createUnique: call
+01-01 23:56:21.348 D/HostConnection(10928): HostConnection::get() New Host Connection established 0x798893b96d10, tid 10952
+01-01 23:56:21.353 D/HostConnection(10928): HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+01-01 23:56:21.354 I/hwservicemanager(  177): getTransport: Cannot find entry android.hardware.configstore@1.0::ISurfaceFlingerConfigs/default in either framework or device VINTF manifest.
+01-01 23:56:21.355 W/OpenGLRenderer(10928): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+01-01 23:56:21.355 D/EGL_emulation(10928): eglCreateContext: 0x798893b96a10: maj 3 min 0 rcv 3
+01-01 23:56:21.357 D/EGL_emulation(10928): eglMakeCurrent: 0x798893b96a10: ver 3 0 (tinfo 0x798aae886080) (first time)
+01-01 23:56:21.396 E/HWComposer(  392): getSupportedContentTypes: getSupportedContentTypes failed for display 4619827259835644672: Unsupported (8)
+01-01 23:56:21.396 I/hwservicemanager(  177): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+01-01 23:56:21.396 I/Gralloc4(10928): mapper 4.x is not supported
+01-01 23:56:21.397 D/HostConnection(10928): createUnique: call
+01-01 23:56:21.397 D/HostConnection(10928): HostConnection::get() New Host Connection established 0x798893b97910, tid 10952
+01-01 23:56:21.397 D/goldfish-address-space(10928): allocate: Ask for block of size 0x100
+01-01 23:56:21.397 D/goldfish-address-space(10928): allocate: ioctl allocate returned offset 0x3f3ffe000 size 0x2000
+01-01 23:56:21.407 I/hwservicemanager(  177): getTransport: Cannot find entry android.hardware.graphics.allocator@4.0::IAllocator/default in either framework or device VINTF manifest.
+01-01 23:56:21.408 W/Gralloc4(10928): allocator 4.x is not supported
+01-01 23:56:21.409 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f53c8000 0x3f5dac000]
+01-01 23:56:21.420 D/HostConnection(10928): HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+01-01 23:56:21.422 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f5dac000 0x3f6790000]
+01-01 23:56:21.423 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3fb08d000 0x3fba71000]
+01-01 23:56:21.670 D/CompanionDeviceManagerService(  525): onPackageModified(packageName = com.google.android.apps.docs)
+01-01 23:56:21.674 V/MediaPlayerList(  753): mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+01-01 23:56:21.675 D/MediaPlayerList(  753): Name of package changed: com.google.android.apps.docs
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f0802ab.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f13050b.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f13050b.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f0802a7.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f130509.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f130509.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f0802a9.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f13050a.
+01-01 23:56:21.678 E/system_server(  525): No package ID 7f found for ID 0x7f13050a.
+01-01 23:56:21.683 I/InputReader(  525): Reconfiguring input devices, changes=KEYBOARD_LAYOUTS | 
+01-01 23:56:21.696 I/Telecom (  525): DefaultDialerCache: Refreshing default dialer for user 0: now com.android.dialer: DDC.oR@ANI
+01-01 23:56:21.705 D/CarrierSvcBindHelper(  953): No carrier app for: 0
+01-01 23:56:21.706 D/ImsResolver(  953): maybeAddedImsService, packageName: com.google.android.apps.docs
+01-01 23:56:21.715 I/PermissionControllerServiceImpl(  768): Updating user sensitive for uid 10112
+01-01 23:56:21.727 I/ProvidersCache( 6370): Provider returned no roots. Possibly naughty: com.google.android.apps.docs.storage
+01-01 23:56:21.756 W/ChimeraUtils( 5354): Module com.google.android.gms.nearby_en has empty metadata display_name_string_id
+01-01 23:56:21.762 I/Fitness ( 5354): OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package:com.google.android.apps.docs flg=0x45000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+01-01 23:56:21.767 I/Fitness ( 5354): FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
+01-01 23:56:21.767 I/Choreographer(10928): Skipped 36 frames!  The application may be doing too much work on its main thread.
+01-01 23:56:21.772 D/StartingSurfaceDrawer(  767): Task start finish, remove starting surface for task 19
+01-01 23:56:21.772 V/StartingSurfaceDrawer(  767): Removing splash screen window for task: 19
+01-01 23:56:21.790 W/ChimeraUtils( 5354): Module com.google.android.gms.nearby_en has empty metadata display_name_string_id
+01-01 23:56:21.797 I/ActivityTaskManager(  525): Displayed com.friedrichulrich.based.next.debug/com.friedrichulrich.based.MainActivity: +967ms
+01-01 23:56:21.880 I/FontLog ( 5354): Received query Noto Color Emoji Compat, URI content://com.google.android.gms.fonts [CONTEXT service_id=132 ]
+01-01 23:56:21.880 I/FontLog ( 5354): Query [emojicompat-emoji-font] resolved to {Noto Color Emoji Compat, wdth 100.0, wght 400, ital 0.0, bestEffort false} [CONTEXT service_id=132 ]
+01-01 23:56:21.881 I/FontLog ( 5354): Fetch {Noto Color Emoji Compat, wdth 100.0, wght 400, ital 0.0, bestEffort false} end status Status{statusCode=SUCCESS, resolution=null} [CONTEXT service_id=132 ]
+01-01 23:56:21.887 I/GoogleInputMethodService( 1355): GoogleInputMethodService.onFinishInput():3420 
+01-01 23:56:21.887 I/GoogleInputMethodService( 1355): GoogleInputMethodService.onStartInput():2002 
+01-01 23:56:21.892 I/DeviceUnlockedTag( 1355): DeviceUnlockedTag.notifyDeviceLockStatusChanged():31 Notify device unlocked.
+01-01 23:56:21.898 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:21.920 I/FontLog ( 5354): Pulling font file for id = 12, cache size = 5 [CONTEXT service_id=132 ]
+01-01 23:56:21.943 I/FontLog ( 5354): Pulling font file for id = 12, cache size = 5 [CONTEXT service_id=132 ]
+01-01 23:56:22.253 I/logd    (    0): logdr: UID=2000 GID=2000 PID=10978 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:21.971 I/Icing   ( 5467): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=36
+01-01 23:56:22.061 W/InputManager-JNI(  525): Input channel object 'd9fc264 Splash Screen com.friedrichulrich.based.next.debug (client)' was disposed without first being removed with the input manager!
+01-01 23:56:22.130 I/Icing   ( 5467): Usage reports ok 1, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:56:22.216 I/Icing   ( 5467): Indexing com.google.android.gms-apps from com.google.android.gms
+01-01 23:56:22.228 I/Icing   ( 5467): Indexing done com.google.android.gms-apps
+01-01 23:56:22.992 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:23.312 I/logd    (    0): logdr: UID=2000 GID=2000 PID=10983 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:23.584 W/DynamiteModule(10831): Local module descriptor class for com.google.android.gms.providerinstaller.dynamite not found.
+01-01 23:56:23.585 W/ProviderHelper( 5354): Unknown dynamite feature providerinstaller.dynamite
+01-01 23:56:23.586 W/ProviderInstaller(10831): Failed to load providerinstaller module: No acceptable module found. Local version is 0 and remote version is 0.
+01-01 23:56:23.591 D/nativeloader(10831): classloader namespace configured for unbundled product apk. library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+01-01 23:56:23.596 V/NativeCrypto(10831): Registering com/google/android/gms/org/conscrypt/NativeCrypto's 295 native methods...
+01-01 23:56:23.602 I/ProviderInstaller(10831): Installed default security provider GmsCore_OpenSSL
+01-01 23:56:24.002 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:24.322 I/logd    (    0): logdr: UID=2000 GID=2000 PID=10990 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:25.011 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:25.331 I/logd    (    0): logdr: UID=2000 GID=2000 PID=10995 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:25.371 I/earchbox:searc( 8871): JIT allocated 67KB for compiled code of com.google.android.apps.gsa.s.h com.google.android.apps.gsa.s.h.a(int)
+01-01 23:56:26.020 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:26.340 I/logd    (    0): logdr: UID=2000 GID=2000 PID=10999 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:26.396 D/ProfileInstaller(10928): Installing profile for com.friedrichulrich.based.next.debug
+01-01 23:56:27.029 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:27.349 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11004 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:28.039 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:28.359 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11009 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:29.048 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:29.368 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11013 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:30.058 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:30.378 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11017 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:30.602 I/ProvidersCache( 6370): Updating roots due to change on user 0at content://com.google.android.apps.docs.storage/root
+01-01 23:56:30.607 I/ProvidersCache( 6370): Provider returned no roots. Possibly naughty: com.google.android.apps.docs.storage
+01-01 23:56:31.001 I/keystore2(  190): keystore2::watchdog: Watchdog thread idle -> terminating. Have a great day.
+01-01 23:56:31.072 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:31.392 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11027 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:32.082 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:32.402 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11031 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:32.203 D/ConnectivityService(  525): releasing NetworkRequest [ REQUEST id=149, [ Transports: CELLULAR Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&NOT_VCN_MANAGED Uid: 10101 RequestorUid: 10101 RequestorPkg: com.google.android.googlequicksearchbox] ] (release request)
+01-01 23:56:32.205 I/netd    (  326): networkSetPermissionForNetwork(101, 1) <1.72ms>
+01-01 23:56:33.092 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:33.412 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11035 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:34.102 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:34.422 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11039 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:35.111 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:35.431 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11043 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:35.554 D/BoundBrokerSvc( 5467): onUnbind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action: cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+01-01 23:56:35.559 I/ActivityManager(  525): Killing 4819:com.google.pixel.exo/u0a135 (adj 975): empty #17
+01-01 23:56:35.560 I/libprocessgroup(  525): Successfully killed process cgroup uid 10135 pid 4819 in 0ms
+01-01 23:56:35.565 I/Zygote  (  327): Process 4819 exited due to signal 9 (Killed)
+01-01 23:56:36.120 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:36.440 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11047 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:37.129 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:37.449 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11051 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:38.139 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:38.459 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11055 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:39.148 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:39.468 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11059 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:40.157 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:40.477 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11063 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:41.167 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:41.487 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11067 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:42.181 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:42.501 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11071 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:43.191 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:43.511 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11075 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:44.203 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:44.522 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11079 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:45.212 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:45.532 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11083 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:46.221 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:46.541 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11087 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:47.231 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:47.551 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11091 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:48.241 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:48.561 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11095 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:49.251 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:49.571 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11099 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:50.261 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): Exception in upload method
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): com.google.android.apps.gsa.shared.q.d: Error code: 656394 | null
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.gsa.c.a.n.fZ(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.gsa.k.a.n.fZ(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.common.w.a.bv.run(SourceFile:6)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bt.b(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bw.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.ab.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.n.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.d.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.lang.Thread.run(Thread.java:920)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): Caused by: java.util.concurrent.TimeoutException
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.w.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.gsa.k.a.k.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bt.b(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bw.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:462)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.r.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	... 5 more
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): Exception in upload method
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): com.google.android.apps.gsa.shared.q.d: Error code: 656394 | null
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.gsa.c.a.n.fZ(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.gsa.k.a.n.fZ(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.common.w.a.bv.run(SourceFile:6)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bt.b(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bw.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.ab.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.n.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.d.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.lang.Thread.run(Thread.java:920)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): Caused by: java.util.concurrent.TimeoutException
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.w.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.gsa.k.a.k.run(SourceFile:2)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bt.b(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.apps.gsa.shared.util.c.a.bw.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:462)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	at com.google.android.libraries.g.r.run(SourceFile:1)
+01-01 23:56:50.264 E/cr_CronetUrlRequestContext( 8871): 	... 5 more
+01-01 23:56:50.582 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11103 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:50.368 E/A       ( 8871): disposing SearchServiceClient after timeout []
+01-01 23:56:51.273 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:51.593 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11107 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:52.284 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:52.604 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11111 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:53.296 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:53.616 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11115 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:54.306 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:54.626 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11119 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:55.316 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:55.636 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11123 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:56.325 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:56.645 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11127 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:57.478 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=300000 cc=10 chg=a
+01-01 23:56:57.336 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:57.655 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11131 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:58.345 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:58.665 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11135 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:56:59.354 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:56:59.674 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11139 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:00.015 D/EGL_emulation(  767): app_time_stats: avg=60001.76ms min=60001.76ms max=60001.76ms count=1
+01-01 23:57:00.369 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:00.689 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11143 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:01.379 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:01.699 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11147 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:02.389 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:02.709 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11151 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:03.399 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:03.720 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11155 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:04.409 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:04.729 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11159 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:05.394 I/UsageStatsService(  525): User[0] Flushing usage stats to disk
+01-01 23:57:05.419 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:05.739 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11163 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:06.428 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:06.749 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11167 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:07.439 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:07.759 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11171 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:08.448 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:08.769 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11175 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:09.458 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:09.778 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11179 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:10.468 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:10.788 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11183 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:11.478 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:11.797 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11187 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:12.487 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:12.807 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11191 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:13.496 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:13.817 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11195 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:14.507 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:14.827 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11199 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:15.517 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:15.837 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11203 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:15.891 E/android.hardware.power.stats@1.0-service-mock(  368): Failed to getEnergyData
+01-01 23:57:16.474 I/QuickAccessWalletTile(  767): QAW service is unavailable, recreating the wallet client.
+01-01 23:57:16.527 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:16.847 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11207 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:16.577 D/ControlsListingControllerImpl(  767): Subscribing callback, service count: 0
+01-01 23:57:16.579 D/ControlsListingControllerImpl(  767): Unsubscribing callback
+01-01 23:57:17.537 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:17.857 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11211 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:18.547 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:18.867 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11215 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:19.556 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:19.876 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11219 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:20.125 I/WorkerManager( 8871): dispose()
+01-01 23:57:20.125 W/A       ( 8871): Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+01-01 23:57:20.565 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:20.885 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11223 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:21.090 W/GCM     ( 5354): Heartbeat timeout, GCM connection reset -3
+01-01 23:57:21.093 E/WakeLock( 5354): GCM_HB_ALARM release without a matched acquire!
+01-01 23:57:21.093 W/WakeLock( 5354): GCM_HB_ALARM counter does not exist
+01-01 23:57:21.093 D/ConnectivityService(  525): reportNetworkConnectivity(100, false) by 10102
+01-01 23:57:21.094 D/NetworkMonitor/100(  893): Forcing reevaluation for UID 10102. Dns signal count: 0
+01-01 23:57:21.097 D/resolv  (  326): ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+01-01 23:57:21.097 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.097 D/resolv  (  326): res_nsend
+01-01 23:57:21.097 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.097 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfa7bb55350
+01-01 23:57:21.097 D/resolv  (  326): ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+01-01 23:57:21.097 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.098 D/resolv  (  326): res_nsend
+01-01 23:57:21.098 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.098 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfaabb55d90
+01-01 23:57:21.098 D/resolv  (  326): GetAddrInfoHandler::run: {100 786532 100 983140 10102 0}
+01-01 23:57:21.098 D/resolv  (  326): resolv_getaddrinfo: explore_fqdn(): ai_family=0 ai_socktype=1 ai_protocol=6
+01-01 23:57:21.098 D/resolv  (  326): ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+01-01 23:57:21.098 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.098 D/resolv  (  326): res_nsend
+01-01 23:57:21.098 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.098 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfa7bb54010
+01-01 23:57:21.099 D/resolv  (  326): doQuery: (1, 28)
+01-01 23:57:21.099 D/resolv  (  326): res_nmkquery: (QUERY, IN, AAAA)
+01-01 23:57:21.099 D/resolv  (  326): res_nsend
+01-01 23:57:21.099 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.099 I/resolv  (  326): resolv_cache_lookup: NOT IN CACHE (STALE ENTRY 0x7bfa7bb54e10DISCARDED)
+01-01 23:57:21.099 I/resolv  (  326): _cache_remove_p: entry 69 removed (count=50)
+01-01 23:57:21.099 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.099 I/resolv  (  326): res_stats_usable_server: NS stats: S 64 + E 0 + T 0 + I 0 = 64, rtt = 4, min_samples = 8
+01-01 23:57:21.099 I/resolv  (  326): res_stats_usable_server: success rate 100
+01-01 23:57:21.099 D/resolv  (  326): res_nsend: Querying server (# 1) address = 10.0.2.3:53
+01-01 23:57:21.099 D/resolv  (  326): send_dg: new DG socket
+01-01 23:57:21.099 I/resolv  (  326): get_timeout: using timeout of 5000 msec
+01-01 23:57:21.099 I/resolv  (  326): retrying_poll: 56 retrying_poll
+01-01 23:57:21.099 D/resolv  (  326): doQuery: (1, 1)
+01-01 23:57:21.099 D/resolv  (  326): res_nmkquery: (QUERY, IN, A)
+01-01 23:57:21.099 D/resolv  (  326): res_nsend
+01-01 23:57:21.099 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.099 I/resolv  (  326): resolv_cache_lookup: NOT IN CACHE (STALE ENTRY 0x7bfa7bb56770DISCARDED)
+01-01 23:57:21.099 I/resolv  (  326): _cache_remove_p: entry 68 removed (count=49)
+01-01 23:57:21.099 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.099 D/resolv  (  326): ResNSendHandler::run: 0 / {100 983140 100 983140 1073 1}
+01-01 23:57:21.100 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.100 D/resolv  (  326): res_nsend
+01-01 23:57:21.100 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.100 I/resolv  (  326): resolv_cache_lookup: NOT IN CACHE (STALE ENTRY 0x7bfa8bb57a90DISCARDED)
+01-01 23:57:21.100 I/resolv  (  326): _cache_remove_p: entry 77 removed (count=48)
+01-01 23:57:21.100 I/resolv  (  326): resolv_populate_res_for_net: netid=100
+01-01 23:57:21.100 I/resolv  (  326): res_stats_usable_server: NS stats: S 64 + E 0 + T 0 + I 0 = 64, rtt = 4, min_samples = 8
+01-01 23:57:21.100 I/resolv  (  326): res_stats_usable_server: success rate 100
+01-01 23:57:21.100 D/resolv  (  326): res_nsend: Querying server (# 1) address = 10.0.2.3:53
+01-01 23:57:21.100 D/resolv  (  326): send_dg: new DG socket
+01-01 23:57:21.100 I/resolv  (  326): get_timeout: using timeout of 5000 msec
+01-01 23:57:21.100 I/resolv  (  326): retrying_poll: 58 retrying_poll
+01-01 23:57:21.101 I/resolv  (  326): retrying_poll: 56 retrying_poll returning 1
+01-01 23:57:21.101 I/resolv  (  326): res_nsend: used send_dg 91 terrno: 0
+01-01 23:57:21.101 I/resolv  (  326): res_stats_set_sample: rcode = 0, sec = 2
+01-01 23:57:21.101 I/resolv  (  326): res_cache_add_stats_sample_locked: adding sample to stats, next = 13, count = 64
+01-01 23:57:21.101 D/resolv  (  326): res_nsend: got answer:
+01-01 23:57:21.101 I/resolv  (  326): answer_getTTL: TTL = 122
+01-01 23:57:21.101 I/resolv  (  326): _cache_add_p: entry 78 added (count=49)
+01-01 23:57:21.101 I/resolv  (  326): cache_dump_mru_locked: MRU LIST (49):  78 76 74 75 73 72 71 70 63 62 59 37 56 55 54 9 46 45 44 20 53 16 52 14 51 50 19 18 43 42 41 40 39 38 10 11 26 27 35 34 33 32 31 30 23 22 5 3 1
+01-01 23:57:21.101 D/resolv  (  326): doQuery: rcode=0, ancount=2
+01-01 23:57:21.101 D/NetworkMonitor/100(  893): PROBE_DNS connectivitycheck.gstatic.com 6ms OK 142.251.150.120,2001:4860:4826:7800::
+01-01 23:57:21.102 I/resolv  (  326): res_stats_usable_server: NS stats: S 64 + E 0 + T 0 + I 0 = 64, rtt = 4, min_samples = 8
+01-01 23:57:21.102 I/resolv  (  326): res_stats_usable_server: success rate 100
+01-01 23:57:21.102 D/resolv  (  326): res_nsend: Querying server (# 1) address = 10.0.2.3:53
+01-01 23:57:21.102 D/resolv  (  326): send_dg: new DG socket
+01-01 23:57:21.102 I/resolv  (  326): get_timeout: using timeout of 5000 msec
+01-01 23:57:21.102 I/resolv  (  326): retrying_poll: 56 retrying_poll
+01-01 23:57:21.102 I/resolv  (  326): retrying_poll: 58 retrying_poll returning 1
+01-01 23:57:21.102 I/resolv  (  326): res_nsend: used send_dg 160 terrno: 0
+01-01 23:57:21.102 I/resolv  (  326): res_stats_set_sample: rcode = 0, sec = 2
+01-01 23:57:21.102 I/resolv  (  326): res_cache_add_stats_sample_locked: adding sample to stats, next = 14, count = 64
+01-01 23:57:21.102 D/resolv  (  326): res_nsend: got answer:
+01-01 23:57:21.102 I/resolv  (  326): answer_getTTL: TTL = 205
+01-01 23:57:21.102 I/resolv  (  326): _cache_add_p: entry 79 added (count=50)
+01-01 23:57:21.102 I/resolv  (  326): cache_dump_mru_locked: MRU LIST (50):  79 78 76 74 75 73 72 71 70 63 62 59 37 56 55 54 9 46 45 44 20 53 16 52 14 51 50 19 18 43 42 41 40 39 38 10 11 26 27 35 34 33 32 31 30 23 22 5 3 1
+01-01 23:57:21.103 D/resolv  (  326): GetAddrInfoHandler::run: {100 983140 100 983140 1073 1}
+01-01 23:57:21.103 D/resolv  (  326): resolv_getaddrinfo: explore_fqdn(): ai_family=0 ai_socktype=1 ai_protocol=6
+01-01 23:57:21.103 D/resolv  (  326): doQuery: (1, 28)
+01-01 23:57:21.103 D/resolv  (  326): res_nmkquery: (QUERY, IN, AAAA)
+01-01 23:57:21.103 D/resolv  (  326): res_nsend
+01-01 23:57:21.103 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.103 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfa7bb55350
+01-01 23:57:21.103 D/resolv  (  326): doQuery: rcode=0, ancount=1
+01-01 23:57:21.103 I/resolv  (  326): retrying_poll: 56 retrying_poll returning 1
+01-01 23:57:21.103 I/resolv  (  326): res_nsend: used send_dg 107 terrno: 0
+01-01 23:57:21.103 I/resolv  (  326): res_stats_set_sample: rcode = 0, sec = 1
+01-01 23:57:21.103 I/resolv  (  326): res_cache_add_stats_sample_locked: adding sample to stats, next = 15, count = 64
+01-01 23:57:21.103 D/resolv  (  326): res_nsend: got answer:
+01-01 23:57:21.103 I/resolv  (  326): answer_getTTL: TTL = 73
+01-01 23:57:21.103 I/resolv  (  326): _cache_add_p: entry 80 added (count=51)
+01-01 23:57:21.103 D/resolv  (  326): doQuery: (1, 1)
+01-01 23:57:21.103 I/resolv  (  326): cache_dump_mru_locked: MRU LIST (51):  80 75 79 78 76 74 73 72 71 70 63 62 59 37 56 55 54 9 46 45 44 20 53 16 52 14 51 50 19 18 43 42 41 40 39 38 10 11 26 27 35 34 33 32 31 30 23 22 5 3 1
+01-01 23:57:21.103 D/resolv  (  326): res_nmkquery: (QUERY, IN, A)
+01-01 23:57:21.103 D/resolv  (  326): doQuery: rcode=0, ancount=2
+01-01 23:57:21.103 D/resolv  (  326): res_nsend
+01-01 23:57:21.103 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.103 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfa7bb54010
+01-01 23:57:21.103 D/resolv  (  326): doQuery: rcode=0, ancount=1
+01-01 23:57:21.104 I/NetworkManagementSocketTagger( 5354): tagSocketFd(-1, 805307399, -1) failed with errno-9
+01-01 23:57:21.108 D/NetworkMonitor/100(  893): PROBE_DNS www.google.com 11ms OK 142.251.153.119,142.251.152.119,142.251.157.119,142.251.151.119,142.251.150.119,142.251.156.119,142.251.154.119,142.251.155.119,2001:4860:482a:7700::,2001:4860:482b:7700::,2001:4860:4828:7700::,2001:4860:4829:7700::,2001:4860:4827:7700::,2001:4860:482c:7700::,2001:4860:482d:7700::,2001:4860:4826:7700::
+01-01 23:57:21.108 D/resolv  (  326): GetAddrInfoHandler::run: {100 983140 100 983140 1073 1}
+01-01 23:57:21.108 D/resolv  (  326): resolv_getaddrinfo: explore_fqdn(): ai_family=0 ai_socktype=1 ai_protocol=6
+01-01 23:57:21.109 D/resolv  (  326): doQuery: (1, 1)
+01-01 23:57:21.109 D/resolv  (  326): res_nmkquery: (QUERY, IN, A)
+01-01 23:57:21.109 D/resolv  (  326): res_nsend
+01-01 23:57:21.109 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.109 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfa8bb58c90
+01-01 23:57:21.109 D/resolv  (  326): doQuery: rcode=0, ancount=8
+01-01 23:57:21.109 D/resolv  (  326): doQuery: (1, 28)
+01-01 23:57:21.109 D/resolv  (  326): res_nmkquery: (QUERY, IN, AAAA)
+01-01 23:57:21.109 D/resolv  (  326): res_nsend
+01-01 23:57:21.109 I/resolv  (  326): resolv_cache_lookup: lookup
+01-01 23:57:21.109 I/resolv  (  326): resolv_cache_lookup: FOUND IN CACHE entry=0x7bfaabb55d90
+01-01 23:57:21.109 D/resolv  (  326): doQuery: rcode=0, ancount=8
+01-01 23:57:21.120 D/NetworkMonitor/100(  893): PROBE_HTTP http://connectivitycheck.gstatic.com/generate_204 time=18ms ret=204 request={Connection=[close], User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Connection=[close], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Fri, 01 Jan 2027 22:57:22 GMT], X-Android-Received-Millis=[1798844241120], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1798844241112]}
+01-01 23:57:21.151 I/AlarmManager( 5354): setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 1615927]
+01-01 23:57:21.156 D/NetworkMonitor/100(  893): PROBE_HTTPS https://www.google.com/generate_204 time=48ms ret=204 request={Connection=[close], User-Agent=[Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.32 Safari/537.36]} headers={null=[HTTP/1.1 204 No Content], Alt-Svc=[h3=":443"; ma=2592000,h3-29=":443"; ma=2592000], Connection=[close], Content-Length=[0], Cross-Origin-Resource-Policy=[cross-origin], Date=[Fri, 01 Jan 2027 22:57:22 GMT], X-Android-Received-Millis=[1798844241155], X-Android-Response-Source=[NETWORK 204], X-Android-Selected-Protocol=[http/1.1], X-Android-Sent-Millis=[1798844241147]}
+01-01 23:57:21.156 D/NetworkMonitor/100(  893): isCaptivePortal: isSuccessful()=true isPortal()=false RedirectUrl=null isPartialConnectivity()=false Time=62ms
+01-01 23:57:21.157 D/ConnectivityService(  525): [100 WIFI] validation passed
+01-01 23:57:21.172 I/AlarmManager( 5354): setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 1615948]
+01-01 23:57:21.175 I/AlarmManager( 5354): setExactAndAllowWhileIdle [name: GCM_HB_ALARM type: 2 triggerAtMillis: 1615951]
+01-01 23:57:21.575 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:21.895 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11244 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:22.585 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:22.905 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11248 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:23.596 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:23.916 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11252 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:24.607 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:24.927 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11256 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:25.617 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:25.937 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11260 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:26.628 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:26.948 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11264 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:27.643 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:27.963 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11268 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:28.653 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:28.973 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11272 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:29.254 W/ProcessReaper( 1355): Memory state is: 200
+01-01 23:57:29.267 W/ProcessReaper( 1457): Memory state is: 125
+01-01 23:57:29.663 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:29.983 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11277 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:30.675 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:30.995 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11281 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:31.684 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:32.004 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11285 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:32.694 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:33.014 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11289 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:33.361 D/EGL_emulation(  767): app_time_stats: avg=33345.50ms min=33345.50ms max=33345.50ms count=1
+01-01 23:57:33.704 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:34.024 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11293 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:34.714 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:35.034 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11297 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:35.724 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:36.043 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11301 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:36.733 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:37.053 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11305 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:37.744 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:38.064 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11309 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:38.754 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:39.075 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11313 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:39.765 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:40.085 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11317 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:40.775 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:41.095 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11321 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:41.785 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:42.104 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11325 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:42.794 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:43.114 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11329 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:43.804 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:44.124 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11333 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:44.814 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:45.133 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11337 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:45.823 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:46.143 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11341 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:46.833 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:47.153 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11345 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:47.843 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:48.162 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11349 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:48.853 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:49.173 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11353 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:49.863 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:50.183 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11357 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:50.872 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:51.192 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11361 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:51.882 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:52.202 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11365 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:52.892 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:53.212 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11369 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:53.903 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:54.223 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11373 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:54.913 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:55.233 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11377 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:55.923 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:56.243 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11381 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:56.932 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:57.253 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11385 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:57.478 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=300000 cc=10 chg=a
+01-01 23:57:57.944 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:58.264 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11389 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:58.955 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:57:59.275 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11393 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:57:59.964 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:00.284 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11397 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:00.013 D/EGL_emulation(  767): app_time_stats: avg=26652.06ms min=26652.06ms max=26652.06ms count=1
+01-01 23:58:00.974 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:01.294 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11401 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:01.984 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:02.304 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11405 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:02.993 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:03.313 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11409 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:03.360 D/EGL_emulation(  767): app_time_stats: avg=3347.36ms min=3347.36ms max=3347.36ms count=1
+01-01 23:58:04.004 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:04.324 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11413 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:05.014 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:05.334 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11417 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:06.024 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:06.344 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11421 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:07.034 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:07.354 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11425 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:08.045 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:08.364 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11429 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:09.054 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:09.374 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11433 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:10.064 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:10.384 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11438 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:10.164 I/PhenotypeProcessReaper( 5354): Memory state is: 125
+01-01 23:58:11.075 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:11.395 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11443 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:12.085 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:12.404 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11447 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:13.094 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:13.414 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11451 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:14.104 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:14.423 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11455 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:15.064 I/PhenotypeProcessReaper( 5467): Memory state is: 400
+01-01 23:58:15.064 I/PhenotypeProcessReaper( 5467): Killing process to refresh experiment configuration
+01-01 23:58:15.064 I/Process ( 5467): Sending signal. PID: 5467 SIG: 9
+01-01 23:58:15.072 I/ActivityManager(  525): Process com.google.android.gms (pid 5467) has died: cch+5 CEM 
+01-01 23:58:15.073 I/libprocessgroup(  525): Successfully killed process cgroup uid 10102 pid 5467 in 0ms
+01-01 23:58:15.073 W/ActivityManager(  525): Scheduling restart of crashed service com.google.android.gms/.icing.service.IndexService in 1000ms for connection
+01-01 23:58:15.074 I/Zygote  (  327): Process 5467 exited due to signal 9 (Killed)
+01-01 23:58:15.114 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:15.434 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11459 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:15.964 W/libprocessgroup(  525): Failed to open /sys/fs/cgroup/./frozen/cgroup.procs: No such file or directory
+01-01 23:58:15.964 W/libprocessgroup(  525): Failed to apply Frozen process profile: No such file or directory
+01-01 23:58:15.964 D/ActivityManager(  525): froze 6267 com.google.android.gms.unstable
+01-01 23:58:16.074 D/CompatibilityChangeReporter(  525): Compat change id reported: 135634846; UID 10102; state: DISABLED
+01-01 23:58:16.074 D/CompatibilityChangeReporter(  525): Compat change id reported: 143937733; UID 10102; state: ENABLED
+01-01 23:58:16.078 D/Zygote  (  327): Forked child process 11463
+01-01 23:58:16.079 I/ActivityManager(  525): Start proc 11463:com.google.android.gms/u0a102 for service {com.google.android.gms/com.google.android.gms.icing.service.IndexService}
+01-01 23:58:16.083 W/gle.android.gm(11463): Unexpected CPU variant for X86 using defaults: x86_64
+01-01 23:58:16.084 I/adbd    (  427): jdwp connection from 11463
+01-01 23:58:16.088 D/CompatibilityChangeReporter(  525): Compat change id reported: 168419799; UID 10102; state: DISABLED
+01-01 23:58:16.090 D/CompatibilityChangeReporter(11463): Compat change id reported: 171979766; UID 10102; state: ENABLED
+01-01 23:58:16.096 D/nativeloader(11463): classloader namespace configured for unbundled product apk. library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64:/product/lib64:/system/product/lib64
+01-01 23:58:16.099 V/GraphicsEnvironment(11463): ANGLE Developer option for 'com.google.android.gms' set to: 'default'
+01-01 23:58:16.099 V/GraphicsEnvironment(11463): Neither updatable production driver nor prerelease driver is supported.
+01-01 23:58:16.100 D/NetworkSecurityConfig(11463): Using Network Security Config from resource network_security_config debugBuild: false
+01-01 23:58:16.100 D/NetworkSecurityConfig(11463): Using Network Security Config from resource network_security_config debugBuild: false
+01-01 23:58:16.125 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:16.129 W/ProviderHelper(11463): Unknown dynamite feature providerinstaller.dynamite
+01-01 23:58:16.129 I/DynamiteModule(11463): Considering local module com.google.android.gms.providerinstaller.dynamite:1 and remote module com.google.android.gms.providerinstaller.dynamite:0
+01-01 23:58:16.129 I/DynamiteModule(11463): Selected local version of com.google.android.gms.providerinstaller.dynamite
+01-01 23:58:16.447 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11482 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:16.155 V/NativeCrypto(11463): Registering com/google/android/gms/org/conscrypt/NativeCrypto's 295 native methods...
+01-01 23:58:16.160 I/ProviderInstaller(11463): Installed default security provider GmsCore_OpenSSL
+01-01 23:58:16.166 I/Watchcat(11463): Started
+01-01 23:58:16.166 I/GmsApplication(11463): [gms_startup_benchmark] Static start time (ms): 1290877, Startup latency (ms): 65, Is system user: true
+01-01 23:58:16.167 I/cmst    (11463): Primes not initialized, returning default (no-op) Primes instance which will ignore all calls. Please call Primes.initialize(...) before using any Primes API.
+01-01 23:58:16.168 I/GMS_MM_Logger(11463): Start time: 139032
+01-01 23:58:16.168 I/GMS_MM_Logger(11463): Started.
+01-01 23:58:16.198 I/Icing   (11463): Storage manager: low false usage 1.59MB avail 5.18GB capacity 5.80GB
+01-01 23:58:16.208 D/CompatibilityChangeReporter(11463): Compat change id reported: 160794467; UID 10102; state: ENABLED
+01-01 23:58:16.211 W/native  (11463): W0000 00:00:1798844296.211637   11494 model-utils.cc:16] No CRC32, most likely an old model; skip CRC32 check
+01-01 23:58:16.212 I/native  (11463): I0000 00:00:1798844296.212305   11494 permission-checker.cc:81] Creating PermissionChecker based on ACL with config_version 1 having 9 permissions defined.
+01-01 23:58:16.212 W/native  (11463): W0000 00:00:1798844296.212462   11494 words-map.cc:36] INVALID_ARGUMENT: Empty URI
+01-01 23:58:16.212 W/native  (11463): W0000 00:00:1798844296.212474   11494 words-map.cc:40] WordsMap was not properly initialized
+01-01 23:58:16.225 I/Icing   (11463): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=ContactsIndexer serviceId=33
+01-01 23:58:16.228 I/DynamiteModule(11463): Considering local module com.google.android.gms.googlecertificates:7 and remote module com.google.android.gms.googlecertificates:7
+01-01 23:58:16.228 I/DynamiteModule(11463): Selected local version of com.google.android.gms.googlecertificates
+01-01 23:58:16.228 D/BoundBrokerSvc(11463): onBind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action: cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+01-01 23:58:16.228 D/BoundBrokerSvc(11463): Loading bound service for intent: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action: cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+01-01 23:58:16.234 W/Icing   (11463): Package com.google.android.googlequicksearchbox targets Android P and isn't allowed to use AppDataSearch indexing API
+01-01 23:58:16.237 I/Icing   (11463): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=30
+01-01 23:58:16.237 W/Icing   (11463): Package com.google.android.gm targets Android P and isn't allowed to use AppDataSearch indexing API
+01-01 23:58:16.240 I/Icing   (11463): updateResources: need to parse aotg{com.google.android.gms}
+01-01 23:58:16.267 I/Icing   (11463): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=36
+01-01 23:58:16.267 I/Icing   (11463): Internal init done: storage state 0
+01-01 23:58:16.270 I/Icing   (11463): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=32
+01-01 23:58:16.270 I/Icing   (11463): Post-init done
+01-01 23:58:16.271 I/Icing   (11463): Indexing com.google.android.gms-internal.3p:MobileApplication from com.google.android.gms
+01-01 23:58:16.277 I/Icing   (11463): Indexing done com.google.android.gms-internal.3p:MobileApplication
+01-01 23:58:16.283 I/Icing   (11463): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:58:16.287 I/Icing   (11463): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:58:16.287 I/Icing   (11463): IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=36
+01-01 23:58:16.291 I/Icing   (11463): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:58:16.293 I/Icing   (11463): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:58:16.296 I/Icing   (11463): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:58:17.143 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:17.463 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11521 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:18.153 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:18.473 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11525 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:19.163 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:19.483 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11529 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:20.122 I/Icing   (11463): IndexChimeraService.getServiceInterface callingPackage=com.google.android.googlequicksearchbox componentName=null serviceId=36
+01-01 23:58:20.126 I/Icing   (11463): Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+01-01 23:58:20.173 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:20.493 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11533 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:20.560 W/ProcessReaper( 5429): Memory state is: 125
+01-01 23:58:21.184 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:21.504 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11538 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:22.194 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:22.514 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11542 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:23.205 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:23.525 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11546 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:24.216 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:24.536 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11550 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:25.227 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:25.547 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11554 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:26.237 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:26.557 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11558 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:27.248 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:27.568 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11562 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:28.260 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:28.580 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11567 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:29.270 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:29.590 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11571 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:30.281 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:30.601 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11575 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:31.291 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:31.611 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11579 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:31.310 D/BoundBrokerSvc(11463): onUnbind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action: cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
+01-01 23:58:32.301 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:32.621 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11583 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:33.313 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:33.633 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11587 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:34.323 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:34.643 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11591 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:35.332 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:35.653 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11595 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:36.343 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:36.663 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11599 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:37.353 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:37.673 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11603 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:38.363 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:38.683 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11607 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:39.373 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:39.693 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11611 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:40.384 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:40.704 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11615 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:41.396 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:41.716 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11619 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:42.406 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:42.726 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11623 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:43.416 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:43.735 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11627 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:44.425 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:44.745 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11631 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:45.436 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:45.756 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11635 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:46.448 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:46.768 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11639 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:47.459 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:47.779 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11643 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:48.470 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:48.790 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11647 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:49.481 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:49.801 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11651 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:50.492 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:50.812 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11655 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:51.502 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:51.822 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11659 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:52.513 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:52.833 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11663 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:53.523 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:53.843 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11667 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:54.533 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:54.853 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11671 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:55.543 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:55.862 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11675 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:56.552 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:56.872 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11679 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:57.478 W/healthd (    0): battery l=100 v=5000 t=25.0 h=2 st=2 c=900000 fc=300000 cc=10 chg=a
+01-01 23:58:57.563 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:57.883 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11683 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:58.573 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:58.893 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11687 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:58:59.584 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:58:59.904 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11691 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:00.013 D/EGL_emulation(  767): app_time_stats: avg=56652.38ms min=56652.38ms max=56652.38ms count=1
+01-01 23:59:00.594 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:00.914 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11695 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:01.604 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:01.924 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11699 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:02.614 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:02.934 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11703 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:03.625 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:03.945 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11707 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:04.635 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:04.955 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11711 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:05.645 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:05.965 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11715 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:06.657 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:06.977 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11719 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:07.668 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:07.989 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11723 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:08.680 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:09.000 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11727 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:09.690 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:10.010 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11731 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:10.701 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:11.021 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11735 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:11.713 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:12.033 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11739 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:12.724 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:13.043 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11743 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:13.734 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:14.054 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11747 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:14.745 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:15.065 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11751 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:15.755 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:16.075 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11755 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:15.891 E/android.hardware.power.stats@1.0-service-mock(  368): Failed to getEnergyData
+01-01 23:59:16.765 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:17.085 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11760 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:17.776 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:18.096 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11764 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:18.787 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:19.107 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11768 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:19.797 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:20.117 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11772 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:20.808 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:21.128 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11776 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:21.818 D/UiDevice(10928): Executing shell command: logcat -d -s chromium
+01-01 23:59:21.827 D/UiDevice(10928): Executing shell command: screencap -p /data/local/tmp/photos/dark-stuck.png
+01-01 23:59:22.137 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11780 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:21.870 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f49e4000 0x3f53c8000]
+01-01 23:59:21.877 I/hwservicemanager(  177): getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+01-01 23:59:21.877 I/Gralloc4(11784): mapper 4.x is not supported
+01-01 23:59:21.885 D/HostConnection(11784): createUnique: call
+01-01 23:59:21.885 D/HostConnection(11784): HostConnection::get() New Host Connection established 0x71a36194bf90, tid 11787
+01-01 23:59:21.886 D/goldfish-address-space(11784): allocate: Ask for block of size 0x100
+01-01 23:59:21.886 D/goldfish-address-space(11784): allocate: ioctl allocate returned offset 0x3f3ffe000 size 0x2000
+01-01 23:59:21.907 D/HostConnection(11784): HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+01-01 23:59:22.038 I/MediaProvider( 1436): Begin Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///data/local/tmp/photos/dark-stuck.png flg=0x1400010 cmp=com.google.android.providers.media.module/com.android.providers.media.MediaService }
+01-01 23:59:22.049 E/TestRunner(10928): failed: peers(com.friedrichulrich.based.BasedUITest)
+01-01 23:59:22.050 E/TestRunner(10928): ----- begin exception -----
+01-01 23:59:22.050 E/TestRunner(10928): java.lang.AssertionError: The examples did not load
+01-01 23:59:22.050 E/TestRunner(10928): 	at com.friedrichulrich.based.BasedUITest.launch(BasedUITest.kt:48)
+01-01 23:59:22.050 E/TestRunner(10928): 	at com.friedrichulrich.based.BasedUITest.launch$default(BasedUITest.kt:42)
+01-01 23:59:22.050 E/TestRunner(10928): 	at com.friedrichulrich.based.BasedUITest.peers(BasedUITest.kt:521)
+01-01 23:59:22.050 E/TestRunner(10928): 	at java.lang.reflect.Method.invoke(Native Method)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+01-01 23:59:22.050 E/TestRunner(10928): 	at androidx.test.internal.runner.junit4.statement.RunAfters.evaluate(RunAfters.java:61)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.rules.TestWatcher$1.evaluate(TestWatcher.java:61)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+01-01 23:59:22.050 E/TestRunner(10928): 	at androidx.test.ext.junit.runners.AndroidJUnit4.run(AndroidJUnit4.java:162)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.Suite.runChild(Suite.java:128)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.Suite.runChild(Suite.java:27)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:137)
+01-01 23:59:22.050 E/TestRunner(10928): 	at org.junit.runner.JUnitCore.run(JUnitCore.java:115)
+01-01 23:59:22.050 E/TestRunner(10928): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:68)
+01-01 23:59:22.050 E/TestRunner(10928): 	at androidx.test.internal.runner.TestExecutor.execute(TestExecutor.java:59)
+01-01 23:59:22.050 E/TestRunner(10928): 	at androidx.test.runner.AndroidJUnitRunner.onStart(AndroidJUnitRunner.java:463)
+01-01 23:59:22.050 E/TestRunner(10928): 	at android.app.Instrumentation$InstrumentationThread.run(Instrumentation.java:2248)
+01-01 23:59:22.050 E/TestRunner(10928): ----- end exception -----
+01-01 23:59:22.051 I/TestRunner(10928): finished: peers(com.friedrichulrich.based.BasedUITest)
+01-01 23:59:22.054 W/ModernMediaScanner( 1436): Failed to visit /data/local/tmp/photos/dark-stuck.png: java.nio.file.AccessDeniedException: /data/local/tmp/photos/dark-stuck.png
+01-01 23:59:22.032 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:392): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.055 I/MediaProvider( 1436): Scanned internal due to REASON_DEMAND, found 0 items in 1ms, 0 inserts 0 updates 0 deletes
+01-01 23:59:22.056 I/MediaProvider( 1436): End Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///data/local/tmp/photos/dark-stuck.png flg=0x1400010 cmp=com.google.android.providers.media.module/com.android.providers.media.MediaService }
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:393): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.080 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.080 I/MonitoringInstr(10928): Finishing activity: com.friedrichulrich.based.MainActivity@8b3b42d
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:394): avc: denied { getattr } for comm=4173796E635461736B202331 path="/data/local/tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.082 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f70a8000 0x3f76fc000]
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:395): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:396): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:397): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.120 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: PAUSED
+01-01 23:59:22.141 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.147 I/A       ( 8871): onApplyWindowInsets: systemWindowInsets=Insets{left=0, top=63, right=0, bottom=126}
+01-01 23:59:22.148 I/A       ( 8871): onApplyWindowInsets: systemWindowInsets=Insets{left=0, top=63, right=0, bottom=126}
+01-01 23:59:22.148 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f49e4000 0x3f53c8000]
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:398): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.171 W/ActivityManager(  525): Unable to start service Intent { act=android.service.smartspace.SmartspaceService cmp=com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService } U=0: not found
+01-01 23:59:22.171 W/RemoteSmartspaceService(  525): could not bind to Intent { act=android.service.smartspace.SmartspaceService cmp=com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService } using flags 67112961
+01-01 23:59:22.171 W/ActivityManager(  525): Unbind failed: could not find connection for android.app.LoadedApk$ServiceDispatcher$InnerConnection@13d3319
+01-01 23:59:22.173 W/ActivityManager(  525): Unable to start service Intent { act=android.service.smartspace.SmartspaceService cmp=com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService } U=0: not found
+01-01 23:59:22.174 W/RemoteSmartspaceService(  525): could not bind to Intent { act=android.service.smartspace.SmartspaceService cmp=com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService } using flags 67112961
+01-01 23:59:22.174 W/ActivityManager(  525): Unbind failed: could not find connection for android.app.LoadedApk$ServiceDispatcher$InnerConnection@e8515bf
+01-01 23:59:22.221 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3fa6a9000 0x3fb08d000]
+01-01 23:59:22.223 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3f8560000 0x3f8f44000]
+01-01 23:59:22.234 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.048 W/com.google.android.providers.media.module( 1436): type=1400 audit(0.0:399): avc: denied { search } for comm=4173796E635461736B202331 name="tmp" dev="dm-5" ino=65538 scontext=u:r:mediaprovider_app:s0:c136,c256,c512,c768 tcontext=u:object_r:shell_data_file:s0 tclass=dir permissive=0 app=com.google.android.providers.media.module
+01-01 23:59:22.242 I/OpenGLRenderer( 8871): Davey! duration=364833ms; Flags=1, FrameTimelineVsyncId=3690, IntendedVsync=992168421861, Vsync=992168421861, InputEventId=0, HandleInputStart=992176749499, AnimationStart=992176750088, PerformTraversalsStart=992176750352, DrawStart=992220503884, FrameDeadline=992201755193, FrameInterval=992176747280, FrameStartTime=16666666, SyncQueued=992221300311, SyncStart=992221498002, IssueDrawCommandsStart=992221675093, SwapBuffers=992221797117, FrameCompleted=1357001855814, DequeueBufferDuration=7963473, QueueBufferDuration=488993, GpuCompleted=1357001855814, SwapBuffersCompleted=992242884043, DisplayPresentTime=0, 
+01-01 23:59:22.244 I/GsaVoiceInteractionSrv( 1457): Handling ACTION_START_HOTWORD
+01-01 23:59:22.244 I/GsaVoiceInteractionSrv( 1457): disregardVoiceMatch: false
+01-01 23:59:22.244 I/GsaVoiceInteractionSrv( 1457): Cannot start hotword, hotword has been explicitly disabled.
+01-01 23:59:22.256 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3fddac000 0x3fe790000]
+01-01 23:59:22.257 D/CompatibilityChangeReporter(  525): Compat change id reported: 158002302; UID 10101; state: ENABLED
+01-01 23:59:22.298 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.341 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3fe790000 0x3ff174000]
+01-01 23:59:22.349 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.352 D/goldfish-address-space(  357): claimShared: Ask to claim region [0x3ff174000 0x3ffb58000]
+01-01 23:59:22.374 I/GoogleInputMethodService( 1355): GoogleInputMethodService.onFinishInput():3420 
+01-01 23:59:22.375 I/GoogleInputMethodService( 1355): GoogleInputMethodService.onStartInput():2002 
+01-01 23:59:22.376 I/DeviceUnlockedTag( 1355): DeviceUnlockedTag.notifyDeviceLockStatusChanged():31 Notify device unlocked.
+01-01 23:59:22.410 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.461 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.511 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.561 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.611 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.671 I/MonitoringInstr(10928): Unstopped activity count: 1
+01-01 23:59:22.698 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: STOPPED
+01-01 23:59:22.724 D/LifecycleMonitor(10928): Lifecycle status change: com.friedrichulrich.based.MainActivity@8b3b42d in: DESTROYED
+01-01 23:59:22.726 I/TestRunner(10928): run finished: 1 tests, 1 failed, 0 ignored
+01-01 23:59:22.752 D/BatterySaverPolicy(  525): accessibility changed to false, updating policy.
+01-01 23:59:22.753 I/ActivityManager(  525): Force stopping com.friedrichulrich.based.next.debug appid=10145 user=0: finished inst
+01-01 23:59:22.756 I/ActivityManager(  525): Killing 10928:com.friedrichulrich.based.next.debug/u0a145 (adj 0): stop com.friedrichulrich.based.next.debug due to finished inst
+01-01 23:59:22.767 W/ActivityTaskManager(  525): Force removing ActivityRecord{dde32b8 u0 com.friedrichulrich.based.next.debug/com.friedrichulrich.based.MainActivity t19 f}}: app died, no saved state
+01-01 23:59:22.768 W/InputManager-JNI(  525): Input channel object 'c5055ad com.friedrichulrich.based.next.debug/com.friedrichulrich.based.MainActivity (client)' was disposed without first being removed with the input manager!
+01-01 23:59:22.782 I/A       ( 8871): NGA enabled in interactor.
+01-01 23:59:22.782 I/A       ( 8871): Nga state changed to ENABLED
+01-01 23:59:23.109 I/binder_alloc(    0): 10928: binder_alloc_buf, no vma
+01-01 23:59:23.111 I/binder  (    0): 392:392 transaction failed 29189/-3, size 164-8 line 3325
+01-01 23:59:22.794 I/A       ( 1457): Initializing all components
+01-01 23:59:22.795 I/A       ( 1457): [Memory] eligibility: StashEligibility{6}
+01-01 23:59:22.800 E/BpTransactionCompletedListener(  392): Failed to transact (-32)
+01-01 23:59:22.804 I/libprocessgroup(  525): Successfully killed process cgroup uid 10145 pid 10928 in 47ms
+01-01 23:59:22.805 I/app_process(10849): System.exit called, status: 0
+01-01 23:59:22.805 I/AndroidRuntime(10849): VM exiting with result code 0.
+01-01 23:59:22.807 I/A       ( 1457): onIsEnabledChanged, isEnabled: false
+01-01 23:59:22.807 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.807 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.811 I/A       ( 1457): State changed: IDLE => IDLE by NGA_STATE_CHANGED and N/A with Optional.empty
+01-01 23:59:22.811 I/A       ( 1457): Recognizer choice: (recognizer_type: 1, recognizer_mode: 1, choice_reason: 4)
+01-01 23:59:22.813 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 I/A       ( 1457): Setting session to type: NO_SESSION
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 I/A       ( 1457): setNavBarVisible: GestureNavBarVisible{navbarVisible=true}
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.814 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.815 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.815 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.815 W/A       ( 1457): Disposing empty manager. Did you forgot to subscribe observables?
+01-01 23:59:22.815 I/A       ( 1457): onDisabled. Registered: false
+01-01 23:59:22.824 I/Zygote  (  327): Process 10928 exited due to signal 9 (Killed)
+01-01 23:59:23.136 I/binder  (    0): release 10928:10943 transaction 626826 out, still active
+01-01 23:59:22.838 W/ActivityTaskManager(  525): Can't find TaskDisplayArea to determine support for multi window. Task id=19 attached=false
+01-01 23:59:22.838 W/ActivityTaskManager(  525): Can't find TaskDisplayArea to determine support for multi window. Task id=19 attached=false
+01-01 23:59:23.149 I/binder  (    0): 525:2112 transaction failed 29189/0, size 4-0 line 3064
+01-01 23:59:23.156 I/binder  (    0): undelivered TRANSACTION_COMPLETE
+01-01 23:59:22.844 V/ActivityManager(  525): Got obituary of 10928:com.friedrichulrich.based.next.debug
+01-01 23:59:22.846 I/A       ( 1457): stopListening(NGA_PAUSED_UNKNOWN_REASON, NGA_CREATE), idleOverride=NOT_LISTENING
+01-01 23:59:22.847 V/NgaMessageHandler(  767): Contents of NGA Bundle:
+01-01 23:59:22.847 V/NgaMessageHandler(  767):    action: gesture_nav_bar_visible
+01-01 23:59:22.847 V/NgaMessageHandler(  767):    visible: true
+01-01 23:59:22.847 W/ActivityManager(  525): setHasOverlayUi called on unknown pid: 10928
+01-01 23:59:22.848 W/WindowManager(  525): Cannot find window which accessibility connection is added to
+01-01 23:59:23.165 I/binder  (    0): send failed reply for transaction 626826, target dead
+01-01 23:59:22.854 I/A       ( 1457): Disconnecting from SysUi, flag disabled.
+01-01 23:59:22.854 I/A       ( 1457): Disconnecting from SysUi, VM not enabled.
+01-01 23:59:22.854 I/A       ( 1457): Disconnected
+01-01 23:59:22.855 I/NgaEntryPointEventSendr( 1457): setupConnection
+01-01 23:59:22.865 I/A       ( 1457): Successfully initialized all components
+01-01 23:59:22.867 D/CompatibilityChangeReporter(  525): Compat change id reported: 168419799; UID 10101; state: DISABLED
+01-01 23:59:22.868 I/A       ( 8871): Creating pss binder().
+01-01 23:59:22.872 I/NgaEntryPointEventSendr( 1457): State changed: Disconnected => Connecting
+01-01 23:59:22.872 I/NgaEntryPointEventSendr( 1457): onServiceConnected
+01-01 23:59:22.874 I/A       ( 8871): Calling beginBinderSession().
+01-01 23:59:22.876 I/A       ( 8871): beginBinderSession(): calling binder
+01-01 23:59:22.881 I/NgaEntryPointEventSendr( 1457): State changed: Connecting => Ready
+01-01 23:59:22.887 I/A       ( 1457): on opa visibility changed false
+01-01 23:59:22.887 I/A       ( 1457): on opa visibility changed false
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): Invalid input from icing corpus JSON flag.
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): android.util.MalformedJsonException: Use JsonReader.setLenient(true) to accept malformed JSON at line 123 column 2
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at android.util.JsonReader.syntaxError(JsonReader.java:1162)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at android.util.JsonReader.checkLenient(JsonReader.java:840)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at android.util.JsonReader.nextInArray(JsonReader.java:615)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at android.util.JsonReader.peek(JsonReader.java:345)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at android.util.JsonReader.hasNext(JsonReader.java:321)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.searchbox.c.b.b.k.c(SourceFile:6)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.searchbox.c.b.b.k.<init>(SourceFile:4)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.staticplugins.searchboxroot.features.n.a.c.<init>(SourceFile:4)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.staticplugins.searchboxroot.b.a(SourceFile:14)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.staticplugins.searchboxroot.y.<init>(SourceFile:8)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.binaries.velvet.app.yy.a(SourceFile:48)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at dagger.a.e.a(SourceFile:1)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.binaries.velvet.app.yz.a(Unknown Source:2)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.binaries.velvet.app.zm.f(SourceFile:44)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.binaries.velvet.app.zm.a(SourceFile:106)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.apps.gsa.search.core.service.g.a.c.a(SourceFile:2)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.libraries.gsa.k.a.g.a(SourceFile:2)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.common.w.a.dr.a(SourceFile:1)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.common.w.a.co.run(SourceFile:4)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.common.w.a.dt.run(SourceFile:1)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.libraries.g.ab.run(SourceFile:1)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.libraries.g.n.run(SourceFile:2)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at com.google.android.libraries.g.d.run(SourceFile:2)
+01-01 23:59:22.901 W/CorpusConfigHelper( 8871): 	at java.lang.Thread.run(Thread.java:920)
+01-01 23:59:22.904 W/A       ( 8871): Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+01-01 23:59:22.932 W/ActivityManager(  525): Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+01-01 23:59:22.936 I/NgaEntryPointEventSendr( 1457): State changed: Ready => Disconnected (onOpaDisconnected)
+01-01 23:59:22.937 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 111] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.942 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 60] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.942 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 60] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.942 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 105] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.943 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 107] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.943 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 107] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.943 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 42] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.944 W/LocationOracle( 8871): No location history returned by ContextManager
+01-01 23:59:22.946 W/LocationOracle( 8871): No location returned by GMS core getLastLocation()
+01-01 23:59:22.951 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 67] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:23.257 I/logd    (    0): logdr: UID=2000 GID=2000 PID=11802 n tail=0 logMask=99 pid=0 start=0ns deadline=0ns
+01-01 23:59:22.957 I/MicroDetectionState( 8871): Should stop hotword detection immediately - true
+01-01 23:59:22.957 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 241] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.957 W/A       ( 8871): UiCallbackStub-onGenericEvent[ServiceEvent = 241] task was not run. Callback from Service received after client was disposed.
+01-01 23:59:22.961 I/PBSessionCacheImpl( 8871): Deleted sessionId[39016869443818541] from persistence.
