@@ -1,61 +1,61 @@
-success adbe7224c992ecf35f92559a6cbdd26966da8921
-  ✓  379 [chromium] › e2e/settings-billing.spec.ts:29:1 › Billing: Suche in den Einstellungen findet „Donate“ (1.8s)
-  ✓  375 [chromium] › e2e/review-tasks.spec.ts:106:1 › 56, 60, 61: Läufe – schmal heißt die Liste Liste, Karten zeigen den Grund, nur „Assign task“ legt an (9.0s)
-  ✓  376 [chromium] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (7.5s)
-  ✓  380 [chromium] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (light) (2.5s)
-  ✓  381 [chromium] › e2e/review-tasks.spec.ts:123:1 › 13, 58: Am Projekt öffnet „Assign task“ das Formular mit dem Projekt, und das Budget sieht änderbar aus (3.3s)
-(node:18923) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 7387b6accfc95c82fa1a82d3094c1d2bc402b68f
+  ✓  400 [chromium] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (3.6s)
+  ✓  402 [chromium] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.9s)
+  ✓  403 [chromium] › e2e/simple-table.spec.ts:311:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (2.7s)
+  ✓  405 [chromium] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.1s)
+  ✓  404 [chromium] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (4.7s)
+  ✓  406 [chromium] › e2e/simple-table.spec.ts:331:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (2.3s)
+  ✓  409 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.6s)
+  ✓  407 [chromium] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.2s)
+  ✓  410 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (2.8s)
+  ✓  411 [chromium] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.5s)
+  ✓  412 [chromium] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.7s)
+  ✓  408 [chromium] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (9.4s)
+  ✓  414 [chromium] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (5.0s)
+  ✓  416 [chromium] › e2e/ui-finish-tools.spec.ts:62:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (1.6s)
+  ✓  415 [chromium] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (7.7s)
+  ✓  413 [chromium] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (10.8s)
+  ✓  417 [chromium] › e2e/ui-finish-tools.spec.ts:78:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.2s)
+  ✓  418 [chromium] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (3.6s)
+(node:21194) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  383 [chromium] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (dark) (1.8s)
-  ✓  384 [chromium] › e2e/review-tasks.spec.ts:143:1 › 59: Projekte – gleich hohe Zeilen mit einer Zeile Name und einer Zeile Ziel (3.2s)
-  ✓  385 [chromium] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (light) (2.8s)
-  ✓  387 [chromium] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (dark) (2.0s)
-  ✓  386 [chromium] › e2e/review-tasks.spec.ts:162:1 › 62: Drei Wellen passen bei 900, bei mehr führen Knöpfe hindurch (3.4s)
-  ✓  388 [chromium] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (light) (2.4s)
-  ✓  382 [chromium] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (8.3s)
-  ✓  390 [chromium] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (dark) (1.9s)
-  ✓  389 [chromium] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (5.9s)
-(node:19374) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  391 [chromium] › e2e/simple-table.spec.ts:76:1 › Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und Neuladen (4.7s)
-  ✓  394 [chromium] › e2e/simple-table.spec.ts:108:1 › Schreiben: ⌫ löscht zeichenweise, die Schreibmarke bleibt an ihrer Stelle (2.6s)
-  ✓  395 [chromium] › e2e/simple-table.spec.ts:119:1 › Der blaue Rahmen: genau eine Zelle, und nur einer zur Zeit (2.0s)
-  ✓  393 [chromium] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (6.1s)
-{"t":"2026-12-31T17:23:01.069Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  397 [chromium] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.5s)
-  ✓  396 [chromium] › e2e/simple-table.spec.ts:133:1 › Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen (2.8s)
-  ✓  392 [chromium] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (10.7s)
-  ✓  398 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.0s)
-  ✓  399 [chromium] › e2e/simple-table.spec.ts:163:1 › Aus Excel und Google Sheets einfügen (3.0s)
-  ✓  401 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.3s)
-  ✓  400 [chromium] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (3.4s)
-  ✓  402 [chromium] › e2e/simple-table.spec.ts:173:1 › Griffe: Klick öffnet das Menü, Ziehen verschiebt Zeile und Spalte (3.8s)
-  ✓  403 [chromium] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.8s)
-  ✓  404 [chromium] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (5.1s)
-  ✓  405 [chromium] › e2e/simple-table.spec.ts:205:1 › Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü (5.8s)
-  ✓  408 [chromium] › e2e/simple-table.spec.ts:234:1 › „+“ an den Rändern: Klick eine, Ziehen mehrere, zurück nur Leere (3.3s)
-  ✓  406 [chromium] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (7.8s)
-  ✓  409 [chromium] › e2e/simple-table.spec.ts:253:1 › Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes, Escape wählt den Block (3.0s)
-  ✓  407 [chromium] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (8.4s)
-  ✓  411 [chromium] › e2e/simple-table.spec.ts:274:1 › @ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link (3.9s)
-  ✓  413 [chromium] › e2e/simple-table.spec.ts:293:1 › Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle (2.6s)
-  ✓  414 [chromium] › e2e/simple-table.spec.ts:310:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (2.7s)
-  ✓  412 [chromium] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (8.6s)
-  ✓  410 [chromium] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (12.7s)
-  ✓  415 [chromium] › e2e/simple-table.spec.ts:330:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (3.1s)
-  ✓  416 [chromium] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.2s)
-  ✓  419 [chromium] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (1.6s)
-  ✓  418 [chromium] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.5s)
-(node:20831) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  417 [chromium] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (7.8s)
-  ✓  422 [chromium] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.1s)
-  ✓  421 [chromium] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (6.7s)
-{"t":"2026-12-31T17:23:48.680Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-{"t":"2026-12-31T17:23:49.356Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  420 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (10.3s)
-  ✓  423 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (6.2s)
-{"t":"2026-12-31T17:23:57.458Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  424 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.2s)
+  ✓  421 [chromium] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.1s)
+  ✓  422 [chromium] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px (2.7s)
+  ✓  419 [chromium] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (9.7s)
+  ✓  423 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (2.2s)
+{"t":"2027-01-01T13:33:05.039Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+  ✓  424 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (3.1s)
+{"t":"2027-01-01T13:33:06.035Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  420 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (11.4s)
+  ✓  425 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (1.8s)
+  ✓  427 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (1.6s)
+  ✓  428 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.4s)
+  ✓  429 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.3s)
+  ✓  426 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.9s)
+{"t":"2027-01-01T13:33:16.149Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  431 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.4s)
+  ✓  430 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (4.9s)
 
-  424 passed (12.3m)
+
+  1) [chromium] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "main"
+    Received: "worker"
+
+      71 |   await hang(page, 300);
+      72 |   const short = await testHang(page, 300);
+    > 73 |   expect(short.source).toBe("main");
+         |                        ^
+      74 |   expect(short.ms).toBeGreaterThanOrEqual(250);
+      75 |   expect(short.ms).toBeLessThan(1000);
+      76 |   expect(short.activity).toBe("route settings");
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:73:24
+
+    Error Context: test-results/hangs-Busy-Loops-von-300-m-0c2eb-vität-Ursache-und-Schritten-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
+  1 skipped
+  428 passed (12.4m)
