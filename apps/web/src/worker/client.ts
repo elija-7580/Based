@@ -232,9 +232,9 @@ export class StoreClient {
         }
       } catch { /* kaputt: verwerfen */ }
       while (left.length) {
-        const { seen, expected, upserts, deletions } = left[0]!;
+        const { seen, expected, upserts, deletions, discards } = left[0]!;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(seen.length || expected.length ? { expected, seen, ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
+        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         n += upserts.length + deletions.length;
         left = left.slice(1);
         if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }

@@ -137,6 +137,7 @@ export {
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
+export { discardedRow, discardRow, pointedAt } from "./store/discard.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
 export { applySnapshot, captureTemplate, deletePageTemplate, describeTemplate, PAGE_TEMPLATE_TYPE, parseSnapshot, previewSnapshot, putTemplate, savedAssets, savedSnapshot, savedTemplates, savePageTemplate, shareableSnapshot, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateEntryCount, templateFileRecord, templatesInFile, withAssets, type PreviewDatabase, type TemplateLine, type SavedTemplate, type TemplateDestination, type TemplatePreview, type TemplateSnapshot } from "./store/page-templates.js";

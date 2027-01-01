@@ -124,6 +124,8 @@ Entwicklungsbranch · 100 gespiegelte Test-Issues ergeben zwei eigene Zuweisunge
 
 In der Projektaktivität unter Check pull requests together das Repository und zwei bis 16 PR-Nummern in der gewünschten Reihenfolge eingeben. Load commits zeigt Basis, Commit-IDs und Einzelstatus. Erst Check combination startet die gemeinsame Prüfung in einer temporären Kopie. Konflikte nennen den betroffenen PR und die Dateien. Eine geänderte Auswahl oder Basis macht den Stand ungültig. Es gibt keinen Push oder Merge der geprüften Änderungen. [Test](../../apps/server/test/pull-combination.test.ts)
 
+Eine neue Aufgabe, die leer verlassen wird, verschwindet wieder. Sie bleibt, sobald etwas auf sie zeigt, auch auf einer Seite, die gerade nicht offen ist. [Code](../../packages/database-ui/src/logic/draftRow.ts) · [Prüfung](../../apps/web/src/worker/draft-task.test.ts)
+
 Aufgaben zuweisen, wiederholen und nach Projekt planen. GitHub-Issues spiegeln, persönliche Aufgaben übernehmen, Status und Abhängigkeiten bearbeiten.
 
 Einstieg und Belege · [tasks](../../apps/web/src/tasks) · [task-tracker.spec.ts](../../apps/web/e2e/task-tracker.spec.ts) · [tasks-area.spec.ts](../../apps/web/e2e/tasks-area.spec.ts) · [github-issues.spec.ts](../../apps/web/e2e/github-issues.spec.ts) · [github-review.spec.ts](../../apps/web/e2e/github-review.spec.ts) · [bulk-tasks.spec.ts](../../apps/web/e2e/bulk-tasks.spec.ts)

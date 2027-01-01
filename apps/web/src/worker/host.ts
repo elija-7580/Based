@@ -87,6 +87,7 @@ import {
   setValues,
   type Stamp,
   isTaskTracker,
+  pointedAt,
 } from "@based/core";
 import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
@@ -2055,6 +2056,13 @@ export class StoreHost {
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
+    if (msg.discards && this.store.blocks.has(msg.discards) && pointedAt(this.store, msg.discards)) {
+      // Aus dem Journal kann in derselben Bearbeitung auch Getipptes stehen: nur das Löschen entfällt.
+      if (msg.lww) return this.write({ ...msg, deletions: [] });
+      if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
+      this.scheduleFlush();
+      return true;
+    }
     const filled = this.flatPages.get(msg.pageID);
     // Eine Zeile, die dieses Fenster anlegt, hat es ganz.
     if (filled) for (const r of msg.upserts) if (r.kind === "block" && r.data.parent.startsWith("d:") && !this.store.blocks.has(r.data.id)) filled.add(r.data.id);

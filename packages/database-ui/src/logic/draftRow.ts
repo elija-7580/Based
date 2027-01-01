@@ -5,7 +5,7 @@
 // stehen, und die offene Zahl stieg. Eine Zeile, die „New“ angelegt hat, gilt als Entwurf, bis jemand etwas hineinschreibt.
 // Verlässt man sie unberührt, wird ihr Anlegen zurückgenommen – ohne Papierkorb und ohne Schritt für ⌘Z. Nur im
 // Aufgaben-Tracker: in anderen Tabellen sind leere Zeilen üblich.
-import { isTaskTracker, plainText, WorkspaceStore, type Block, type Database } from "@based/core";
+import { discardRow, isTaskTracker, plainText, pointedAt, WorkspaceStore, type Block, type Database } from "@based/core";
 
 interface Draft { step: number; made: Block }
 const drafts = new WeakMap<WorkspaceStore, Map<string, Draft>>();
@@ -32,26 +32,22 @@ function untouched(store: WorkspaceStore, rowID: string, draft: Draft): boolean 
     });
 }
 
-/** Zeigt etwas auf die Zeile (Erwähnung, Relation, Kommentar)? Die Gegenseite ihrer eigenen Vorgaben zählt nicht: sie geht mit dem Anlegen zurück. */
-function referenced(store: WorkspaceStore, rowID: string, draft: Draft): boolean {
-  const own = JSON.stringify(draft.made.values ?? {}), inside = new Set([rowID, ...store.children("b:" + rowID)]);
-  let found = false;
-  store.scanBlocks([rowID], (b) => { if (!found && !inside.has(b.id) && !own.includes(b.id) && JSON.stringify(b).includes(rowID)) found = true; });
-  return found;
-}
-
-/** Zeile verlassen: ein unberührter Entwurf verschwindet (`true`), alles andere bleibt. */
+/**
+ * Zeile verlassen: ein unberührter Entwurf verschwindet (`true`), alles andere bleibt. Zeigt etwas auf ihn, das dieser
+ * Store nicht geladen hat, holt der Worker ihn zurück.
+ */
 export function dropDraft(store: WorkspaceStore, rowID: string): boolean {
   const draft = drafts.get(store)?.get(rowID);
   if (!draft) return false;
   const empty = untouched(store, rowID, draft);
   // Berührt heißt fertig angelegt: später gelöschter Text macht daraus keinen Entwurf mehr.
   keepDraft(store, rowID);
-  if (!empty || store.isReadOnly || referenced(store, rowID, draft)) return false;
+  if (!empty || store.isReadOnly || pointedAt(store, rowID)) return false;
   // Erst das Anlegen, dann die leeren Absätze: Gibt es den Schritt nicht mehr, bleibt die Zeile ganz.
   const body = [...store.children("b:" + rowID)];
-  store.undoStep(draft.step);
-  if (store.blocks.has(rowID)) return false;
-  if (body.length) store.transact("Discard empty task", (tx) => store.deleteBlocksIn(tx, body), { undoable: false });
-  return true;
+  discardRow(store, rowID, () => {
+    store.undoStep(draft.step);
+    if (!store.blocks.has(rowID) && body.length) store.transact("Discard empty task", (tx) => store.deleteBlocksIn(tx, body), { undoable: false });
+  });
+  return !store.blocks.has(rowID);
 }

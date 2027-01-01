@@ -15,6 +15,8 @@ export interface UnsavedEdit {
   deletions: RecordKeyString[];
   /** Stempel aller eigenen Fassungen: Steht eine davon schon im Store, war sie noch angekommen. */
   seen: string[];
+  /** Nimmt diese unberührte neue Zeile zurück (`applyLocal.discards`). */
+  discards?: string;
 }
 
 export const recordKeyOf = (r: WireRecord): RecordKeyString => `${r.kind}:${r.data.id}`;
@@ -22,8 +24,8 @@ export const stampOf = (r: WireRecord | undefined) => r?.data.stamp as Stamp | u
 export const stampKey = (s: Stamp | undefined) => (s ? `${s.millis}:${s.counter}:${s.node}` : "");
 
 /** Unbestätigte Änderungen in der Reihenfolge des Sendens, zu ihrem Endstand zusammengefasst. */
-export function unsavedEdits(requests: readonly Pick<Apply, "expected" | "upserts" | "deletions">[]): UnsavedEdit[] {
-  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString> }
+export function unsavedEdits(requests: readonly Pick<Apply, "expected" | "upserts" | "deletions" | "discards">[]): UnsavedEdit[] {
+  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString>; discards?: string | undefined }
   let groups: Group[] = [];
   for (const req of requests) {
     const expected = new Map((req.expected ?? []).map((r) => [recordKeyOf(r), r] as const));
@@ -36,7 +38,9 @@ export function unsavedEdits(requests: readonly Pick<Apply, "expected" | "upsert
       for (const [k, r] of g.now) group.now.set(k, r);
       for (const s of g.seen) group.seen.add(s);
       for (const k of g.stamped) group.stamped.add(k);
+      group.discards ??= g.discards;
     }
+    group.discards = req.discards ?? group.discards;
     for (const [k, r] of next) {
       if (!group.base.has(k)) group.base.set(k, expected.get(k));
       group.now.set(k, r);
@@ -50,5 +54,6 @@ export function unsavedEdits(requests: readonly Pick<Apply, "expected" | "upsert
     // Auch, was erst in dieser Bearbeitung entstand und wieder weg ist: Das Anlegen kann noch angekommen sein, das Löschen nicht.
     deletions: [...g.now].flatMap(([k, r]) => (!r && (g.base.get(k) || g.stamped.has(k)) ? [k] : [])),
     seen: [...g.seen],
+    ...(g.discards ? { discards: g.discards } : {}),
   })).filter((e) => e.upserts.length + e.deletions.length > 0);
 }
