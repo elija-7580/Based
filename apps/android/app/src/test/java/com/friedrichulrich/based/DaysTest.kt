@@ -3,6 +3,7 @@
 package com.friedrichulrich.based
 
 import com.friedrichulrich.based.model.BarsState
+import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.ui.firstWeekday
 import com.friedrichulrich.based.ui.spokenDay
 import kotlinx.serialization.json.Json
