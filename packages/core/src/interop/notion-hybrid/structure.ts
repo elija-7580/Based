@@ -214,7 +214,7 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   // when no row on the other side changed, or relations silently become text columns.
   if (snap.pages.size || snap.databases.size) {
     builder.notes.unshift(
-      "Comments are not imported. Save discussions. Repeating templates don't repeat in Based.",
+      "Comments are not imported unless “Open comments” is on. Resolved discussions stay in Notion. Repeating templates don't repeat in Based.",
       "Synced blocks may become links or static content, tabs become toggles. Check linked views, filters, embeds, columns and page order.",
       "People are names. Permissions and edit history are not copied. Date ranges retain instants, not named time zones.",
       "External URLs and expired links may stop working. Check files, icons and covers. Formatting and number formats may differ.",

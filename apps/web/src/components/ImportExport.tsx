@@ -14,6 +14,7 @@ import { useModalFocus } from "../shell/modalFocus.js";
 import { printHTML } from "../shell/print.js";
 import { plainError } from "../worker/diskFull.js";
 import type { StoreClient } from "../worker/client.js";
+import { CommentsStatusNote } from "./NotionComments.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
 import { useBackStep } from "../shell/backSteps.js";
@@ -164,7 +165,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
           </div>
         </>
       ) : null}
-      {phase.k === "done" ? <ImportReport summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
+      {phase.k === "done" ? <ImportReport comments={phase.report ? <CommentsStatusNote client={client} /> : null} summary={phase.summary} report={phase.report} onClose={onClose} onDone={onDone} onMore={() => setPhase({ k: "pick" })} onOpenPage={onOpenPage} /> : null}
     </Dialog>
   );
 }
@@ -187,7 +188,7 @@ export const IMPORT_SOURCES: readonly { app: string; how: string }[] = [
   { app: "Based", how: "A Based archive from Settings → Import & export → Export workspace." },
 ];
 
-function ImportReport({ summary, report, onClose, onDone, onMore, onOpenPage }: { summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
+function ImportReport({ comments, summary, report, onClose, onDone, onMore, onOpenPage }: { comments?: ReactNode; summary: ImportSummary; report?: string | undefined; onClose: () => void; onDone?: (() => void) | undefined; onMore: () => void; onOpenPage?: ((id: string) => void) | undefined }) {
   const shown = summary.warnings.slice(0, 50);
   const first = summary.rootIDs[0];
   return (
@@ -202,6 +203,7 @@ function ImportReport({ summary, report, onClose, onDone, onMore, onOpenPage }: 
           </ul>
         </div>
       ) : null}
+      {comments}
       <div className="dialog-actions">
         {report ? <CopyReport report={report} /> : null}
         <BasedButton label="Import more…" variant="ghost" onClick={onMore} />

@@ -55,7 +55,7 @@ export function HybridRunning({ status, onClose }: { status: HybridStatus; onClo
 /** Abschluss: was kam woher, und jede Abweichung zwischen Export, Notion und Based. */
 /** BSD-399: „Copy report“ kommt als Prop aus NotionImport (sonst importierten sich beide Dateien gegenseitig),
  *  `deviationWarnings` ebenso: Die Pille gehört zum Start, und an der Funktion aus @based/core hängt der ganze Import. */
-export function HybridReport({ status, onClose, deviationWarnings, copyReport }: { status: HybridStatus; onClose: () => void; deviationWarnings: typeof hybridDeviationWarnings; copyReport: (report: string) => ReactNode }) {
+export function HybridReport({ status, onClose, comments, deviationWarnings, copyReport }: { comments?: ReactNode; status: HybridStatus; onClose: () => void; deviationWarnings: typeof hybridDeviationWarnings; copyReport: (report: string) => ReactNode }) {
   const s = status.state;
   if (!s) return null;
   const warnings = [...deviationWarnings(s.deviations), ...s.warnings];
@@ -77,6 +77,7 @@ export function HybridReport({ status, onClose, deviationWarnings, copyReport }:
           </ul>
         </div>
       ) : null}
+      {comments}
       <div className="dialog-actions">
         {status.diagnostic ? copyReport(status.diagnostic) : null}
         <button type="button" className="btn primary" onClick={() => { hybridImport.dismiss(); onClose(); }}>Done</button>

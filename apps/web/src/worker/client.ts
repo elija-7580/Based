@@ -74,7 +74,7 @@ const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "ru
 const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy", "tool"]);
 const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "correctMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned", "importMemories", "ensure", "tool"]);
 function isWrite(req: Request): boolean {
-  if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
+  if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : req.action.op === "notionComments" ? req.action.call.k === "write" : !AGENT_READS.has(req.action.op);
   if (req.type === "chat") return req.action.op === "human" ? !req.action.preview : CHAT_WRITES.has(req.action.op);
   if (req.type === "brain") return BRAIN_WRITES.has(req.action.op);
   if (req.type === "drive") return req.action.op !== "snapshot";

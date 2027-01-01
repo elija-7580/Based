@@ -14,7 +14,7 @@ export type NotionWorkerEvent =
   | { type: "http"; id: number; method: string; url: string; headers: Record<string, string>; body?: string }
   | { type: "progress"; fraction: number; message: string }
   | { type: "asset"; asset: StreamedAsset }
-  | { type: "done"; payload: ImportPayload | PackedImportPayload; report: string }
+  | { type: "done"; payload: ImportPayload | PackedImportPayload; report: string; /** Seiten dieses Imports (für die Kommentare danach). */ pageIDs: string[] }
   | { type: "error"; message: string; report: string };
 
 export interface NotionWorkerLike {
@@ -35,8 +35,10 @@ export class NotionImportError extends Error {
   }
 }
 
+export interface NotionImportResult { payload: ImportPayload | PackedImportPayload; report: string; pageIDs: string[] }
+
 export interface NotionImportJob {
-  result: Promise<{ payload: ImportPayload | PackedImportPayload; report: string }>;
+  result: Promise<NotionImportResult>;
   cancel(): void;
 }
 
@@ -57,8 +59,8 @@ export interface NotionImportStart {
 export function runNotionImport(s: NotionImportStart): NotionImportJob {
   const worker = (s.make ?? createNotionWorker)();
   const abort = new AbortController();
-  let settle: { resolve: (r: { payload: ImportPayload | PackedImportPayload; report: string }) => void; reject: (e: Error) => void } | undefined;
-  const result = new Promise<{ payload: ImportPayload | PackedImportPayload; report: string }>((resolve, reject) => (settle = { resolve, reject }));
+  let settle: { resolve: (r: NotionImportResult) => void; reject: (e: Error) => void } | undefined;
+  const result = new Promise<NotionImportResult>((resolve, reject) => (settle = { resolve, reject }));
   const finish = (fn: () => void) => {
     if (!settle) return;
     fn();
@@ -87,11 +89,11 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
       case "progress": if (settle) s.onProgress?.(m.fraction, m.message); break;
       case "asset": if (settle && s.onAsset) forwarded.push(s.onAsset(m.asset).then(() => true, () => false)); break;
       case "done": {
-        const { payload, report } = m;
+        const { payload, report, pageIDs } = m;
         void Promise.all(forwarded).then((ok) => {
           const failed = ok.filter((x) => !x).length;
           if (failed > 0) payload.notes.push(`${failed} attached file${failed === 1 ? "" : "s"} couldn't be saved (storage full or blocked) and will show as missing.`);
-          finish(() => settle!.resolve({ payload, report }));
+          finish(() => settle!.resolve({ payload, report, pageIDs }));
         });
         break;
       }

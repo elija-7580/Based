@@ -62,9 +62,10 @@ self.addEventListener("message", (e: MessageEvent<NotionWorkerRequest>) => {
       payload.notion = preparedImportToWire({ builder, markdown: undefined, notes: [] });
     }
     const warnings = builder.report().warnings;
+    const pageIDs = builder.blocks.filter((b) => b.type === "page" && b.props?.isTemplate !== true).map((b) => b.id);
     // BSD-665: verpackt übertragen (kein Klonen der Records im Hauptthread).
     const packed = packImportPayload(payload);
-    post({ type: "done", payload: packed.payload, report: imp.diagnosticReport(m.targets, undefined, warnings) }, packed.transfer);
+    post({ type: "done", payload: packed.payload, report: imp.diagnosticReport(m.targets, undefined, warnings), pageIDs }, packed.transfer);
   })().catch((err: unknown) => {
     post({ type: "error", message: err instanceof Error ? err.message : String(err), report: imp.diagnosticReport(m.targets, err, []) });
   });
