@@ -156,8 +156,15 @@ test("Vorlage: ts-fast ist nur grün, wenn Typen, Lint, Unit-Tests in beiden For
   }
   assert.match(fast, /test "\$ALL" = "success success success"/);
   assert.match(job("static"), /typecheck && pnpm lint/);
-  assert.match(job("unit"), /pnpm test:unit && pnpm test:node/);
-  assert.deepEqual([...job("unit").matchAll(/records: "(1?)" \}/g)].map((m) => m[1]), ["", "1"]);
+  // Je Datenformat alle Teile genau einmal, und die Tests ohne Vitest im ersten.
+  assert.match(job("unit"), /pnpm test:unit --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\} && \$\{\{ matrix\.shard == 1 && 'pnpm test:node' \|\| 'true' \}\}/);
+  const rows = [...job("unit").matchAll(/records: "(1?)", shard: (\d+), total: (\d+) \}/g)].map(([, records, shard, total]) => ({ records, shard: Number(shard), total: Number(total) }));
+  assert.deepEqual([...new Set(rows.map((r) => r.records))], ["", "1"]);
+  for (const records of ["", "1"]) {
+    const parts = rows.filter((r) => r.records === records);
+    assert.ok(parts.every((r) => r.total === parts.length), "total passt nicht zur Zahl der Zeilen");
+    assert.deepEqual(parts.map((r) => r.shard), parts.map((_, i) => i + 1));
+  }
   assert.match(job("smoke"), /--grep @smoke/);
 });
 

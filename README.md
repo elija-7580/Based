@@ -59,6 +59,8 @@ reasoning behind earlier choices. The original Swift app in [legacy](legacy/READ
 the golden fixtures. Active iOS and watchOS code lives under `apps/`.
 
 Use Node 22 (the CI version) and the pnpm version pinned in [package.json](package.json). Run from the repository root.
+If your machine has neither, `eval "$(scripts/pnpm.sh --env)"` fetches both once into a cache and sets `PATH` for the
+current shell. `scripts/pnpm.sh <arguments>` does the same for a single command. `ci/typecheck/run-ts.sh` uses it on its own.
 
 ```bash
 pnpm install --frozen-lockfile
