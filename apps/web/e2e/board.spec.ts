@@ -621,6 +621,17 @@ test("Present: Frames als Folien – Knopf erscheint mit dem ersten Frame, Pfeil
   await page.keyboard.press("Escape");
   await expect(board).not.toHaveAttribute("data-present", /./);
   await expect(page.locator(".wb-tools")).toBeVisible();
+  // BSD-269: dasselbe ohne Maus; Tab nimmt die Frames zuerst.
+  await page.keyboard.press("n");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape"); // Textfeld
+  await page.keyboard.press("Escape"); // Auswahl
+  await page.keyboard.press("Tab");
+  await expect(board.locator(".wb-live")).toHaveText(/^Frame.*, 1 of 3$/);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(board).toHaveAttribute("data-present", "1");
+  await page.keyboard.press("Escape");
+  await expect(board).not.toHaveAttribute("data-present", /./);
 });
 
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.
@@ -694,6 +705,36 @@ test("Whiteboard in einer Seite: /whiteboard legt ein Board an, das in der Seite
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
   if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-in-page-light.png` });
+});
+
+// BSD-269: Der Block heißt im Menü auch „drawing“; „Open as board“ steht ohne Überfahren da und öffnet ihn als volles Board.
+test("/drawing legt den Zeichenblock an, „Open as board“ öffnet ihn als volles Board, Zurück führt in die Seite", async ({ page }) => {
+  await fresh(page);
+  const id = await page.evaluate(async () => {
+    const b = (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based;
+    return b.client.command({ op: "createPage", title: "Notes with a drawing" });
+  });
+  await page.goto(`/#page-${id}`);
+  const editor = page.getByTestId("block-editor");
+  await expect(editor).toBeVisible();
+  await editor.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("/drawing");
+  await page.keyboard.press("Enter");
+  const block = page.getByTestId("board-block");
+  const b = (await block.getByTestId("board").boundingBox())!;
+  await block.getByTestId("board").focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(b.x + b.width / 2 - 60, b.y + b.height / 2, 120, 20));
+  await expect(block.getByTestId("board")).toHaveAttribute("data-objects", "1");
+  await page.mouse.move(0, 0);
+  const open = block.getByRole("button", { name: "Open as board" });
+  await expect(open).toBeVisible();
+  await open.click();
+  await expect(page.getByTestId("board-block")).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(id));
+  await expect(page.getByTestId("board")).toHaveAttribute("data-objects", "1");
+  await page.goBack();
+  await expect(page.getByTestId("board-block").getByTestId("board")).toHaveAttribute("data-objects", "1");
 });
 
 // Elija 18.11.: eine Unterseite, die in der Seitenleiste unter einem Board angelegt wird, liegt als Karte auf dem Board.

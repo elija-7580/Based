@@ -670,7 +670,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
         { separator: true as const },
       ] : []),
       ...(edit && ctl.canLock ? [{ label: ctl.selectionLocked ? "Unlock" : "Lock in place", icon: "lock", run: () => void ctl.setLocked(!ctl.selectionLocked) }, { separator: true as const }] : []),
-      ...(ctl.slides().length ? [{ label: "Present", icon: "expand", run: () => ctl.present(0) }, { separator: true as const }] : []),
+      ...(ctl.slides().length ? [{ label: "Present", icon: "expand", hint: modKey("↵"), run: () => ctl.present(0) }, { separator: true as const }] : []),
       { label: "Select all", icon: "selectAll", hint: modKey("A"), run: () => ctl.selectAll() },
       { label: "Zoom to fit", hint: modKey("0"), run: () => ctl.fit() },
       { separator: true as const },
