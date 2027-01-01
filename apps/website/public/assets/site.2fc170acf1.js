@@ -1305,19 +1305,37 @@ function stacks() {
 /* Pricing: what the list prices of the ticked tools add up to. */
 function bills() {
   for (const el of $$("[data-bill]")) {
-    const n = el.querySelector("[name=people]"), sum = el.querySelector("[data-sum]"), yr = el.querySelector("[data-year]"), pl = el.querySelector("[data-people]");
-    let shown = null, raf;
+    const rows = $$(".row", el).map((row) => ({
+      tool: row.querySelector("[data-price]"), seats: row.querySelector("input[type=number]"), line: row.querySelector("[data-line-price]"),
+    }));
+    const presets = $$("[data-example]", el);
+    const dollars = (amount) => `$${amount.toLocaleString("en-US")}`;
     const show = () => {
-      const p = +n.value, total = $$("[data-price]", el).filter((i) => i.checked).reduce((a, i) => a + +i.dataset.price * p, 0);
-      pl.textContent = p === 1 ? "1 person" : `${p} people`; yr.textContent = `$${Math.round(total * 12).toLocaleString("en-US")} a year`;
-      for (const r of $$("[data-line-price]", el)) r.textContent = `$${(+r.dataset.linePrice * p).toLocaleString("en-US")}`;
-      cancelAnimationFrame(raf);
-      if (shown === null || calm()) { shown = total; sum.textContent = `$${Math.round(total).toLocaleString("en-US")}`; return; }
-      const from = shown, t0 = performance.now();
-      const step = (now) => { const k = Math.min(1, (now - t0) / 260), v = from + (total - from) * (1 - (1 - k) ** 3); shown = v; sum.textContent = `$${Math.round(v).toLocaleString("en-US")}`; if (k < 1) raf = requestAnimationFrame(step); };
-      raf = requestAnimationFrame(step);
+      let total = 0;
+      for (const { tool, seats, line } of rows) {
+        seats.disabled = !tool.checked;
+        const amount = +tool.dataset.price * (seats.validity.valid && seats.value ? seats.valueAsNumber : 1);
+        line.textContent = tool.checked ? dollars(amount) : "";
+        if (tool.checked) total += amount;
+      }
+      for (const button of presets) {
+        const tools = button.dataset.example.split("|");
+        button.setAttribute("aria-pressed", String(rows.every(({ tool }) => tool.checked === tools.includes(tool.value))));
+      }
+      el.querySelector("[data-sum]").textContent = dollars(total);
+      el.querySelector("[data-year]").textContent = `${dollars(total * 12)} a year`;
     };
-    el.addEventListener("input", show); show();
+    for (const button of presets) button.addEventListener("click", () => {
+      const tools = button.dataset.example.split("|");
+      for (const { tool } of rows) tool.checked = tools.includes(tool.value);
+      show();
+    });
+    for (const { seats } of rows) seats.addEventListener("blur", () => {
+      if (!seats.validity.valid || !seats.value) seats.value = "1";
+      show();
+    });
+    el.addEventListener("input", show);
+    show();
   }
 }
 
