@@ -1,6 +1,6 @@
 # Based Notes
 
-> One open source app for mail, calendar, tasks, notes and files. AI agents work in it and ask before they send. Free, on your own Mac or server.
+> Replace separate mail, calendar, tasks, notes, files and CRM apps with one open source workspace. AI you control, on your own Mac or server.
 
 Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based
 
@@ -24,7 +24,7 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 
 ## Product
 
-- [Based Notes: mail, calendar, tasks and notes in one app](https://basednotes.app/): One open source app for mail, calendar, tasks, notes and files. AI agents work in it and ask before they send. Free, on your own Mac or server.
+- [Based Notes: one workspace for life and business](https://basednotes.app/): Replace separate mail, calendar, tasks, notes, files and CRM apps with one open source workspace. AI you control, on your own Mac or server.
 - [Self-hosted workspace: tasks, mail, notes, databases](https://basednotes.app/workspace/): One open source app for tasks, mail, calendar, notes, databases, files and contacts, on your own server. See every part of Based and how they connect.
 - [Self-hosted AI agents that ask before they act](https://basednotes.app/agents/): Give a task to an AI agent on your own server. It reads mail, tasks and pages, shows every step and waits for your yes before it sends or deletes.
 - [Self-hosted task manager with board, Gantt and agents](https://basednotes.app/tasks/): Tasks and projects on your own server: list, board, Gantt with dependencies, milestones and GitHub issues. Assign them to people or to AI agents.
@@ -33,7 +33,7 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 - [Self-hosted email client with AI drafts you approve](https://basednotes.app/mail/): Gmail, iCloud, Fastmail and any IMAP account in one inbox on your own server. Fast from the keyboard, with AI drafts that wait for your approval.
 - [Self-hosted calendar app with natural language entry](https://basednotes.app/calendar/): Google, iCloud, Fastmail and CalDAV calendars in one week view. Type an event as a sentence in English or German and see your tasks next to it.
 - [Private meeting notes: local transcript and summary](https://basednotes.app/meetings/): Record a call or a voice note, transcribe it with Whisper on your own Mac or server, and turn any line into a task. The audio stays with you.
-- [Personal CRM that knows your mail, calls and tasks](https://basednotes.app/crm/): Contacts, companies, pipelines and follow-ups in the same app as your mail and calendar. Syncs with iCloud, Google and Infomaniak address books.
+- [CRM for personal relationships and growing businesses](https://basednotes.app/crm/): Contacts, companies, deals, pipeline forecasts and follow-ups connected to your mail, calendar and tasks. A CRM for personal work and small businesses.
 - [Self-hosted file storage with search inside PDFs](https://basednotes.app/drive/): Files and folders on your own server, next to the tasks and pages they belong to. Preview PDFs, images and audio, and search the text inside them.
 - [Based on iPhone and Apple Watch: ideas and approvals](https://basednotes.app/mobile/): Look things up, record a thought and answer your agents from the phone or the wrist. The iPhone and Apple Watch apps are in internal testing.
 - [Integrations: mail, calendars, GitHub and AI models](https://basednotes.app/integrations/): Everything Based connects to today: mail and calendar accounts, address books, GitHub, AI subscriptions, API keys, local models and MCP tools.

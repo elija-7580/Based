@@ -39,7 +39,7 @@ const REPLACES = [
   ["To-do list", "/tasks/", "Tasks", "List, board and Gantt, like in Linear. GitHub issues stay in step.", "mint"],
   ["Notes app", "/notes/", "Notes and databases", "Pages with blocks and tables with views, like in Notion. You can import your Notion workspace.", "peach"],
   ["File storage", "/drive/", "Drive", "Folders, previews and search inside PDFs.", "sun"],
-  ["Address book", "/crm/", "People", "Contacts and companies, with follow-ups.", "sun"],
+  ["Address book and CRM", "/crm/", "People and CRM", "Contacts, companies, deals, pipeline forecasts and follow-ups.", "sun"],
   ["AI chat", "/agents/", "Agents", "They can read all of the above, do work in it and ask before they send.", "lilac"],
 ];
 
@@ -59,15 +59,15 @@ const DIFFERENT = [
 const different = () => `<ul class="gripes">${DIFFERENT.map(([h, p, color, pic]) => `<li data-tone="${color}"><div><h3>${h}</h3><p>${p}</p></div>${art(pic)}</li>`).join("")}</ul>`;
 
 const FIT = [
-  ["You live in mail, calendar and notes", "They are open all day, and you work alone or in a small team."],
-  ["You want AI that does the work", "And you want to see it before it goes out."],
-  ["You want your data at home", "For one Mac you need no server. For more devices you run one with Docker."],
-  ["You are leaving Notion", `Pages, databases, relations and views come over. <a href="/leaving-notion/">How the move works</a>`],
+  ["Personal", "Keep your tasks, appointments, notes and relationships together. One Mac needs no server or account with me."],
+  ["Freelancers and founders", "Follow customers from the first enquiry to the project, without moving between mail, CRM and a task manager."],
+  ["Small teams", "Start sharing work with colleagues. Accounts and company login are in testing, with the limits shown alongside."],
+  ["You are leaving other apps", `Bring your Notion workspace, your mail and contacts. <a href="/import/">See what comes over</a>`],
 ];
 const WAIT = [
   ["You need it today", "The private beta hasn't opened yet. People on the waitlist get a mail when it does."],
   ["Your mail is on Microsoft 365", "Outlook works only where IMAP with a password is still allowed."],
-  ["Everyone needs mail and agents", "They exist once per server. Other people sign in with their own account and work on what you share with them."],
+  ["You need a company-wide rollout today", "Mail and agents exist once per server. Individual accounts, shared work and company login still need more real-world testing."],
   ["You want a Windows or Android app", "The web app runs there. iPhone and Apple Watch are in internal testing."],
   ["You want a company behind it", "One person builds this. I'm Elija, in Vienna. You write to me, and I answer."],
 ];
@@ -76,24 +76,24 @@ const FAQ = [
   ["What is Based Notes?", "Based Notes, Based for short, is an open source workspace that keeps mail, calendar, tasks, notes, databases, files and contacts in one app, with AI agents that work in it. It runs on your own server and your own devices."],
   ["Do I need AI to use it?", "No. Notes, databases, tasks, mail and calendar work without a model. You connect one when you want agents."],
   ["Which models can the agents use?", "For yourself, your Claude or ChatGPT subscription through the provider's own command line tool. API keys from Anthropic, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq and OpenRouter work too, and so does a model on your own machine with Ollama."],
-  ["Can a team use it?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, admins see the whole workspace. Mail and agents exist once per server. Company login is new: it passes its tests, but nobody has signed in with a real company account yet, and SAML doesn't exist."],
+  ["Can a team use it?", "A small one, with limits. Members have their own sign-in and work on what is shared. Mail and agents exist once per server; per-member connections, company-wide governance and enterprise-wide rollout are not ready. Company login is in testing."],
   ["Can I bring my Notion workspace?", `Yes. Pages, databases, relations, views and formulas come over from the export ZIP or through the Notion API. The details are on <a href="/leaving-notion/">Leaving Notion</a>.`],
   ["Is there a hosted version?", PRICE.hosted],
   ["What does it cost?", `${PRICE.line} The <a href="/pricing/">pricing page</a> says what I know today.`],
 ];
 
 export const home = {
-  path: "/", name: "Based", date: "2026-12-26",
-  title: "Based Notes: mail, calendar, tasks and notes in one app",
-  description: "One open source app for mail, calendar, tasks, notes and files. AI agents work in it and ask before they send. Free, on your own Mac or server.",
+  path: "/", name: "Based", date: "2026-12-29",
+  title: "Based Notes: one workspace for life and business",
+  description: "Replace separate mail, calendar, tasks, notes, files and CRM apps with one open source workspace. AI you control, on your own Mac or server.",
   faq: FAQ,
-  body: `<section class="desk"><div class="wrap intro"><h1>Mail, calendar, tasks <span>and notes in ${under("one app")}.</span></h1><div><p class="lead">${NAME.full} replaces the apps you switch between all day. AI agents work inside it: they look things up and write drafts, and no mail goes out until you press Allow. Free, open source, on your own Mac or server.</p>${join({ id: "waitlist", blue: true })}</div><div class="intro-f"><p class="hand" aria-hidden="true">try it, this one works<svg viewBox="0 0 40 46"><path d="M31 3C33 18 27 31 11 41M12 27 10 41.500 24 41"/></svg></p>${art("look")}</div></div></section>
+  body: `<section class="desk"><div class="wrap intro"><h1>Replace seven apps <span>with ${under("one workspace")}.</span></h1><div><p class="lead">${NAME.full} replaces the apps you switch between all day: mail, calendar, tasks, notes, files and CRM. Agents work in the same context and ask before sending. Free, open source, on your own Mac or server.</p>${join({ id: "waitlist", blue: true })}</div><div class="intro-f"><p class="hand" aria-hidden="true">try it, this one works<svg viewBox="0 0 40 46"><path d="M31 3C33 18 27 31 11 41M12 27 10 41.500 24 41"/></svg></p>${art("look")}</div></div></section>
 <section class="band flush intro-w"><h2 class="sr">Try it here</h2><div class="wide">${demo("home")}<p class="cap">A small copy of the app with made-up data. Allow a request, open Mail, type "Buy milk tomorrow" at the bottom, or drag a card in Tasks.</p></div></section>
-${sec("It replaces seven apps", "Each part does the work of an app you know. They share one database, so a mail can become a task and still know where it came from.", swap(REPLACES) + `<a class="more" href="/compare/">Compare Based with the app you use</a>`)}
+${sec("It replaces seven apps", "Start with the parts you need. They share one database, so a mail can become a task, and a customer can become a project without losing the context.", swap(REPLACES) + `<a class="more" href="/compare/macro/">Compare Based with Macro</a> <a class="more" href="/compare/">Other comparisons</a>`)}
 <section class="desk hero-d" data-tone="lilac"><div class="wrap hero"><div class="hero-t"><h2>Give work to an agent. You press Allow.</h2><ol class="nums">${STEPS_AGENT.map(([h, p]) => `<li><div><h3>${h}</h3><p>${p}</p></div></li>`).join("")}</ol><a class="more" href="/agents/">What agents can do</a><div class="crew">${["wait", "a", "b"].map((k) => art(`crew-${k}`)).join("")}</div></div>${slip()}</div></section>
 ${areas()}
 ${sec("What is different here", "", different())}
 ${contract()}
-${sec("Who it is for", "", facing({ h: "A good fit", list: FIT, you: false }, { h: "Better wait", list: WAIT, foot: `What comes next is on the <a href="/roadmap/">roadmap</a>.` }))}
+${sec("Who it is for", "One person today, a growing business tomorrow. The goal is one workspace that scales with you, without forcing company features on personal work. Team features are still in testing.", facing({ h: "A good fit", list: FIT, you: false }, { h: "Better wait", list: WAIT, foot: `What comes next is on the <a href="/roadmap/">roadmap</a>.` }))}
 ${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w" data-tone="mint">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a>${art("pockets")}</div></div>`)}`,
 };
