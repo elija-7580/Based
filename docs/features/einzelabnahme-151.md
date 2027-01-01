@@ -194,6 +194,8 @@ Die Testzahlen je Eintrag beziehen sich auf die verlinkte Datei oder die ausdrü
 
 **Praxisnachweis offen** · iPhone SE, iOS 26.5 im Simulator. Der Test fand den Notizinhalt im geöffneten Termin nicht. Im Bild war nur die Überschrift am unteren Rand sichtbar. Langes Drücken öffnete den erwarteten Dialog nicht zuverlässig, Startzeit und Abbrechen waren deshalb ebenfalls nicht nachweisbar. Kein Beleg für Datenverlust. Der schnelle Wechsel zum Folgetag gelang in diesem Lauf. Der sporadische Wischfehler, das zu große Video, der HTML-Kommentar, der Aufnahmeabbruch und das Löschen der Sprachnotiz bleiben offen.
 
+**Nachtrag 02.01.2027** · iPhone 17, iOS 26.5 im Simulator. Zu großes Video und auskommentierter Titel waren auf Seiten schon seit 164e48a56 behoben, im Chat zählte der Kommentar noch. Neu behoben: der Titel im Chat, der Rest einer Aufnahme nach einem Fehlstart und das Vergessen einer Sprachnotiz in einem Schritt (Unit-Tests). Kalender: Antwortete der Workspace erst nach dem Wisch, zählte dieser vom alten Tag. Die Stunden stehen jetzt sofort beim angetippten Tag (testCalendarTapThenSwipe).
+
 [BasedUITests.swift](https://github.com/elija-7580/Based/blob/adbe7224c992ecf35f92559a6cbdd26966da8921/apps/mobile/ios/UITests/BasedUITests.swift) · [iOS-Bedientests](https://github.com/elija-7580/Based/blob/adbe7224c992ecf35f92559a6cbdd26966da8921/apps/mobile/ios/UITests/BasedUITests.swift) im Simulator.
 
 ### [#610 · iPhone und iPad: vierte Testrunde und Prüfung am echten Gerät](https://github.com/elija-7580/Based/issues/610)

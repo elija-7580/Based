@@ -352,7 +352,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
-| [#609](https://github.com/elija-7580/Based/issues/609) iPhone: kleine Fehler bei Video, HTML-Titel, Aufnahme und Kalender | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Video, HTML-Titel, Aufnahme und Kalender auf dem iPhone einzeln nachtesten. |
+| [#609](https://github.com/elija-7580/Based/issues/609) iPhone: kleine Fehler bei Video, HTML-Titel, Aufnahme und Kalender | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Alle fünf Punkte behoben und im iPhone-Simulator oder mit Unit-Tests geprüft (testThings, testCalendarTapThenSwipe). Aufnahme und Besprechung am echten iPhone nachprüfen. |
 | [#610](https://github.com/elija-7580/Based/issues/610) iPhone und iPad: vierte Testrunde und Prüfung am echten Gerät | [BasedUITests.swift](../../apps/mobile/ios/UITests/BasedUITests.swift) | Praxisnachweis offen | Entwürfe und Gerätewechsel am iPhone und iPad prüfen. Safari-Fall aus #718 mitnehmen. |
 | [#611](https://github.com/elija-7580/Based/issues/611) iPhone: was noch im Web oder gar nicht vorhanden ist | [mobile.md](../../docs/mobile.md) | Teilnachweis | Native Lücken einzeln gegen mobile Webansicht und verfügbare Konten prüfen. |
 | [#612](https://github.com/elija-7580/Based/issues/612) iPhone: drei Entscheidungen zur Bedienung | [phone-native-table.spec.ts](../../apps/web/e2e/phone-native-table.spec.ts) | Entscheidung | Drei Bedienentscheidungen inklusive Tabellenbearbeitung festhalten. |

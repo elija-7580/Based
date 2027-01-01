@@ -3,7 +3,7 @@
 import SwiftUI
 import UIKit
 
-/// The hours of one day or several beside each other. Sideways it goes on to the next days: the columns of a
+/// The hours of one day, with its week above them, or of several beside each other. Sideways it goes on to the next days: the columns of a
 /// year are there already, the workspace brings what is in them as one gets near.
 struct HourGrid: View {
     let store: ScreenStore
@@ -49,6 +49,13 @@ struct HourGrid: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if count == 1 { WeekStrip(model: model, day: first, choose: go).padding(.horizontal, 8).padding(.bottom, 8) }
+            card
+        }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
             if count > 1 { names }
             whole
             Divider()
@@ -88,7 +95,7 @@ struct HourGrid: View {
         }
         .onChange(of: model.day) { _, new in
             if let at = told.firstIndex(of: new) { told.removeFirst(at + 1); return }
-            // Chosen elsewhere, in the week above for one: that is newer than what is still on its way from here.
+            // Chosen elsewhere, with "Today" for one: that is newer than what is still on its way from here.
             told = []
             guard new != shown else { return }
             if days.contains(new) { withAnimation(.snappy) { shown = new }; return }
@@ -96,6 +103,12 @@ struct HourGrid: View {
             around(new)
         }
         .onChange(of: model.days) { if held?.landed == true { held = nil } }
+    }
+
+    /// The hours are at a tapped day at once, before the workspace answers and without a glide: a swipe right after the tap
+    /// began at the day before, or in between, and then it did not count from the day just tapped (#609).
+    private func go(_ day: Int) {
+        if days.contains(day) { shown = day } else { around(day) }
     }
 
     private func around(_ day: Int) {
