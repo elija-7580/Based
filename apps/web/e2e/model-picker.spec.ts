@@ -28,7 +28,7 @@ async function subscriptions(page: Page, planModels = false) {
     if (path.endsWith("/coding/models") && !planModels) return route.fulfill({ status: 404, json: { error: "not found" }, headers: { "Access-Control-Allow-Origin": "*" } });
     const json = path.endsWith("/coding/models") ? PLAN_MODELS[url.searchParams.get("agent") as "codex" | "claude"] : path.endsWith("/providers") ? {
       providers: ["chatgpt", "claude"].map(id => ({ id, ready: true, summary: "Test" })),
-      model: paid ? { ready: true, ref: "openai/Mock", source: "server" } : { ready: true, ref: "claude/auto", source: "plan" },
+      model: paid ? { ready: true, ref: "openai/gpt-4.1", source: "server" } : { ready: true, ref: "claude/auto", source: "plan" },
     } : path.endsWith("/pull") ? { records: [], deletions: [], next: 0, more: false }
       : path.endsWith("/push") ? { newer: [], deleted: [], seq: 0 } : path.endsWith("/accounts") ? { accounts: [] } : { seq: 0, oldestSeq: 0 };
     await route.fulfill({ json, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" } });
@@ -74,7 +74,12 @@ async function exercisePicker(page: Page) {
   await picker.getByRole("option", { name: /^Claude/ }).click();
   await expect(trigger).toContainText("Claude · Subscription");
   await trigger.click();
+  const preview = picker.getByRole("status").filter({ hasText: "Images:" });
+  await search.fill("Mock Local");
+  await expect(preview).toContainText("Images: unknown · Tools: unknown");
+  await expect(preview).toContainText("Local");
   await search.fill("balanced");
+  await expect(preview).toContainText("Subscription");
   await expect(picker.getByRole("option", { name: /ChatGPT · Standard/ })).toBeVisible();
   await search.fill("deep");
   await expect(picker.getByRole("option", { name: /ChatGPT · High/ })).toBeVisible();
@@ -108,10 +113,14 @@ async function exercisePicker(page: Page) {
   await expect(trigger).toContainText("Claude · Subscription · Server default");
   await paid();
   await page.getByRole("button", { name: "Review model" }).click();
+  await search.fill("gpt-4.1");
+  await expect(preview).toContainText("Images: yes · Tools: yes");
+  await expect(preview).toContainText("2 USD input, 8 USD output, 0.5 USD cached input");
+  await expect(preview).toContainText("OpenAI GPT-4.1 API model page");
   await picker.getByRole("option", { name: /Server default/ }).click();
   await page.getByRole("button", { name: "Use this option" }).click();
   await expect(page.getByRole("button", { name: "Review model" })).toHaveCount(0);
-  await expect(trigger).toContainText("Mock · OpenAI API · Server default");
+  await expect(trigger).toContainText("gpt-4.1 · OpenAI API · Server default");
 }
 
 test("Agent model is a dialog draft and leaves the chat unchanged", async ({ page }) => {

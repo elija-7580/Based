@@ -92,6 +92,18 @@ test("Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235)", asyn
   await expect(content).toContainText("Welcome to the shared wiki", { timeout: 20_000 });
   await expect(content.locator("[contenteditable='true']")).toHaveCount(0);
   await expect(page.getByLabel("Page title")).not.toBeEditable();
+  // #789: Die Suche im Gast-Tab bleibt auf freigegebene Seiten beschränkt.
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Quick Find" });
+  const input = search.getByRole("combobox", { name: "Search pages" });
+  await input.fill("Team Wiki");
+  await expect(search.getByRole("option", { name: /Team Wiki/ })).toBeVisible();
+  await expect(search.getByLabel("Content type")).toHaveCount(0);
+  await input.fill("Private Diary");
+  await expect(search.getByTestId("qf-none")).toBeVisible();
+  await expect(search.getByRole("listbox", { name: "Results" }).getByRole("option")).toHaveCount(0);
+  await input.press("Escape");
+  await expect(search).toBeHidden();
   // Gast-Oberfläche: ein Abschnitt ohne „+“, keine Teamspaces, kein Papierkorb-Knopf an der Seite, Status „Shared link“
   const nav = page.getByRole("navigation", { name: "Workspace" });
   await expect(nav.getByText("Shared with you")).toBeVisible();

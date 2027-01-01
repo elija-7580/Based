@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MAIN_AGENT_ID, runAttempt, type AgentRunnerOptions, type AgentStore, type ToolHost } from "@based/brain";
+import { canonicalEqual } from "@based/core";
 import { InteractiveBrowsers } from "./interactive-browser.js";
 import { desktopControlHost } from "./desktop-control.js";
 import { pythonTools } from "./python.js";
@@ -23,6 +24,9 @@ export class LocalRunTools {
     // A prepared host belongs to this attempt and target, even if a later one also has access.
     const attempt = runAttempt(start), device = env.BASED_AGENT_DEVICE_ID;
     const leaseOwner = start.lease?.owner;
+    // A resumed approval may reuse the browser only in the same attempt and account.
+    // Keep lease renewals out of the key so the same approved step can resume.
+    const browserSession = JSON.stringify([runID, attempt, agentID, start.projectID, start.account, start.deviceID, device]);
     const allowed = (key: string) => {
       const run = agents.run(runID)?.data;
       if (!run || run.external || run.status !== "running" || run.agentID !== agentID || run.lease?.owner !== leaseOwner) return false;
@@ -61,9 +65,15 @@ export class LocalRunTools {
           // beforeWrite marks the approved step pending immediately before dispatch.
           // A prepared host must not dispatch it again or take another path while it is unresolved.
           const run = agents.run(runID)!.data;
+          if (key !== "local-python" && host.isWrite(name) && !run.pendingEffect) {
+            return { isError: true, text: "Review this action on the selected device before continuing." };
+          }
           if (run.pendingEffect) {
             if (run.writeAttempt !== name || dispatched.has(run.pendingEffect)) {
               return { isError: true, text: "Check the outcome of the previous action before continuing." };
+            }
+            if (run.grantedCall?.name !== name || !canonicalEqual(run.grantedCall.arguments, input)) {
+              return { isError: true, text: "The approved action changed. Review the current target before continuing." };
             }
             dispatched.add(run.pendingEffect);
           }
@@ -72,7 +82,7 @@ export class LocalRunTools {
       });
     };
     if (env.BASED_WASI_PYTHON) attach("local-python", () => pythonTools(env));
-    if (env.BASED_BROWSER_ORIGINS) attach("local-browser", () => this.browsers.host(runID, env, () => allowed("local-browser")));
+    if (env.BASED_BROWSER_ORIGINS) attach("local-browser", () => this.browsers.host(browserSession, env, () => allowed("local-browser")));
     if (device && start.deviceID === device && env.BASED_DESKTOP_APPS) attach("local-desktop", () => desktopControlHost(env, undefined, () => allowed("local-desktop")));
     return hosts;
   }

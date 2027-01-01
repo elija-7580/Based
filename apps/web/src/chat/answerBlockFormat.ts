@@ -47,6 +47,8 @@ export function parseAnswerBlock(code: string): Block | undefined {
 export function fieldError(field: Field, values: string[]) {
   const value = values[0]?.trim();
   if (!value) return "A response is required.";
+  if ((field.kind !== "multiple" && values.length !== 1) || !unique(values)
+    || (field.options.length && values.some(item => !field.options.includes(item)))) return "Choose from the listed options.";
   if (value.length > 500) return "Use 500 characters or fewer.";
   if (field.kind === "number" && !decimal(value)) return "Enter a number, such as 12.5.";
   if (field.kind === "date" && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))

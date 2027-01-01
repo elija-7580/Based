@@ -27,7 +27,8 @@ it("reads the wanted pages of a PDF, several at a time", async () => {
 }, 20_000);
 
 it("a very long page neither holds up the server nor runs past the limit", async () => {
-  const bytes = pdfOf((words("a") + "\n").repeat(500_000));
+  // Fast machines finish half a million operations before the timeout. Keep the deadline unchanged.
+  const bytes = pdfOf((words("a") + "\n").repeat(1_000_000));
   let ticks = 0;
   const timer = setInterval(() => { ticks += 1; }, 20);
   try { await expect(pdf(bytes, { read: "text", from: 1, pages: 1 }, 1500)).rejects.toThrow(PdfTimeout); } finally { clearInterval(timer); }

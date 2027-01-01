@@ -62,6 +62,7 @@ class CalDavStore {
   private set(p: Partial<State>) { this.state = { ...this.state, ...p }; for (const fn of this.listeners) fn(); }
 
   private forgetAccounts() {
+    this.operations = new OpenOperations();
     this.retireAccess();
     this.generation++;
     this.asking.clear();
@@ -81,20 +82,23 @@ class CalDavStore {
     void this.load(true);
   }
 
-  private readonly operations = new OpenOperations();
+  private operations = new OpenOperations();
   /** Etwas anlegen oder ändern: noch einmal gedrückt, bevor eine Antwort kam, ist es für den Server dieselbe Handlung. */
   private write<T>(path: string, body: object, check?: (r: T) => void): Promise<T> {
     return this.operations.run([this.state.server?.url, path, body], async (op) => { const r = await this.call<T>("POST", withOperation(path, op), body); check?.(r); return r; });
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const { signal } = this.access;
     const server = this.state.server ?? (await serverAccess());
+    signal.throwIfAborted();
     if (!server) throw new Error("Calendar writing needs a Based server (the Mac app or your own). Connect one under Settings → Sync.");
     // Lesen hat eine Frist: ein Server, der nie antwortet, hielte den Kalender sonst für immer im Laden. Schreiben nicht –
     // nach einem Abbruch wüsste niemand, ob der Termin angelegt ist.
     const lost = () => markUnanswered(new Error(method === "GET" ? "Your Based server could not be reached." : `Your Based server did not answer. ${path.startsWith("/calendar/v1/tool") ? CALENDAR_UNSURE : "Try again."}`));
-    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, ...(method === "GET" ? { signal: AbortSignal.timeout(READ_MS) } : {}), headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }).catch(() => { throw lost(); });
+    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, redirect: "error", cache: "no-store", ...(method === "GET" ? { signal: AbortSignal.any([signal, AbortSignal.timeout(READ_MS)]) } : {}), headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }).catch(() => { throw lost(); });
     const data = (await res.json().catch(() => ({}))) as { error?: string; problems?: unknown } & T;
+    signal.throwIfAborted();
     if (method !== "GET" && noReply(res.status, data)) throw lost();
     if (!res.ok) throw Object.assign(new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`)), { problems: data.problems, status: res.status });
     return data;
@@ -149,6 +153,7 @@ class CalDavStore {
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
       if (!server) {
+        this.operations = new OpenOperations();
         this.retireAccess();
         if (this.state.server) knownCalendars.set([]);
         calendarStore().setWritable([], []);
@@ -156,6 +161,7 @@ class CalDavStore {
         return;
       }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
+        this.operations = new OpenOperations();
         this.retireAccess();
         calendarStore().setWritable([], []);
         // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
@@ -236,8 +242,9 @@ class CalDavStore {
     if (!this.state.accounts.length) return { events: [], problems: NONE };
     const generation = this.generation;
     const r = await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial).catch((e: unknown) => {
+      if (generation !== this.generation) throw new Error("Calendar accounts changed. Try again.");
       const status = (e as { status?: number })?.status;
-      if (generation === this.generation && (status === 401 || status === 403)) this.forgetAccounts();
+      if (status === 401 || status === 403) this.forgetAccounts();
       throw e;
     });
     if (generation !== this.generation) throw new Error("Calendar accounts changed. Try again.");
@@ -249,9 +256,11 @@ class CalDavStore {
     // `view`: aus der Ansicht, von einem Menschen – der Server lässt dann auch Google Calendar zu (für Agenten nicht).
     // Was vorher oder währenddessen gefragt wurde, kennt die Änderung womöglich nicht: danach neu fragen statt mitlesen.
     // Weiß auch der Server nicht, ob der Anbieter schrieb, bleibt die Kennung: noch einmal angelegt ist es derselbe Termin.
+    const { signal } = this.access;
     const r = await this.write<{ text: string; isError: boolean }>("/calendar/v1/tool", { name, input, view: true },
       (x) => { if (x?.isError === true && x.text?.includes(CALENDAR_UNSURE)) throw markUnanswered(new Error(told(x.text))); })
-      .catch((e: unknown) => { void this.loadEvents().catch(() => undefined); throw e; }).finally(() => { this.asking.clear(); });
+      .catch((e: unknown) => { if (!signal.aborted) void this.loadEvents().catch(() => undefined); throw e; }).finally(() => { if (!signal.aborted) this.asking.clear(); });
+    signal.throwIfAborted();
     // Auch nach einem Fehler neu laden: wurde der Termin woanders geändert, steht danach die neue Fassung im Kalender.
     // Eine Antwort ohne klares „ging“ (abgeschnitten, fremde Seite eines Proxys) ist kein gespeicherter Termin.
     if (typeof r?.text !== "string" || typeof r.isError !== "boolean") {
@@ -260,6 +269,7 @@ class CalDavStore {
     }
     if (r.isError) { void this.loadEvents().catch(() => undefined); throw new Error(told(r.text)); }
     await this.loadEvents();
+    signal.throwIfAborted();
     return r.text;
   }
 
@@ -320,7 +330,7 @@ class CalDavStore {
       signal.throwIfAborted();
       const response = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal });
       signal.throwIfAborted();
-      if (response.status === 401) this.forgetAccounts();
+      if (response.status === 401 || response.status === 403) this.forgetAccounts();
       return response;
     } });
   }

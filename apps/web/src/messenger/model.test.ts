@@ -78,3 +78,60 @@ test("private labels and draft references do not transfer between group members,
     expect(result.draft).toBeUndefined();
   }
 });
+
+test("refresh rechecks all loaded pages atomically including late arrivals, deletions and repeated cursors", async () => {
+  const { refreshRange } = await import("./model.js");
+  const promise = message("1", "Ich schicke dir morgen das Angebot", true);
+  const old = message("2", "Removed");
+  const top = message("4", "Project is ready");
+  const late = message("3", "Moved to Monday");
+  const previous = importPage(chat, page(old, promise, top));
+  const result = await refreshRange(previous, { ...page(top), cursor: "older" as string | null }, async cursor => {
+    expect(cursor).toBe("older");
+    return page(top, late, promise);
+  });
+  const next = importPage(chat, result, previous);
+  expect(next.changes).toEqual(["3"]);
+  expect(entries([next], "brief").map(r => r.message.id)).toEqual(["3", "1"]);
+  expect(importPage(chat, result, next).changes).toEqual([]);
+  expect(next.messages).not.toContain(old);
+  const loop = { ...page(top), cursor: "loop" };
+  await expect(refreshRange(previous, loop, async () => loop)).rejects.toThrow("incomplete");
+  expect(previous.messages).toContain(old);
+});
+
+test("relative days use the send instant in the selected zone and avoid ambiguous dates", async () => {
+  const { dueDay, dateConflict } = await import("./model.js");
+  const promise = { ...message("1", "I will send the offer tomorrow"), timestamp: "2026-03-28T23:30:00Z" };
+  expect(dueDay(promise, "Europe/Vienna")).toBe("2026-03-30");
+  expect(dueDay(promise, "America/New_York")).toBe("2026-03-29");
+  expect(dueDay({ ...promise, text: "Maybe today or tomorrow" }, "Europe/Vienna")).toBeUndefined();
+  expect(dateConflict([message("1", "Friday"), message("2", "Monday instead")])).toBe(true);
+  expect(dateConflict([message("1", "Monday"), message("2", "Confirmed")])).toBe(false);
+});
+
+test("an explicitly linked completed mail task stays complete across refresh without mutating its source", async () => {
+  const { taskLink } = await import("./model.js");
+  const task = { id: "original", data: { state: "done", source: "mail:example" } };
+  const offer = message("1", "Ich schicke dir morgen das Angebot", true);
+  const first = importPage(chat, page(offer));
+  first.notes!.set("1", taskLink(task));
+  const next = importPage(chat, page(offer), first);
+  expect(entries([next], "forYou")).toEqual([]);
+  expect(entries([next], "brief")).toEqual([]);
+  expect(next.notes?.get("1")?.task).toBe("original");
+  expect(task.data).toEqual({ state: "done", source: "mail:example" });
+  next.notes!.set("1", taskLink());
+  expect(followUp(next)?.reason).toBe("Your promise");
+});
+
+test("an unrelated update or thanks cannot settle an earlier question", () => {
+  const question = message("1", "Can you send the offer?");
+  const update = message("2", "I will send the invoice", true);
+  const thanks = message("3", "Thanks!", true);
+  const reply = message("4", "Here is the offer", true);
+  const before = importPage(chat, page(question, update, thanks));
+  expect(suggestions(before).map(s => s.reason)).toEqual(["Your promise", "Question for you"]);
+  const after = importPage(chat, page(question, update, thanks, reply), before);
+  expect(suggestions(after).map(s => s.reason)).toEqual(["Your promise"]);
+});

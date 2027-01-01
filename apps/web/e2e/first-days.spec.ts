@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type BrowserContext, type BrowserType, type Page } from "@playwright/test";
+import { expect, test as base, type BrowserContext, type BrowserType, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withWorkspaceOrigin } from "./persistent-workspace.js";
+
+const test = base.extend({
+  baseURL: async ({ baseURL, browserName }, use) => {
+    if (browserName === "webkit") await withWorkspaceOrigin(baseURL!, use);
+    else await use(baseURL);
+  },
+});
 
 // Checkliste der ersten zwei Tage (home/firstDays.ts), im Build aus; `__basedFirstDays` schaltet sie hier ein.
 // Der Store-Worker geht nach der echten Uhr. Deshalb beginnt der erste Tag gestern (Uhr der Seite), und „morgen“ ist
@@ -293,25 +301,25 @@ test("freiwillige Wege wechseln, ohne die Aufgabe zu ersetzen oder Zugänge einz
     await page.getByRole("menuitem", { name: new RegExp("^" + label) }).click();
   };
   try {
-    await expect(list(page).getByText("Add a client")).toHaveCount(0);
+    await expect(list(page).getByRole("button", { name: /^Add a client/ })).toHaveCount(0);
     await plan(page, "Sketch the sample project");
     const id = await taskID(page);
     await choose("Freelancer");
     await expect(list(page)).toContainText("Projects are available when AI is on");
-    await expect(list(page).getByText("Invite members and choose roles")).toHaveCount(0);
-    await list(page).getByText("Add a client").click();
+    await expect(list(page).getByRole("button", { name: /^Invite members and choose roles/ })).toHaveCount(0);
+    await list(page).getByRole("button", { name: /^Add a client/ }).click();
     await expect(page.getByRole("button", { name: "New company" }).first()).toBeVisible();
     await page.goBack();
     await choose("Team");
     await page.reload();
     await expect(list(page)).toContainText("Invitations and shared connections require a server");
-    await expect(list(page).getByText("Create a pipeline and add a deal")).toBeVisible();
+    await expect(list(page).getByRole("button", { name: /^Create a pipeline and add a deal/ })).toBeVisible();
     await shots(page, "team");
-    await list(page).getByText("Invite members and choose roles").click();
+    await list(page).getByRole("button", { name: /^Invite members and choose roles/ }).click();
     await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
     await page.goBack();
     await choose("Personal");
-    await expect(list(page).getByText("Add a client")).toHaveCount(0);
+    await expect(list(page).getByRole("button", { name: /^Add a client/ })).toHaveCount(0);
     await expect(step(page, "plan")).toContainText("Sketch the sample project");
     expect(await taskID(page)).toBe(id);
     await expect(step(page, "prepare")).toHaveCount(0);
@@ -323,14 +331,14 @@ test("Freelancer legt über den Einstieg eine Firma und ein Projekt an", async (
   try {
     await list(page).getByRole("button", { name: /^Guide/ }).click();
     await page.getByRole("menuitem", { name: /^Freelancer/ }).click();
-    await list(page).getByText("Add a client").click();
+    await list(page).getByRole("button", { name: /^Add a client/ }).click();
     await page.getByRole("button", { name: "New company" }).first().click();
     const company = page.getByTestId("customers-new-company");
     await company.getByLabel("Company name").fill("Sample Studio");
     await company.getByRole("button", { name: "Create company" }).click();
     await expect(page.getByTestId("customer-name")).toHaveText("Sample Studio");
     await page.goto("/#home");
-    await list(page).getByText("Create a client project").click();
+    await list(page).getByRole("button", { name: /^Create a client project/ }).click();
     await page.getByRole("button", { name: "New project" }).first().click();
     const form = page.getByRole("form", { name: "New project" });
     await form.getByRole("textbox", { name: /Name/ }).fill("Sample Studio launch");

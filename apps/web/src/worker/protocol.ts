@@ -176,7 +176,7 @@ export type Command =
   | { op: "setTeamspaceIcon"; id: string; icon?: string }
   | { op: "deleteTeamspace"; id: string }
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
-  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" | "archiveMany" | "removeMany" | "addEntries" | "mergeMany" }> }
+  | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" | "transferDeals" | "archiveMany" | "removeMany" | "addEntries" | "mergeMany" }> }
   /** Eigene Apps (28.12.2026): anlegen, umbauen, ordnen, löschen; Antwort `{ id }`. */
   | { op: "app"; change: import("@based/brain/apps").AppChange }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }

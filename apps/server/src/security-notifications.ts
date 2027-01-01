@@ -12,6 +12,7 @@ const HISTORY = 24 * 60 * 60_000;
 const LIMIT = 2_000;
 const tools = ["remember", "create_page", "update_page", "trash_page", "append_markdown", "replace_page_content", "delete_forever"] as const;
 type Tool = typeof tools[number];
+export const noticeTool = (name: unknown) => tools.find(tool => tool === name);
 
 interface Context {
   /** Eindeutiger Server- und Workspace-Kontext des übergebenen AuditLogs. */
@@ -36,7 +37,7 @@ export type SecurityNotice = Period & {
 } & (
   | { source: "sign_in"; rule: "access_locked"; urgency: "urgent"; accuracy: "audit_entries" }
   | { source: "sign_in"; rule: "success_after_failures"; urgency: "urgent"; accuracy: "minimum" }
-  | { source: "agents"; rule: "repeated_denial"; urgency: "normal"; accuracy: "audit_entries"; tool: Tool; runID?: string }
+  | { source: "agents"; rule: "repeated_denial" | "repeated_policy_block"; urgency: "normal"; accuracy: "audit_entries"; tool: Tool; runID?: string }
 );
 
 type Result = { status: "ok" | "partial" | "forbidden" | "unavailable"; notices: SecurityNotice[] };
@@ -60,7 +61,7 @@ export function securityNotices(audit: Pick<AuditLog, "list">, context: Context,
       for (const row of page.entries) {
         if (row.at > now || row.at < since) continue;
         if (row.action === "log_entries_missed") partial = true;
-        if (["access_locked", "sign_in_failed", "sign_in", "agent_request_denied"].includes(row.action)) rows.set(row.seq, row);
+        if (["access_locked", "sign_in_failed", "sign_in", "agent_request_denied", "agent_policy_blocked"].includes(row.action)) rows.set(row.seq, row);
       }
       if (!page.more) break;
       const next = page.entries.at(-1)?.seq;
@@ -74,6 +75,7 @@ export function securityNotices(audit: Pick<AuditLog, "list">, context: Context,
       before = next;
     }
 
+    const requests = new Set<string>();
     const pending = new Map<string, Period>();
     const notices = new Map<string, SecurityNotice>();
     for (const row of [...rows.values()].sort((a, b) => a.seq - b.seq)) {
@@ -88,18 +90,25 @@ export function securityNotices(audit: Pick<AuditLog, "list">, context: Context,
           source: "sign_in", rule: "access_locked", urgency: "urgent", accuracy: "audit_entries" });
         continue;
       }
-      if (row.action === "agent_request_denied") {
+      if (row.action === "agent_request_denied" || row.action === "agent_policy_blocked") {
         if (target?.kind !== "run" || !target.id) continue;
-        const tool = tools.find((name) => name === row.detail?.tool);
+        const tool = noticeTool(row.detail?.tool);
         if (!tool) continue;
+        const rule = row.action === "agent_policy_blocked" ? "repeated_policy_block" : "repeated_denial";
+        const request = row.detail?.request;
+        if (typeof request === "string" && /^[a-f0-9]{64}$/.test(request)) {
+          const identity = JSON.stringify([rule, target.id, tool, request]);
+          if (requests.has(identity)) continue;
+          requests.add(identity);
+        } else if (rule === "repeated_policy_block") continue;
         const runID = context.rootRun(target.id) ?? target.id;
-        const id = key(context.scope, window, "repeated_denial", runID, tool);
+        const id = key(context.scope, window, rule, runID, tool);
         const previous = pending.get(id);
         const period = { first: previous?.first ?? at, last: at, count: (previous?.count ?? 0) + 1 };
         pending.set(id, period);
         if (period.count >= 2) {
           notices.set(id, { ...period, id, triggered: notices.get(id)?.triggered ?? trigger,
-            source: "agents", rule: "repeated_denial", urgency: "normal", accuracy: "audit_entries", tool,
+            source: "agents", rule, urgency: "normal", accuracy: "audit_entries", tool,
             ...(context.canReadRun(runID) ? { runID } : {}) });
         }
         continue;

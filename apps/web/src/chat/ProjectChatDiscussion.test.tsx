@@ -16,6 +16,7 @@ it("posts only after explicit review to the same open thread and checks access a
   store.projectUpdate(project.id, "Notes");
   const pageID = store.projects()[0]!.data.pageID!;
   const agent = store.createAgent({ name: "Reviewer" });
+  const other = store.createAgent({ name: "Reviewer" });
   const root = { id: "discussion", body: "Which date?", name: "Ann" };
   store.createRun({ kind: "subagent", status: "done", agentID: agent.id, projectID: project.id, title: "Check date",
     result: "Wednesday", via: "project-comment", projectComment: { pageID, threadID: root.id, revision: derivedID("project-comment", root.body) } });
@@ -34,6 +35,12 @@ it("posts only after explicit review to the same open thread and checks access a
     expect(view.text()).toContain("need comment access");
     expect(agents).toHaveBeenCalledTimes(2);
     canComment = true;
+    const run = snap.runs[0]!.data;
+    run.agentID = other.id;
+    view.press("Post reviewed reply"); await settle();
+    expect(view.text()).toContain("discussion changed");
+    expect(agents).toHaveBeenCalledTimes(3);
+    run.agentID = agent.id;
     view.press("Post reviewed reply"); await settle();
     expect(agents).toHaveBeenLastCalledWith({ op: "pageDiscussion", pageID, message: { threadID: root.id, body: "Asked by the workspace owner · Reviewer\nWednesday" } });
   } finally { view.unmount(); }

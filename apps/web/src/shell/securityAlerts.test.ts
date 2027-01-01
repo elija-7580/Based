@@ -87,3 +87,32 @@ it("does not interrupt the foreground or show notifications without permission",
   await tick();
   expect(shown).toHaveLength(0);
 });
+
+it("clears every displayed alert immediately when opening discovers revoked access", async () => {
+  watch();
+  await tick();
+  ids.push("1".repeat(64), "2".repeat(64));
+  await tick();
+  expect(shown).toHaveLength(2);
+  allowed = false;
+  await shown[0]!.onclick?.();
+  expect(shown[1]!.close).toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("isolates delivery failure and never replays the failed notification after restart", async () => {
+  watch();
+  await tick();
+  vi.stubGlobal("Notification", class extends FakeNotification {
+    constructor() { super("failed"); throw new Error("unavailable"); }
+  });
+  ids.push("3".repeat(64));
+  await tick();
+  stop.pop()!();
+  vi.stubGlobal("Notification", FakeNotification);
+  watch();
+  await tick();
+  ids.push("4".repeat(64));
+  await tick();
+  expect(shown.map(x => x.title)).toEqual(["failed", "New security notice in Based"]);
+});

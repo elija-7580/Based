@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, readRetention, saveRetention, type ActivityEntry } from "./activityLog.js";
+import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readNotices, readActivity, readRetention, saveRetention, type ActivityEntry } from "./activityLog.js";
 
 const server = { url: "https://based.example.org", token: "t" };
 const entry = (action: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({ seq: 1, at: 0, action, actor: { kind: "owner", label: "owner@example.org" }, ...over });
@@ -69,4 +69,15 @@ describe("activity log", () => {
     expect(activityText(entry("log_export_stopped", { detail: { reason: "access_ended" } }))).toBe("An export of this log stopped because the access ended");
     expect(activityText(entry("content_exported", { detail: { agent: true } }))).toBe("An agent exported the whole workspace as a file");
   });
+});
+
+it("keeps policy blocks distinct from decisions by a person", async () => {
+  const values = { first: 12, last: 18, count: 2, tool: "create_page" };
+  answer(200, { status: "ok", notices: [
+    { ...values, id: "p", rule: "repeated_policy_block" },
+    { ...values, id: "d", rule: "repeated_denial" },
+  ] });
+  expect(await readNotices(server)).toMatchObject({ refusals: 1, urgent: [], details: [
+    { blocked: true, label: "create page" }, { blocked: false, label: "create page" },
+  ] });
 });

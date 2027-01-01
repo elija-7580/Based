@@ -16,6 +16,7 @@ import { MentionText } from "../components/MentionText.js";
 import { WrittenPages } from "../home/WrittenPages.js";
 import { useRunEvents } from "../home/hooks.js";
 import { askingAgent, RunApproval } from "../home/RunApproval.js";
+import { Icon } from "../icons.js";
 import { relative } from "../shell/format.js";
 import type { Route } from "../shell/router.js";
 import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
@@ -59,6 +60,19 @@ function ProjectApproval({ client, run, onNavigate }: { client: StoreClient; run
   </>;
 }
 
+function RequestHistory({ request }: { request: NonNullable<Entry["request"]> }) {
+  const [open, setOpen] = useState(false);
+  const log = request.data.log;
+  if (log.length < 2) return null;
+  return <>
+    <BasedLinkRow label="Request history" expanded={open} icon={<Icon name={open ? "down" : "right"} size={16} />}
+      onClick={() => setOpen(!open)} />
+    {open && <ol className="t-desc" aria-label="Request history">
+      {log.map(({ at, text }, i) => <li key={i}>{text} · {relative(new Date((at + 978_307_200) * 1000))}</li>)}
+    </ol>}
+  </>;
+}
+
 export function RequestEntry({ entry, client, runner, projectName, writable, disabled, busy, act, onNavigate }: {
   entry: Entry; client: StoreClient; runner: Pick<TaskRunner, "answer" | "confirm" | "dismiss" | "retry" | "undo">; projectName: (id: string) => string | undefined;
   writable: boolean; disabled: boolean; busy: boolean; act: (id: string, action: () => Promise<unknown>) => void; onNavigate: (r: Route) => void;
@@ -73,7 +87,8 @@ export function RequestEntry({ entry, client, runner, projectName, writable, dis
   const snap = runs.length ? client.getState().agents : undefined;
   const project = lead?.data.projectID && projectName(lead.data.projectID);
   const projectID = lead?.data.projectID ?? request?.data.projectID;
-  const target = projectID && writable && !runs.some(r => r.data.pendingEffect) && projectFollowUp([entry], projectID);
+  const uncertain = runs.some(r => r.data.pendingEffect);
+  const target = projectID && writable && !uncertain && projectFollowUp([entry], projectID);
   const original = target && snap?.runs.find(r => r.id === target.replyTo);
   const name = projectID && projectName(projectID);
   const reply = target && original && name && projectID && snap && original.data.status === "done"
@@ -81,15 +96,16 @@ export function RequestEntry({ entry, client, runner, projectName, writable, dis
   const actor = lead && askingAgent(lead, snap);
   const delegated = !!lead && (runs.length > 1 || !!lead.data.squadPartIDs?.length);
   const retryBlocked = request?.data.state === "failed" && (taskRetryBlock(request.data)
-    || (runs.some(r => r.data.pendingEffect) ? "Check the outcome of the external action before starting another task." : undefined));
+    || (uncertain ? "Check the outcome of the external action before starting another task." : undefined));
   const canStop = runs.some(r => !isRunFinished(r.data.status));
   return <article className="thread-entry" data-object={request ? "task:" + request.id : key} data-status={status ?? request?.data.state ?? runs[0]?.data.status} data-needs={needsYou || undefined} aria-busy={busy}>
     <div className="thread-meta t-meta">
-      <span>{card?.head ?? (lead ? project && project !== actor ? actor + " · " + project : actor : needsYou ? "Needs your input" : "Agent update")}</span>
+      <span>{card ? [card.head, name].filter(Boolean).join(" · ") : (lead ? project && project !== actor ? actor + " · " + project : actor : needsYou ? "Needs your input" : "Agent update")}</span>
       <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
     </div>
     {input && <p className="thread-input"><MentionText text={attachments?.caption ?? input} /></p>}
     {attachments && <AttachedDocuments files={attachments.files} />}
+    {request && <RequestHistory key={request.id} request={request} />}
     {card && deciding && <>
       {card.plan.map((step) => <div key={step.id} className={card.danger ? undefined : "t-desc"}>{step.label}{step.blocked && " · Blocked"}
         {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}
@@ -138,15 +154,15 @@ export function RequestEntry({ entry, client, runner, projectName, writable, dis
         : said && !(card.phase === "question" && card.question?.text.includes(said)) && <AgentText text={said} className="thread-result" />}
       {request?.data.goalReview?.state === "complete" && <AgentText text={request.data.goalReview.text} className="thread-result" />}
       {card.question && card.phase === "question" && <AgentQuestion text={card.question.text} />}
-      {writable && card.phase === "question" && card.question && <QuestionChoices key={JSON.stringify([card.id, card.question])} question={card.question}
+      {writable && !uncertain && card.phase === "question" && card.question && <QuestionChoices key={JSON.stringify([card.id, card.question])} question={card.question}
         projects={card.question.clarification?.allowProject ? client.getState().agents?.projects : undefined} disabled={disabled}
         onAnswer={(o, context) => act(card.id, () => context ? runner.answer(card.id, o, context) : runner.answer(card.id, o))} />}
       {writable && <div className="thread-actions">
-        {card.phase === "proposal" && card.canConfirm && <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "secondary"} disabled={disabled} onClick={() => act(card.id, () => runner.confirm(card.id))} />}
-        {deciding && <BasedButton label={card.dismissLabel} variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.dismiss(card.id))} />}
+        {!uncertain && card.phase === "proposal" && card.canConfirm && <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "secondary"} disabled={disabled} onClick={() => act(card.id, () => runner.confirm(card.id))} />}
+        {!uncertain && deciding && <BasedButton label={card.dismissLabel} variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.dismiss(card.id))} />}
         {retryBlocked && <p className="t-desc" role="status">{retryBlocked}</p>}
         {request?.data.state === "failed" && !retryBlocked && <BasedButton label="Retry" disabled={disabled} onClick={() => act(card.id, () => runner.retry(card.id))} />}
-        {card.canUndo && <BasedButton label="Undo" variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.undo(card.id))} />}
+        {!uncertain && card.canUndo && <BasedButton label="Undo" variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.undo(card.id))} />}
       </div>}
       {card.pageID && <BasedButton label="Open page" variant="ghost" onClick={() => onNavigate({ name: "page", id: card.pageID! })} />}
     </>}

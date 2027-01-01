@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { objectSearch, pageDirectory } from "../editorSlot.js";
 import { linkOf, routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
+import "./answer-block.css";
 import { contextHistory, contextReading } from "./contextReading.js";
 
 export function ContextRing({ events, selected, recorded }: { events: readonly StoredChatEvent[]; selected?: string | undefined; recorded?: string | undefined }) {
@@ -36,7 +37,7 @@ function ContextSource({ source }: { source: string }) {
 }
 
 export function ContextDetails({ events, label, detail }: { events: readonly StoredChatEvent[]; label: string; detail: string }) {
-  const { documents, cacheRead, cacheWrite, sources, at, changes, values, size, remaining, messages, tools, pictures, summarized, call } = contextHistory(events);
+  const { breakdown, documents, cacheRead, cacheWrite, sources, at, changes, values, size, remaining, messages, tools, pictures, summarized, call } = contextHistory(events);
   const delta = values.length > 1 ? values.at(-1)! - values.at(-2)! : undefined;
   return <section className="chat-usage" data-testid="chat-usage-details">
     <strong>{label}</strong>
@@ -57,11 +58,18 @@ export function ContextDetails({ events, label, detail }: { events: readonly Sto
       <dl>{changes.map((change) => <div key={change.message}><dt>Message {change.message}</dt>
         <dd>{change.delta > 0 ? "+" : ""}{number(change.delta)}</dd></div>)}</dl>
     </>}
-    {!!(messages || pictures || tools || summarized) && <>
+    {!!(messages || pictures || tools || summarized || breakdown.length) && <>
       <strong>Transcript activity</strong>
       {sources.map(source => <ContextSource key={source} source={source} />)}
       <dl>{[["Your messages", messages], ["Documents", documents], ["Pictures", pictures], ["Tool results", tools], ["Summarized turns", summarized]].map(([name, value]) =>
         value ? <div key={name}><dt>{name}</dt><dd>{value}</dd></div> : null)}</dl>
+      {breakdown.length > 0 && <>
+        <strong>Transcript text by source</strong>
+        <dl className="context-source-sizes">{breakdown.map(({ label, length, part }) => <div key={label}>
+          <dt>{label}<span aria-hidden="true" className="answer-block-bar" style={{ width: part * 100 + "%" }} /></dt>
+          <dd>{number(length)} {length === 1 ? "character" : "characters"}</dd>
+        </div>)}</dl>
+      </>}
       <p className="t-meta">Token counts by source are unavailable.</p>
     </>}
   </section>;

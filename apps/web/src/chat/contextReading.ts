@@ -37,6 +37,8 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
   let ordinal = 0;
   let model: string | undefined, size = 0, source = "";
   let documents = 0, messages = 0, tools = 0, pictures = 0, summarized = 0;
+  // Measure only visible transcript text. No prompt, reasoning, tool arguments or file names.
+  const lengths = { Messages: 0, Documents: 0, "Tool results": 0 };
   let input = 0, output = 0;
   let cacheRead: number | undefined, cacheWrite: number | undefined;
   const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
@@ -45,6 +47,7 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
     if (e.type === "compacted") {
       values.length = turns.length = 0;
       documents = messages = tools = pictures = 0;
+      lengths.Messages = lengths.Documents = lengths["Tool results"] = 0;
       sources.clear();
       summarized = e.turns;
     } else if (e.type === "userMessage" && !e.agentPrompt) {
@@ -53,11 +56,17 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
         sources.delete(key);
         sources.add(key);
       }
-      documents += attachedDocuments(e.text)?.files.length ?? 0;
+      const attached = attachedDocuments(e.text);
+      documents += attached?.files.length ?? 0;
+      lengths.Messages += (attached?.caption ?? e.text).length;
+      for (const file of attached?.files ?? []) lengths.Documents += file.text.length;
       ordinal++;
       messages++;
       if (typeof e.pictureCount === "number" && Number.isSafeInteger(e.pictureCount) && e.pictureCount > 0) pictures += e.pictureCount;
-    } else if (e.type === "toolResult") tools++;
+    } else if (e.type === "toolResult") {
+      tools++;
+      lengths["Tool results"] += e.output.length;
+    } else if (e.type === "text") lengths.Messages += e.text.length;
     else if (e.type === "usage") {
       const c = e.context;
       if (!c || !Number.isSafeInteger(c.used) || c.used < 0 || !Number.isSafeInteger(c.size) || c.size <= 0) {
@@ -85,6 +94,9 @@ export function contextHistory(events: readonly StoredChatEvent[]) {
     return previous && previous.message + 1 === turn.message
       ? [{ message: turn.message, delta: turn.used - previous.used }] : [];
   });
-  return { documents, cacheRead: values.length ? cacheRead : undefined, cacheWrite: values.length ? cacheWrite : undefined, sources: [...sources].slice(-3), changes, at: values.length ? at : undefined, values: values.slice(-12), size, remaining: Math.max(0, size - last), messages, tools, pictures, summarized,
+  const total = Object.values(lengths).reduce((a, b) => a + b, 0);
+  const breakdown = Object.entries(lengths).flatMap(([label, length]) =>
+    length ? [{ label, length, part: length / total }] : []);
+  return { breakdown, documents, cacheRead: values.length ? cacheRead : undefined, cacheWrite: values.length ? cacheWrite : undefined, sources: [...sources].slice(-3), changes, at: values.length ? at : undefined, values: values.slice(-12), size, remaining: Math.max(0, size - last), messages, tools, pictures, summarized,
     call: values.length && source === "budget" && count(input) !== undefined && count(output) !== undefined ? { input, output } : undefined };
 }

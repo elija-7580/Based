@@ -53,41 +53,60 @@ export async function bindWorkspace(rt: Pick<McpRuntime, "getState" | "add" | "r
   vault: OAuthVault, server: string, accountID: string, selection: ToolBinding[], shared?: SharedAccountsClient) {
   // Die Anmeldung liegt schon an diesem Server; die Verweise darauf gelten dann gleich für alle Geräte.
   const everywhere = shared?.url() === server ? shared : undefined;
+  const sameSession = shared?.captureSession();
+  const check = () => {
+    if (sameSession && !sameSession()) throw Error("Your Based account changed. Reconnect Google Workspace.");
+  };
   await everywhere?.refresh(true);
+  check();
   await rt.refresh();
+  check();
   const prior: Connection[] = [];
   for (const c of rt.getState().connections) {
     if (!trustedGoogleService(c)) continue;
     const remote = everywhere?.find(c)?.google;
     const link = remote ? { ...remote, server } : readLink(await vault.getSecret(oauthRefFor(c.id)));
+    check();
     if (link?.server === server && link.accountID === accountID && link.service === c.data.catalogID) prior.push(c);
   }
   const ids: string[] = [];
   const added: string[] = [];
   try {
     for (const binding of selection) {
+      check();
       const entry = serverServices.find(s => s.id === binding.service);
       if (!entry) throw Error("Unknown Google service.");
       const previous = prior.find(c => c.data.catalogID === entry.id);
       const c = previous ?? await rt.add(connectionFromCatalog(entry));
+      check();
       if (!previous) added.push(c.id);
       if (!trustedGoogleService(c) || c.data.catalogID !== entry.id || (!previous && c.data.exposeToAgents))
         throw Error("Google service changed.");
       if (everywhere?.canShare()) {
         await everywhere.putConnection(c.id, c.data.url!, { auth: "google", accountID, ...binding });
+        check();
         await vault.setSecret(oauthRefFor(c.id), undefined);
       } else {
         // Ein älterer Verweis am Server gilt nach der neuen Anmeldung nicht mehr.
         if (everywhere?.find(c)) await everywhere.removeConnection(c.id);
+        check();
         await vault.setSecret(oauthRefFor(c.id), JSON.stringify({ basedGoogle: { ...binding, server, accountID } }));
       }
       ids.push(c.id);
     }
-    for (const c of prior) if (!ids.includes(c.id)) await rt.remove(c.id);
+    for (const c of prior) if (!ids.includes(c.id)) {
+      check();
+      await rt.remove(c.id);
+    }
   } catch (e) {
-    for (const id of added) await rt.remove(id).catch(() => undefined);
+    for (const id of added) {
+      if (sameSession && !sameSession()) break;
+      await rt.remove(id).catch(() => undefined);
+    }
     throw e;
   }
+  check();
   const status = await rt.verifyNew(ids);
+  check();
   return ids.filter(id => status[id]?.status === "ready").length;
 }

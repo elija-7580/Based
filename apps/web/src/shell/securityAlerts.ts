@@ -48,7 +48,9 @@ export function watchSecurityAlerts(server: SyncConfig, open: () => void) {
         await navigator.locks.request(key, async () => {
           if (epoch !== generation || !current() || (!document.hidden && document.hasFocus())) return;
           const checked = await readNotices(server);
-          if (epoch !== generation || !current() || checked?.partial || !checked?.urgent.includes(id)
+          if (epoch !== generation) return;
+          if (!current() || !checked || checked.partial) { reset(); return; }
+          if (!checked.urgent.includes(id)
             || (!document.hidden && document.hasFocus()) || !claimNotice(id, Date.now())) return;
           const alert = new Notification("New security notice in Based", { tag: id });
           displayed.set(id, alert);
@@ -57,7 +59,9 @@ export function watchSecurityAlerts(server: SyncConfig, open: () => void) {
             alert.close();
             if (!current()) return;
             const latest = await readNotices(server).catch(() => undefined);
-            if (generation === epoch && current() && latest?.urgent.includes(id)) { window.focus(); open(); }
+            if (generation !== epoch) return;
+            if (!current() || !latest || latest.partial) { reset(); return; }
+            if (latest.urgent.includes(id)) { window.focus(); open(); }
           };
         });
       }

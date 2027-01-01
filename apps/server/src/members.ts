@@ -185,6 +185,8 @@ export interface MembersDeps { work: PasswordWork; members: MemberAccounts; acco
   enroll?: ((m: Member) => RouteResult) | undefined;
   /** Was andere Dateien zu einem Konto wissen (zweiter Faktor, Firmen-Login), für die Liste. */
   extra?: ((id: string) => Record<string, boolean | number>) | undefined;
+  /** Rollenwechsel oder Entfernung, innerhalb der Transaktion. */
+  onCutOff?: (id: string) => void;
   /** Das Konto wurde entfernt; `bySelf`: von der Person selbst gelöscht. */
   onRemoved?: ((id: string, bySelf: boolean) => void) | undefined;
   /** Die Person hat mit einem Einmal-Code ein eigenes Passwort gesetzt. */
@@ -260,6 +262,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   };
   /** Konto endet oder wechselt die Rolle: Anmeldungen, selbst angelegte Zugänge, ausgestellte Codes und Links enden mit. */
   const cutOff = (m: Member): { signedOut: number; links: number } => {
+    deps.onCutOff?.(m.id);
     members.dropCodesBy(m.id);
     return { signedOut: signOutAll(m), links: share.endLinksOf(m.id) };
   };

@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { AgentStore, MAIN_AGENT_ID, Permissions } from "@based/brain";
 import { ServerAgents } from "../src/agent-engine.js";
+import { InteractiveBrowsers } from "../src/interactive-browser.js";
 import { LocalRunTools } from "../src/local-run-tools.js";
 import { PythonPrograms } from "../src/python.js";
 import { startApp } from "./helpers.js";
@@ -76,6 +77,7 @@ it("keeps local tools on the selected device and declines a second route after a
   const [host] = local.forRun(agents, req, env);
   expect(host?.specs.find(s => s.name === "browser_open")?.description).toContain("Prefer a matching Based function");
   expect(host?.specs.some(s => s.name === "local_app_control")).toBe(false);
+  expect((await host!.call("browser_open", {})).text).toContain("Review this action");
   env.BASED_AGENT_DEVICE_ID = "another";
   expect(local.forRun(agents, req, env)).toHaveLength(0);
   expect(await host!.call("browser_snapshot", {})).toMatchObject({ isError: true, text: expect.stringContaining("no longer grants") });
@@ -84,6 +86,9 @@ it("keeps local tools on the selected device and declines a second route after a
   expect(local.forRun(agents, req, env)).toHaveLength(0);
   expect((await host!.call("browser_snapshot", {})).text).toContain("previous action");
   agents.updateRun(id, { writeAttempt: "browser_open" });
+  expect((await host!.call("browser_open", {})).text).toContain("approved action changed");
+  agents.updateRun(id, { grantedCall: { name: "browser_open", arguments: {} } });
+  expect((await host!.call("browser_open", { url: "https://example.org/other" })).text).toContain("approved action changed");
   expect((await host!.call("browser_open", {})).text).toContain("Invalid browser arguments");
   expect((await host!.call("browser_open", {})).text).toContain("previous action");
 });
@@ -97,4 +102,27 @@ it("requires a pinned desktop and stops a prepared browser when another runner t
   expect(hosts.flatMap(h => h.specs.map(s => s.name))).not.toContain("local_app_control");
   agents.updateRun(id, { lease: { owner: "another", until: 9999999999 } });
   expect(await hosts[0]!.call("browser_snapshot", {})).toMatchObject({ isError: true, text: expect.stringContaining("no longer grants") });
+});
+
+it("reuses structured browser state only within the approved account, attempt and device", ({ onTestFinished }) => {
+  const agents = new AgentStore(new WorkspaceStore({ node: "fixture", persistence: new MemoryPersistence() }));
+  const run = agents.createRun({ agentID: MAIN_AGENT_ID, kind: "subagent", title: "Agenda", account: "first", status: "running" });
+  const req = { runID: run.id, agentID: MAIN_AGENT_ID, policy: { mode: "free" as const } };
+  const env = { BASED_AGENT_DEVICE_ID: "mac", BASED_BROWSER_ORIGINS: "https://example.org" };
+  const local = new LocalRunTools();
+  const host = vi.spyOn(InteractiveBrowsers.prototype, "host");
+  const read = vi.spyOn(agents, "run");
+  onTestFinished(() => { host.mockRestore(); read.mockRestore(); });
+  const session = () => {
+    local.forRun(agents, req, env);
+    return host.mock.calls.at(-1)![0];
+  };
+  const first = session();
+  expect(session()).toBe(first);
+  read.mockReturnValue({ ...run, data: { ...run.data, account: "second" } });
+  const second = session();
+  read.mockReturnValue({ ...run, data: { ...run.data, retryCount: 1 } });
+  const retry = session();
+  env.BASED_AGENT_DEVICE_ID = "other";
+  expect(new Set([first, second, retry, session()]).size).toBe(4);
 });

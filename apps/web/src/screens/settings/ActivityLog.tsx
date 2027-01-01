@@ -34,12 +34,12 @@ function Notices({ url, token }: { url: string; token: string }) {
     window.addEventListener("online", refresh);
     return () => { closed = true; window.clearInterval(timer); window.removeEventListener("online", refresh); };
   }, [url, token]);
-  if (!summary || !(summary.locks || summary.signIns || summary.refusals || summary.partial)) return null;
+  if (!summary || !(summary.locks || summary.signIns || summary.refusals || summary.details.length || summary.partial)) return null;
   return <div role="status" data-testid="activity-notices">
     {summary.locks > 0 && <Row label="Server access temporarily blocked" hint={`Groups in the last 24 hours: ${summary.locks}. Review sign-ins below.`} />}
     {summary.signIns > 0 && <Row label="Successful sign-in after repeated failures" hint={`Groups in the last 24 hours: ${summary.signIns}. Review sign-ins below.`} />}
     {summary.refusals > 0 && <Row label="Repeated agent requests declined" hint={`Groups in the last 24 hours: ${summary.refusals}. Review agent activity below.`} />}
-    {summary.details.map(item => <Row key={item.id} label={`${item.label} · ${item.count} requests declined`} hint={`${when(item.first)} – ${when(item.last)}`} />)}
+    {summary.details.map(item => <Row key={item.id} label={`${item.label} · ${item.count} requests ${item.blocked ? "blocked by rules" : "declined"}`} hint={`${when(item.first)} – ${when(item.last)}`} />)}
     {summary.partial && <Note>Some recent activity could not be checked.</Note>}
   </div>;
 }

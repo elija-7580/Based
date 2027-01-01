@@ -75,7 +75,7 @@ function BoundRequest({ snap, projectID, followID, draftKey, onDraftChange, noti
     if (!pictures?.snapshot().images.length) return props.onSubmit?.(text);
     return sendAgentPictures(pictures, text, target, pictureContext?.());
   };
-  return <Composer {...props} pictures={pictures} pictureRecipient={target?.key} pictureIssue={issue} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
+  return <Composer {...props} pictures={pictures} recipientPending={!!pictures && !target} pictureRecipient={target?.key} pictureIssue={issue} {...(pictures ? { onSubmit: submit } : {})} draftKey={draftKey} onDraftChange={onChange} sendDisabled={changed || !!props.sendDisabled}
     notice={!changed ? notice : <>{notice}<div className="thread-actions" role="status">
       <span className="t-desc">{bound ? "Recipient changed." : "Review the recipient of this draft."}</span>
       <BasedButton label={"Use " + label} disabled={!!props.disabled || (!followID && !!projectID && !name)}

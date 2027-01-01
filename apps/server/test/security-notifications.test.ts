@@ -115,3 +115,13 @@ it("groups only confirmed locks and keeps distinct rules and workspaces apart", 
   expect(JSON.stringify(notices)).not.toContain(actor.label);
   expect(securityNotices(log(lock), { ...context, scope: "other" }, now).notices[0]?.id).not.toBe(notices[0]?.id);
 });
+
+it("distinguishes confirmed policy blocks, replayed calls, separate runs and human decisions", () => {
+  const block = (seq: number, call: string, id = "main") => ({
+    ...denial(seq, id), action: "agent_policy_blocked", detail: { tool: "remember", request: call.repeat(64) },
+  });
+  const denied = { ...denial(4), detail: { tool: "remember", request: "c".repeat(64) } };
+  const rows = [block(1, "a"), block(2, "a"), block(3, "a", "other"), denied, { ...denied, seq: 5 }];
+  expect(read(...rows)).toEqual([]);
+  expect(read(...rows, block(6, "b"))).toMatchObject([{ rule: "repeated_policy_block", count: 2, triggered: 6, runID: "main" }]);
+});

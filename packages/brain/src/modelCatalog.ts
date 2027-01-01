@@ -17,8 +17,9 @@ const snapshot = z.strictObject({
     provider: z.string().regex(/^[a-z0-9._-]+$/),
     model: z.string().regex(/^\S+$/),
     access: z.enum(["api", "subscription", "local"]),
+    source: z.string().trim().min(1).optional(),
     contextTokens: limit, outputTokens: limit, images: capability, tools: capability,
-    estimate: z.strictObject({ input: rate, output: rate }).nullable(),
+    estimate: z.strictObject({ input: rate, output: rate, cachedInput: rate.optional() }).nullable(),
   })).min(1),
 });
 type Snapshot = z.infer<typeof snapshot>;
@@ -36,17 +37,19 @@ export function updateModelCatalog(previous: Snapshot, candidate: unknown): Snap
 }
 
 // Internal planning estimates from ContextBudget, ModelEngine and the two native API adapters.
-// No verified provider output limit is available. The engine's default reply size is not such a limit.
+// GPT-4.1 standard API rates and limits: https://developers.openai.com/api/docs/models/gpt-4.1
+// Other provider output limits remain unknown. The engine's default reply size is not such a limit.
 export const MODEL_CATALOG = snapshot.parse({
-  version: 1, asOf: "2027-01-01", source: "Based / ContextBudget, API adapters and ModelPricing",
+  version: 2, asOf: "2027-01-01", source: "Based / ContextBudget, API adapters and ModelPricing",
   currency: "USD", unit: "millionTokens",
   entries: [
     { provider: "anthropic", model: "claude-sonnet-5-5", access: "api", contextTokens: 200000,
       outputTokens: null, images: true, tools: true, estimate: { input: 3, output: 15 } },
     { provider: "anthropic", model: "claude-opus-5-5", access: "api", contextTokens: 200000,
       outputTokens: null, images: true, tools: true, estimate: { input: 5, output: 25 } },
-    { provider: "openai", model: "gpt-4.1", access: "api", contextTokens: 1000000,
-      outputTokens: null, images: true, tools: true, estimate: { input: 3, output: 15 } },
+    { provider: "openai", model: "gpt-4.1", access: "api", contextTokens: 1047576,
+      source: "OpenAI GPT-4.1 API model page",
+      outputTokens: 32768, images: true, tools: true, estimate: { input: 2, output: 8, cachedInput: 0.5 } },
   ],
 });
 
@@ -59,6 +62,6 @@ export function modelDetails(provider: string, model: string, access: Entry["acc
     tools: client.tools === false ? false : entry?.tools ?? null,
     contextTokens: entry?.contextTokens ?? null, outputTokens: entry?.outputTokens ?? null,
     estimate: entry?.estimate ? { ...entry.estimate, currency: catalog.currency, unit: catalog.unit } : null,
-    source: entry ? catalog.source : null, asOf: entry ? catalog.asOf : null, version: catalog.version,
+    source: entry?.source ?? (entry ? catalog.source : null), asOf: entry ? catalog.asOf : null, version: catalog.version,
   };
 }

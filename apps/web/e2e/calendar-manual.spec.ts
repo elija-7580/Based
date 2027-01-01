@@ -23,7 +23,9 @@ const control = async (page: Page, path: string, data: unknown) => expect(((awai
 
 for (const theme of ["light", "dark"] as const) test(`Manual CalDAV setup loads the first event in Calendar and Home (${theme})`, async ({ page }) => {
   await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-  const startMs = Date.now() + 30 * 60_000;
+  // Keep the first event inside today's Home agenda even near midnight.
+  await page.clock.setFixedTime(new Date(new Date().setHours(12, 0, 0, 0)));
+  const startMs = new Date().setHours(12, 30, 0, 0);
   await control(page, "/caldav/clear", {});
   await control(page, "/caldav/add", { title: "Team check-in", uid: "manual-caldav", calendar: "work", startMs, endMs: startMs + 1800000 });
   await page.goto("/#prefs-connections");
@@ -32,6 +34,17 @@ for (const theme of ["light", "dark"] as const) test(`Manual CalDAV setup loads 
     .__basedLocalServerTest({ status: "running", url, token }), { url: stack.server, token: stack.token });
   await page.getByRole("button", { name: "Connect Other calendar account", exact: true }).click();
   const dialog = page.getByTestId("connection-dialog");
+  for (const [width, height] of [[900, 600], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const label of ["Server address", "User name", "Password"]) {
+      const field = dialog.getByLabel(label);
+      await expect(field).toBeVisible();
+      await expect.poll(() => field.evaluate(el => {
+        const { left, right } = el.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      })).toBe(true);
+    }
+  }
   await dialog.getByLabel("Server address").fill(stack.caldav);
   await dialog.getByLabel("User name").fill(stack.user);
   await dialog.getByLabel("Password").fill(stack.password);
@@ -40,6 +53,12 @@ for (const theme of ["light", "dark"] as const) test(`Manual CalDAV setup loads 
   await expect(detail).toContainText("Editing allowed — Work");
   await expect(detail).toContainText("Read only — Holidays");
   await expect(detail).toContainText("Agent access unverified");
+  for (const [width, height] of [[900, 600], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(detail).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Connect (another )?Other calendar account$/i })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  }
   if (process.env.BASED_SCREENSHOTS === "1") {
     for (const [width, height] of [[375, 812], [900, 600], [1280, 820], [1440, 900], [1728, 1000]] as const) {
       await page.setViewportSize({ width, height });

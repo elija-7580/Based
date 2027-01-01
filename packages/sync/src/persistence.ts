@@ -474,6 +474,15 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
+  /** Server-local metadata must commit or roll back with the records it describes.
+   * Runs synchronously before any record changes, inside the existing transaction. */
+  private beforeUpserts?: (records: readonly WireRecord[]) => void;
+  onBeforeUpserts(callback: (records: readonly WireRecord[]) => void): () => void {
+    if (this.beforeUpserts) throw new Error("A write callback is already installed");
+    this.beforeUpserts = callback;
+    return () => { if (this.beforeUpserts === callback) delete this.beforeUpserts; };
+  }
+
   write(upserts: WireRecord[], deletions: RecordKeyString[], tombstones: Map<RecordKeyString, Stamp>, local: boolean, derived = false): void {
     const flag = derived ? LOCAL_DERIVED : local ? 1 : 0;
     this.guard("write", () => {
@@ -496,6 +505,7 @@ export class SqlitePersistence implements Persistence {
         const waits = derived ? this.stillToSend(upserts) : new Set<WireRecord>();
         if (!derived) this.keepBases(upserts, deletions, flag === 1);
         if (staged) this.writeBases(staged);
+        this.beforeUpserts?.(upserts);
         for (const r of upserts) {
           this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
         }

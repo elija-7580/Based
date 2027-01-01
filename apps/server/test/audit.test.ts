@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentStore, answerToolRequest, createToolRequest, putRecord, RUN_TYPE, updateRecord } from "@based/brain";
+import { executeTool, type ToolPolicy, AgentStore, answerToolRequest, createToolRequest, putRecord, RUN_TYPE, updateRecord } from "@based/brain";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { newRecoveryCode } from "../src/account.js";
@@ -206,7 +206,7 @@ describe("activity log", () => {
     await client.syncOnce();
     // Der Server führt Zugestimmtes kurz danach aus; egal ob vor oder nach dem Entfernen, es bleibt kein offener Link.
     expect((await call("DELETE", `/members/v1/accounts/${mara.id}`, TOKEN)).status).toBe(200);
-    await vi.waitFor(() => expect(["done", "failed"]).toContain(new AgentStore(app.sync.store).run(run)?.data.status));
+    await vi.waitFor(() => expect(["done", "failed", "cancelled"]).toContain(new AgentStore(app.sync.store).run(run)?.data.status));
     expect(app.share.state.links.filter((l) => l.revokedAt === undefined)).toEqual([]);
   });
 
@@ -235,7 +235,7 @@ describe("activity log", () => {
     await vi.waitFor(() => expect(host).toHaveBeenCalled());
     if (removed) expect((await call("DELETE", `/members/v1/accounts/${mara.id}`, TOKEN)).status).toBe(200);
     connected();
-    await vi.waitFor(() => expect(new AgentStore(store).run(run)?.data.status).toBe(removed ? "failed" : "done"));
+    await vi.waitFor(() => expect(new AgentStore(store).run(run)?.data.status).toBe(removed ? "cancelled" : "done"));
     expect(sent).toHaveBeenCalledTimes(removed ? 0 : 1);
   });
 
@@ -448,4 +448,49 @@ describe("activity log", () => {
     expect((await again.call("POST", "/account/v1/login", "", { login: OWNER, password: PASSWORD })).status).toBe(201);
     expect(actions(await again.entries())).toEqual(["sign_in"]);
   });
+});
+
+it("retains confirmed security notices across a restart and removes admin access on demotion", async () => {
+  const dir = mkdtempSync(path(tmpdir(), "based-security-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const db = path(dir, "test.sqlite");
+  let now = 1_800_000_000_000;
+  const opts = { db, nowMillis: () => now };
+  const first = await server(opts);
+  await first.setup();
+  const admin = await first.join("admin@example.invalid", "admin");
+  const audit = new AuditLog(first.app.sync.persistence.db, opts.nowMillis);
+  const notices = "/audit/v1/notices";
+  audit.add("access_locked");
+  now += 1_000;
+  audit.add("access_locked");
+  const snapshot = await first.call("GET", notices, admin.token);
+  expect(snapshot.json).toMatchObject({ status: "ok", notices: [{ count: 2, rule: "access_locked" }] });
+  await first.close();
+  const second = await server(opts);
+  expect((await second.call("GET", notices, TOKEN)).json).toEqual(snapshot.json);
+  expect((await second.call("POST", "/members/v1/accounts/" + admin.id + "/role", TOKEN, { role: "member" })).status).toBe(200);
+  expect([401, 403]).toContain((await second.call("GET", notices, admin.token)).status);
+  now += 86_400_000;
+  expect((await second.call("GET", notices, TOKEN)).json.notices).toEqual([]);
+});
+
+it("reports only confirmed rule blocks, omits input and call IDs, and leaves denial intact when logging fails", async () => {
+  const { app, call, entries } = await server();
+  const audit = new AuditLog(app.sync.persistence.db);
+  let policy!: ToolPolicy;
+  audit.guardAgentEngine(req => { policy = req.policy; return undefined; })({
+    runID: "test-run", policy: { mode: "free", rules: () => "deny" },
+  });
+  const invoke = vi.fn(async () => ({ text: "unreachable", isError: false }));
+  const host = { specs: [{ name: "create_page", description: "", inputSchema: {} }], isWrite: () => true, call: invoke };
+  const run = (id: string) => executeTool(host, { id, name: "create_page", arguments: { title: "never recorded" } },
+    policy, new AbortController().signal, () => {});
+  for (const id of ["private-one", "private-one", "private-two"]) expect((await run(id)).isError).toBe(true);
+  expect(JSON.stringify(await entries())).not.toMatch(/never recorded|private-/);
+  const result = await call("GET", "/audit/v1/notices", TOKEN);
+  expect(result.json).toMatchObject({ notices: [{ rule: "repeated_policy_block", count: 2, tool: "create_page" }] });
+  vi.spyOn(audit, "add").mockImplementation(() => { throw new Error("offline"); });
+  expect((await run("private-three")).isError).toBe(true);
+  expect(invoke).not.toHaveBeenCalled();
 });

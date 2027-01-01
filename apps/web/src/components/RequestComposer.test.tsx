@@ -137,3 +137,22 @@ it("mirrors both open views of one conversation, clears on receipt and keeps edi
   expect(send).toHaveBeenLastCalledWith("Again");
   expect([a.value, b.value, full.value]).toEqual(["", "", ""]);
 });
+
+it("waits for the main recipient before offering dictation or file selection while keeping text editable", () => {
+  const store = new AgentStore(new WorkspaceStore({ node: "test", persistence: new MemoryPersistence() }));
+  const host = document.body.appendChild(document.createElement("main"));
+  const root = createRoot(host);
+  cleanup.push(() => { root.unmount(); host.remove(); });
+  const client = {} as import("../worker/client.js").StoreClient;
+  const render = (ready: boolean) => flushSync(() => root.render(<RequestComposer client={client} projectID=""
+    draftKey={mainDraftKey} snap={ready ? store.snapshot() : undefined} showDetails={false} onSubmit={vi.fn()} />));
+  const controls = () => ["Attach", "Dictate"].map(label => {
+    const button = host.querySelector<HTMLButtonElement>('[aria-label="' + label + '"]')!;
+    return button.disabled || button.getAttribute("aria-disabled") === "true";
+  });
+  render(false);
+  expect(host.querySelector("textarea")!.disabled).toBe(false);
+  expect(controls()).toEqual([true, true]);
+  render(true);
+  expect(controls()).toEqual([false, false]);
+});

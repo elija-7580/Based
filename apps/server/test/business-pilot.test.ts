@@ -58,3 +58,47 @@ it("three independent stores retain scoped offline changes across a server resta
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("retains offline edits across an address reassignment and resumes only in the original organisation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-address-pilot-"));
+  const start = (name: string) => createApp({ db: join(dir, name + ".sqlite"), token: TOKEN, scheduleEvery: false, compactEvery: false, log: silentLogger });
+  const file = openNodeDatabase(join(dir, "client.sqlite"));
+  let app = start("first");
+  try {
+    const { port } = await app.listen(0, "127.0.0.1");
+    const id = app.pages.create({ title: "Lunora", markdown: "" });
+    const { store, persistence } = openWorkspace(file, { node: "pilot" });
+    const connect = (token = TOKEN) => new SyncClient(store, persistence, { baseURL: "http://127.0.0.1:" + port, token });
+    await connect().syncOnce();
+    await app.close();
+    store.setText(id, "Private offline edit");
+    app = start("second");
+    await app.listen(port, "127.0.0.1");
+    const other = app.pages.create({ title: "Lunora", markdown: "" });
+    const before = app.sync.seq;
+    await expect(connect().syncOnce()).rejects.toThrow("Workspace or account changed");
+    expect(app.sync.seq).toBe(before);
+    expect(store.blocks.has(other)).toBe(false);
+    await app.close();
+    app = start("first");
+    await app.listen(port, "127.0.0.1");
+    const guest = app.share.createUser("Ari");
+    app.share.setGrant(guest.id, id, "edit", OWNER);
+    await expect(connect(app.share.issueUserToken(guest.id)!).syncOnce()).rejects.toThrow("Workspace or account changed");
+    expect(plainText(store.blocks.get(id)!.text)).toBe("Private offline edit");
+    const prior = app.sync.seq;
+    await connect().syncOnce();
+    expect(app.sync.seq).toBeGreaterThan(prior);
+    const fresh = openNodeDatabase(join(dir, "second-device.sqlite"));
+    try {
+      const second = openWorkspace(fresh, { node: "pilot-other" });
+      await new SyncClient(second.store, second.persistence, { baseURL: "http://127.0.0.1:" + port, token: TOKEN }).syncOnce();
+      expect(plainText(second.store.blocks.get(id)!.text)).toBe("Private offline edit");
+      expect(second.store.blocks.has(other)).toBe(false);
+    } finally { fresh.close(); }
+  } finally {
+    await app.close();
+    file.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

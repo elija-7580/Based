@@ -30,6 +30,7 @@ const decision = z.looseObject({
 });
 const follow = z.looseObject({
   sinceMs: z.number(), dueMs: z.number(), channels: z.array(z.string()), runID: z.string().optional(),
+  discardedAtDueMs: z.number().optional(),
   contact: z.string().optional(), project: z.string().optional(), period: z.string().optional(), thread: z.string().optional(),
   confirmations: z.array(z.looseObject({ sinceMs: z.number(), dueMs: z.number(), sentMs: z.number(), runID: z.string().optional() })).optional(),
   state: z.enum(["waiting", "paused", "done", "answered"]),
@@ -41,6 +42,7 @@ type Follow = z.infer<typeof follow>;
 export type CommitmentAction = { taskRowID: string; runID?: string } & (
   | { op: "resolve"; choice: "accept" | "keep" | "separate" | "later"; key: string }
   | { op: "follow" | "snooze"; dueMs: number }
+  | { op: "discard"; key: string }
   | { op: "confirm_sent"; key: string; dueMs: number; sentMs: number }
   | { op: "pause" | "answered" | "done" | "undo" }
 );
@@ -153,7 +155,7 @@ const scope = ["contactID", "projectID", "periodID"] as const;
 const consistent = (items: BriefingItem[]) => scope.every(k => new Set(items.flatMap(item => item[k] ? [item[k]] : [])).size <= 1);
 const fingerprint = (item: BriefingItem) => derivedID("deadline-evidence", item.id, item.href, item.revision ?? "", item.title, item.detail ?? "", String(item.atMs), String(item.dueMs), ...scope.map(k => item[k] ?? ""));
 
-function conflict(currentMs: number, items: BriefingItem[], nowMs: number, a: Agreement, channels: Map<BriefingItem, string>): CommitmentState["conflict"] {
+function conflict(currentMs: number, title: string, items: BriefingItem[], nowMs: number, a: Agreement, channels: Map<BriefingItem, string>): CommitmentState["conflict"] {
   const previous = a.decisions.at(-1);
   if (previous?.choice === "later" && nowMs < previous.atMs + DAY_MS) return;
   // Deferring a new proposal must not revive older, already rejected alternatives.
@@ -166,12 +168,12 @@ function conflict(currentMs: number, items: BriefingItem[], nowMs: number, a: Ag
   const sourceKey = (i: BriefingItem) => derivedID("choice-source", channels.get(i)!, fingerprint(i), i.direction ?? "", i.reply ?? "");
   const evidence = [...new Map(dates.map(i => [sourceKey(i), i])).values()].sort((a, b) => a.atMs - b.atMs || sourceKey(a).localeCompare(sourceKey(b), "en"));
   const proposedMs = alternatives[0]!.dueMs!;
-  const key = derivedID("deadline-choice", a.taskRowID, day(currentMs), previous?.choice === "later" ? String(previous.atMs) : "", ...evidence.map(sourceKey));
+  const key = derivedID("deadline-choice", a.taskRowID, title, String(currentMs), day(currentMs), previous?.choice === "later" ? String(previous.atMs) : "", ...evidence.map(sourceKey));
   const label = (at: number) => new Date(at).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
   return { currentMs, proposedMs, evidence, key, question: "Keep " + label(currentMs) + " or move the deadline to " + label(proposedMs) + "?" };
 }
 
-function followUp(f: Follow, items: BriefingItem[], channels: readonly BriefingSource[], nowMs: number, title: string, quiet: boolean): CommitmentState["followUp"] {
+function followUp(f: Follow, items: BriefingItem[], origins: Map<BriefingItem, string>, channels: readonly BriefingSource[], nowMs: number, title: string, quiet: boolean): CommitmentState["followUp"] {
   const result = (status: NonNullable<CommitmentState["followUp"]>["status"], reason: string) => ({ status, dueMs: f.dueMs, reason });
   if (f.state === "done") return result("done", "Follow-up ended.");
   if (f.state === "answered") return result("answered", "You confirmed a reply.");
@@ -183,7 +185,9 @@ function followUp(f: Follow, items: BriefingItem[], channels: readonly BriefingS
     // A task comment lacks project metadata. An exact contact on this task suffices,
     // unless the project or period explicitly differs. An unaddressed task alone never suffices.
     const person = f.contact && i.contactID;
-    const sameThread = !f.contact && f.thread && f.thread === derivedID("answer-thread", i.href);
+    const sameThread = !f.contact && f.thread && f.channels.includes(origins.get(i)!) &&
+      channels.some(s => s.source === "mail" && channelID(s) === origins.get(i)) &&
+      f.thread === derivedID("answer-thread", i.href);
     if (i.direction === "in" && i.reply === "answer" && (person || sameThread) &&
         (!f.project || i.projectID || person) && (!f.period || i.periodID)) {
       return result("answered", "A matching reply arrived. Any earlier draft is out of date.");
@@ -197,6 +201,7 @@ function followUp(f: Follow, items: BriefingItem[], channels: readonly BriefingS
     return result("unknown", "Reply status unknown. A channel or part of the waiting period is unavailable.");
   }
   if (uncertain || (!f.contact && !f.thread)) return result("unknown", "Reply status unknown. Check the person and topic.");
+  if (f.discardedAtDueMs === f.dueMs) return result("due", "Draft discarded. Do not prepare another draft for this reminder.");
   return { ...result("due", "No matching reply in the checked channels."), draft: "Hi, do you have an update on “" + title.slice(0, 160) + "”?" };
 }
 
@@ -228,12 +233,12 @@ export function commitmentStates(store: WorkspaceStore, sources: readonly Briefi
     if (!row) continue;
     const a = read(store, taskRowID) ?? { v: 1, taskRowID, decisions: [] };
     const state: CommitmentState = { taskRowID, title: row.title };
-    const q = row.currentMs === undefined ? undefined : conflict(row.currentMs, items, nowMs, a, origins);
+    const q = row.currentMs === undefined ? undefined : conflict(row.currentMs, row.title, items, nowMs, a, origins);
     if (q) state.conflict = (received ??= acknowledgements(store, nowMs)).asked.has(q.key) ?
       { ...q, asked: true, question: "Already asked. Awaiting a choice between " + day(q.currentMs) + " and " + day(q.proposedMs) + "." } : q;
     const f = a.follow && ((received ??= acknowledgements(store, nowMs)).answered(taskRowID, a.follow)
       ? { status: "answered" as const, dueMs: a.follow.dueMs, reason: "A matching reply arrived. Any earlier draft is out of date." }
-      : followUp(a.follow, items, channels, nowMs, row.title, quiet));
+      : followUp(a.follow, items, origins, channels, nowMs, row.title, quiet));
     if (f && a.follow) {
       state.followUp = f.status === "due"
         ? { ...f, key: derivedID("follow-cycle", taskRowID, String(a.follow.sinceMs), String(f.dueMs), row.title, ...[...new Set(channels.map(channelID))].sort()) }
@@ -287,19 +292,25 @@ export function changeCommitment(store: WorkspaceStore, sources: readonly Briefi
   } else {
     const f = a.follow;
     if (!f || f.state === "done" || f.state === "answered") throw new Error("No active follow-up for this task.");
-    if (action.op === "confirm_sent") {
+    if (action.op === "discard") {
+      const currentDraft = current?.followUp;
+      if (!currentDraft?.draft || currentDraft.key !== action.key) throw new Error("Review the current draft before discarding it.");
+      f.discardedAtDueMs = f.dueMs;
+    } else if (action.op === "confirm_sent") {
       // Only a deliberate confirmation of this cycle, never a draft, app launch or retry.
       if (current?.followUp?.status !== "due" || current.followUp.key !== action.key ||
           !Number.isSafeInteger(action.sentMs) || action.sentMs < f.dueMs || action.sentMs > nowMs) {
         throw new Error("Review the current follow-up and confirm when you sent the message.");
       }
       (f.confirmations ??= []).push({ sinceMs: f.sinceMs, dueMs: f.dueMs, sentMs: action.sentMs, ...origin });
+      delete f.discardedAtDueMs;
       f.sinceMs = action.sentMs;
       f.dueMs = action.dueMs;
       f.channels = [...new Set(sources.filter(isChannel).map(channelID))];
     } else if (action.op === "snooze") {
       if (current?.followUp?.status === "answered") throw new Error("A reply has already arrived.");
       f.dueMs = action.dueMs;
+      delete f.discardedAtDueMs;
       f.state = "waiting";
     } else f.state = action.op === "pause" ? "paused" : action.op;
   }
@@ -315,8 +326,8 @@ export function commitmentLines(states: readonly CommitmentState[]): string[] {
     const prefix = "- " + JSON.stringify(s.title.slice(0, 160)) + " (row id: " + s.taskRowID + ") ";
     const q = s.conflict, f = s.followUp;
     if (q) lines.push(prefix + q.question + (q.asked ? " Do not repeat this question." : " Keep, accept, separate cases or ask later.") + " Choice key " + q.key + ". Evidence " +
-      JSON.stringify(q.evidence.map(i => ({ href: i.href, at: i.atMs, day: day(i.dueMs!), contact: i.contactID, project: i.projectID, period: i.periodID, direction: i.direction }))));
-    if (f?.status === "due" || f?.status === "unknown") lines.push(prefix + f.reason + (f.draft ? " Unsent draft " + JSON.stringify(f.draft) + " Follow-up key " + f.key + "." : ""));
+      JSON.stringify(q.evidence.map(i => ({ href: i.href, at: i.atMs, day: day(i.dueMs!), contact: i.contactID, project: i.projectID, period: i.periodID, direction: i.direction, evidence: i.reply === "answer" ? "confirmation by sender" : "proposal only" }))));
+    if (f?.status === "due" || f?.status === "unknown") lines.push(prefix + f.reason + (f.draft ? " Unsent draft " + JSON.stringify(f.draft) : "") + (f.key ? " Follow-up key " + f.key + "." : ""));
     return lines;
   });
 }

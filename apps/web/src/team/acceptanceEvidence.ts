@@ -49,7 +49,7 @@ function criteria(snap: AgentSnapshot, planID: string, runID: string | undefined
     if (!run || run.data.planID !== plan.id || run.data.planNodeID !== node.id || run.data.projectID !== projectID) return [];
     const d = run.data;
     const result = plan.data.status === "started" && d.status === "done" && typeof d.result === "string" && d.result.trim() ? d.result : undefined;
-    const version = result && derivedID("run-output", JSON.stringify([run.id, run.createdAt, d.startedAt, d.endedAt, d.retryCount, d.autoRetries, node.title, node.instructions, result]));
+    const version = result && derivedID("run-output", JSON.stringify([run.id, run.createdAt, run.updatedAt, d.startedAt, d.endedAt, d.retryCount, d.autoRetries, node.title, node.instructions, result]));
     // Store.cleanNodes deduplicates entries. Derive IDs by content, so a reordered list cannot transfer a mark.
     const labels = new Set(node.acceptance!.filter((a): a is string => typeof a === "string" && !!a.trim()).map(a => a.trim()));
     return [...labels].map((title): Criterion => {
@@ -96,7 +96,19 @@ function createNotebook(client: StoreClient) {
   const notify = () => { revision++; listeners.forEach(fn => fn()); };
   const read = (planID: string, runID?: string) => {
     const { agents, status, ready } = client.getState();
-    return !ready || isGuest() || status.state === "readonly" || !agents ? [] : criteria(agents, planID, runID, notes);
+    if (!ready || isGuest() || status.state === "readonly" || !agents) return [];
+    // Revocation also applies to the observation text in earlier reviews. Never
+    // promote an older receipt if the most recent one has become inaccessible.
+    const { titles } = client.getState();
+    const visible = (entry: Receipt) => entry.artifact !== "page" || titles.has(entry.revision.split(" · ")[0]!);
+    return criteria(agents, planID, runID, notes).map(item => {
+      const previous = item.previous.filter(visible);
+      if (item.receipt && !visible(item.receipt)) {
+        const { receipt: _hidden, ...rest } = item;
+        return { ...rest, previous, status: "unchecked" as const };
+      }
+      return { ...item, previous };
+    });
   };
   return {
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },

@@ -75,8 +75,14 @@ function inThread(file: string, bytes: Uint8Array, request: PdfRequest, hardMs: 
   return new Promise((resolve, reject) => {
     const worker = new Worker(THREAD, { eval: true, execArgv: [], workerData: { lib: file, bytes, request }, transferList: [bytes.buffer as ArrayBuffer], resourceLimits: { maxOldGenerationSizeMb: MEMORY_MB } });
     const end = (f: () => void) => { clearTimeout(timer); f(); void worker.terminate(); };
+    const deadline = performance.now() + hardMs;
     const timer = setTimeout(() => end(() => reject(new PdfTimeout())), hardMs);
-    worker.once("message", (m: { result?: PdfResult; error?: string }) => end(() => (m.result ? resolve(m.result) : reject(new Error(m.error)))));
+    worker.once("message", (m: { result?: PdfResult; error?: string }) => end(() => {
+      // A large result can finish deserializing after the deadline, before the timer gets a turn.
+      if (performance.now() >= deadline) reject(new PdfTimeout());
+      else if (m.result) resolve(m.result);
+      else reject(new Error(m.error));
+    }));
     worker.once("error", (e) => end(() => reject(e)));
     worker.once("exit", () => end(() => reject(new Error("The PDF could not be read."))));
   });

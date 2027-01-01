@@ -128,3 +128,62 @@ it("indexes a late comparison in the main artifact shelf and removes it when lea
     await vi.waitFor(() => expect(ui.text()).toContain("0 artifacts"));
   } finally { ui.unmount(); host.dispose(); }
 });
+
+it("rejects a stale main form when the original question has been replaced", async () => {
+  const { store, host, client } = fixture();
+  try {
+    const id = store.say("Plan?").id;
+    store.updateRun(id, { status: "done", result });
+    const target = formReply(client, store.run(id)!, store.runs())(code);
+    store.updateRun(id, { status: "done", result: "No further questions." });
+    expect(await target.send("Plan\nProject: North\n\n" + reviewQuestion)).toBe(false);
+    expect(store.runs()).toHaveLength(1);
+  } finally { host.dispose(); }
+});
+
+it("keeps the expanded request and its answer on the same card while a parallel run stops", () => {
+  const { store, client, host } = fixture();
+  const project = store.createProject("Workshop", { createLead: true });
+  const task = store.createTask("Check agenda", { projectID: project.id });
+  const other = store.messageProject(project.id, "Check venue", project.data.lead!);
+  store.apply(task.id, { type: "understand" });
+  const ask = { id: "ask", type: "ask" as const, question: "Which date?", options: ["Tuesday", "Friday"], reason: "", confidence: 1 };
+  store.apply(task.id, { type: "planned", plan: { actions: [ask] }, decisions: { ask: "ask" }, next: "question",
+    question: { actionID: ask.id, text: ask.question, options: ask.options } });
+  const runner = { confirm: vi.fn(), dismiss: vi.fn(), answer: vi.fn(), retry: vi.fn(), undo: vi.fn() };
+  Object.assign(client, { getState: () => ({ agents: store.snapshot() }) });
+  const draw = () => projectThread(store.snapshot(), project.id).map(entry => <RequestEntry key={entry.key} entry={entry}
+    client={client} runner={runner} projectName={() => project.name} writable disabled={false} busy={false} act={vi.fn()} onNavigate={vi.fn()} />);
+  const ui = mount(draw());
+  try {
+    const card = ui.host.querySelector('[data-object="task:' + task.id + '"]');
+    ui.press("Request history");
+    expect(card?.querySelector("ol")?.textContent).toContain("Asked back");
+    expect(ui.button("Tuesday")).toBeTruthy();
+    store.apply(task.id, { type: "answer", option: "Tuesday", questionAt: store.snapshot().tasks.find(t => t.id === task.id)!.data.updatedAt });
+    store.updateRun(other.id, { status: "cancelled", result: "Stopped" });
+    ui.render(draw());
+    expect(ui.host.querySelectorAll("article.thread-entry")).toHaveLength(2);
+    expect(ui.host.querySelector('[data-object="task:' + task.id + '"]')).toBe(card);
+    expect(card?.querySelector("ol")?.textContent).toContain("Answered: Tuesday");
+    expect(ui.button("Tuesday")).toBeUndefined();
+    expect(ui.host.querySelector('[data-status="cancelled"]')).toBeTruthy();
+    expect(runner.confirm).not.toHaveBeenCalled();
+  } finally { ui.unmount(); host.dispose(); }
+});
+
+it("keeps a single main reply when two senders submit different values before the screen refreshes", async () => {
+  const { store, host, client } = fixture();
+  try {
+    const id = store.say("Plan?").id;
+    store.updateRun(id, { status: "done", result });
+    const first = formReply(client, store.run(id)!, store.runs())(code);
+    const second = formReply(client, store.run(id)!, store.runs())(code);
+    const text = (value: string) => "Plan\nProject: " + value + "\n\n" + reviewQuestion;
+    const receipts = await Promise.all([first.send(text("North")), second.send(text("South"))]);
+    expect(receipts.filter(Boolean)).toHaveLength(1);
+    expect(store.runs()).toHaveLength(2);
+    expect(store.run(first.key)?.data.instructions).toBe(text(receipts[0] ? "North" : "South"));
+    expect(formReply(client, store.run(id)!, store.runs())(code).answered).toBe(true);
+  } finally { host.dispose(); }
+});

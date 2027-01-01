@@ -24,13 +24,15 @@ import { PagePickerDialog } from "../components/MoveDialog.js";
 import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import { connectIntent } from "../connections/intent.js";
-import type { BulkResult, CompanyItem, ContactSuggestion, CustomersOverview, Encounter, CustomersQuery, DealFilter, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
-import { contactConflicts, salesCSV, companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV } from "./csv.js";
+import type { BulkResult, CompanyItem, ReviewAction, TransferDeal, ContactSuggestion, CustomersOverview, Encounter, CustomersQuery, DealFilter, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
+import { toCSV, dealHeaders, dealsFromCSV, dealsCSV, contactConflicts, salesCSV, companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV } from "./csv.js";
 import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
 import { CONTACTED, DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type Contacted, type ListName, type Sort } from "./model.js";
 import { LinkedTask } from "../components/LinkedTask.js";
+import { workspaceKey } from "../shell/localWorkspace.js";
+import { SalesViews } from "./SalesViews.js";
 import { MailSuggestions } from "./MailSuggestions.js";
 import { companyGroups } from "./companyGroups.js";
 import { MergeForm } from "./MergeForm.js";
@@ -89,14 +91,16 @@ const dealNeeds = (d: DealItem, now: number): string =>
 
 function DealProject({ client, deal, onNavigate }: { client: StoreClient; deal: DealItem; onNavigate: (r: Route) => void }) {
   const [name, setName] = useState(deal.title);
+  const [kickoff, setKickoff] = useState("");
+  const [day, setDay] = useState("");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const create = async () => {
-    if (busy || !name.trim()) return;
+    if (busy || !name.trim() || (kickoff && !day)) return;
     setBusy(true);
     try {
-      const id = await client.customers<string>({ op: "handoffDeal", rowID: deal.rowID, name });
+      const id = await client.customers<string>({ op: "handoffDeal", rowID: deal.rowID, name, ...(kickoff ? { kickoffDay: day } : {}) });
       onNavigate({ name: "project", id });
     } catch (e) { setError(message(e)); setBusy(false); }
   };
@@ -104,18 +108,23 @@ function DealProject({ client, deal, onNavigate }: { client: StoreClient; deal: 
   return <BasedInlineForm title="Start project" subtitle="Link this deal and its customer. If you already started a project here, it will open instead."
     busy={busy} onClose={() => setOpen(false)} onSubmit={() => void create()} actions={<>
       <BasedButton label="Cancel" disabled={busy} onClick={() => setOpen(false)} />
-      <BasedButton label="Create or open project" variant="primary" busy={busy} disabled={!name.trim()} onClick={() => void create()} />
+      <BasedButton label="Create or open project" variant="primary" busy={busy} disabled={!name.trim() || (!!kickoff && !day)} onClick={() => void create()} />
     </>}>
     <BasedField label="Project name" value={name} onChange={setName} autoFocus />
+    <BasedPicker label="Project template" value={kickoff} options={[{ id: "", label: "Blank" }, { id: "kickoff", label: "Client kickoff" }]} onChange={setKickoff} />
+    {kickoff ? <>
+      <BasedField label="Follow-up date (YYYY-MM-DD)" value={day} onChange={setDay} />
+      <p className="t-desc">New projects include one follow-up assigned to you in Tasks. No message will be sent.</p>
+    </> : null}
     {error ? <p className="t-desc" role="alert">{error}</p> : null}
   </BasedInlineForm>;
 }
 
 /** „Sales“: Zahlen je Pipeline, dann was als Nächstes dran ist. */
 function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, overview }: { overview: CustomersOverview; client: StoreClient; state: ShellState; now: number; onNavigate: (r: Route) => void; onNewPipeline: () => void; onCount: (n: number | undefined) => void }) {
-  const [data, setData] = useState<SalesOverview>();
+  const [report, setReport] = useState<{ scope: string; data: SalesOverview }>();
   const [failed, setFailed] = useState(false);
-  const [result, setResult] = useState<{ seen: Encounter[]; callID: string; list: ContactSuggestion[] }>();
+  const [result, setResult] = useState<{ seen: Encounter[]; callID: string; list: ContactSuggestion[]; actions: ReviewAction[] }>();
   const [suggestionError, setSuggestionError] = useState(false);
   const [tick, setTick] = useState(0);
   const revision = useObjectRevision(client);
@@ -123,33 +132,36 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
   const [mail, setMail] = useState<Encounter[]>([]);
   const [review, setReview] = useState<string>();
   const [filter, setFilter] = useState<DealFilter>();
-  const [team, setTeam] = useListPreference("sales.team");
-  const [owner, setOwner] = useListPreference("sales.owner");
-  const [period, setPeriod] = useListPreference("sales.close");
+  const [team, setTeam] = useListPreference(workspaceKey("sales.team"));
+  const [owner, setOwner] = useListPreference(workspaceKey("sales.owner"));
+  const [period, setPeriod] = useListPreference(workspaceKey("sales.close"));
   const month = new Date(now);
   const fromMs = new Date(month.getFullYear(), month.getMonth(), 1).getTime();
   const untilMs = new Date(month.getFullYear(), month.getMonth() + 1, 1).getTime();
+  const scope = JSON.stringify([team, owner, period, period ? fromMs : 0]);
+  const data = report?.scope === scope ? report.data : undefined;
   const [task, setTask] = useState<string>();
   const [callID, setCallID] = useState("");
   const [calls, setCalls] = useState<{ id: string; title: string; atMs: number }[]>();
   const seen = useMemo(() => [...calendar, ...mail], [calendar, mail]);
-  const suggested = result?.seen === seen && result.callID === callID ? result.list : [];
+  const reviewResult = result?.seen === seen && result.callID === callID ? result : undefined;
+  const suggested = reviewResult?.list ?? [];
   const readOnly = state.status.state === "readonly";
   useEffect(() => {
     if (!state.ready) return;
     setSuggestionError(false);
     if (readOnly || (!seen.length && !callID)) return;
     let live = true;
-    client.customers<ContactSuggestion[]>({ op: "suggest", seen, ...(callID ? { callID } : {}) }).then((list) => { if (live) setResult({ seen, callID, list }); }, () => { if (live) { setResult(undefined); setSuggestionError(true); } });
+    client.customers<{ list: ContactSuggestion[]; actions: ReviewAction[] }>({ op: "reviewSuggestions", seen, ...(callID ? { callID } : {}) }).then((response) => { if (live) setResult({ seen, callID, ...response }); }, () => { if (live) { setResult(undefined); setSuggestionError(true); } });
     return () => { live = false; };
   }, [client, state.ready, state.titles, revision, seen, tick, callID, readOnly]);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     setFailed(false);
-    client.customers<SalesOverview>({ op: "sales", scope: { team, owner, ...(period === "month" ? { fromMs, untilMs } : {}) }, ...(filter ? { filter } : {}) }).then((d) => { if (live) { setData(d); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) { setFailed(true); onCount(undefined); } });
+    client.customers<SalesOverview>({ op: "sales", scope: { team, owner, ...(period === "month" ? { fromMs, untilMs } : {}) }, ...(filter ? { filter } : {}) }).then((d) => { if (live) { setReport({ scope, data: d }); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) { setFailed(true); onCount(undefined); } });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, revision, onCount, tick, filter, now, owner, team, period, fromMs, untilMs]);
+  }, [client, state.ready, state.titles, revision, onCount, tick, filter, now, owner, team, period, fromMs, untilMs, scope]);
   useEffect(() => () => onCount(undefined), [onCount]);
   if (failed) return <LoadFailure label="sales activity" retry={() => setTick((n) => n + 1)} />;
   if (!data) return <p className="t-desc" aria-busy="true">Loading…</p>;
@@ -157,7 +169,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
   const selected = suggested.find(c => c.email === review);
   return (
     <>
-      {!data.pipelines.length && !data.reconnects.length && !suggested.length ? (
+      {!data.pipelines.length && !data.reconnects.length && !suggested.length && !reviewResult?.actions?.length ? (
         <div className="cust-empty" data-testid="customers-empty">
           <p className="t-desc">Nothing to follow up yet. Sales adds up your pipelines (open value and forecast by stage), lists deals whose next step is due, and people you want to stay in touch with.</p>
           <BasedButton label="New pipeline" onClick={onNewPipeline} />
@@ -169,6 +181,12 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
         <BasedButton label="Export totals" variant="ghost" onClick={() => saveFile("sales.csv", salesCSV(data.pipelines))} />
         <BasedPicker label="Close date" value={period} options={[{ id: "", label: "All dates" }, { id: "month", label: "This month" }]} onChange={setPeriod} />
       </BasedToolbar> : null}
+      {data.pipelines.length ? <SalesViews current={{ team, owner, period }} apply={view => {
+        setFilter(undefined);
+        setTeam(view.team);
+        setOwner(view.owner);
+        setPeriod(view.period);
+      }} /> : null}
       {data.pipelines.map((p) => (
         <section key={JSON.stringify([p.id, p.currency])} className="cust-section cust-list" aria-label={`Forecast: ${p.name}`} data-testid="sales-pipeline">
           <div className="cust-section-head">
@@ -250,6 +268,21 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
           : <BasedButton label="Choose a call to review" onClick={() => void client.customers<{ id: string; title: string; atMs: number }[]>({ op: "reviewCalls" }).then(setCalls, () => setSuggestionError(true))} />}
       </> : null}
       {suggestionError ? <LoadFailure label="suggested people" retry={() => setTick(n => n + 1)} /> : null}
+      {!readOnly && reviewResult?.actions?.length ? <section className="cust-section cust-list" aria-label="Suggested updates">
+        <h2 className="t-section">Suggested updates</h2>
+        <ul className="group">{reviewResult.actions.map(({ event, person, colleague, deal }) => (
+          <li key={deal ? JSON.stringify([deal.rowID, deal.field]) : JSON.stringify([person.id, colleague?.id])}>
+            <RowLink to={event.source!.kind === "mail" ? { name: "mail", thread: event.source!.id } : event.source!.kind === "call" ? { name: "call", id: event.source!.id } : { name: "calendar", event: event.source!.id }} onNavigate={onNavigate} label={event.title}>
+              <span className="grow cust-text"><strong>{event.title}</strong><span className="t-desc">{fullDate(event.atMs)} · {person.name}</span></span>
+            </RowLink>
+            {colleague ? <BasedButton label={`Link ${person.name} and ${colleague.name} as colleagues`} onClick={() => {
+              void client.customers<{ error?: string }>({ op: "link", fromID: person.id, toID: colleague.id, type: "crmRelColleague" })
+                .then(r => r.error ? setSuggestionError(true) : setTick(n => n + 1), () => setSuggestionError(true));
+            }} /> : null}
+            {deal ? <BasedButton label={`Review ${deal.title} in ${deal.pipeline} · ${deal.current} → ${deal.candidate}`} onClick={() => onNavigate({ name: "page", id: deal.rowID })} /> : null}
+          </li>
+        ))}</ul>
+      </section> : null}
       {!readOnly && suggested.length ? (
         <section className="cust-section cust-list" aria-label="Suggested people" data-testid="sales-suggested">
           <h2 className="t-section">Suggested people</h2>
@@ -317,7 +350,7 @@ function SortHead({ label, column, sort, onSort }: { label: string; column: Sort
 export const CustomersScreen = guarded("CustomersScreen", CustomersScreenContent);
 function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; view: string | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const at = parseView(view);
-  const [groupID, setGroupID] = useListPreference("companies.pipeline");
+  const [groupID, setGroupID] = useListPreference(workspaceKey("companies.pipeline"));
   const { data, failed, reload } = useOverview(client, state, at.list === "companies" ? groupID : undefined);
   // Steht die Leiste des Bereichs (Companies, People, Follow-ups, Pipelines), fällt derselbe Umschalter im Kopf weg.
   const sideShown = useAreaSidebarShown();
@@ -327,11 +360,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   // Telefonregister fürs iPhone (CardDAV vom Server)
   const [phone, setPhone] = useState(false);
   // Suche und Archiv bleiben stehen, wenn man eine Person öffnet und zurückkommt (dieser Tab, diese Sitzung).
-  const [query, setQuery] = useListPreference("people.search");
-  const [shelf, setShelf] = useListPreference("people.shelf");
+  const [query, setQuery] = useListPreference(workspaceKey("people.search"));
+  const [shelf, setShelf] = useListPreference(workspaceKey("people.shelf"));
   const archived = shelf === "archived";
   const setArchived = (on: boolean) => setShelf(on ? "archived" : "");
-  const [contactedID, setContacted] = useListPreference("people.contacted", "any");
+  const [contactedID, setContacted] = useListPreference(workspaceKey("people.contacted"), "any");
   const contacted: Contacted = CONTACTED.find((c) => c.id === contactedID)?.id ?? "any";
   // Ist beim Zurückkommen nichts mehr archiviert (die letzte Person gelöscht oder zurückgeholt), wieder alle zeigen.
   const opened = useRef(false);
@@ -341,11 +374,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     if (archived && !(at.list === "companies" ? data.companies : data.people).some((r) => r.archived)) setArchived(false);
   }, [data]);
   const [sort, setSortState] = useState<Sort>(keptSort);
-  const [lastCompany, setLastCompany] = useListPreference("companies.return");
+  const [lastCompany, setLastCompany] = useListPreference(workspaceKey("companies.return"));
   const restore = useRef(at.list === "companies" ? lastCompany : "");
   const [shown, setShown] = useState(PAGE);
   const [mapping, setMapping] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<{ conflicts?: string[]; columns?: string[]; remap?: (fields: Record<string, string>) => void; invalid?: string; file: string; count: number; skipped: number; sample: string[]; apply: () => Promise<void> }>();
+  const [preview, setPreview] = useState<{ deals?: boolean; refresh?: () => void; conflicts?: string[]; columns?: string[]; remap?: (fields: Record<string, string>) => void; invalid?: string; file: string; count: number; skipped: number; sample: string[]; apply: () => Promise<void> }>();
   const [editing, setEditing] = useState<Editing>();
   // „Neu… → Person / Company“ aus der Hülle (shell/createIntent.ts)
   useCreateIntent("person", () => setEditing({ kind: "contact" }));
@@ -354,7 +387,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const [followUps, setFollowUps] = useState<number>();
   const now = useNow(60_000);
   const fileRef = useRef<HTMLInputElement>(null);
-  const importing = useRef<"companies" | "contacts">("companies");
+  const importing = useRef<"companies" | "contacts" | "deals">("companies");
   const rootRef = useRef<HTMLDivElement>(null);
   // j/k und Pfeile wandern durch die Zeilen, Enter öffnet (shell/areaKeys.ts). Vorschläge aus dem Kalender sind
   // Zeilen mit ihrem Knopf „Add“; auf dem Board einer Pipeline führt j zur Karte, die Pfeile gehören dort dem Board.
@@ -402,7 +435,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     catch (e) { setNotice(message(e)); }
     finally { setSaving(false); }
   };
-  const pickFile = (kind: "companies" | "contacts") => {
+  const pickFile = (kind: "companies" | "contacts" | "deals") => {
     importing.current = kind;
     fileRef.current?.click();
   };
@@ -411,15 +444,36 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     const kind = importing.current; // gleich: während des Lesens kann schon der nächste Import gewählt sein (E8-006)
     try {
       const original = decodeText(new Uint8Array(await file.arrayBuffer()));
-      prepareImport(file.name, kind, original);
+      await prepareImport(file.name, kind, original);
     } catch (e) { setNotice(message(e)); }
   };
-  const prepareImport = (file: string, kind: "companies" | "contacts", original: string, map?: Record<string, string>) => {
+  const prepareImport = async (file: string, kind: "companies" | "contacts" | "deals", original: string, map?: Record<string, string>) => {
     try {
       const text = map ? mappedCSV(original, map) : original;
       setMapping({});
       const columns = /^\s*BEGIN:VCARD/i.test(original) ? undefined : parseCSV(original)[0];
       const remap = (fields: Record<string, string>) => prepareImport(file, kind, original, fields);
+      if (kind === "deals" && pipeline) {
+        const pipelineID = pipeline.id;
+        const label = file + " · " + pipeline.name;
+        try {
+          const rows = dealsFromCSV(text);
+          const q = { op: "transferDeals", pipelineID, rows } as const;
+          const plan = await client.customers<ImportResult & { conflicts: string[]; revision: number }>(q);
+          const said = (r: ImportResult) => `${r.added} deals added, ${r.updated ?? 0} updated, ${r.skipped} skipped`;
+          setPreview({ deals: true, file: label, columns, remap, refresh: () => void prepareImport(file, kind, original, map), conflicts: plan.conflicts, count: rows.length, skipped: plan.skipped,
+            sample: rows.slice(0, 5).map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.currency, r.owner, r.outcome].filter(Boolean).join(" · ")),
+            apply: async () => {
+              const done = await runUndoableResult<ImportResult>(client, { op: "crm", q: { ...q, previewRevision: plan.revision } }, said);
+              if (!done.undoable) setNotice(said(done.value));
+              reload();
+            } });
+        } catch (e) {
+          setPreview({ deals: true, file: label, columns, remap, invalid: message(e), count: 0, skipped: 0, sample: [], apply: async () => {} });
+        }
+        return;
+      }
+      if (kind === "deals") throw new Error("Choose a pipeline first.");
       // Adressbuch-Export (vCard) erkennt man am Inhalt, nicht an der Endung.
       const parsed = kind === "companies" ? companiesFromCSV(text) : /^\s*BEGIN:VCARD/i.test(text) ? contactsFromVCard(text) : contactsFromCSV(text);
       if ("error" in parsed) {
@@ -642,6 +696,12 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               {},
             ] : []),
             { label: "Sync contacts…", description: "iCloud, Google, Outlook and other address books", onSelect: () => setPhone(true) },
+            ...(at.list === "pipelines" && pipeline ? [
+              { label: "Import deals…", disabled: readOnly, description: "Match customers by company domain or contact email", onSelect: () => pickFile("deals") },
+              { label: "Export deals", description: "Export this pipeline as CSV", onSelect: () => {
+                void client.customers<TransferDeal[]>({ op: "exportDeals", pipelineID: pipeline.id }).then(rows => saveFile("deals.csv", dealsCSV(rows))).catch(e => setNotice(message(e)));
+              } },
+            ] : []),
             { label: "Import companies…", description: "CSV with a Domain column", onSelect: () => pickFile("companies") },
             { label: "Import people…", description: "vCard from iCloud or Google, a LinkedIn export, or CSV", onSelect: () => pickFile("contacts") },
             { label: "Your people database…", description: "Use a database of your own for people", onSelect: () => setPeopleDB(true) },
@@ -661,18 +721,20 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             <BasedButton label="Cancel" disabled={saving} onClick={() => setPreview(undefined)} />
             <BasedButton label={preview.conflicts?.length ? "Skip conflicts and import" : "Import"} variant="primary" disabled={!!preview.invalid || !!Object.keys(mapping).length} busy={saving} onClick={() => void applyImport()} />
           </>}>
+          {preview.refresh ? <BasedButton label="Refresh preview" disabled={saving} onClick={preview.refresh} /> : null}
           {preview.columns?.length ? <>
             <BasedButton label={Object.keys(mapping).length ? "Cancel mapping" : "Map columns"} disabled={saving} onClick={() => setMapping(Object.keys(mapping).length ? {} : { Name: "" })} />
             {Object.keys(mapping).length ? <>
-              {(importing.current === "companies" ? ["Name", "Domain", "Description"] : ["Name", "Email", "Phone", "Company", "Job title", "External ID"]).map(field =>
+              {(preview.deals ? dealHeaders : importing.current === "companies" ? ["Name", "Domain", "Description"] : ["Name", "Email", "Phone", "Company", "Job title", "External ID"]).map(field =>
                 <BasedPicker key={field} label={field} value={mapping[field] ?? ""} options={[{ id: "", label: "Skip" }, ...preview.columns!.map((label, i) => ({ id: String(i), label: (i + 1) + " · " + label }))]}
                   onChange={id => setMapping({ ...mapping, [field]: id })} />)}
               <BasedButton label="Update preview" onClick={() => preview.remap?.(mapping)} />
             </> : null}
           </> : null}
           {preview.conflicts?.length ? <p className="t-desc" role="status">{preview.conflicts.length} conflicts will be skipped. {preview.conflicts.slice(0, 5).join(" · ")}</p> : null}
+          {preview.conflicts?.length ? <BasedButton label="Export error report" variant="ghost" onClick={() => saveFile("conflicts.csv", toCSV(["Conflict"], preview.conflicts!.map(c => [c])))} /> : null}
           {preview.invalid ? <p role="alert" className="t-desc">{preview.invalid}</p> : null}
-          <p className="t-desc">{preview.count} rows recognized · {preview.skipped} skipped. Showing the first {preview.sample.length}. Only the first 10,000 rows are processed. Existing email addresses and domains are skipped. Matching external IDs and email addresses can fill missing phone numbers and job titles. Repeated IDs are skipped. A matching name may receive a missing LinkedIn profile.</p>
+          <p className="t-desc">{preview.count} rows recognized · {preview.skipped} skipped. Showing the first {preview.sample.length}. {preview.deals ? "Use a company domain or contact email for Customer. Matching IDs only fill empty fields. Different values are skipped." : "Only the first 10,000 rows are processed. Existing email addresses and domains are skipped. Matching external IDs and email addresses can fill missing phone numbers and job titles. Repeated IDs are skipped. A matching name may receive a missing LinkedIn profile."}</p>
           <ul className="group">{preview.sample.map((line, i) => <li key={i} className="row cust-static"><span className="grow cust-text"><strong title={line}>{line}</strong></span></li>)}</ul>
         </BasedInlineForm> : null}
         <div className="form-behind" hidden={!!editing || !!preview}>

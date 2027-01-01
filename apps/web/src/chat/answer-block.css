@@ -12,3 +12,6 @@
 .answer-block [role="alert"] { color: var(--danger); }
 .answer-block > button { justify-self: start; }
 .answer-block [role="group"] > button { max-width: 100%; }
+.chat-usage .context-source-sizes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+.chat-usage .context-source-sizes > div { display: contents; }
+.context-source-sizes dd { text-align: end; }

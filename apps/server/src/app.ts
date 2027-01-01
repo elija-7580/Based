@@ -14,6 +14,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
+import { RunAccess } from "./run-access.js";
 import { RunOwners } from "./run-owners.js";
 import { OnceRequests } from "./once.js";
 import { clientAddress } from "./auth-guard.js";
@@ -302,9 +303,15 @@ export function createApp(opts: AppOptions): App {
   // Browser der Agenten: ab Werk aus, Schalter in den Einstellungen (docs/agent-browser.md)
   const agentBrowser = opts.agentBrowser?.(db) ?? AgentBrowser.from(db, typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".browser") : join(tmpdir(), `based-browser-${process.pid}`), process.env);
   const redaction = new RunRedaction(db, () => new AgentBrain(sync.store).personNames(), opts.nowMillis);
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, redaction, browser: agentBrowser });
+  const audit = new AuditLog(db, opts.nowMillis, log);
+  const rawEngine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, redaction, browser: agentBrowser });
+  const engine = rawEngine && audit.guardAgentEngine(rawEngine);
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
+  const runAccess = new RunAccess(db);
+  // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
+  const members = new MemberAccounts(db, opts.nowMillis);
+  const unwatchRuns = runAccess.watch(sync.persistence, () => audit.actor());
   const owners = new RunOwners(db, opts.nowMillis);
   const pictures = new PictureTurns(sync.store);
   const scheduler = new Scheduler(sync.store, { deviceProbe: codingDeviceProbe(opts.coding, opts.codingHost?.env), takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
@@ -313,7 +320,8 @@ export function createApp(opts: AppOptions): App {
     pollBriefing: () => !!((opts.mail !== false && mail.store.accounts().length) ||
       (opts.caldav !== false && caldav.accounts().length) || shared.calendars().some(c => !c.paused)),
     effectInput: (name, args) => effectInput(name, args),
-    approverValid: id => !approverGone(audit.approver(id)),
+    runAllowed: id => runAccess.allowed(id),
+    approverValid: id => runAccess.allowed(id) && !approverGone(audit.approver(id)),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(opts.coding && opts.agentModels ? { routineUsage: routineUsage(opts.coding, async () => {
       const choice = resolveServerModel(await providerStatus());
@@ -332,9 +340,6 @@ export function createApp(opts: AppOptions): App {
   const isOwner = canManage(account);
   // Anmeldung für MCP-Clients ohne Token im Header (claude.ai): Tokens auf Zeit zu einem Eintrag der Geräteliste.
   const grants = new McpGrants(db, devices, opts.nowMillis);
-  // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
-  const members = new MemberAccounts(db, opts.nowMillis);
-  const audit = new AuditLog(db, opts.nowMillis, log);
   // Eine Freigabe gilt nur mit ihrem Eintrag: nimmt die Datenbank beides zurück, gilt auch im Speicher wieder der alte Stand.
   audit.undone.add(() => share.reload());
   share.later = (step) => audit.afterCommit(step);
@@ -383,11 +388,14 @@ export function createApp(opts: AppOptions): App {
       && members.byDevice(caller.device)) return "This connection belongs to another account";
     if (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device)) return "Only the owner can do this on this server";
     return undefined;
-  }, within: (caller, run, at) => audit.within(() => actorOf(caller), async () => {
-    const who = audit.actor(), result = await run();
-    audit.noteRoute(at, result?.status, who);
-    return result;
-  }), once: new OnceRequests(ledger, log, opts.nowMillis), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  }, within: (caller, run, at) => {
+    const actor = actorOf(caller);
+    return audit.within(() => actor, async () => {
+      const result = await run();
+      audit.noteRoute(at, result?.status, actor);
+      return result;
+    });
+  }, once: new OnceRequests(ledger, log, opts.nowMillis), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
@@ -455,7 +463,7 @@ export function createApp(opts: AppOptions): App {
   const approverGone = (actor: AuditActor | undefined) => !!actor?.account && members.get(actor.account)?.role !== "admin";
   const effectGate = {
     // Zwischen Start und Ausführung kann eine Verbindung erst aufgebaut werden: hier zählt, was jetzt gilt.
-    claim: (id: string, name: string, args: unknown) => !approverGone(audit.approver(id)) && !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
+    claim: (id: string, name: string, args: unknown) => runAccess.allowed(id) && !approverGone(audit.approver(id)) && !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
     finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
   };
   const requests = new AgentStore(sync.store);
@@ -490,7 +498,7 @@ export function createApp(opts: AppOptions): App {
         // Ein zweiter Server am selben Workspace kann gefragt haben: ihm Zeit lassen, statt die Anfrage zu verwerfen.
         if (requests.run(id)?.data.resume?.server === id && ledger.askedElsewhere(id)) { waitElsewhere(id); continue; }
         const actor = audit.approver(id);
-        if (approverGone(actor)) { failed(id); continue; }
+        if (!runAccess.allowed(id) || approverGone(actor)) { failed(id); continue; }
         shareRun = { creator: members.byDevice(ledger.device(id))?.id ?? actor?.account, actor };
         const ran = pages.tools({ assets }).runApprovedRequests(effectGate, [id]);
         if (ran) continue;
@@ -819,7 +827,9 @@ export function createApp(opts: AppOptions): App {
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
   const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
   router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => {
-    const answer = claims.claim(parseJSON(body));
+    const input = parseJSON(body) as { run?: unknown } | null;
+    if (typeof input?.run === "string" && !runAccess.allowed(input.run)) return json({ granted: false });
+    const answer = claims.claim(input);
     return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
   }));
   pictures.register(router, () => scheduler.executes && !opts.agentPinnedOnly && !sync.store.isReadOnly, async () => {
@@ -888,6 +898,10 @@ export function createApp(opts: AppOptions): App {
       return { twoFactor: on, companySignIn: c !== undefined, companyOnly: c?.only === true, ...(due === undefined ? {} : { twoFactorDue: due }) };
     },
     // Wer selbst geht, darf über die Firma wiederkommen; wer entfernt wurde, nur mit einer neuen Einladung.
+    onCutOff: id => {
+      const revoked = runAccess.revoke(id);
+      audit.afterCommit(() => scheduler.revokeRuns(revoked));
+    },
     onRemoved: (id, bySelf) => { twoFactor.remove(id); if (bySelf) company.disconnect(id); else company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
   const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second,
@@ -947,7 +961,10 @@ export function createApp(opts: AppOptions): App {
     const known = new Set(catalog().map(c => c.name));
     return names.every(n => typeof n === "string" && known.has(n));
   };
-  const mcpClient = (id: string) => devices.list().some(d => d.id === id && d.scope === "mcp");
+  const mcpClient = (id: string, caller: Caller<unknown> | undefined) => {
+    const admin = memberOf(members, caller);
+    return (!admin || members.byDevice(id)?.id === admin.id) && devices.list().some(d => d.id === id && d.scope === "mcp");
+  };
   router.add("GET", "/devices/mcp/commands", async ({ caller }) => {
     if (!mainOnly(caller)) return error("only the owner can list commands", 403);
     const available = await availability();
@@ -955,7 +972,7 @@ export function createApp(opts: AppOptions): App {
   });
   router.add("GET", "/devices/mcp/:id/commands", async ({ caller, params }) => {
     if (!mainOnly(caller)) return error("only the owner can list commands", 403);
-    if (!mcpClient(params.id!)) return error("app not found", 404);
+    if (!mcpClient(params.id!, caller)) return error("app not found", 404);
     const available = await availability();
     const names = devices.commands(params.id!);
     return json({ restricted: !!names, commands: catalog().map(c => ({ ...c, available: available.has(c.name), enabled: !names || names.has(c.name) })) });
@@ -963,7 +980,7 @@ export function createApp(opts: AppOptions): App {
   router.add("POST", "/devices/mcp/:id/commands", ({ caller, params, body }) => {
     if (!mainOnly(caller)) return error("only the owner can set commands", 403);
     const id = params.id!;
-    if (!mcpClient(id)) return error("app not found", 404);
+    if (!mcpClient(id, caller)) return error("app not found", 404);
     let commands: unknown;
     try { commands = JSON.parse(body.toString("utf8"))?.commands; } catch { return error("invalid request", 400); }
     if (!commandList(commands)) return error("expected a list of known commands", 400);
@@ -1046,6 +1063,7 @@ export function createApp(opts: AppOptions): App {
       }
       // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
       const run = caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
+      if (run && !runAccess.allowed(run)) return error("Run access revoked", 403);
       const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
       // Die Sitzung eines geschwärzten Laufs (run-redaction.ts): Die Zuordnung liegt hier, der Server tauscht selbst zurück.
       const masked = caller?.kind === "owner" && !caller.device ? redaction.ofSession(url.searchParams.get("session") ?? "") : undefined;
@@ -1069,7 +1087,7 @@ export function createApp(opts: AppOptions): App {
       if (device && !app) return error("Access revoked", 401);
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
-        refuse: (name, asks, args, writes) => (run ? runRules.lookOnly(run, asks || writes === true || changesDuringCheckIn(name)) : undefined) ?? (scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined),
+        refuse: (name, asks, args, writes) => run && !runAccess.allowed(run) ? "Run access revoked" : (run ? runRules.lookOnly(run, asks || writes === true || changesDuringCheckIn(name)) : undefined) ?? (scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined),
         ...(run ? { runID: run, askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
         ...(masked ? { redactor: masked } : session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
@@ -1240,6 +1258,7 @@ export function createApp(opts: AppOptions): App {
       contactsSync?.stop();
       unobserveRequests();
       unwatchApprovals();
+      unwatchRuns();
       if (requestTimer) clearTimeout(requestTimer);
       for (const timer of elsewhere.values()) clearTimeout(timer);
       clearTimeout(modelStart);

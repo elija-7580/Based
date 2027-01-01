@@ -5,6 +5,7 @@ export { MODEL_CATALOG, modelDetails, updateModelCatalog } from "./modelCatalog.
 import type { Usage } from "./messages.js";
 
 export interface Price {
+  cachedInput?: number | undefined;
   input: number;
   output: number;
 }
@@ -38,11 +39,14 @@ const CACHE_READ = 0.1;
 
 export function estimateCost(model: string, usage: Usage): number {
   const p = priceFor(model);
-  // Only the Anthropic adapter reports inclusive input counts with these cache semantics.
+  // The provider must report cache hits as part of the total input count.
   const read = usage.cacheReadTokens ?? 0, write = usage.cacheWriteTokens ?? 0;
-  const matched = model.startsWith("anthropic/") && Number.isSafeInteger(read) && Number.isSafeInteger(write)
+  const matched = Number.isSafeInteger(read) && Number.isSafeInteger(write)
     && read >= 0 && write >= 0 && read + write <= usage.inputTokens;
-  const input = matched ? usage.inputTokens + write * (CACHE_WRITE - 1) - read * (1 - CACHE_READ) : usage.inputTokens;
+  if (matched && p.cachedInput !== undefined && write === 0) {
+    return ((usage.inputTokens - read) * p.input + read * p.cachedInput + usage.outputTokens * p.output) / 1_000_000;
+  }
+  const input = matched && model.startsWith("anthropic/") ? usage.inputTokens + write * (CACHE_WRITE - 1) - read * (1 - CACHE_READ) : usage.inputTokens;
   return (input * p.input + usage.outputTokens * p.output) / 1_000_000;
 }
 

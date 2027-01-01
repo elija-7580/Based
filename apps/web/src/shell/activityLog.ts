@@ -137,6 +137,7 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "share_access_set": return `Gave ${d.person ?? "someone"} access to ${quoted}${role ? ` (${role})` : ""}`;
     case "share_access_removed": return `Removed access to ${quoted} from ${d.person ?? "someone"}`;
     case "agent_request_allowed": return `Allowed an agent to use ${d.tool ?? "a tool"}`;
+    case "agent_policy_blocked": return `A rule blocked an agent from using ${d.tool ?? "a tool"}`;
     case "agent_request_denied": return `Declined an agent's request to use ${d.tool ?? "a tool"}`;
     case "agent_request_closed": return `An agent's request to use ${d.tool ?? "a tool"} ended without an answer`;
     case "agent_rules_changed": {
@@ -171,7 +172,7 @@ export const activityActor = (e: ActivityEntry): string => (KIND[e.actor.kind] ?
 export interface NoticeSummary {
   signIns: number; refusals: number; locks: number; partial: boolean;
   urgent: string[];
-  details: { id: string; label: string; first: number; last: number; count: number }[];
+  details: { id: string; blocked: boolean; label: string; first: number; last: number; count: number }[];
 }
 export async function readNotices(server: SyncConfig): Promise<NoticeSummary | undefined> {
   const response = await call(server.url, "/audit/v1/notices", { token: server.token });
@@ -187,10 +188,10 @@ export async function readNotices(server: SyncConfig): Promise<NoticeSummary | u
     if (n.rule === "access_locked") locks.add(id);
     if (n.rule === "success_after_failures") signIns.add(id);
     if ((locks.has(id) || signIns.has(id)) && n.urgency === "urgent" && Number.isSafeInteger(n.triggered) && /^[a-f0-9]{64}$/.test(id)) urgent.add(id);
-    if (n.rule === "repeated_denial" && typeof n.tool === "string" && /^[a-z_]{1,48}$/.test(n.tool)
+    if ((n.rule === "repeated_denial" || n.rule === "repeated_policy_block") && typeof n.tool === "string" && /^[a-z_]{1,48}$/.test(n.tool)
       && typeof n.first === "number" && typeof n.last === "number" && typeof n.count === "number" && n.count >= 2
       && n.first >= 0 && n.first <= n.last && n.last <= 8.64e15) {
-      details.set(id, { id, label: n.tool.replaceAll("_", " "), first: n.first, last: n.last, count: n.count });
+      details.set(id, { id, blocked: n.rule === "repeated_policy_block", label: n.tool.replaceAll("_", " "), first: n.first, last: n.last, count: n.count });
     }
     if (n.rule === "repeated_denial") refusals.add(String(n.id));
   }

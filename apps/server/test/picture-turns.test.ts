@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { randomUUID } from "node:crypto";
-import { AgentStore, ChatStore, MAIN_AGENT_ID, ScriptedEngine, type ChatImage } from "@based/brain";
+import { AgentStore, ChatStore, DOCUMENT_MARK, MAIN_AGENT_ID, ScriptedEngine, type ChatImage } from "@based/brain";
 import { afterEach, expect, it, vi } from "vitest";
 import { get, post, startApp } from "./helpers.js";
 
@@ -76,4 +76,25 @@ it("does not replay captions on unsupported models or when the executing process
   await finish(lost.id, "failed");
   expect(agents.run(lost.id)?.data.result).toContain("no longer available");
   expect(engine.requests).toHaveLength(0);
+});
+
+it("accepts four pictures at 6 MiB with a document over HTTP and rejects the fifth or one extra byte", async () => {
+  const { agents, engine, endpoint, finish } = await setup();
+  const png = images[0]!;
+  const small = Buffer.from(png.data, "base64");
+  // Exercise the HTTP envelope and decoded byte count, not the provider's pixel decoder.
+  const batch = (extra: number) => {
+    const bytes = Buffer.alloc(6 * 1024 * 1024 - small.length * 3 + extra);
+    small.copy(bytes);
+    return [png, png, png, { ...png, data: bytes.toString("base64") }];
+  };
+  const turn = { ...message(), text: "Read this" + DOCUMENT_MARK + JSON.stringify({ name: "notes.md", text: "a".repeat(33_000) }) };
+  expect((await post(endpoint, { ...turn, images: Array(5).fill(png) })).status).toBe(400);
+  expect((await post(endpoint, { ...turn, images: batch(1) })).status).toBe(400);
+  expect(agents.runs()).toHaveLength(0);
+  expect((await post(endpoint, { ...turn, images: batch(0) })).status).toBe(202);
+  await finish(turn.id);
+  expect(engine.requests).toHaveLength(1);
+  expect(engine.requests[0]?.images).toHaveLength(4);
+  expect(engine.requests[0]?.prompt).toContain(turn.text);
 });

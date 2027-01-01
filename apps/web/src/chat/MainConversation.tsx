@@ -19,6 +19,7 @@ import { aiConfig } from "./aiConfig.js";
 import { useChatInput } from "./chatInput.js";
 import { ContextRing } from "./ContextRing.js";
 import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
+import { LocalBrief } from "../messenger/LocalBrief.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
@@ -235,6 +236,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
+      {writable && snap && <LocalBrief now={now} snap={snap} onNavigate={onNavigate} />}
       {offer ? <aside className="talk-offer" data-testid="check-in-offer">
         <p className="t-desc">It can also look at your mail, calendar and tasks every few hours, and write here only when something needs you.</p>
         <span><BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />

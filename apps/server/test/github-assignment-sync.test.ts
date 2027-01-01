@@ -118,6 +118,17 @@ test("100 mirrored issues yield two assignments and one adopted task in the sche
     await sync();
     expect(mine()).toEqual(["#2 Work item 2", "#3 Work item 3", "#4 Work item 4"]);
     expect(openTasks(store, Infinity)).toHaveLength(100);
+    // Adoption survives reassignment in both directions. Import never assigns
+    // the source issue or changes its open state on behalf of the local user.
+    for (const login of ["alice", "someone-else"]) {
+      issues[2]!.assignees = [{ login }];
+      await sync();
+      await sync();
+      expect(agents.tasks().filter(t => t.data.githubIssue?.number === 3)).toHaveLength(1);
+      expect(agents.tasks().find(t => t.id === third)?.data.personalIssue).toBe(true);
+      expect(mine()).toEqual(["#2 Work item 2", "#3 Work item 3", "#4 Work item 4"]);
+      expect(openTasks(store, Infinity)).toHaveLength(100);
+    }
     agents.setPersonalIssue(third, false);
     expect(mine()).toHaveLength(2);
   } finally { github.stop(); db.close(); }

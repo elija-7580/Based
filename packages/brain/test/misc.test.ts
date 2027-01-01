@@ -176,8 +176,8 @@ describe("Kosten", () => {
     expect(priceFor("ollama/llama3.1")).toEqual({ input: 0, output: 0 });
     expect(priceFor("anthropic/claude-haiku-x")).toEqual({ input: 1, output: 5 });
     expect(priceFor("anthropic/claude-opus-x")).toEqual({ input: 5, output: 25 });
-    expect(priceFor("openai/gpt-4.1")).toEqual({ input: 3, output: 15 });
-    expect(estimateCost("openai/gpt-4.1", { inputTokens: 1_000_000, outputTokens: 100_000 })).toBeCloseTo(4.5);
+    expect(priceFor("openai/gpt-4.1")).toEqual({ input: 2, output: 8, cachedInput: 0.5 });
+    expect(estimateCost("openai/gpt-4.1", { inputTokens: 1_000_000, outputTokens: 100_000 })).toBeCloseTo(2.8);
     expect([formatTokens(950), formatTokens(1200), formatTokens(34_400), formatTokens(1_100_000)]).toEqual(["950", "1.2k", "34k", "1.1M"]);
     expect([formatCost(0), formatCost(0.0042), formatCost(0.129), formatCost(2.4)]).toEqual(["$0", "$0.0042", "$0.13", "$2.40"]);
   });

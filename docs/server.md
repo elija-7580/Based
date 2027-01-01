@@ -738,6 +738,30 @@ Seit 28.12.2026 kommen `two_factor_policy_changed`, `two_factor_sign_out` (Anmel
 
 `GET /server/info` meldet `capabilities.audit: 1` und `auditRetention: 1`.
 
+### Sicherheitshinweise im Aktivitätsprotokoll
+
+Besitzer und Admins erhalten über `GET /audit/v1/notices` eine Auswertung der letzten 24 Stunden.
+Der Server bildet feste UTC-Viertelstunden je Workspace und Regel. Er liest höchstens 2.000 Protokollzeilen.
+Ein angeschnittenes Zeitfenster oder eine protokollierte Lücke führt zu einer unvollständigen Anzeige.
+Bei Ausfall der Auswertung bleiben Anmeldung und Werkzeugentscheidungen unverändert.
+
+- **Anmeldesperre.** Nur die vom Server bestätigte Sperre zählt. Die Anzahl nennt protokollierte Sperren.
+- **Erfolg nach Fehleingaben.** Mindestens zwei protokollierte Fehlanmeldungen und danach ein Erfolg desselben
+  bekannten Kontos im selben Fenster. Die Anzahl ist wegen der Drosselung eine Untergrenze.
+  Geräteanmeldungen und frühere Einträge ohne bestätigte Konto-ID ersetzen diesen Nachweis nicht.
+- **Werkzeuganfragen.** Ab zwei Ablehnungen desselben bekannten Werkzeugs im selben Lauf entsteht eine Gruppe.
+  Menschliche Ablehnungen und bestätigte Regelsperren des Serveragenten bilden getrennte Gruppen.
+  Gespeichert wird ein Fingerabdruck der Anfragekennung mit Lauf und Werkzeug, ohne Eingabe oder Ergebnis.
+  Mehrfache Zustellung derselben Kennung zählt einmal. Alte Zeilen ohne Fingerabdruck lassen sich nur
+  anhand ihrer Protokollnummer unterscheiden. Ohne bestätigten Zusammenhang bleiben Unteraufträge getrennt.
+
+Die Auswertung erzeugt keine Workspace-Records. Das offene Protokoll fragt alle 45 Sekunden neu ab.
+Bei aktivierten Desktop-Hinweisen und erteilter Systemberechtigung prüft ein Hintergrundfenster alle
+40 Sekunden auf neue dringende Anmeldehinweise. Die erste Abfrage nach dem Verbinden bleibt still.
+Ein gemeinsamer Browser-Speicher hält für höchstens 48 Stunden bis zu 2.048 opake Hinweiskennungen vor.
+Ohne Web Locks und lokalen Speicher bleibt die Anzeige auf das Protokoll beschränkt. Vor dem Anzeigen
+und Öffnen fragt die App die aktuelle Berechtigung erneut ab.
+
 ## Sicherungen: Stand in der App (26.12.2026)
 
 Settings → Sync & server zeigt Besitzer und Admins in einer Zeile die letzte gute Sicherung und warnt, wenn der letzte

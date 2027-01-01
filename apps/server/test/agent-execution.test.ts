@@ -42,6 +42,6 @@ it("reports estimates only for configured models without adding catalogue routes
   const status = await server.status();
   expect(status.filter(p => p.details)).toHaveLength(1);
   expect(status.find(p => p.id === "openai")?.details).toMatchObject([{ provider: "openai", access: "api", model: "gpt-4.1",
-    estimate: { input: 3, output: 15, currency: "USD" }, version: 1 }]);
+    estimate: { input: 2, output: 8, currency: "USD" }, version: 2 }]);
   expect(await server.chatProvider("anthropic/claude-sonnet-5-5")).toBeUndefined();
 });

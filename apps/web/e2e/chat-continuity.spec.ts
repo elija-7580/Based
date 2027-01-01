@@ -199,6 +199,7 @@ for (const via of ["sidebar", "shortcut"]) for (const [width, height] of [[900, 
     await page.getByTestId("agent-button").click();
     const dock = page.getByTestId("chat-dock");
     await expect(dock).toBeVisible();
+    await expect(dock.getByTestId("chat-context-chip")).toHaveAccessibleName("Page “Garden”");
     if (width === 900) await expect(dock).toHaveAttribute("data-floating");
     else await expect(dock).not.toHaveAttribute("data-floating");
     // A pointer press outside a floating panel dismisses it before Chat opens.
@@ -312,4 +313,30 @@ test("Classic Home and Back keep a new chat draft without creating a session", a
   await expect(neighbor).toHaveValue("Garden map");
   await expect(page.getByTestId("user-message")).toHaveCount(0);
   expect(await sessions()).toEqual(before);
+});
+
+test("A rejected 33 KB replacement keeps the readable document and caption until explicit removal", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#chat/main");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const field = page.getByRole("textbox", { name: "Message the main agent" });
+  await field.fill("Compare the plans");
+  const choose = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  const text = "Plan 1234\n".repeat(3299) + "Code 9876\n";
+  await (await choose).setFiles({ name: "plans.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
+  await expect(page.getByTestId("chat-page")).toContainText("33,000 characters");
+  const replacement = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Replace plans.txt" }).click();
+  await (await replacement).setFiles({ name: "unknown.xyz", mimeType: "application/octet-stream", buffer: Buffer.alloc(33_000) });
+  const full = page.getByTestId("chat-page");
+  await expect(full.getByRole("alert").filter({ hasText: "Unsupported file type" })).toContainText("PDF, TXT, CSV, Markdown");
+  await expect(full.getByRole("button", { name: "Preview plans.txt" })).toBeVisible();
+  await field.press("Enter");
+  await expect(field).toHaveValue("Compare the plans");
+  await full.getByRole("button", { name: "Remove unknown.xyz" }).click();
+  await full.getByRole("button", { name: "Preview plans.txt" }).click();
+  await expect(full.locator(".attachment-preview")).toContainText("Code 9876");
+  await expect(field).toHaveValue("Compare the plans");
+  await expect(full.getByTestId("user-message")).toHaveCount(0);
 });

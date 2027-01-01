@@ -1,6 +1,6 @@
 # Abnahme für kleine Teams · #733
 
-**Offen.** Für diesen Stand liegen weder ein realer Mehrgerätelauf noch Messwerte zur Wiederherstellung vor. Die folgenden Mengen sind Testvorgaben. Ein lokaler Browserlauf belegt nur den jeweils geprüften Webablauf. Befunde und Wiederholungen in #599, #620, #628, #578, #600 und #667 verlinken, sofern sie dort bereits geführt werden. #733 bündelt die Entscheidung.
+**Offen.** Ein realer Mehrgerätelauf und eine Zeitmessung auf den Zielgeräten stehen aus. Die folgenden Mengen sind Testvorgaben. Ein lokaler Browserlauf belegt nur den jeweils geprüften Webablauf. Befunde und Wiederholungen in #599, #620, #628, #578, #600 und #667 verlinken, sofern sie dort bereits geführt werden. #733 bündelt die Entscheidung.
 
 ## Aufbau und Messung
 
@@ -50,3 +50,20 @@ Der [automatisierte Pilot](../../apps/server/test/business-pilot.test.ts) verwen
 drei getrennte SQLite-Datenbanken. Besitzer, Bearbeiter und Leser arbeiten mit Testdaten. Der Test prüft die
 Zuordnung gleichnamiger Inhalte, Offlineänderungen, Serverneustart und den Entzug einer Freigabe.
 Er ersetzt weder die Wiederherstellung aus einer Sicherung noch den gemeinsamen Arbeitstag auf Mac, Web und iPhone.
+
+### Offlinewechsel und verschlüsselte Wiederherstellung · vierte Runde
+
+Der [Adresswechseltest](../../apps/server/test/business-pilot.test.ts) verwendet zwei echte lokale Serverdatenbanken
+unter derselben Adresse. Nach einer Offlineänderung verweigert der Client die Übertragung an eine andere
+Organisation und danach an ein anderes Konto der ursprünglichen Organisation. Nach Rückkehr zum richtigen
+Konto erhält ein zweiter Client die Änderung.
+
+Mit Docker und lokalem Docker-Kontext im Repository-Stamm `ci/encrypted-restore.sh` aufrufen.
+Der Test arbeitet in einem kurzlebigen Alpine-Container mit dem vorhandenen Beta-Testbestand
+`beta-1ff6eff1-records.sqlite` und einer Beispieldatei. Eingaben sind schreibgeschützt eingehängt,
+die Arbeitsdaten und die einmalige age-Identität liegen im Arbeitsspeicher des Containers.
+Ergebnis am 1. Januar 2027 auf ARM64 unter Linux mit age 1.2.1 und SQLite
+– ohne Schlüssel blieb der jüngere Stand unverändert. Mit Schlüssel stimmten der vollständige SQL-Dump,
+alle 33 Records und der Anhang überein. Der jüngere Stand blieb als Rückweg erhalten.
+Die Prüfung verwendet die Sicherungsfunktionen und die Vorbereitungs- und Austauschschritte von
+`restore.sh`. Start und Stopp der Compose-Dienste sowie die Gesundheit des echten Servers sind davon ausgenommen.

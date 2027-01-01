@@ -23,6 +23,25 @@ Mit einer Testquelle „Call tomorrow.“ eingeben und die Schreibmarke hinter �
 
 Der [Pegeltest](../../apps/web/src/components/DictationMeter.test.tsx) prüft laufende Zeit und Freigabe der Messung. Bei reduzierter Bewegung bleibt die Zeit sichtbar und kein Audioanalysator startet. Zusammen mit [Serverdiktat](../../apps/web/src/components/serverDictationUI.test.tsx) und [Vergrößern des Chats](../../apps/web/src/chat/chatDictation.test.tsx) bestanden 23 von 23 Tests. Das sind Komponententests ohne echtes Mikrofon. Sie belegen weder die Erkennungsqualität noch alle elf Bewegungen aus #850.
 
+## Reduzierte Bewegung · Umschalter und Tabs aus #850
+
+Bei der Kontrolle nach dem Überfahren der Seitenleiste meldete Chromium vereinzelt einen laufenden Effekt.
+In fünf Instrumentierungen war der Auslöser das Einhängen des Umschalters „Home view“. Astryx hält die
+Deckkraft seines Pseudoelements `::after` über die Web Animations API konstant auf null. Die beiden
+Schlüsselbilder zeigen denselben Zustand. Der Browser kann den Effekt während der ersten Millisekunde
+als laufend melden.
+
+Der [Bewegungstest](../../apps/web/e2e/motion.spec.ts) erkennt nur diese statische Kombination an einem
+Astryx-Umschalter mit zwei vollständig transparenten Schlüsselbildern, linearer Kurve, Standardkomposition,
+einer Millisekunde Dauer und `fill: both`. Eine Änderung der Deckkraft oder eine zusätzliche Verschiebung
+wird bei derselben Dauer weiterhin gemeldet. Die Kontrollprobe prüft beides. Kein Zeitbudget wurde verändert.
+
+Auf dem vorhandenen lokalen Web-Build bestanden zwei Durchläufe der vier Fälle in Chromium und WebKit
+(16 Prüfungen ohne automatische Wiederholung). Die Pfeiltasten wechselten Fokus und Auswahl gemeinsam.
+Ein synthetischer Tab-Drag zeigte die Zielkante und entfernte sie bei Abbruch ohne Umsortierung.
+Offen bleiben insbesondere die native Abbruchgeste, das Verschieben von Aufgaben, die Bewegung beim
+Rückgängigmachen und der vollständige Bildvergleich der elf Interaktionen.
+
 ## Website · Eine Entscheidung in der Demo treffen
 
 **P1 im Ausgangsstand.** Die echte Website führt zum Wartelisteneintrag. Der handschriftliche Pfeil lädt daneben zum Ausprobieren ein. In der Demo lautet die erste Entscheidung, ob 14 Wikiseiten in den Papierkorb dürfen. Auf dem Telefon verdeckte die Statistikfrage die Aufgabe und zeigte ein eigenes „Allow“. Der Knopf „Deny“ der Demo endete zudem unterhalb des Bildschirms.

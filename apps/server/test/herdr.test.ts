@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { expect, test } from "vitest";
 import { CodingSessions, DEFAULT_AGENTS } from "@based/brain";
 import { AgentHosts } from "../src/agent-hosts.js";
@@ -13,7 +13,7 @@ import { RuntimeAccounts } from "../src/runtime-accounts.js";
 const until = async (f: () => boolean) => { const end = Date.now() + 5000; while (!f()) { if (Date.now() > end) throw new Error("nothing happened"); await new Promise((r) => setTimeout(r, 10)); } };
 
 test("local socket only, changes arrive on their own, blocked is for a person, reconnect with a version check", async () => {
-  const home = mkdtempSync("/tmp/based-herdr-"), cwd = join(home, "work");
+  const home = realpathSync(mkdtempSync("/tmp/based-herdr-")), cwd = join(home, "work");
   mkdirSync(cwd);
   mkdirSync(join(home, ".config/herdr"), { recursive: true });
   const path = join(home, ".config/herdr/herdr.sock");

@@ -13,6 +13,7 @@ export interface CompanyRulesClient {
 }
 
 let current: CompanyPolicyData | undefined;
+let generation = 0, requested = 0, applied = 0;
 let watched: CompanyRulesClient | undefined;
 let unwatch: (() => void) | undefined;
 addCompanyPolicySource(() => current);
@@ -20,13 +21,15 @@ addCompanyPolicySource(() => current);
 function watch(client: CompanyRulesClient) {
   if (watched === client) return;
   unwatch?.();
+  generation++;
   watched = client;
   current = undefined;
   let seen = client.getState?.()?.agents;
   unwatch = client.subscribe?.(() => {
     const now = client.getState?.()?.agents;
-    if (!now || now === seen) return;
+    if (watched !== client || !now || now === seen) return;
     seen = now;
+    applied = ++requested;
     current = now.company;
   });
 }
@@ -34,7 +37,13 @@ function watch(client: CompanyRulesClient) {
 /** Geltende Regeln frisch aus dem Store lesen; wirft, wenn das nicht geht. */
 export async function loadCompanyRules(client: CompanyRulesClient): Promise<void> {
   watch(client);
-  current = (await client.agents<CompanyPolicyData | null | undefined>({ op: "company" })) ?? undefined;
+  const workspace = generation, request = ++requested;
+  const rules = await client.agents<CompanyPolicyData | null | undefined>({ op: "company" });
+  if (workspace !== generation) throw new Error("The workspace changed. Start again in the current workspace.");
+  // A later read or sync event can already have revoked access while this request was in flight.
+  if (request <= applied) return;
+  applied = request;
+  current = rules ?? undefined;
 }
 
 /**

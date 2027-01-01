@@ -96,7 +96,7 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
       type: "event",
       // Nur Termine des Based-Kalenders: ihre ID gilt auf jedem Gerät. Die aus iCal/CalDAV kommen je Gerät (Etappe 4).
       list: async () => (await client.agents<Array<{ id: string; title: string; startMs: number; allDay: boolean }>>({ op: "calendarIndex" }))
-        .filter(e => e.id.startsWith("workspace:"))
+        .filter(e => typeof e.id === "string" && /^workspace:[^:@\s]+$/.test(e.id))
         .map(e => ({ id: e.id, title: e.title, detail: day(e.startMs) + " · " + (e.allDay ? "All day" : eventTime.format(e.startMs)) })),
     }),
     registerObjectSource({

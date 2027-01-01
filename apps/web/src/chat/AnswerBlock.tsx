@@ -89,8 +89,8 @@ export function AnswerBlock({ block, code }: { block: NonNullable<ReturnType<typ
   return <section className="answer-block" aria-label={block.title}>
     <strong>{block.title}</strong>
     <span className="answer-note">Source · {block.source}</span>
-    {block.kind === "table" ? <Comparison {...block} /> : block.kind === "form"
-      ? <Reply key={target?.key ?? ""} title={block.title} fields={block.fields} target={target} />
+    {block.kind === "table" ? <Comparison key={code} {...block} /> : block.kind === "form"
+      ? <Reply key={target?.key ?? code} title={block.title} fields={block.fields} target={target} />
       : block.values.map(({ label, value }, i) => <div key={i}>{label} · <strong>{value} {block.unit}</strong>
         {block.kind === "bars" && <span aria-hidden="true" className="answer-block-bar" style={{ width: 100 * (value / max) + "%" }} />}
       </div>)}

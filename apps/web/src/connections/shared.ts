@@ -110,6 +110,12 @@ export class SharedAccountsClient {
     return this.generation.signal;
   }
 
+  /** A multi-step sign-in must not install the old account's bindings after a switch. */
+  captureSession() {
+    const generation = this.currentGeneration();
+    return () => this.currentGeneration() === generation;
+  }
+
   private async request(url: string, init: RequestInit) {
     const generation = this.currentGeneration();
     const signal = init.signal ? AbortSignal.any([generation, init.signal]) : generation;

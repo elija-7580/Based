@@ -16,6 +16,9 @@ it("opens measured detail without revealing the content of tools", async () => {
     ui.press("Context · 15% used");
     await vi.waitFor(() => expect(document.body.textContent).toContain("85 tokens left"));
     expect(document.body.textContent).toContain("Tool results");
+    expect(document.body.textContent).toContain("15 characters");
+    expect(document.body.textContent).toContain("Token counts by source are unavailable.");
+    expect(document.querySelector<HTMLElement>(".context-source-sizes [aria-hidden]")?.style.width).toBe("100%");
     expect(document.body.textContent).not.toContain("private example");
   } finally { ui.unmount(); vi.unstubAllGlobals(); }
 });

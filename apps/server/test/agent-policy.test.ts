@@ -322,3 +322,46 @@ it("validates and preserves workspace execution limits across edits from earlier
   expect(companyPolicyRecord(app.sync.store)?.execution).toEqual(execution);
   expect((await set({ execution: {} })).body).toMatchObject({ active: false });
 });
+
+it("rejects a stale execution editor after a second owner session restricts the budget", async () => {
+  const { set, app } = await server();
+  const url = app.url + "/agents/v1/policy";
+  const first = await set({ execution: { monthlyBudgetEUR: 10 } });
+  await set({ execution: { monthlyBudgetEUR: 0 } });
+  for (const expectedUpdatedAt of [null, first.body!.updatedAt]) {
+    expect((await post(url, { current: PASSWORD, policy: { execution: {} }, expectedUpdatedAt })).status).toBe(409);
+  }
+  expect(app.sync.agentPolicy.current()?.execution).toEqual({ monthlyBudgetEUR: 0 });
+  const expectedUpdatedAt = app.sync.agentPolicy.current()!.updatedAt;
+  expect((await post(url, { current: PASSWORD, policy: { execution: {} }, expectedUpdatedAt })).status).toBe(200);
+});
+
+it("routes an unbound schedule only in the workspace whose owner approved the second plan", async () => {
+  const { RoutineQuota } = await import("../src/routine-quota.js");
+  const first = await server(), second = await server();
+  const now = () => Date.UTC(2026, 11, 29, 12);
+  const routes = ["chatgpt/auto", "claude/auto"];
+  expect((await first.set({ execution: { models: routes, subscriptionFallback: "claude/auto" } })).status).toBe(200);
+  expect((await second.set({ execution: { models: routes } })).status).toBe(200);
+  for (const { app } of [first, second]) {
+    const agents = new AgentStore(app.sync.store, now);
+    const schedule = agents.createSchedule("Report", "every 2h", "Prepare");
+    const run = agents.createRun({ kind: "schedule", status: "queued", agentID: MAIN_AGENT_ID,
+      scheduleID: schedule.id, title: "Report", trigger: { kind: "schedule" }, instructions: "Prepare" });
+    const quota = new RoutineQuota(agents, async ref => ({
+      model: ref ?? "chatgpt/auto", checkedAt: now(),
+      windows: [{ label: "Week", usedPercent: ref === "claude/auto" ? 30 : 100, resetsAt: now() + 60000 }],
+    }), now, () => {});
+    expect(quota.ready(run)).toBe(false);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(quota.ready(run)).toBe(false);
+    if (app === first.app) {
+      await new Promise(resolve => setImmediate(resolve));
+      expect(quota.ready(run)).toBe(true);
+      expect(agents.run(run.id)?.data.modelRef).toBe("claude/auto");
+    } else {
+      expect(agents.run(run.id)?.data).toMatchObject({ modelRef: "chatgpt/auto", status: "queued",
+        result: "Waiting for subscription capacity. ChatGPT reached the weekly limit. Next check at 2026-12-29 12:01:00 UTC." });
+    }
+  }
+});

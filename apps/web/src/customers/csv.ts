@@ -185,3 +185,22 @@ export const peopleCSV = (items: readonly PersonItem[]): string => {
   const withID = items.some(p => p.externalID);
   return toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived", "Job title", ...(withID ? ["External ID"] : [])], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : "", p.title ?? "", ...(withID ? [p.externalID ?? ""] : [])]));
 };
+
+export const dealHeaders = ["External ID", "Deal", "Customer", "Stage", "Amount", "Owner", "Currency", "Outcome"];
+
+export function dealsFromCSV(text: string) {
+  const all = table(text);
+  if ("error" in all) throw new Error(all.error);
+  const [header = [], ...body] = all;
+  const indexes = dealHeaders.map(name => columns(header, [name.toLowerCase()]));
+  if (indexes.some((cols, i) => cols.length > 1 || (i < 4 && !cols.length))) throw new Error("Map External ID, Deal, Customer and Stage once each.");
+  return body.map(row => {
+    const [externalID = "", title = "", customer = "", stage = "", amount = "", owner = "", currency = "", outcome = ""] =
+      indexes.map(cols => firstFilled(row, cols));
+    return { externalID, title, customer, stage, amount, owner, currency, outcome };
+  });
+}
+
+export function dealsCSV(rows: readonly import("../worker/customers.js").TransferDeal[]) {
+  return toCSV(dealHeaders, rows.map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.owner, r.currency, r.outcome ?? ""]));
+}

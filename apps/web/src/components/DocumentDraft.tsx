@@ -62,6 +62,8 @@ export class DocumentDraft {
   private state = empty;
   private nextID = 0;
   private reading = Promise.resolve();
+  // Reserve the original text until the replacement has been read and validated.
+  private originals = new WeakMap<Attachment, Attachment>();
   private listeners = new Set<() => void>();
   snapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -80,6 +82,8 @@ export class DocumentDraft {
   async add(file: File, recipient: string | undefined, replace?: Attachment) {
     if (this.state.sending || (replace && !this.state.files.includes(replace))) return;
     const pending = { id: ++this.nextID, name: pastedSecret(file.name) ? "Document" : file.name, recipient };
+    const original = replace?.text ? replace : replace && this.originals.get(replace);
+    if (original) this.originals.set(pending, original);
     this.update(replace ? this.state.files.map(f => f === replace ? pending : f) : [...this.state.files, pending]);
     // Apply the shared text limit in selection order and unpack only one file at a time.
     this.reading = this.reading.then(() => this.read(file, pending));
@@ -90,13 +94,18 @@ export class DocumentDraft {
     let result: Attachment;
     try {
       const text = await readDocument(file);
-      if (this.state.files.reduce((sum, f) => sum + (f.text?.length ?? 0), text.length) > maxChars) throw new Error(tooLong);
+      const total = this.state.files.reduce((sum, f) =>
+        f === pending ? sum : sum + ((this.originals.get(f) ?? f).text?.length ?? 0), text.length);
+      if (total > maxChars) throw new Error(tooLong);
       result = { ...pending, text };
     } catch (error) {
       result = { ...pending, error: error instanceof Error ? error.message : "Cannot read this document." };
     }
     // A canceled or replaced read cannot put either content or errors back into the draft.
-    if (this.state.files.includes(pending)) this.update(this.state.files.map(f => f === pending ? result : f));
+    if (!this.state.files.includes(pending)) return;
+    const original = this.originals.get(pending);
+    const resolved = result.error && original ? [original, result] : [result];
+    this.update(this.state.files.flatMap(f => f === pending ? resolved : [f]));
   }
   matches(recipient: string | undefined) { return this.state.files.every(file => file.recipient === recipient); }
   async send(text: string, recipient: string | undefined, send: (body: string) => boolean | void | Promise<boolean | void>) {

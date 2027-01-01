@@ -131,6 +131,10 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
     // Ist der zweite Faktor des Besitzers an, verlangt `withPassword` auch den Code.
     const refused = await withPassword(req, caller, v, "/agents/v1/policy");
     if (refused) return refused;
+    // Check after authentication so a concurrent owner edit cannot silently undo a restriction.
+    if (v.expectedUpdatedAt !== undefined && v.expectedUpdatedAt !== (policy.current()?.updatedAt ?? null)) {
+      return error("The rules changed while you were editing. Close and reopen the form to review them.", 409);
+    }
     // Older editors submit only tool rules. An explicit execution: {} clears execution limits.
     const previous = policy.current()?.execution;
     if (previous !== undefined && checked.policy.execution === undefined) checked.policy.execution = previous;

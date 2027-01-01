@@ -142,3 +142,22 @@ it("tracks the selected Based page and expires only its criterion after an edit,
   expect(book.record(third!, check, page)).toBe(false);
   expect(book.record(book.read("p")[0]!, { ...check, revision: pageRevision(page) }, page)).toBe(true);
 });
+
+it("hides revoked page evidence including history and rejects a late result with identical text", () => {
+  const { book, state } = fixture();
+  const store = new WorkspaceStore({ node: "one", persistence: new MemoryPersistence() });
+  const pageID = createPage(store, { title: "Original" });
+  state.titles = new Map([[pageID, "Original"]]);
+  const page = { pageID, store, hold: () => () => {} } as unknown as PageReplica;
+  const check = { ...review, artifact: "page" as const, revision: pageRevision(page), note: "Restricted observation" };
+  const [first, second, pending] = book.read("p");
+  expect(book.record(first!, check, page)).toBe(true);
+  expect(book.record(second!, check, page)).toBe(true);
+  expect(book.record(book.read("p")[1]!, review)).toBe(true);
+  state.titles = new Map();
+  expect(book.read("p").map(c => c.status)).toEqual(["unchecked", "confirmed", "unchecked"]);
+  expect(JSON.stringify(book.read("p"))).not.toContain(check.note);
+  state.agents!.runs[0]!.updatedAt++;
+  expect(book.read("p")[1]!.status).toBe("stale");
+  expect(book.record(pending!, review)).toBe(false);
+});

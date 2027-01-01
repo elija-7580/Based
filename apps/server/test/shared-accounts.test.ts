@@ -153,6 +153,10 @@ describe("Verbindungen für alle Geräte", () => {
     expect((await relay(app, listTools, phone)).head?.status).toBe(200);
     expect((await get(`${app.url}/connections/v1`, phone)).body).toMatchObject({ manage: false });
     expect((await put(`${app.url}/connections/v1/mcp/conn-2`, { auth: "token", url: t.url, token: "x" }, phone)).status).toBe(403);
+    for (const path of ["mcp/conn-1", "models/openai", "calendars/work", "kdrive"]) {
+      expect((await del(app.url + "/connections/v1/" + path, phone)).status, path).toBe(403);
+    }
+    expect((await relay(app, listTools, phone)).head?.status).toBe(200);
     const mcp = (await post(`${app.url}/devices/mcp`, { name: "Claude" })).body as { token: string };
     for (const h of [{}, { Authorization: `Bearer ${mcp.token}` }] as Record<string, string>[]) {
       expect((await relay(app, listTools, h)).status).toBeGreaterThanOrEqual(401);

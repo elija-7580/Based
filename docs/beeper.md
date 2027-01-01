@@ -13,14 +13,14 @@ auf demselben Rechner wie der verwendete Based-Dienst. Based erreicht Beeper aus
    Dem Based-Prozess in `BASED_BEEPER_TOKEN_FILE` den absoluten Dateipfad mitgeben und ihn neu starten.
 3. Als Besitzer unter Settings → Connections → Beeper oder im Menü der Inbox unter
    „Beeper messages…“ auf „Find accounts“ klicken. Je Konto „Choose chats“ und einen Chat wählen.
-   Weitere Chats können hinzukommen. „Refresh“ ersetzt die sichtbare Historie dieses Chats durch
-   die neueste Seite. Älteres bei Bedarf erneut laden. Auch ohne weitere Seiten kann Beeper
+   Weitere Chats können hinzukommen. „Refresh“ prüft den bereits geladenen Bereich erneut.
+   Bei Bedarf ältere Nachrichten nachladen. Auch ohne weitere Seiten kann Beeper
    einen lückenhaften Verlauf liefern.
 
 Die Ansicht enthält nur die manuell geladenen Nachrichten. „For you“ erkennt einige direkte Fragen
 und Zusagen anhand des Textes. „New since refresh“ vergleicht die letzte Seite mit der vorherigen
 Ansicht. Beim ersten Abruf erscheinen alle geladenen Nachrichten. Es gibt keine Hintergrundabfrage,
-keine Agentenfreigabe und keinen Versand. Ein Entzug wird beim nächsten betroffenen Abruf erkannt.
+keine Übertragung an ein externes Modell und keinen Versand. Ein Entzug wird beim nächsten betroffenen Abruf erkannt.
 Bei Folgeabrufen vergleicht der Dienst auch die Benutzerkennung des gewählten Kontos.
 
 ## Im aktuellen Tab
@@ -39,6 +39,18 @@ Bei Folgeabrufen vergleicht der Dienst auch die Benutzerkennung des gewählten K
   dieses Gespräch an. Er bleibt beim Wechsel der Ansicht erhalten. Wenn der Bezug beim Aktualisieren
   wegfällt oder sich der Beleg ändert, entfällt auch der darauf bezogene Entwurf.
 - „Remove“ entfernt ein Gespräch. „Disconnect“, Neuladen, ein gemeldeter Wechsel der Sync-Verbindung
-  und Abruffehler leeren den Bestand einschließlich Entwürfen und Zuordnungen. Es gibt keine
+  und ein gemeldeter Widerruf leeren den Bestand einschließlich Entwürfen und Zuordnungen. Es gibt keine
   dauerhafte Speicherung oder Übertragung auf andere Geräte. Zur dauerhaften Deaktivierung die
   Variable entfernen und den Dienst neu starten. Den Token bei Beeper separat widerrufen.
+
+## Lokale Freigaben
+
+Im Hauptgespräch lässt sich jedes geladene Gespräch über „Allow local access“ separat freigeben.
+Die lokale Suche und das Briefing lassen sich nach Datum, Person, Projekt und Inhalt eingrenzen.
+Antwortentwürfe entstehen aus bearbeitbaren Vorlagen. Sie werden weder versendet noch mit anderen Geräten geteilt.
+Bei einem vorübergehenden Verbindungsfehler bleibt der Verlauf verborgen. Nach dem erneuten Abruf muss der
+lokale Zugriff wieder freigegeben werden. Die Anzeige nennt den letzten erfolgreichen Abruf.
+
+Ein Beitrag erscheint im privaten Kontaktverlauf erst nach Bestätigung der E-Mail-Zuordnung für genau
+diese Nachricht. Die Zuordnung gilt im aktuellen Tab und legt keinen gemeinsamen CRM-Eintrag an.
+[Tests für Freigabe und Widerruf](../apps/web/src/messenger/private.test.tsx)

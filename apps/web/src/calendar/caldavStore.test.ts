@@ -343,3 +343,48 @@ it.each(["pending", "failed", "ready"] as const)("distinguishes discovery from a
   expect(result).toMatchObject({ calendars: 1, firstRead });
   expect(asked.filter(path => path.includes("/tool"))).toEqual([]);
 });
+
+it("isolates pending calendar writes across same-address sign-ins and ignores stale confirmations", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  let finish!: (r: Response) => void;
+  const ops: (string | null)[] = [];
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("/tool")) return original(input as string, init);
+    ops.push(url.searchParams.get("op"));
+    if (ops.length === 1) return new Promise<Response>(resolve => { finish = resolve; });
+    return Response.json({ text: "New calendar", isError: false });
+  }));
+  const run = () => store.run("calendar_create_event", { title: "Lunch" });
+  const old = run();
+  store.sessionChanged();
+  await store.load();
+  await expect(run()).resolves.toBe("New calendar");
+  const reads = asked.length;
+  finish(Response.json({ text: "Old calendar", isError: false }));
+  await expect(old).rejects.toMatchObject({ name: "AbortError" });
+  expect(ops).toHaveLength(2);
+  expect(ops[0]).not.toBe(ops[1]);
+  expect(asked).toHaveLength(reads);
+});
+
+it("cancels the outstanding agenda on account change and keeps the new account's result", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  let finish!: (r: Response) => void;
+  let request: AbortSignal | undefined;
+  vi.mocked(fetch).mockImplementationOnce(async (_url, init) => {
+    request = init?.signal ?? undefined;
+    return new Promise<Response>(resolve => { finish = resolve; });
+  });
+  const old = store.loadEvents();
+  store.sessionChanged();
+  expect(request?.aborted).toBe(true);
+  await store.load();
+  const current = store.getState().read;
+  finish(Response.json({ calendars: [{ name: "Old calendar" }], events: [] }));
+  await old;
+  expect(store.getState().read).toBe(current);
+});

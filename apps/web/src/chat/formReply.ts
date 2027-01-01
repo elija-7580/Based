@@ -31,6 +31,11 @@ export function formReply(client: StoreClient, question: Run, runs: readonly Run
       suffix: project ? "" : "\n\n" + reviewQuestion,
       async send(text: string) {
         if (pastedSecret(text) || question.data.status !== "done" || (!project && !text.endsWith("\n\n" + reviewQuestion))) return false;
+        // A retry or cancellation may have arrived since the form was rendered.
+        const current = await client.agents<Run | undefined>({ op: "run", id: question.id });
+        if (!current || current.data.status !== "done" || current.data.pendingEffect
+          || (current.data.retryCount ?? 0) !== (question.data.retryCount ?? 0)
+          || current.data.result !== question.data.result || current.data.chatID !== question.data.chatID) return false;
         const expected = project && { agentID: project.agentID, replyTo: question.id, ...(project.squadID && { squadID: project.squadID }) };
         const saved = await (project && expected
           ? client.agents<Run>({ op: "messageProject", id: project.id, runID: key, text, expected })

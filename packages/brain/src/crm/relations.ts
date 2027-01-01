@@ -276,7 +276,7 @@ const SYSTEM_DOMAIN = /(^|\.)(calendar\.google\.com|resource\.calendar\.google\.
 
 // A refreshed thread or recording replaces the previous snapshot, even when
 // participants changed. A recurring calendar event can have several dates.
-function currentEncounters(seen: readonly Encounter[]): Encounter[] {
+export function currentEncounters(seen: readonly Encounter[]): Encounter[] {
   const latest = new Map<string, number>();
   const entries = seen.flatMap(row => {
     if (!Number.isFinite(row.atMs) || (row.source && !row.source.id.trim())) return [];

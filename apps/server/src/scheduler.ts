@@ -9,7 +9,7 @@ import { watchRunAccess } from "./run-access.js";
 import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { isToolRequest, readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
@@ -33,6 +33,7 @@ export interface SchedulerOptions {
   ledger?: EffectLedger;
   /** Aktuell aufgelöstes Ziel und aktuelle Berechtigung der zustimmenden Person. */
   effectInput?: (name: string, input: unknown) => unknown;
+  runAllowed?: (id: string) => boolean;
   approverValid?: (runID: string) => boolean;
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
@@ -141,13 +142,13 @@ export class Scheduler {
     }) : undefined;
     const quota = opts.routineUsage && new RoutineQuota(this.agents, opts.routineUsage, this.now,
       () => this.wakeRunner("quota"), at => this.recheckQuotaAt(at));
-    const checkAccess = watchRunAccess(this.agents);
+    const checkAccess = watchRunAccess(this.agents, opts.runAllowed);
     this.runner = opts.engine
       ? new AgentRunner({
         onChange: () => { if (this.runner) checkAccess(this.runner); },
         replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
-        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => (!run.data.placement || this.placement?.ready(run) === true) && this.tasks!.ready(run)
+        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => opts.runAllowed?.(run.id) !== false && (!run.data.placement || this.placement?.ready(run) === true) && this.tasks!.ready(run)
           && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)) && (!quota || quota.ready(run)),
         approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger, opts) } : {}),
       })
@@ -163,8 +164,22 @@ export class Scheduler {
     return this.runner !== undefined;
   }
 
+  /** Called after the role change commits. Stop effects even if saving the cancellation fails. */
+  revokeRuns(ids: readonly string[]) {
+    for (const id of ids) this.runner?.cancel(id);
+    for (const id of ids) {
+      const data = this.agents.run(id)?.data;
+      if (!data || !["queued", "running", "needsYou"].includes(data.status)) continue;
+      // Once a host has started an external effect, only its journal can report the outcome.
+      if (isToolRequest(data) && data.status === "running") continue;
+      try {
+        this.agents.updateRun(id, { requireOpen: true, status: "cancelled", lease: null, approval: null, resume: null });
+      } catch { this.opts.log?.warning("scheduler: could not save revoked run"); }
+    }
+  }
+
   private ownedSchedules() {
-    return this.agents.schedules().filter(({ data }) => onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
+    return this.agents.schedules().filter(({ id, data }) => this.opts.runAllowed?.(id) !== false && onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
   }
 
   private watchCalendars(initial = false) {
@@ -324,6 +339,7 @@ export class Scheduler {
     try {
       for (const f of this.routines.due(now, EVENTS_PER_TURN)) {
         try {
+          if (this.opts.runAllowed?.(f.routineID) === false) continue;
           if (this.agents.fireRoutine(f.routineID, f.cause, now, { recordSkipped: true })) fired++;
         } catch (e) {
           if (f.journalKey) failed.add(f.journalKey);
@@ -404,6 +420,7 @@ export class Scheduler {
 
   deliverMail(fire: RoutineFire, attempts = 0) {
     if (this.store.isReadOnly) throw new Error("Workspace is read-only");
+    if (this.opts.runAllowed?.(fire.routineID) === false) return undefined;
     if (fire.mail) {
       // Zwischen Ankunft und Zustellung (Fehler, Neustart) kann die Routine geändert worden sein: neu zuordnen.
       const current = this.mailRules(fire.mail).find((f) => f.routineID === fire.routineID);

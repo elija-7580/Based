@@ -28,6 +28,10 @@ export function waitReason(d: Pick<RunData, "status" | "paused" | "placement" | 
   if (d.status !== "queued") return undefined;
   if (d.paused) return "Paused. Resume this step when you’re ready.";
   if (retryWaits(d as RunData, nowMs)) return `${retryText(d as RunData)} on its own.${last ? ` Last attempt: ${last}` : ""}`;
+  if (d.result?.startsWith("Waiting for subscription capacity.")) {
+    const reason = resultLine(d.result, 256);
+    return d.deviceID ? `Assigned to ${d.deviceID}. ${reason}` : reason;
+  }
   if (last === BUDGET_BUSY) return last;
   if (d.placement) {
     if (!d.deviceID) return d.placement.reason;

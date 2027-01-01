@@ -2,21 +2,24 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Der kurze Weg für tools/call und tools/list (mcp-direct.ts): dieselben Bytes wie über das SDK, und nichts wandert
 // zwischen Anfragen – Rechte gelten je Aufrufer und sofort.
-import { request } from "node:http";
+import { Agent, request } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { directRequest } from "../src/mcp-direct.js";
 import { post, startApp, TOKEN } from "./helpers.js";
 
 let app: Awaited<ReturnType<typeof startApp>>;
 beforeAll(async () => { app = await startApp({ scheduleEvery: false }); });
-afterAll(async () => { await app.close(); });
+// macOS nimmt standardmäßig nur 128 wartende Verbindungen an. Alle 150 Anfragen
+// gleichzeitig einreichen, dabei bestehende Verbindungen für beide Clients nutzen.
+const agent = new Agent({ keepAlive: true, maxSockets: process.platform === "darwin" ? 120 : Infinity });
+afterAll(async () => { agent.destroy(); await app.close(); });
 
 const ACCEPT = "application/json, text/event-stream";
 /** Diese Schreibweise des Inhaltstyps nimmt nur das SDK an: derselbe Aufruf, der lange Weg. */
 const VIA_SDK = "application/json; charset=utf-8; via=sdk";
 
 const send = (message: unknown, { token = TOKEN, type = "application/json" } = {}) => new Promise<{ status: number; type: string | undefined; text: string }>((ok, fail) => {
-  const q = request(app.url + "/mcp", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": type, Accept: ACCEPT } }, (r) => {
+  const q = request(app.url + "/mcp", { agent, method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": type, Accept: ACCEPT } }, (r) => {
     let text = "";
     r.setEncoding("utf8").on("data", (c: string) => (text += c)).on("end", () => ok({ status: r.statusCode!, type: r.headers["content-type"], text }));
   });

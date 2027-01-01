@@ -24,6 +24,7 @@ const query = z.discriminatedUnion("read", [
 ]);
 
 class BeeperError extends Error {}
+class Unavailable extends Error {}
 
 async function credential(file: string) {
   try {
@@ -45,7 +46,9 @@ export async function readBeeper(input: z.infer<typeof query>, token: string, si
   const get = async (path: string, params = new URLSearchParams()) => {
     const url = new URL("http://127.0.0.1:23373/v1/" + path);
     url.search = params.toString();
-    const response = await request(url, { method: "GET", signal, redirect: "error", headers: { Authorization: "Bearer " + token } });
+    const response = await request(url, { method: "GET", signal, redirect: "error", headers: { Authorization: "Bearer " + token } })
+      .catch(() => { throw new Unavailable(); });
+    if (response.status >= 500) throw new Unavailable();
     if (response.status === 401 || response.status === 403) throw new BeeperError("Sign in to Beeper again and renew the token on the Based host.");
     if (!response.ok) throw new Error();
     return response.json() as Promise<unknown>;
@@ -84,6 +87,7 @@ export function registerBeeper(router: Router, isOwner: (caller: Caller<unknown>
       const result = await readBeeper(input.data, await credential(file), AbortSignal.any([signal, AbortSignal.timeout(15000)]), request);
       return { status: 200, json: { ...result, device: hostname(), at: Date.now() }, headers: { "Cache-Control": "private, no-store" } };
     } catch (e) {
+      if (e instanceof Unavailable) return error("Start Beeper on the Based host and retry. The last refresh did not finish.", 503);
       return error(e instanceof BeeperError ? e.message : "Start Beeper on the Based host and check that its local API is enabled.", 502);
     }
   }, { bodyLimit: 32768 });

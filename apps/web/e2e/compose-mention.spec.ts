@@ -287,9 +287,9 @@ for (const area of ["home", "chat", "comment"]) test(area + " distinguishes two 
 
 async function chooseEvent(page: Page, area: string) {
   const from = await start(page, area === "comment" ? "tasks" : area);
-  const { id, task } = await page.evaluate(async ({ from, area }) => {
+  const { id, task, note } = await page.evaluate(async ({ from, area }) => {
     type Query = (q: unknown) => Promise<string>;
-    const c = (globalThis as unknown as { __based: { client: { command: Query; agents: Query } } }).__based.client;
+    const c = (globalThis as unknown as { __based: { client: { command: Query; agents: Query; calls(q: unknown): Promise<{ id: string }> } } }).__based.client;
     const add = (hour: number) => {
       const startMs = new Date(2028, 1, 17, hour, 15).getTime();
       return c.agents({ op: "calendarChange", change: { kind: "create", fields: { title: "Lunora review", startMs, endMs: startMs + 900000, allDay: false } } });
@@ -297,7 +297,9 @@ async function chooseEvent(page: Page, area: string) {
     await add(9);
     const id = "workspace:" + await add(11);
     const task = area === "comment" && await c.command({ op: "linkedTask", from, title: "Plan review" });
-    return { id, task };
+    const note = await c.calls({ op: "create" });
+    await c.calls({ op: "rename", id: note.id, title: "Lunora review" });
+    return { id, task, note: note.id };
   }, { from, area });
   if (task) await page.goto("/#page-" + task);
   if (area === "chat") {
@@ -318,6 +320,8 @@ async function chooseEvent(page: Page, area: string) {
   else await page.keyboard.type("Lunora");
   const hits = list.locator('[data-object^="event:"]');
   await expect(hits).toHaveCount(2);
+  await expect(list.locator('[data-object="call:' + note + '"]')).toContainText("Meeting");
+  await expect(hits.filter({ hasText: /Event.*17/ })).toHaveCount(2);
   await expect(hits.filter({ hasText: /9:15/ })).toHaveCount(1);
   const target = list.locator('[data-object="event:' + id + '"]');
   await expect(target).toContainText("11:15");
@@ -325,8 +329,27 @@ async function chooseEvent(page: Page, area: string) {
   await target.click();
   await expect(list).toHaveCount(0);
   await expect(page.getByTestId("user-message")).toHaveCount(0);
+  expect(await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __based: { client: { calls(q: unknown): Promise<{ id: string }[]> } } }).__based.client;
+    return (await c.calls({ op: "list" })).map(n => n.id);
+  })).toEqual([note]);
   if (task) {
     await expect(field).toHaveValue("Plain @Lunora review and [Lunora review](based://event/" + encodeURIComponent(id) + ")");
+    await expect(page.getByTestId("task-comment")).toHaveCount(0);
+    await field.press("ControlOrMeta+Enter");
+    const link = page.getByTestId("task-comment").getByRole("link");
+    await expect(link).toHaveAttribute("href", "#calendar/" + encodeURIComponent(id));
+    await expect(page.getByTestId("task-run")).toHaveCount(0);
+    // Entzogener Zugriff bei weiterhin vorhandenem Termin. Nur die Einzelabfrage verweigern.
+    await page.evaluate(id => {
+      type Query = { op: string; id?: string };
+      const c = (globalThis as unknown as { __based: { client: { agents(q: Query): Promise<unknown> } } }).__based.client;
+      const read = c.agents.bind(c);
+      c.agents = q => q.op === "calendarEvent" && q.id === id ? Promise.reject(new Error("Access denied")) : read(q);
+    }, id);
+    await link.click();
+    await expect(page.getByTestId("calendar-toast")).toHaveText("This event is no longer on your calendar.");
+    await expect(page.getByTestId("event-dialog")).toHaveCount(0);
     return;
   }
   await expect(field).toHaveValue("Plain @Lunora review and @Lunora review");

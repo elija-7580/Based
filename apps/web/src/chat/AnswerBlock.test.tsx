@@ -93,6 +93,9 @@ it("bounds all blocks and requires valid choice sets", () => {
   if (choices?.kind !== "form") throw Error("missing choices");
   expect(fieldError(choices.fields[0]!, [])).toBeTruthy();
   expect(fieldError(choices.fields[1]!, ["East", "West"])).toBeUndefined();
+  expect(fieldError(choices.fields[0]!, ["High", "Low"])).toBeTruthy();
+  expect(fieldError(choices.fields[1]!, ["East", "East"])).toBeTruthy();
+  expect(fieldError(choices.fields[1]!, ["Missing"])).toBeTruthy();
   for (const invalid of [table + "\nA | 1".repeat(41), table + "a".repeat(12000), prefix + "single | Priority | Low | Low",
     prefix + "run | Script", prefix + "text | Name\ntext | Name", "Bars | Work | hours\nSource | Tasks\nWest | -1"]) {
     expect(parseAnswerBlock(invalid)).toBeUndefined();
@@ -116,4 +119,18 @@ it("never submits when selecting an option", async () => {
     expect(ui.text()).toContain("Priority: High\nTeams: East");
     expect(send).not.toHaveBeenCalled();
   } finally { ui.unmount(); vi.unstubAllGlobals(); }
+});
+
+it("does not reuse values or sort columns when another block replaces a copy-only answer", () => {
+  const ui = mount(markdown(form));
+  try {
+    ui.type("Project", "North");
+    ui.render(markdown("Form | New\nSource | Tasks\ntext | Project\ntext | Owner\ntext | City\ntext | Region"));
+    expect(ui.field("Project")?.value).toBe("");
+    ui.render(markdown("Table | Work\nSource | Tasks\nA | B | C\na | b | c\nd | e | f"));
+    ui.press("Sort by C");
+    ui.render(markdown(table));
+    expect(ui.host.querySelector("tbody tr")?.textContent).toBe("North10");
+    expect(ui.host.querySelector('[aria-sort="ascending"]')).toBeNull();
+  } finally { ui.unmount(); }
 });

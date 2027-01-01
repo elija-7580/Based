@@ -74,6 +74,7 @@ export function approvalText(tool: string, args?: unknown, page?: string): strin
       const verb = input.op === "follow" ? "schedule a follow-up" : "postpone the follow-up";
       return "Wants to " + verb + (Number.isFinite(at) ? (input.op === "follow" ? " for " : " until ") + new Date(at).toLocaleString() : "");
     }
+    if (input?.op === "discard") return "Wants to discard the draft and keep the reminder";
     if (input?.op === "pause") return "Wants to pause the follow-up";
     if (input?.op === "undo") return "Wants to undo the last deadline decision";
     if (input?.op === "answered") return "Wants to mark the follow-up as answered";

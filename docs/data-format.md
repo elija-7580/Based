@@ -574,6 +574,11 @@ Beginn und Fälligkeit der bisherigen Frist (`sinceMs`, `dueMs`), den manuell be
 schreibt den Eintrag und setzt die nächste Frist auf derselben Aufgabe. Ohne Feld gibt es keine erfasste
 Versandbestätigung. Entwürfe und Nachrichtentexte werden hier nicht gespeichert.
 
+Das optionale Feld `follow.discardedAtDueMs` merkt die Fälligkeit der Erinnerung, deren Entwurf ausdrücklich
+verworfen wurde. Ein Zeitwert in Unix-Millisekunden unterdrückt nur den Vorschlag dieser Frist. Die Erinnerung
+bleibt aktiv. Verschieben oder bestätigter Versand entfernt die Markierung. Ohne Feld gilt der bisherige
+Ablauf. Ältere Clients können den Entwurf erneut vorschlagen, aber keinen Versand dadurch bestätigen.
+
 ### Lesestand des Tagesbriefings · 31.12.2026
 
 Ein erfolgreicher Hauptgesprächs- oder Check-in-Lauf kann im vorhandenen Run-Record ein optionales
@@ -625,3 +630,13 @@ noch umgeschrieben. [Wechseltest](../apps/web/e2e/workspace-slots.spec.ts)
 Der CSV-Import kann die Textspalte `crmExternalID` bei Bedarf ergänzen. Sie hilft beim erneuten Zuordnen und
 ersetzt keine Record-ID. Bestehende Kontakte ohne diese Spalte bleiben lesbar. Das Serverprotokoll unterscheidet
 den neuen Ereigniswert `access_locked` von `sign_in_failed`. Frühere Fehlversuche werden nicht umgedeutet.
+
+### Serverseitige Zuordnung von Agentenaufträgen · 01.01.2027
+
+Der Server ergänzt beim Öffnen die lokale Tabelle `server_run_access` mit `CREATE TABLE IF NOT EXISTS`.
+Der Schlüssel besteht aus der Kennung des Laufs oder Zeitplans (`id`) und dem auslösenden Mitgliedskonto
+(`account`). Ein Widerruf (`revoked = 1`) bleibt über einen Neustart und eine erneute Beförderung hinweg erhalten.
+Neue Unteraufträge übernehmen die Zuordnungen ihrer Eltern und Zeitpläne in derselben SQLite-Transaktion wie die
+Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte synchronisiert noch aus übertragenen
+Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
+Version der Workspace-Datei bleiben unverändert.

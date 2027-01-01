@@ -205,7 +205,7 @@ it("only stable Based events appear, with an all-day label and no device-only ID
   const startMs = new Date(2028, 1, 17, 9).getTime();
   const off = registerBuiltinObjectSources({
     getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined,
-    agents: async () => ["workspace:42", "device:17"].map(id => ({ id, title: "Lunora", startMs, allDay: true })),
+    agents: async () => ["workspace:42", "device:17", "caldav:12", undefined, "", "workspace:", "workspace: ", "workspace:42:rev", "workspace:42@invalid"].map(id => ({ id, title: "Lunora", startMs, allDay: true })),
   } as unknown as StoreClient);
   try {
     const hits = await objectDirectory(() => undefined).search("lunora", undefined, undefined, undefined, { type: "event", titleOnly: false });
