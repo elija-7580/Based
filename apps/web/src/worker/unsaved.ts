@@ -20,6 +20,8 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts:
     const typed = r.kind === "block" && plainText(r.data.text).trim() !== "" && !(before?.kind === "block" && sameText(before.data.text, r.data.text));
     if (now) {
       if (WorkspaceStore.sameContent(now, r)) continue;
+      // Hier steht schon eine spätere eigene Fassung: Diese kam an, und danach ging es weiter.
+      if (seen.has(stampKey(stampOf(now))) && stampOf(r) && compareStamps(stampOf(now)!, stampOf(r)!) > 0) continue;
       if (untouched(now, before)) { upserts.push(r); continue; }
       if (r.kind === "block" && now.kind === "block" && before?.kind === "block") {
         const old = before.data.text;
@@ -48,6 +50,8 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts:
     return { upserts: [], deletions: [], lost: texts };
   }
   const deletions = edit.deletions.filter((k) => { const now = store.record(k); return !!now && untouched(now, base.get(k)); });
+  // Die Zeile hat seither jemand geändert: Dann bleibt sie mit allem, was auf sie zeigt.
+  if (edit.discards && store.blocks.has(edit.discards) && !deletions.includes(`block:${edit.discards}`)) return { upserts: [], deletions: [], lost };
   return { upserts, deletions, lost };
 }
 

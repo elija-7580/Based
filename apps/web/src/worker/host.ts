@@ -87,7 +87,7 @@ import {
   setValues,
   type Stamp,
   isTaskTracker,
-  pointedAt,
+  pointedAt, withoutRow,
 } from "@based/core";
 import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
@@ -2053,12 +2053,25 @@ export class StoreHost {
     }) };
   }
 
+  /** Nimmt die Bearbeitung die Zeile selbst zurück, und zeigt nichts auf sie? Absätze allein gehen erst nach ihr. */
+  private discardable(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): boolean {
+    return msg.deletions.includes(`block:${rowID}`) && !pointedAt(this.store, rowID);
+  }
+
+  /** Dazu die Gegenseiten, vom Stand hier aus: Das Fenster kann einen anderen haben. */
+  private discarding(msg: Extract<RequestMessage, { type: "applyLocal" }>, rowID: string): Extract<RequestMessage, { type: "applyLocal" }> {
+    const sides = withoutRow(this.store, rowID), keys = new Set(sides.map(recordKey));
+    const others = (rs: readonly WireRecord[] = []) => rs.filter((r) => !keys.has(recordKey(r)));
+    return { ...msg, upserts: [...others(msg.upserts), ...sides], expected: [...others(msg.expected), ...sides.map((r) => this.store.record(recordKey(r))!)] };
+  }
+
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (this.store.isReadOnly) return false;
-    if (msg.discards && this.store.blocks.has(msg.discards) && pointedAt(this.store, msg.discards)) {
-      // Aus dem Journal kann in derselben Bearbeitung auch Getipptes stehen: nur das Löschen entfällt.
-      if (msg.lww) return this.write({ ...msg, deletions: [] });
+    // Ohne dauerhaften Speicher lehnt `write` Nachgeholtes ab, und das Journal bleibt.
+    if (msg.discards && this.store.blocks.has(msg.discards) && (!msg.lww || this.ws?.persistent)) {
+      if (this.discardable(msg, msg.discards)) return this.write(this.discarding(msg, msg.discards));
+      // Ganz oder gar nicht: Ginge nur das Löschen nicht, verlöre die andere Zeile trotzdem ihren Verweis.
       if (this.openPages.has(msg.pageID)) for (const key of [...msg.upserts.map(recordKey), ...msg.deletions]) this.notePageChange(msg.pageID, key, true);
       this.scheduleFlush();
       return true;
@@ -2117,7 +2130,7 @@ export class StoreHost {
     if (msg.lww) {
       // Nur im Speicher gesichert wäre es mit dem Fenster weg, das Journal aber schon gelöscht.
       if (!this.ws?.persistent) throw new Error("This window isn’t saving to this device. The change stays set aside for the next start.");
-      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen }, msg.at);
+      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen, ...(msg.discards ? { discards: msg.discards } : {}) }, msg.at);
     }
     this.apart?.bound(msg);
     this.typedIn = msg;

@@ -4,6 +4,7 @@
 // Eine leere neue Aufgabe verschwindet beim Verlassen (database-ui, draftRow.ts), außer es zeigt etwas auf sie. Der Store
 // eines Fensters hat nur die offene Seite und kann das nicht allein entscheiden. Die Löschung trägt deshalb, worum es
 // geht, und der Worker mit dem ganzen Workspace prüft noch einmal (worker/host.ts).
+import type { PropertyValue, WireRecord } from "../model/records.js";
 import type { WorkspaceStore } from "./store.js";
 
 const discarding = new WeakMap<WorkspaceStore, string>();
@@ -27,4 +28,28 @@ export function pointedAt(store: WorkspaceStore, rowID: string): boolean {
   let found = false;
   store.scanBlocks([rowID], (b) => { if (!found && !inside.has(b.id) && !own.includes(b.id) && JSON.stringify(b).includes(rowID)) found = true; });
   return found;
+}
+
+/**
+ * Die Gegenseiten der Zeile, wie sie ohne sie aussehen (neu gestempelt, noch nicht geschrieben). Das Fenster nimmt den
+ * Verweis nur dort zurück, wo die andere Zeile seit dem Anlegen unverändert ist, und kennt nicht jeden Stand.
+ */
+export function withoutRow(store: WorkspaceStore, rowID: string): WireRecord[] {
+  const ids = (v: PropertyValue | undefined): string[] => {
+    const list = (v as { relation?: { _0?: unknown } } | undefined)?.relation?._0;
+    return Array.isArray(list) ? (list as string[]) : [];
+  };
+  const targets = new Set(Object.values(store.blocks.get(rowID)?.values ?? {}).flatMap(ids));
+  targets.delete(rowID);
+  return [...targets].flatMap((id): WireRecord[] => {
+    const b = store.blocks.get(id);
+    if (!b || !Object.values(b.values ?? {}).some((v) => ids(v).includes(rowID))) return [];
+    const { values, ...rest } = b;
+    const left = Object.fromEntries(Object.entries(values ?? {}).flatMap(([p, v]): [string, PropertyValue][] => {
+      if (!ids(v).includes(rowID)) return [[p, v]];
+      const others = ids(v).filter((x) => x !== rowID);
+      return others.length ? [[p, { relation: { _0: others } } as PropertyValue]] : [];
+    }));
+    return [{ kind: "block", data: { ...rest, ...(Object.keys(left).length ? { values: left } : {}), updatedAt: store.now(), stamp: store.clock.now() } }];
+  });
 }

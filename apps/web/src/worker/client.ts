@@ -31,7 +31,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { recordKeyOf, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
+import { packEdits, unpackEdits, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -202,11 +202,10 @@ export class StoreClient {
       const req = this.pending.get(id)?.req;
       return req?.type === "applyLocal" && !req.derived ? [req] : [];
     }));
-    const upserts = edits.flatMap((e) => e.upserts), n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
+    const packed = packEdits(edits), { upserts } = packed, n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
     if (n === 0) return 0;
-    // `upserts` liest auch eine ältere Fassung der App; `edits` nennt davon nur die Schlüssel.
     // Passt der Ausgangsstand nicht mehr dazu, wenigstens das Geschriebene.
-    for (const saved of [{ v: 1, at: Date.now(), upserts, edits: edits.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) }, { v: 1, at: Date.now(), upserts }]) {
+    for (const saved of [{ v: 1, at: Date.now(), ...packed }, { v: 1, at: Date.now(), upserts }]) {
       const text = JSON.stringify(saved);
       if (text.length <= JOURNAL_MAX_CHARS) try { storage.setItem(key, text); return n; } catch { /* kein Platz */ }
     }
@@ -225,9 +224,9 @@ export class StoreClient {
         const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
         if (typeof v?.at === "number") at = v.at;
         if (v?.v === 1 && Array.isArray(v.upserts)) {
-          const upserts = v.upserts as WireRecord[], byKey = new Map(upserts.map((r) => [recordKeyOf(r) as string, r]));
+          const upserts = v.upserts as WireRecord[];
           left = Array.isArray(v.edits)
-            ? (v.edits as (Omit<UnsavedEdit, "upserts"> & { upserts: string[] })[]).map((e) => ({ ...e, upserts: e.upserts.flatMap((key) => byKey.get(key) ?? []) }))
+            ? unpackEdits(upserts, v.edits as Parameters<typeof unpackEdits>[1])
             : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [];
         }
       } catch { /* kaputt: verwerfen */ }
@@ -237,7 +236,7 @@ export class StoreClient {
         await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         n += upserts.length + deletions.length;
         left = left.slice(1);
-        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
+        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), ...packEdits(left) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
       }
       try { storage.removeItem(k); } catch { /* gesperrt */ }
     }

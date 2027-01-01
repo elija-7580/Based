@@ -3,7 +3,7 @@
 //
 // Eine leere neue Aufgabe verschwindet beim Verlassen. Das Fenster kennt nur die offene Seite: Ob anderswo etwas auf die
 // Aufgabe zeigt, weiß erst der Worker.
-import { addRow, createTaskTracker, keyBetween, type Block, type WorkspaceStore } from "@based/core";
+import { addRow, createTaskTracker, keyBetween, plainText, type Block, type WorkspaceStore } from "@based/core";
 import { dropDraft, noteDraft } from "@based/database-ui/draft-row";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -43,12 +43,16 @@ async function setup() {
 
   // Die Aufgabe entsteht im Fenster, mit einer Vorgabe samt Gegenseite und einem leeren Absatz
   const store = page.store, now = store.now(), body = "BODY";
-  const row = addRow(store, databaseID, { values: { [properties.parent]: { relation: { _0: [parentRow] } } } })!;
-  noteDraft(store, store.databases.get(databaseID)!, row);
+  const draft = () => {
+    const id = addRow(store, databaseID, { values: { [properties.parent]: { relation: { _0: [parentRow] } } } })!;
+    noteDraft(store, store.databases.get(databaseID)!, id);
+    return id;
+  };
+  const row = draft();
   store.transact("t", (tx) => tx.put({ kind: "block", data: { id: body, type: "text", parent: "b:" + row, sk: keyBetween(undefined, undefined), createdAt: now, updatedAt: now } as Block }), { undoable: false });
   await client.settled();
   return {
-    client, worker, store, row, body, 
+    client, worker, store, row, body, parentRow, draft,
     /** Was das Fenster jetzt noch schickt, kommt nicht mehr an. */
     sleep: () => { asleep = true; },
     /** Der nächste Start: ein neues Fenster am selben Worker. */
@@ -80,14 +84,71 @@ it("ist sie nur in einem Text erwähnt, den das Fenster nicht hat, bleibt sie st
   expect(t.worker.blocks.has(t.body)).toBe(false);
 });
 
-it.each([["erwähnt: bleibt", true], ["nicht erwähnt: weg", false]])("beim Schließen noch unterwegs, %s", async (_, mentioned) => {
-  const t = await setup(), saved = new Map<string, string>();
-  const storage: JournalStorage = { get length() { return saved.size; }, key: (i) => [...saved.keys()][i] ?? null, getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => void saved.set(k, v), removeItem: (k) => void saved.delete(k) };
+const memory = (): JournalStorage => {
+  const saved = new Map<string, string>();
+  return { get length() { return saved.size; }, key: (i) => [...saved.keys()][i] ?? null, getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => void saved.set(k, v), removeItem: (k) => void saved.delete(k) };
+};
+
+it.each([["erwähnt: bleibt samt Gegenseite", true], ["nicht erwähnt: weg", false]])("beim Schließen noch unterwegs, %s", async (_, mentioned) => {
+  const t = await setup(), storage = memory();
   if (mentioned) t.mention();
   t.sleep();
   dropDraft(t.store, t.row);
   expect(t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t")).toBeGreaterThan(0);
 
   await t.reopen().replayJournal(storage);
-  expect([t.worker.blocks.has(t.row), t.worker.blocks.has(t.body)]).toEqual([mentioned, mentioned]);
+  expect(t.here(t.worker)).toEqual([mentioned, mentioned, mentioned]);
+});
+
+/** Zwei Entwürfe unter derselben Aufgabe; nur der erste ist anderswo erwähnt. Dazwischen und danach schreibt jemand am Titel. */
+it.each([["sofort", false], ["erst beim nächsten Start", true]])("zwei Entwürfe zugleich, %s: Nur der nicht erwähnte geht, und der Titel der übergeordneten Aufgabe bleibt", async (_, closing) => {
+  const t = await setup(), storage = memory(), other = t.draft();
+  await t.client.settled();
+  t.mention();
+  if (closing) t.sleep();
+  t.store.setText(t.parentRow, "Parent one");
+  dropDraft(t.store, t.row);
+  t.store.setText(t.parentRow, "Parent one two");
+  dropDraft(t.store, other);
+  t.store.setText(t.parentRow, "Parent one two three");
+  if (closing) {
+    t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+    await t.reopen().replayJournal(storage);
+  } else await t.client.settled();
+  expect([...t.here(t.worker), t.worker.blocks.has(other), JSON.stringify(t.worker.blocks.get(t.parentRow)).includes(other)]).toEqual([true, true, true, false, false]);
+  expect(plainText(t.worker.blocks.get(t.parentRow)?.text)).toBe("Parent one two three");
+  expect([...t.worker.blocks.values()].filter((b) => plainText(b.text).startsWith("Recovered"))).toEqual([]);
+});
+
+it("kam beim Schließen doch alles noch an, ändert das Nachholen nichts mehr", async () => {
+  const t = await setup(), storage = memory(), other = t.draft();
+  await t.client.settled();
+  t.mention();
+  t.store.setText(t.parentRow, "Parent one");
+  dropDraft(t.store, t.row);
+  t.store.setText(t.parentRow, "Parent one two");
+  dropDraft(t.store, other);
+  t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+  await t.client.settled();
+  await t.reopen().replayJournal(storage);
+  expect([...t.here(t.worker), t.worker.blocks.has(other), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([true, true, true, false, "Parent one two"]);
+  expect([...t.worker.blocks.values()].filter((b) => plainText(b.text).startsWith("Recovered"))).toEqual([]);
+});
+
+it("hat die übergeordnete Aufgabe seit dem Anlegen einen anderen Titel, verschwindet der Verweis trotzdem", async () => {
+  const t = await setup();
+  t.store.setText(t.parentRow, "Parent renamed");
+  dropDraft(t.store, t.row);
+  await t.client.settled();
+  expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([false, false, false, "Parent renamed"]);
+});
+
+it("hat inzwischen jemand der Aufgabe einen Namen gegeben, bleibt sie beim Nachholen samt Gegenseite und Absatz", async () => {
+  const t = await setup(), storage = memory();
+  t.sleep();
+  dropDraft(t.store, t.row);
+  t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+  t.worker.setText(t.row, "Named elsewhere");
+  await t.reopen().replayJournal(storage);
+  expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.row)?.text)]).toEqual([true, true, true, "Named elsewhere"]);
 });
