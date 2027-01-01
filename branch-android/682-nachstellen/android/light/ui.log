@@ -1,0 +1,257 @@
+TAP version 13
+# Subtest: A second tap on the same field cannot cancel the pending choice
+ok 1 - A second tap on the same field cannot cancel the pending choice
+  ---
+  duration_ms: 36.168774
+  type: 'test'
+  ...
+# Subtest: Cancel and a failed stream leave the field available for another choice
+ok 2 - Cancel and a failed stream leave the field available for another choice
+  ---
+  duration_ms: 4.362916
+  type: 'test'
+  ...
+# Subtest: An active WebView tap uses its own chooser
+ok 3 - An active WebView tap uses its own chooser
+  ---
+  duration_ms: 1.263694
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 113.866721
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:webIsBuilt
+> Task :app:bundleWeb UP-TO-DATE
+> Task :app:mergeDebugShaders UP-TO-DATE
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:dexBuilderDebug UP-TO-DATE
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeProjectDexDebug UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageDebug UP-TO-DATE
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:processDebugAndroidTestManifest UP-TO-DATE
+> Task :app:generateDebugAndroidTestBuildConfig UP-TO-DATE
+> Task :app:checkDebugAndroidTestAarMetadata UP-TO-DATE
+> Task :app:generateDebugAndroidTestResValues UP-TO-DATE
+> Task :app:mapDebugAndroidTestSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugAndroidTestResources UP-TO-DATE
+> Task :app:mergeDebugAndroidTestResources UP-TO-DATE
+> Task :app:processDebugAndroidTestResources UP-TO-DATE
+> Task :app:compileDebugAndroidTestKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebugAndroidTest UP-TO-DATE
+> Task :app:compileDebugAndroidTestJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugAndroidTestShaders UP-TO-DATE
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets UP-TO-DATE
+> Task :app:compressDebugAndroidTestAssets UP-TO-DATE
+> Task :app:desugarDebugAndroidTestFileDependencies UP-TO-DATE
+> Task :app:dexBuilderDebugAndroidTest UP-TO-DATE
+> Task :app:mergeDebugAndroidTestGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugAndroidTestJavaRes UP-TO-DATE
+> Task :app:mergeDebugAndroidTestJavaResource UP-TO-DATE
+> Task :app:checkDebugAndroidTestDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebugAndroidTest UP-TO-DATE
+> Task :app:mergeLibDexDebugAndroidTest UP-TO-DATE
+> Task :app:mergeProjectDexDebugAndroidTest UP-TO-DATE
+> Task :app:mergeDebugAndroidTestJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest UP-TO-DATE
+> Task :app:writeDebugAndroidTestSigningConfigVersions UP-TO-DATE
+> Task :app:packageDebugAndroidTest UP-TO-DATE
+> Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebugAndroidTest UP-TO-DATE
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798844049279.json
+
+BUILD SUCCESSFUL in 17s
+68 actionable tasks: 1 executed, 67 up-to-date
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+Night mode: no
+== database (light)
+FAILED: database (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in database(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Smaller than a finger on a database: Search this list 44 x 48
+Missing: the title of the database
+A tap on the title does not rename
+Missing: Save
+The new name did not arrive
+Missing: the menu of the database
+Missing: Rename…
+The menu does not rename
+“/table” opens as a list
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+
+Time: 139.871
+There was 1 failure:
+1) database(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Smaller than a finger on a database: Search this list 44 x 48
+Missing: the title of the database
+A tap on the title does not rename
+Missing: Save
+The new name did not arrive
+Missing: the menu of the database
+Missing: Rename…
+The menu does not rename
+“/table” opens as a list
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== row (light)
+FAILED: row (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in row(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+A day to choose claims that something is not loaded
+Smaller than a finger on the sheet of a date: Close 48 x 46, android.view.View 52 x 46, Previous month 44 x 48
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+
+Time: 90.745
+There was 1 failure:
+1) row(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+A day to choose claims that something is not loaded
+Smaller than a finger on the sheet of a date: Close 48 x 46, android.view.View 52 x 46, Previous month 44 x 48
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== requests (light)
+FAILED: requests (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in requests(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The button does not say that it is forever
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+
+Time: 61.332
+There was 1 failure:
+1) requests(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The button does not say that it is forever
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== board (light)
+FAILED: board (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in board(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+What lies beside the frame is still there to be read
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+
+Time: 71.974
+There was 1 failure:
+1) board(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+What lies beside the frame is still there to be read
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== looks (light)
+FAILED: looks (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in looks(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The sign of the chat is cut off on Home: Rect(845, 160 - 938, 260)
+Smaller than a finger on Home with the largest text: native-places 43 x 38, Inbox 53 x 38, Tasks 53 x 38, Chat 35 x 38
+The sign of the chat is cut off on the tasks: Rect(844, 160 - 938, 260)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+
+Time: 124.579
+There was 1 failure:
+1) looks(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The sign of the chat is cut off on Home: Rect(845, 160 - 938, 260)
+Smaller than a finger on Home with the largest text: native-places 43 x 38, Inbox 53 x 38, Tasks 53 x 38, Chat 35 x 38
+The sign of the chat is cut off on the tasks: Rect(844, 160 - 938, 260)
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:177)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
