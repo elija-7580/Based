@@ -41,6 +41,8 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
 
 ## Prüfen und zusammenführen
 
+- Fehlt `pnpm` oder läuft ein anderes Node als 22: `eval "$(scripts/pnpm.sh --env)"` oder `scripts/pnpm.sh <Argumente>`.
+  Keine eigenen Werkzeugordner anlegen.
 - Pro Änderung `ci/typecheck/run-ts.sh --fast` ausführen. Das umfasst Typen, Lint, Tests beider Datenformate,
   Fixtures, Laden nach Bedarf, Chromium-Smoke und Beta. Für sichtbare Änderungen `--e2e-area <Muster>` anhängen
   (Dateiname oder Titel, beide Browser). Bei parallelen Läufen getrennte `BASED_E2E_PORT` wählen, Traces ausschalten.
