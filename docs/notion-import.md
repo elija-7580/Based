@@ -90,6 +90,24 @@ Seiten über die API.
   der jüngsten Datei im ZIP bearbeitet wurde – lieber eine Seite zu viel über die API als ein veralteter Stand.
 - Der reine API-Import (ohne ZIP) ist unverändert der Rückfall.
 
+## Vorschau und Bericht (#898)
+
+Vor dem ersten Schreiben zeigt der Dialog Quelle, Ziel, die Zahl der Seiten, Zeilen und Datenbanken, die obersten Titel und was nach
+jetzigem Stand anders ankommt (Ansichten, Spalten, Unterschiede zwischen Export und Notion). Bis „Start import“ entsteht kein
+Record und bleibt ein früherer Stand unverändert. Das gilt für den API-Weg und den vollen Hybridlauf, nicht für „Continue“ und
+„Update from Notion“. Nur gewählte Links ergeben Mindestzahlen („At least“): Unterseiten stehen erst im Seiteninhalt. Dasselbe gilt,
+wenn Notion seine Liste kürzt. Seiteninhalt und Dateien holt Based erst nach der Bestätigung; was sie betrifft (nicht lesbare
+Blöcke, fehlende Dateien), nennt deshalb nur der Bericht.
+
+Nach der Bestätigung gilt die gelesene Struktur weiter. Based fragt dafür vorher und nachher einmal nach den zuletzt bearbeiteten
+Objekten. Hat sich etwas geändert, nennt Notion sie nicht oder stand die Vorschau über 30 Minuten offen (Notions Dateiadressen laufen
+ab), liest Based neu und sagt es im Bericht. Aufrufe ohne Vorschau (`scripts/notion-import`, Server) laufen wie bisher.
+
+Zeilen im Bericht führen zur Seite, Datenbank, Ansicht oder Spalte; Ansichten und Spalten öffnen ihre Datenbank. Ob es das Ziel
+gibt, entscheidet der Store dieses Geräts beim Anzeigen. Fehlt es, steht der Grund da („in the trash“, „not in this workspace“,
+nicht geteilt). Sammelzeilen ohne einzelnes Objekt haben keinen Link. „Copy report“ bleibt. Code: `interop/notion-preview.ts`,
+`interop/import-places.ts`. Tests: `packages/core/test/notion-preview.test.ts`, `apps/web/e2e/notion-preview.spec.ts`.
+
 ## Laufzeit
 
 Benchmark mit 20.000 simulierten Seiten (16.000 Zeilen in 40 Datenbanken, 4.000 Seiten im Baum):

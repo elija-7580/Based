@@ -211,6 +211,8 @@ export { NotionWorkspaceImport, NotionClient, NotionAPIError, fetchTransport, no
   convertNotionFormula, readableNotionFormula, emptySnapshot, notionFileKey, defaultNotionImportOptions } from "./interop/notion-api/index.js";
 export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPIImportOptions, NotionSnapshot, NotionRoot, NotionAPIErrorKind } from "./interop/notion-api/index.js";
 export * from "./interop/notion-comments.js";
+export type { ConfirmNotionPreview, NotionPreview } from "./interop/notion-preview.js";
+export { resolveImportPlaces, type ImportPlace, type ImportPlaces, type ImportReportLine, type ResolvedPlace } from "./interop/import-places.js";
 // BSD-230: Datei-Verweise auf den synchronisierten Speicher umschreiben.
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";

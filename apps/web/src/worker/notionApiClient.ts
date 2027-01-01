@@ -2,17 +2,20 @@
 // den Transport der Hülle (Tauri-HTTP in der Desktop-App, sonst fetch), reicht Dateien einzeln an den Store-Worker
 // und liefert am Ende die `ImportPayload` für `StoreClient.commitImport`. `cancel()` bricht laufende Anfragen ab und
 // beendet den Worker.
-import type { NotionAPIImportOptions as NotionImportOptions, NotionTransport } from "@based/core";
+import type { NotionAPIImportOptions as NotionImportOptions, NotionPreview, NotionTransport } from "@based/core";
 import { ImportCancelledError, IMPORT_NOT_STARTED, onWorkerFailure } from "./importClient.js";
 import type { ImportPayload, PackedImportPayload, StreamedAsset } from "./importer.js";
 
 export type NotionWorkerRequest =
   | { type: "start"; token: string; targets: string[]; options: Partial<NotionImportOptions>; baseURL?: string; requestsPerSecond?: number }
+  | { type: "confirm" }
   | { type: "http"; id: number; status?: number; headers?: Record<string, string>; body?: Uint8Array; error?: string };
 
 export type NotionWorkerEvent =
   | { type: "http"; id: number; method: string; url: string; headers: Record<string, string>; body?: string }
   | { type: "progress"; fraction: number; message: string }
+  /** Gelesen, aber noch nichts übersetzt oder geschrieben: wartet auf `confirm`. */
+  | { type: "preview"; preview: NotionPreview }
   | { type: "asset"; asset: StreamedAsset }
   | { type: "done"; payload: ImportPayload | PackedImportPayload; report: string; /** Seiten dieses Imports (für die Kommentare danach). */ pageIDs: string[] }
   | { type: "error"; message: string; report: string };
@@ -39,6 +42,8 @@ export interface NotionImportResult { payload: ImportPayload | PackedImportPaylo
 
 export interface NotionImportJob {
   result: Promise<NotionImportResult>;
+  /** Die Vorschau bestätigen; ablehnen heißt `cancel`. */
+  confirm(): void;
   cancel(): void;
 }
 
@@ -51,6 +56,7 @@ export interface NotionImportStart {
   requestsPerSecond?: number | undefined;
   transport: NotionTransport;
   onProgress?: (fraction: number, message: string) => void;
+  onPreview: (p: NotionPreview) => void;
   /** Dateien einzeln ablegen (Store-Worker); das Ergebnis wartet, bis alle angekommen sind. */
   onAsset?: (a: StreamedAsset) => Promise<unknown>;
   make?: () => NotionWorkerLike;
@@ -87,6 +93,7 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
         );
         break;
       case "progress": if (settle) s.onProgress?.(m.fraction, m.message); break;
+      case "preview": if (settle) s.onPreview(m.preview); break;
       case "asset": if (settle && s.onAsset) forwarded.push(s.onAsset(m.asset).then(() => true, () => false)); break;
       case "done": {
         const { payload, report, pageIDs } = m;
@@ -101,5 +108,5 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
     }
   });
   worker.postMessage({ type: "start", token: s.token, targets: s.targets, options: s.options ?? {}, ...(s.baseURL ? { baseURL: s.baseURL } : {}), ...(s.baseURL && s.requestsPerSecond !== undefined ? { requestsPerSecond: s.requestsPerSecond } : {}) });
-  return { result, cancel: () => finish(() => settle!.reject(new ImportCancelledError())) };
+  return { result, confirm: () => { if (settle) worker.postMessage({ type: "confirm" }); }, cancel: () => finish(() => settle!.reject(new ImportCancelledError())) };
 }

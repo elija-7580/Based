@@ -11,6 +11,7 @@ import { derivedID } from "../importids.js";
 import { NotionHTMLImporter } from "../notion-html.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
 import { at, jarr, jobj, jstr, nid, NotionCrawler, notionTitle, templateIDs, type NotionRoot, type NotionSnapshot } from "../notion-api/crawler.js";
+import { noteConversions } from "../notion-api/conversions.js";
 import { mapNotionSnapshot, notionPropertyID } from "../notion-api/mapper.js";
 import type { NotionExportIndex } from "./export-index.js";
 
@@ -50,6 +51,8 @@ export interface HybridStructure {
   full: boolean;
   deviations: HybridDeviation[];
   stats: HybridStructureStats;
+  /** Titel der obersten Seiten und Datenbanken. */
+  rootTitles: string[];
 }
 
 export interface HybridStructureOptions {
@@ -220,27 +223,7 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
       "External URLs and expired links may stop working. Check files, icons and covers. Formatting and number formats may differ.",
     );
   }
-  const conversions = new Map<string, Set<string>>();
-  const note = (reason: string, name: string) => {
-    const names = conversions.get(reason) ?? new Set<string>();
-    names.add(name); conversions.set(reason, names);
-  };
-  for (const [ds, source] of snap.dataSources) {
-    const db = builder.database(ds);
-    if (!db) continue;
-    const types = new Map(db.properties.map(p => [p.id, p.type]));
-    for (const [name, raw] of Object.entries(jobj(at(source, "properties")) ?? {})) {
-      const kind = jstr(at(raw, "type"));
-      const type = types.get(notionPropertyID(ds, jstr(at(raw, "id")) ?? name));
-      const label = (notionTitle(source) || "Database") + " (" + ds + ") / " + name;
-      if (kind === "button") note("Button actions ignored", label);
-      if (kind === "formula" && type !== "formula") note("Formula imported as values only", label);
-      if (kind === "rollup" && type !== "rollup") note("Rollup imported as values only", label);
-      if (kind === "rollup" && type === "rollup" && at(raw, "rollup", "function") === "show_unique") note("Rollup of unique values repeats them in Based", label);
-      if (kind === "relation" && type !== "relation") note("Relation imported as text", label);
-    }
-  }
-  for (const [reason, names] of conversions) builder.notes.push(reason + ": " + [...names].join(", "));
+  noteConversions(snap, builder);
   // Die Struktur kennt den Inhalt nicht: nichts gilt als „vollständig“, also räumt `commitImport` nichts weg.
   builder.complete.clear();
 
@@ -320,7 +303,8 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
     builder.resolveAssets(opts.assets);
     zipOnly?.resolveAssets(opts.assets);
   }
-  return { builder, zipOnly, metas, full: !delta, deviations, stats };
+  const rootTitles = roots.map((r) => notionTitle(("page" in r ? snap.pages.get(r.page) : snap.databases.get(r.database)) ?? null) || "Untitled");
+  return { builder, zipOnly, metas, full: !delta, deviations, stats, rootTitles };
 }
 
 /**

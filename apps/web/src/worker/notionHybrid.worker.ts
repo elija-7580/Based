@@ -18,6 +18,8 @@ const rpcs = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error)
 const acks = new Map<number, (error?: string) => void>();
 let nextID = 1;
 let cancelled = false;
+let answer: ((ok: boolean) => void) | undefined;
+const confirm = (ok: boolean) => { answer?.(ok); answer = undefined; };
 let job: HybridNotionImport | undefined;
 const abort = new AbortController();
 
@@ -74,11 +76,13 @@ self.addEventListener("message", (e: MessageEvent<HybridWorkerRequest>) => {
       return;
     }
     case "ack": acks.get(m.id)?.(m.error); acks.delete(m.id); return;
+    case "confirm": confirm(m.ok); return;
     case "prioritize": job?.prioritize(m.pageID); return;
     case "cancel": {
       // Laufende Anfragen sofort beenden (der Hauptthread bricht sie ebenfalls ab) – sonst hinge „Pause“ an der Antwort.
       cancelled = true;
       abort.abort();
+      confirm(false);
       for (const [id, w] of http) { http.delete(id); w.reject(new DOMException("aborted", "AbortError")); }
       return;
     }
@@ -102,6 +106,7 @@ async function start(m: Extract<HybridWorkerRequest, { type: "start" }>) {
     });
     const imp = new HybridNotionImport(client, index, target, m.downloadFiles === false ? undefined : new LimitedAssetSink(stream, DEFAULT_MAX_ASSET_BYTES), {
       downloadFiles: m.downloadFiles, zipName: m.zipName, isCancelled: () => cancelled,
+      confirm: (preview) => new Promise((resolve) => { answer = resolve; post({ type: "preview", preview }); }),
       yield: () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
     });
     job = imp;

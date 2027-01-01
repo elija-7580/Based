@@ -4,7 +4,7 @@
 // Dateien an den Store-Worker und legt den Stand lokal ab (damit ein Neustart dort weitermacht).
 import { IMPORT_NOT_STARTED, onWorkerFailure } from "./importClient.js";
 import type {
-  HybridErrorKind, HybridImportReport, HybridImportState, HybridMode, HybridPageContent, HybridProgress, HybridStructureWire, NotionTransport,
+  HybridErrorKind, HybridImportReport, HybridImportState, HybridMode, HybridPageContent, HybridProgress, HybridStructureWire, NotionPreview, NotionTransport,
 } from "@based/core";
 import type { StreamedAsset } from "./importer.js";
 import type { ImportRun, StoreClient } from "./client.js";
@@ -17,6 +17,7 @@ export type HybridWorkerRequest =
   | { type: "rpc"; id: number; result?: unknown; error?: string }
   | { type: "ack"; id: number; error?: string }
   | { type: "prioritize"; pageID: string }
+  | { type: "confirm"; ok: boolean }
   | { type: "cancel" };
 
 export type HybridWorkerEvent =
@@ -24,6 +25,8 @@ export type HybridWorkerEvent =
   | { type: "rpc"; id: number; method: "commitStructure" | "pending" | "commitContent" | "loadState" | "saveState"; arg?: unknown }
   | { type: "asset"; id: number; asset: StreamedAsset }
   | { type: "progress"; progress: HybridProgress }
+  /** Struktur gelesen, nichts geschrieben: wartet auf `confirm`. */
+  | { type: "preview"; preview: NotionPreview }
   | { type: "done"; report: HybridImportReport; diagnostic: string }
   | { type: "error"; message: string; kind?: HybridErrorKind; diagnostic?: string };
 
@@ -45,6 +48,10 @@ export interface HybridStatus {
   /** `idle`: nichts läuft. `paused`: ein früherer Lauf ist nicht fertig. `stopping`: Abbruch angefordert. */
   k: "idle" | "running" | "stopping" | "paused" | "done" | "error";
   progress?: HybridProgress;
+  /** Wartet auf die Bestätigung (#898). */
+  preview?: NotionPreview;
+  /** Name des gewählten Exports. */
+  zipName?: string;
   /** Die Struktur steht – man kann arbeiten. */
   structureReady: boolean;
   /** Seiten, die noch auf Inhalt warten. */
@@ -138,7 +145,7 @@ export class HybridImportManager {
     const abort = new AbortController();
     this.worker = worker;
     this.abort = abort;
-    this.set({ k: "running", structureReady: s.mode === "resume" && this.savedState()?.phase === "content", remaining: this.status.remaining, waitingForZip: 0,
+    this.set({ k: "running", structureReady: s.mode === "resume" && this.savedState()?.phase === "content", remaining: this.status.remaining, waitingForZip: 0, ...(s.zipName ? { zipName: s.zipName } : {}),
       progress: { phase: "structure", fraction: 0, message: "Connecting to Notion…", done: 0, total: 0 } });
     const end = (next: HybridStatus) => {
       if (this.worker !== worker) return;
@@ -199,8 +206,18 @@ export class HybridImportManager {
             this.set({ ...this.status, progress: m.progress, structureReady: this.status.structureReady || m.progress.phase === "content", ...(m.progress.phase === "content" ? { remaining: Math.max(0, m.progress.total - m.progress.done) } : {}) });
           }
           break;
+        case "preview":
+          if (this.status.k === "running") this.set({ ...this.status, preview: m.preview });
+          break;
         case "done": {
           const r = m.report;
+          // Vor dem ersten Schreiben abgebrochen: kein Bericht, und der frühere Stand gilt weiter.
+          if (r.cancelled && r.state.phase === "structure") {
+            this.files = undefined;
+            void files.discard().catch(() => undefined);
+            end({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
+            break;
+          }
           const left = r.remaining > 0;
           end({ k: left ? "paused" : "done", structureReady: true, remaining: r.remaining, waitingForZip: r.waitingForZip, state: r.state, diagnostic: m.diagnostic });
           // Wie viele der wartenden Seiten das ZIP brauchen, weiß nur der Store.
@@ -222,6 +239,14 @@ export class HybridImportManager {
     this.set({ ...this.status, k: "stopping" });
     this.worker.postMessage({ type: "cancel" });
     this.abort?.abort();
+  }
+
+  /** Antwort auf die Vorschau. */
+  confirm(ok: boolean) {
+    if (this.status.preview === undefined || !this.worker) return;
+    const { preview: _seen, ...rest } = this.status;
+    this.set({ ...rest, k: ok ? "running" : "stopping" });
+    this.worker.postMessage({ type: "confirm", ok });
   }
 
   /** Eine geöffnete Seite vorziehen. */
