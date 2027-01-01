@@ -105,10 +105,10 @@ fun FieldsView(shell: Shell, doc: PageDoc, model: FieldsModel, modifier: Modifie
     var unfolded by remember(doc) { mutableStateOf(emptySet<String>()) }
     val shown = if (doc.allFields || fields.size <= FEW) fields else fields.filterIndexed { index, it -> !it.empty || index < 4 }
     Column(modifier.fillMaxWidth()) {
-        model.failed?.let { Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(it, style = Type.sub, color = palette.quiet); TextButton("Try again", style = Type.sub.semi()) { store.act(Part.fields, "retry", seat = doc.id) } } }
+        model.failed?.let { Row(Modifier.heightIn(min = Finger), verticalAlignment = Alignment.CenterVertically) { Words(it, style = Type.sub, color = palette.quiet); TextButton("Try again", style = Type.sub.semi()) { store.act(Part.fields, "retry", seat = doc.id) } } }
         shown.forEach { field -> key(field.id) { FieldRow(shell, doc, field, field.id in unfolded, { unfolded = if (field.id in unfolded) unfolded - field.id else unfolded + field.id }, follow, ask) } }
         val rest = fields.size - shown.size
-        if (rest > 0) Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); doc.allFields = true }.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (rest > 0) Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); doc.allFields = true }.heightIn(min = Finger), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Box(Modifier.width(20.dp), Alignment.Center) { SignView("chevron.down", size = 16.dp, color = palette.quiet) }
             Words("$rest empty " + if (rest == 1) "property" else "properties", style = Type.sub, color = palette.quiet)
         }
@@ -151,7 +151,7 @@ private fun FieldRow(shell: Shell, doc: PageDoc, field: PropertyModel, unfolded:
     val large = largeText()
     Box {
         val line = Modifier.fillMaxWidth().then(if (act == null) Modifier else Modifier.combinedClickable(null, null, role = if (field.on == null) Role.Button else Role.Checkbox, onLongClick = if (holds) ({ shell.haptics.play(Haptics.Kind.Medium); menu = more() }) else null, onClick = act))
-            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { field.pills?.joinToString { it.label }?.ifEmpty { null } ?: "Empty" }; testTag = "field-" + field.label }
+            .heightIn(min = Finger).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { field.pills?.joinToString { it.label }?.ifEmpty { null } ?: "Empty" }; testTag = "field-" + field.label }
         val name = @Composable {
             Row((if (large) Modifier else Modifier.width(132.dp)).heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(20.dp), Alignment.Center) { SignView(field.symbol, size = 17.dp, color = palette.quiet) }
@@ -234,7 +234,7 @@ private fun Connected(shell: Shell, model: ConnectedModel, seat: String) = Colum
         Title("Connected", Modifier.weight(1f))
         if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id, seat = seat) } } }) { SignButton("plus", "Connect", Modifier.semantics { testTag = "row-connect" }, color = palette.quiet, act = it) }
     }
-    model.note?.let { note -> Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { shell.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = seat) } } } }
+    model.note?.let { note -> Row(Modifier.heightIn(min = Finger), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { shell.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = seat) } } } }
     if (model.sections.isEmpty()) Words("Nothing linked yet.", Modifier.padding(vertical = 6.dp), Type.sub, palette.quiet)
     model.sections.forEach { Rows(shell, it.rows, Part.connected, seat) }
 }
@@ -251,7 +251,7 @@ private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) 
     model.items.forEach { post ->
         key(post.id) {
             val led = if (post.id == model.focus) Modifier.bringIntoViewRequester(reach) else Modifier
-            if (post.line != null) Row(led.fillMaxWidth().press { soft { store.act(Part.talk, "run", post.id, seat = seat) } }.heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (post.line != null) Row(led.fillMaxWidth().press { soft { store.act(Part.talk, "run", post.id, seat = seat) } }.heightIn(min = Finger), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(28.dp), Alignment.Center) { StateMark(post.state ?: "open") }
                 Words(post.line + " · " + post.`when`, Modifier.weight(1f), Type.sub, palette.quiet)
                 SignView("chevron.right", size = 15.dp, color = palette.quiet)
@@ -281,7 +281,7 @@ private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) 
 }
 
 @Composable
-private fun Chip(label: String, symbol: String, enabled: Boolean = true, act: () -> Unit) = Box(Modifier.press(enabled, act = act).heightIn(min = 44.dp), Alignment.Center) {
+private fun Chip(label: String, symbol: String, enabled: Boolean = true, act: () -> Unit) = Box(Modifier.press(enabled, act = act).heightIn(min = Finger), Alignment.Center) {
     Row(Modifier.heightIn(min = 36.dp).border(1.dp, palette.raised, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { SignView(symbol, size = 17.dp); Words(label, style = Type.sub, lines = 1) }
 }
 
@@ -478,7 +478,7 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // The calendar always marks a day, and choosing that one would look like no change to it.
             if (!has) Row(Modifier.fillMaxWidth().press { start = Day.iso(today); save() }.heightIn(min = 48.dp).semantics { testTag = "date-today" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("star", color = palette.quiet); Words("Today", Modifier.weight(1f)); Words("No date yet", style = Type.sub, color = palette.quiet) }
-            MonthView(shell, com.friedrichulrich.based.model.Month(Day.of(start) ?: today, today, 1, emptyMap()), Modifier.background(palette.well, CardShape), knows = { false }) { start = Day.iso(it); save() }
+            MonthView(shell, chooser(shell, Day.of(start) ?: today, today), Modifier.background(palette.well, CardShape), knows = null) { start = Day.iso(it); save() }
             SwitchLine(timed, { timed = it; save() }, Modifier.padding(top = 8.dp)) { Words("Time") }
             if (timed) DayField(shell, "Starts", start, clock) { next -> start = next.take(10); clock = next.drop(11); save() }
             SwitchLine(end != null, { on -> end = if (on) start else null; save() }) { Words("End date") }

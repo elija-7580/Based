@@ -328,7 +328,7 @@ private fun EntryField(store: Store, entry: RowEntry, label: String, place: Stri
 /** The chosen day of a calendar. It doesn't fold, it leads back to today. */
 @Composable
 private fun DayHead(shell: Shell, title: String, section: Section, month: Month, seat: String?) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = Margin + 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Finger).padding(horizontal = Margin + 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Words(title, style = Type.sub.semi(), color = palette.quiet); Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
         Fill()
         if (month.day != month.today) TextButton("Today", color = palette.accent, style = Type.sub.medium()) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "day", month.today, seat = seat) }

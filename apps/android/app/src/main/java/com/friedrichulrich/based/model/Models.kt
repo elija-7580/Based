@@ -425,6 +425,8 @@ object TickReader : KSerializer<Tick> {
     val settles: Boolean? = null,
     /** The workspace on this device: what was begun belongs to it (PageDrafts.kt). */
     val room: String? = null,
+    /** First day of the week, 0 is Sunday: the one the calendar has, for every month to choose a day from. */
+    val weekStart: Int? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */

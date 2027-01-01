@@ -155,6 +155,19 @@ class BasedUITest {
     /** The back gesture closes a menu, a sheet or the keyboard, and leaves the app only on Home. */
     private fun back() { device.pressBack(); pause(1.0) }
 
+    /** What takes a finger and is smaller than one. What a list or the edge of the screen cuts off is left out. */
+    private fun fingers(where: String) {
+        fresh()
+        val dp = context.resources.displayMetrics.density
+        val least = (48 * dp).toInt() - 1
+        val (wide, high) = device.displayWidth to device.displayHeight
+        val small = device.findObjects(By.clickable(true).pkg(context.packageName)).mapNotNull { one -> runCatching { one.visibleBounds to (one.contentDescription ?: one.text ?: one.resourceName ?: one.className) }.getOrNull() }
+            .filter { (box, _) -> box.left > 0 && box.right < wide && box.top > high * 0.16 || box.bottom < high * 0.16 && box.right < wide }
+            .filter { (box, _) -> box.bottom < high * 0.84 || box.top > high * 0.88 }
+            .filter { (box, _) -> box.height() > 0 && (box.width() < least || box.height() < least) }
+        if (small.isNotEmpty()) miss("Smaller than a finger on $where: " + small.joinToString { (box, name) -> "$name ${(box.width() / dp).toInt()} x ${(box.height() / dp).toInt()}" })
+    }
+
     @After fun verdict() {
         val all = misses.toList()
         if (all.isNotEmpty()) {
@@ -390,6 +403,7 @@ class BasedUITest {
         launch()
         search("Content plan")
         check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
+        fingers("a database")
         for ((name, file) in listOf("Month" to "40-month", "Cards" to "41-cards", "Plan" to "42-plan")) {
             press("list-view", "the view")
             row(name)
@@ -809,6 +823,9 @@ class BasedUITest {
         row("Booked")
         check(find("Booked") != null || wait(id("field-Status"))?.contentDescription != null, "The status did not change")
         press("field-Date", "Date")
+        check(wait(id("list-month")) != null, "No month to choose from")
+        check(seen(By.descContains("not loaded yet")) == null, "A day to choose claims that something is not loaded")
+        fingers("the sheet of a date")
         photo("30c-row-date")
         row("Done")
         press("field-Price", "Price")
@@ -1364,6 +1381,15 @@ class BasedUITest {
             // As large as Android goes, and a phone that speaks Arabic. Both only show in the pictures.
             device.executeShellCommand("settings put system font_scale 2.0")
             pause(3.0)
+            photo("90g-home-largest-text")
+            val last = { seen(id("tab-chat"))?.visibleBounds }
+            val finger = (48 * context.resources.displayMetrics.density).toInt() - 1
+            fun whole(where: String) { val box = last(); check(box != null && box.width() >= finger && box.right < device.displayWidth, "The sign of the chat is cut off on $where: $box") }
+            whole("Home")
+            fingers("Home with the largest text")
+            tab("tasks")
+            photo("90h-tasks-largest-text")
+            whole("the tasks")
             home("Launch plan")
             tap(wait(By.desc("Page menu"), 15), "the page menu")
             photo("90b-menu-largest-text")

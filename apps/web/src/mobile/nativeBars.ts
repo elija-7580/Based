@@ -6,9 +6,11 @@
 // ein Bereich ohnehin zeichnet, schickt ihn als Beschreibung an die Hülle (apps/mobile/ios/App/NativeBars.swift) und
 // drückt den Knopf, den man dort antippt. Bereiche brauchen deshalb nichts Eigenes für das iPhone.
 // Regeln: docs/design/elements.md, „Telefon“.
+import { weekStartForLocale } from "@based/core";
 import { pickEntry, setSystemUI, systemItems, systemMenuOf, type MenuEntry, type SystemMenuItem } from "@based/ui/native";
 import { appearanceStore, type Appearance } from "../appearance.js";
 import { scrollBehavior } from "../shell/motion.js";
+import { weekStartPref } from "../shell/storage.js";
 import { phoneGestures, phoneHaptics } from "../phone/phonePrefs.js";
 import { settleTicks } from "./nativeTicks.js";
 import { systemSymbol } from "./systemSymbols.js";
@@ -19,7 +21,7 @@ export interface BarAction { id: string; label: string; symbol?: string; menu?: 
 export interface BarRect { x: number; y: number; width: number; height: number }
 export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; /** „Zurück“ führt einen Schritt innerhalb des Bereichs zurück (die Agenda auf Home). */ step?: true; actions: BarAction[]; covered: boolean; /** Etwas liegt schon darüber, aber noch steht nicht fest, ob iOS es zeichnet: So lange zählt kein Tipp. */ settles?: true; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true; /** Mehrere Zeilen werden gewählt: Ihre Leiste steht statt der unteren Zeile. */ picks?: true }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
-export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; /** Gehalten bietet das Mikrofon auch die getippte Notiz an. */ types?: true; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** „Swipe gestures“ ist aus: Dann wischen auch Kapseln und Ränder nicht. */ swipes?: false; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der Workspace auf diesem Gerät: Ihm gehört, was die Hülle an Angefangenem behält. Fehlt bei Gästen. */ room?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
+export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; /** Gehalten bietet das Mikrofon auch die getippte Notiz an. */ types?: true; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** „Swipe gestures“ ist aus: Dann wischen auch Kapseln und Ränder nicht. */ swipes?: false; /** Erster Tag der Woche (0 ist Sonntag), wie ihn der Kalender hat: für jede Datumsauswahl der Hülle (Android, #682). */ weekStart?: number; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der Workspace auf diesem Gerät: Ihm gehört, was die Hülle an Angefangenem behält. Fehlt bei Gästen. */ room?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[]; places(): readonly MenuEntry[] }
 
 interface Port { postMessage(message: unknown): Promise<unknown> }
@@ -163,7 +165,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     const islands = head.screen ? readIslands() : [];
     if (islands.length) head.islands = islands;
     const recording = readRecording();
-    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), look: appearanceStore.get().theme, ...(phoneHaptics.get() === "off" ? { still: true as const } : {}), ...(phoneGestures.get() === "off" ? { swipes: false as const } : {}) };
+    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), look: appearanceStore.get().theme, ...(phoneHaptics.get() === "off" ? { still: true as const } : {}), ...(phoneGestures.get() === "off" ? { swipes: false as const } : {}), weekStart: weekStartPref.get() ?? weekStartForLocale() };
     const next = JSON.stringify(state);
     if (next === sent) return;
     sent = next;
@@ -217,7 +219,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   document.addEventListener("toggle", soon, true);
   const settled = (e: Event) => { if (e.target instanceof Element && e.target.matches(ISLAND)) soon(); };
   document.addEventListener("transitionend", settled);
-  const quiet = [phoneHaptics.subscribe(soon), phoneGestures.subscribe(soon)];
+  const quiet = [phoneHaptics.subscribe(soon), phoneGestures.subscribe(soon), weekStartPref.subscribe(soon)];
   send();
   return { update: soon, stop() {
     stopped = true;

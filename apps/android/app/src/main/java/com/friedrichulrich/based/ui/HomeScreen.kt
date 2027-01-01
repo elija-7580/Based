@@ -164,7 +164,7 @@ fun SearchScreen(shell: Shell) {
         search.sections.forEach { section(store, Part.search, it) }
         search.status?.let { status ->
             item("status") {
-                Row(Modifier.padding(horizontal = Margin + 4.dp).heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = Margin + 4.dp).heightIn(min = Finger), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     if (search.retry != true) Ring(18.dp)
                     Words(status, Modifier.weight(1f), Type.sub, palette.quiet)
                     if (search.retry == true) TextButton("Retry") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.search, "retry") }
@@ -178,7 +178,7 @@ fun SearchScreen(shell: Shell) {
 /** A choice that is on or off. */
 @Composable
 fun Chip(label: String, on: Boolean, act: () -> Unit) {
-    Box(Modifier.heightIn(min = 44.dp).press(act = act).semantics { contentDescription = label; stateDescription = if (on) "On" else "Off" }, Alignment.Center) {
+    Box(Modifier.heightIn(min = Finger).press(act = act).semantics { contentDescription = label; stateDescription = if (on) "On" else "Off" }, Alignment.Center) {
         Box(Modifier.heightIn(min = 36.dp).background(if (on) palette.text else palette.card, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), Alignment.Center) { Words(label, style = Type.sub.medium(), color = if (on) palette.ground else palette.text, lines = 1) }
     }
 }
