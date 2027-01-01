@@ -292,6 +292,8 @@
 .dbui-tfoot:hover .dbui-calc-btn.idle { color: var(--muted); }
 .dbui-calc-label { color: var(--muted); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); }
 .dbui-group-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); min-height: var(--space-7); }
+/* Untergruppe einer Tabelle auf Touch-Geräten; mit Zeiger gelten die Regeln in work.css. */
+.dbui-group-head[data-level] { padding-inline-start: var(--space-7); }
 /* Der Pfeil zeigt sich erst beim Überfahren, mit dem Fokus darauf oder wenn die Gruppe zu ist: davor bleibt der Rand leer. */
 @media (hover: hover) {
   .dbui-group-head[aria-expanded="true"] .dbui-group-toggle { opacity: 0; }

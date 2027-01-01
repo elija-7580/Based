@@ -16,6 +16,7 @@ import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { CellView } from "../cells/CellView.js";
+import { laneProperty, subGroups } from "../logic/lanes.js";
 import { ClearSearch, InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
@@ -294,7 +295,7 @@ function CalcCell({ p, width, view, rows }: { p: PropertySchema; width: number; 
 }
 
 export function TableLayout({ view, result, search, requestEdit }: { view: DatabaseView; search: string; result: QueryResult; requestEdit?: { rowID: string } | undefined }) {
-  const { store, db, engine, scope, locked, onOpenPage, isAgentEdit } = useDB();
+  const { store, db, engine, version, scope, locked, onOpenPage, isAgentEdit } = useDB();
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   // Die Zeile unter dem Zeiger (24.12.2026): genau eine trägt `data-hot`, daran hängen Kästchen, Griff, „Open“ und
@@ -366,6 +367,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useEffect(() => { if (!selected.size) selectAnchor.current = null; }, [selected]);
   const addRow = useAddRow(view);
   const nested = subItemsOf(db, view)?.parent.id;
+  const subProp = laneProperty(db, view);
+  const subs = useMemo(() => (subProp && result.groups ? subGroups(engine, view, scope, subProp, result.groups) : undefined), [subProp, result, engine, version, view, scope]);
   const appRows = hasAppRows(store, db);
   const wrap = view.wrapCells === true;
 
@@ -447,7 +450,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   // Aufgaben nach Status: „New“ steht einmal, bei dem Stand, mit dem eine Aufgabe beginnt. Die anderen Köpfe haben ihr „+“.
   const start = status && (status.statusGroups?.[0]?.optionIDs[0] ?? status.options?.[0]?.id);
   const flat = useRef<FlatItem[]>([]);
-  const all = useMemo(() => (flat.current = flatten(result, { collapsed, parentProperty: nested, newRow: locked || appRows ? false : start ? { in: start } : true }, flat.current)), [result, collapsed, nested, locked, appRows, start]);
+  const all = useMemo(() => (flat.current = flatten(result, { collapsed, parentProperty: nested, subGroups: subs, newRow: locked || appRows ? false : start ? { in: start } : true }, flat.current)), [result, collapsed, nested, subs, locked, appRows, start]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
 
   // Nur fortsetzen, wenn die nächste Zeile tatsächlich am sichtbaren Ende landet.
@@ -646,7 +649,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       // Die neue Zeile gibt es, sie steht nur nicht da: Gruppe eingeklappt, hinter „Load more“ oder nicht in der Suche.
       const groups = result.groups?.filter((g) => g.rows.some((r) => r.id === pendingEdit)) ?? [];
       const there = groups.length > 0 || result.rows.some((r) => r.id === pendingEdit);
-      if (groups.length && groups.every((g) => collapsed.has(g.id))) { setCollapsed((s) => { const n = new Set(s); n.delete(groups[0]!.id); return n; }); return; }
+      // Je Stelle die Gruppe und, falls geteilt, ihre Untergruppe: Ist überall etwas zu, geht die erste Stelle auf.
+      const spots = groups.flatMap((g) => subs?.get(g.id)?.filter((s) => s.rows.some((r) => r.id === pendingEdit)).map((s) => [g.id, s.id]) ?? [[g.id]]);
+      if (spots.length && spots.every((ids) => ids.some((id) => collapsed.has(id)))) { setCollapsed((s) => new Set([...s].filter((id) => !spots[0]!.includes(id)))); return; }
       const at = there && inline ? all.filter((it) => it.kind === "row").findIndex((it) => it.kind === "row" && it.row.id === pendingEdit) : -1;
       if (at >= limit) { setLimit(at + 1); return; }
       if (!there && search && clearSearch && uncovered.current !== pendingEdit) { uncovered.current = pendingEdit; clearSearch(); return; }
@@ -665,7 +670,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
     });
     return () => cancelAnimationFrame(id);
-  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store, result, collapsed, inline, all, limit, search, clearSearch]);
+  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store, result, subs, collapsed, inline, all, limit, search, clearSearch]);
 
   useLayoutEffect(() => {
     if (!requestEdit) return;
@@ -1212,7 +1217,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (it.kind === "group") {
             return (
               <div key={vi.key} className="dbui-vrow group" style={style} data-index={vi.index} ref={wrap ? virtualizer.measureElement : undefined}>
-                <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked && !appRows ? () => newRow(it.group.id) : undefined} />
+                <GroupHeader group={it.group} prop={it.within ? subProp : gp} within={it.within} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked && !appRows ? () => newRow(it.group.id) : undefined} />
               </div>
             );
           }

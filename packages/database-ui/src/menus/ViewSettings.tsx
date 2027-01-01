@@ -94,6 +94,7 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
   const p = groupProperty(db, view);
   const [picking, setPicking] = useState(!p);
   const chosen = useRef(false);
+  const lanes = view.type === "board" ? "Swimlanes" : "Sub-group by";
   if (picking || !p) return (
     <PropertyPicker title="Group by" selected={p?.id} properties={groupable(db)}
       onPick={(x) => { chosen.current = true; if (x.id !== g?.propertyID) setGroupBy(store, view.id, { propertyID: x.id }); setPicking(false); }}
@@ -111,9 +112,9 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
           </select>
         </label>
       )}
-      {view.type === "board" && (
-        <label className="dbui-field"><span className="dbui-field-label">Swimlanes</span>
-          <select className="dbui-select" aria-label="Swimlanes" value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
+      {(view.type === "board" || (view.type === "table" && g)) && (
+        <label className="dbui-field"><span className="dbui-field-label">{lanes}</span>
+          <select className="dbui-select" aria-label={lanes} value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
             <option value="">None</option>
             {db.properties.filter((x) => ["select", "status", "multiSelect", "person", "checkbox"].includes(x.type) && x.id !== p.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>

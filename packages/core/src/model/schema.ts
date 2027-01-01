@@ -270,7 +270,7 @@ export const databaseView = z.looseObject({
   cardSize: cardSize.optional(), wrapCells: z.boolean().optional(), openIn: openMode.optional(), showIcons: z.boolean().optional(),
   /** Titel der Datenbank inline zeigen (fehlt = ja); nur der TS-Stack kennt das Feld. */
   showTitle: z.boolean().optional(),
-  /** Board: Swimlanes – Zeilen des Boards nach dieser Property (11.12.2026, Tasks wie Macro); fehlt = keine. */
+  /** Board: Swimlanes – Zeilen des Boards nach dieser Property (11.12.2026, Tasks wie Macro); Tabelle: Untergruppen (1.1.2027); fehlt = keine. */
   swimlanePropertyID: z.string().optional(),
   /** Tabelle: Unterzeilen unter ihrer Oberzeile – Spalte „Sub-items“ einer Relation auf die Datenbank selbst (1.1.2027, store/sub-items.ts); fehlt = flach. */
   subItemsPropertyID: z.string().optional(),

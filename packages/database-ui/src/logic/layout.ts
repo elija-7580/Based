@@ -6,7 +6,8 @@ import { nestRows } from "./subItems.js";
 export { subKey } from "./subItems.js";
 
 export type FlatItem =
-  | { kind: "group"; key: string; group: RowGroup; collapsed: boolean }
+  /** `within`: Die Gruppe, in der diese Untergruppe steht. */
+  | { kind: "group"; key: string; group: RowGroup; collapsed: boolean; within?: RowGroup }
   /** `depth`, `kids`: Tiefe und Zahl der direkten Unterzeilen; fehlen beide, ist die Zeile flach. */
   | { kind: "row"; key: string; row: Block; groupID: string | null; depth?: number; kids?: number }
   | { kind: "cards"; key: string; rows: Block[]; groupID: string | null }
@@ -21,6 +22,8 @@ export interface FlattenOptions {
   columns?: number;
   /** Unterzeilen: Relation zur Oberzeile. Je Gruppe steht jede Zeile unter ihrer Oberzeile. */
   parentProperty?: string | undefined;
+  /** Untergruppen je Gruppe (`subGroups`). Eine Gruppe ohne Eintrag zeigt ihre Zeilen direkt. */
+  subGroups?: ReadonlyMap<string, RowGroup[]> | undefined;
 }
 
 function chunk<T>(xs: T[], n: number): T[][] {
@@ -59,7 +62,16 @@ export function flatten(result: QueryResult, opts: FlattenOptions = {}, before: 
   for (const g of result.groups) {
     const collapsed = opts.collapsed?.has(g.id) ?? false;
     out.push({ kind: "group", key: "g:" + g.id, group: g, collapsed });
-    if (!collapsed) push(g.rows, g.id);
+    if (collapsed) continue;
+    const subs = opts.subGroups?.get(g.id);
+    if (!subs) { push(g.rows, g.id); continue; }
+    for (const s of subs) {
+      const closed = opts.collapsed?.has(s.id) ?? false;
+      out.push({ kind: "group", key: "g:" + s.id, group: s, collapsed: closed, within: g });
+      if (!closed) push(s.rows, s.id);
+    }
+    // „New“ nur in dieser Gruppe: einmal an ihrem Ende, ohne Wert für die Untergruppe.
+    if (only === g.id) out.push({ kind: "new", key: "n:" + g.id, groupID: g.id });
   }
   if (only !== undefined && !result.groups.some((g) => g.id === only)) out.push({ kind: "new", key: "n:" + only, groupID: only });
   return out;
