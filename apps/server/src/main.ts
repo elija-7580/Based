@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { providerUsage } from "./runtime-account-routes.js";
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
-import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type ChatConnections, type AgentDefinition, type ToolHost } from "@based/brain";
+import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type ChatConnections, type AgentDefinition } from "@based/brain";
 import { spawnAgent, which } from "@based/brain/acp-node";
 import { homedir, totalmem } from "node:os";
 import nodeModule from "node:module";
