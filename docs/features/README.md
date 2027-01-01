@@ -1,6 +1,6 @@
 # Was Based kann
 
-[Zweite Abnahme der fünf P0- und 39 P1-Issues](restabnahme-2027-01-01.md) · [Erste Runde](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
+[Dritte Runde der fünf P0-Issues](p0-runde-3-2027-01-01.md) · [Zweite Abnahme der fünf P0- und 39 P1-Issues](restabnahme-2027-01-01.md) · [Erste Runde](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
 
 [Arbeitsliste je Issue](backlog.md) · [Prüfprotokoll und Pflege](pflege.md) · [Plattformen](../platforms.md) · [Architektur](../architecture/README.md)
 
@@ -51,6 +51,8 @@ Einstieg und Belege · [blocks](../../packages/editor/src/blocks) · [block-edit
 Tickets · [#642](https://github.com/elija-7580/Based/issues/642) · [#657](https://github.com/elija-7580/Based/issues/657) · [#677](https://github.com/elija-7580/Based/issues/677)
 
 ## Zusammenarbeit
+
+Entwicklungsbranch · Drei lokale Server mit identischen Seitentiteln liefern bei der MCP-Suche jeweils die eigene Seiten-ID. Fremde Workspace-Kennungen werden bei MCP, Sync, Anhängen, Verbindungen und Agentenregeln abgewiesen. Ein Gast kann nur mit der passenden Mitgliedskennung synchronisieren, wenn er diese mitsendet. [Code](../../apps/server/src/app.ts) · [Prüfung](../../apps/server/test/workspace-boundaries.test.ts)
 
 Seiten per Link zum Lesen, Kommentieren oder Bearbeiten freigeben. Textstellen diskutieren, gemeinsam schreiben, Rechte ändern und Links widerrufen.
 
@@ -128,6 +130,8 @@ Tickets · [#639](https://github.com/elija-7580/Based/issues/639) · [#822](http
 
 ## Projekte
 
+Entwicklungsbranch · Projektplanung und automatische Abnahme prüfen Modell und Budget nach der Reservierung unmittelbar vor dem Versand neu. Bei Widerruf entfällt der Versand und die Reservierung wird freigegeben. [Code](../../apps/server/src/background.ts) · [Prüfung](../../apps/server/test/background.test.ts)
+
 Im Web unter Edit project → Execution devices bis zu acht Rechner und optional ein benötigtes Werkzeug auswählen. Der Koordinator wertet aktuelle Rückmeldungen zu Ordner, Werkzeug und Kapazität aus. Das Ziel prüft vor dem Start erneut. Bei einem Hindernis bleibt der Auftrag gebunden und zeigt den Wartegrund. Ohne Gruppe bleibt der bisherige Ablauf erhalten. Feste Zielgeräte haben Vorrang. [Test](../../apps/server/test/pinned-peer.test.ts)
 
 Projektübersicht, Aufgaben, Zeitachse und Gespräch verbinden. Projektleitung wählen, Ergebnisse prüfen und gespeicherte Ansichten wechseln.
@@ -168,6 +172,8 @@ Tickets · [#584](https://github.com/elija-7580/Based/issues/584) · [#633](http
 
 ## Kontakte und CRM
 
+Entwicklungsbranch · Aktuelle Mail- und Gesprächsquellen ersetzen veraltete Vorschläge. Gleichnamige Kontakte und private Sprachnotizen werden nicht allein anhand des Namens verknüpft. Die Probe mit 100 Kontakten schützt manuell geänderte Felder bei erneuter Annahme. [Code](../../packages/brain/src/crm/relations.ts) · [Prüfung](../../packages/brain/test/crm-review.test.ts)
+
 Entwicklungsbranch · Vorschläge aus Kalender und ausgewähltem Postfach prüfen, nach Firmenphase gruppieren und eine Aufgabe aus einem Deal erstellen. [Code](../../apps/web/src/customers/MailSuggestions.tsx) · [Prüfung](../../apps/web/e2e/contacts-sales.spec.ts)
 
 Personen und Firmen mit Kommunikation, Verkaufschancen und Verlauf verknüpfen. Kontakte über verbundene Adressbücher abgleichen.
@@ -177,6 +183,8 @@ Einstieg und Belege · [crm](../../packages/brain/src/crm) · [contacts-sales.sp
 Tickets · [#588](https://github.com/elija-7580/Based/issues/588) · [#589](https://github.com/elija-7580/Based/issues/589) · [#727](https://github.com/elija-7580/Based/issues/727) · [#732](https://github.com/elija-7580/Based/issues/732) · [#734](https://github.com/elija-7580/Based/issues/734) · [#735](https://github.com/elija-7580/Based/issues/735) · [#791](https://github.com/elija-7580/Based/issues/791)
 
 ## Verbindungen
+
+Entwicklungsbranch · Der Webclient bricht laufende Anfragen an gemeinsam verwaltete Verbindungen beim Wechsel der Serveradresse oder des Zugangs ab. Selbst nach einem Wechsel zurück verwirft er verspätete Antworten. Geprüft wurden Kalender, Drive, kDrive und Notion-Vorschläge mit simulierten Antworten. [Code](../../apps/web/src/connections/shared.ts) · [Prüfung](../../apps/web/src/connections/account-switch.test.ts)
 
 Dienste verbinden, Berechtigungen prüfen, eigene Anbieter einrichten und freigegebene Konten verwenden. Verfügbarkeit hängt vom Dienst ab.
 
@@ -213,6 +221,8 @@ Einstieg und Belege · [memory](../../packages/brain/src/memory) · [model-picke
 Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](https://github.com/elija-7580/Based/issues/635) · [#636](https://github.com/elija-7580/Based/issues/636) · [#638](https://github.com/elija-7580/Based/issues/638) · [#651](https://github.com/elija-7580/Based/issues/651) · [#676](https://github.com/elija-7580/Based/issues/676) · [#794](https://github.com/elija-7580/Based/issues/794) · [#844](https://github.com/elija-7580/Based/issues/844) · [#849](https://github.com/elija-7580/Based/issues/849) · [#888](https://github.com/elija-7580/Based/issues/888)
 
 ## Agenten und Teams
+
+Entwicklungsbranch · Der Server bricht laufende Agentenaufträge bei geänderten Agenten- oder Projektrechten, entfernten Verbindungen und pausierten Projekten ab. Verspätete Antworten werden verworfen. [Code](../../apps/server/src/run-access.ts) · [Prüfung](../../apps/server/test/run-access.test.ts)
 
 Agenten und Skills konfigurieren, Spezialisten in Squads zusammenarbeiten lassen, Rückfragen beantworten und Fortschritt verfolgen.
 
@@ -328,7 +338,7 @@ Einstellungen suchen, Sprache und Darstellung anpassen, Tastatur und reduzierte 
 
 Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts)
 
-Tickets · [#596](https://github.com/elija-7580/Based/issues/596) · [#605](https://github.com/elija-7580/Based/issues/605) · [#653](https://github.com/elija-7580/Based/issues/653) · [#850](https://github.com/elija-7580/Based/issues/850) · [#859](https://github.com/elija-7580/Based/issues/859)
+Tickets · [#596](https://github.com/elija-7580/Based/issues/596) · [#605](https://github.com/elija-7580/Based/issues/605) · [#653](https://github.com/elija-7580/Based/issues/653) · [#850](https://github.com/elija-7580/Based/issues/850) · [#859](https://github.com/elija-7580/Based/issues/859) · [#895](https://github.com/elija-7580/Based/issues/895)
 
 ## Betrieb und Qualität
 
