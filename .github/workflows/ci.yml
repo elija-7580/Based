@@ -4,7 +4,7 @@
 #
 # BSD-322 „CI schnell und verlässlich“ – Jobs:
 #   static    typecheck, lint, Tests der CI-Skripte.
-#   unit      Unit-Tests, ein Job je Datenformat.
+#   unit      Unit-Tests, je Datenformat zwei Jobs (Vitest verteilt die Dateien).
 #   smoke     baut die App für den Smoke-Test; Playwright-Smoke (@smoke, Chromium) und Beta-Build-Durchgang
 #             (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612).
 #   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Wer mergen will, wartet nur
@@ -88,9 +88,11 @@ jobs:
           path: out/
           retention-days: 7
 
-  # Beide Datenformate (BSD-30) nebeneinander statt nacheinander; je Format alle Pakete in einem Vitest-Lauf.
+  # Beide Datenformate (BSD-30) nebeneinander statt nacheinander; je Format alle Pakete in zwei Vitest-Läufen.
+  # 01.01.2027: geteilt, weil ein Lauf rund 13 Minuten brauchte und damit allein den Merge-Check aufhielt. „total“ muss
+  # je Format zur Zahl der Zeilen passen (ci/ci-template.test.mjs), sonst fielen Dateien weg.
   unit:
-    name: Unit-Tests (${{ matrix.format }})
+    name: Unit-Tests (${{ matrix.format }} ${{ matrix.shard }}/${{ matrix.total }})
     if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -98,8 +100,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { format: altes Datenformat, records: "" }
-          - { format: neues Datenformat, records: "1" }
+          - { format: altes Datenformat, records: "", shard: 1, total: 2 }
+          - { format: altes Datenformat, records: "", shard: 2, total: 2 }
+          - { format: neues Datenformat, records: "1", shard: 1, total: 2 }
+          - { format: neues Datenformat, records: "1", shard: 2, total: 2 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,16 +130,17 @@ jobs:
       - name: Unit-Tests (inkl. Fixture-Runner)
         timeout-minutes: 16
         env: { BASED_PROPERTY_RECORDS: "${{ matrix.records }}" }
+        # test:node (Sekunden) kennt keine Teile und läuft deshalb je Format nur im ersten Job.
         run: |
           set -o pipefail
-          { pnpm test:unit && pnpm test:node; } 2>&1 | tee unit.log
+          { pnpm test:unit --shard=${{ matrix.shard }}/${{ matrix.total }} && ${{ matrix.shard == 1 && 'pnpm test:node' || 'true' }}; } 2>&1 | tee unit.log
       - name: Log sichern
         if: always()
-        run: mkdir -p out && { echo "--- unit ${{ matrix.format }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.records }}.txt" || true
+        run: mkdir -p out && { echo "--- unit ${{ matrix.format }} ${{ matrix.shard }}/${{ matrix.total }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.records }}-${{ matrix.shard }}.txt" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: log-ts-unit${{ matrix.records }}
+          name: log-ts-unit${{ matrix.records }}-${{ matrix.shard }}
           path: out/
           retention-days: 7
 
