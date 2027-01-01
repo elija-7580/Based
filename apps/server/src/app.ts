@@ -569,21 +569,29 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Sync v2 (docs/sync-protocol.md). Gäste (Geräte-Token, Access-Link) sehen nur ihren Bereich (docs/sharing.md).
   // BSD-243: `agents.runsOnServer` – Zeitpläne laufen auch bei geschlossener App (Modell auf dem Server eingerichtet).
-  router.add("GET", "/sync/v2/info", ({ url, caller }) => json({ ...sync.info(isOwner(caller)), scope: scopeOf(caller), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
+  /** `first` gibt es nur für Geräte des Besitzers: Andere sollen nicht danach fragen. */
+  const infoFor = (caller: Caller<unknown> | undefined) => {
+    const info = sync.info(isOwner(caller));
+    if (caller?.kind !== "owner") delete info.sync.first;
+    return info;
+  };
+  router.add("GET", "/sync/v2/info", ({ url, caller }) => json({ ...infoFor(caller), scope: scopeOf(caller), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
+  /** Steigt `oldestSeq`, während ein Gerät noch holt, erfährt es das mit der nächsten Seite und nicht erst nach der Runde. */
+  const oldestFor = (url: URL) => (url.searchParams.get("boot") === "1" ? { oldestSeq: sync.oldestSeq } : {});
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
     handle(() => {
       sameProtocol(req);
       const page = share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined);
-      return { status: 200, jsonText: pageJSON(page, { ...sync.lineageOf(page.records), ...bootFor(url) }) };
+      return { status: 200, jsonText: pageJSON(page, { ...sync.lineageOf(page.records), ...bootFor(url), ...oldestFor(url) }) };
     }), { access: "shared" });
   // Nur für Geräte des Besitzers: Gäste und Mitglieder holen ihren Ausschnitt weiter über `pull` (Rechte je Record).
   if (sync.firstPull) router.add("GET", "/sync/v2/first", ({ url, req }) =>
     handle(() => {
       sameProtocol(req);
       const records = sync.first(url.searchParams.get("page") ?? undefined);
-      return json({ records, ...sync.lineageOf(records), ...bootFor(url) });
+      return json({ records, seq: sync.seq, ...sync.lineageOf(records), ...bootFor(url) });
     }));
   router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
