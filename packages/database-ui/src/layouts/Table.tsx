@@ -1119,9 +1119,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
 
   // In der Reihenfolge, in der die Zeilen dastehen: gruppiert also Gruppe für Gruppe. Sonst wählte ⇧-Klick andere Zeilen
   // als die dazwischen.
-  const rowOrder = useMemo(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
-  // Gelöschte oder herausgefilterte Zeilen fallen aus der Auswahl.
-  useEffect(() => {
+  // Eingeklapptes fehlt; was nur hinter „Load more“ steht, zählt mit.
+  const rowOrder = useMemo(() => [...new Set(all.flatMap((it) => (it.kind === "row" ? it.row.id : [])))], [all]);
+  // Gelöschte, herausgefilterte und eingeklappte Zeilen fallen aus der Auswahl: Eine Aktion trifft nur, was dasteht.
+  // Vor dem Zeichnen, damit die Leiste nie eine Anzahl nennt, die nicht mehr stimmt.
+  useLayoutEffect(() => {
     if (!selected.size) return;
     const live = rowOrder.filter((id) => selected.has(id));
     if (live.length !== selected.size) setSelected(new Set(live));
@@ -1151,6 +1153,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useEffect(() => { if (editingGone) setEditing(null); }, [editingGone]);
   const menuRow = menu ? store.blocks.get(menu.row.id) : undefined;
   const stageRow = stage ? store.blocks.get(stage.row.id) : undefined;
+  // Baumraster: Köpfe der Gruppen sind Ebene 1, ihre Zeilen beginnen darunter.
+  const topLevel = result.groups ? 2 : 1;
   const vItems = virtualizer.getVirtualItems();
   const rect = isMulti(range) ? rangeRect(range, visibleOrder, visibleGroups) : undefined;
   const activeItem = active ? rowIndex(active) : -1;
@@ -1180,7 +1184,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     <div className="dbui-table-wrap" onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) clearSelection(); }}>
       {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={clearSelection} onDeleted={setDeleted} onDone={markDone} /> : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
       <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined}>
-      <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
+      <BasedTableGrid className="dbui-table" tree={nested !== undefined} aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
         tabIndex={0} ref={gridRef} onKeyDownCapture={wake} onPointerDownCapture={wake} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onClickCapture={onHotMove} onPointerLeave={(e) => { if (e.pointerType !== "touch") setHot(null); }} data-range={rect ? "" : undefined} onFocus={(e) => {
@@ -1215,13 +1219,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (it.kind === "group") {
             return (
               <div key={vi.key} className="dbui-vrow group" style={style} data-index={vi.index} ref={wrap ? virtualizer.measureElement : undefined}>
-                <GroupHeader group={it.group} prop={it.within ? subProp : gp} within={it.within} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked && !appRows ? () => newRow(it.group.id) : undefined} />
+                <GroupHeader level={nested ? 1 : undefined} group={it.group} prop={it.within ? subProp : gp} within={it.within} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked && !appRows ? () => newRow(it.group.id) : undefined} />
               </div>
             );
           }
           if (it.kind === "new") {
             return (
-              <div key={vi.key} className="dbui-vrow new" role="row" style={style} data-index={vi.index}>
+              <div key={vi.key} className="dbui-vrow new" role="row" aria-level={nested ? topLevel : undefined} style={style} data-index={vi.index}>
                 {appending ? (
                   <div className="dbui-entry" role="gridcell" style={{ width: Math.min(total, room || total) }}>
                     <BasedRowEntry inputRef={entry} onAdd={(title) => { lastAdded.current = addRow(null, { title }); }} onFinish={finishEntry} />
@@ -1238,6 +1242,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
               // Rechtsklick auf die Zeile = Zeilenmenü wie in Liste, Board und Kalender (15.12.2026); im offenen
               // Zelleneditor bleibt das Menü für Text (Kopieren, Einsetzen).
               onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY }, group: it.groupID }); }}
+              aria-level={it.depth === undefined ? undefined : topLevel + it.depth} aria-expanded={it.kids ? !collapsed.has(subKey(it.row.id)) : undefined}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active && activeItem === vi.index ? active.col : -1} range={rangeOf(it.row.id, it.groupID)} agent={isAgentEdit(it.row)} wrap={wrap}
                 onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} canDuplicate={!appRows} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} status={status} onStatus={locked ? undefined : onStatus}

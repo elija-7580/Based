@@ -964,13 +964,27 @@ export function duplicateRow(store: WorkspaceStore, rowID: string): string | und
 export function duplicateRows(store: WorkspaceStore, rowIDs: readonly string[]): string[] {
   const rows = rowIDs.map((id) => store.blocks.get(id)).filter((r): r is Block => !!r && r.parent.startsWith("d:"));
   if (!rows.length) return [];
-  return store.transact(rows.length === 1 ? "Duplicate" : `Duplicate ${rows.length} pages`, (tx) => rows.map((row) => {
-    const databaseID = row.parent.slice(2);
-    const id = copySubtree(store, tx, row, row.parent, sortKeyIn(store, row.parent, { after: row.id }));
-    assignUniqueID(store, tx, databaseID, id);
-    linkMirrors(store, id, tx);
-    return id;
-  }));
+  return store.transact(rows.length === 1 ? "Duplicate" : `Duplicate ${rows.length} pages`, (tx) => {
+    const copies = new Map(rows.map((row) => {
+      const id = copySubtree(store, tx, row, row.parent, sortKeyIn(store, row.parent, { after: row.id }));
+      assignUniqueID(store, tx, row.parent.slice(2), id);
+      return [row.id, id] as const;
+    }));
+    for (const id of copies.values()) linkCopies(store, id, copies, tx);
+    for (const id of copies.values()) linkMirrors(store, id, tx);
+    return [...copies.values()];
+  });
+}
+
+/** Ober- und Unterzeile zusammen kopiert: Die Kopie zeigt auf die mitkopierte Zeile statt auf deren Original. */
+function linkCopies(store: WorkspaceStore, rowID: string, copies: ReadonlyMap<string, string>, tx: Tx) {
+  const db = databaseOfRow(store, rowID);
+  for (const p of db?.properties ?? []) {
+    const mirror = p.type === "relation" ? mirrorOf(store, db!.id, p.id) : undefined;
+    if (!mirror || !(p.relation?.limitOne || mirror.relation?.limitOne)) continue;
+    const ids = relationIDs(tx.block(rowID)?.values?.[p.id]);
+    if (ids.some((id) => copies.has(id))) tx.update(rowID, (b) => setRowValue(b, p.id, pv("relation", ids.map((id) => copies.get(id) ?? id))));
+  }
 }
 
 /** Zeile umsortieren (Board-Karte, Tabellenzeile ohne Sortierung). */
@@ -1695,7 +1709,8 @@ export function moveView(store: WorkspaceStore, viewID: string, before?: string)
   updateView(store, viewID, (x) => { x.sortKey = sk; }, "Move view");
 }
 
-function fullPropertyList(v: DatabaseView, db: Database): ViewProperty[] {
+/** Jede Property der Datenbank in der Reihenfolge der Ansicht, mit ihrer jetzigen Sichtbarkeit. */
+export function fullPropertyList(v: DatabaseView, db: Database): ViewProperty[] {
   const visible = new Set(visiblePropertyIDs(v, db));
   const list: ViewProperty[] = v.properties ? structuredClone(v.properties) : db.properties.map((p) => ({ id: p.id, visible: visible.has(p.id) }));
   for (const p of db.properties) if (!list.some((x) => x.id === p.id)) list.push({ id: p.id, visible: visible.has(p.id) });

@@ -68,10 +68,22 @@ test("Unterzeilen: einschalten, einklappen, per Tastatur, anlegen, neu laden", a
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect.poll(() => outline(page)).toEqual(NESTED);
+  await expect(page.getByRole("treegrid")).toHaveCount(1);
+  await expect(page.getByRole("row", { name: /Choose the photos/, level: 3 })).toHaveCount(1);
 
+  // Eingeklapptes fällt aus der Auswahl, die Leiste zählt nur Gezeigtes.
+  for (const name of ["Collect references", "Launch party"]) {
+    const row = page.locator("[data-row-id]").filter({ has: page.locator(".dbui-cell.title", { hasText: name }) });
+    await row.hover();
+    await row.locator(".dbui-row-check").click();
+  }
+  await expect(page.getByTestId("selection-bar")).toContainText("2 selected");
   await page.getByRole("button", { name: "Collapse Design" }).click();
+  await expect(page.getByTestId("selection-bar")).toContainText("1 selected");
+  await page.getByRole("button", { name: "Clear selection" }).click();
   await expect.poll(() => outline(page)).toEqual(["0 Design", "0 Content", "1 Rewrite the imprint", "0 Launch party"]);
   await expect(page.getByRole("button", { name: "Expand Design" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("row", { name: /Design/, expanded: false })).toHaveCount(1);
   await page.getByRole("button", { name: "Expand Design" }).click();
   await expect.poll(() => outline(page)).toEqual(NESTED);
 

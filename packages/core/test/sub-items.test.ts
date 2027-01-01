@@ -4,7 +4,7 @@
 // Unterzeilen einer Datenbank: eine Relation in beide Richtungen auf sich selbst, eingeschaltet je Ansicht.
 import { describe, expect, it } from "vitest";
 import {
-  addRow, addView, createDatabase, createTaskTracker, deleteProperty, deleteRows, duplicateRow, MemoryPersistence, pv, setRelation, setSubItems, subItemsOf, subtasksProperty, visiblePropertyIDs, WorkspaceStore,
+  addProperty, addRow, addView, createDatabase, createTaskTracker, deleteProperty, dbops, deleteRows, duplicateRow, MemoryPersistence, pv, setRelation, setSubItems, subItemsOf, subtasksProperty, visiblePropertyIDs, WorkspaceStore,
 } from "../src/index.js";
 
 function make() {
@@ -32,6 +32,29 @@ describe("Unterzeilen", () => {
     m.s.undo();
     expect(m.db().properties).toHaveLength(before);
     expect(m.view().subItemsPropertyID).toBeUndefined();
+  });
+
+  it("einschalten, dann Spalte hinzufügen: der Name bleibt vorn und die neue Spalte kommt ans Ende, auch nach dem Ausschalten", () => {
+    for (const off of [false, true]) {
+      const m = make();
+      addProperty(m.s, m.databaseID, "Budget", "number");
+      expect(m.view().properties).toBeUndefined();
+      const shown = visiblePropertyIDs(m.view(), m.db());
+      setSubItems(m.s, m.view().id, true);
+      if (off) setSubItems(m.s, m.view().id, false);
+      const added = addProperty(m.s, m.databaseID, "Notes", "text", { showIn: m.view().id })!;
+      expect(visiblePropertyIDs(m.view(), m.db())).toEqual([...shown, added]);
+    }
+  });
+
+  it("ein Board ohne eigene Spaltenliste behält beim Wechsel zur Tabelle seine Spalten", () => {
+    const m = make();
+    const all = visiblePropertyIDs(m.view(), m.db());
+    const board = addView(m.s, m.blockID, "board")!;
+    dbops.updateView(m.s, board, (v) => { delete v.properties; });
+    setSubItems(m.s, m.view().id, true);
+    dbops.setViewType(m.s, board, "table");
+    expect(visiblePropertyIDs(m.s.views.get(board)!, m.db())).toEqual(expect.arrayContaining(all));
   });
 
   it("Ausschalten lässt Spalten und Werte stehen, erneutes Einschalten nimmt dasselbe Paar, auch in einer anderen Ansicht", () => {
@@ -78,6 +101,25 @@ describe("Unterzeilen", () => {
     const sibling = duplicateRow(m.s, sub)!;
     expect(m.ids(sibling, parent.id)).toEqual([top]);
     expect(m.ids(top, children.id)).toEqual([sub, sibling]);
+  });
+
+  it("Ober- und Unterzeile zusammen kopiert: die Kopien gehören zusammen, die Originale bleiben, in jeder Reihenfolge", () => {
+    for (const flip of [false, true]) {
+      const m = make();
+      setSubItems(m.s, m.view().id, true);
+      const { parent, children } = subItemsOf(m.db(), m.view())!;
+      const [top, sub, other] = ["Lisbon", "Flights", "Hotel"].map((title) => addRow(m.s, m.databaseID, { title })!) as [string, string, string];
+      for (const id of [sub, other]) setRelation(m.s, id, parent.id, [top]);
+      const before = m.s.blocks.size;
+      const copies = dbops.duplicateRows(m.s, flip ? [sub, top] : [top, sub]);
+      const [topCopy, subCopy] = (flip ? [...copies].reverse() : copies) as [string, string];
+      expect(m.ids(subCopy, parent.id)).toEqual([topCopy]);
+      expect(m.ids(topCopy, children.id)).toEqual([subCopy]);
+      expect(m.ids(top, children.id)).toEqual([sub, other]);
+      expect([m.ids(sub, parent.id), m.ids(other, parent.id)]).toEqual([[top], [top]]);
+      m.s.undo();
+      expect(m.s.blocks.size).toBe(before);
+    }
   });
 
   it("ohne gültiges Paar gilt die Ansicht als flach: Spalte gelöscht, fremde oder halbe Relation", () => {

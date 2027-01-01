@@ -13,7 +13,7 @@ const DIRS: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", Arro
 /** Bereiche mit eigener Pfeilsteuerung – von dort aus bewegen wir den Fokus nicht. */
 // `[data-row-id]`: Karten und Zeilen der Datenbank-Ansichten (Board, Liste, Galerie, Kalender, Zeitleiste) wandern
 // mit packages/database-ui/src/cardKeys.ts untereinander und bleiben am Rand stehen.
-const OWN_KEYS = "[role=grid], [role=application], [role=slider], [role=menu], [role=listbox], [data-row-id], [data-testid=block-editor], [data-arrow-nav=off], canvas";
+const OWN_KEYS = "[role$=grid], [role=application], [role=slider], [role=menu], [role=listbox], [data-row-id], [data-testid=block-editor], [data-arrow-nav=off], canvas";
 /** Innerhalb dieser Flächen bleibt der Fokus (kein Sprung aus dem Dialog in die Seite dahinter). */
 const SCOPES = "[role=dialog], [role=menu], [role=listbox], .dbui-popover, [popover], nav.sidebar, .area-column, .topbar, .tabbar, .panel";
 /** Zeilen einer Liste, deren Nachbar beim Verschwinden den Fokus übernimmt. */

@@ -235,7 +235,7 @@ export function RowMenu({ row, anchor, onClose, onAddSubItem }: { row: Block; an
 }
 
 /** Kopf einer Gruppe (Tabelle, Liste, Galerie): Auf/Zu, Name (Status mit Kreis), Anzahl, „+“ für eine Zeile in dieser Gruppe. */
-export function GroupHeader({ group, prop, within, collapsed, onToggle, onAdd, drop }: { group: RowGroup; prop: PropertySchema | undefined; /** Untergruppe: die Gruppe darüber. */ within?: RowGroup | undefined; collapsed: boolean; onToggle: () => void; onAdd?: (() => void) | undefined; drop?: string | undefined }) {
+export function GroupHeader({ group, prop, within, collapsed, onToggle, onAdd, drop, level }: { group: RowGroup; prop: PropertySchema | undefined; /** Untergruppe: die Gruppe darüber. */ within?: RowGroup | undefined; collapsed: boolean; onToggle: () => void; onAdd?: (() => void) | undefined; drop?: string | undefined; /** Ebene im Baumraster (Tabelle mit Unterzeilen oder Untergruppen). */ level?: number | undefined }) {
   const { store, onOpenPage } = useDB();
   const isOption = prop && ["select", "status", "multiSelect"].includes(prop.type) && (cellOf(group.id)?.lane ?? group.id) !== "";
   const name = within ? `${group.title} in ${within.title}` : group.title;
@@ -244,7 +244,7 @@ export function GroupHeader({ group, prop, within, collapsed, onToggle, onAdd, d
   const icon = page?.props?.icon;
   const emoji = typeof icon === "string" ? icon : (icon as { emoji?: string } | undefined)?.emoji;
   return (
-    <div className="dbui-group-head" role="row" aria-expanded={!collapsed} data-group-head={group.id} data-level={within ? 1 : undefined} data-drop={drop}>
+    <div className="dbui-group-head" role="row" aria-level={level} aria-expanded={!collapsed} data-group-head={group.id} data-level={within ? 1 : undefined} data-drop={drop}>
       {/* BSD-444: Inhalt in einer Zelle (display: contents), damit role=row nur Zellen enthält */}
       <div className="dbui-contents" role="gridcell">
       <button type="button" className="dbui-icon-btn dbui-group-toggle" aria-label={`${collapsed ? "Expand" : "Collapse"} ${name}`} onClick={onToggle}>
