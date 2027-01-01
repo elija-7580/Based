@@ -673,7 +673,8 @@ test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpf
   await expect(board).toHaveAttribute("data-objects", "1");
 
   // Die Seite trägt den Text als Titel und die Form als Board darin.
-  await page.getByRole("treeitem", { name: "Offsite plan" }).click();
+  await page.mouse.click(c.x - 38, c.y - 60);
+  await page.keyboard.press("Enter");
   await expect(page.getByTestId("board-block").getByTestId("board")).toHaveAttribute("data-objects", "1");
   await page.goBack();
 
