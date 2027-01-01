@@ -770,7 +770,7 @@ function AboutSection() {
   const [licenses, setLicenses] = useState(false);
   return (
     <Group>
-      <Row label="License" hint="GNU Affero General Public License, version 3 or later" />
+      <Row label="License" hint="Free software under the GNU Affero General Public License, version 3 or later" />
       <Row label="Privacy policy">
         <Link href="https://basednotes.app/privacy/" target="_blank">basednotes.app/privacy</Link>
       </Row>
