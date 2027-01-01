@@ -57,7 +57,8 @@ export class NotionWorkspaceImport {
     if (stale) builder.notes.push(SOURCE_CHANGED);
     this.onProgress?.(0.94, "Converting…");
     mapNotionSnapshot(snap, builder);
-    noteConversions(snap, builder);
+    // Ohne Vorschau bleibt der Bericht, wie ihn Skripte und die gemeinsamen Fixtures kennen.
+    if (confirm) noteConversions(snap, builder);
     builder.notes.push(`${this.client.requestCount} Notion API requests.`);
     return builder;
   }

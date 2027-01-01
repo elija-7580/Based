@@ -151,3 +151,12 @@ describe("Ziele im Bericht", () => {
     expect(resolveImportPlaces(store, [{ kind: "view", title: "Hidden", missing: "its database isn't shared with the integration" }])).toEqual([{ kind: "view", title: "Hidden", missing: "its database isn't shared with the integration" }]);
   });
 });
+
+it("Hybrid: Konkretes steht vor allgemeinen Hinweisen, in Vorschau und Bericht", async () => {
+  const t = setup(lossyWorld()), r = await t.hybrid(true);
+  for (const list of [t.seen[0]!.limits, hybridReportLines(r.state).map((l) => l.text)]) {
+    const general = list.findIndex((x) => x.startsWith("Synced blocks")), own = list.findIndex((x) => x.startsWith("Button actions ignored"));
+    expect(own).toBeGreaterThanOrEqual(0);
+    expect(own).toBeLessThan(general);
+  }
+});

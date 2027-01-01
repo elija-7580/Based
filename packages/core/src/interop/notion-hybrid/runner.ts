@@ -378,8 +378,11 @@ const LABEL: Record<HybridDeviationKind, (n: number) => string> = {
   linkedViews: (n) => `${n} linked database${n === 1 ? "" : "s"} whose views Notion didn't (fully) return — kept the views already in Based, or added a plain table`,
 };
 
+/** Was sich auf ein Objekt bezieht, vor den allgemeinen Hinweisen. */
+const concreteFirst = (texts: readonly string[], concrete: (text: string) => boolean) => [...texts.filter(concrete), ...texts.filter((t) => !concrete(t))];
+
 function previewOfStructure({ stats, builder, deviations, rootTitles }: HybridStructure): NotionPreview {
-  return { source: "export", ...previewRoots(rootTitles), pages: stats.pages, rows: stats.rows, databases: stats.databases, atLeast: false, limits: [...hybridDeviationWarnings(deviations), ...builder.report().warnings] };
+  return { source: "export", ...previewRoots(rootTitles), pages: stats.pages, rows: stats.rows, databases: stats.databases, atLeast: false, limits: [...hybridDeviationWarnings(deviations), ...concreteFirst(builder.report().warnings, (text) => builder.places.has(text))] };
 }
 
 /** Abweichungen als Warnzeilen: je Art eine Zeile mit Anzahl und den ersten Titeln. */
@@ -389,7 +392,7 @@ export function hybridDeviationWarnings(deviations: readonly HybridDeviation[], 
 
 /** Der ganze Bericht in Zeilen, jede mit ihren Zielen in Based. */
 export function hybridReportLines(state: HybridImportState): ImportReportLine[] {
-  return [...deviationLines(state.deviations, 8), ...state.warnings.map((text) => ({ text, places: state.places?.[text] ?? [] }))];
+  return [...deviationLines(state.deviations, 8), ...concreteFirst(state.warnings, (text) => state.places?.[text] !== undefined).map((text) => ({ text, places: state.places?.[text] ?? [] }))];
 }
 
 function deviationLines(deviations: readonly HybridDeviation[], sample: number): ImportReportLine[] {

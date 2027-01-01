@@ -101,7 +101,8 @@ Blöcke, fehlende Dateien), nennt deshalb nur der Bericht.
 
 Nach der Bestätigung gilt die gelesene Struktur weiter. Based fragt dafür vorher und nachher einmal nach den zuletzt bearbeiteten
 Objekten. Hat sich etwas geändert, nennt Notion sie nicht oder stand die Vorschau über 30 Minuten offen (Notions Dateiadressen laufen
-ab), liest Based neu und sagt es im Bericht. Aufrufe ohne Vorschau (`scripts/notion-import`, Server) laufen wie bisher.
+ab), liest Based neu und sagt es im Bericht. Aufrufe ohne Vorschau (`scripts/notion-import`, Server) laufen wie bisher und
+nennen abweichende Spalten auf dem API-Weg nicht.
 
 Zeilen im Bericht führen zur Seite, Datenbank, Ansicht oder Spalte; Ansichten und Spalten öffnen ihre Datenbank. Ob es das Ziel
 gibt, entscheidet der Store dieses Geräts beim Anzeigen. Fehlt es, steht der Grund da („in the trash“, „not in this workspace“,

@@ -89,6 +89,7 @@ for (const path of ["api", "hybrid"] as const) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByTestId("notion-copy-report")).toBeVisible();
     await expect(dialog.getByRole("link", { name: "Feed view" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Feed view" })).toHaveCSS("text-decoration-line", "underline");
     await shots(page, `${path}-report`);
     await dialog.getByRole("link", { name: "Tasks / Go" }).click();
     await expect(dialog).toHaveCount(0);
