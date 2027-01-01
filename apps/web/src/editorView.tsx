@@ -23,6 +23,8 @@ import { editorClient, meetingHost, objectSearch, pageDirectory } from "./editor
 import { embedSource } from "./embedSource.js";
 import { linkPreviewFetcher } from "./linkPreview.js";
 import { slots, type PageEditorProps } from "./slots.js";
+import { useHandwriting } from "./chat/handwriting.js";
+import { penWriting } from "./shell/penWriting.js";
 import type { StoreClient } from "./worker/client.js";
 import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
@@ -126,6 +128,9 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const ai = useMemo(() => (client && aiOn ? editorAI((system, prompt, signal, onText) => chatWrite(client, system, prompt, signal, onText), () => chatCanWrite(client), (query) => new BrainClient(client).personal(query)) : undefined), [client, aiOn]);
   const marked = useAskChat(pageID, client, aiOn);
+  const reader = useHandwriting(client);
+  const penOn = useSyncExternalStore(penWriting.subscribe, penWriting.get);
+  const pen = useMemo(() => (reader && penOn ? { reader, approved: penWriting.approved, approve: penWriting.approve } : undefined), [reader, penOn]);
   const copyPages = useMemo(() => (client ? (ids: string[]) => client.command({ op: "duplicate", ids }) : undefined), [client]);
   const hideBacklinks = store.blocks.get(pageID)?.props?.format?.hideBacklinks === true;
   const fetchLinkPreview = useMemo(() => linkPreviewFetcher(), []);
@@ -133,7 +138,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   return (
     <div className="shell-editor" data-asked={marked?.asked || undefined}>
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} onCopy={copyWithNote} focusBlock={focusBlock} comments={comments} onComment={onComment} onOpenComments={onOpenComments} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
-        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(marked ? { onPickText: marked.onPickText, onAskChat: marked.onAskChat } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
+        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(pen ? { pen } : {})} {...(marked ? { onPickText: marked.onPickText, onAskChat: marked.onAskChat } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
         {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} {...(keepOpen ? { keepOpen } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
         <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />

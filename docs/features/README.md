@@ -108,6 +108,8 @@ Entwicklungsbranch · Was mit dem Lasso umkreist ist, bekommt ein Menü: „Clea
 
 Entwicklungsbranch · „Read handwriting“ im selben Menü liest Stiftstriche mit einem verbundenen Modell, das Bilder versteht. Vorher steht da, welches Modell das Bild bekommt; gesendet wird erst mit „Read“, und nur die gewählten Striche. „Convert to text“ tauscht die Tinte gegen Text, ⌘Z holt sie zurück. Abos und Agentenprogramme sind ausgenommen, weil ihre Sitzungen eigene Werkzeuge haben. Wie gut ein Modell liest, misst [measure.mjs](../../scripts/handwriting/measure.mjs); ein Ergebnis mit echter Handschrift fehlt noch. [Code](../../packages/editor/src/handwriting/reader.ts) · [Prüfung](../../packages/editor/test/handwriting.test.ts) · [Modellwahl](../../apps/web/src/chat/pictureTurn.test.ts)
 
+Entwicklungsbranch · „Write with a pen“ (Einstellungen → Home & pages, Standard aus, je Gerät) macht aus Stiftschrift in einer Seite beim Absetzen Text. Vor dem ersten Bild steht da, welches Modell es bekommt; ein anderes Modell fragt neu. Danach geht nach jeder Pause ein Bild des Geschriebenen hinaus. Gut Gelesenes steht gleich im Block, `[?]`, Fehler und leere Antworten lassen die Tinte stehen. ⌘Z nimmt den Text zurück, nicht aber die Tinte: sie wird auf Seiten nicht gespeichert. Gilt im Web-Editor und damit auch in der iPad-App, nicht auf den nativen Seiten von iPhone und Android. Mit echtem Pencil noch nicht geprüft. [Code](../../packages/editor/src/handwriting/penWriting.ts) · [Prüfung](../../packages/editor/test/pen-writing.test.ts) · [Ablauf im Browser](../../apps/web/e2e/pen-writing.spec.ts)
+
 ## Dateien und Drive
 
 Dateien ablegen, Bilder und PDF ansehen, externe Speicher und freigegebene Rechnerordner durchsuchen. Der ausgewählte Rechner bestimmt die Quelle.
