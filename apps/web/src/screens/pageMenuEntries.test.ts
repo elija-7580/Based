@@ -24,3 +24,13 @@ it("the system page menu offers “Full width” everywhere but on a board", () 
   expect(set).toHaveBeenCalledWith({ fullWidth: true });
   expect(entries({ isDatabase: true, isBoard: true }).list.some((e) => e.label === "Full width")).toBe(false);
 });
+
+// #682: Am Telefon gibt es für den Namen einer Datenbank kein Feld im Kopf.
+it("the system page menu renames a database", () => {
+  const rename = vi.fn(), none = () => {};
+  const actions = { jobs: [], run: none, copyLink: none, exportPage: none, find: none };
+  const named = (more: object) => pageMenuEntries({ onHistory: none, actions: { ...actions, ...more } }) as { label?: string; run?: () => void }[];
+  named({ rename }).find((e) => e.label === "Rename…")!.run!();
+  expect(rename).toHaveBeenCalledOnce();
+  expect(named({}).some((e) => e.label === "Rename…")).toBe(false);
+});

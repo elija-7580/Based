@@ -404,6 +404,41 @@ class BasedUITest {
         photo("43-row")
     }
 
+    /** #682: the name of a database, and the one "/table" makes. */
+    @Test fun database() {
+        launch()
+        search("Content plan")
+        check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
+        press("screen-title", "the title of the database")
+        check(wait(id("form-name")) != null, "A tap on the title does not rename")
+        photo("43b-rename")
+        device.pressKeyCode(android.view.KeyEvent.KEYCODE_MOVE_END)
+        type(" 2027")
+        press("form-save", "Save")
+        check(gone(id("form-name"), 12), "The sheet stays open")
+        check(until(8) { if (seen(id("screen-title"))?.text == "Content plan 2027" || seen(By.text("Content plan 2027")) != null) true else null } == true, "The new name did not arrive")
+        photo("43c-renamed")
+        tap(wait(By.desc("Page menu")), "the menu of the database")
+        photo("43d-database-menu")
+        row("Rename…")
+        check(wait(id("form-name")) != null, "The menu does not rename")
+        if (keyboard()) back()
+        back()
+        press("native-back", "back")
+
+        search("Interview questions")
+        tap(wait(id("page_text"), 15), "the text")
+        type("/table")
+        photo("43e-table-slash")
+        tap(wait(By.text("Database")), "Database")
+        pause(1.0)
+        if (keyboard()) row("Hide keyboard")
+        photo("43f-table-made")
+        tap(until(8) { fresh(); device.findObject(By.descContains("Table")) ?: device.findObject(By.textContains("Table")) }, "the new database")
+        check(wait(id("list-table"), 10) != null, "“/table” opens as a list")
+        photo("43g-table")
+    }
+
     private fun show(name: String) { press("list-view", "the view"); row(name); pause(1.0) }
     /** Pushes a list sideways until something stands there. */
     private fun beside(what: BySelector): UiObject2? { repeat(5) { wait(what, 1)?.let { return it }; drag(at(0.85, 0.6), at(0.25, 0.6), 40) }; return wait(what, 1) }

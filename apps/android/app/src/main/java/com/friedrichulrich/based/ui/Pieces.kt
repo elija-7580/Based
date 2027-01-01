@@ -633,13 +633,15 @@ fun LazyListScope.gap(id: String, size: Dp = 22.dp) = item("$id-gap", "gap") { S
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) = Words(text, modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 8.dp).semantics { heading() }, Type.sub.semi(), palette.quiet)
 
-/** The large title of a screen below the start of a place. It scrolls with the list; the bar shows the small one afterwards. */
+/** The large title of a screen below the start of a place. It scrolls with the list; the bar shows the small one afterwards.
+ *  `rename`: a tap on it changes the name. */
 @Composable
-fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, rename: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     Column(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 12.dp)) {
         icon?.let { Words(it, style = Type.huge) }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Words(title, Modifier.weight(1f).semantics { heading() }, Type.title)
+            val name = Modifier.weight(1f).semantics { heading(); testTag = "screen-title" }
+            Box(if (rename == null) name else name.heightIn(min = 48.dp).press(label = "Rename", act = rename), Alignment.CenterStart) { Words(title, style = Type.title) }
             trailing()
         }
         detail?.let { Words(it, Modifier.padding(top = 2.dp), Type.sub, palette.quiet) }

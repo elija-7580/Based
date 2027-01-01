@@ -348,6 +348,8 @@ Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](http
 
 Seiten, Datenbanken, Kalender und Chat mobil verwenden, Sprache erfassen. Native Nachweise stehen in androidTest und test, Telefon-Webtests prüfen nur den Webpfad.
 
+Eine Datenbank über ihren Titel oder „Rename…“ im Seitenmenü umbenennen, auch in der iPhone-App über das Menü. „/table“ legt auf dem Telefon eine Datenbank an, die als Tabelle offen steht. Belege · `database` in [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt), [pageText.test.ts](../../apps/web/src/mobile/pageText.test.ts)
+
 Einstieg und Belege · [src](../../apps/android/app/src) · [androidTest](../../apps/android/app/src/androidTest) · [test](../../apps/android/app/src/test) · [phone-writing.spec.ts](../../apps/web/e2e/phone-writing.spec.ts) · [phone-voice-server.spec.ts](../../apps/web/e2e/phone-voice-server.spec.ts)
 
 Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type WireRecord } from "@based/core";
+import { phoneTable } from "@based/database-ui/phone-table";
 import { slashItemsFor } from "@based/editor";
 import { describe, expect, it, vi } from "vitest";
 import { nativePageFits, PageText, type NativeLine, type PageEdit, type PagePatch, type PageSuggestion } from "./pageText.js";
@@ -479,6 +480,23 @@ describe("Seite als Text der iPhone-App", () => {
     field.settle();
     expect(kinds(store, pageID)[0]).toBe("text:XYZLos /to do");
     await Promise.resolve();
+  });
+
+  // #682: „/table“ legte eine Liste an. Nur die neue Ansicht steht auf diesem Gerät als Tabelle, die gemeinsame bleibt, wie sie ist.
+  it("„/table“ › Database steht auf diesem Gerät als Tabelle", () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    try {
+      const { store, field } = open([""]);
+      field.caret = 0;
+      field.type("/table");
+      field.edit({ op: "pick", id: field.suggest.find((s) => s.title === "Database")!.id });
+      field.settle();
+      const made = [...store.blocks.values()].find((b) => b.type === "databaseInline")!;
+      expect(made.props?.viewIDs).toHaveLength(1);
+      expect([...kept.keys()]).toEqual(made.props!.viewIDs!.map(phoneTable.key));
+      expect(phoneTable.get(made.props!.viewIDs![0]!)).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("zählt verschachtelte Listen über z und x hinaus weiter", () => {
