@@ -106,7 +106,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#652](https://github.com/elija-7580/Based/issues/652) Graph übersichtlicher und beständig anordnen | [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) | Teilnachweis | Große Graphen nach Neustart auf Anordnung und Lesbarkeit prüfen. |
-| [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Die in BSD-268 und BSD-269 beschriebenen Stufen gegenüber dem aktuellen Board abgrenzen. |
+| [#654](https://github.com/elija-7580/Based/issues/654) Whiteboard: die letzten beiden Ausbaustufen | [board.spec.ts](../../apps/web/e2e/board.spec.ts) | Teilnachweis | Abgleich der Stufen steht in PR #943 (Import einzelner Dateien) und #941 (Tastatur, „Open as board“). Lasso-Menü und Handschrifterkennung folgen getrennt; Stift und Sheet auf echtem iPhone und iPad prüfen. |
 
 ## Dateien und Drive
 
