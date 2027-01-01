@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, type Page } from "@playwright/test";
-import { test } from "./replay/fixture.js"; // Neu laden: WebKit hat OPFS nur in einem dauerhaften Profil.
+import { expect, test, type Page } from "@playwright/test";
 
 // Unterzeilen einer Tabelle: einschalten, einklappen, mit der Tastatur gehen, eine anlegen, neu laden.
 // Fotos in vier Breiten mit BASED_SCREENSHOTS=1 in Chromium; „before“ entsteht auch auf einem Stand ohne die Funktion.
@@ -61,7 +60,7 @@ async function openLayout(page: Page): Promise<void> {
 
 const NESTED = ["0 Design", "1 Collect references", "1 Draft the start page", "2 Choose the photos", "0 Content", "1 Rewrite the imprint", "0 Launch party"];
 
-test("Unterzeilen: einschalten, einklappen, per Tastatur, anlegen, neu laden", async ({ page }) => {
+test("Unterzeilen: einschalten, einklappen, per Tastatur, anlegen, neu laden", async ({ page }, info) => {
   await seed(page, "light");
   await expect(page.locator("[data-depth]")).toHaveCount(0);
   await openLayout(page);
@@ -91,6 +90,9 @@ test("Unterzeilen: einschalten, einklappen, per Tastatur, anlegen, neu laden", a
   await page.keyboard.press("Enter");
   await expect.poll(() => outline(page)).toContain("1 Book the room");
 
+  // Neuladen nur in Chromium: WebKit speichert im Standard-Kontext nur im Speicher, und dauerhafte Profile teilen sich auf
+  // macOS den Dateispeicher, parallele Läufe stören sich dann.
+  if (info.project.name !== "chromium") return;
   await page.reload();
   await expect.poll(() => outline(page)).toEqual([...NESTED, "1 Book the room"]);
 });
