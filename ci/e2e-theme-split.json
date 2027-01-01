@@ -54,6 +54,10 @@
  "composer-controls.spec.ts": [
   "Composer controls, keyboard and compact layout · {theme}"
  ],
+ "composer-context.spec.ts": [
+  "Composer context and action strip · 900 · {theme}",
+  "Composer context and action strip · 1280 · {theme}"
+ ],
  "bulk-tasks.spec.ts": [
   "Calendar list: select all tasks, mark them done together, one undo brings all back ({theme})",
   "Database Board: select with clicks and keys, mark done together, one undo ({theme})",

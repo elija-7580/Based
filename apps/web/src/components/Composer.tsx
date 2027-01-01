@@ -335,6 +335,10 @@ function ComposerField({ client, pictures, pictureRecipient, recipientPending, p
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
         <div className="composer-bar" role="group" aria-label="Message controls">
+          {modelPicker || permission ? <div className="composer-context" role="group" aria-label="Message context">
+            {modelPicker}
+            {permission ? <span className="composer-permission">{permission}</span> : null}
+          </div> : null}
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
@@ -347,8 +351,6 @@ function ComposerField({ client, pictures, pictureRecipient, recipientPending, p
               <Icon name="plus" size={18} />
             </button>
           ) : null}
-          {modelPicker}
-          {permission ? <span className="composer-permission">{permission}</span> : null}
           {showDetails ? <span className="details">{details ?? "model auto · ask before edits"}</span> : null}
           <span className="composer-end">
           {live && dictation.button}

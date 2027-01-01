@@ -282,6 +282,9 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
   flex: 1; min-width: 0; min-height: 0; background: var(--bg); border-radius: var(--radius-xl); box-shadow: var(--shadow-panel);
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; scrollbar-gutter: stable; display: flex; flex-direction: column;
 }
+/* Verlauf und Chatliste scrollen selbst. Eine zweite Reserve am äußeren Panel
+   würde bei 900 px die Liste trotz ausreichender Breite ausblenden. */
+.panel:has(> .chat-page) { scrollbar-gutter: auto; }
 /* Die Fläche darf sich nie seitlich verschieben (Elija 14.11.: Trackpad schob den ganzen Bereich). Der Editor ragt mit
    seinem Griffrand über das Innenmaß der Seite hinaus; `clip` an der Seite schneidet das ab, ohne Scrollbereich zu
    erzeugen – so hat die Fläche nichts, wohin sie seitlich rollen könnte. Nur die Seite: andere Bildschirme (Library)
@@ -379,6 +382,7 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .composer-error { margin: var(--space-1) var(--space-2) 0; color: var(--danger); }
 .composer-field { background: var(--bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); padding: var(--space-3) var(--space-4) var(--space-2); }
 .composer-field input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); outline: none; padding: var(--space-1) 0 var(--space-3); }
+html[data-phone] .composer-context { display: contents; }
 /* eine Zeile: bei knapper Breite werden die Auswahl-Pillen schmaler statt dass Senden umbricht (polish.spec 900 × 600) */
 .composer-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; min-width: 0; }
 .composer-bar > .icon-btn { flex: none; }
@@ -406,12 +410,12 @@ html:not([data-phone]) {
     flex: none; padding: 0 var(--space-2);
     max-height: min(8lh, round(down, min(28dvh, max(3lh, 45dvh - var(--composer-rest, 0px))), 1lh));
   }
-  .composer-bar { gap: var(--space-1); }
-  /* Mit Projekt, Modell und Denkstufe bricht die Zeile um, bevor ein Name gekürzt wird. */
+  .composer-bar { gap: var(--space-1); flex-wrap: wrap; }
+  /* The selected recipient and access are read together with the existing model controls, above the action row. */
+  .composer-context { display: flex; flex: 0 0 100%; align-items: center; flex-wrap: wrap; gap: var(--space-1); min-width: 0; padding-block-end: var(--space-1); border-bottom: 1px solid var(--line); }
+  .composer-context .home-planner { display: contents; }
   .request-context { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .composer-bar:has(> .home-planner) { flex-wrap: wrap; }
-  .composer-bar > .home-planner { display: contents; }
-  .composer-bar > .home-planner > * { max-width: 14rem; }
+  .composer-context .request-context { color: var(--ink); font-weight: var(--type-label-weight); padding-inline: var(--space-2); }
   .composer-bar :is(.based-quick, .based-picker) { min-width: 0; max-width: 100%; }
   .composer-bar :is(.based-quick-trigger, .based-picker .astryx-button) {
     min-width: 0; min-height: var(--control-md); padding-inline: var(--space-2); gap: var(--space-1); border-color: transparent; border-radius: var(--radius-md);

@@ -168,6 +168,8 @@ Tickets · [#675](https://github.com/elija-7580/Based/issues/675) · [#685](http
 
 ## Besprechungen und Sprache
 
+Die [Vorarbeit für Sprachanrufe](../voice-call.md) enthält nur einen getesteten Gesprächsablauf. Es gibt keinen Anrufknopf und keine Anbindung an Mikrofon oder Wiedergabe. [Ablauftest](../../apps/web/src/chat/call.test.ts)
+
 Aufnahme starten, transkribieren und zusammenfassen. Notizen und Folgeaufgaben prüfen. Diktat im Chat kann lokal oder über den Server laufen.
 
 Einstieg und Belege · [meeting](../../apps/web/src/meeting) · [meeting.spec.ts](../../apps/web/e2e/meeting.spec.ts) · [meeting-follow-up.spec.ts](../../apps/web/e2e/meeting-follow-up.spec.ts) · [calls.spec.ts](../../apps/web/e2e/calls.spec.ts) · [voice.spec.ts](../../apps/web/e2e/voice.spec.ts)
@@ -199,6 +201,8 @@ Einstieg und Belege · [connections](../../apps/web/src/connections) · [connect
 Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](https://github.com/elija-7580/Based/issues/587) · [#629](https://github.com/elija-7580/Based/issues/629) · [#731](https://github.com/elija-7580/Based/issues/731) · [#824](https://github.com/elija-7580/Based/issues/824) · [#840](https://github.com/elija-7580/Based/issues/840)
 
 ## Chat und Anhänge
+
+Im Desktop-Web stehen Ziel, Modell und Berechtigung oberhalb der Aktionen. Im schmalen Telefonlayout bleiben die Projektaktionen über die beschrifteten Bedienelemente erreichbar. [Tastatur, Entwurf und Telefonlayout](../../apps/web/e2e/composer-context.spec.ts) · [Vorher](../design/screens/archive/integration-0101/chat-light.png) · [Nachher](../design/screens/integration-0101/chat-light.png)
 
 Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tests prüfen Text-PDF, Scan, unbekannte Typen, 33 KB, Mischsendungen sowie vier Bilder und die Grenze von 6 MiB. [Code](../../apps/web/src/components/DocumentDraft.tsx) · [Prüfung](../../apps/server/test/picture-turns.test.ts)
 
@@ -309,6 +313,8 @@ Einstieg und Belege · [vaults.ts](../../apps/server/src/vaults.ts) · [secrets.
 Tickets · [#590](https://github.com/elija-7580/Based/issues/590) · [#853](https://github.com/elija-7580/Based/issues/853) · [#854](https://github.com/elija-7580/Based/issues/854) · [#856](https://github.com/elija-7580/Based/issues/856) · [#857](https://github.com/elija-7580/Based/issues/857)
 
 ## Speicherung und Sync
+
+Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server standardmäßig aus. Bei aktivierter Option werden zwischenzeitlich geänderte lokale Daten beim Eintreffen einer vorgezogenen Antwort berücksichtigt. [Server- und Clienttests](../../apps/server/test/first-pull.test.ts)
 
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 

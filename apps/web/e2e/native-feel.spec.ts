@@ -28,10 +28,12 @@ test("Bedienelemente sind nicht markierbar, Inhalte und Eingabefelder schon", as
   const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createPage", title: "Feel test" }));
   await page.evaluate((h) => { location.hash = h; }, `page-${id}`);
   await expect(page.getByTestId("block-editor")).toBeVisible();
+  await page.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("Selectable text");
   expect(await userSelect(page, "[data-testid=block-editor] [contenteditable=true]")).toBe("text");
   expect(await userSelect(page, ".bx2-gutter")).toBe("none");
   // Doppelklick auf eine Leiste markiert kein Wort
-  await page.locator(".topbar, .area-column-head").first().dblclick();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Feel test" }).dblclick();
   expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
 });
 
