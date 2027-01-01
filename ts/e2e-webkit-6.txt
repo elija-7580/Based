@@ -1,61 +1,61 @@
-success bf91706f317756c6628021265640d9858707f3bf
+success 27d85a82d6f4d3aa78ba50d60543a0a30cd674fa
+(node:24774) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  238 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.7s)
+(node:24951) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2027-01-01T21:27:12.289Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+(node:25031) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.2s)
+  -  240 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  241 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  242 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  243 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  244 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  245 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  246 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  247 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  248 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  249 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  250 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  251 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  252 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
   -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
   -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
   -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
   -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-(node:25495) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25076) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:25877) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25456) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✘  236 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.6m)
-(node:25932) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:26237) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:26269) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:26283) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:26308) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:26692) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  283 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (retry #1) (59.8s)
+  ✓  236 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.0m)
 
-
-  1) [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung › beide bearbeiten offline verschiedene Absätze, starten neu und verbinden in umgekehrter Reihenfolge 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 1
-
-      Array [
-    -   "North",
-    +   "North from A",
-        "South from B",
-      ]
-
-    Call Log:
-    - Timeout 30000ms exceeded while waiting on the predicate
-
-      386 |       await startServer(port);
-      387 |       await call(first.page, "syncNow");
-    > 388 |       await expect.poll(onServer, { timeout: 30_000 }).toEqual(onlyB);
-          |                                                        ^
-      389 |       await second.ctx.unroute(target);
-      390 |       openGate();
-      391 |       const both = ["North from A", "South from B"];
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:388:56
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:343:3
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
   47 skipped
-  234 passed (12.4m)
+  235 passed (10.8m)
