@@ -242,7 +242,11 @@ export function FilterEditor({ view, anchor, onClose }: { view: DatabaseView; an
   // Jede Eingabe wird sofort gespeichert (Undo-Schritt je Änderung) und ändert den Filter, wie er gerade dasteht: Eine
   // eigene Kopie nähme Regeln, die inzwischen in einem anderen Fenster dazukamen, wieder weg.
   const draft = (store.views.get(view.id) ?? view).filter ?? EMPTY_FILTER;
-  const save = (g: FilterGroup) => setFilter(store, view.id, g);
+  const save = (g: FilterGroup) => {
+    const hadItems = draft.items.length > 0;
+    setFilter(store, view.id, g);
+    if (hadItems && g.items.length === 0) onClose();
+  };
   const { db } = useDB();
   const rt = useResultType();
   const [adding, setAdding] = useState(false);

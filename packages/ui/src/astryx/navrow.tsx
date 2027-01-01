@@ -36,7 +36,7 @@ export function BasedNavRow({ label, icon, count, current = false, onClick, expa
     onDrop: (e: React.DragEvent) => { setOver(false); if (!drop.accepts(e.dataTransfer.types)) return; e.preventDefault(); drop.onDrop(e.dataTransfer); },
   } : {};
   return (
-    <button type="button" className="tree-row nav-row" aria-current={current ? "page" : undefined} aria-expanded={expanded} data-drop={over ? "" : undefined} onClick={onClick} {...target} {...(testID ? { "data-testid": testID } : {})}>
+    <button type="button" className="tree-row nav-row" title={label} aria-current={current ? "page" : undefined} aria-expanded={expanded} data-drop={over ? "" : undefined} onClick={onClick} {...target} {...(testID ? { "data-testid": testID } : {})}>
       {icon ? <span className="nav-row-icon" aria-hidden="true">{icon}</span> : null}
       <span className="nav-row-label">{label}</span>
       {count && !end ? <span className="nav-row-count">{count}</span> : null}

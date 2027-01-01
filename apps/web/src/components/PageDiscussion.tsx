@@ -269,11 +269,16 @@ function Discussion({ client, pageID, request, known, onFeed, text, api, close, 
           {actions.length > 0 && <BasedMenu label={`Actions for comment by ${c.name}`} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={actions} />}
         </span>}
       </header>
-      {editing?.id === c.id ? <div ref={editor} onInput={editMention.onInput}>
-        <BasedTextArea label="Edit comment" rows={3} value={editing.body} maxLength={8000} disabled={busy} onChange={(body) => write(c.id, body)} />
+      {editing?.id === c.id ? <div ref={editor} onInput={editMention.onInput} onKeyDown={(e) => {
+        if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+        if (document.querySelector("dialog[open], [role=listbox], [role=menu]")) return;
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!busy) endEdit(c.id); }
+        else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy && editing.body.trim()) save(); }
+      }}>
+        <BasedTextArea label="Edit comment" autoFocus rows={3} value={editing.body} maxLength={8000} disabled={busy} onChange={(body) => write(c.id, body)} />
         <span className="discussion-edit">
-          <BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={() => endEdit(c.id)} />
-          <BasedButton variant="primary" label="Save" disabled={busy || !editing.body.trim()} onClick={save} />
+          <BasedButton variant="ghost" label="Cancel" keys="Escape" disabled={busy} onClick={() => endEdit(c.id)} />
+          <BasedButton variant="primary" label="Save" keys="Mod+Enter" disabled={busy || !editing.body.trim()} onClick={save} />
         </span>
       </div> : <p><MentionText text={c.body} /></p>}
     </article>;

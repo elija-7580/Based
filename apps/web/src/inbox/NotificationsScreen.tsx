@@ -24,7 +24,7 @@ import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSumma
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedInlineForm, BasedLinkRow, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { pastedFile } from "./pastedFile.js";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { LateDetail, useLate } from "../shell/LateDetail.js";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
@@ -39,7 +39,8 @@ import { askedPage } from "../home/ApprovalDetails.js";
 import { approvalText } from "@based/brain/home";
 import { NotifyAbout, NotifyDevice } from "./NotificationOptions.js";
 import { asSplit } from "../shell/newTabIntent.js";
-import { idleFocus } from "../shell/idleFocus.js";
+import { areaKeysApply, idleFocus } from "../shell/idleFocus.js";
+import { overlayOpen } from "../shell/areaKeys.js";
 import { categoryIcon, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";
 import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
@@ -55,7 +56,7 @@ import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js
 import { SuggestionQueue } from "./ForYouScreen.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { useAreaView } from "../shell/areaView.js";
-import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { ActivePane, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -105,6 +106,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const rootRef = useRef<HTMLDivElement>(null);
   const hasRows = (snap?.notifications?.length ?? 0) > 0;
   const sideShown = useAreaSidebarShown();
+  const activePane = useContext(ActivePane);
 
   // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten: die Liste, sobald es sie gibt.
   useLayoutEffect(() => {
@@ -336,9 +338,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       .then((ok) => { if (!ok) setPicked(new Set(pickedKeys)); });
   }, [client, rows, settle, writable]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    const el = e.target as HTMLElement;
-    if (e.defaultPrevented || !e.currentTarget.contains(el) || el.closest("input, textarea, [contenteditable=true], .based-form, dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
+  const handleKey = (e: { key: string; repeat: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; defaultPrevented: boolean; target: EventTarget | null; preventDefault: () => void }, insideRoot: boolean) => {
+    const el = e.target instanceof HTMLElement ? e.target : null;
+    if (e.defaultPrevented || !el || el.closest("input, textarea, [contenteditable=true], .based-form, dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
+    if (!insideRoot && (!areaKeysApply(el) || overlayOpen() || document.documentElement.dataset.chord)) return;
     if (e.key === "q" && writable && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       setCapture({});
@@ -365,7 +368,9 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       if (picked.size > 0 && e.key === "Escape") { e.preventDefault(); setPicked(new Set()); return; }
     }
     // Enter und Leertaste auf einem Knopf gehören dem Knopf
-    if ((e.key === "Enter" || e.key === " ") && el.closest("button, [role=button], [role=tab], [role=radio]")) return;
+    if ((e.key === "Enter" || e.key === " ") && el.closest("button, a[href], [role=button], [role=tab], [role=radio]")) return;
+    // Pfeile außerhalb von .inbox gehören Leisten, Reitern oder Bäumen (z. B. Seitenbaum, Tabbar).
+    if (!insideRoot && e.key.startsWith("Arrow") && el.closest("nav.sidebar, [role=tree], [role=tablist], [role=radiogroup], .tabbar")) return;
     const k = inboxKey(e);
     if (!k) return;
     if (k.do === "view" && k.view === "suggestions" && !showSuggestions) return;
@@ -390,6 +395,25 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     e.preventDefault();
     listRef.current?.focus({ preventScroll: true });
   };
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    handleKey(e, true);
+  };
+  const keyRef = useRef(handleKey);
+  keyRef.current = handleKey;
+  useEffect(() => {
+    if (!activePane) return;
+    const onWinKey = (e: globalThis.KeyboardEvent) => {
+      const root = rootRef.current;
+      if (!root || e.isComposing || root.contains(e.target as Node)) return;
+      const myPanel = root.closest(".panel");
+      const targetPanel = e.target instanceof Element ? e.target.closest(".panel") : null;
+      if (myPanel && targetPanel && targetPanel !== myPanel) return;
+      keyRef.current(e, false);
+    };
+    window.addEventListener("keydown", onWinKey);
+    return () => window.removeEventListener("keydown", onWinKey);
+  }, [activePane]);
 
   const views = [...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])];
   const suffix = unreadOnly ? " unread" : category || view === "forYou" ? " shown" : "";

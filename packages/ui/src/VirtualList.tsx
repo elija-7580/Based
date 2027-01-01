@@ -69,7 +69,7 @@ export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8,
     rows.push(<div key={rowKey(i)} style={{ position: "absolute", top: 0, left: 0, right: 0, height: rowHeight, transform: `translateY(${i * rowHeight - trimTop}px)` }}>{renderRow(i, { height: rowHeight })}</div>);
   }
   return (
-    <div ref={ref} className={className} style={{ overflowY: "auto", position: "relative", contain: "strict" }} {...aria}>
+    <div ref={ref} className={className} style={{ overflowY: "auto", overscrollBehavior: "contain", position: "relative", contain: "strict" }} {...aria}>
       <div style={{ height: Math.max(0, count * rowHeight - trimTop), position: "relative" }}>{rows}</div>
     </div>
   );

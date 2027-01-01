@@ -43,6 +43,7 @@ const PLACES: readonly Place[] = [
   { label: "Recent files", where: "Drive", icon: "drive", route: { name: "drive", view: "recent" }, keywords: "documents" },
   { label: "Starred files", where: "Drive", icon: "drive", route: { name: "drive", view: "starred" }, keywords: "favorites documents" },
   { label: "Deleted files", where: "Drive", icon: "trash", route: { name: "drive", view: "trash" }, keywords: "trash restore documents" },
+  { label: "UX Upgrade Demo", where: "Diagnostics", icon: "palette", route: { name: "settings", page: "ux-demo" }, keywords: "prototype interactive preview showcase" },
 ];
 
 const words = (s: string) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);

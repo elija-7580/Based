@@ -2,9 +2,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { openPages } from "./phone-helpers.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 import { overflows, overlaps, primaryVisible } from "./layout-checks.js";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { inWorkspace } from "./persistent-workspace.js";
 
 // BSD-301: Überlauf mit Extremdaten. Nirgendwo läuft Text aus seinem Kasten oder aus dem Fenster, gekürzter Text
 // endet auf „…“, die Seite hat keinen waagrechten Rollbalken – leerer Workspace und Extrem-Workspace (Titel mit 150
@@ -15,14 +13,10 @@ const SHOTS = process.env.BASED_SCREENSHOTS === "1";
 
 const test = base.extend<{ page: Page }>({
   page: async ({ playwright, browserName, baseURL }, use) => {
-    const dir = mkdtempSync(join(tmpdir(), "based-overflow-"));
-    const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
-    try {
-      await use(ctx.pages()[0] ?? (await ctx.newPage()));
-    } finally {
-      await ctx.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
+    await inWorkspace(playwright[browserName], baseURL!, async page => {
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await use(page);
+    });
   },
 });
 

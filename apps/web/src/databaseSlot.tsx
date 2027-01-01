@@ -19,7 +19,7 @@ import { routeToHash } from "./shell/router.js";
 import { ObjectPicker } from "./components/ObjectPicker.js";
 import { mentionTypes } from "./components/useComposeMention.js";
 import { copyNote, copyWithNote } from "./components/CopyNote.js";
-import { asNewTabs, wantsNewTab } from "./shell/newTabIntent.js";
+import { asNewTabs, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { assets } from "./assetBridge.js";
 import { chatCanWrite, chatWrite } from "./chat/load.js";
 import { BrainClient } from "./brain/client.js";
@@ -81,7 +81,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const pushed = phone && nativeScreens();
   const peek = useMemo<PeekOptions | undefined>(() => (nested || pushed ? undefined : {
     storage: peekStorage(blockID),
-    bypass: wantsNewTab,
+    bypass: () => wantsNewTab() || wantsSplit(),
     render: (p) => <RowPeek {...p} databaseTitle={plainText(store.databases.get(databaseID)?.title) || "Untitled"} readOnly={readOnly} onOpenPage={onOpenPage} />,
   }), [nested, pushed, blockID, databaseID, store, readOnly, onOpenPage]);
   // BSD-213: Sammelaktionen für ausgewählte Zeilen – in Hintergrund-Tabs öffnen, Links kopieren.

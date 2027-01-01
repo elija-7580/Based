@@ -125,7 +125,9 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el) return;
+    // Nur die geladene Liste braucht die Breite. Der leere Bereich ändert beim
+    // Einblenden der Kontoeinrichtung noch im selben Layoutdurchlauf seine Höhe.
+    if (!ready || !el) return;
     const measure = () => {
       const rem = el.clientWidth / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
       setCompact(rem < (several ? COMPACT_REM_ACCOUNTS : COMPACT_REM));
@@ -1155,8 +1157,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
       <header className="mail-reader-bar">
         <BasedIconButton label="Back to the list" tooltip="Back (Esc)" keys="Esc" icon={<Icon name="back" />} onClick={() => store.close()} testID="mail-back" />
         {at >= 0 ? <p className="t-meta mail-reader-pos" data-testid="mail-position">{at + 1} of {s.threads.length}{s.more ? "+" : ""}</p> : null}
-        <BasedIconButton label="Previous conversation" tooltip="Previous (K)" keys="K" icon={<Icon name="up" />} disabled={at <= 0} onClick={() => act.step(-1)} testID="mail-prev" />
-        <BasedIconButton label="Next conversation" tooltip="Next (J)" keys="J" icon={<Icon name="down" />} disabled={at < 0 || at >= s.threads.length - 1} onClick={() => act.step(1)} testID="mail-next" />
+        <BasedIconButton label="Previous conversation" tooltip="Previous (K)" keys="K" icon={<Icon name="up" />} disabled={at <= 0} onClick={button => { button.focus({ preventScroll: true }); act.step(-1); }} testID="mail-prev" />
+        <BasedIconButton label="Next conversation" tooltip="Next (J)" keys="J" icon={<Icon name="down" />} disabled={at < 0 || at >= s.threads.length - 1} onClick={button => { button.focus({ preventScroll: true }); act.step(1); }} testID="mail-next" />
         <div className="mail-reader-tools">
           {summary && <GmailLabelsButton key={id} s={s} store={store} rows={[summary]} />}
           {canLink ? <BasedIconButton label="Link to a person, page or task" tooltip="Link to… (⌥⌘L)" icon={<Icon name="link" />} onClick={() => setAsk((a) => ({ ...a, link: a.link + 1 }))} testID="mail-link" /> : null}
@@ -1271,8 +1273,8 @@ const Message = memo(function Message({ m, startOpen, self, images: allowed, inl
   if (!open) {
     return (
       <li className="mail-message" data-open="false" data-testid="mail-message" onClick={() => setOpen(true)}>
-        <span className="mail-message-from">{name}</span>
-        <span className="mail-message-snippet">{m.snippet}</span>
+        <span className="mail-message-from" title={name}>{name}</span>
+        <span className="mail-message-snippet" title={m.snippet}>{m.snippet}</span>
         <time className="t-meta mail-message-time" dateTime={new Date(m.date).toISOString()}>{listTime(m.date)}</time>
         <BasedIconButton label={`Show the message from ${name}`} tooltip="Show message" icon={<Icon name="down" />} onClick={() => setOpen(true)} />
       </li>
@@ -1282,7 +1284,7 @@ const Message = memo(function Message({ m, startOpen, self, images: allowed, inl
     <li className="mail-message" data-open="true" data-testid="mail-message">
       <header className="mail-message-head">
         <span className="mail-message-line">
-          <span className="mail-message-name"><strong className="mail-message-from">{name}</strong><span className="t-desc mail-message-address" title={m.from.address}>{m.from.address}</span></span>
+          <span className="mail-message-name"><strong className="mail-message-from" title={name}>{name}</strong><span className="t-desc mail-message-address" title={m.from.address}>{m.from.address}</span></span>
           <time className="t-meta mail-message-time" dateTime={new Date(m.date).toISOString()}>{fullTime(m.date)}</time>
           <BasedIconButton label={`Hide the message from ${name}`} tooltip="Hide message" icon={<Icon name="up" />} onClick={() => setOpen(false)} />
         </span>

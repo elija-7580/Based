@@ -36,7 +36,7 @@ export function BasedChoiceRow({ title, detail, tone = "muted", selected, onSele
         <span className="based-choice-dot" aria-hidden="true" />
         <span className="based-choice-text">
           <span className="based-choice-title" title={title}>{title}</span>
-          {detail ? <span className="based-choice-detail t-desc">{detail}</span> : null}
+          {detail ? <span className="based-choice-detail t-desc" title={typeof detail === "string" ? detail : undefined}>{detail}</span> : null}
         </span>
         {count ? <span className="based-choice-count t-meta">{count}</span> : null}
       </button>

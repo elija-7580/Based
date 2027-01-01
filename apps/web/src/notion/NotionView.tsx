@@ -6,6 +6,7 @@ import { NotionConflict, notionDrafts, notionLink, type LiveNotion, type NotionC
 import { BasedField, BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { ObjectPicker } from "../components/ObjectPicker.js";
 import { openExternal } from "../desktop.js";
+import { copyText } from "../shell/copyText.js";
 import { sharedAccounts } from "../connections/shared.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import type { ConnectionsScreenProps } from "../connections/ConnectionsScreen.js";
@@ -173,7 +174,7 @@ export function NotionView({client,navigate,id}:ConnectionsScreenProps & {id:str
         {hits.map(h=><div key={h.id}><BasedButton label={[h.icon,h.title,h.database?"· Database":"· Page"].join(" ")} onClick={()=>visit(h.id)}/></div>)}</>:page?
         <><h1>{page.icon} {page.title}</h1>
           <p className="t-desc">Live in Notion · Loaded {new Date(page.loaded).toLocaleString()}</p>
-          <div className="notion-actions"><BasedButton label={copied?"Copied":"Copy Based link"} onClick={()=>void navigator.clipboard.writeText(objectLink({type:"notion",id})).then(()=>copy(true),()=>fail("Could not copy link."))}/>
+          <div className="notion-actions"><BasedButton label={copied?"Copied":"Copy Based link"} onClick={()=>void copyText(objectLink({type:"notion",id})).then(ok=>ok?copy(true):fail("Could not copy link."))}/>
           <BasedButton label="Embed preview" onClick={()=>pick(true)}/>
           {picking && <ObjectPicker client={client} types={["page","task","project"]} title="Embed preview in Based" subtitle={page.title}
             action="Embed" testID="notion-embed" onClose={()=>pick(false)} onPick={async target=>{

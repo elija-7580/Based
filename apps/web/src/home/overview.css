@@ -103,7 +103,7 @@ html:not([data-phone]) .home {
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
   /* Termin und Anordnung stehen an der Stelle des Tages. */
-  .home-beside { overflow: auto; }
+  .home-beside { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .home-main > .home-list { flex: 1 1 0; }
   .home-idle { gap: var(--space-5); padding: 0; }
   .home-idle h2, .home-main h2 { margin: 0; }
@@ -141,9 +141,8 @@ html:not([data-phone]) .home {
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
   .home-quiet { margin: 0; padding-inline: var(--space-2); }
-  /* Eine Kante mit dem, was darüber steht: so breit wie „Projects“; über einem geöffneten Eintrag so breit wie dieser. */
-  .home-bottom > * { max-width: none; }
-  &[data-selected] .home-bottom > * { max-width: 46rem; }
+  /* Stabile Eingabefeld-Breite unabhängig davon, ob ein Eintrag ausgewählt ist (kein seitlicher Sprung bei Auswahl). */
+  .home-bottom > * { max-width: 46rem; }
   /* Die Spalte rollt als Ganzes, ihr Balken liegt im Seitenrand. Der Inhalt behält die Breite der Spalte, ob der Balken
      Platz nimmt oder nicht; sonst rückt er in Safari bei vollem Home gegen das Eingabefeld ein. */
   .home-inner { --home-day: 19rem; --home-edge: var(--space-6); grid-template-columns: minmax(0, 1fr) var(--home-day); }

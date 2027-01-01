@@ -20,7 +20,7 @@
 
 /* Die Liste: ein Tab-Stopp, Gruppen nach Zeit, Zeilen in Standardhöhe. Ein Rahmen zur Zeit: die Liste zeigt den
    Fokusrahmen nur ohne Auswahl, sonst trägt ihn die gewählte Zeile (innen). */
-.home-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); outline: none; border-radius: var(--radius-md); scrollbar-gutter: stable; }
+.home-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-3); outline: none; border-radius: var(--radius-md); scrollbar-gutter: stable; }
 .home-list:focus-visible:not([data-has-selected]) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .home-list:focus-visible .home-row[aria-selected="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 /* Mehrfachauswahl: die gewählten Zeilen tragen die Fläche, kein Rahmen je Zeile (höchstens ein Fokusrahmen). */
@@ -37,7 +37,7 @@
 .home-empty .t-desc { margin: 0; }
 
 /* Rechte Spalte: Vorschau des gewählten Eintrags, sonst „Good morning“ mit dem Composer */
-.home-side { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow-y: auto; box-sizing: border-box; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
+.home-side { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; box-sizing: border-box; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
 .home-idle { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .home-error { color: var(--danger); margin: 0; }
 .home-preview { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; }

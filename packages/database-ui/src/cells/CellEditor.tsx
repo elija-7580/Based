@@ -343,7 +343,10 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   const toggle = (patch: Parameters<typeof withDate>[1]) => { other.current = undefined; save(withDate(d, patch)); };
   const pick = (day: string) => {
     const s = fromInputValue(time ? `${day}T${shown.slice(11, 16) || "00:00"}` : day);
-    if (s !== undefined) move(editing, s);
+    if (s !== undefined) {
+      move(editing, s);
+      if (!time && d?.end === undefined) onClose();
+    }
   };
   const field = (which: "start" | "end", seconds: number | undefined, label: string) => {
     const full = seconds !== undefined ? toInputValue(seconds, true) : "";

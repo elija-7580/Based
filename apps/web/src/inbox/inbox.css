@@ -12,7 +12,7 @@
 /* Ohne Auswahl gehört die Fläche der Liste; eine leere Vorschau daneben schnitt nur die Texte ab (25.12.2026). */
 .inbox:not([data-open]) .inbox-preview, .inbox:not([data-open]) .pane-divider { display: none; }
 .inbox:not([data-open]) .inbox-list { flex: 1; max-width: 64rem; }
-.inbox-list { flex: 1 1 0; flex-grow: var(--pane-share, 0.4); min-width: 0; margin: 0; padding: 0 var(--space-1) var(--space-2) 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-half); }
+.inbox-list { flex: 1 1 0; flex-grow: var(--pane-share, 0.4); min-width: 0; margin: 0; padding: 0 var(--space-1) var(--space-2) 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--space-half); }
 .inbox-list:focus-visible, .inbox:focus { outline: none; }
 .inbox-divider { padding: var(--space-3) var(--space-3) var(--space-1); color: var(--ink); font-weight: var(--weight-heading); user-select: none; }
 .inbox-divider:first-child { padding-top: 0; }
@@ -32,7 +32,7 @@
 .inbox-earlier { display: flex; flex-direction: column; padding-left: var(--space-3); border-left: 1px solid var(--line); }
 
 /* Vorschau */
-.inbox-preview { flex: 1 1 0; flex-grow: calc(1 - var(--pane-share, 0.4)); min-width: 0; overflow-y: auto; padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; }
+.inbox-preview { flex: 1 1 0; flex-grow: calc(1 - var(--pane-share, 0.4)); min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; }
 .inbox-detail { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--page-measure); }
 .inbox-back { display: none; margin-left: calc(-1 * var(--space-3)); }
 .inbox-detail-head { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -65,12 +65,12 @@
 
 /* For you: links die Listen, rechts die Vorschläge. */
 .foryou-panes { gap: var(--space-4); }
-.foryou-main { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.foryou-main { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: flex; flex-direction: column; }
 /* Gleiche Breite wie `.column` (Agents, Connections, Customers, Calendar): Überschriften stehen auf einer Kante. */
 .foryou-column { width: 100%; max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-6); flex: 1; }
 /* Codex-Review F21: Vorschläge im Eingang – dieselben Zeilen wie in For you, die Liste scrollt */
 .inbox-suggestions { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); }
-.inbox-suggestions > .foryou-list { min-height: 0; overflow-y: auto; }
+.inbox-suggestions > .foryou-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .foryou-title, .foryou-section h2 { margin: 0; }
 .foryou-list .inbox-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
 .foryou-list .inbox-text strong { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--type-label-weight); }
@@ -94,7 +94,7 @@
 .foryou-dialog p, .foryou-dialog h3 { margin: 0; }
 .foryou-dialog section { display: flex; flex-direction: column; gap: var(--space-1); }
 .foryou-dialog .group { background: var(--surface-raised); }
-.foryou-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow-y: auto; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.foryou-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
 .foryou-rights { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .foryou-part { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .foryou-instructions { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -109,10 +109,11 @@
 @media (prefers-reduced-motion: reduce) { .foryou-row[data-running] .tile { animation: none; }  }
 
 .inbox-request { overflow-wrap: anywhere; }
-.inbox-request pre { white-space: pre-wrap; max-height: 36vh; overflow: auto; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); }
+.inbox-request pre { white-space: pre-wrap; max-height: 36vh; overflow: auto; overscroll-behavior: contain; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); }
 /* Review 3: Mehrfachauswahl – gewählte Zeilen auf `selected`, Leiste mit Anzahl und „Mark done“ über der Liste */
 .inbox-row[data-picked] { background: var(--selected); }
 .inbox-row[data-picked] .based-row-dot { box-shadow: 0 0 0 var(--space-half) var(--ink); }
-.inbox-picked { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
+.inbox-row:is([data-kind="needsYou"], [data-kind="agentDone"], [data-kind="agentFailed"]) .based-row-dot { display: none; }
+.inbox-picked { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); font-variant-numeric: tabular-nums; }
 
 .inbox-idea { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }

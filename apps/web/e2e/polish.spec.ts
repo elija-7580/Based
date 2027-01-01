@@ -823,6 +823,8 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    // ChatDock wird nach der Shell geladen und registriert erst dann ⌘J.
+    await expect(page.getByTestId("agent-button")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+j");
     await expect(page.getByTestId("chat-panel")).toBeVisible();
     for (const [w, h] of [[1280, 820], [900, 600]] as const) {
@@ -1519,6 +1521,8 @@ test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N
   };
   for (const [hash, label] of Object.entries(areas)) {
     await page.evaluate((h) => { location.hash = h; }, hash);
+    // Home und Notifications haben beide „New idea“. Erst nach dem Wechsel die neue Leiste messen.
+    if (hash === "notifications") await expect(page.getByTestId("notifications-screen")).toBeVisible();
     const bar = page.getByTestId("area-topbar");
     const text = bar.locator("[data-area-actions] button").filter({ hasText: /[a-z]{2}/ });
     if (label) {
@@ -1529,8 +1533,11 @@ test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N
     // „More“ ist, wo es das gibt, das letzte Element der Zeile.
     const more = bar.locator("[data-area-more] button");
     if (await more.count()) {
-      const right = await more.evaluate((el) => el.getBoundingClientRect().right);
-      expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
+      await expect(more).toBeVisible();
+      await expect.poll(() => more.evaluate(el => {
+        const buttons = el.closest("[data-testid=area-topbar]")!.querySelectorAll("button");
+        return Math.max(...Array.from(buttons, b => b.getBoundingClientRect().right)) - el.getBoundingClientRect().right;
+      }), { message: hash }).toBeLessThanOrEqual(1);
     }
   }
 });

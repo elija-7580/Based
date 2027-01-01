@@ -14,7 +14,7 @@
 .cal-heading { flex:1; min-width:10rem; }
 .cal-heading h2 { margin:0; text-wrap:balance; }
 .cal-body { position:relative; flex:1; min-height:0; display:flex; min-width:0; border-block:1px solid var(--line); }
-.cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
+.cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; isolation:isolate; }
 .cal-layout { --hour:calc(3.75rem * var(--zoom,1)); --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
 .cal-layout[data-days="7"] { min-width:calc(28rem + var(--labels)); }
 .cal-layout[data-many] { min-width:calc(var(--cal-columns) * 6.7rem + var(--labels)); }
@@ -26,7 +26,7 @@
 .cal-day, .cal-whole, .cal-hours, .cal-date { min-width:0; border-left:1px solid var(--line); }
 .cal-day { display:flex; align-items:center; justify-content:center; padding-block:var(--space-1); }
 .cal-day button { padding-inline:var(--space-1); }
-.cal-whole { padding:var(--space-1); display:flex; flex-flow:column; gap:1px; max-height:8rem; overflow:auto; cursor:cell; }
+.cal-whole { padding:var(--space-1); display:flex; flex-flow:column; gap:1px; max-height:8rem; overflow:auto; overscroll-behavior:contain; cursor:cell; }
 .cal-whole > .cal-event { flex:none; }
 .cal-zone, .cal-time-labels > div {
   display:flex; align-items:center; justify-content:flex-end; gap:var(--space-2); padding-right:var(--space-2);
@@ -99,15 +99,15 @@
 .cal-year .cal-mini-day[data-out] { visibility:hidden; }
 .cal-month { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:auto; grid-auto-rows:minmax(5.5rem,1fr); }
 .cal-month > .t-meta { text-align:center; padding:var(--space-2); position:sticky; top:0; background:var(--bg); z-index:3; }
-.cal-date { display:flex; flex-direction:column; align-items:stretch; padding:var(--space-1); gap:1px; border-top:1px solid var(--line); overflow:auto; }
+.cal-date { display:flex; flex-direction:column; align-items:stretch; padding:var(--space-1); gap:1px; border-top:1px solid var(--line); overflow:auto; overscroll-behavior:contain; }
 .cal-date > * { flex:none; }
 .cal-date > button { align-self:flex-start; }
 .cal-date[data-dim] { background:var(--surface-soft); color:var(--muted); }
 .cal-mobile-count { display:none; }
 .cal-list section { padding-block:var(--space-3); }
 .cal-list-item { display:grid; grid-template-columns:minmax(6.8rem,auto) 1fr auto; align-items:center; gap:var(--space-3); padding:var(--space-3); cursor:pointer; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
-.cal-tasks { width:16rem; max-width:100%; background:var(--bg); border-left:1px solid var(--line); padding:var(--space-3); overflow:auto; }
-.cal-side { flex:none; box-sizing:border-box; width:24rem; max-width:100%; background:var(--bg); border-left:1px solid var(--line); padding:var(--space-4); overflow:auto; }
+.cal-tasks { width:16rem; max-width:100%; background:var(--bg); border-left:1px solid var(--line); padding:var(--space-3); overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.cal-side { flex:none; box-sizing:border-box; width:24rem; max-width:100%; background:var(--bg); border-left:1px solid var(--line); padding:var(--space-4); overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 /* Speichern bleibt in Sicht, die Felder rollen darunter. */
 .cal-side .based-form > .based-dialog-footer { position:sticky; bottom:calc(-1 * var(--space-4)); background:var(--bg); padding-block-end:var(--space-4); margin-block-end:calc(-1 * var(--space-4)); z-index:1; }
 .cal-tasks > .t-meta { display:block; margin:var(--space-2) 0 var(--space-3); }

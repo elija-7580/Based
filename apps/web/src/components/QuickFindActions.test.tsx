@@ -173,3 +173,25 @@ test("an empty result offers Clear search, keeps the dialog open and returns foc
     expect(view.onClose).not.toHaveBeenCalled();
   } finally { view.close(); }
 });
+
+test("typing inside the actions sub-mode filters actions without discarding the search query", async () => {
+  const view = searchView();
+  try {
+    view.type("panes");
+    await vi.waitFor(() => expect(view.row()).toBeTruthy());
+    view.key(view.input, { key: "ArrowRight" });
+    expect(view.host.querySelector('[aria-label="Actions"]')).toBeTruthy();
+    expect(view.input.value).toBe("");
+    view.type("copy");
+    const options = [...view.host.querySelectorAll<HTMLElement>('[aria-label="Actions"] [role="option"]')];
+    expect(options.map((el) => el.textContent)).toEqual(["Copy link"]);
+    view.type("");
+    view.key(view.input, { key: "Backspace" });
+    expect(view.host.querySelector('[aria-label="Actions"]')).toBeNull();
+    expect(view.input.value).toBe("panes");
+    view.key(view.input, { key: "ArrowRight" });
+    view.type("copy");
+    view.key(view.input, { key: "Enter" });
+    expect(view.copy).toHaveBeenCalledWith("based://page/notes%2F1#schedule%252");
+  } finally { view.close(); }
+});

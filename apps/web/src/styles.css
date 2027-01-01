@@ -19,6 +19,9 @@ body {
   line-height: var(--type-ui-leading);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
 /* BSD-562: Schibsted Grotesk (Font „Based“) tauscht mit Tabellenziffern auch Komma und Punkt gegen Varianten in
    Ziffernbreite – im Fließtext stand dann eine Lücke vor jedem Satzzeichen („Theme , font“). Dort also normale
@@ -153,12 +156,12 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 /* Spalte eines Bereichs (shell/areaSidebar.tsx, AreaColumn) zwischen Hauptleiste und Fläche: oben seine Unterseiten,
    darunter Abschnitte mit Überschrift und Zeilen wie im Baum (BasedNavRow). Die Hauptleiste selbst bleibt in jedem
    Bereich gleich (Elija 24.12.2026). Mit eingeklappter Hauptleiste übernimmt der Umschalter im Kopf des Bereichs. */
-.area-column { --nav-row: var(--control-md); flex: none; box-sizing: border-box; width: calc(var(--sidebar-width) - var(--space-5)); height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-2); overflow-y: auto; background: var(--bg); border-inline-end: 1px solid var(--line); }
+.area-column { --nav-row: var(--control-md); flex: none; box-sizing: border-box; width: calc(var(--sidebar-width) - var(--space-5)); height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-2); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; background: var(--bg); border-inline-end: 1px solid var(--line); }
 .area-column[hidden], :root[data-sidebar] .area-column { display: none; }
 @media (max-width: 69.99rem) { .area-column { display: none; } }
 .area-column { padding-top: 0; scroll-padding-block-start: calc(var(--topbar-height) + var(--space-1)); }
 .area-column-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.area-column-head { position: sticky; top: 0; z-index: 1; flex: none; display: flex; align-items: center; height: var(--topbar-height); margin-block-end: calc(-1 * var(--space-3)); padding-inline: var(--space-3); background: var(--bg); font-size: var(--type-body-size); font-weight: var(--weight-heading); user-select: none; -webkit-user-select: none; cursor: default; }
+.area-column-head { position: sticky; top: 0; z-index: 1; flex: none; display: flex; align-items: center; height: var(--topbar-height); margin-block-end: calc(-1 * var(--space-3)); padding-inline: var(--space-3); background: var(--bg); border-block-end: 1px solid var(--line); font-size: var(--type-body-size); font-weight: var(--weight-heading); user-select: none; -webkit-user-select: none; cursor: default; }
 /* Zwischen den Orten eines Bereichs und seiner Sammlung (Chats, Ordner) eine Haarlinie, bündig mit dem Text. */
 .area-sub-slot:not(:empty) ~ .area-slot:not(:empty)::before { content: ""; display: block; height: 1px; margin: 0 var(--space-3) var(--space-3); background: var(--line); }
 .area-column .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
@@ -167,7 +170,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 /* Eine gefüllte Markierung je Spalte: Ist darunter ein Ort des Bereichs gewählt (All people, My Drive), bleibt seine Zeile nur fett. */
 :is(.area-family-slot, .area-sub-slot):has(~ .area-slot :is([aria-current="page"], [aria-current="true"])) .nav-row[aria-current="page"]:not(:hover) { background: transparent; }
 /* Reiter eines Bereichs über dem Inhalt, wenn seine Spalte fehlt (schmales Fenster, Leiste eingeklappt). */
-.area-strip { display: block; overflow-x: auto; overflow-y: hidden; margin-bottom: var(--space-4); }
+.area-strip { display: block; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; margin-bottom: var(--space-4); }
 /* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
 .sidebar .based-form { flex: none; padding: var(--space-3) var(--space-2) var(--space-2); }
 .sidebar .based-form [role="group"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control-md), 1fr)); }
@@ -226,14 +229,14 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 .key-badge { display: none; }
 :root[data-show-keys] .key-badge { display: inline-flex; animation: fade-in var(--duration-fast) var(--ease-out); }
 .key-badge.above { position: absolute; left: 50%; top: 0; transform: translate(-50%, -110%); }
-.tab .key-badge { margin-left: var(--space-1); }
-:root[data-show-keys] .tab:has(.key-badge) > .tab-close:not(:focus-visible) { display: none; }
+.tab .key-badge { position: absolute; inset-inline-end: var(--space-1); top: 50%; translate: 0 -50%; margin-left: 0; }
+:root[data-show-keys] .tab:has(.key-badge) > .tab-close:not(:focus-visible) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { :root[data-show-keys] .key-badge { animation: none; } }
 /* Tastatur: Fokusrahmen im Seitenbaum liegt innen – die Zeile darunter schnitt ihn sonst ab. */
 .tree :is(.tree-header-label, .tree-row, .tree-create):focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-md); }
 /* Tastatur: Übersicht (⇧⌘/) und Kurzanzeige beim Halten von ⌘ – Inhalt aus shell/keymap.ts */
 /* Zwei Ebenen: außen rollt es senkrecht, innen zwei Spalten (Spalten mit fester Höhe liefen sonst seitlich aus dem Bild). */
-.keys-sheet { max-height: calc(72vh - var(--space-8) * 3); overflow-y: auto; display: block; margin-bottom: var(--space-4); }
+.keys-sheet { max-height: calc(72vh - var(--space-8) * 3); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: block; margin-bottom: var(--space-4); }
 .keys-columns { display: block; column-count: 2; column-gap: var(--space-6); }
 .keys-group { break-inside: avoid; padding-bottom: var(--space-4); }
 .keys-group-title { user-select: none; -webkit-user-select: none; padding-bottom: var(--space-1); }
@@ -266,7 +269,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 @media (prefers-reduced-motion: reduce) { .keys-hud { animation: none; } }
 .badge {
   margin-left: auto; min-width: var(--space-5); height: var(--icon-md); padding: 0 var(--space-2); border-radius: var(--radius-pill);
-  background: var(--surface-raised); font-size: var(--type-meta-size); font-weight: var(--weight-heading); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-raised); font-size: var(--type-meta-size); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center;
 }
 .synced { margin-top: auto; padding: var(--space-3); display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .dot.error-dot { background: var(--danger); }
@@ -277,7 +280,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 [data-sidebar="hidden"] .main { padding-left: var(--space-3); }
 .panel {
   flex: 1; min-width: 0; min-height: 0; background: var(--bg); border-radius: var(--radius-xl); box-shadow: var(--shadow-panel);
-  overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; display: flex; flex-direction: column;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; scrollbar-gutter: stable; display: flex; flex-direction: column;
 }
 /* Die Fläche darf sich nie seitlich verschieben (Elija 14.11.: Trackpad schob den ganzen Bereich). Der Editor ragt mit
    seinem Griffrand über das Innenmaß der Seite hinaus; `clip` an der Seite schneidet das ab, ohne Scrollbereich zu
@@ -287,6 +290,7 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 /* Tastenleiste des Bereichs (shell/AreaFootKeys.tsx, 15.12.2026): fest am Fuß der Fläche, in jedem Bereich an derselben
    Stelle und auf der Titelkante. Bei langem Inhalt bleibt sie stehen (sticky), der Inhalt rollt darunter weg. */
 .panel > .area-keys { position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }
+html[data-agent-button] .panel > .area-keys { padding-inline-end: calc(var(--space-6) + 14rem); }
 .panel > .area-keys:empty,
 :root:not([data-pin-area-keys], [data-show-keys]) .panel > .area-keys,
 :root:not([data-pin-area-keys]) .panel[data-pane]:not([data-active]) > .area-keys { display: none; }
@@ -425,7 +429,7 @@ html:not([data-phone]) {
 .tree { overflow-anchor: none; flex: 1 1 0; min-height: 0; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
 .tree-row, .tree-header, .tree-empty { height: var(--space-6); display: flex; align-items: center; }
 .tree-row {
-  gap: var(--tree-gap, var(--space-1)); padding-right: var(--space-1); border-radius: var(--radius-md); color: var(--ink-2); cursor: pointer; user-select: none;
+  position: relative; gap: var(--tree-gap, var(--space-1)); padding-right: var(--space-1); border-radius: var(--radius-md); color: var(--ink-2); cursor: pointer; user-select: none;
   font-weight: var(--type-meta-weight); transition: background var(--duration-fast) var(--ease-out);
 }
 .tree-row:hover { background: var(--selected); }
@@ -457,8 +461,13 @@ html:not([data-phone]) {
 .page-tile { width: var(--icon-md); height: var(--icon-md); flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .tree-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-rename { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-1); outline: none; }
-.tree-actions { display: none; gap: 1px; flex: none; }
-.tree-row:hover .tree-actions, .tree-row:focus-within .tree-actions { display: inline-flex; }
+.tree-actions {
+  position: absolute; inset-inline-end: var(--space-1); top: 50%; translate: 0 -50%;
+  display: inline-flex; gap: 1px; flex: none; padding-inline-start: var(--space-2);
+  background: linear-gradient(to right, transparent, var(--selected) var(--space-2));
+  opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
+}
+.tree-row:hover .tree-actions, .tree-row:focus-within .tree-actions { opacity: 1; pointer-events: auto; }
 .tree-action {
   width: var(--space-5); height: var(--space-5); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
@@ -512,7 +521,7 @@ html:not([data-phone]) {
 .qf-head:empty { display: none; }
 /* Auf Glas (Apple) scheint die Seite durch: „Recent“ in `muted` lag je nach Untergrund knapp unter 4,5:1 (axe, WebKit). */
 [data-material="glass"] .qf-head { color: var(--ink-2); }
-.qf-list { list-style: none; margin: 0; padding: var(--space-1) var(--space-2) var(--space-2); overflow-y: auto; overflow-x: hidden; }
+.qf-list { list-style: none; margin: 0; padding: var(--space-1) var(--space-2) var(--space-2); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .qf-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); cursor: pointer; }
 .qf-item[aria-selected="true"] { background: var(--surface-raised); }
 .qf-item .tile { width: var(--space-6); height: var(--space-6); background: var(--surface-raised); }
@@ -535,7 +544,7 @@ html:not([data-phone]) {
 /* Dialoge (Import, Export) */
 .dialog-backdrop { position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; animation: fade-in var(--duration-fast) var(--ease-out); }
 .dialog {
-  width: min(520px, 92vw); max-height: 72vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5);
+  width: min(520px, 92vw); max-height: 72vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5);
   background: var(--bg); border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); outline: none; animation: rise-in var(--duration) var(--ease-out);
 }
 [data-material="glass"] .dialog { background: var(--chrome-bg); backdrop-filter: var(--chrome-filter); -webkit-backdrop-filter: var(--chrome-filter); box-shadow: var(--shadow-menu), var(--chrome-edge); }
@@ -735,7 +744,7 @@ html:not([data-phone]) {
   min-height: var(--space-7); padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--bg);
   display: inline-flex; align-items: center; gap: var(--space-2);
 }
-.choice[aria-checked="true"] { background: var(--selected); border-color: var(--ink); font-weight: var(--weight-heading); }
+.choice[aria-checked="true"] { background: var(--selected); border-color: var(--ink); }
 /* Schmale Spalte (Chat-Panel offen, kleines Fenster): die Auswahl rollt waagrecht, statt dass die letzte Wahl
    (Marker „Rose“) unter dem Kartenrand verschwindet. */
 .settings-choice { flex: none; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -826,21 +835,21 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: c
 html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
 /* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
 .workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }
-.tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.tabbar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; flex: none; }
 .tab {
-  display: flex; align-items: center; gap: var(--space-2); min-width: calc(var(--space-8) * 2); max-width: calc(var(--sidebar-width) - var(--space-6));
+  position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: calc(var(--space-8) * 2); max-width: calc(var(--sidebar-width) - var(--space-6));
   height: var(--space-6); padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--radius-md); color: var(--muted); cursor: default;
   font-size: var(--type-ui-size); font-weight: var(--type-meta-weight); user-select: none; flex: 0 1 auto;
   transition: background var(--duration-fast) var(--ease-out);
 }
 .tab:hover { background: var(--selected); color: var(--ink-2); }
-.tab.active { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
+.tab.active { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); }
 .tab:focus-visible { outline: var(--marker-width) solid var(--focus-ring); outline-offset: calc(-1 * var(--marker-width)); }
 .tab.drop-before { box-shadow: inset var(--space-half) 0 0 var(--focus-ring); }
 .tab.drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 0 var(--focus-ring); }
 .tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-close {
-  flex: none; width: var(--icon-md); height: var(--icon-md); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
+  flex: none; width: var(--space-5); height: var(--space-5); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
   display: inline-flex; align-items: center; justify-content: center; opacity: 0;
 }
 .tab:hover .tab-close, .tab.active .tab-close, .tab-close:focus-visible { opacity: 1; }
@@ -985,31 +994,61 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 /* Dauert es (erster Start auf langsamer Leitung), steht statt einer leeren Fläche dasselbe Wort wie auf einer Seite da. */
 .screen-loading:empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) calc(var(--duration-fast) * 16) both; }
 
-/* Die Oberfläche ist kein Text: Beschriftungen von Seitenleiste, Tabs, Menüs, Knöpfen und Schaltern lassen sich nicht
-   markieren oder kopieren (Ziehen, Doppelklick, ⌘A) – auch nicht die Kopfzeile der Seite, die Zeile „Edited … Created …“
-   und die Backlinks darunter: auf einer Seite gehört nur ihr Inhalt dir. Inhalte bleiben markierbar – Seiten, Datenbankzellen, Chat,
-   Fehlermeldungen, Code – ebenso alles, worin man tippt. Bewusst als Ausschlussliste der Bedienelemente statt als
-   „alles aus, Inhalte an“: so kann kein Inhalt versehentlich unkopierbar werden. */
-:is(.sidebar, .rail, .workspace-nav, .synced-row, .tabbar, .settings-nav, .qf, .key-badge, .topbar, .meta-line, .page-locked, .backlinks, nav, button, summary, label,
-  [role="navigation"], [role="button"], [role="tab"], [role="tablist"], [role="toolbar"], [role="menu"], [role="menubar"],
-  [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="listbox"], [role="option"],
-  [role="radiogroup"], [role="radio"], [role="switch"], [role="tree"], [role="treeitem"], [role="tooltip"]) {
-  -webkit-user-select: none; user-select: none;
+/* Native-App-Hygiene: Bedienoberfläche ist standardmäßig nicht markierbar (body { user-select: none; cursor: default }).
+   Echte Inhalte, Leseflächen, Code, Protokolle, Fehlermeldungen und Eingabefelder sind gezielt markier- und kopierbar. */
+:root[data-dragging] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
 }
-:is(.sidebar, .tabbar, .settings-nav, .qf, nav, button, summary, label, [role="menu"], [role="listbox"], [role="toolbar"], [role="tree"], [role="treeitem"])
+:is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"]),
+  textarea,
+  [contenteditable]:not([contenteditable="false"]),
+  [data-selectable],
+  [data-testid="file-preview"],
+  .bx2-editor, .bx2-field, .bx2-file-preview, .bx2-ai-preview, .bx-meet-para-text, .bx2-meet-doc, .prose, .code-block, .vh-preview,
+  .chat-text, .chat-user-text, .chat-thinking-text, .chat-step-output, .chat-step pre, .chat-error,
+  .thread-input, .thread-result, .task-input, .task-answer, .task-answer-x, .stage-text,
+  .artifact-panel pre, .coding-screen, .compare-answer,
+  .mail-reader-subject, .mail-message-address, .mail-message-details, .mail-text, .mail-invite, .mail-source,
+  .mail-form-alert, .mail-form-note, .mail-review-source,
+  .inbox-detail-head h2, .inbox-detail-body, .inbox-request pre, .foryou-prompt, .foryou-instructions,
+  .call-transcript,
+  .discussion-thread article > p, .task-activity-body,
+  .drive-file-text, .drive-pdf .textLayer, .cloud-file,
+  .paper-brief, .event-info, .booking-copy, .diagnostics-log, .licenses-text, .settings-snippet,
+  .gh-copy code, .cust-written, .prompt-text,
+  pre, code, [role="alert"]
+) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* Bedienelemente innerhalb markierbarer Inhaltsflächen bleiben unmarkierbar. */
+:is(button, summary, label, .key-badge, .keycap, .menu-kbd, .bx2-gutter,
+  [role="button"], [role="tab"], [role="tablist"], [role="toolbar"], [role="menu"], [role="menubar"],
+  [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="switch"], [role="tooltip"]) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(button, summary, label, [role="menu"], [role="listbox"], [role="toolbar"])
   :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
-  -webkit-user-select: text; user-select: text;
+  -webkit-user-select: text;
+  user-select: text;
 }
-/* Dasselbe für Köpfe, Spaltennamen und Erklärtexte der Bereiche (22. 12. 2026): Text der App, nicht deiner. Namen,
-   Adressen, Ergebnisse und Fehler bleiben markierbar. */
-:is(.home-greet, .home-agenda .agenda-strip, .stage-cols, .composer-bar, .foryou-title, .foryou-section > h2, .based-inline-status, .lib-table, .gx-side, .agents-bar,
-  .agents-preview h3, .runs-bar, .team-routines, .memory-controls, .cal-toolbar, .cal-zone, .cal-time-labels, .conn, .drive-sources-head,
-  .trash-hint, .chat-head, .astryx-empty-state, .dbui-head) {
-  -webkit-user-select: none; user-select: none;
+/* Kein versehentliches Geister-Ziehen von Links und UI-Bildern bei schnellem Klick. */
+:is(.sidebar, .rail, .topbar, .tabbar) :is(a, img),
+:is(a.row, a.cust-node, .crumb-link, .crumb-destination, .page-icon-img, .chat-mark img, .dbui-cover img) {
+  -webkit-user-drag: none;
 }
-:is(.home-greet, .composer-bar, .lib-table, .gx-side, .agents-bar, .runs-bar, .team-routines, .conn, .chat-head, .astryx-empty-state, .dbui-head)
-  :is(input, textarea, code, pre, [role="alert"], [contenteditable]:not([contenteditable="false"])) {
-  -webkit-user-select: text; user-select: text;
+/* Spürbares Drück-Feedback am Desktop (Tokens: --selected). */
+:is(.rail-btn, .sidebar-create, .tab, button.row, a.row, .mail-row, .drive-row, .lib-row, .based-row, .based-choice-button):active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--selected);
+}
+:is(.tree-row, .nav-row):active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--selected) 88%, var(--ink) 5%);
+}
+:is(.rail, .composer-input, .crumb-menu, .import-sources) {
+  overscroll-behavior: contain;
 }
 
 /* BSD-319: Entwickler-Ansicht (Settings → Diagnostics → For developers). Blockgrenzen und Fokus nur per outline (kein

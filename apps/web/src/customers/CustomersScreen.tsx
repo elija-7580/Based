@@ -549,7 +549,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     if (!("domains" in item) && item.source) return setNotice(`${name} comes from ${item.source}. Change the row there.`);
     const row = document.activeElement!.closest("li");
     const recordOf = (li: Element | null | undefined) => li?.querySelector<HTMLElement>("[data-record]")?.dataset.record;
-    leaving.current = { id: item.id, to: recordOf(row?.nextElementSibling) ?? recordOf(row?.previousElementSibling) };
+    const index = order.indexOf(item.id);
+    leaving.current = { id: item.id, to: index >= 0 ? order[index + 1] ?? order[index - 1] : recordOf(row?.nextElementSibling) ?? recordOf(row?.previousElementSibling) };
     try {
       await runUndoable(client, { op: "crm", q: { op: "update", id: item.id, patch: { archived: !item.archived } } }, item.archived ? `${name} restored` : `${name} archived`);
       reload();
@@ -620,8 +621,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       <RowLink to={{ name: "customer", id: c.id, kind: "company" }} onNavigate={to => { setLastCompany(c.id); onNavigate(to); }} label={companyLabel(c)} id={c.id} onRange={readOnly ? undefined : () => selection.toggle(c.id, true)}>
         <Tile name={c.name} fallback={c.domains[0] ?? ""} />
         <span className="grow cust-text">
-          <span className="cust-name"><strong>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
-          {c.domains[0] && c.name ? <span className="t-desc">{c.domains[0]}{c.domains.length > 1 ? ` +${c.domains.length - 1}` : ""}</span> : null}
+          <span className="cust-name"><strong title={companyLabel(c)}>{companyLabel(c)}</strong>{c.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
+          {c.domains[0] && c.name ? <span className="t-desc" title={c.domains.join(", ")}>{c.domains[0]}{c.domains.length > 1 ? ` +${c.domains.length - 1}` : ""}</span> : null}
         </span>
         {time(c.lastMs)}
       </RowLink>

@@ -825,7 +825,7 @@ export function App({ client, history }: { client: StoreClient; history: History
               </div>
             );
           })}
-          {split ? <PaneDivider /> : null}
+          {split ? <PaneDivider storageKey="based.splitShare" /> : null}
         </div>
         <div ref={swipeHint} className="swipe-hint" aria-hidden="true" data-side="">
           <span className="swipe-back"><Icon name="back" size={18} /></span>

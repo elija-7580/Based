@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { moveCaretToEdge } from "./editor-helpers.js";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import { areaMore } from "./area-more.js";
@@ -1283,7 +1284,8 @@ test("Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der
   for (const id of ids) { await page.keyboard.press("j"); await expect.poll(() => focusedThread(page)).toBe(id); }
 });
 
-test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, markieren, ohne zu öffnen", async ({ page }) => {
+test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, markieren, ohne zu öffnen", async ({ page, browserName }) => {
+  const nextControl = process.platform === "darwin" && browserName === "webkit" ? "Alt+Tab" : "Tab";
   const errors = watchConsole(page);
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
@@ -1327,11 +1329,11 @@ test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, mar
   // Tastatur: von der Zeile führt Tab zu ihren Werkzeugen; Enter löst dort das Werkzeug aus und öffnet nicht
   await page.mouse.move(1, 1);
   await row(page, "Contract draft v3").focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(nextControl);
   const select = row(page, "Contract draft v3").getByTestId("mail-row-select");
   await expect(select).toBeFocused();
   await expect(select).toHaveAttribute("aria-pressed", "false");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(nextControl);
   await expect(row(page, "Contract draft v3").getByTestId("mail-row-archive")).toBeFocused();
   expect(await page.evaluate(() => document.querySelectorAll(":focus-visible").length)).toBe(1);
   await page.keyboard.press("Enter");
@@ -1854,7 +1856,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Leiste,
   await expect(composer.getByRole("toolbar", { name: "Format" })).toBeVisible();
 
   // Fett per Taste, Liste per Knopf, Link über die Zeile unter der Leiste.
-  await page.keyboard.press(`${MOD}+End`);
+  await moveCaretToEdge(rich, "end");
   await page.keyboard.press("Enter");
   await page.keyboard.press(`${MOD}+b`);
   await expect(composer.getByTestId("mail-format-bold")).toHaveAttribute("aria-pressed", "true");
@@ -1928,6 +1930,7 @@ test("Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den T
   expect(await rich.evaluate((el) => el.innerHTML)).not.toMatch(/style|onclick|img|script/);
   await composer.getByTestId("mail-format-toggle").click();
   await expect(composer.getByLabel("Message")).toHaveValue("Hello there");
+  await expect(composer.getByLabel("Message")).toBeFocused();
   await page.keyboard.press(`${MOD}+Enter`);
   await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
   const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
@@ -1945,7 +1948,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe
   const rich = composer.getByRole("textbox", { name: "Message" });
   await rich.click();
   await page.keyboard.type("Plan");
-  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+ArrowLeft" : "Shift+Home");
   const pick = async (menu: string, entry: string) => {
     await composer.getByRole("button", { name: menu }).click();
     await page.getByRole("menuitem", { name: entry }).click();
@@ -1959,7 +1962,8 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe
   await pick("Text colour", "Red");
   await expect(rich.locator("font[color]")).toHaveText("Plan");
   await expect(rich.locator("font[size='4']")).toHaveText("Plan");
-  await rich.press("End");
+  await rich.focus();
+  await moveCaretToEdge(rich, "end");
   await page.keyboard.press("Enter");
   // Ein Bild, größer als es in der Mail steht: es wird klein gerechnet und landet an der Einfügemarke.
   const png = Buffer.from(await page.evaluate(() => {

@@ -71,10 +71,12 @@ const ListRow = memo(function ListRow({ row, props, summary, agent, icons, onMen
   const due = dueCase?.[0] === "date" ? dueLabel(dueCase[1] as DateValue, task!.due) : undefined;
   return (
     <div className="dbui-list-row" data-stacked={stacked ? "" : undefined} data-picked={picked ? "" : undefined} data-task={task ? (done ? "done" : "open") : undefined}
-      onClick={stacked || summary ? (e) => {
+      onClick={(e) => {
+        if (e.defaultPrevented || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
         const target = e.target as Element;
-        if ((stacked || target.closest(".based-row-text")) && !target.closest("button, a, input")) onOpenPage?.(row.id);
-      } : undefined} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
+        if (target.closest("button, a, input, [role=button], [role=checkbox], .dbui-list-check, .dbui-list-tools")) return;
+        onOpenPage?.(row.id);
+      }} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}
       // ⌘D / ⌘⌫ wie in der Tabelle (15.12.2026), solange der Fokus auf dem Namen der Zeile steht.
       onKeyDown={(e) => {

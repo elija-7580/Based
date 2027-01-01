@@ -8,6 +8,8 @@ ADRs erklären Entscheidungen. Vorschläge, alte Aufträge und Übergaben in `do
 
 - Ziel und Vorgehen kurz ankündigen, bei Richtungswechseln oder langen Prüfungen den Stand melden. Den Auftrag fertigstellen,
   Nebenwirkungen und offene Prüfungen benennen. Produktentscheidungen und Erweiterungen außerhalb des Auftrags getrennt halten.
+- Bei neuen oder geänderten Funktionen den [Funktionskatalog](docs/features/README.md) mit Plattformgrenzen und Testbeleg
+  fortschreiben. Zugehörige Issues nach dem [Pflegeablauf](docs/features/pflege.md) abgleichen und `python3 scripts/feature-audit.py` ausführen.
 - Vor Änderungen Branch, Diff und Arbeitsverzeichnisse prüfen. Fremde Arbeit erhalten. Vor dem Löschen fremder Dateien
   den Inhalt prüfen und bei unerwarteten Inhalten oder drohendem Schaden nachfragen.
 - Zu Beginn `scripts/agent-graph.sh` nutzen (Cache außerhalb des Repos, `--with-legacy` bei Bedarf).

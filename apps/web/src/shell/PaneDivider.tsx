@@ -39,16 +39,21 @@ export function PaneDivider({ initial = 0.5, label = "Resize panes", storageKey 
       update(e.key === "Home" ? 0 : e.key === "End" ? 1 : e.key === "Enter" ? initial : value + (e.key === "ArrowRight" ? 0.05 : -0.05));
       keep();
     };
-    handle.onlostpointercapture = keep;
-    handle.ondblclick = () => { update(initial); keep(); };
+    handle.onlostpointercapture = () => { delete document.documentElement.dataset.dragging; keep(); };
+    handle.ondblclick = (e) => { e.preventDefault(); update(initial); keep(); };
     return () => {
       observer.disconnect();
       container.style.removeProperty("--pane-share");
+      delete document.documentElement.dataset.dragging;
       handle.onpointermove = handle.onkeydown = handle.ondblclick = handle.onlostpointercapture = null;
     };
   }, [initial, storageKey]);
   return <div ref={ref} className="pane-divider" role="separator" aria-label={label} aria-orientation="vertical" aria-valuenow={Math.round(initial * 100)}
     tabIndex={0} title={label + " · Double-click to reset"} onPointerDown={(e) => {
-      if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId);
+      if (e.button === 0) {
+        e.preventDefault();
+        document.documentElement.dataset.dragging = "";
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
     }} />;
 }

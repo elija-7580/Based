@@ -144,6 +144,8 @@ Tickets · [#692](https://github.com/elija-7580/Based/issues/692) · [#825](http
 
 ## Mail
 
+In der Webansicht bleiben beim Blättern die Pfeiltasten der Lesefläche fokussiert. Beim Wechsel von formatiertem Text zu Klartext geht der Fokus zurück in die Nachricht. ⌘/Strg+B, I und U steuern Fett, Kursiv und Unterstreichen. [Lesefläche](../../apps/web/src/mail/MailScreen.tsx) · [Nachricht](../../apps/web/src/mail/Composer.tsx) · [Formatierung](../../apps/web/src/mail/RichBody.tsx) · [Browserprüfung](../../apps/web/e2e/mail.spec.ts)
+
 Entwicklungsbranch · Beim Erstellen einer Aufgabe Fälligkeit und Priorität setzen. Die Unterhaltung kann gleichzeitig auf mehrere Ziele verweisen. [Code](../../apps/server/src/mail/tasks.ts) · [Prüfung](../../apps/server/test/mail-tasks.test.ts)
 
 Bei teilweise angenommenem Direktversand nennen die Webansicht und das Mailwerkzeug die vom Mailserver abgelehnten Adressen. Bereits angenommene Empfänger sollen keine zweite Mail erhalten. Der Entwurf wird geschlossen, eine verknüpfte Aufgabe bleibt offen. Die Annahme durch den Mailserver bestätigt noch keine Zustellung ins Postfach. [Test](../../apps/server/test/mail-routes.test.ts)

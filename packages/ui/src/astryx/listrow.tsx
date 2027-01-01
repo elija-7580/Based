@@ -59,7 +59,7 @@ export function BasedListRow({
   const attrs: Record<string, string> = {};
   for (const [k, v] of Object.entries(data ?? {})) if (v !== undefined) attrs[`data-${k}`] = v;
   const head = <span className="based-row-title" title={title}>{title}</span>;
-  const desc = description ? <span className="based-row-desc t-desc">{description}</span> : null;
+  const desc = description ? <span className="based-row-desc t-desc" title={typeof description === "string" ? description : undefined}>{description}</span> : null;
   return (
     <Tag id={id} className={"based-row" + (className ? " " + className : "")} {...(option ? { role: "option", "aria-selected": selected } : {})}
       aria-label={ariaLabel} tabIndex={tabIndex} data-testid={testID} data-unread={unread ? "" : undefined} data-agent={agent ? "" : undefined} data-lines={lines === 2 ? "2" : undefined}

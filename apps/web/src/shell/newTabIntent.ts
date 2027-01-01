@@ -14,6 +14,8 @@ const PAGE_LINKS = [
   ".bx-pagelink",
   ".bx-mention",
   ".dbui-card-open",
+  ".dbui-open-btn",
+  ".dbui-list-title",
   ".dbui-relation",
   "[data-page-link]",
 ].join(",");

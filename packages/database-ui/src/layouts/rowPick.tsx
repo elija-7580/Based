@@ -31,7 +31,7 @@ export interface RowPick {
   has: (id: string) => boolean;
   clear: () => void;
   /** An das Element, in dem die Zeilen (`data-row-id`) liegen. */
-  props: { onClickCapture?: (e: MouseEvent<HTMLElement>) => void; onKeyDownCapture?: (e: KeyboardEvent<HTMLElement>) => void };
+  props: { onMouseDownCapture?: (e: MouseEvent<HTMLElement>) => void; onClickCapture?: (e: MouseEvent<HTMLElement>) => void; onKeyDownCapture?: (e: KeyboardEvent<HTMLElement>) => void };
 }
 
 /** Hier gehören Klick und Buchstabe dem Feld. */
@@ -62,6 +62,9 @@ export function useRowPick(order: () => readonly string[], shown: (root: HTMLEle
   return {
     ids, clear, has: (id) => picked.has(id),
     props: {
+      onMouseDownCapture(e) {
+        if (e.shiftKey && spotOf(e.target) && !(e.target as Element).closest(OWN)) e.preventDefault();
+      },
       onClickCapture(e) {
         const spot = spotOf(e.target);
         if (!spot || !(e.metaKey || e.ctrlKey || e.shiftKey) || (e.target as Element).closest(OWN)) return;

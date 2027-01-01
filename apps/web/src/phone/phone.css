@@ -19,7 +19,7 @@ html[data-phone] {
 .shell[data-phone] .panel { --area-start: var(--phone-gutter); border-radius: 0; box-shadow: none; }
 .shell[data-phone] .panel > .area-keys { display: none; }
 html[data-phone] :is(button, a, [role="button"]) { touch-action: manipulation; }
-html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
+html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   font-size: max(1rem, var(--type-body-size));
 }
 

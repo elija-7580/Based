@@ -127,6 +127,14 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const actionList = useRef<HTMLUListElement>(null);
   const [found, setFound] = useState<{ q: string; refs: ObjectMentionRef[]; partial: boolean }>();
   const [actions, setActions] = useState<{ title: string; entries: Entry[]; at: number }>();
+  const [actionQuery, setActionQuery] = useState("");
+  const filteredActions = useMemo(() => {
+    if (!actions) return undefined;
+    const aq = fold(actionQuery.trim());
+    if (!aq) return actions.entries;
+    const terms = aq.split(" ").filter(Boolean);
+    return actions.entries.filter((e): e is ObjectAction => !("separator" in e) && terms.every((t) => fold(e.label).includes(t)));
+  }, [actions, actionQuery]);
   const [since] = useState(() => Date.now());
   const directory = useMemo(() => (objects ? objectDirectory(() => undefined, desktop ? since : 0) : undefined), [objects, desktop, since]);
   const listID = useId();
@@ -352,6 +360,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   }, [cur, items.length, actions?.at, searchKey]);
   const change = (next: Partial<QuickFindFilters>) => {
     pendingEnter.current = undefined;
+    setActionQuery("");
     setActions(undefined);
     setSelected(undefined);
     setResult(undefined);
@@ -370,6 +379,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     pendingEnter.current = undefined;
     setQuery(value);
     setSelected(undefined);
+    setActionQuery("");
     setActions(undefined);
   };
   const open = (i: number, how?: "tab" | "split") => {
@@ -403,6 +413,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const entries = objectMenu(ref, el, objects);
     select(i);
     input.current?.focus();
+    setActionQuery("");
     setActions({ title: "command" in it ? "" : "object" in it ? it.object.title : it.title, entries, at: entries.findIndex((e) => !("separator" in e)) });
     return true;
   };
@@ -412,15 +423,15 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     onClose();
     e.run();
   };
-  const moveAction = (d: number) => setActions((a) => {
-    if (!a) return a;
-    let at = a.at;
-    for (let n = 0; n < a.entries.length; n++) {
-      at = Math.max(0, Math.min(a.entries.length - 1, at + d));
-      if (!("separator" in a.entries[at]!)) break;
+  const moveAction = (d: number) => {
+    if (!actions || !filteredActions?.length) return;
+    let at = Math.max(0, Math.min(actions.at, filteredActions.length - 1));
+    for (let n = 0; n < filteredActions.length; n++) {
+      at = Math.max(0, Math.min(filteredActions.length - 1, at + d));
+      if (!("separator" in filteredActions[at]!)) break;
     }
-    return { ...a, at };
-  });
+    setActions({ ...actions, at });
+  };
   const enter = (how?: "tab" | "split") => {
     if ((!items.length && waiting) || (!selected && (enterWaits(cur, sure, current) || stale(items[cur])))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
     else open(cur, how);
@@ -483,7 +494,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const actOnCurrent = useRef<() => void>(() => undefined);
   actOnCurrent.current = () => void showActions(cur);
   const moreIcon = useMemo(() => <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => actOnCurrent.current()} />, []);
-  const back = () => { setActions(undefined); input.current?.focus(); };
+  const back = () => { setActionQuery(""); setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
     : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
@@ -517,7 +528,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf quick-find" data-desktop={desktop || undefined} onKeyDown={(e) => {
         if (composing(e)) return;
-        if (e.key === "Escape") { e.preventDefault(); if (actions) { setActions(undefined); input.current?.focus(); } else onClose(); return; }
+        if (e.key === "Escape") { e.preventDefault(); if (actions) { setActionQuery(""); setActions(undefined); input.current?.focus(); } else onClose(); return; }
         // BSD-304: Tab bleibt im Dialog (aria-modal) – vom letzten Element zurück zum ersten und umgekehrt.
         if (e.key === "Tab") {
           const focusables = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button, [href], select, textarea, [tabindex]:not([tabindex='-1'])")]
@@ -536,11 +547,19 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             role="combobox"
             aria-expanded="true"
             aria-controls={actions ? listID + "-actions" : listID}
-            aria-activedescendant={actions ? `${listID}-act-${actions.at}` : items[cur] ? `${listID}-${cur}` : undefined}
-            aria-label={desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
-            placeholder={objects ? "Search workspace…" : "Search pages…"}
-            value={query}
-            onChange={(e) => changeQuery(e.target.value)}
+            aria-activedescendant={actions ? (filteredActions?.[actions.at] ? `${listID}-act-${actions.at}` : undefined) : items[cur] ? `${listID}-${cur}` : undefined}
+            aria-label={actions ? `Filter actions for ${actions.title || "Untitled"}` : desktop ? "Search pages, rows, people, mail, files and commands" : "Search pages"}
+            placeholder={actions ? `Filter actions for ${actions.title || "Untitled"}…` : objects ? "Search workspace…" : "Search pages…"}
+            value={actions ? actionQuery : query}
+            onChange={(e) => {
+              if (actions) {
+                const v = e.target.value;
+                setActionQuery(v);
+                setActions((a) => a ? { ...a, at: 0 } : a);
+              } else {
+                changeQuery(e.target.value);
+              }
+            }}
             onKeyDown={(e) => {
               if (composing(e)) return;
               if (desktop && !actions && !e.altKey && !e.metaKey && e.ctrlKey && e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
@@ -548,9 +567,20 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
                 if (items[i]) { e.preventDefault(); pendingEnter.current = undefined; open(i); return; }
               }
               if (actions) {
+                const shown = filteredActions ?? [];
+                const atStart = e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0;
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); moveAction(e.key === "ArrowDown" ? 1 : -1); }
-                else if (e.key === "Enter") { e.preventDefault(); runAction(actions.entries[actions.at]); }
-                else if (e.key === "ArrowLeft" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setActions(undefined); }
+                else if (e.key === "Enter") {
+                  e.preventDefault();
+                  const idx = Math.max(0, Math.min(actions.at, shown.length - 1));
+                  const picked = shown[idx] && !("separator" in shown[idx]!) ? shown[idx] : shown.find((x) => !("separator" in x));
+                  runAction(picked);
+                } else if (e.key === "Escape" || (e.key === "Backspace" && !actionQuery) || (e.key === "ArrowLeft" && (!actionQuery || atStart))) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setActionQuery("");
+                  setActions(undefined);
+                }
                 return;
               }
               const atEnd = e.currentTarget.selectionStart === e.currentTarget.value.length && e.currentTarget.selectionEnd === e.currentTarget.value.length;
@@ -617,14 +647,18 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
         {(actions || q || !desktop) && <div className="qf-head t-meta" data-testid="qf-head">{head}</div>}
         {actions ? (
           <ul ref={actionList} id={listID + "-actions"} role="listbox" aria-label="Actions" className="qf-list" data-testid="qf-actions">
-            {actions.entries.map((a, i) => "separator" in a ? <li key={"sep" + i} role="presentation" className="qf-sep" /> : (
+            {(filteredActions ?? []).length ? (filteredActions ?? []).map((a, i) => "separator" in a ? <li key={"sep" + i} role="presentation" className="qf-sep" /> : (
               <li key={a.label} id={`${listID}-act-${i}`} role="option" aria-selected={i === actions.at} className="qf-item" data-danger={a.destructive ? "" : undefined}
                 onPointerMove={e => { if (e.movementX || e.movementY) setActions({ ...actions, at: i }); }} onClick={() => runAction(a)}>
                 <span className="tile"><Icon name={(a.icon as IconName | undefined) ?? "right"} size={18} /></span>
                 <span className="grow"><strong>{a.label}</strong></span>
                 {hint(i, actions.at)}
               </li>
-            ))}
+            )) : (
+              <li className="qf-none" data-testid="qf-actions-none">
+                <strong>No matching actions for “{actionQuery.trim()}”</strong>
+              </li>
+            )}
           </ul>
         ) : null}
         <ul ref={list} id={listID} role="listbox" aria-label="Results" className="qf-list" hidden={!!actions} data-took={took === undefined ? undefined : took.toFixed(1)}>
