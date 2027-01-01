@@ -38,8 +38,9 @@ agents-skills: 67/67 grün
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss StoreReadOnlyError: read-only: write failed
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
+[22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [90mstderr[2m | src/screens/settings/uxDemo/UxUpgradeDemo.test.tsx[2m > [22m[2mrenders all seven interactive UX upgrade workbenches without error
-   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 2169[2mms[22m[39m
+   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1455[2mms[22m[39m
 The above error occurred in the <Panel> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 [2m      Tests [22m [1m[32m12068 passed[39m[22m[2m | [22m[33m25 skipped[39m[90m (12093)[39m
