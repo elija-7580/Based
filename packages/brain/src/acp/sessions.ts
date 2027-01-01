@@ -13,7 +13,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
-import { askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedSessionMeta } from "./company.js";
+import { askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedSessionMeta, modelRefusal, modelsListed, sessionModelRef } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -156,6 +156,8 @@ class Session {
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
   limit: PlanLimit | undefined;
   chat = false;
+  /** Anbieter und Modell, mit denen die Sitzung begann; jeder Turn prüft sie gegen die Regeln für alle. */
+  modelRef = "";
   work: CodingWork | undefined;
   tools = false;
   constructor(
@@ -236,7 +238,8 @@ export class CodingSessions {
     if (!base) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
     if (input.account && !this.profile) throw new CodingError("Account selection is unavailable.", 409);
     const agent = companyAgent(this.profile?.(base, input.account) ?? base);
-    const refused = cliRefusal(agent) ?? (input.contained ? containedRefusal(agent) : undefined);
+    const modelRef = sessionModelRef(agent.id, input);
+    const refused = cliRefusal(agent) ?? modelRefusal(modelRef) ?? (input.contained ? containedRefusal(agent) : undefined);
     if (refused) throw new CodingError(refused, 403);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
     const cwd = normalizePath(input.cwd);
@@ -265,6 +268,7 @@ export class CodingSessions {
       if (s.state === "closed") throw new Error("The session was closed while it was starting.");
       if (companyPolicyKey() !== rules) throw new Error("The rules for all agents changed while this session was starting. Start it again.");
     };
+    s.modelRef = modelRef;
     s.chat=input.purpose==="chat";
     if (from && input.carryTranscript === false) {
       s.inherited = [...from.inherited, ...from.events];
@@ -387,6 +391,7 @@ export class CodingSessions {
     const note = (text: string) => { s.events.push({ type: "notice", text }); };
     const set = async (category: string, value: string, what: string) => {
       const ok = await client.setConfigOption(category, value).catch(() => false);
+      if (!ok && modelsListed()) throw new Error(`${s.agent.name} does not offer the ${what} “${value}” with this sign-in, and the workspace rules don't allow its default.`);
       if (!ok) note(`${s.agent.name} does not offer the ${what} “${value}” with this sign-in. Using its default.`);
       return ok;
     };
@@ -498,6 +503,8 @@ export class CodingSessions {
     const links = this.fileLinks(s.cwd, files);
     if (s.state === "running") throw new CodingError("a turn is already running", 409);
     if (s.state !== "idle" || !s.engine) throw new CodingError(`session is ${s.state}`, 409);
+    const refused = modelRefusal(s.modelRef);
+    if (refused) throw new CodingError(refused, 403);
     const engine = s.engine;
     if (images && (!engine.imageInput || !validChatImages(images))) throw new CodingError("This session cannot accept these pictures.", 400);
     const history = historyFromEvents(s.inherited.length ? [...s.inherited, ...s.events] : s.events);

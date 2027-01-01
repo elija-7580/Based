@@ -440,6 +440,31 @@ describe("subscription agents", () => {
     } finally { coding.closeAll(); }
   });
 
+  it("chat and coding sessions keep to the listed providers and models, like runs", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-models-")));
+    const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url)), "--models"], env: {}, icon: "x", enabled: true, note: "" });
+    let live: CompanyPolicy = { v: 1 };
+    offs.push(addCompanyPolicySource(() => live));
+    const coding = new CodingSessions({ agents: () => [fake("claude"), fake("codex")], roots: [root], connect: (agent, cwd, roots, permissions) => spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH, HOME: "/home/x" } }) });
+    try {
+      // Ohne Regeln bleibt alles, wie es war: auch ein unbekanntes Modell weicht auf das der CLI aus.
+      const before = await coding.create({ agentId: "codex", cwd: root, model: "unknown" });
+      expect(before.state).toBe("idle");
+
+      live = { v: 1, execution: { providers: ["claude"] } };
+      expect(() => coding.prompt(before.id, "hello")).toThrow(/not allowed by the workspace rules/);
+      for (const purpose of ["chat", "coding"] as const) await expect(coding.create({ agentId: "codex", cwd: root, purpose })).rejects.toMatchObject({ status: 403 });
+      expect((await coding.create({ agentId: "claude", cwd: root })).state).toBe("idle");
+
+      live = { v: 1, execution: { models: ["claude/low", "claude/unknown", "chatgpt/high"] } };
+      await expect(coding.create({ agentId: "claude", cwd: root })).rejects.toThrow(/workspace rules/);
+      expect((await coding.create({ agentId: "claude", cwd: root, thinking: "low", effort: "auto" })).state).toBe("idle");
+      expect((await coding.create({ agentId: "codex", cwd: root, effort: "high" })).state).toBe("idle");
+      // Bietet die CLI das erlaubte Modell nicht an, startet sie nicht mit ihrem Standardmodell.
+      expect(await coding.create({ agentId: "claude", cwd: root, model: "unknown" })).toMatchObject({ state: "failed", error: expect.stringContaining("don't allow its default") });
+    } finally { coding.closeAll(); }
+  });
+
   it("sessions stay in a mode that asks; a CLI Based can't limit does not start", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-company-")));
     const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url))], env: {}, icon: "x", enabled: true, note: "" });

@@ -230,7 +230,7 @@ Tickets · [#579](https://github.com/elija-7580/Based/issues/579) · [#583](http
 
 ## Modelle und Gedächtnis
 
-Entwicklungsbranch · Anbieter, Modelle und Monatsbudgets lassen sich verwalten. Überholte Antworten und Änderungen werden verworfen. [Code](../../apps/server/src/agent-policy.ts) · [Prüfung](../../apps/web/e2e/company-rules.spec.ts)
+Entwicklungsbranch · Anbieter, Modelle und Monatsbudgets lassen sich verwalten. Anbieter- und Modellregeln gelten für Läufe, Chat und Coding-Sitzungen, [Wege und Grenzen](../architecture/workspace-scope.md#anbieter-und-modelle-auf-allen-wegen). Überholte Antworten und Änderungen werden verworfen. [Code](../../apps/server/src/agent-policy.ts) · [Prüfung](../../apps/web/e2e/company-rules.spec.ts)
 
 Modelle und Konten wählen, lokale Modelle nutzen, Erinnerungen aus Gesprächen prüfen und beim nächsten Auftrag abrufen.
 

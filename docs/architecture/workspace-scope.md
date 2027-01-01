@@ -68,6 +68,25 @@ prüft zwei Organisationen mit gleichnamigen Seiten, zwei Mitgliedern, Gast und 
 
 Löschmarken im Sync tragen nur Art und Kennung. Sie räumen Geräte nach einem Entzug auf.
 
+## Anbieter und Modelle auf allen Wegen
+
+Der Besitzer legt erlaubte Anbieter und Modelle sowie das Monatsbudget unter den Regeln für alle Agenten fest. Dieselbe
+Prüfung (`checkRunModel`) gilt an jeder Stelle, an der ein Modell startet:
+
+| Weg | Anbieter und Modell | Monatsbudget |
+| --- | --- | --- |
+| Lauf am Server oder in der App | vor dem Start und vor jedem Modellaufruf | Reservierung vor jedem Aufruf |
+| Chat über den Schlüssel des Servers | vor jedem Modellaufruf | mit Budget nur als abgerechneter Lauf |
+| Chat und Coding-Sitzung über ein Abo | beim Start und vor jeder Nachricht | keine Kosten je Aufruf |
+| Chat mit eigenem Schlüssel oder lokalem Modell | vor jeder Anfrage in der App | nicht angerechnet |
+
+Ohne Modellwahl zählt eine Abo-Sitzung als `claude/auto` oder `chatgpt/auto`. Gibt es eine Modellliste und bietet das
+Programm das erlaubte Modell nicht an, startet die Sitzung nicht mit dem Standardmodell. Ändern sich die Regeln, enden
+laufende Aufträge und offene Sitzungen am Server. Ein eigener Schlüssel lässt sich außerhalb von Based weiter nutzen,
+dort greifen die Regeln nicht. Ohne Regeln bleibt alles unverändert.
+[Sitzungen](../../packages/brain/test/company-policy.test.ts) · [Chat](../../apps/web/src/tasks/companyRules.test.ts) ·
+[Läufe](../../apps/server/test/agent-policy.test.ts)
+
 ## Lokaler Wechsel im Web
 
 Das Workspace-Menü wechselt zwischen drei festen lokalen Speicherplätzen. Der erste öffnet die bisherige Datei.

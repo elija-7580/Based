@@ -6,9 +6,10 @@
 // vorbei. Deshalb bekommt sie beim Start eine strenge Einstellung mit. Welche, ist je CLI anders; für eine CLI, bei
 // der Based das nicht kann, startet keine Sitzung, solange die Regeln ihre Arbeit betreffen.
 import type { JSONValue } from "@based/core";
-import { companyAsksBeforeChanges, companyAsksCommands, companyGroup, companyLimitsCli, companyPolicies, parseCompanyRules } from "../agents/companyPolicy.js";
+import { checkRunModel, companyAsksBeforeChanges, companyAsksCommands, companyGroup, companyLimitsCli, companyPolicies, ModelPolicyError, parseCompanyRules } from "../agents/companyPolicy.js";
 import { PATH_PREFIX, type PermissionRule } from "../agents/permissions.js";
 import type { AgentDefinition } from "./agents.js";
+import { planModelValue } from "./plan-models.js";
 
 /** Modi, in denen die CLI vor Änderungen fragt; der erste wird gesetzt. */
 const ASKING_MODES: Readonly<Record<string, readonly string[]>> = { claude: ["default", "plan"], codex: ["read-only"] };
@@ -23,6 +24,26 @@ export function cliRefusal(agent: AgentDefinition): string | undefined {
     ? `${agent.name} can't be used here: the rules for all agents on this server limit what it may do, and Based can only enforce them for Claude Code and Codex.`
     : undefined;
 }
+
+/** Anbieter und Modell einer Sitzung, geschrieben wie in Läufen und in der Liste des Besitzers (`claude/auto`, `chatgpt/gpt-5@high`). */
+export function sessionModelRef(agentID: string, choice: { model?: string | undefined; thinking?: string | undefined; effort?: string | undefined }): string {
+  const level = choice.thinking ?? (choice.effort === "auto" ? undefined : choice.effort);
+  return `${agentID === "codex" ? "chatgpt" : agentID}/${planModelValue(choice.model, level)}`;
+}
+
+/** Erlauben die Regeln für alle dieses Modell? Gilt für Chat und Coding-Sitzungen genauso wie für Läufe. */
+export function modelRefusal(ref: string): string | undefined {
+  try {
+    checkRunModel(undefined, ref);
+    return undefined;
+  } catch (e) {
+    if (e instanceof ModelPolicyError) return e.message;
+    throw e;
+  }
+}
+
+/** Gibt der Besitzer einzelne Modelle vor? Dann darf keine CLI still auf ihr Standardmodell ausweichen. */
+export const modelsListed = (): boolean => companyPolicies().some((p) => p.execution?.models !== undefined);
 
 // Der ACP-Adapter von Claude Code ersetzt einige Werkzeuge durch eigene (`mcp__acp__…`): beide Namen.
 const CLAUDE = {

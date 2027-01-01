@@ -8,7 +8,7 @@
 // eines Abos meldet die CLI selbst (`planModels`); bis die Liste da ist, gelten die Stufen Low/Auto/High (BSD-242).
 import { workspaceKey } from "../shell/localWorkspace.js";
 import {
-  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
+  AnthropicProvider, CHATGPT_MODELS, checkRunModel, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type Redactor, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import { ProgramSessions, programChoices, type ProgramHost } from "./cliPrograms.js";
@@ -1024,7 +1024,13 @@ export class AiConfig {
     return mask ? new RedactingEngine(engine, mask) : engine;
   }
 
+  /** Anbieter und Modelle aus den Regeln für alle gelten auch im Chat und mit eigenem Schlüssel. Wirft `ModelPolicyError`. */
+  private checkRules(choice: ModelChoice) {
+    checkRunModel(undefined, choice.kind === "acp" ? `${choice.model}/auto` : `${choice.kind}/${choice.model}`);
+  }
+
   private async bareEngine(choice: ModelChoice, o: EngineOptions): Promise<ChatEngine> {
+    this.checkRules(choice);
     if (choice.kind === "acp") {
       this.rememberPlan(o.key, choice.ref);
       return this.programSessions.engine(this.programHosts(), choice.ref, o, this.state.settings.disabledPlans);
@@ -1061,6 +1067,7 @@ export class AiConfig {
   }
 
   private async bareProvider(choice: ModelChoice, fetch?: typeof globalThis.fetch, onReconnect?: (waiting: boolean) => void): Promise<AIProvider> {
+    this.checkRules(choice);
     if (choice.kind === "acp") throw new Error("Agent programs require a chat session.");
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
