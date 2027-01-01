@@ -96,8 +96,12 @@ Vor dem ersten Schreiben zeigt der Dialog Quelle, Ziel, die Zahl der Seiten, Zei
 jetzigem Stand anders ankommt (Ansichten, Spalten, Unterschiede zwischen Export und Notion). Bis „Start import“ entsteht kein
 Record und bleibt ein früherer Stand unverändert. Das gilt für den API-Weg und den vollen Hybridlauf, nicht für „Continue“ und
 „Update from Notion“. Nur gewählte Links ergeben Mindestzahlen („At least“): Unterseiten stehen erst im Seiteninhalt. Dasselbe gilt,
-wenn Notion seine Liste kürzt. Seiteninhalt und Dateien holt Based erst nach der Bestätigung; was sie betrifft (nicht lesbare
-Blöcke, fehlende Dateien), nennt deshalb nur der Bericht.
+wenn Notion seine Liste kürzt. Seiteninhalt liest Based erst nach der Bestätigung. Auch Dateien kommen erst dann auf das Gerät und in
+die Warteschlange zum Hochladen; Symbole, Titelbilder und Dateien aus Spalten hält der Hybridlauf bis dahin nur im Arbeitsspeicher. Was
+Inhalt und Dateien betrifft (nicht lesbare Blöcke, fehlende oder zu große Dateien), nennt deshalb nur der Bericht.
+
+Scheitert ein Lauf vor der Bestätigung, zeigt der Dialog den Fehler und den Bericht dieses Laufs; der Stand eines früheren Imports
+bleibt. Der Stand liegt je Workspace auf dem Gerät. Passt er dort nicht mehr hin, sagt es der Dialog.
 
 Nach der Bestätigung gilt die gelesene Struktur weiter. Based fragt dafür vorher und nachher einmal nach den zuletzt bearbeiteten
 Objekten. Hat sich etwas geändert, nennt Notion sie nicht oder stand die Vorschau über 30 Minuten offen (Notions Dateiadressen laufen

@@ -6,7 +6,7 @@
 // Die Hierarchie ergibt sich aus dem `parent` jedes API-Objekts. Der bestehende Mapper platziert Unterseiten über
 // `child_page`-Blöcke im Inhalt; die bauen wir hier aus den Eltern-Verweisen nach, statt den Inhalt zu holen.
 import type { JSONValue } from "../../json.js";
-import { ImportBuilder, type AssetSink, type LazyAsset } from "../builder.js";
+import { ImportBuilder, type LazyAsset } from "../builder.js";
 import { derivedID } from "../importids.js";
 import { NotionHTMLImporter } from "../notion-html.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
@@ -70,7 +70,6 @@ export interface HybridStructureOptions {
   exportOnly?: boolean | undefined;
   /** `false`: nicht nach Datenbankvorlagen fragen (`NotionImportOptions.templates`). */
   templates?: boolean | undefined;
-  assets?: AssetSink | undefined;
   /** Heruntergeladene Dateien auslagern, statt sie bis zum Schreiben im Speicher zu halten (`NotionImportOptions.spill`). */
   spill?: ((data: Uint8Array) => LazyAsset) | undefined;
   onProgress?: ((done: number, total: number, message: string) => void) | undefined;
@@ -298,10 +297,6 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   if (!delta && index !== undefined && opts.exportOnly !== false) {
     zipOnly = planZipOnly(snap, index, metas, deviations, opts);
     stats.onlyInZip = deviations.filter((d) => d.kind === "onlyInZip").length;
-  }
-  if (opts.assets) {
-    builder.resolveAssets(opts.assets);
-    zipOnly?.resolveAssets(opts.assets);
   }
   const rootTitles = roots.map((r) => notionTitle(("page" in r ? snap.pages.get(r.page) : snap.databases.get(r.database)) ?? null) || "Untitled");
   return { builder, zipOnly, metas, full: !delta, deviations, stats, rootTitles };

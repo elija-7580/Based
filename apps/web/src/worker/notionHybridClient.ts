@@ -28,7 +28,7 @@ export type HybridWorkerEvent =
   /** Struktur gelesen, nichts geschrieben: wartet auf `confirm`. */
   | { type: "preview"; preview: NotionPreview }
   | { type: "done"; report: HybridImportReport; diagnostic: string }
-  | { type: "error"; message: string; kind?: HybridErrorKind; diagnostic?: string };
+  | { type: "error"; message: string; kind?: HybridErrorKind; state?: HybridImportState; diagnostic?: string };
 
 export interface HybridWorkerLike {
   postMessage(msg: HybridWorkerRequest, transfer?: Transferable[]): void;
@@ -61,6 +61,8 @@ export interface HybridStatus {
   diagnostic?: string;
   error?: string;
   errorKind?: HybridErrorKind;
+  /** Der Stand passte nicht aufs Gerät: Nach einem Neustart fehlen Bericht und Zeitmarke. */
+  unsaved?: true;
 }
 
 export interface HybridStart {
@@ -88,6 +90,8 @@ export class HybridImportManager {
   status: HybridStatus = { k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 };
 
   private readonly stored: ImportStateSlot;
+  /** Der letzte Stand, falls er nicht aufs Gerät passte. */
+  private unsaved: HybridImportState | undefined;
 
   constructor(storage: () => ImportStateStorage | undefined = importStorage, slot: Slot = activeSlot) {
     this.stored = new ImportStateSlot(storage, HYBRID_STATE_KEY, HYBRID_OLD_KEY, slot);
@@ -95,9 +99,10 @@ export class HybridImportManager {
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getStatus = () => this.status;
-  private set(next: HybridStatus) { this.status = next; for (const fn of [...this.listeners]) fn(); }
+  private set(next: HybridStatus) { this.status = this.unsaved && next.k !== "idle" ? { ...next, unsaved: true } : next; for (const fn of [...this.listeners]) fn(); }
 
   savedState(): HybridImportState | undefined {
+    if (this.unsaved) return this.unsaved;
     try {
       const raw = this.stored.read();
       const s = raw ? (JSON.parse(raw) as HybridImportState) : undefined;
@@ -106,12 +111,13 @@ export class HybridImportManager {
   }
 
   private saveState(s: HybridImportState) {
-    this.stored.write(JSON.stringify(s)); // voller Speicher: der Lauf geht weiter, nur der Bericht fehlt nach einem Neustart
+    this.unsaved = this.stored.write(JSON.stringify(s)) ? undefined : s;
   }
 
   /** Den gemerkten Stand vergessen (die Seiten bleiben; wartende Seiten bleiben gesperrt, bis ein Lauf sie lädt). */
   forget() {
     this.turn += 1;
+    this.unsaved = undefined;
     this.stored.clear();
     if (!this.running) this.set({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
   }
@@ -161,9 +167,10 @@ export class HybridImportManager {
         (err: unknown) => { if (this.worker === worker) worker.postMessage({ type: "rpc", id, error: err instanceof Error ? err.message : String(err) }); },
       );
     };
-    const failed = (error: string, more: Pick<HybridStatus, "errorKind" | "diagnostic"> = {}) => {
-      const state = this.savedState();
-      end({ k: "error", structureReady: state !== undefined && state.phase !== "structure", remaining: this.status.remaining, waitingForZip: 0, error, ...more, ...(state ? { state } : {}) });
+    // Nur was dieser Lauf erreicht hat: Der abgelegte Stand kann von einem früheren Import sein.
+    const failed = (error: string, more: Pick<HybridStatus, "errorKind" | "diagnostic" | "state"> = {}) => {
+      const state = more.state ?? this.status.state;
+      end({ k: "error", structureReady: state ? state.phase !== "structure" : this.status.structureReady, remaining: this.status.remaining, waitingForZip: 0, error, ...more, ...(state ? { state } : {}) });
     };
     onWorkerFailure(worker, () => failed(IMPORT_NOT_STARTED));
     worker.addEventListener("message", (e) => {
@@ -225,7 +232,7 @@ export class HybridImportManager {
           break;
         }
         case "error":
-          failed(m.message, { ...(m.kind ? { errorKind: m.kind } : {}), ...(m.diagnostic ? { diagnostic: m.diagnostic } : {}) });
+          failed(m.message, { ...(m.kind ? { errorKind: m.kind } : {}), ...(m.state ? { state: m.state } : {}), ...(m.diagnostic ? { diagnostic: m.diagnostic } : {}) });
           break;
       }
     });

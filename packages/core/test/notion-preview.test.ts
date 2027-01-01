@@ -152,6 +152,17 @@ describe("Ziele im Bericht", () => {
   });
 });
 
+it.each(["api", "hybrid"] as const)("gekürzte Listen von Notion: die Zahlen sind Mindestangaben (%s)", async (path) => {
+  const w = smallWorld(), send = w.transport();
+  const t = setup(Object.assign(Object.create(w) as World, { transport: () => ({ send: async (...a: Parameters<typeof send.send>) => {
+    const r = await send.send(...a);
+    if (!a[1].endsWith("/search") || a[3]?.includes('"sort"')) return r;
+    return { ...r, body: new TextEncoder().encode(JSON.stringify({ ...(JSON.parse(new TextDecoder().decode(r.body)) as object), request_status: { type: "incomplete", incomplete_reason: "query_result_limit_reached" } })) };
+  } }) }));
+  await t[path](true);
+  expect(t.seen[0]!.atLeast).toBe(true);
+});
+
 it("Hybrid: Konkretes steht vor allgemeinen Hinweisen, in Vorschau und Bericht", async () => {
   const t = setup(lossyWorld()), r = await t.hybrid(true);
   for (const list of [t.seen[0]!.limits, hybridReportLines(r.state).map((l) => l.text)]) {

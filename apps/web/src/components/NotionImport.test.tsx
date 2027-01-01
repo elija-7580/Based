@@ -26,6 +26,7 @@ vi.mock("../worker/notionApiClient.js", async (load) => ({ ...(await load<object
   },
 }));
 const { NotionImport } = await import("./NotionImport.js");
+const { hybridImport } = await import("../worker/notionHybridClient.js");
 
 let view: ReturnType<typeof mountView>, commits: number, done: number;
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -96,4 +97,26 @@ it("#898: erst die Vorschau; „Cancel“ schreibt nichts, „Start import“ sc
     await settle();
   }
   expect([t.answers, commits, done]).toEqual([[false, true], 1, 1]);
+});
+
+/** Der Verwalter im gegebenen Stand, wie nach einem Lauf. */
+const show = async (status: Partial<typeof hybridImport.status>) => {
+  flushSync(() => (hybridImport as unknown as { set(s: object): void }).set({ structureReady: false, remaining: 0, waitingForZip: 0, ...status }));
+  await settle();
+};
+const hybridError = () => document.querySelector("[data-testid=hybrid-error]");
+
+it("Hybridimport scheitert vor der Bestätigung: Bericht ja, „Nothing is lost“ und „Continue“ nein", async () => {
+  await show({ k: "error", error: "Notion rejected the integration token.", diagnostic: "report" });
+  expect(hybridError()?.textContent).not.toMatch(/Nothing is lost|Continue/);
+  expect(hybridError()?.querySelector("[data-testid=notion-copy-report]")).not.toBeNull();
+  view.press("Hide");
+  await settle();
+  expect(hybridError()).toBeNull();
+});
+
+it("voller Speicher: Ein angehaltener Import sagt, dass er einen Neustart nicht übersteht", async () => {
+  await show({ k: "paused", structureReady: true, remaining: 2, unsaved: true });
+  expect(document.querySelector("[data-testid=hybrid-paused]")?.textContent).toMatch(/no room on this device/);
+  await show({ k: "idle" });
 });

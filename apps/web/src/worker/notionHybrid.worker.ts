@@ -132,8 +132,9 @@ async function start(m: Extract<HybridWorkerRequest, { type: "start" }>) {
     flush();
     post({ type: "done", report, diagnostic: hybridDiagnosticReport(report.state, report.remaining) });
   } catch (err) {
-    const state = await target.loadState().catch(() => undefined);
+    // Der Stand dieses Laufs: Abgelegt ist vor der Bestätigung keiner, oder noch der eines früheren Imports.
+    const state = job?.current;
     post({ type: "error", message: err instanceof Error ? err.message : String(err), ...(err instanceof HybridImportError ? { kind: err.kind } : {}),
-      ...(state ? { diagnostic: hybridDiagnosticReport(state) + `\nError: ${err instanceof Error ? err.message : String(err)}\nRequests: ${client.requestCount}${client.lastFailure ? `\nLast failed request: ${client.lastFailure}` : ""}` } : {}) });
+      ...(state ? { state, diagnostic: hybridDiagnosticReport(state) + `\nError: ${err instanceof Error ? err.message : String(err)}\nRequests: ${client.requestCount}${client.lastFailure ? `\nLast failed request: ${client.lastFailure}` : ""}` } : {}) });
   }
 }

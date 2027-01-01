@@ -6,6 +6,7 @@
 // nicht kennt, einer Schaltfläche, Relationen, einem Bild und einer Datei, die Notion nicht mehr hergibt.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { blockEditor } from "./editor-helpers.js";
+import { test as stored } from "./replay/fixture.js"; // WebKit braucht für OPFS ein dauerhaftes Profil (BSD-416).
 import { IDS, smallWorld, uid, type World } from "../../../packages/core/test/fixtures/hybrid-world.js";
 
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" };
@@ -26,6 +27,7 @@ async function open(page: Page, world: World) {
   await page.route("http://notion.test/**", async (route: Route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+    if (req.headers()["authorization"] !== "Bearer ntn_test_token") return route.fulfill({ status: 401, headers: CORS, contentType: "application/json", body: JSON.stringify({ code: "unauthorized", message: "API token is invalid." }) });
     const r = await transport.send(req.method(), req.url(), {}, req.postData() ?? undefined);
     return route.fulfill({ status: r.status, headers: { ...CORS, "content-type": "application/json" }, body: Buffer.from(r.body).toString("utf8") });
   });
@@ -39,18 +41,28 @@ async function open(page: Page, world: World) {
   }, BASE);
 }
 
-async function read(page: Page, world: World, path: "api" | "hybrid") {
+async function begin(page: Page, world: World, path: "api" | "hybrid", token = "ntn_test_token") {
   await page.keyboard.press("ControlOrMeta+n");
   await page.getByTestId("new-palette").getByRole("option", { name: /Import/ }).click();
   await page.getByRole("button", { name: /Connect Notion directly/ }).click();
   const dialog = page.getByRole("dialog", { name: "Import from Notion" });
-  await dialog.getByLabel("Integration token").fill("ntn_test_token");
+  await dialog.getByLabel("Integration token").fill(token);
   if (path === "hybrid") await dialog.getByTestId("hybrid-zip").setInputFiles({ name: "Export-test.zip", mimeType: "application/zip", buffer: Buffer.from(world.zip()) });
   await dialog.getByRole("button", { name: path === "hybrid" ? "Import with export" : "Import everything shared" }).click();
+}
+
+async function read(page: Page, world: World, path: "api" | "hybrid") {
+  await begin(page, world, path);
   const preview = page.getByTestId("notion-preview");
   await expect(preview).toBeVisible({ timeout: 60_000 });
   return preview;
 }
+
+/** Kurz nach „Cancel“ gilt der Dialog noch als beschäftigt und lässt Escape liegen. */
+const closeDialog = (page: Page) => expect(async () => {
+  if (await page.getByRole("dialog").count() > 0) await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 1000 });
+}).toPass({ timeout: 15_000 });
 
 async function shots(page: Page, name: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || test.info().project.name !== "chromium") return;
@@ -81,7 +93,7 @@ for (const path of ["api", "hybrid"] as const) {
     await expect(page.getByLabel("Integration token")).toBeVisible();
     await expect(page.getByTestId("hybrid-pill")).toHaveCount(0);
     await expect(home).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await closeDialog(page);
 
     await (await read(page, world, path)).getByRole("button", { name: "Start import" }).click();
     const summary = page.getByTestId(path === "hybrid" ? "hybrid-summary" : "import-summary");
@@ -123,4 +135,74 @@ test("Vorschau: eine nicht ladbare Datei steht im Bericht mit ihrer Seite", asyn
   const line = page.getByRole("dialog").getByRole("listitem").filter({ hasText: "gone.png" });
   await line.getByRole("link", { name: "Home" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Home");
+});
+
+test("Hybrid mit ungültigem Token: der Bericht gehört zu diesem Lauf, erst ohne und dann mit früherem Import", async ({ page }) => {
+  test.setTimeout(120_000);
+  const world = lossyWorld(), stopped = page.getByTestId("hybrid-error");
+  await open(page, world);
+  const refused = async () => {
+    await begin(page, world, "hybrid", "ntn_wrong");
+    await expect(stopped).toContainText("token", { timeout: 30_000 });
+    await expect(stopped.getByTestId("notion-copy-report")).toBeVisible();
+    await expect(stopped).not.toContainText("Nothing is lost");
+    await expect(stopped.getByRole("button", { name: "Continue" })).toHaveCount(0);
+    await stopped.getByRole("button", { name: "Hide" }).click();
+    await expect(stopped).toHaveCount(0);
+  };
+  await refused();
+  await expect(page.getByTestId("hybrid-update")).toHaveCount(0);
+  await closeDialog(page);
+  await (await read(page, world, "hybrid")).getByRole("button", { name: "Start import" }).click();
+  await expect(page.getByTestId("hybrid-summary")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await refused();
+  await expect(page.getByTestId("hybrid-update")).toBeVisible();
+});
+
+/** Abgelegte Dateien (OPFS) aller Importe auf diesem Gerät. */
+const storedFiles = (page: Page) => page.evaluate(async () => {
+  type Dir = FileSystemDirectoryHandle & { entries(): AsyncIterable<[string, FileSystemHandle]> };
+  const count = async (dir: Dir): Promise<number> => {
+    let n = 0;
+    for await (const [, h] of dir.entries()) n += h.kind === "file" ? 1 : await count(h as Dir);
+    return n;
+  };
+  let n = 0;
+  for await (const [name, h] of (await navigator.storage.getDirectory() as Dir).entries()) if (h.kind === "directory" && /assets/.test(name)) n += await count(h as Dir);
+  return n;
+});
+
+function covered(): World {
+  const world = lossyWorld();
+  world.pages.get(IDS.HOME)!.cover = { type: "file", file: { url: "https://files.example.com/cover-here.png" } };
+  return world;
+}
+
+stored("Hybrid: Symbole und Titelbilder liegen erst nach „Start import“ auf dem Gerät, nicht nach einem Abbruch", async ({ page }) => {
+  stored.setTimeout(120_000);
+  const world = covered();
+  await open(page, world);
+  const before = await storedFiles(page);
+  await (await read(page, world, "hybrid")).getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByLabel("Integration token")).toBeVisible();
+  expect(await storedFiles(page)).toBe(before);
+  await closeDialog(page);
+  await (await read(page, world, "hybrid")).getByRole("button", { name: "Start import" }).click();
+  await expect(page.getByTestId("hybrid-summary")).toBeVisible({ timeout: 60_000 });
+  expect(await storedFiles(page)).toBeGreaterThan(before);
+});
+
+// Nach dem Neuladen fragt der Test Notion nicht mehr: WebKit umgeht dann im dauerhaften Profil `page.route`.
+stored("Hybrid: während der Vorschau geschlossen, danach liegt keine Datei auf dem Gerät", async ({ page }) => {
+  stored.setTimeout(90_000);
+  const world = covered();
+  await open(page, world);
+  const before = await storedFiles(page);
+  await read(page, world, "hybrid");
+  expect(await storedFiles(page)).toBe(before);
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  expect(await storedFiles(page)).toBe(before);
+  await expect(page.getByTestId("hybrid-pill")).toHaveCount(0);
 });

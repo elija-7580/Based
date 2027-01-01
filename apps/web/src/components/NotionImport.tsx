@@ -214,6 +214,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose, onOpenPa
           <p className="t-desc">
             <strong>An earlier import isn’t finished.</strong> {hybrid.remaining.toLocaleString("en-US")} {hybrid.remaining === 1 ? "page is" : "pages are"} still waiting for content.
             {hybrid.waitingForZip > 0 && !zip ? " Choose the same Notion export below to continue." : ""}
+            {hybrid.unsaved ? " There’s no room on this device to remember it, so continue before you close Based." : ""}
           </p>
           <button type="button" className="btn" disabled={(!token.trim() && !saved) || (hybrid.waitingForZip > 0 && !zip)} onClick={() => void startHybrid("resume")}>Continue</button>
         </div>
@@ -227,7 +228,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose, onOpenPa
       {hybrid.k === "error" ? (
         <div className="dialog-report" role="alert" data-testid="hybrid-error">
           <p className="dialog-error">Import stopped: {describeNotionError(new Error(hybrid.error ?? ""), { customBase: base !== undefined })}{hybrid.structureReady ? " Nothing is lost — continue when you’re ready." : ""}</p>
-          {hybrid.structureReady ? <BasedButton label="Continue" variant="secondary" onClick={() => hybridImport.dismiss()} /> : null}
+          {hybrid.structureReady ? <BasedButton label="Continue" variant="secondary" onClick={() => hybridImport.dismiss()} /> : <BasedButton label="Hide" variant="ghost" onClick={() => hybridImport.dismiss()} />}
           {hybrid.diagnostic ? <CopyReport report={hybrid.diagnostic} /> : null}
         </div>
       ) : null}

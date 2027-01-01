@@ -69,6 +69,7 @@ export function HybridReport({ client, status, onClose, onOpenPage, comments, re
         {status.remaining > 0 ? ` ${pages(status.remaining)} still waiting for content.` : ""}
       </p>
       <ImportReportLines client={client} title="Differences and notes" lines={reportLines(s)} onOpen={onOpenPage ? (id) => { hybridImport.dismiss(); onClose(); onOpenPage(id); } : undefined} />
+      {status.unsaved ? <p className="t-desc">There’s no room on this device to keep this report. Copy it before you close Based. The next import reads everything again.</p> : null}
       {comments}
       <div className="dialog-actions">
         {status.diagnostic ? copyReport(status.diagnostic) : null}
