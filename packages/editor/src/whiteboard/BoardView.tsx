@@ -319,6 +319,11 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     }
   };
   const root = useRef<HTMLDivElement>(null);
+  // Give keyboard users an immediate target when a board opens (WebKit does not always tab to a new application region).
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
   const minimap = useRef<HTMLCanvasElement>(null);
   // Die Pillen hängen an wenigen Werten; die Fläche selbst zeichnet ohne React (requestAnimationFrame).
