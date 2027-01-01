@@ -69,7 +69,7 @@ const WORK = [
   ...command("c3", "node -e \"…\" /tmp/notes.json", "Find empty notes", "9 empty notes"),
 ];
 
-test("mehrere Seiten: Liste mit Haken, Abgewähltes bleibt offen, der Rest geht in den Papierkorb", async ({ page }) => {
+test("mehrere Freigaben bleiben als getrennte, direkt entscheidbare Karten sichtbar", async ({ page }) => {
   await open(page);
   const asked = await requests(page, TITLES);
   await ask(page, [...asking(asked), { text: "I found 9 empty pages. Nothing has moved yet." }]);
