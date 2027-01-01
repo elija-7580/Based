@@ -277,6 +277,9 @@ erfundenen Daten: `packages/core/test/notion-html-layout.test.ts`. Neuere Export
 | „@Yesterday“ als Titel einer Zeile | das Datum aus der Zeilenseite |
 | „#“ im Titel, auch unkodiert im Link | Seite an ihrer Stelle; sie behält die Kennung, unter der sie schon bisher ankam |
 
+Der Weg ohne Token (`--describe`) liest denselben Aufbau: eine ganzseitige Datenbank bekommt den Ordner neben ihr, auch wenn ihre
+Ansicht keine Zeile zeigt, und geht jeder Ansicht auf einer Seite darüber vor.
+
 Ein Workspace, in den ein solcher Export schon mit einer früheren Fassung kam, übernimmt beim nächsten Import Seiten und Zeilen
 an ihren Kennungen. Nur die Datenbank selbst entsteht neu: sie lag vorher ohne Titel in einer Seite.
 

@@ -15,7 +15,8 @@ import { HTMLNode } from "../html.js";
 import { ImportBuilder } from "../builder.js";
 import { derivedID, notionIDInFileName, notionUUID, removingPercentEncoding } from "../importids.js";
 import { decodeCSV } from "../markdown.js";
-import { withoutRows } from "../csv-rows.js";
+import { rowsOnlyInCSV, withoutRows } from "../csv-rows.js";
+import { plainMentions } from "../notion-markdown-layout.js";
 import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
 import { convertNotionFormula } from "../notion-api/mapper.js";
@@ -253,7 +254,9 @@ class Assembly {
       const id = notionIDInFileName(basename(t.folder));
       return this.folders.get(t.folder) ?? (id === undefined ? undefined : this.d.sources.has(id) ? id : this.ownedBy(id)[0]);
     };
-    for (const t of [...open.filter(inside), ...open.filter((x) => !inside(x))]) {
+    // Ganzseitige vor allen: eine Ansicht auf einer Seite darüber beanspruchte sonst ihren Ordner.
+    const rank = (t: ScannedTable) => (!t.inline ? 0 : inside(t) ? 1 : 2);
+    for (const t of [...open].sort((a, b) => rank(a) - rank(b))) {
       this.undescribed.push(t.container);
       const ds = known(t);
       if (ds !== undefined) {
@@ -433,16 +436,19 @@ class Assembly {
       const csv = s === undefined ? undefined : blocks.map((x) => this.csv(x)).find((x) => x !== undefined);
       if (!s || !csv || csv.rows.length <= s.rows.size) continue;
       const name = (t: string) => squash(t) || "Untitled";
+      const shown = (raw: string) => plainMentions(raw, (path) => { const id = notionIDInFileName(basename(removingPercentEncoding(path) ?? path)); return id === undefined || !this.scan.pages.has(id) ? undefined : this.titleOf(id); });
       const have = new Map<string, Row[]>(), listed = new Map<string, string[][]>();
       for (const r of s.rows.values()) { const t = name(plain(r.title)), l = have.get(t); if (l) l.push(r); else have.set(t, [r]); }
       for (const r of csv.rows) { const t = name(r[0] ?? ""), l = listed.get(t); if (l) l.push(r); else listed.set(t, [r]); }
       const unsure = new Set<string[]>();
       const missing = new Set([...listed].flatMap(([t, rows]) => { const x = withoutRows(rows, (have.get(t) ?? []).map(rowText), csv.header); if (!x.sure) for (const r of x.rest) unsure.add(r); return x.rest; }));
-      const only = csv.rows.filter((r) => missing.has(r));
+      let only = csv.rows.filter((r) => missing.has(r));
+      // Auszeichnungen, Links und Erwähnungen stehen in Seite und CSV verschieden: dann zählt der Titel ohne sie.
+      if (only.length !== csv.rows.length - s.rows.size) only = rowsOnlyInCSV(csv.rows, csv.header, [...s.rows.values()].map((r) => ({ title: plain(r.title), text: rowText(r) })), shown).only;
       if (only.length !== csv.rows.length - s.rows.size) { this.findings.add(KIND.rowCount, `${s.title || "Untitled"}: ${csv.rows.length} rows in the CSV file, ${s.rows.size} found`); continue; }
       const seen = new Map<string, number>();
       for (const r of only) {
-        const t = name(r[0] ?? "");
+        const t = name(shown(r[0] ?? ""));
         // Zeilen der Tabelle ohne Kennung zählen im selben Raum: eine vergebene Nummer wird übersprungen.
         let n = (seen.get(t) ?? 0) + 1;
         while (this.rowSource.has(derivedID(s.id, "row", t, String(n)))) n += 1;
