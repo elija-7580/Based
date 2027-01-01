@@ -99,7 +99,7 @@ html:not([data-phone]) .home {
   .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
   .home-side { grid-column: 1; grid-row: 2 / 4; max-height: none; border: 0; border-radius: 0; background: none; padding: var(--space-4) var(--space-6) calc(var(--home-dock-height, 8rem) + var(--space-4)); overflow-x: hidden; }
   .home-bottom { grid-column: 1; grid-row: 3; z-index: 1; min-width: 0; padding: var(--space-7) var(--space-6) var(--space-4); background: linear-gradient(transparent, var(--bg) var(--space-7)); pointer-events: none; }
-  .home-bottom > * { pointer-events: auto; max-width: 46rem; margin-inline: auto; }
+  .home-bottom > * { pointer-events: auto; max-width: none; margin-inline: auto; }
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
   /* Termin und Anordnung stehen an der Stelle des Tages. */
@@ -141,8 +141,6 @@ html:not([data-phone]) .home {
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
   .home-quiet { margin: 0; padding-inline: var(--space-2); }
-  /* Stabile Eingabefeld-Breite unabhängig davon, ob ein Eintrag ausgewählt ist (kein seitlicher Sprung bei Auswahl). */
-  .home-bottom > * { max-width: 46rem; }
   /* Die Spalte rollt als Ganzes, ihr Balken liegt im Seitenrand. Der Inhalt behält die Breite der Spalte, ob der Balken
      Platz nimmt oder nicht; sonst rückt er in Safari bei vollem Home gegen das Eingabefeld ein. */
   .home-inner { --home-day: 19rem; --home-edge: var(--space-6); grid-template-columns: minmax(0, 1fr) var(--home-day); }
