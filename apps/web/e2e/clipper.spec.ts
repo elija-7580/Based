@@ -24,6 +24,7 @@ declare const chrome: {
 
 const TOKEN = "e2e-clipper-token-0123456789";
 const COMMANDS = ["capture_idea", "append_markdown", "list_pages", "search", "create_page", "list_databases", "database_schema", "add_row"];
+const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
 const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const shots = process.env.BASED_SCREENSHOTS === "1";
@@ -45,7 +46,7 @@ let server: ChildProcess, site: Server, dataDir: string, serverURL: string, site
 let browser: ClipperBrowser;
 
 async function startServer() {
-  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1", "--public-url", `http://localhost:${process.env.BASED_E2E_PORT ?? 4173}`], {
+  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(serverPort), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], {
     cwd: serverDir, env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
   });
   await expect.poll(() => fetch(`${serverURL}/health`).then((r) => r.ok, () => false), { timeout: 30_000, message: "based-server" }).toBe(true);
@@ -82,7 +83,7 @@ const expectStatus = (popup: Popup, text: string | RegExp) => expect.poll(() => 
 test.beforeAll(async ({ browserName }) => {
   if (browserName !== "chromium") return;
   mkdirSync(screens, { recursive: true });
-  serverPort = 20_000 + Number(process.env.BASED_E2E_PORT ?? 4173) + 5900;
+  serverPort = 20_000 + webPort + 5950;
   serverURL = `http://127.0.0.1:${serverPort}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-clipper-data-"));
   site = createServer((q, r) => { r.setHeader("Content-Type", "text/html; charset=utf-8"); r.end(`<!doctype html>${PAGES[q.url ?? ""] ?? ""}`); });
