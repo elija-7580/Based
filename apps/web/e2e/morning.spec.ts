@@ -65,8 +65,8 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.goto("/#home");
       if (phone) await openAgenda(page);
       await expect(row).toBeVisible();
-      await list.focus();
-      await page.keyboard.press("End");
+      await expect(list.getByRole("option").last()).toContainText(question);
+      await list.press("End");
       await expect(row).toHaveAttribute("aria-selected", "true");
       await page.keyboard.press("Enter");
       await expect(answer).toHaveText(text);
