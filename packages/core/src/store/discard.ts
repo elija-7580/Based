@@ -4,6 +4,7 @@
 // Eine leere neue Aufgabe verschwindet beim Verlassen (database-ui, draftRow.ts), außer es zeigt etwas auf sie. Der Store
 // eines Fensters hat nur die offene Seite und kann das nicht allein entscheiden. Die Löschung trägt deshalb, worum es
 // geht, und der Worker mit dem ganzen Workspace prüft noch einmal (worker/host.ts).
+import { plainText } from "../richtext.js";
 import type { PropertyValue, WireRecord } from "../model/records.js";
 import type { WorkspaceStore } from "./store.js";
 
@@ -21,6 +22,12 @@ export function discardRow(store: WorkspaceStore, rowID: string, run: () => void
 
 /** Welche unberührte Zeile dieser Store gerade zurücknimmt. */
 export const discardedRow = (store: WorkspaceStore): string | undefined => discarding.get(store);
+
+/** Stehen in der Zeile nur leere Absätze? */
+export const emptyInside = (store: WorkspaceStore, rowID: string): boolean => store.children("b:" + rowID).every((id) => {
+  const b = store.blocks.get(id);
+  return !b || (b.type === "text" && !plainText(b.text).trim() && !store.children("b:" + id).length);
+});
 
 /** Zeigt etwas auf die Zeile (Erwähnung, Relation, Kommentar)? Die Gegenseite ihrer eigenen Vorgaben zählt nicht: sie geht mit dem Anlegen zurück. */
 export function pointedAt(store: WorkspaceStore, rowID: string): boolean {

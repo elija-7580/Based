@@ -5,7 +5,7 @@
 // stehen, und die offene Zahl stieg. Eine Zeile, die „New“ angelegt hat, gilt als Entwurf, bis jemand etwas hineinschreibt.
 // Verlässt man sie unberührt, wird ihr Anlegen zurückgenommen – ohne Papierkorb und ohne Schritt für ⌘Z. Nur im
 // Aufgaben-Tracker: in anderen Tabellen sind leere Zeilen üblich.
-import { discardRow, isTaskTracker, plainText, pointedAt, WorkspaceStore, type Block, type Database } from "@based/core";
+import { discardRow, emptyInside, isTaskTracker, plainText, pointedAt, WorkspaceStore, type Block, type Database } from "@based/core";
 
 interface Draft { step: number; made: Block }
 const drafts = new WeakMap<WorkspaceStore, Map<string, Draft>>();
@@ -26,10 +26,7 @@ export function keepDraft(store: WorkspaceStore, rowID: string): void { drafts.g
 function untouched(store: WorkspaceStore, rowID: string, draft: Draft): boolean {
   const row = store.blocks.get(rowID);
   return !!row && row.trashedAt === undefined && WorkspaceStore.sameContent({ kind: "block", data: row }, { kind: "block", data: draft.made })
-    && store.children("b:" + rowID).every((id) => {
-      const b = store.blocks.get(id);
-      return !b || (b.type === "text" && !plainText(b.text).trim() && !store.children("b:" + id).length);
-    });
+    && emptyInside(store, rowID);
 }
 
 /**

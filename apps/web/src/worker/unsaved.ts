@@ -6,13 +6,14 @@
 // wo inzwischen nichts anderes geschehen ist; was sich widerspricht, kommt als Kopie auf eine eigene Seite.
 import { compareStamps, derivedID, insertPage, keysBetween, mergeBlockEdit, plainText, recordKey, WorkspaceStore, type Block, type RecordKeyString, type Stamp, type WireRecord } from "@based/core";
 import { sameText, withEdit } from "./apart.js";
-import { stampKey, stampOf, type UnsavedEdit } from "./unsavedEdits.js";
+import { stampKey, stampOf, versionKey, type UnsavedEdit } from "./unsavedEdits.js";
 
 /** Was von einer Bearbeitung jetzt noch gilt. `lost`: Blöcke, deren Text sonst verschwände. */
 export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts: WireRecord[]; deletions: RecordKeyString[]; lost: Block[] } {
-  const base = new Map(edit.expected.map((r) => [recordKey(r), r] as const)), seen = new Set(edit.seen);
+  const base = new Map(edit.expected.map((r) => [recordKey(r), r] as const)), seen = new Set(edit.seen), versions = edit.versions && new Set(edit.versions);
+  const own = (now: WireRecord) => (versions ? versions.has(versionKey(now)) : seen.has(stampKey(stampOf(now))));
   const ours = new Set(edit.upserts.map(recordKey));
-  const untouched = (now: WireRecord, before: WireRecord | undefined) => seen.has(stampKey(stampOf(now))) || (before !== undefined && WorkspaceStore.sameContent(now, before));
+  const untouched = (now: WireRecord, before: WireRecord | undefined) => own(now) || (before !== undefined && WorkspaceStore.sameContent(now, before));
   const newer = (r: WireRecord, than: Stamp | undefined) => !than || (!!stampOf(r) && compareStamps(stampOf(r)!, than) > 0);
   const upserts: WireRecord[] = [], lost: Block[] = [];
   for (const r of edit.upserts) {
@@ -21,7 +22,7 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts:
     if (now) {
       if (WorkspaceStore.sameContent(now, r)) continue;
       // Hier steht schon eine spätere eigene Fassung: Diese kam an, und danach ging es weiter.
-      if (seen.has(stampKey(stampOf(now))) && stampOf(r) && compareStamps(stampOf(now)!, stampOf(r)!) > 0) continue;
+      if (own(now) && stampOf(r) && compareStamps(stampOf(now)!, stampOf(r)!) > 0) continue;
       if (untouched(now, before)) { upserts.push(r); continue; }
       if (r.kind === "block" && now.kind === "block" && before?.kind === "block") {
         const old = before.data.text;

@@ -15,6 +15,11 @@ export interface UnsavedEdit {
   deletions: RecordKeyString[];
   /** Stempel aller eigenen Fassungen: Steht eine davon schon im Store, war sie noch angekommen. */
   seen: string[];
+  /**
+   * Dieselben Fassungen mit Record und Inhalt (`versionKey`). Der Worker stempelt mit derselben Gerätekennung: In derselben
+   * Millisekunde kann eine fremde Änderung denselben Stempel tragen. Fehlt im Journal einer älteren Version.
+   */
+  versions?: string[];
   /** Nimmt diese unberührte neue Zeile zurück (`applyLocal.discards`). */
   discards?: string;
 }
@@ -22,6 +27,21 @@ export interface UnsavedEdit {
 export const recordKeyOf = (r: WireRecord): RecordKeyString => `${r.kind}:${r.data.id}`;
 export const stampOf = (r: WireRecord | undefined) => r?.data.stamp as Stamp | undefined;
 export const stampKey = (s: Stamp | undefined) => (s ? `${s.millis}:${s.counter}:${s.node}` : "");
+
+const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
+  : typeof v === "object" && v !== null ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v;
+
+/** Record, Stempel und Prüfsumme des Inhalts (was `WorkspaceStore.sameContent` vergleicht). Nur Blöcke: Andere Records speichert der Worker in anderer Form. */
+export function versionKey(r: WireRecord): string {
+  const key = `${recordKeyOf(r)}|${stampKey(stampOf(r))}`;
+  if (r.kind !== "block") return key;
+  const { isOpen: _, ...props } = (r.data.props ?? {}) as Record<string, unknown>;
+  const text = JSON.stringify(sorted({ ...r.data, stamp: undefined, updatedAt: undefined, updatedBy: undefined, props: Object.values(props).some((v) => v !== undefined) ? props : undefined }));
+  // Zwei 32-Bit-Hälften genügen: Verglichen wird nur bei gleichem Record und gleichem Stempel.
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x85ebca6b) ^ (b >>> 13); }
+  return `${key}|${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
 
 type Sent = Pick<Apply, "expected" | "upserts" | "deletions" | "discards">;
 
@@ -42,8 +62,8 @@ export function unsavedEdits(requests: readonly Sent[]): UnsavedEdit[] {
   // Derselbe Record in mehreren Bearbeitungen: Die frühere muss auch die späteren Fassungen als eigene erkennen.
   return out.map((e, i) => {
     const keys = new Set(e.upserts.map(recordKeyOf));
-    const later = out.slice(i + 1).flatMap((x) => x.upserts.flatMap((r) => (keys.has(recordKeyOf(r)) && stampOf(r) ? [stampKey(stampOf(r))] : [])));
-    return later.length ? { ...e, seen: [...new Set([...e.seen, ...later])] } : e;
+    const later = out.slice(i + 1).flatMap((x) => x.upserts.filter((r) => keys.has(recordKeyOf(r)) && stampOf(r)));
+    return later.length ? { ...e, seen: [...new Set([...e.seen, ...later.map((r) => stampKey(stampOf(r)))])], versions: [...new Set([...(e.versions ?? []), ...later.map(versionKey)])] } : e;
   });
 }
 
@@ -53,30 +73,50 @@ export function packEdits(edits: readonly UnsavedEdit[]) {
   return { upserts: [...last.values()], edits: edits.map((e) => ({ ...e, upserts: e.upserts.map((r) => (last.get(recordKeyOf(r)) === r ? recordKeyOf(r) : r)) })) };
 }
 
+/**
+ * Nur das Geschriebene, ohne Ausgangsstand und Löschungen. Eine zurückgenommene Zeile bleibt dann stehen, also auch die
+ * Verweise auf sie, die schon aus den anderen Zeilen verschwunden sind.
+ */
+export function writtenOnly(edits: readonly UnsavedEdit[]): WireRecord[] {
+  const ids = (r: WireRecord | undefined, p: string): string[] => {
+    const list = r?.kind === "block" ? (r.data.values?.[p] as { relation?: { _0?: unknown } } | undefined)?.relation?._0 : undefined;
+    return Array.isArray(list) ? (list as string[]) : [];
+  };
+  const kept = packEdits(edits.filter((e) => !e.discards)).upserts;
+  return edits.filter((e) => e.discards).reduce<WireRecord[]>((records, e) => records.map((r) => {
+    const before = e.expected.find((x) => recordKeyOf(x) === recordKeyOf(r));
+    if (r.kind !== "block" || before?.kind !== "block") return r;
+    const back = Object.keys(before.data.values ?? {}).filter((p) => ids(before, p).includes(e.discards!) && !ids(r, p).includes(e.discards!));
+    if (back.length === 0) return r;
+    return { kind: "block", data: { ...r.data, values: { ...r.data.values, ...Object.fromEntries(back.map((p) => [p, { relation: { _0: [...ids(r, p), e.discards!] } }])) } } } as WireRecord;
+  }), kept);
+}
+
 export function unpackEdits(upserts: readonly WireRecord[], edits: readonly (Omit<UnsavedEdit, "upserts"> & { upserts: (string | WireRecord)[] })[]): UnsavedEdit[] {
   const byKey = new Map(upserts.map((r) => [recordKeyOf(r) as string, r]));
   return edits.map((e) => ({ ...e, upserts: e.upserts.flatMap((r) => (typeof r === "string" ? byKey.get(r) ?? [] : [r])) }));
 }
 
 function grouped(requests: readonly Sent[]): UnsavedEdit[] {
-  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString> }
+  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString> }
   let groups: Group[] = [];
   for (const req of requests) {
     const expected = new Map((req.expected ?? []).map((r) => [recordKeyOf(r), r] as const));
     const next: [RecordKeyString, WireRecord | undefined][] = [...req.upserts.map((r) => [recordKeyOf(r), r] as [RecordKeyString, WireRecord]), ...req.deletions.map((k): [RecordKeyString, undefined] => [k, undefined])];
     if (next.length === 0) continue;
     const joined = groups.filter((g) => next.some(([k]) => g.now.has(k)));
-    const group: Group = joined[0] ?? { base: new Map(), now: new Map(), seen: new Set(), stamped: new Set() };
+    const group: Group = joined[0] ?? { base: new Map(), now: new Map(), seen: new Set(), versions: new Set(), stamped: new Set() };
     for (const g of joined.slice(1)) {
       for (const [k, r] of g.base) group.base.set(k, r);
       for (const [k, r] of g.now) group.now.set(k, r);
       for (const s of g.seen) group.seen.add(s);
+      for (const v of g.versions) group.versions.add(v);
       for (const k of g.stamped) group.stamped.add(k);
     }
     for (const [k, r] of next) {
       if (!group.base.has(k)) group.base.set(k, expected.get(k));
       group.now.set(k, r);
-      if (r && stampOf(r)) { group.seen.add(stampKey(stampOf(r))); group.stamped.add(k); }
+      if (r && stampOf(r)) { group.seen.add(stampKey(stampOf(r))); group.versions.add(versionKey(r)); group.stamped.add(k); }
     }
     groups = [...groups.filter((g) => !joined.includes(g)), group];
   }
@@ -86,5 +126,6 @@ function grouped(requests: readonly Sent[]): UnsavedEdit[] {
     // Auch, was erst in dieser Bearbeitung entstand und wieder weg ist: Das Anlegen kann noch angekommen sein, das Löschen nicht.
     deletions: [...g.now].flatMap(([k, r]) => (!r && (g.base.get(k) || g.stamped.has(k)) ? [k] : [])),
     seen: [...g.seen],
+    versions: [...g.versions],
   })).filter((e) => e.upserts.length + e.deletions.length > 0);
 }

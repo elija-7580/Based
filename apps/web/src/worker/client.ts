@@ -31,7 +31,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { packEdits, unpackEdits, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
+import { packEdits, unpackEdits, writtenOnly, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -205,7 +205,7 @@ export class StoreClient {
     const packed = packEdits(edits), { upserts } = packed, n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
     if (n === 0) return 0;
     // Passt der Ausgangsstand nicht mehr dazu, wenigstens das Geschriebene.
-    for (const saved of [{ v: 1, at: Date.now(), ...packed }, { v: 1, at: Date.now(), upserts }]) {
+    for (const saved of [{ v: 1, at: Date.now(), ...packed }, { v: 1, at: Date.now(), upserts: writtenOnly(edits) }]) {
       const text = JSON.stringify(saved);
       if (text.length <= JOURNAL_MAX_CHARS) try { storage.setItem(key, text); return n; } catch { /* kein Platz */ }
     }
@@ -231,9 +231,9 @@ export class StoreClient {
         }
       } catch { /* kaputt: verwerfen */ }
       while (left.length) {
-        const { seen, expected, upserts, deletions, discards } = left[0]!;
+        const { seen, versions, expected, upserts, deletions, discards } = left[0]!;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
+        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         n += upserts.length + deletions.length;
         left = left.slice(1);
         if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), ...packEdits(left) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }

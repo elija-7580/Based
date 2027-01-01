@@ -152,3 +152,44 @@ it("hat inzwischen jemand der Aufgabe einen Namen gegeben, bleibt sie beim Nachh
   await t.reopen().replayJournal(storage);
   expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.row)?.text)]).toEqual([true, true, true, "Named elsewhere"]);
 });
+
+/** Fenster und Worker haben dieselbe Gerätekennung: In derselben Millisekunde tragen ihre Änderungen denselben Stempel. */
+it.each([["an der Aufgabe", "row"], ["an der übergeordneten Aufgabe", "parentRow"]] as const)("eine fremde Änderung mit dem Stempel einer eigenen gilt nicht als eigene: %s", async (_, which) => {
+  const t = await setup(), storage = memory();
+  t.sleep();
+  if (which === "parentRow") t.store.setText(t.parentRow, "Mine");
+  dropDraft(t.store, t.row);
+  const stamp = t.store.blocks.get(t.parentRow)!.stamp!;
+  if (which === "parentRow") t.store.setText(t.parentRow, "Mine too");
+  t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+  const b = t.worker.blocks.get(t[which])!;
+  t.worker.transact("t", (tx) => tx.put({ kind: "block", data: { ...b, icon: "star", ...(which === "row" ? { text: "Named elsewhere" } : {}), stamp } as unknown as Block }), { keepStamps: true, undoable: false });
+  await t.reopen().replayJournal(storage);
+  expect(t.worker.blocks.get(t[which])).toMatchObject({ icon: "star", text: which === "row" ? "Named elsewhere" : expect.anything() });
+  if (which === "parentRow") expect(plainText(t.worker.blocks.get(t.parentRow)?.text)).toBe("Mine too");
+  const left = which === "row";
+  expect(t.here(t.worker)).toEqual([left, left, left]);
+});
+
+it.each([["sofort", false], ["beim Nachholen", true]])("schrieb inzwischen ein Agent in den leeren Absatz, bleibt die Aufgabe mit dem Text, %s", async (_, closing) => {
+  const t = await setup(), storage = memory();
+  if (closing) t.sleep();
+  t.worker.setText(t.body, "From the agent");
+  dropDraft(t.store, t.row);
+  if (closing) {
+    t.client.journalUnsaved(storage, JOURNAL_PREFIX + "t");
+    await t.reopen().replayJournal(storage);
+  } else await t.client.settled();
+  expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.body)?.text)]).toEqual([true, true, true, "From the agent"]);
+  if (!closing) await vi.waitFor(() => expect([...t.here(t.store), plainText(t.store.blocks.get(t.body)?.text)]).toEqual([true, true, true, "From the agent"]));
+});
+
+it("reicht der Platz nur für das Geschriebene, bleibt die Aufgabe mit beiden Seiten der Relation, und der Titel kommt an", async () => {
+  const t = await setup(), storage = memory(), tight: JournalStorage = { ...storage, get length() { return storage.length; }, setItem: (k, v) => { if (v.includes('"edits"')) throw new Error("quota"); storage.setItem(k, v); } };
+  t.sleep();
+  dropDraft(t.store, t.row);
+  t.store.setText(t.parentRow, "Parent one");
+  expect(t.client.journalUnsaved(tight, JOURNAL_PREFIX + "t")).toBeGreaterThan(0);
+  await t.reopen().replayJournal(storage);
+  expect([...t.here(t.worker), plainText(t.worker.blocks.get(t.parentRow)?.text)]).toEqual([true, true, true, "Parent one"]);
+});
