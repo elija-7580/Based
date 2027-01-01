@@ -227,5 +227,10 @@ test("Vorlage: Jobs auf ARM haben eigene Caches, und „repeat“ läuft auf dem
   assert.equal(runner("repeat"), runner("e2e"));
   const arm = [...yml.matchAll(/\n {2}([a-z0-9-]+):\n/g)].map((m) => m[1]).filter((name) => /\n {4}runs-on: .*-arm\b/.test(job(name)));
   assert.ok(arm.includes("e2e"));
-  for (const name of arm) for (const [line] of job(name).matchAll(/(?:key|restore-keys): .*/g)) assert.match(line, /\$\{\{ runner\.arch \}\}/, `${name}: ${line}`);
+  for (const name of arm) {
+    const keys = [...job(name).matchAll(/(?:key|restore-keys): .*/g)].map(([line]) => line);
+    if (!keys.length) continue;
+    assert.match(job(name), /id: pw\n[^]*?run: echo "version=.*-\$\{\{ runner\.arch \}\}" >> "\$GITHUB_OUTPUT"/, name);
+    for (const line of keys) assert.match(line, /\$\{\{ steps\.pw\.outputs\.version \}\}/, `${name}: ${line}`);
+  }
 });

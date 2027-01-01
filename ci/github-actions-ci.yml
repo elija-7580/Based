@@ -297,19 +297,20 @@ jobs:
         timeout-minutes: 8
       - name: Playwright-Version
         id: pw
-        run: echo "version=$(pnpm --filter @based/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        # Mit Architektur, für alle Cache-Schlüssel unten: actions/cache unterscheidet sie nicht, und „smoke“ läuft auf x64.
+        run: echo "version=$(pnpm --filter @based/web exec playwright --version | awk '{print $2}')-${{ runner.arch }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
+          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
       # BSD-548: Systempakete (.deb) zwischen Läufen behalten – der Ubuntu-Mirror der Runner ist zeitweise sehr langsam
       - name: apt-Pakete aus dem Cache
         id: aptcache
         uses: actions/cache/restore@v4
         with:
           path: ~/.cache/apt-archives
-          key: apt-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: apt-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-
+          key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-
       - name: Browser holen (BSD-548)
         id: pwsetup
         timeout-minutes: 16
@@ -319,7 +320,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/apt-archives
-          key: apt-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
       # Playwright baut pro Job lokal, wie beim bisherigen Fallback.
       - name: Playwright (ohne @perf)
         timeout-minutes: 35
