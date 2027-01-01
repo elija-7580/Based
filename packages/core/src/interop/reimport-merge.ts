@@ -14,6 +14,7 @@ import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import type { ImportBuilder } from "./builder.js";
 import { notionPropertyID } from "./notion-api/mapper.js";
 import { columnFromName } from "./notion-offline/description.js";
+import { IMPORT_TEMPLATES_KEY, type ImportedTemplates } from "./import-origin.js";
 import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, importFingerprint, versionHash } from "./importids.js";
 
 /** An der Datenbank: Titel, Beschreibung, Sperre und Spalten, wie sie der letzte Import aus der Quelle kannte. */
@@ -97,7 +98,7 @@ interface Usage {
   source: Set<string>;
 }
 
-const ownFields = new Set(["id", "blockID", "createdAt", "updatedAt", "stamp", "templateIDs", "defaultTemplateID", "nextUniqueID", "properties", "legacyProperties", IMPORT_SCHEMA_KEY]);
+const ownFields = new Set(["id", "blockID", "createdAt", "updatedAt", "stamp", "templateIDs", "defaultTemplateID", "nextUniqueID", "properties", "legacyProperties", IMPORT_SCHEMA_KEY, IMPORT_TEMPLATES_KEY]);
 const schemaOf = (d: Database): Schema => ({ ...Object.fromEntries(Object.entries(d).filter(([k]) => !ownFields.has(k))), properties: d.properties });
 function importedSchema(d: Database): Schema | undefined {
   const s = (d as Fields)[IMPORT_SCHEMA_KEY] as Schema | undefined;
@@ -204,9 +205,38 @@ interface DatabaseMerge {
   deleted: Set<string>;
   /** Spalten mit anderem Typ als in der Quelle: ID → Spalte der Quelle. */
   retyped: Map<string, PropertySchema>;
+  /** Vorlagen der Quelle, die in Based gelöscht sind. */
+  droppedTemplates: string[];
 }
 
-function mergeDatabase(src: Database, old: Database | undefined, use: () => Usage, changed: KeptCount, added: KeptCount): DatabaseMerge {
+function templateMarks(d: Database | undefined): ImportedTemplates | undefined {
+  const m = d === undefined ? undefined : ((d as Fields)[IMPORT_TEMPLATES_KEY] as ImportedTemplates | undefined);
+  return typeof m === "object" && m !== null && Array.isArray(m.ids) ? m : undefined;
+}
+
+/**
+ * Vorlagen: eigene bleiben, neue aus der Quelle kommen dahinter, in Based gelöschte kommen nicht zurück. Die Standardvorlage
+ * folgt der Quelle, bis jemand in Based eine andere (oder keine) wählt. Nennt die Quelle diesmal keine Vorlagen, bleibt alles.
+ */
+function mergeTemplates(data: Database, old: Database | undefined, trashed: (id: string) => boolean): string[] {
+  const now = templateMarks(data), base = templateMarks(old);
+  if (!old) return [];
+  const local = old.templateIDs ?? [];
+  const isDropped = (id: string) => trashed(id) || (base?.ids.includes(id) === true && !local.includes(id));
+  const dropped = (now?.ids ?? []).filter(isDropped);
+  const ids = [...local, ...(now?.ids ?? []).filter((id) => !local.includes(id) && !isDropped(id))];
+  const chosen = base?.default === undefined ? old.defaultTemplateID !== undefined : old.defaultTemplateID !== (base.default ?? undefined);
+  const known = now?.default !== undefined;
+  const standard = chosen || !known ? old.defaultTemplateID : now.default ?? undefined;
+  if (ids.length > 0 || old.templateIDs !== undefined) data.templateIDs = ids; else delete data.templateIDs;
+  if (standard !== undefined && !dropped.includes(standard)) data.defaultTemplateID = standard; else delete data.defaultTemplateID;
+  const keep = known ? now.default : base?.default;
+  const marks: ImportedTemplates | undefined = now || base ? { ids: [...new Set([...(base?.ids ?? []), ...(now?.ids ?? [])])], ...(keep !== undefined ? { default: keep } : {}) } : undefined;
+  if (marks) (data as Fields)[IMPORT_TEMPLATES_KEY] = marks;
+  return dropped;
+}
+
+function mergeDatabase(src: Database, old: Database | undefined, trashed: (id: string) => boolean, use: () => Usage, changed: KeptCount, added: KeptCount): DatabaseMerge {
   const data = structuredClone(src);
   const deleted = new Set<string>(), retyped = new Map<string, PropertySchema>();
   const marks = structuredClone(schemaOf(src));
@@ -245,8 +275,6 @@ function mergeDatabase(src: Database, old: Database | undefined, use: () => Usag
     for (const p of out.values()) if (s.has(p.id) && l.get(p.id)?.name !== p.name) p.name = uniquePropertyName(p.name, localOnly);
     data.properties = mergeOrder(base?.properties.map((p) => p.id), old.properties.map((p) => p.id), src.properties.map((p) => p.id), new Set(out.keys())).map((id) => out.get(id)!);
 
-    if (old.templateIDs !== undefined) data.templateIDs = old.templateIDs;
-    if (old.defaultTemplateID !== undefined) data.defaultTemplateID = old.defaultTemplateID;
     // Nummern sind nie doppelt: ein Teilabgleich kennt nur einen Teil der Zeilen.
     if (old.nextUniqueID !== undefined) data.nextUniqueID = Math.max(old.nextUniqueID, src.nextUniqueID ?? 0);
     data.createdAt = old.createdAt;
@@ -256,7 +284,7 @@ function mergeDatabase(src: Database, old: Database | undefined, use: () => Usag
     if (p.type !== "title" && !old!.properties.some((x) => x.id === p.id) && !marks.properties.some((x) => x.id === p.id)) marks.properties.push(structuredClone(p));
   }
   (data as Fields)[IMPORT_SCHEMA_KEY] = marks;
-  return { data, deleted, retyped };
+  return { data, deleted, retyped, droppedTemplates: mergeTemplates(data, old, trashed) };
 }
 
 // MARK: Ansichten
@@ -429,6 +457,8 @@ export interface DatabaseReimport {
   keepContainer(id: string): void;
   /** Nach dem Schreiben: Werte der Zeilen in den Typ umwandeln, den die Spalte in Based hat. */
   convertRows(written: readonly string[]): void;
+  /** Vorlagen aus der Quelle, die in Based gelöscht sind und es bleiben. */
+  droppedTemplates: ReadonlySet<string>;
   changed: KeptCount;
   added: KeptCount;
 }
@@ -469,7 +499,7 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
   const merges = new Map<string, DatabaseMerge>();
   for (const src of builder.databases) {
     let u: Usage | undefined;
-    const m = mergeDatabase(src, store.databases.get(src.id), () => (u ??= usage(src.id)), changed, added);
+    const m = mergeDatabase(src, store.databases.get(src.id), (id) => store.blocks.get(id)?.trashedAt !== undefined, () => (u ??= usage(src.id)), changed, added);
     merges.set(src.id, m);
     tx.put({ kind: "database", data: m.data });
   }
@@ -506,6 +536,7 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
   };
   return {
     changed, added,
+    droppedTemplates: new Set([...merges.values()].flatMap((m) => m.droppedTemplates)),
     prepare(b) {
       setViews(b);
       const gone = b.parent.startsWith("d:") ? merges.get(b.parent.slice(2))?.deleted : undefined;

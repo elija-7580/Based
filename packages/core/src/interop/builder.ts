@@ -430,7 +430,7 @@ export class ImportBuilder {
     const r = emptyReport();
     const dbIDs = new Set(this.databases.map((d) => d.id));
     for (const b of this.blocks) {
-      if (b.type !== "page") continue;
+      if (b.type !== "page" || b.props?.isTemplate === true) continue;
       if (b.parent.startsWith("d:") && dbIDs.has(b.parent.slice(2))) r.rows += 1; else r.pages += 1;
     }
     r.databases = this.databases.length;
@@ -562,7 +562,10 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
     // Datenbanken und Ansichten zuerst, damit Blöcke auf sie zeigen können; Eigenes und Geändertes bleibt.
     const databases = reimportDatabases(store, tx, builder);
     const written: string[] = [];
+    // In Based gelöschte Vorlagen bleiben gelöscht, mit ihrem Inhalt (Eltern stehen vor ihren Kindern).
+    const skipped = new Set(databases.droppedTemplates);
     for (const src of builder.blocks) {
+      if (skipped.has(src.id) || (src.parent.startsWith("b:") && skipped.has(src.parent.slice(2)))) { skipped.add(src.id); continue; }
       const b = structuredClone(src);
       const existing = store.blocks.get(b.id);
       // Diesmal nicht lesbar (nicht mehr geteilt): Der Platzhalter ersetzt keine vorhandene Datenbank.
@@ -600,6 +603,8 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
           if (importedIDs.has(cid)) continue;
           const c = store.blocks.get(cid);
           if (!c || c.trashedAt !== undefined) continue;
+          // Eine fehlende Vorlage kann auch nur nicht mehr lesbar sein: sie bleibt, wie eigene.
+          if (c.props?.isTemplate === true) continue;
           if (isPageLike(c) || p.startsWith("d:")) {
             // Seiten und Zeilen nur in den Papierkorb – außer sie kamen nie aus einem Import.
             if (!wasImported(store, cid)) { keptAdded += 1; continue; }
