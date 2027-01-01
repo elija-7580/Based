@@ -5,67 +5,108 @@
 // Läuft in ci/typecheck/run-ts.sh (node --test).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 const slot = new URL("typecheck/gate-slot.sh", import.meta.url).pathname;
-const held = (dir) => lstatSync(join(dir, "gate-slot"), { throwIfNoEntry: false }) !== undefined;
+const where = (name) => spawnSync("bash", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const ended = (child) => (child.exitCode ?? child.signalCode) !== null ? Promise.resolve() : new Promise((done) => child.once("exit", done));
 
-function cache(t) {
+function temp(t) {
   const dir = mkdtempSync(join(tmpdir(), "based-slot-"));
   t.after(() => { chmodSync(dir, 0o755); rmSync(dir, { recursive: true, force: true }); });
   return dir;
 }
 const script = (body) => ["-c", `set -euo pipefail\nsource "${slot}"\ntrap gate_slot_release EXIT\n${body}`];
-const env = (dir, more) => ({ ...process.env, BASED_TOOLS_CACHE: dir, BASED_GATE_SLOT: "", ...more });
-const run = (dir, body, more = {}) => spawnSync("bash", script(body), { encoding: "utf8", env: env(dir, more) });
 
-test("Der Platz ist während des Durchgangs belegt und danach frei, auch nach einem Fehler", (t) => {
-  const dir = cache(t);
-  const r = run(dir, `gate_slot_take; readlink "$gate_slot_file"; echo "$$"; exit 3`);
-  assert.equal(r.status, 3, r.stderr);
-  const [holder, pid] = r.stdout.trim().split("\n");
-  assert.equal(holder, pid);
-  assert.ok(!held(dir));
-});
+/** `tool`: womit gesperrt wird. PATH enthält nur dieses eine Programm und was das Skript sonst braucht. */
+function gate(t, tool) {
+  const dir = temp(t), bin = join(dir, "bin"), cache = join(dir, "cache");
+  mkdirSync(bin);
+  for (const name of ["bash", "cat", "dirname", "mkdir", "sleep", "touch", ...(tool ? [tool] : [])]) symlinkSync(where(name), join(bin, name));
+  const options = (more) => ({ encoding: "utf8", env: { HOME: dir, PATH: bin, BASED_TOOLS_CACHE: cache, ...more } });
+  return {
+    dir, cache,
+    run: (body, more) => spawnSync(where("bash"), script(body), options(more)),
+    start: (body, more) => spawn(where("bash"), script(body), { ...options(more), stdio: ["pipe", "ignore", "ignore"] }),
+  };
+}
+/** Ein Durchgang, der den Platz hält, bis er beendet wird. Er wartet ohne Kindprozess (`read` gehört zu bash). */
+async function holder(g, before = "") {
+  const ready = join(g.dir, "ready"), child = g.start(`gate_slot_take; ${before} : > "${ready}"; read -r _ || true`);
+  while (!existsSync(ready)) await pause(20);
+  return child;
+}
 
-test("Ein zweiter Durchgang wartet, bis der erste fertig ist", async (t) => {
-  const dir = cache(t), log = join(dir, "log");
-  const first = spawn("bash", script(`gate_slot_take; echo an1 >> "${log}"; sleep 2; echo aus1 >> "${log}"`), { env: env(dir) });
-  while (!existsSync(log)) await new Promise((done) => setTimeout(done, 20));
-  const second = run(dir, `gate_slot_take; echo an2 >> "${log}"`);
-  assert.equal(second.status, 0, second.stderr);
-  assert.match(second.stderr, /ein anderer Durchgang läuft/);
-  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["an1", "aus1", "an2"]);
-  if (first.exitCode === null) await new Promise((done) => first.once("exit", done));
-});
+for (const tool of ["flock", "perl"]) {
+  const skip = where(tool) === "" && `${tool} fehlt auf dieser Maschine`;
 
-test("Der Platz eines beendeten Prozesses gilt als frei", (t) => {
-  const dir = cache(t);
-  symlinkSync(String(spawnSync("true").pid), join(dir, "gate-slot"));
-  const r = run(dir, "gate_slot_take; echo weiter");
-  assert.equal(r.stdout.trim(), "weiter");
-  assert.doesNotMatch(r.stderr, /läuft/);
-});
+  test(`${tool}: der Platz ist nach dem Durchgang frei, auch nach einem Fehler`, { skip }, (t) => {
+    const g = gate(t, tool);
+    assert.equal(g.run("gate_slot_take; exit 3").status, 3);
+    const next = g.run("gate_slot_take; echo weiter");
+    assert.equal(next.stdout.trim(), "weiter", next.stderr);
+    assert.equal(next.stderr, "");
+  });
 
-test("Nach der Höchstdauer geht es ohne Platz weiter, der fremde Platz bleibt", (t) => {
-  const dir = cache(t);
-  symlinkSync(String(process.pid), join(dir, "gate-slot"));
-  const r = run(dir, "gate_slot_take; echo weiter", { BASED_GATE_WAIT: "1" });
-  assert.equal(r.stdout.trim(), "weiter");
-  assert.match(r.stderr, /nach 1 s weiter ohne Platz/);
-  assert.ok(held(dir));
-});
+  // Der frühere Verweis mit Prozessnummer hatte hier einen Wettlauf: zwei Wartende sahen denselben toten Halter, und
+  // der zweite räumte den frischen Platz des ersten weg.
+  test(`${tool}: stirbt der Halter, übernimmt immer nur einer von mehreren Wartenden`, { skip }, async (t) => {
+    const g = gate(t, tool), log = join(g.dir, "log"), count = 5;
+    const first = await holder(g);
+    writeFileSync(log, "");
+    const waiting = Array.from({ length: count }, (_, i) => g.start(`echo "wartet ${i}" >> "${log}"; gate_slot_take; echo "an ${i}" >> "${log}"; sleep 0.05; echo "aus ${i}" >> "${log}"`));
+    const lines = () => readFileSync(log, "utf8").trim().split("\n");
+    while (lines().filter((l) => l.startsWith("wartet")).length < count) await pause(20);
+    await pause(300);
+    assert.equal(lines().filter((l) => l.startsWith("an")).length, 0, "niemand läuft neben dem Halter");
+    first.kill("SIGKILL");
+    await Promise.all(waiting.map(ended));
+    const runs = lines().filter((l) => !l.startsWith("wartet"));
+    assert.equal(runs.length, 2 * count);
+    for (let i = 0; i < runs.length; i += 2) assert.equal(runs[i + 1], runs[i].replace("an", "aus"), `überlappt: ${runs.join(", ")}`);
+  });
 
-test("BASED_GATE_SLOT=off und ein nicht beschreibbarer Ordner halten niemanden auf", { skip: process.getuid?.() === 0 }, (t) => {
-  const dir = cache(t);
-  symlinkSync(String(process.pid), join(dir, "gate-slot"));
-  assert.equal(run(dir, "gate_slot_take; echo weiter", { BASED_GATE_SLOT: "off" }).stdout.trim(), "weiter");
-  const locked = cache(t);
+  test(`${tool}: nach der Höchstdauer geht es ohne Platz weiter, und der Halter behält ihn`, { skip }, async (t) => {
+    const g = gate(t, tool), first = await holder(g);
+    for (let i = 0; i < 2; i++) {
+      const r = g.run("gate_slot_take; echo weiter", { BASED_GATE_WAIT: "1" });
+      assert.equal(r.stdout.trim(), "weiter");
+      assert.match(r.stderr, new RegExp(`Prozess ${first.pid}\\)[^]*nach 1 s weiter ohne Platz`));
+    }
+    first.stdin.end();
+    await ended(first);
+  });
+
+  test(`${tool}: ein liegen gebliebener Kindprozess hält den Platz nach dem Ende des Durchgangs nicht fest`, { skip }, async (t) => {
+    const g = gate(t, tool), file = join(g.dir, "pid");
+    const first = await holder(g, `sleep 30 & echo "$!" > "${file}";`);
+    const left = Number(readFileSync(file, "utf8"));
+    first.stdin.end();
+    await ended(first);
+    const next = g.run("gate_slot_take; echo weiter");
+    process.kill(left); // läuft noch, sonst wirft der Aufruf
+    assert.equal(next.stderr, "");
+  });
+}
+
+test("Ausgeschaltet, ohne Sperrprogramm und ohne beschreibbaren Ordner hält der Platz niemanden auf", async (t) => {
+  const tool = ["flock", "perl"].find(where), g = gate(t, tool), first = await holder(g);
+  const off = g.run("gate_slot_take; echo weiter", { BASED_GATE_SLOT: "off" });
+  assert.equal(off.stdout.trim(), "weiter");
+  assert.equal(off.stderr, "");
+  first.stdin.end();
+  await ended(first);
+  const bare = gate(t).run("gate_slot_take; echo weiter");
+  assert.equal(bare.stdout.trim(), "weiter");
+  assert.match(bare.stderr, /Sperren geht hier nicht/);
+  if (process.getuid?.() === 0) return;
+  const locked = temp(t);
   chmodSync(locked, 0o555);
-  const r = run(locked, "gate_slot_take; echo weiter");
+  const r = g.run("gate_slot_take; echo weiter", { BASED_TOOLS_CACHE: locked });
   assert.equal(r.stdout.trim(), "weiter");
   assert.match(r.stderr, /kein Platz anlegbar/);
 });

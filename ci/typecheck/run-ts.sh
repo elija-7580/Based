@@ -74,13 +74,14 @@ fi
 if [[ "${NODE_OPTIONS:-}" != *max-semi-space-size* ]]; then
   export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=64"
 fi
+# test:unit sind alle Vitest-Pakete, test:node die Tests mit node --test (Desktop, Mobile, Website).
 pnpm test:unit
+pnpm test:node
 # BSD-30: dieselben Tests noch einmal im neuen Format (Spalten als eigene Records).
 BASED_PROPERTY_RECORDS=1 pnpm test:unit
+BASED_PROPERTY_RECORDS=1 pnpm test:node
 # ADR 0017 Stufe B: Kern, Sync, Web-Worker und Server noch einmal mit Laden nach Bedarf (Gerüst im Speicher, Inhalt aus der Datei).
 BASED_LAZY_STORE=1 pnpm test:unit --project @based/core --project @based/sync --project @based/web --project @based/server
-# Desktop, Mobile und Website (node --test) kennen keines der Datenformate: ein Durchgang genügt.
-pnpm test:node
 pw() { CI=1 pnpm --filter @based/web exec playwright test --trace off "$@"; }
 case "$mode" in
   --fast)
