@@ -10,6 +10,7 @@ import {
   type BoardFileInfo, type BoardSelectionPage, type BoardPoint as Point, type ConnectorShape, type BoardRect as Rect, type BoardSize as Size, type Camera, type Handle, type InkPoint, type WBObject, type WBShape,
 } from "@based/core";
 import { boardTextHeight, textFieldOf } from "./markdown.js";
+import type { PictureStroke } from "../handwriting/picture.js";
 import type { BoardBackground, BoardSession } from "./session.js";
 
 // BSD-265–267 (Whiteboard 3–5): Werkzeuge in der Reihenfolge des Entwurfs „Based – Whiteboard“ (Board „Mac“).
@@ -31,10 +32,16 @@ export const BOARD_TOOLS: readonly { id: BoardTool; label: string; key: string; 
 
 interface BoardInkShape { kind: "line" | "rect" | "oval"; bounds: Rect; from: Point; to: Point }
 /** Punkte eines Strichs auf der Fläche, auch wenn er größer oder kleiner gezogen wurde. */
-function worldInk(o: WBShape): Point[] {
+function worldInk(o: WBShape): InkPoint[] {
   const bw = Number(o.style?.bw) || o.w || 1, bh = Number(o.style?.bh) || o.h || 1;
-  return inkPointsOf(o.ink!).map((q) => ({ x: o.x + (q.x * o.w) / bw, y: o.y + (q.y * o.h) / bh }));
+  return inkPointsOf(o.ink!).map((q) => ({ x: o.x + (q.x * o.w) / bw, y: o.y + (q.y * o.h) / bh, p: q.p }));
 }
+
+const sameBytes = (a: Uint8Array | undefined, b: Uint8Array | undefined) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
+/** Breite des Textes, der Handschrift ersetzt: so breit wie sie, in Grenzen. */
+const READ_WIDTH = { min: 160, max: 640 };
+/** Höhe eines Text-Objekts dieser Breite; 38 Zeichen passen in `TEXT_WIDTH`. */
+const textHeight = (text: string, width: number) => Math.ceil(boardTextHeight(text, width) ?? text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / ((38 * width) / TEXT_WIDTH))), 0) * TEXT_LINE);
 
 /** Punkte in gleichem Abstand: Gespeicherte Tinte ist ausgedünnt, das Erkennen der Form zählt aber jeden Punkt gleich. */
 function evenly(points: readonly Point[], step = 4): Point[] {
@@ -875,6 +882,54 @@ export class BoardController {
     return true;
   }
 
+  /** Gewählte Stiftstriche (ohne Textmarker und Gesperrtes): was „Read handwriting“ zu lesen bekäme. */
+  get handwriting(): readonly WBShape[] {
+    if (this.readOnly) return [];
+    return this.free().map((id) => this.session.get(id)).filter((o): o is WBShape => o !== undefined && isShape(o) && o.kind === "ink" && o.ink !== undefined && o.style?.tool !== "hl");
+  }
+  /** Dieselben Striche auf der Fläche, so wie sie jetzt liegen. */
+  strokesOf(ink: readonly WBShape[]): PictureStroke[] {
+    return ink.map((o) => ({ points: worldInk(o), width: Number(o.style?.width) || PEN_WIDTHS[1]!, sim: o.style?.sim === true }));
+  }
+  /**
+   * „Convert to text“: der gelesene Text an die Stelle der Striche, ein Undo-Schritt. `ink` sind die Striche, die gelesen
+   * wurden; ist inzwischen einer weg oder ein anderer, passiert nichts und die Tinte bleibt.
+   */
+  convertToText(ink: readonly WBShape[], text: string): boolean {
+    const value = text.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+    const now = ink.map((o) => this.session.get(o.id));
+    const same = now.every((o, i) => o !== undefined && isShape(o) && o.style?.pin !== true && sameBytes(o.ink, ink[i]!.ink));
+    const ids = new Set(ink.map((o) => o.id)), box = selectionBounds(this.session.objects, ids);
+    if (this.readOnly || value === "" || !box || !same) {
+      if (!this.readOnly && value !== "") { this.announcement = "The drawing has changed. Read it again."; this.changed(); }
+      return false;
+    }
+    const width = Math.round(Math.max(READ_WIDTH.min, Math.min(READ_WIDTH.max, box.w)));
+    const parts = splitText(value), zs = frontZs(this.session.objects, parts.length), fresh = parts.map(() => this.newID());
+    const done = this.session.apply((ops) => {
+      let y = Math.round(box.y);
+      parts.forEach((part, i) => {
+        const h = textHeight(part, width);
+        ops.add({ id: fresh[i]!, kind: "text", z: zs[i]!, x: Math.round(box.x), y, w: width, h, rot: 0, text: part });
+        y += h + 16;
+      });
+      // Verbindungen zur Tinte zeigen danach auf den Text; eine zwischen zwei gelesenen Strichen hat keine Enden mehr.
+      for (const c of this.session.objects) {
+        if (!isConnector(c)) continue;
+        const from = ids.has(c.from.id), to = ids.has(c.to.id);
+        if (from && to) ops.remove(c.id);
+        else if (from) ops.patch(c.id, { from: { ...c.from, id: fresh[0]! } });
+        else if (to) ops.patch(c.id, { to: { ...c.to, id: fresh[0]! } });
+      }
+      for (const id of ids) ops.remove(id);
+    });
+    if (!done) return false;
+    this.select(fresh, { quiet: true });
+    this.announcement = "Converted to text";
+    this.changed();
+    return true;
+  }
+
   /** Text der Auswahl in Leserichtung; leer bei bloßer Tinte (Handschrift liest hier niemand). */
   get selectionText(): string { return boardSelectionText(this.session.objects, this.selection); }
 
@@ -978,7 +1033,7 @@ export class BoardController {
     const c = at ?? screenToWorld(this.camera, { x: this.viewport.w / 2, y: this.viewport.h / 2 });
     // Sehr langer Text steht in mehreren Objekten untereinander, nichts fällt weg (Astra, E13-009).
     const parts = splitText(value), zs = frontZs(this.session.objects, parts.length);
-    const heights = parts.map((part) => Math.ceil(boardTextHeight(part, TEXT_WIDTH) ?? part.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 38)), 0) * TEXT_LINE));
+    const heights = parts.map((part) => textHeight(part, TEXT_WIDTH));
     let y = Math.round(parts.length > 1 ? c.y : c.y - heights[0]! / 2);
     const objs: WBObject[] = parts.map((part, i) => {
       const top = y;

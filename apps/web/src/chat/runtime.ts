@@ -44,7 +44,7 @@ export function turnOutcome(events: readonly StoredChatEvent[]): { status: "done
 }
 
 /** BSD-160 / ADR 0007: jeder Chat-Turn ist ein Run (Verbrauch in €, Modell, Chat) – fürs Budget und die Übersicht. */
-export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }, waits: readonly number[] = [2000, 15_000, 60_000]) {
+export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID?: string; prompt: string; events: readonly StoredChatEvent[] }, waits: readonly number[] = [2000, 15_000, 60_000]) {
   const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
   let model: string | undefined, result = "";
   for (const e of t.events) {
@@ -62,7 +62,7 @@ export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { ch
   const end = t.events.findLast((e) => e.type === "result") as Extract<ChatEvent, { type: "result" }> | undefined;
   if (end?.text.trim() && (!result.trim() || !end.text.includes(result.trim()))) result = end.text;
   const run = { op: "createRun" as const, id: makeRecordID(), data: {
-    kind: "chat" as const, status, agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", chatID: t.chatID, usage,
+    kind: "chat" as const, status, agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", ...(t.chatID ? { chatID: t.chatID } : {}), usage,
     ...(model ? { model } : {}), result: (reason ?? result).slice(0, 280),
   } };
   // Sonst fehlten Verbrauch und Kosten im Budget. Dieselbe Kennung: Ein Versuch, der doch ankam, zählt nicht doppelt (Astra, E4-024).
@@ -121,6 +121,7 @@ export function chatController(client: StoreClient): ChatController {
       webRefusal, keepWaiting,
       paths: async (ids) => (await Promise.all(ids.map((id) => client.chatPagePaths(id)))).flat(),
       onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
+      onPictureTurn: (events) => void recordChatRun(client, { prompt: "Read handwriting", events }).catch(() => undefined),
       // BSD-245: die globalen Regeln (Einstellungen → Main agent) gelten auch im Chat, mit Pfad-Regeln.
       rules: async () => {
         const [main] = await Promise.all([client.agents<AgentData>({ op: "main" }), loadCompanyRules(client)]);
@@ -185,13 +186,17 @@ export function chatController(client: StoreClient): ChatController {
     (globalThis as { __basedChat?: unknown }).__basedChat = {
       controller: shared,
       /** Antworten nach Skript (ein Skript für jeden Turn); `delayMs` zwischen Stücken. */
-      useScript(script: ScriptStep[] | ScriptStep[][], delayMs = 0) {
+      useScript(script: ScriptStep[] | ScriptStep[][], delayMs = 0, imageInput = false) {
         const turns = Array.isArray(script[0]) ? (script as ScriptStep[][]) : [script as ScriptStep[]];
         // Je Turn eine neue Engine: der Zähler der Turns liegt deshalb hier.
         let n = 0;
         shared!.setEngineFactory((ctx) => {
           const steps = turns[Math.min(n++, turns.length - 1)]!;
-          return new ScriptedEngine({ script: steps, tools: ctx.tools, policy: ctx.policy, delayMs });
+          const engine = new ScriptedEngine({ script: steps, tools: ctx.tools, policy: ctx.policy, delayMs });
+          // Für Aufrufe mit Bild (BSD-268): Die Anfragen bleiben zum Nachsehen stehen.
+          if (!imageInput) return engine;
+          (globalThis as { __basedPictures?: unknown }).__basedPictures = engine.requests;
+          return Object.assign(engine, { imageInput });
         });
       },
       useModel() {

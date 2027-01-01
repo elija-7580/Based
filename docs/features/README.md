@@ -106,6 +106,8 @@ Entwicklungsbranch · `/drawing` legt ein Board mitten in die Seite, „Open as 
 
 Entwicklungsbranch · Was mit dem Lasso umkreist ist, bekommt ein Menü: „Clean up shapes“ macht aus wackligen Strichen saubere Formen, „Turn into page“ legt den Inhalt auf eine eigene Seite, „Link a page“ verbindet eine Seite damit, „Ask“ nimmt den Text in den Chat mit. Dieselben Einträge stehen im Rechtsklick-Menü, auf iPhone und Android ohne „Ask“. Was gerade nicht geht, fehlt. [Code](../../packages/editor/src/whiteboard/LassoMenu.tsx) · [Prüfung](../../packages/editor/test/whiteboard-lasso.test.ts)
 
+Entwicklungsbranch · „Read handwriting“ im selben Menü liest Stiftstriche mit einem verbundenen Modell, das Bilder versteht. Vorher steht da, welches Modell das Bild bekommt; gesendet wird erst mit „Read“, und nur die gewählten Striche. „Convert to text“ tauscht die Tinte gegen Text, ⌘Z holt sie zurück. Abos und Agentenprogramme sind ausgenommen, weil ihre Sitzungen eigene Werkzeuge haben. Wie gut ein Modell liest, misst [measure.mjs](../../scripts/handwriting/measure.mjs); ein Ergebnis mit echter Handschrift fehlt noch. [Code](../../packages/editor/src/handwriting/reader.ts) · [Prüfung](../../packages/editor/test/handwriting.test.ts) · [Modellwahl](../../apps/web/src/chat/pictureTurn.test.ts)
+
 ## Dateien und Drive
 
 Dateien ablegen, Bilder und PDF ansehen, externe Speicher und freigegebene Rechnerordner durchsuchen. Der ausgewählte Rechner bestimmt die Quelle.

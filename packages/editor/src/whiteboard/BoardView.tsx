@@ -17,7 +17,11 @@ import { PASTE_TEXT_MAX } from "./controller.js";
 import { drawBoardObjects, drawBoardOverlay, drawLiveInk, drawMinimap, fillToken, highlightToken, penToken, readBoardTheme, type BoardTheme } from "./render.js";
 import { BoardSession } from "./session.js";
 import { boardCameras as cameras, COLOR_NAMES, EDIT_TYPE, fitLayers, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES, type InkPreset } from "./surface.js";
-import { boardSelectionActions, LassoMenu, placeLassoMenu, type BoardAsk } from "./LassoMenu.js";
+import { boardSelectionActions, LassoMenu, placeLassoMenu, placeReading, type BoardAsk } from "./LassoMenu.js";
+import { ReadingPanel } from "./ReadingPanel.js";
+import { InkReading } from "../handwriting/reading.js";
+import { renderInkPicture } from "../handwriting/picture.js";
+import type { HandwritingReader } from "../handwriting/reader.js";
 import "./board.css";
 
 export interface BoardViewProps {
@@ -43,6 +47,8 @@ export interface BoardViewProps {
   notify?: (text: string) => void;
   /** „Ask“ zur Auswahl: öffnet den Chat damit. Ohne fehlt der Eintrag. */
   onAsk?: ((ask: BoardAsk) => void) | undefined;
+  /** Liest Handschrift (BSD-268). Ohne fehlt „Read handwriting“. */
+  handwriting?: HandwritingReader | undefined;
   /** Board mitten in einer Seite (Elija 18.11.): gesperrter Ausschnitt und Zugriff auf die Kamera zum Sperren. */
   embed?: BoardEmbed | undefined;
   /** Die Suche „Find in page“ der App: das Board zeichnet seinen Text auf eine Fläche, im DOM steht er nicht. */
@@ -70,6 +76,7 @@ interface FileHost {
   pickPage?: (() => Promise<string | undefined>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined;
   openPage?: ((pageID: string) => void) | undefined;
   ask?: ((ask: BoardAsk) => void) | undefined;
+  handwriting?: HandwritingReader | undefined;
   keepOpen?: (() => () => void) | undefined; notify?: ((text: string) => void) | undefined;
   /** Dateien auf ein Board legen, das gerade nicht mehr offen ist. */
   late?: (files: BoardFile[], at: Point | undefined, view: { camera: Camera; viewport: { w: number; h: number } }) => string[];
@@ -207,7 +214,7 @@ const modKey = (key: string) => (isApple() ? `⌘${key}` : `Ctrl+${key}`);
 /** Safari meldet Pinch als eigene Gesten-Ereignisse (kein Strg+Rad). */
 interface GestureEvent extends UIEvent { scale: number; clientX: number; clientY: number }
 
-export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, onAsk, embed, bindFind }: BoardViewProps) {
+export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, onAsk, handwriting, embed, bindFind }: BoardViewProps) {
   const embedCamera = useRef(embed?.camera);
   embedCamera.current = embed?.camera;
   const openPage = useRef(onOpenPage);
@@ -223,7 +230,7 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
     } finally { controller.destroy(); session.destroy(); }
   };
   const host = useRef<FileHost>({ upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage });
-  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, ask: onAsk, keepOpen, notify, late };
+  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, ask: onAsk, handwriting, keepOpen, notify, late };
   useEffect(() => {
     const session = new BoardSession(store, pageID);
     const controller = new BoardController(session, {
@@ -643,9 +650,19 @@ function BoardSurface({ store, ctl, host, pageID, titles }: { store: WorkspaceSt
     };
   }, [ctl, session]);
 
+  // „Read handwriting“: gilt den Strichen von eben. Eine andere Auswahl oder ein anderes Werkzeug schließt und bricht ab.
+  const [reading, setReading] = useState<{ run: InkReading; ink: readonly WBShape[]; selection: ReadonlySet<string> }>();
+  const readInk = (reader: HandwritingReader) => (ink: readonly WBShape[]) => {
+    const run = new InkReading(reader, () => renderInkPicture(ctl.strokesOf(ink)));
+    setReading({ run, ink, selection: ctl.selection });
+    void run.prepare();
+  };
+  const readingNow = reading && reading.selection === ctl.selection && ctl.tool === "select" ? reading : undefined;
+  useEffect(() => { if (reading && !readingNow) setReading(undefined); }, [reading, readingNow]);
+  useEffect(() => (reading ? () => reading.run.close() : undefined), [reading]);
   /** Was mit der Auswahl geht (BSD-268): nach dem Lasso als Leiste, sonst im Rechtsklick-Menü. */
   const selectionActions = () => boardSelectionActions(ctl, {
-    store, pageID, pickPage: host.current.pickPage, titleOf: (id) => host.current.titles?.get(id), onAsk: host.current.ask, focus: () => root.current?.focus({ preventScroll: true }),
+    store, pageID, pickPage: host.current.pickPage, titleOf: (id) => host.current.titles?.get(id), onAsk: host.current.ask, onRead: host.current.handwriting && readInk(host.current.handwriting), focus: () => root.current?.focus({ preventScroll: true }),
   });
   const openPageOf = (id: string) => host.current.openPage?.(id);
   // Rechtsklick: Based-Menü mit den Befehlen für die Auswahl (nie das Systemmenü).
@@ -701,7 +718,7 @@ function BoardSurface({ store, ctl, host, pageID, titles }: { store: WorkspaceSt
   } : undefined;
   // Menü nach dem Lasso: unter der Auswahl, auch unter der Farbleiste, wenn die schon dort liegt; nie in der Werkzeugleiste.
   const lassoActions = ctl.lassoed && ctl.tool === "select" && !ctl.busy ? selectionActions() : [];
-  const lassoBounds = lassoActions.length ? ctl.scene().selectionBounds : undefined;
+  const lassoBounds = (lassoActions.length || readingNow) && !ctl.busy ? ctl.scene().selectionBounds : undefined;
   const lassoAt = lassoBounds ? placeLassoMenu(ctl, lassoBounds, selBar !== undefined) : undefined;
   const empty = session.objects.length === 0 && !ctl.editing;
   const slideCount = session.objects.reduce((n, o) => n + (o.kind === "frame" ? 1 : 0), 0);
@@ -833,7 +850,8 @@ function BoardSurface({ store, ctl, host, pageID, titles }: { store: WorkspaceSt
           ])}
         </div>
       ) : null}
-      {lassoAt ? <LassoMenu actions={lassoActions} {...lassoAt} act={act} /> : null}
+      {lassoBounds && readingNow ? <ReadingPanel reading={readingNow.run} at={placeReading(ctl, lassoBounds, selBar !== undefined)} onClose={() => act(() => setReading(undefined))}
+        onConvert={(text) => act(() => { ctl.convertToText(readingNow.ink, text); setReading(undefined); })} /> : lassoAt ? <LassoMenu actions={lassoActions} {...lassoAt} act={act} /> : null}
       <div className="wb-pill wb-tools" role="toolbar" aria-label="Board tools">
         {BOARD_TOOLS.flatMap((t) => [
           ...(t.group ? [<span key={`${t.id}-sep`} className="wb-sep" aria-hidden="true" />] : []),

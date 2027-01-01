@@ -647,7 +647,7 @@ test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpf
   await expect(board).toHaveAttribute("data-objects", "1");
   await page.keyboard.press("l");
   await circle(c.x - 300, c.y - 160, 230, 170);
-  await expect(menu.getByRole("button")).toHaveText(["Clean up shapes", "Turn into page", "Link a page"]); // kein „Ask“: Tinte hat keinen Text
+  await expect(menu.getByRole("button")).toHaveText(["Read handwriting", "Clean up shapes", "Turn into page", "Link a page"]); // kein „Ask“: Tinte hat keinen Text
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
   await menu.getByRole("button", { name: "Clean up shapes" }).click();
@@ -691,6 +691,79 @@ test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpf
   await expect(board).toHaveAttribute("data-objects", "4"); // Karte, Tinte, neue Karte, Verbindung
   await page.keyboard.press("ControlOrMeta+z");
   await expect(board).toHaveAttribute("data-objects", "2");
+});
+
+// BSD-268: Handschrift lesen, mit nachgestellter Antwort. Gesendet wird erst nach „Read“, und nur die gewählten Striche.
+test("Handschrift: Modell steht da, „Read“ schickt ein Bild der Auswahl, „Convert to text“ tauscht, ⌘Z holt die Tinte zurück", async ({ page, browserName }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  await board.focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(c.x - 260, c.y - 60, 8));
+  await stroke(page, curve(c.x + 160, c.y + 120, 8)); // bleibt draußen
+  const lasso = async () => {
+    await page.keyboard.press("l");
+    await stroke(page, [[c.x - 300, c.y - 110], [c.x - 110, c.y - 110], [c.x - 110, c.y - 10], [c.x - 300, c.y - 10], [c.x - 300, c.y - 110]]);
+    await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Read handwriting" }).click();
+  };
+  const panel = page.getByTestId("board-reading");
+
+  // Ohne Modell: ein Satz, was zu tun ist.
+  await lasso();
+  await expect(panel).toHaveAttribute("data-step", "blocked");
+  await expect(panel.locator(".based-selection-note")).not.toBeEmpty();
+  await expect(panel.getByRole("button")).toHaveText(["Close"]);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  const answer = (script: unknown) => page.evaluate((s) => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number, images: boolean): void } }).__basedChat.useScript(s, 0, true), script);
+  await answer([[{ fail: "HTTP 529" }], [{ text: "<transcript>- Müller anrufen\n- Raum [?] buchen</transcript>" }]]);
+  await page.keyboard.press("Escape");
+  await lasso();
+  await expect(panel.locator(".based-selection-note")).toHaveText("Based sends a picture of the selected strokes to Test model.");
+  expect(await page.evaluate(() => "__basedPictures" in globalThis)).toBe(false); // noch nichts gesendet
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-reading-ready-light.png` });
+  await page.keyboard.press("Enter");
+  await expect(panel).toHaveAttribute("data-step", "failed");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("document")).toHaveText("- Müller anrufen\n- Raum [?] buchen");
+  await expect(panel.locator(".based-selection-note")).toContainText("could not read");
+  await page.mouse.move(0, 0);
+  expect(await overflows(page)).toEqual([]);
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-reading-light.png` });
+
+  // Das Bild: weiß mit dunklen Strichen, so groß wie die Auswahl, ohne den zweiten Strich.
+  const seen = await page.evaluate(async () => {
+    const [request] = (globalThis as unknown as { __basedPictures: { images: { data: string }[]; history?: unknown }[] }).__basedPictures;
+    const img = new Image();
+    img.src = "data:image/png;base64," + request!.images[0]!.data;
+    await img.decode();
+    const cv = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }), x = cv.getContext("2d")!;
+    x.drawImage(img, 0, 0);
+    const px = x.getImageData(0, 0, img.width, img.height).data;
+    let dark = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i]! < 90) dark++;
+    return { images: request!.images.length, history: request!.history, w: img.width, h: img.height, corner: px[0], dark: dark / (px.length / 4) };
+  });
+  expect(seen).toMatchObject({ images: 1, corner: 255 });
+  expect(seen.history).toBeUndefined();
+  expect(seen.w).toBeLessThan(3 * 220);
+  expect(seen.h).toBeLessThan(3 * 160);
+  expect(seen.dark).toBeGreaterThan(0.005);
+  expect(seen.dark).toBeLessThan(0.3);
+
+  await panel.getByRole("button", { name: "Convert to text" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(board.locator(".wb-live")).toHaveText("Converted to text");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await page.keyboard.press("Escape");
+  await lasso(); // die Tinte liegt wieder da
+  await expect(panel).toBeVisible();
 });
 
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.

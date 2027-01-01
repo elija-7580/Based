@@ -11,6 +11,7 @@ import { slots } from "../slots.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
 import { useAskChat } from "../chat/askMarked.js";
+import { useHandwriting } from "../chat/handwriting.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 
 const Depth = createContext(0);
@@ -51,6 +52,7 @@ export function EmbeddedBoard({ client, pageID, onOpenPage, embed }: { client: S
   const depth = useContext(Depth);
   const { store, failed } = useReplica(client, pageID);
   const titles = useSyncExternalStore(client.subscribe, () => client.getState().titles);
+  const handwriting = useHandwriting(client);
   const marked = useAskChat(pageID, client, useSyncExternalStore(aiSetting.subscribe, aiSetting.get));
   if (failed) return <p className="t-desc">This board can't be shown here.</p>;
   if (!store) return <p className="t-desc" aria-busy="true">Loading…</p>;
@@ -58,7 +60,7 @@ export function EmbeddedBoard({ client, pageID, onOpenPage, embed }: { client: S
   const files = assets();
   return (
     <Depth.Provider value={depth + 1}>
-      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} embed={embed}
+      <BoardView store={store} pageID={pageID} readOnly={store.isReadOnly} onOpenPage={onOpenPage} pageTitles={titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })} onAsk={marked?.onAskBoard} handwriting={handwriting} embed={embed}
         renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
         {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />
     </Depth.Provider>
