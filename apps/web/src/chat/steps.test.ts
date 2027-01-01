@@ -117,9 +117,9 @@ describe("Schritte eines Agenten am Server", () => {
     const part = (id: string, title: string) => tool(id, "mcp__based__trash_page", { input: { kind: "execute" }, output: "```\n" + asked(title) + "\n```" });
     expect(requestOf(part("1", "Move to Trash: “Old list”"))).toEqual({ id: ID, title: "Move to Trash: “Old list”" });
     expect(requestOf(tool("2", "based: trash_page", { output: `Already asked (request ${ID}); the request is still pending. Check with get_run.` }))).toEqual({ id: ID, title: "" });
-    expect(groupSteps([part("1", "A"), part("2", "B"), part("3", "C")]).map((g) => [g.label, g.parts.length])).toEqual([
-      ["Asked for approval", 1], ["Asked for approval", 1], ["Asked for approval", 1],
-    ]);
+    const groups = groupSteps([part("1", "A"), part("2", "B"), part("3", "C")]);
+    expect(groups).toHaveLength(3);
+    expect(groups.every((group) => group.label === "Asked for approval" && group.parts.length === 1)).toBe(true);
   });
 
   it("liest keine Rückfrage aus fremdem Text", () => {
