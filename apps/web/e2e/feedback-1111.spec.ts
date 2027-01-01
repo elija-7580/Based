@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openMoreArea } from "./more-areas.js";
+import { userSelect } from "./user-select.js";
 
 // Feedback vom 11.11.: (1) die Icon-Zeile im Fuß der Seitenleiste verschwand bei schmaler Leiste, (2) die Seitenleiste
 // ließ sich nicht sichtbar ausblenden (nur ⌘\, das es auf deutschen Tastaturen nicht gibt), (3) Home konnte keine Seite
@@ -137,7 +138,7 @@ test("Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-
   await ready(page);
   const id = await command<string>(page, { op: "createPage", title: "Copy me" });
   const selected = () => page.evaluate(() => String(getSelection()));
-  const select = (css: string) => page.locator(css).first().evaluate((el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect);
+  const select = (css: string) => userSelect(page.locator(css).first());
 
   // Abschnittstitel, Seitenzeile, Navigation, Fuß: Dreifachklick und „alles markieren“ nehmen nichts davon mit
   const section = nav(page).getByText("Private", { exact: true });
@@ -161,12 +162,21 @@ test("Oberfläche lässt sich nicht markieren (Seitenleiste, Fuß, Einstellungs-
 
   // Seite: Inhalt bleibt markierbar; das Suchfeld (liegt in einem Bedienelement) auch
   await page.goto(`/#page-${id}`);
-  await expect(page.getByTestId("page-content")).toBeVisible();
-  expect(await select("[data-testid=page-content]")).not.toBe("none");
+  const content = page.getByTestId("page-content");
+  await expect(content).toBeVisible();
+  // Vor der Textauswahl prüfen, denn ⌘K öffnet bei markiertem Text den Linkdialog.
   await page.keyboard.press("ControlOrMeta+k");
   const field = page.getByLabel("Search pages");
   await expect(field).toBeVisible();
-  expect(await field.evaluate((el) => getComputedStyle(el).userSelect || getComputedStyle(el).webkitUserSelect)).not.toBe("none");
+  expect(await userSelect(field)).toBe("text");
+  await field.press("Escape");
+  await expect(field).toBeHidden();
+  await content.getByTestId("block-editor-tail").click();
+  await page.keyboard.type("Selectable");
+  const text = content.getByText("Selectable", { exact: true });
+  expect(await userSelect(text)).toBe("text");
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(await selected()).toBe("Selectable");
 });
 
 test("Feedback 14. 11.: Home in den Einstellungen per Suche wählen (Tippfehler und Pfad finden), zurücksetzen", async ({ page }) => {
