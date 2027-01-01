@@ -17,7 +17,7 @@ import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { CellView } from "../cells/CellView.js";
 import { ClearSearch, InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
-import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
+import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, BasedRowToggle, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
 import { columnWidth, fillWidths, fitColumns, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, subKey, taskWidths, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
@@ -116,11 +116,9 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           {depth !== undefined && p.type === "title" && (
             <span className="dbui-sub" style={{ marginInlineStart: `calc(var(--space-5) * ${Math.min(depth, MAX_INDENT)})` }}>
               {kids > 0 && (
-                <button type="button" className="dbui-sub-toggle" tabIndex={-1} aria-expanded={!folded} aria-label={`${folded ? "Expand" : "Collapse"} ${rowTitle(row)}`}
-                  data-tip={`${folded ? "Show" : "Hide"} ${kids} ${kids === 1 ? "sub-item" : "sub-items"} (${visibleKeys(folded ? "Alt+ArrowRight" : "Alt+ArrowLeft")})`}
-                  onClick={(e) => { e.stopPropagation(); onFold(row.id); }}>
-                  <Icon name={folded ? "chevronRight" : "chevronDown"} size={14} />
-                </button>
+                <BasedRowToggle className="dbui-sub-toggle" open={!folded} label={`${folded ? "Expand" : "Collapse"} ${rowTitle(row)}`}
+                  tooltip={`${folded ? "Show" : "Hide"} ${kids} ${kids === 1 ? "sub-item" : "sub-items"} (${visibleKeys(folded ? "Alt+ArrowRight" : "Alt+ArrowLeft")})`}
+                  icon={<Icon name={folded ? "chevronRight" : "chevronDown"} size={14} />} onToggle={() => onFold(row.id)} />
               )}
             </span>
           )}
