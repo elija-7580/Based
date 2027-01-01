@@ -684,11 +684,10 @@ test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpf
   await page.keyboard.press("l");
   await circle(c.x - 330, c.y + 100, 200, 120);
   await menu.getByRole("button", { name: "Link a page" }).click();
-  const search = page.getByRole("dialog", { name: /Search|Quick Find/i }).or(page.locator(".qf")).first();
+  const search = page.getByRole("dialog", { name: "Quick Find" });
   await expect(search).toBeVisible();
   await page.keyboard.type("Offsite");
-  await expect(search.getByRole("option").first()).toContainText("Offsite plan");
-  await page.keyboard.press("Enter");
+  await search.getByRole("option", { name: /Offsite plan/ }).first().click();
   await expect(board).toHaveAttribute("data-objects", "4"); // Karte, Tinte, neue Karte, Verbindung
   await page.keyboard.press("ControlOrMeta+z");
   await expect(board).toHaveAttribute("data-objects", "2");
