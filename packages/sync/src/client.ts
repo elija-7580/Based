@@ -33,7 +33,7 @@ import {
 } from "@based/core";
 import { GONE_KEY, GoneOnServer, type GoneItem } from "./gone-on-server.js";
 import { RequestLimits, withDeadline } from "./deadline.js";
-import { baseID, baseKey, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
+import { baseID, baseKey, FIRST_PUSH_KEY, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
 
 export const PUSHED_KEY = "sync.v2.pushed";
 export const PULLED_KEY = "sync.v2.pulled";
@@ -159,7 +159,7 @@ export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync serve
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
 const SCOPE_KEY = "sync.v2.scope";
-const SERVER_CURSOR_KEYS = [SCOPE_KEY, PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, CATCH_UP_KEY, GONE_KEY];
+const SERVER_CURSOR_KEYS = [SCOPE_KEY, PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, CATCH_UP_KEY, FIRST_PUSH_KEY, GONE_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -432,7 +432,7 @@ const MERGE_LOOKS = 3;
 const UNSEEN_TRIES = 20;
 /** So viele Stände je Block merkt sich das Gerät (wer lange tippt, schickt viele). */
 const BASES_PER_BLOCK = 8;
-/** Größere erste Pushs (vorhandener Workspace) merken sich nichts: Das wäre je Block eine Zeile mehr. */
+/** Größere erste Pushs (vorhandener Workspace) merken sich nicht jeden Block: Das wäre je Block eine Zeile mehr. */
 const FIRST_PUSH_BASES = 200;
 /** Ab so vielen gemerkten Blöcken wird vergessen, was seit `BASE_KEEP_MS` beim Server liegt. */
 const BASES_KEPT = 200;
@@ -1740,7 +1740,9 @@ export class SyncClient {
     const edited = this.persistence.editedBlocks();
     // Vor dem ersten Push dieses Geräts ist alles hier Entstandene neu; angelegt wurde es, bevor es einen Server gab
     // (nach einem Serverwechsel beginnt der Cursor auch bei 0, aber neu ist dann nichts)
-    const fresh = this.persistence.metaInt(PUSHED_KEY) === 0 && this.persistence.metaInt(PUSH_ALL_KEY) === 0 && records.length <= FIRST_PUSH_BASES;
+    const neverPushed = this.persistence.metaInt(PUSHED_KEY) === 0 && this.persistence.metaInt(PUSH_ALL_KEY) === 0, fresh = neverPushed && records.length <= FIRST_PUSH_BASES;
+    // Auch ein großer: Erst was davon geändert wird, bevor die Antwort da ist, bekommt eine Zeile (`keepBases`)
+    if (neverPushed && this.persistence.metaInt(PULLED_KEY) === 0 && this.persistence.meta(FIRST_PUSH_KEY) === undefined) this.persistence.setMeta(FIRST_PUSH_KEY, String(this.persistence.maxSeq()));
     if (edited.size === 0 && !fresh) return;
     const all = new Map<string, BlockBase[]>();
     for (const r of records) {

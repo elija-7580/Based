@@ -62,6 +62,8 @@ applies in both directions:
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
+  The very first push counts too: a block edited before its reply arrived keeps the version from before that edit as
+  "not confirmed" (`meta sync.v2.firstPush`), because other devices may already have it from the server.
 - **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
   the server takes no part. A client from before keeps taking the later cell or event as a whole.
   - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed

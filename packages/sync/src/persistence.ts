@@ -97,6 +97,11 @@ const LIVE_KEPT = 200;
 const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
+/**
+ * Letzte Änderungsnummer beim allerersten Push dieser Datei. Was bis dahin hier stand und noch nicht bestätigt ist, kennt der
+ * Server höchstens von hier: Wird es geändert, während die Antwort aussteht, ist der Stand davor der Ausgangsstand.
+ */
+export const FIRST_PUSH_KEY = "sync.v2.firstPush";
 /** Steht, solange nach einem Serverwechsel noch nicht alles hinausging (`PUSH_ALL_KEY` in client.ts). */
 const START_OVER_KEY = "sync.v2.pushAll";
 const PUSH_CURSOR_KEY = "sync.v2.pushed";
@@ -600,7 +605,8 @@ export class SqlitePersistence implements Persistence {
       }
       return;
     }
-    if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
+    const firstPush = this.metaInt(FIRST_PUSH_KEY);
+    if (upserts.length > BASE_MAX_WRITE || (this.meta(BOUND_SERVER_KEY) === undefined && firstPush === 0)) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
     // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
     const startOver = this.metaInt(START_OVER_KEY) > 0;
@@ -617,7 +623,10 @@ export class SqlitePersistence implements Persistence {
       }
       if (startOver) continue;
       const e = this.change(keyOf(r.kind, r.data.id));
-      if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
+      // Hier entstanden und noch nicht bestätigt. Aus dem ersten Push kann der Server den Stand trotzdem schon haben, und
+      // andere von ihm: ohne ihn überschriebe der nächste Push deren Änderung ungesehen. Sonst ist offen, was dort steht.
+      const unconfirmed = e?.local === true && e.seq > pushed;
+      if (unconfirmed && (r.kind !== "block" || e.derived || e.seq > firstPush)) continue;
       let before: unknown;
       try {
         before = JSON.parse(text);
@@ -626,7 +635,7 @@ export class SqlitePersistence implements Persistence {
       }
       // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
       if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
-      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before }]));
+      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before, ...(unconfirmed ? { open: true } : {}) }]));
       ids.add(id);
     }
   }
