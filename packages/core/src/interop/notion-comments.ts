@@ -57,6 +57,8 @@ export interface NotionCommentsState {
   /** Titel nicht lesbarer Seiten (höchstens `MAX_TITLES`) und ihre Gesamtzahl. */
   unreadable: string[];
   unreadablePages: number;
+  /** Offene Seiten, die es in diesem Workspace nicht (mehr) gibt. Fehlt in älteren Ständen. */
+  missingPages?: number;
 }
 
 export interface NotionCommentsTarget {
@@ -108,14 +110,14 @@ const isMissing = (e: unknown) => e instanceof NotionAPIError && (e.kind === "no
 
 const newState = (scope: NotionCommentScope, pageIDs: string[], rows: number): NotionCommentsState => ({
   version: 1, phase: "running", scope, todo: pageIDs, total: pageIDs.length, rows, added: 0, updated: 0, unanchored: 0, unknownBlocks: 0,
-  attachments: 0, omitted: 0, shortened: 0, unreadableBlocks: 0, unreadable: [], unreadablePages: 0,
+  attachments: 0, omitted: 0, shortened: 0, unreadableBlocks: 0, unreadable: [], unreadablePages: 0, missingPages: 0,
 });
 
 /** Kommentare einer Seite lesen und schreiben; gibt den Stand danach zurück. Ein Fehler lässt die Seite offen. */
 async function importPage(client: NotionClient, target: NotionCommentsTarget, s: NotionCommentsState, pageID: string): Promise<NotionCommentsState> {
   const todo = s.todo.filter((x) => x !== pageID);
   const page = await target.page(pageID, s.scope === "blocks");
-  if (page === undefined) return { ...s, todo };
+  if (page === undefined) return { ...s, todo, missingPages: (s.missingPages ?? 0) + 1 };
   const lost: Losses = { attachments: s.attachments, omitted: s.omitted, shortened: s.shortened };
   const read = async (id: string) => (await client.comments(id)).flatMap((c) => readComment(c, id, pageID, lost) ?? []);
   let comments: NotionComment[];
@@ -173,6 +175,8 @@ export function notionCommentsReport(s: NotionCommentsState): string[] {
   if (s.unknownBlocks > 0) out.push(`Comments on ${many(s.unknownBlocks, "text block")} from the export couldn't be checked, because the export doesn't name them.`);
   if (s.unanchored > 0) out.push(`${many(s.unanchored, "comment")} had no clear place in the text and ${s.unanchored === 1 ? "is" : "are"} on the whole page.`);
   if (s.unreadablePages > 0) out.push(`Comments couldn't be read on ${many(s.unreadablePages, "page")}: ${s.unreadable.map((t) => `“${t}”`).join(", ")}${s.unreadablePages > s.unreadable.length ? " and more" : ""}.`);
+  const gone = s.missingPages ?? 0;
+  if (gone > 0) out.push(`${many(gone, "page")} ${gone === 1 ? "is" : "are"} no longer in this workspace, so ${gone === 1 ? "its" : "their"} comments were not read.`);
   if (s.unreadableBlocks > 0) out.push(`Comments couldn't be read on ${many(s.unreadableBlocks, "text block")}.`);
   if (s.attachments > 0) out.push(`${many(s.attachments, "attachment")} in comments ${s.attachments === 1 ? "was" : "were"} not imported.`);
   if (s.omitted > 0) out.push(`${many(s.omitted, "empty or deleted comment")} left out.`);

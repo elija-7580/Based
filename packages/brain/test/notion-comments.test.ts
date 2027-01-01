@@ -113,6 +113,18 @@ describe("Notion-Kommentare", () => {
     expect(talk()).toHaveLength(3);
   });
 
+  it("offene Seiten, die hier nicht mehr da sind, nennt der Bericht mit ihrer Zahl", async () => {
+    const w = talkWorld(), { store, run, resume } = await imported(w);
+    w.canReadComments = false;
+    const open = await run();
+    w.canReadComments = true;
+    trashPages(store, [IDS.HOME]);
+    const s = await resume(), left = open.todo.length - (w.get("comments") - 1);
+    expect(left).toBeGreaterThan(0);
+    expect(s.missingPages).toBe(left);
+    expect(notionCommentsReport(s).join("\n")).toMatch(new RegExp(`${left} pages? .*no longer in this workspace`));
+  });
+
   it("Based gewinnt: Gelöschtes kommt nicht zurück, Erledigtes bleibt erledigt, eigene Antworten bleiben", async () => {
     const w = talkWorld(), { store, run, talk } = await imported(w);
     await run();

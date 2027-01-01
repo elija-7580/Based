@@ -4,7 +4,7 @@
 // Offene Kommentare aus Notion (#900): Auswahl und Stand im Import-Dialog. Der Ablauf liegt in worker/notionCommentsClient.ts.
 import { notionCommentsReport, type NotionCommentScope } from "@based/core";
 import { BasedButton, BasedCheck } from "@based/ui/astryx";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { describeNotionError, notionBaseURL, notionTestRate, notionToken, notionTransport } from "../shell/notionTransport.js";
 import type { StoreClient } from "../worker/client.js";
 import { notionComments } from "../worker/notionCommentsClient.js";
@@ -21,10 +21,12 @@ export function CommentsOption({ scope, onChange }: { scope: NotionCommentScope 
 /** Stand der Kommentare, solange es einen gibt. `token`: gerade eingegeben, sonst gilt der gespeicherte. */
 export function CommentsStatusNote({ client, token }: { client: StoreClient; token?: string | undefined }) {
   const status = useSyncExternalStore(notionComments.subscribe, notionComments.getStatus);
+  const [needsToken, setNeedsToken] = useState(false);
   if (status.k === "idle") return null;
   const s = status.state, done = s ? s.total - s.todo.length : 0;
   const resume = async () => {
     const t = token?.trim() || ((await notionToken.get()) ?? "");
+    setNeedsToken(!t);
     if (!t) return;
     await notionComments.start({ client, token: t, transport: await notionTransport(), baseURL: notionBaseURL(), requestsPerSecond: notionTestRate() });
   };
@@ -36,6 +38,8 @@ export function CommentsStatusNote({ client, token }: { client: StoreClient; tok
     <div className="t-meta">{status.k === "done" ? "Comments" : status.k === "blocked" ? "Comments need permission" : "Comments aren’t finished"}</div>
     {status.k === "error" ? <p className="dialog-error">{describeNotionError(status.error, { customBase: notionBaseURL() !== undefined })}</p> : null}
     {s ? <ul className="t-desc">{notionCommentsReport(s).map((line) => <li key={line}>{line}</li>)}</ul> : null}
+    {status.unsaved && status.k !== "done" ? <p className="t-desc">There’s no room on this device to remember what’s left. Continue before you close Based.</p> : null}
+    {needsToken ? <p className="dialog-error" role="alert">No integration token is saved on this device. Enter it under “Import from Notion”, then continue the comments there.</p> : null}
     <div className="dialog-actions">
       <BasedButton label={status.k === "done" ? "Hide" : "Skip comments"} variant="ghost" onClick={() => notionComments.dismiss()} />
       {status.k !== "done" && s ? <BasedButton label="Continue comments" variant="secondary" onClick={() => void resume()} /> : null}

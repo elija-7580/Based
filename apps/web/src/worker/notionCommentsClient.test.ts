@@ -12,7 +12,7 @@ import { COMMENTS_STATE_KEY, NotionCommentsManager } from "./notionCommentsClien
 const P = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const settled = async (m: NotionCommentsManager) => { await expect.poll(() => m.getStatus().k).not.toBe("running"); return m.getStatus(); };
 
-function world(opts: { status?: number } = {}) {
+function world(opts: { status?: number; gone?: string[] } = {}) {
   const map = new Map<string, string>(), asked: string[] = [], written: string[] = [];
   let hold: Promise<void> | undefined;
   const kv = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
@@ -29,6 +29,7 @@ function world(opts: { status?: number } = {}) {
     agents: (a: Extract<AgentAction, { op: "notionComments" }>) => {
       const c = a.call;
       if (c.k === "pages") return Promise.resolve({ pageIDs: c.ids ?? [P(8), P(9)], rows: 0 });
+      if (c.k === "page" && opts.gone?.includes(c.id)) return Promise.resolve(undefined);
       if (c.k === "page") return Promise.resolve({ title: "Page", blockIDs: [], unknownBlocks: 0 });
       written.push(c.pageID);
       return Promise.resolve({ added: c.comments.length, updated: 0, unanchored: 0 });
@@ -110,4 +111,53 @@ it("wartet auf den Hybridimport; hält er an, gibt es keine Anfrage und der Wuns
   expect(await settled(m)).toMatchObject({ k: "done", state: { scope: "blocks" } });
   expect(w.written).toEqual([P(8), P(9)]);
   expect(m.wanted).toBeUndefined();
+});
+
+/** Der Stand, wie ihn die erste Fassung ohne Angabe des Workspace ablegte. */
+const OLD_KEY = "based:notion-comments:v1";
+const oldState = (todo: string[]) => JSON.stringify({ version: 1, phase: "running", scope: "pages", todo, total: 3, rows: 0, added: 1, updated: 0, unanchored: 0, unknownBlocks: 0, attachments: 0, omitted: 0, shortened: 0, unreadableBlocks: 0, unreadable: ["Salaries"], unreadablePages: 1 });
+
+it("ein angehaltener Lauf gehört seinem Workspace: im anderen ist davon nichts zu sehen, zurück geht es weiter", async () => {
+  const w = world({ status: 403 }), first = new NotionCommentsManager(() => w.kv, undefined, 1);
+  first.want("blocks");
+  await first.start({ ...w.run, begin: { scope: "blocks", pageIDs: [P(1), P(2)] } });
+  const second = new NotionCommentsManager(() => w.kv, undefined, 2);
+  expect(second.getStatus()).toEqual({ k: "idle" });
+  expect(second.wanted).toBeUndefined();
+  await second.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(3)] } });
+  second.dismiss();
+  const back = new NotionCommentsManager(() => w.kv, undefined, 1);
+  expect(back.getStatus()).toMatchObject({ k: "blocked", state: { todo: [P(1), P(2)] } });
+  expect(back.wanted).toBe("blocks");
+});
+
+it("alter Stand ohne Workspace: gibt es nur einen, geht es dort weiter; gab es mehrere, gilt er für keinen", () => {
+  const alone = world();
+  alone.map.set(OLD_KEY, oldState([P(1)]));
+  expect(new NotionCommentsManager(() => alone.kv, undefined, 1).getStatus()).toMatchObject({ k: "paused", state: { todo: [P(1)] } });
+  // Erst danach kommt ein zweiter Workspace dazu: Der Stand ist längst zugeordnet.
+  alone.map.set("w2-based.device", '"b"');
+  expect(new NotionCommentsManager(() => alone.kv, undefined, 1).getStatus()).toMatchObject({ k: "paused", state: { todo: [P(1)] } });
+  expect(new NotionCommentsManager(() => alone.kv, undefined, 2).getStatus().k).toBe("idle");
+
+  const several = world();
+  several.map.set(OLD_KEY, oldState([P(1)]));
+  several.map.set("w2-based.device", '"b"');
+  for (const slot of [1, 2, 3] as const) expect(new NotionCommentsManager(() => several.kv, undefined, slot).getStatus()).toEqual({ k: "idle" });
+});
+
+it("Seiten, die es hier nicht mehr gibt, stehen im Stand statt still zu fehlen", async () => {
+  const w = world({ gone: [P(2), P(3)] }), m = new NotionCommentsManager(() => w.kv);
+  await m.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(1), P(2), P(3)] } });
+  expect(m.getStatus()).toMatchObject({ k: "done", state: { added: 1, missingPages: 2 } });
+});
+
+it("voller Speicher: Der Lauf geht weiter und sagt, dass er einen Neustart nicht übersteht", async () => {
+  const w = world({ status: 403 }), full = { ...w.kv, setItem: () => { throw new Error("QuotaExceededError"); } };
+  const m = new NotionCommentsManager(() => full);
+  await m.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(1)] } });
+  expect(m.getStatus()).toMatchObject({ k: "blocked", unsaved: true });
+  const roomy = new NotionCommentsManager(() => w.kv);
+  await roomy.start({ ...w.run, begin: { scope: "pages", pageIDs: [P(1)] } });
+  expect(roomy.getStatus().unsaved).toBeUndefined();
 });
