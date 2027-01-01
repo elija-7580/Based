@@ -10,11 +10,20 @@ import { ServerAgents } from "../src/agent-engine.js";
 import { FakeKDrive } from "./fake-kdrive.js";
 import { startApp, TOKEN } from "./helpers.js";
 
+process.env.BASED_ASANA_CLIENT_ID = "test-asana-app";
+process.env.BASED_ASANA_CLIENT_SECRET = "test-asana-secret";
 const seen: string[] = [];
 let token = "good";
 const kdrive = new FakeKDrive().put("Offers/").put("Offers/Berlin.md", "# Offer").put("Contracts/").put("Notes.txt", "Hello");
 /** Dienst „Tracker“ unter https://tracker.example/mcp. */
 const mcp = (async (url: string | URL | Request, init?: RequestInit) => {
+  if (String(url) === "https://app.asana.com/-/oauth_token") {
+    const form = init?.body as URLSearchParams;
+    if (form.get("code") !== "test-consent" || form.get("client_secret") !== "test-asana-secret" || !form.get("code_verifier"))
+      return new Response(null, { status: 400 });
+    token = "good";
+    return Response.json({ access_token: "test-asana-access", refresh_token: "test-asana-refresh", token_type: "Bearer" });
+  }
   if (kdrive.handles(String(url))) { seen.push(`kdrive ${init?.method}`); return kdrive.fetch(url, init); }
   // Google Drive: Dateiansicht (REST) und MCP-Server mit derselben Anmeldung.
   if (String(url).startsWith("https://www.googleapis.com/drive/v3/files")) {
@@ -23,7 +32,8 @@ const mcp = (async (url: string | URL | Request, init?: RequestInit) => {
   }
   const auth = new Headers(init?.headers).get("authorization");
   seen.push(`${new URL(String(url)).host} ${auth}`);
-  if (auth !== `Bearer ${token}`) return new Response("unauthorized", { status: 401 });
+  const expected = String(url) === "https://mcp.asana.com/v2/mcp" && token === "good" ? "test-asana-access" : token;
+  if (auth !== `Bearer ${expected}`) return new Response("unauthorized", { status: 401 });
   const msg = JSON.parse(String(init?.body)) as { id?: number; method: string };
   if (msg.id === undefined) return new Response(null, { status: 202 });
   const result = msg.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "tracker", version: "1" } }

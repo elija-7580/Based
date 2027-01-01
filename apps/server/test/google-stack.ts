@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SharedAccounts } from "../src/shared-accounts.js";
 import { createApp } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
@@ -51,6 +52,15 @@ async function main() {
     token: GOOGLE_STACK_TOKEN, log: silentLogger, db: join(dir, "based.sqlite"), allowedOrigin: web, compactEvery: false,
     mail: { transport, googleFetch: google.oauthFetch, pollMs: 2000, retryMs: 300 },
     caldav: { fetch: google.caldavFetch },
+    shared: new SharedAccounts({ fetch: async (url, init) => {
+      if (!/^https:\/\/(drive|docs)mcp\.googleapis\.com\/mcp\/v1$/.test(String(url))) throw Error("Unexpected test service.");
+      if (!new Headers(init?.headers).get("authorization")?.startsWith("Bearer ya29")) return new Response(null, { status: 401 });
+      const { id, method, params } = JSON.parse(String(init?.body));
+      if (method === "notifications/initialized") return new Response(null, { status: 202 });
+      const result = method === "initialize" ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "Test", version: "1" } }
+        : { tools: [{ name: "read_file_content", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] };
+      return Response.json({ jsonrpc: "2.0", id, result });
+    } }),
   });
   const addr = await app.listen(Number(arg("port", "0")), "127.0.0.1");
 

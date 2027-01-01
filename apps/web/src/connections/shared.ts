@@ -5,9 +5,10 @@
 // (apps/server/src/shared-accounts.ts, `/connections/v1`). Der Server gibt nie ein Geheimnis zurück; die App erfährt
 // nur, was da ist, und lässt ihn die Anfragen stellen. Zuständig ist allein der Sync-Server des Arbeitsbereichs, nicht
 // der lokale Server der Mac-App: nur dort sehen ihn die anderen Geräte.
-import { addressOf, type Connection } from "@based/brain";
+import { addressOf, catalogEntry, type Connection } from "@based/brain";
 import { deviceZone, withOperation } from "@based/brain/calendar";
 import type { OAuthRecord, StaticClient } from "@based/brain/mcp";
+import type { serverAuthorization } from "../mail/googleSignIn.js";
 import { syncConfig } from "../shell/storage.js";
 
 /** Was KI in Google Drive darf, wenn die Anmeldung am Server liegt (apps/server/src/google-drive.ts). */
@@ -37,6 +38,8 @@ export interface SharedState {
   manage: boolean;
   /** Der Server kann Google Drive führen: Dateiansicht und Einstellung für KI. */
   drive: boolean;
+  googleWorkspace?: boolean;
+  appSignIns?: string[];
   /** kDrive am Server; `null`: er kann es, es liegt keines da; fehlt: ein älterer Server. */
   kdrive?: SharedKDrive | null | undefined;
   /** Eigene Dienste: darf dieses Gerät welche eintragen, startet der Server Programme, und wie heißt der Rechner? Fehlt bei älteren. */
@@ -70,6 +73,9 @@ export const SHARED_SIGN_IN = "Sign in again.";
 
 const NONE: SharedState = { available: false, manage: false, drive: false, unreachable: false, connections: [], models: [], calendars: [] };
 const FRESH_MS = 30_000;
+
+// Das Formular öffnet das Fenster direkt beim Klick. Chat und Synchronisierung brauchen dafür keine Mail-Module.
+export interface ServerSignIn { signal: AbortSignal; authorize: typeof serverAuthorization }
 
 export class SharedAccountsClient {
   private state = NONE;
@@ -155,7 +161,8 @@ export class SharedAccountsClient {
       const r = await this.send("GET", "/connections/v1", undefined, AbortSignal.timeout(8000));
       if (r.ok) {
         const b = (await r.json()) as Partial<SharedState>;
-        next = { available: true, manage: b.manage === true, drive: b.drive === true, kdrive: b.kdrive, own: b.own, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
+        next = { available: true, manage: b.manage === true, drive: b.drive === true,
+          ...(Array.isArray(b.appSignIns) ? { appSignIns: b.appSignIns.filter(id => !!catalogEntry(id)?.ownApp) } : {}), ...(typeof b.googleWorkspace === "boolean" ? { googleWorkspace: b.googleWorkspace } : {}), kdrive: b.kdrive, own: b.own, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
       } else next = r.status >= 500 ? { ...this.state, unreachable: true } : NONE;
     } catch { next = { ...this.state, unreachable: true }; }
     if (mine !== this.asked || key !== this.key()) return;
@@ -190,6 +197,45 @@ export class SharedAccountsClient {
   find(c: Pick<Connection, "id" | "data">): SharedConnection | undefined {
     return this.state.connections.find((x) => x.id === c.id && x.url === addressOf(c));
   }
+  signInGoogle(prepare: () => Promise<{ id: string; service: string }[]>, login: ServerSignIn) {
+    return this.signInTools(prepare, login);
+  }
+  async signInApp(service: string, prepare: () => Promise<string>, login: ServerSignIn) {
+    const entry = catalogEntry(service);
+    if (!entry?.ownApp || !this.state.appSignIns?.includes(service)) throw new Error("Check sign-in on your Based server.");
+    return this.signInTools(async () => [{ id: await prepare(), service }], login,
+      { service, name: entry.name, authorize: entry.ownApp.authorize });
+  }
+  private async signInTools(prepare: () => Promise<{ id: string; service: string }[]>, login: ServerSignIn,
+    app?: { service: string; name: string; authorize: string }) {
+    const provider = app?.name ?? "Google";
+    const path = "/connections/v1/" + (app ? "apps/" + app.service : "google");
+    const signal = AbortSignal.any([login.signal, this.currentGeneration()]);
+    const server = this.o.server();
+    if (!server || !this.canShare() || (!app && !this.state.googleWorkspace)) throw new Error(`Check ${provider} sign-in on your Based server.`);
+    const active = this.captureSession();
+    const check = () => {
+      signal.throwIfAborted();
+      if (!active()) throw new Error("Your Based account changed. Start again.");
+    };
+    const post = async <T>(path: string, body: object): Promise<T> => {
+      check();
+      const r = await this.send("POST", path, body, AbortSignal.any([signal, AbortSignal.timeout(35_000)]));
+      const data = await r.json().catch(() => null) as (T & { error?: string }) | null;
+      check();
+      if (!r.ok || !data) throw new Error(data?.error || `Could not finish ${provider} sign-in. Try again.`);
+      return data;
+    };
+    const answer = await login.authorize(server, signal, async redirect => {
+      const tools = await prepare();
+      return post<{ url: string; state: string }>(path + "/start", { tools, redirect });
+    }, app);
+    if (!answer) throw new Error(`${provider} sign-in canceled.`);
+    await post(withOperation(path + "/finish"), answer);
+    await this.refreshNow();
+    check();
+  }
+
   async notionProposals(id:string,key?:string):Promise<import("@based/brain/mcp").NotionProposal[]> {
     const r=await this.send("POST","/connections/v1/mcp/"+encodeURIComponent(id)+"/proposals",{key});
     if(!r.ok)throw new Error("Check the server for pending proposals.");

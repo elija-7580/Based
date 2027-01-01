@@ -102,10 +102,31 @@ server (see "One sign-in for every device"). Nothing of it is in the record or s
 - Browser: a small window returns to the app's own address; `connections/oauthReturn.ts` passes the code to the tab
   over a `BroadcastChannel` and closes the window.
 
-Some vendors accept no registration at run time: Slack, Asana, HubSpot, Box and Dropbox. Their catalog entries carry
-`ownApp`: the person creates an app at the vendor once (the form shows the redirect address and offers a setup prompt)
-and enters its client ID and secret. Both are kept with the sign-in under `mcp-oauth:<connection id>` (`own: true`),
-never in the record, and Based never replaces them by registering itself. A wrong secret means: remove and connect again.
+### Slack, Asana, Dropbox, Box and HubSpot
+
+In **Connections**, choose the service, leave **Use on all my devices** on and select **Sign in with …**.
+Choose the account on the provider’s page. Each service needs its own approval. Other devices on this Based
+server can use the same connection. Agents start with access off. If the provider withdraws access, choose
+**Sign in again** on the existing connection. Switch to **Use in chat only** first if agents had access.
+
+The operator registers an app once per provider. Use the provider’s setup page linked under **Set up … manually**,
+with the Based server’s exact HTTPS address followed by `/oauth/callback` for the server registration.
+Configure the matching pair in the protected server environment and recreate the Based service.
+The [Compose example](../deploy/.env.example) lists the available settings.
+
+| Service | Client ID | Client secret |
+| --- | --- | --- |
+| Slack | `BASED_SLACK_CLIENT_ID` | `BASED_SLACK_CLIENT_SECRET` |
+| Asana | `BASED_ASANA_CLIENT_ID` | `BASED_ASANA_CLIENT_SECRET` |
+| Dropbox | `BASED_DROPBOX_CLIENT_ID` | `BASED_DROPBOX_CLIENT_SECRET` |
+| Box | `BASED_BOX_CLIENT_ID` | `BASED_BOX_CLIENT_SECRET` |
+| HubSpot | `BASED_HUBSPOT_CLIENT_ID` | `BASED_HUBSPOT_CLIENT_SECRET` |
+
+Only the owner can start a server sign-in. Based checks the service against its catalog and sends the secret
+only to that provider’s token endpoint. Access and refresh tokens stay encrypted on the server.
+If you use an older server or prefer a device-only connection, choose **Set up … manually** or **Advanced setup**.
+For the manual path use the redirect address shown in the form. The device keeps the registration in its
+encrypted store until you share or remove that connection.
 
 Not in the catalog, as of 28 December 2026: Figma, Shopify and Square only accept clients they approved. Calendly wants
 an https redirect address, which the Mac app does not have. Microsoft's own servers for Outlook and Teams are a preview
@@ -202,9 +223,17 @@ Self-signed certificates are not accepted. Tests: `apps/server/test/own-services
 
 Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks use Google's official remote MCP servers
 (`https://<product>mcp.googleapis.com/mcp/v1`, see developers.google.com/workspace/guides/configure-mcp-servers).
-Google offers no dynamic client registration, so the user creates one OAuth client once in Google Cloud (an "AI agent"
-client, personal mode is enough) and pastes its ID and secret into the first Google connection. Based keeps them under
-`google:oauth-client` on the device and uses them for the selected Workspace tools.
+In **Connections → Google Workspace tools**, select the tools, leave **Use on all my devices** on and choose
+**Sign in with Google**. On a configured server the owner can approve several tools at once without adding a mailbox.
+Based requests the selected scopes and stores the grant encrypted on the server. Agent access starts off.
+
+For Workspace tools, register a Google web client with **Use this client for an AI-powered agent** and the
+server’s exact `/oauth/callback` redirect URI. Set `BASED_GOOGLE_WORKSPACE_CLIENT_ID` and
+`BASED_GOOGLE_WORKSPACE_CLIENT_SECRET` on the server. Keep the ordinary Gmail client separate for mail,
+calendar and contacts. If both Workspace settings are empty, Based retains the legacy Google client fallback.
+Google requires the AI agent setting for MCP access. A partial pair disables the Workspace sign-in.
+Enable the selected [Workspace services and AI agent access](https://developers.google.com/workspace/guides/configure-mcp-servers).
+For device-only use, manual setup saves a separate client under `google:oauth-client` on the device.
 
 Google's Workspace AI terms (from 1 Feb 2027) only allow AI agents to reach Workspace through Google's MCP servers or
 `gwscli`, not the REST APIs. Features that act in Google therefore use these connections' tools.
@@ -247,10 +276,9 @@ checked against a real account.
 Choose **Gmail → Include Google Contacts** in the marketplace for one server sign-in. The optional People API
 scope shares the encrypted mailbox grant. Enable two-way sync in the account row's **Manage → Enable contact sync**
 after reviewing the upload warning. Deletions require separate approval. Gmail-only and contacts-only sign-ins remain available.
-The contacts-only form no longer asks for a Google client when the server already has one (`BASED_GMAIL_CLIENT_ID` /
-`_SECRET`, the client Gmail uses): it shows "Sign in with Google" only; "Use a different Google client" brings the two
-fields back. So Google needs at most two entries: the web client on the server (Gmail, Contacts, Workspace tools
-through the server) and, only for Workspace tools signed in on the device, the "AI agent" client above.
+Gmail and Google Contacts offer **Sign in with Google** when the server has a Google client.
+**Advanced setup** reveals the fields for a different client. If the server needs setup, ask the operator to
+enable Google sign-in or choose **Set up Google manually**.
 
 A failed MCP connection reads as a sentence in its row ("The server did not accept the token. Check it and try
 again.", `toolProblem` in `connections/model.ts`) instead of the transport's raw message.
@@ -260,9 +288,8 @@ Gmail, Calendar or Tasks to that same consent. Each tool starts in chat only. Go
 A local binding for each service is kept in the device vault. The server accepts tool requests only for the
 selected catalogue entries. Signing in again replaces those bindings. Pause Gmail to suspend the linked tools.
 
-Direct device sign-in is still available and remains necessary for a Drive limited to chosen folders. When the
-server already has a Google client, the "Google Workspace tools" dialog says so and offers "Use the server sign-in"
-(the Gmail form), so nobody creates a second Google client for Drive, Docs, Sheets, Slides, Gmail, Calendar or Tasks.
+Direct device sign-in is still available and remains necessary for a Drive limited to chosen folders.
+Older servers may offer Workspace only through the Gmail form. That path also grants full mail access.
 
 The row of an API key says where it works (`keyReach` in `connections/model.ts`): "all devices", "this device only", or
 "also set up on your server" when the server has a key of its own. Based copies a key from the device to the server only
