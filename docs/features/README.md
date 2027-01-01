@@ -98,11 +98,11 @@ Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](http
 
 Verknüpfungen als Graph untersuchen. Elemente auf einer freien Fläche anordnen, verbinden und als Board bearbeiten.
 
-Entwicklungsbranch · `/drawing` legt ein Board mitten in die Seite, „Open as board“ am Kopf des Blocks öffnet es groß. Auf dem Board geht Tab zuerst über die Frames, ⌘↵ zeigt sie als Folien. [Code](../../packages/editor/src/whiteboard/controller.ts) · [Prüfung](../../apps/web/e2e/board.spec.ts)
-
 Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [graph](../../packages/core/src/graph) · [graph-layout.spec.ts](../../apps/web/e2e/graph-layout.spec.ts) · [graph-overview.spec.ts](../../apps/web/e2e/graph-overview.spec.ts) · [board.spec.ts](../../apps/web/e2e/board.spec.ts) · [board-markdown.spec.ts](../../apps/web/e2e/board-markdown.spec.ts)
 
 Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](https://github.com/elija-7580/Based/issues/654)
+
+Entwicklungsbranch · `/drawing` legt ein Board mitten in die Seite, „Open as board“ am Kopf des Blocks öffnet es groß. Auf dem Board geht Tab zuerst über die Frames, ⌘↵ zeigt sie als Folien. [Code](../../packages/editor/src/whiteboard/controller.ts) · [Prüfung](../../apps/web/e2e/board.spec.ts)
 
 ## Dateien und Drive
 
