@@ -38,9 +38,11 @@ agents-skills: 67/67 grün
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss StoreReadOnlyError: read-only: write failed
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
-[22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [90mstderr[2m | src/screens/settings/uxDemo/UxUpgradeDemo.test.tsx[2m > [22m[2mrenders all seven interactive UX upgrade workbenches without error
-   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1375[2mms[22m[39m
+   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1400[2mms[22m[39m
 The above error occurred in the <Panel> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-[2m      Tests [22m [1m[32m12068 passed[39m[22m[2m | [22m[33m25 skipped[39m[90m (12093)[39m
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+[41m[1m FAIL [22m[49m [30m[46m @based/web [49m[39m src/shell/join.test.ts[2m > [22mrepeats an unanswered claim with the same id, also after the app was closed, and never elsewhere
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m12067 passed[39m[22m[2m | [22m[33m25 skipped[39m[90m (12093)[39m
+::error file=/home/runner/work/Based/Based/apps/web/src/shell/join.test.ts,title=[@based/web] src/shell/join.test.ts > repeats an unanswered claim with the same id%2C also after the app was closed%2C and never elsewhere,line=73,column=56::AssertionError: expected '{"url":"https://s.test","id":"0_YYItp…' not to contain '2345'%0A%0AExpected: "2345"%0AReceived: "{"url":"https://s.test","id":"0_YYItpFTP_FR7WOmcpRegaU0rWeJt9ZA4ZOe-EVy_8","until":1798832345592}"%0A%0A ❯ src/shell/join.test.ts:73:56%0A%0A
