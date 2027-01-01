@@ -90,6 +90,7 @@ export const supportsGrouping = (type: string) => ["table", "board", "list", "ga
 /** Gruppieren: ohne Gruppierung gleich die Liste der Felder, danach das gewählte Feld und seine Einzelheiten. */
 export function GroupSection({ view, groups }: { view: DatabaseView; groups: { id: string; title: string }[] }) {
   const { store, db } = useDB();
+  const drawnBySystem = useContext(ShellSlots).renderSystemList !== undefined;
   const g = view.groupBy;
   const p = groupProperty(db, view);
   const [picking, setPicking] = useState(!p);
@@ -112,7 +113,7 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
           </select>
         </label>
       )}
-      {(view.type === "board" || (view.type === "table" && g)) && (
+      {(view.type === "board" || (view.type === "table" && g && !drawnBySystem)) && (
         <label className="dbui-field"><span className="dbui-field-label">{lanes}</span>
           <select className="dbui-select" aria-label={lanes} value={view.swimlanePropertyID ?? ""} onChange={(e) => setSwimlanes(store, view.id, e.target.value || undefined)}>
             <option value="">None</option>
@@ -347,7 +348,7 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
   const name = typed ?? view.name;
   const commit = () => { const n = typed?.trim(); if (n && n !== view.name) renameView(store, view.id, n); setName(undefined); };
   const close = () => { commit(); onClose(); };
-  // Die iPhone-App zeichnet Tabellen selbst und kennt dort keine Unterzeilen: Ein Schalter ohne Wirkung fehlt.
+  // Die iPhone-App zeichnet Tabellen selbst und kennt dort weder Unterzeilen noch Untergruppen: Ein Schalter ohne Wirkung fehlt.
   const drawnBySystem = useContext(ShellSlots).renderSystemList !== undefined;
   const isWidget = view.widgetOf !== undefined;
   const inline = useContext(InlineView) !== null && !isWidget;

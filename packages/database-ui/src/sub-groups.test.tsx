@@ -3,6 +3,7 @@
 // @vitest-environment jsdom
 //
 // Untergruppen in der Tabelle: aufteilen, einklappen, Zeile in einer Untergruppe anlegen, Einstellung.
+import type { ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,8 +35,8 @@ function make(titles = ["Lisbon", "Flights", "Seats", "Oslo"]) {
 }
 type Made = ReturnType<typeof make>;
 const act = (f: () => void) => { flushSync(f); flushSync(() => undefined); };
-const show = (m: Made, extra: { readOnly?: boolean } = {}) => act(() => root.render(<DatabaseView store={m.store} databaseID={m.databaseID} viewID={m.viewID} {...extra} />));
-const grid = () => host.querySelector<HTMLElement>("[role=grid]")!;
+const show = (m: Made, extra: Partial<ComponentProps<typeof DatabaseView>> = {}) => act(() => root.render(<DatabaseView store={m.store} databaseID={m.databaseID} viewID={m.viewID} {...extra} />));
+const grid = () => host.querySelector<HTMLElement>("[role$=grid]")!;
 const click = (el: Element | null | undefined) => act(() => { el!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
 const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((b) => b.getAttribute("aria-label") === name);
 
@@ -98,5 +99,41 @@ describe("Untergruppen in der Tabelle", () => {
     expect(shown(m)).toEqual(["Lisbon", "Flights", "Oslo"]);
     expect(grid()).toBeTruthy();
     expect(button("Collapse Lisbon")).toBeUndefined();
+  });
+
+  it("für Screenreader ein Baumraster: Gruppe Ebene 1, Untergruppe 2, Zeile 3", () => {
+    const m = grouped();
+    show(m, { readOnly: true });
+    const level = (sel: string) => [...new Set([...host.querySelectorAll(sel)].map((el) => el.getAttribute("aria-level")))];
+    expect(grid().getAttribute("role")).toBe("treegrid");
+    expect(level("[data-group-head]:not([data-level])")).toEqual(["1"]);
+    expect(level("[data-group-head][data-level='1']")).toEqual(["2"]);
+    expect(level("[data-row-id]")).toEqual(["3"]);
+    act(() => setSwimlanes(m.store, m.viewID, undefined));
+    expect(grid().getAttribute("role")).toBe("grid");
+    expect(level("[data-row-id]")).toEqual([null]);
+  });
+
+  it("eine eingeklappte Untergruppe nimmt ihre Zeilen aus der Auswahl", () => {
+    const m = grouped();
+    show(m);
+    for (const id of m.rows.slice(0, 2)) click(host.querySelector(`[data-row-id="${id}"] .dbui-row-check`));
+    const bar = () => host.querySelector(".dbui-selection-bar")?.textContent ?? "";
+    expect(bar()).toContain("2 selected");
+    let head = host.querySelector(`[data-row-id="${m.rows[0]!}"]`)!.previousElementSibling!;
+    while (!head.querySelector("[data-level='1']")) head = head.previousElementSibling!;
+    click(head.querySelector(".dbui-group-toggle"));
+    expect(bar()).toContain("1 selected");
+  });
+
+  it("„Sub-group by“ fehlt in der iPhone-App: sie zeichnet Tabellen ohne Untergruppen", () => {
+    for (const system of [false, true]) {
+      const m = grouped();
+      show(m, system ? { renderSystemList: () => null } : {});
+      click(button("View settings"));
+      click([...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent?.startsWith("Group")));
+      expect(document.querySelector("[aria-label='Sub-group by']") === null).toBe(system);
+      act(() => root.render(null));
+    }
   });
 });
