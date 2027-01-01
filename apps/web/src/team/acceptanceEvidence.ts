@@ -30,11 +30,12 @@ export interface Criterion {
   version?: string;
   result?: string;
   receipt?: Receipt;
+  previous: readonly Receipt[];
   status: "unchecked" | "stale" | "confirmed" | "failed";
 }
 
 /** Never consume annotations in model output, plan nodes or externally reported run fields as evidence. */
-function criteria(snap: AgentSnapshot, planID: string, runID: string | undefined, notes: ReadonlyMap<string, Receipt>): Criterion[] {
+function criteria(snap: AgentSnapshot, planID: string, runID: string | undefined, notes: ReadonlyMap<string, readonly Receipt[]>): Criterion[] {
   const plan = snap.plans?.find(p => p.id === planID);
   if (!plan) return [];
   const projectID = plan.data.projectID;
@@ -47,14 +48,15 @@ function criteria(snap: AgentSnapshot, planID: string, runID: string | undefined
     if (!run || run.data.planID !== plan.id || run.data.planNodeID !== node.id || run.data.projectID !== projectID) return [];
     const d = run.data;
     const result = plan.data.status === "started" && d.status === "done" && typeof d.result === "string" && d.result.trim() ? d.result : undefined;
-    const version = result && derivedID("run-output", JSON.stringify([run.id, run.createdAt, d.startedAt, d.endedAt, d.retryCount, d.autoRetries, result]));
+    const version = result && derivedID("run-output", JSON.stringify([run.id, run.createdAt, d.startedAt, d.endedAt, d.retryCount, d.autoRetries, node.title, node.instructions, result]));
     // Store.cleanNodes deduplicates entries. Derive IDs by content, so a reordered list cannot transfer a mark.
     const labels = new Set(node.acceptance!.filter((a): a is string => typeof a === "string" && !!a.trim()).map(a => a.trim()));
     return [...labels].map((title): Criterion => {
       const id = derivedID("acceptance", JSON.stringify([projectID, plan.id, plan.createdAt, node.id, title]));
-      const receipt = notes.get(id);
+      const history = notes.get(id) ?? [];
+      const receipt = history.at(-1);
       const status = !receipt ? "unchecked" : receipt.runID !== run.id || receipt.version !== version ? "stale" : receipt.verdict;
-      return { id, title, step: node.title, planID, runID: run.id, version, result, receipt, status };
+      return { id, title, step: node.title, planID, runID: run.id, version, result, receipt, previous: history.slice(0, -1), status };
     });
   });
 }
@@ -69,7 +71,7 @@ export function validCheck(check: ManualCheck): boolean {
 
 /** One in-memory notebook per live client, never shared with an agent, the server, or another tab. */
 function createNotebook(client: StoreClient) {
-  const notes = new Map<string, Receipt>();
+  const notes = new Map<string, readonly Receipt[]>();
   const listeners = new Set<() => void>();
   let revision = 0;
   const read = (planID: string, runID?: string) => {
@@ -84,8 +86,8 @@ function createNotebook(client: StoreClient) {
       if (!validCheck(check) || !shown.version || !shown.runID) return false;
       const current = read(shown.planID, shown.runID).find(c => c.id === shown.id);
       if (!current || current.version !== shown.version || current.result !== shown.result || current.receipt !== shown.receipt) return false;
-      notes.set(shown.id, { source: "manual", note: check.note.trim(), verdict: check.verdict, artifact: check.artifact,
-        revision: check.revision.trim(), runID: shown.runID, criterionID: shown.id, version: shown.version, checkedAt: Date.now() });
+      notes.set(shown.id, [...(notes.get(shown.id) ?? []), { source: "manual", note: check.note.trim(), verdict: check.verdict, artifact: check.artifact,
+        revision: check.revision.trim(), runID: shown.runID, criterionID: shown.id, version: shown.version, checkedAt: Date.now() }]);
       revision++;
       listeners.forEach(fn => fn());
       return true;

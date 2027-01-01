@@ -30,6 +30,22 @@ export async function focusEditorEnd(scope: Scope): Promise<void> {
   await expect(blockEditor(scope).locator("[data-editable-id]:focus")).toHaveCount(1);
 }
 
+/** Einzeilige Felder: Auf dem Mac scrollen Home/End. Vor dem Tippen die tatsächliche Schreibmarke prüfen (#665). */
+export async function moveCaretToEdge(field: Locator, edge: "start" | "end"): Promise<void> {
+  const start = edge === "start";
+  const mac = process.platform === "darwin";
+  await field.page().keyboard.press(start ? (mac ? "Meta+ArrowLeft" : "Home") : (mac ? "Meta+ArrowRight" : "End"));
+  await expect.poll(() => field.evaluate((el, atStart) => {
+    const sel = el.ownerDocument.getSelection();
+    if (!sel?.isCollapsed || !sel.focusNode || !el.contains(sel.focusNode)) return null;
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    if (atStart) range.setEnd(sel.focusNode, sel.focusOffset);
+    else range.setStart(sel.focusNode, sel.focusOffset);
+    return range.toString();
+  }, start), { message: `Text zwischen Schreibmarke und Feldrand (${edge})` }).toBe("");
+}
+
 /** Text in die Seite einfügen wie ⌘V (Klartext, Markdown wird zu Blöcken) – ins fokussierte Feld. */
 export async function pasteText(page: Page, text: string): Promise<void> {
   await page.evaluate((t) => {

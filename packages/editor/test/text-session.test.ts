@@ -254,6 +254,24 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     for (const n of [c.a, c.b]) expect(c.rich(n, "a")).toEqual(c.rich(c.server, "a"));
   });
 
+  it("#781: Das gemeinsame c behält seine Identität, vier absichtlich wiederholte ! bleiben erhalten", () => {
+    const c = cluster([blk("P", "page", "w", "a0"), blk("h", "text", "b:P", "a0", { text: "abcdefg" })]);
+    const live = (n: Node) => n.doc.getMap<Y.Text>(TEXTS).get("h")!;
+    const original = Y.createRelativePositionFromTypeIndex(live(c.server), 2).item;
+    c.pause();
+    for (const [device, text] of [[c.a, "a!bcde!fg"], [c.b, "ab!cd!efg"]] as const) {
+      device.store.transact("Edit", (tx) => tx.update("h", (b) => { b.text = text; }));
+      // Schon vor der Übertragung kann das c trotz korrektem Text durch eine neue Einfügung ersetzt worden sein.
+      expect(live(device).toString()).toBe(text);
+      expect.soft(Y.createRelativePositionFromTypeIndex(live(device), text.indexOf("c")).item, device.name).toEqual(original);
+    }
+    c.resume();
+    for (const n of [c.server, c.a, c.b]) {
+      expect(c.text(n, "h")).toBe("a!b!cd!e!fg");
+      expect(live(n).toString()).toBe("a!b!cd!e!fg");
+    }
+  });
+
   // #781: Während einer Unterbrechung bekommen die beiden Repliken je zwei Änderungen auf einmal
   // (z. B. aus dem Worker). Die gemeinsamen Zeichen dazwischen gehören weiterhin zum ursprünglichen Y.Text.
   it.each([

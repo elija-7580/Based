@@ -43,6 +43,8 @@ export type GoalReview =
   | { state: "complete"; key: string; text: string };
 
 export interface TaskData {
+  /** Explicit choice in Based, independent of the GitHub assignee and later imports. */
+  personalIssue?: boolean;
   v: 1;
   state: TaskState;
   input: string;

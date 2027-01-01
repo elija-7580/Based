@@ -3,6 +3,7 @@
 //
 // Einfache Tabelle, bedient wie in Notion: schreiben mit Formatierung, wählen, ziehen, Breiten, Menüs, Zwischenablage.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { moveCaretToEdge } from "./editor-helpers.js";
 import { test as stored } from "./replay/fixture.js"; // WebKit behält Daten beim Neuladen nur mit eigenem Profil
 
 const ROWS: unknown[][] = [
@@ -79,11 +80,11 @@ stored("Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und 
   await expect(cell(page, 2, 3).locator(".bx2-b")).toHaveText("map");
   await expect(cell(page, 2, 3).locator("a")).toHaveText("publisher");
   await cell(page, 2, 3).click();
-  await page.keyboard.press("End");
+  await moveCaretToEdge(cell(page, 2, 3), "end");
   await page.keyboard.type(" first");
   await expect(cell(page, 2, 3).locator(".bx2-b")).toHaveText("map");
   await cell(page, 3, 3).click();
-  await page.keyboard.press("End");
+  await moveCaretToEdge(cell(page, 3, 3), "end");
   await page.keyboard.type(" and **big**");
   await expect(cell(page, 3, 3).locator(".bx2-b")).toHaveText("big");
   await page.keyboard.type(" words");
@@ -108,7 +109,7 @@ stored("Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und 
 test("Schreiben: ⌫ löscht zeichenweise, die Schreibmarke bleibt an ihrer Stelle", async ({ page }) => {
   const id = await open(page);
   await cell(page, 1, 2).click();
-  await page.keyboard.press("Home");
+  await moveCaretToEdge(cell(page, 1, 2), "start");
   await page.keyboard.type("Very ");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Delete");
@@ -147,7 +148,7 @@ test("Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen", a
   await expect(selection(page)).toBeVisible();
   // ⇧Pfeil am Rand des Textes geht in die Nachbarzellen weiter
   await cell(page, 1, 0).click();
-  await page.keyboard.press("End");
+  await moveCaretToEdge(cell(page, 1, 0), "end");
   await page.keyboard.press("Shift+ArrowRight");
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press(mod("/"));
@@ -275,7 +276,7 @@ test("@ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link", async ({ pag
   const id = await open(page);
   await page.evaluate(() => (globalThis as unknown as { __based: Based }).__based.client.command({ op: "createPage", title: "Lighthouse" }));
   await cell(page, 3, 3).click();
-  await page.keyboard.press("End");
+  await moveCaretToEdge(cell(page, 3, 3), "end");
   await page.keyboard.type(" @Light");
   await page.getByTestId("mention-menu").getByRole("option", { name: /^Lighthouse/ }).click();
   await expect(cell(page, 3, 3).locator(".bx2-mention")).toContainText("Lighthouse");

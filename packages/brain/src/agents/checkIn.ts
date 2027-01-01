@@ -10,6 +10,7 @@ import { derivedID, type WorkspaceStore } from "@based/core";
 import { workspaceEvents } from "../calendar/workspace.js";
 import { dayStart } from "../home/brief.js";
 import { dueItems, openTasks } from "../home/due.js";
+import { projectOnlyRows } from "./githubIssueRowID.js";
 import { COMMENT_TYPE } from "./taskComments.js";
 import { conversationParts, inConversation } from "./conversation.js";
 import { isTimeZone } from "./schedule.js";
@@ -87,8 +88,10 @@ const SEEN_MAX = 400;
  */
 export function waitingNow(store: WorkspaceStore, nowMs: number, outside = "", followUps: readonly string[] = []): string[] {
   const today = dayStart(nowMs), parts: string[] = [`day ${today}`, `outside ${outside}`, ...followUps];
-  for (const d of dueItems(store, -Infinity, dayStart(nowMs, 2) - 1)) parts.push(`due ${d.rowID} ${d.dueMs} ${d.title}`);
-  for (const row of openTasks(store, Infinity)) parts.push("open " + row.rowID + " " + store.blocks.get(row.rowID)?.updatedAt);
+  const tasks = listRecords<TaskData>(store, TASK_TYPE);
+  const backlog = projectOnlyRows({ tasks });
+  for (const d of dueItems(store, -Infinity, dayStart(nowMs, 2) - 1, Infinity, [], backlog)) parts.push(`due ${d.rowID} ${d.dueMs} ${d.title}`);
+  for (const row of openTasks(store, Infinity, backlog)) parts.push("open " + row.rowID + " " + store.blocks.get(row.rowID)?.updatedAt);
   for (const e of workspaceEvents(store, { fromMs: nowMs, toMs: dayStart(nowMs, 2) })) if (e.startMs > nowMs) parts.push(`event ${e.id} ${e.startMs} ${e.title}`);
   for (const type of [PROJECT_TYPE, COMMENT_TYPE]) for (const id of store.rootIDs(type))
     parts.push(type + " " + id + " " + store.blocks.get(id)?.updatedAt);
@@ -105,7 +108,7 @@ export function waitingNow(store: WorkspaceStore, nowMs: number, outside = "", f
     }
     if (d.status === "needsYou" || (d.status === "failed" && toMs(d.endedAt ?? d.startedAt) > nowMs - 24 * HOUR_MS)) parts.push(`run ${r.id} ${d.status}`);
   }
-  for (const t of listRecords<TaskData>(store, TASK_TYPE)) if (waitsForUser(t.data)) parts.push(`task ${t.id} ${t.data.state} ${t.data.updatedAt}`);
+  for (const t of tasks) if (waitsForUser(t.data)) parts.push(`task ${t.id} ${t.data.state} ${t.data.updatedAt}`);
   if (parts.length > SEEN_MAX) parts.push(derivedID("overflow", parts.splice(SEEN_MAX - 1).join("\n")));
   return parts.map((p) => derivedID("checkIn", p).slice(0, 8));
 }

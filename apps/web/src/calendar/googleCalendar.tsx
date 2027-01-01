@@ -26,9 +26,16 @@ export async function addGoogleCalendar(mailbox: string, signal: AbortSignal = n
   const server = caldavStore().getState().server ?? (await serverAccess());
   if (!server) throw new Error("Connect your Based server first, then sign in again.");
   const account = await googleServerSignIn(server, { accountID: mailbox, includeCalendar: true, keep: true }, signal);
-  if (!account) return undefined;
+  if (!account || signal.aborted) return undefined;
+  if (account.id !== mailbox) throw new Error("Google returned a different account. Select the original account and try again.");
   void mailStore().refresh();
   await caldavStore().load(true);
+  if (signal.aborted) return undefined;
+  const state = caldavStore().getState();
+  if (state.server?.url !== server.url || state.server.token !== server.token || state.unread ||
+      !state.accounts.some(a => a.auth === "google" && a.mailbox === mailbox)) {
+    throw new Error("Calendar access was not confirmed for this Google account. Check the calendar permission and try again.");
+  }
   return account;
 }
 

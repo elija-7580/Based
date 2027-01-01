@@ -3,6 +3,10 @@
 import type { StoredChatEvent } from "@based/brain";
 import { ProgressCircle } from "@based/ui";
 import { BasedPopover, BasedIconButton } from "@based/ui/astryx";
+import { useSyncExternalStore } from "react";
+import { objectSearch, pageDirectory } from "../editorSlot.js";
+import { linkOf, routeOfObject } from "../shell/objects.js";
+import { routeToHash } from "../shell/router.js";
 import { contextHistory, contextReading } from "./contextReading.js";
 
 export function ContextRing({ events, selected, recorded }: { events: readonly StoredChatEvent[]; selected?: string | undefined; recorded?: string | undefined }) {
@@ -17,12 +21,27 @@ export function ContextRing({ events, selected, recorded }: { events: readonly S
 
 const number = (v: number) => v.toLocaleString("en-US");
 
+const idle = () => () => undefined;
+
+// Only current directory entries. Never display historical labels or prompt text.
+function ContextSource({ source }: { source: string }) {
+  const ref = { type: source.startsWith("page:") ? "page" as const : "project" as const, id: source.slice(source.indexOf(":") + 1) };
+  const pages = ref.type === "page" ? pageDirectory() : undefined;
+  const projects = ref.type === "project" ? objectSearch() : undefined;
+  const page = useSyncExternalStore(pages?.subscribe ?? idle, () => pages?.get(ref.id));
+  const project = useSyncExternalStore(projects?.subscribe ?? idle, () => projects?.get(linkOf(ref)));
+  const title = page && !page.missing && !page.trashed ? page.title : project?.title;
+  const route = routeOfObject(ref);
+  return title && route ? <a className="answer-link" href={"#" + routeToHash(route)}>{title}</a> : null;
+}
+
 export function ContextDetails({ events, label, detail }: { events: readonly StoredChatEvent[]; label: string; detail: string }) {
-  const { values, size, remaining, messages, tools, pictures, summarized, call } = contextHistory(events);
+  const { sources, at, changes, values, size, remaining, messages, tools, pictures, summarized, call } = contextHistory(events);
   const delta = values.length > 1 ? values.at(-1)! - values.at(-2)! : undefined;
   return <section className="chat-usage" data-testid="chat-usage-details">
     <strong>{label}</strong>
     <p className="t-desc">{detail}</p>
+    {at !== undefined && <time className="t-meta" dateTime={new Date(at).toISOString()}>{new Date(at).toLocaleString("en-US")}</time>}
     <p>{number(remaining)} tokens left</p>
     {delta !== undefined && <>
       <span className="chat-usage-history" role="img" aria-label={"Tokens used, oldest first: " + values.map(number).join(", ")}>
@@ -31,9 +50,17 @@ export function ContextDetails({ events, label, detail }: { events: readonly Sto
       <p className="t-meta">{delta > 0 ? "+" : ""}{number(delta)} tokens since previous reading</p>
     </>}
     {call && <p className="t-desc">Last call · {number(call.input)} in · {number(call.output)} out</p>}
-    <strong>Transcript activity</strong>
-    <dl>{[["Your messages", messages], ["Pictures", pictures], ["Tool results", tools], ["Summarized turns", summarized]].map(([name, value]) =>
-      value ? <div key={name}><dt>{name}</dt><dd>{value}</dd></div> : null)}</dl>
-    <p className="t-meta">Token counts by source are unavailable.</p>
+    {changes.length > 0 && <>
+      <strong>Token change by turn</strong>
+      <dl>{changes.map((change) => <div key={change.message}><dt>Message {change.message}</dt>
+        <dd>{change.delta > 0 ? "+" : ""}{number(change.delta)}</dd></div>)}</dl>
+    </>}
+    {!!(messages || pictures || tools || summarized) && <>
+      <strong>Transcript activity</strong>
+      {sources.map(source => <ContextSource key={source} source={source} />)}
+      <dl>{[["Your messages", messages], ["Pictures", pictures], ["Tool results", tools], ["Summarized turns", summarized]].map(([name, value]) =>
+        value ? <div key={name}><dt>{name}</dt><dd>{value}</dd></div> : null)}</dl>
+      <p className="t-meta">Token counts by source are unavailable.</p>
+    </>}
   </section>;
 }

@@ -1,7 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
-import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
+import { checkRunModel, COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { answerOnly } from "./inquiry.js";
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
@@ -62,7 +62,7 @@ export interface AgentSnapshot {
   workspaceEvents?: import("../calendar/ics.js").CalendarEvent[];
   tasks: TaskView[];
   /** Compact mirror index, independent of the recent conversation/task limit. */
-  issueRows?: { taskID: string; rowID: string; assigned: boolean }[];
+  issueRows?: { taskID: string; rowID: string; assigned: boolean; personal?: boolean }[];
   runs: Rec<RunData>[];
   projects: Rec<ProjectData>[];
   schedules: Rec<ScheduleData>[];
@@ -270,6 +270,8 @@ export interface RunPatch {
   expectedQueuedStep?: string;
   expectedReview?: { owner: string; key: string };
   /** Preis der nächsten Anfrage vor dem Start reservieren, null gibt frei. */
+  /** Actual request target, never persisted as the selected model. */
+  reserveModel?: string;
   reserveUSD?: number | "remaining" | null;
   status?: RunData["status"];
   result?: string;
@@ -371,6 +373,14 @@ export class AgentStore {
     }
     this.store.transact("New task", (tx) => putRecord(this.store, tx, TASK_TYPE, id, taskTitle(input), data), { undoable: false });
     return this.task(id);
+  }
+
+  setPersonalIssue(id: string, personal: boolean) {
+    const { githubIssue, projectID } = this.task(id).data;
+    if (!githubIssue || !projectID) throw new Error("Choose a GitHub issue.");
+    const row = githubIssueRowID(projectID, githubIssue.repo, githubIssue.number);
+    if (!this.store.blocks.has(row) || isTrashed(this.store, row)) throw new Error("This issue has no linked task.");
+    this.store.transact("Personal issue", tx => updateRecord<TaskData>(tx, TASK_TYPE, id, d => { d.personalIssue = personal; }));
   }
 
   /** Explicit review of a particular issue revision. No implicit authorization to post or close. */
@@ -1080,6 +1090,7 @@ export class AgentStore {
       // Synchron im Store: Zwischen Prüfung und Reservierung kann kein zweiter Lauf denselben Rest beanspruchen.
       const run = current.data;
       if (isRunFinished(run.status)) return undefined;
+      const workspaceLimit = checkRunModel(this.store, patch.reserveModel);
       if (patch.expectedReview) {
         const task = run.taskID && this.taskView(run.taskID)?.data;
         if (!task || !run.taskID || task.runID !== id || task.state !== "delegated"
@@ -1097,7 +1108,8 @@ export class AgentStore {
         const stop = scheduleBudgetStop({ dailyTokenBudget: rate.dailyTokenBudget }, runs, run.agentID, this.nowMs());
         if (stop) throw new Error("Stopped: " + stop);
       }
-      const budget = runAllowance(current, runs, this.nowMs(), rate.monthlyBudgetEUR, project?.data.budgetEUR, plan?.data.budgetEUR);
+      if (patch.reserveUSD === 0) return current;
+      const budget = runAllowance(current, runs, this.nowMs(), rate.monthlyBudgetEUR, project?.data.budgetEUR, plan?.data.budgetEUR, workspaceLimit);
       if (Number.isFinite(budget.available)) {
         const eur = patch.reserveUSD === "remaining" ? budget.available : usdToEUR(patch.reserveUSD, rate);
         if (eur > budget.available || !(eur > 0)) {
@@ -1106,7 +1118,7 @@ export class AgentStore {
           throw new Error("Stopped: " + budget.reason + detail);
         }
         hold = { eur, until: fromMs(this.nowMs()) + 300 };
-      } else if (Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
+      } else if (Object.keys(patch).every(k => ["reserveUSD", "reserveModel", "requireOwner"].includes(k))) return current;
     }
     if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
     this.store.transact("Run", (tx) => updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
@@ -2179,11 +2191,11 @@ export class AgentStore {
   snapshot(): AgentSnapshot {
     const runs = this.runs();
     const records = this.taskRecords(), tasks = this.tasks(records);
-    const issueRows = records.flatMap(({ id, data: { projectID, githubIssue: issue } }) => {
+    const issueRows = records.flatMap(({ id, data: { projectID, githubIssue: issue, personalIssue } }) => {
       if (!issue || !projectID) return [];
       const rowID = githubIssueRowID(projectID, issue.repo, issue.number);
       if (!this.store.blocks.has(rowID) || isTrashed(this.store, rowID)) return [];
-      return [{ taskID: id, rowID, assigned: issue.assignedToAccount === true }];
+      return [{ taskID: id, rowID, assigned: issue.assignedToAccount === true, ...(personalIssue !== undefined ? { personal: personalIssue } : {}) }];
     });
     const linked = new Set(tasks.flatMap(({ data }) =>
       data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],

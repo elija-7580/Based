@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { z } from "zod";
-import { isTrashed, type WorkspaceStore } from "@based/core";
+import { isTrashed, TASK_PRIORITIES, type WorkspaceStore } from "@based/core";
 import { mailSourceID, mailTaskSet } from "@based/brain/mail";
 import { AgentStore, createTask, delegateTask, domain, getRecord, putRecord } from "@based/brain";
 import { error, json, type Router } from "../router.js";
@@ -120,7 +120,8 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
   // Aufgabe aus einer Mail: derselbe Weg wie überall (`createTask`), ohne Agentenlauf. Den Titel tippt oder bestätigt
   // der Mensch; vom Inhalt der Mail gelangt sonst nichts in den Workspace.
   router.add("POST", "/mail/v1/task", ({ body, url }) => {
-    const input = parse(thread.extend({ title: z.string().trim().min(1).max(500), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), body);
+    const input = parse(thread.extend({ title: z.string().trim().min(1).max(500),
+      due: z.iso.date().optional(), priority: z.enum(TASK_PRIORITIES.map(p => p.name)).optional() }), body);
     if (!input) return error("Give the task a title.", 400);
     if (!exists(input.accountID, input.threadID)) return error("Thread not found.", 404);
     let reason = "Cannot create this task.";
@@ -141,7 +142,7 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
             throw rejected;
           }
         }
-        const made = createTask(store, { title: input.title, ...(input.due ? { due: input.due } : {}) });
+        const made = createTask(store, { title: input.title, ...(input.due ? { due: input.due } : {}), ...(input.priority ? { priority: input.priority } : {}) });
         if (!made.ok) { reason = made.message; throw rejected; }
         const { sourceID } = linkMailObject(mail, store, input.accountID, input.threadID, { type: "task", id: made.rowID });
         return json({ sourceID, rowID: made.rowID });
@@ -177,7 +178,12 @@ export function registerMailTasks(router: Router, mail: MailService, store: Work
       links.push({ accountID, threadID, sourceID, rowID, runID });
     }
     // Von Hand Verbundenes (ohne Lauf): dieselbe Antwort, damit „Connected“ die Unterhaltung öffnen kann.
-    if (selected) for (const l of manual(selected)) if (!links.some(x => x.sourceID === l.sourceID)) links.push(l);
+    // Eine Unterhaltung kann zugleich auf eine Seite und mehrere Aufgaben zeigen. Nur dasselbe Ziel
+    // eines bereits aufgelösten Laufs überspringen, unabhängig von der Reihenfolge der SQLite-Zeilen.
+    if (selected) {
+      const covered = new Set(links.flatMap(link => [link.rowID, link.runID]));
+      return json({ links: [...links, ...manual(selected).filter(link => !covered.has(link.targetID))] });
+    }
     return json({ links });
   });
 }

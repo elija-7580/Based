@@ -122,6 +122,24 @@ describe("activity log", () => {
     expect((await call("GET", "/audit/v1/export?format=xlsx", TOKEN)).status).toBe(400);
   });
 
+  it("summarizes confirmed events only for authorized log readers", async () => {
+    let now = 1_800_000_000_000;
+    const { call, setup, join } = await server({ nowMillis: () => now });
+    await setup();
+    const member = await join("reader@example.org", "member");
+    for (let n = 0; n < 2; n++) {
+      await call("POST", "/account/v1/login", "", { login: OWNER, password: "incorrect example" });
+      now += 61_000;
+    }
+    await call("POST", "/account/v1/login", "", { login: OWNER, password: PASSWORD });
+    const read = (token: string) => call("GET", "/audit/v1/notices", token);
+    expect([401, 403]).toContain((await read(member.token)).status);
+    const first = await read(TOKEN);
+    expect(first.json).toMatchObject({ status: "ok", notices: [{ count: 2, rule: "success_after_failures" }] });
+    expect(JSON.stringify(first.json)).not.toContain(OWNER);
+    expect((await read(TOKEN)).json).toEqual(first.json);
+  });
+
   it("notes failed sign-ins without what was typed for an unknown address, at most once a minute", async () => {
     let now = Date.now();
     const { call, setup, entries } = await server({ nowMillis: () => now });

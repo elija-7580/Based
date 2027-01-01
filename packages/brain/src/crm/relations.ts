@@ -233,9 +233,10 @@ export function touch(store: WorkspaceStore, id: string, atMs: number): boolean 
 // MARK: Vorschläge aus Kalender und Mail
 
 /** Jemand, mit dem man zu tun hatte oder haben wird: Teilnehmer eines Termins, Absender einer Mail. */
-export interface Encounter { email: string; name?: string; title: string; atMs: number }
+export interface Encounter { source?: { kind: "calendar" | "mail"; id: string }; email: string; name?: string; title: string; atMs: number }
 
 export interface ContactSuggestion {
+  sources?: Encounter[];
   email: string;
   name: string;
   /** Firma, zu der die Adresse gehört (bekannt oder aus der Domain benannt). */
@@ -264,25 +265,34 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
   }
   const byEmail = new Map<string, ContactSuggestion>();
   const occasions = new Set<string>();
+  const unique = new Set<string>();
+  const attendance = new Map<string, number>();
   for (const s of seen) {
     const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
-    occasions.add(`${s.title}|${s.atMs}`);
+    const occasion = JSON.stringify([s.source?.kind, s.source?.id ?? s.title, s.atMs]);
+    if (s.source?.kind !== "mail") occasions.add(occasion);
     if (!email || !domain || isRoleAddress(email) || SYSTEM_DOMAIN.test(domain)) continue;
+    const key = JSON.stringify([email, occasion]);
+    if (unique.has(key)) continue;
+    unique.add(key);
+    if (s.source?.kind !== "mail") attendance.set(email, (attendance.get(email) ?? 0) + 1);
     const cur = byEmail.get(email);
     if (cur) {
       cur.count += 1;
+      if (s.source) (cur.sources ??= []).push(s);
       if (!s.name?.trim()) continue;
       if (cur.name === personNameFromEmail(email)) cur.name = s.name.trim();
       continue;
     }
     const item: ContactSuggestion = { email, name: s.name?.trim() || personNameFromEmail(email), title: s.title, atMs: s.atMs, count: 1 };
+    if (s.source) item.sources = [s];
     if (isCompanyDomain(domain)) item.companyName = companies.get(domain) ?? companyNameFromDomain(domain);
     byEmail.set(email, item);
   }
   // Die eigene Adresse: steht in mehr als der Hälfte der Anlässe (ab drei Anlässen) und häufiger als jede andere.
-  const ranked = [...byEmail.values()].sort((a, b) => b.count - a.count);
-  const own = occasions.size >= 3 && ranked[0] && ranked[0].count * 2 > occasions.size && ranked[0].count > (ranked[1]?.count ?? 0) ? ranked[0].email : undefined;
-  return ranked.filter((x) => x.email !== own && !known.has(x.email)).sort((a, b) => b.count - a.count || a.atMs - b.atMs || a.email.localeCompare(b.email)).slice(0, limit);
+  const [first, second] = [...attendance].sort((a, b) => b[1] - a[1]);
+  const own = occasions.size >= 3 && first && first[1] * 2 > occasions.size && first[1] > (second?.[1] ?? 0) ? first[0] : undefined;
+  return [...byEmail.values()].filter((x) => x.email !== own && !known.has(x.email)).sort((a, b) => b.count - a.count || a.atMs - b.atMs || a.email.localeCompare(b.email)).slice(0, limit);
 }
 
 // MARK: Verlauf (beim Lesen zusammengesetzt, nichts wird gespeichert)

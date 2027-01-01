@@ -1,4 +1,5 @@
 // Der TS-based-server als Ganzes: Routen (Sync v2, v1-Kompatibilität, MCP, Health) über einem SyncService.
+import { randomUUID } from "node:crypto";
 import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
 import { pipeline } from "node:stream";
@@ -49,6 +50,7 @@ import { registerSharedAccounts } from "./shared-routes.js";
 import { registerSecrets } from "./secret-routes.js";
 import { approvedSecretTools, scopedSecretTools } from "./secrets.js";
 import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
+import { registerBeeper } from "./beeper.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { AgentAddress } from "./mail/agent-address.js";
@@ -67,6 +69,7 @@ import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./a
 import { registerAgentPolicy } from "./agent-policy.js";
 import type { SelfAccess } from "./self-access.js";
 import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./members.js";
+import { securityNotices } from "./security-notifications.js";
 import { AuditRetention, registerAuditRetention } from "./audit-retention.js";
 import { BackupStatus, registerBackupStatus } from "./backup-status.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
@@ -357,7 +360,27 @@ export function createApp(opts: AppOptions): App {
     return account.isSession(caller.device) ? { kind: "owner", id: "owner", label: account.state().login ?? "Owner" } : { kind: "device", id: caller.device, label: devices.name(caller.device) ?? "Device" };
   };
   const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
-  const router = new Router({ refuse: (caller, method, path) => (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device) ? "Only the owner can do this on this server" : undefined), within: (caller, run, at) => audit.within(() => actorOf(caller), async () => {
+  // Eine Datenbank pro Workspace. Die Kennung ist keine Berechtigung (docs/architecture/workspace-scope.md).
+  db.run("INSERT OR IGNORE INTO meta(key, value) VALUES(?, ?)", ["server.workspace.id", new TextEncoder().encode(randomUUID())]);
+  const workspaceID = sync.persistence.meta("server.workspace.id")!;
+  const scopeOf = (caller: Caller<unknown> | undefined) => {
+    if (!caller) return undefined;
+    const member = memberOf(members, caller);
+    if (member) return { workspaceID, memberID: `account-${member.id}`, role: member.role };
+    if (caller.kind === "shared") {
+      const p = caller.principal as SharePrincipal;
+      if (p.kind === "user") return { workspaceID, memberID: `guest-${p.user.id}`, role: "guest" };
+      if (p.kind === "link") return { workspaceID, memberID: `link-${p.link.id}`, role: "link" };
+    }
+    if (caller.kind === "mcp") return { workspaceID, memberID: `app-${caller.device}`, role: "app" };
+    return { workspaceID, memberID: "owner", role: "owner" };
+  };
+  const router = new Router({ refuse: (caller, method, path, req) => {
+    const workspace = req.headers["x-based-workspace"], member = req.headers["x-based-member"];
+    if ((workspace !== undefined && workspace !== workspaceID) || (member !== undefined && member !== scopeOf(caller)?.memberID)) return "Workspace or account changed";
+    if (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device)) return "Only the owner can do this on this server";
+    return undefined;
+  }, within: (caller, run, at) => audit.within(() => actorOf(caller), async () => {
     const who = audit.actor(), result = await run();
     audit.noteRoute(at, result?.status, who);
     return result;
@@ -535,7 +558,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Sync v2 (docs/sync-protocol.md). Gäste (Geräte-Token, Access-Link) sehen nur ihren Bereich (docs/sharing.md).
   // BSD-243: `agents.runsOnServer` – Zeitpläne laufen auch bei geschlossener App (Modell auf dem Server eingerichtet).
-  router.add("GET", "/sync/v2/info", ({ url, caller }) => json({ ...sync.info(isOwner(caller)), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
+  router.add("GET", "/sync/v2/info", ({ url, caller }) => json({ ...sync.info(isOwner(caller)), scope: scopeOf(caller), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
@@ -721,6 +744,7 @@ export function createApp(opts: AppOptions): App {
   registerStations(router, process.env.BASED_STATIONS_FILE);
   registerAgentBrowser(router, agentBrowser, isOwner);
   // MARK: Ein Konto je Anbieter (Etappe 2): Mail und Kalender mit einer Anmeldung
+  registerBeeper(router, isOwner, process.env.BASED_BEEPER_TOKEN_FILE);
   registerAccountRoutes(router, { ...(opts.mail === false ? {} : { mail }), ...(opts.caldav === false ? {} : { caldav }) });
 
   // MARK: Mail (docs/mail.md)
@@ -842,7 +866,7 @@ export function createApp(opts: AppOptions): App {
   registerSharedAccounts(router, shared, sync.store, mainOnly, canManage(account));
   registerSecrets(router, shared.secrets, shared.vaults, canManage(account));
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
-  const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
+  const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor", id));
   const work = new PasswordWork();
   const throughCompany = (id: string) => { const i = company.of(id); return i !== undefined && i.issuer === company.config()?.issuer; };
   const otherAccounts = registerMembers(router, { work, members, account, devices, share, audit, manage: mainOnly, ...clock, second,
@@ -877,6 +901,18 @@ export function createApp(opts: AppOptions): App {
   const companySweep = setInterval(signOutExpired, 60_000);
   companySweep.unref();
   registerAudit(router, audit, mainOnly, opts.nowMillis);
+  router.add("GET", "/audit/v1/notices", ({ caller }) => {
+    const result = securityNotices(audit, {
+      scope: workspaceID,
+      manage: () => mainOnly(caller),
+      // Frühere Einträge enthalten nur eine Adresse. Nach einer Neuzuweisung wäre die Zuordnung unklar.
+      failedAccount: entry => entry.target?.id,
+      rootRun: () => undefined,
+      canReadRun: () => false,
+    }, (opts.nowMillis ?? Date.now)());
+    return { status: result.status === "forbidden" ? 403 : result.status === "unavailable" ? 503 : 200,
+      json: result, headers: { "Cache-Control": "no-store" } };
+  });
   const retention = new AuditRetention(db, audit, opts.nowMillis, log);
   registerAuditRetention(router, retention, { manage: mainOnly, owner: canManage(account), hasAccount: () => account.state().configured, withPassword });
   const stopRetention = retention.start();

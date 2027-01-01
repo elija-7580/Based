@@ -79,7 +79,7 @@ export interface ConnectedProps {
    * Eigener Weg zum Verbinden (Mail: der Server prüft die Unterhaltung und legt die Verbindung an). `task` legt eine
    * verbundene Aufgabe an und gibt ihre Kennung zurück; `taskTitle` ist der Vorschlag für ihren Titel.
    */
-  via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string, taskSet: string): Promise<string>; taskTitle?: string | undefined } | undefined;
+  via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string, taskSet: string, fields?: import("../mail/store.js").MailTaskFields): Promise<string>; taskTitle?: string | undefined } | undefined;
   /** Ist nichts verbunden, steht hier gar nichts (Mail: „Link to…“ und „New task“ stehen schon in der Leiste oben). */
   quiet?: boolean;
   /** Lässt Einträge weg, die der Bereich schon an anderer Stelle zeigt (Projektseite: Läufe, eigene Aufgaben). */

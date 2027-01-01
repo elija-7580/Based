@@ -18,7 +18,7 @@ const WAIT_MS = 8000;
 const IDLE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
 
-interface Live { url: string; name: string; conn: McpConnection; ready: Promise<unknown>; used: number; waited: boolean }
+interface Live { lifetime: AbortSignal; url: string; name: string; conn: McpConnection; ready: Promise<unknown>; used: number; waited: boolean }
 
 /** Was der laufende Lauf gerade darf; endet er oder verschwindet sein Agent, nichts mehr. */
 export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope & { agent: AgentData; foreign?: boolean }) | undefined {
@@ -141,11 +141,12 @@ export class SharedConnectionTools {
 
   private open(c: Connection): Live {
     const cur = this.live.get(c.id);
-    const stale = cur && (cur.url !== addressOf(c) || cur.name !== c.name || this.now() - cur.used > IDLE_MS || (cur.conn.status === "failed" && this.now() - cur.used > RETRY_MS));
+    const stale = cur && (cur.lifetime.aborted || cur.url !== addressOf(c) || cur.name !== c.name || this.now() - cur.used > IDLE_MS || (cur.conn.status === "failed" && this.now() - cur.used > RETRY_MS));
     if (cur && !stale) { if (cur.conn.status !== "failed") cur.used = this.now(); return cur; }
     if (cur) this.drop(c.id);
-    const conn = new McpConnection(c.name, () => httpTransport(addressOf(c)!, { fetch: this.shared.fetchFor(c.id) }), { timeoutMs: 60_000 });
-    const next: Live = { url: addressOf(c)!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
+    const fetch = this.shared.fetchFor(c.id);
+    const conn = new McpConnection(c.name, () => httpTransport(addressOf(c)!, { fetch }), { timeoutMs: 60_000 });
+    const next: Live = { lifetime: this.shared.connectionLifetime(c.id), url: addressOf(c)!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
     this.live.set(c.id, next);
     return next;
   }
@@ -193,10 +194,10 @@ export class SharedConnectionTools {
         if (!id) return { text: `Unknown tool ${name}`, isError: true };
         if (!permitted(name)) return { text: "Google Drive access in Based does not allow this.", isError: true };
         const l = this.live.get(id);
-        if (!l || l !== use.get(id) || !this.allowed(scope, id)) return gone;
+        if (!l || l.lifetime.aborted || l !== use.get(id) || !this.allowed(scope, id)) return gone;
         l.used = this.now();
         const result = await tools.call(name, input, signal);
-        return this.allowed(scope, id) ? result : gone;
+        return !l.lifetime.aborted && permitted(name) && this.allowed(scope, id) ? result : gone;
       },
     };
   }

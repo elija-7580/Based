@@ -91,6 +91,8 @@ function readImageMode(): MailImageMode {
   try { return globalThis.localStorage?.getItem(IMAGE_MODE_KEY) === "ask" ? "ask" : "auto"; } catch { return "auto"; }
 }
 
+export type MailTaskFields = { due?: string; priority?: string };
+
 export interface MailState {
   availability: MailAvailability;
   /** Mac-App: der lokale Server ist aus und lässt sich hier einschalten. */
@@ -407,8 +409,8 @@ export class MailStore {
     return this.taskLink<{ sourceID: string; existed: boolean }>("link", { accountID, threadID, targetID });
   }
   /** Aufgabe aus einer Mail, ohne Agent: eine Zeile im Tracker (`createTask`), verbunden mit der Unterhaltung. */
-  async taskFromThread(accountID: string, threadID: string, title: string, taskSet: string): Promise<string> {
-    return (await this.taskLink<{ rowID: string }>("task?taskSet=" + encodeURIComponent(taskSet), { accountID, threadID, title })).rowID;
+  async taskFromThread(accountID: string, threadID: string, title: string, taskSet: string, fields: MailTaskFields = {}): Promise<string> {
+    return (await this.taskLink<{ rowID: string }>("task?taskSet=" + encodeURIComponent(taskSet), { accountID, threadID, title, ...fields })).rowID;
   }
 
   async resolveSource(sourceID: string) {

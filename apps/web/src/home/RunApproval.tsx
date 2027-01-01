@@ -3,7 +3,8 @@
 //
 // Freigabe eines Laufs: dieselbe Fläche auf der Lauf-Seite und in der Vorschau unter Agents (21.12.2026). Zeigt, was
 // der Agent genau tun will, und schreibt „Always allow“ als Regel in die Einstellungen des Hauptagenten.
-import { agentName, runActorName, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
+import { canonicalEqual } from "@based/core";
+import { sameApprovalRun, agentName, runActorName, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { approvalSentence } from "@based/brain/home";
 import { BasedButton } from "@based/ui/astryx";
 import type { Route } from "../shell/router.js";
@@ -27,6 +28,12 @@ export function RunApproval({ client, snap, run, approval, agents, onNavigate, o
   onNavigate: (r: Route) => void;
   onError: (message: string) => void;
 }) {
+  const held = run.data.approval;
+  if (run.data.status !== "needsYou" || run.id !== approval.runID || !held) return null;
+  if (run.data.pendingEffect) return <p className="t-desc" role="status">Check the outcome of the previous action before continuing.</p>;
+  if (held.callID !== approval.callID || held.name !== approval.name || !canonicalEqual(held.arguments, approval.input)
+    || (approval.expected && !canonicalEqual(held, approval.expected)) || !sameApprovalRun(run, held.scope))
+    return <p className="t-desc" role="status">Waiting for the current request to sync.</p>;
   const rules = snap.main.permissions.rules;
   const expected = approval.expected ?? run.data.approval;
   const canRemember = run.data.approval?.callID === approval.callID && canAlwaysAllow(run, approval.name, rules);

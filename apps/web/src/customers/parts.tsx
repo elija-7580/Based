@@ -18,8 +18,9 @@ import { initial } from "./model.js";
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Firmen, Personen und Pipelines; lädt neu, wenn sich Titel im Workspace ändern oder nach `reload()`. */
-export function useOverview(client: StoreClient, state: ShellState): { data: CustomersOverview | undefined; failed: boolean; reload: () => void } {
-  const [data, setData] = useState<CustomersOverview>();
+type Overview = CustomersOverview & { grouping?: { pipelineID: string; assignments: (readonly [string, readonly string[]])[] } };
+export function useOverview(client: StoreClient, state: ShellState, pipelineID?: string): { data: Overview | undefined; failed: boolean; reload: () => void } {
+  const [data, setData] = useState<Overview>();
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   const revision = useObjectRevision(client);
@@ -27,9 +28,9 @@ export function useOverview(client: StoreClient, state: ShellState): { data: Cus
     if (!state.ready) return;
     let live = true;
     setFailed(false);
-    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(keepSame(d)); }, () => { if (live) setFailed(true); });
+    client.customers<Overview>(pipelineID ? { op: "companyStages", pipelineID } : { op: "overview" }).then((d) => { if (live) setData(keepSame(d)); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, revision, tick]);
+  }, [client, state.ready, state.titles, revision, tick, pipelineID]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
   return { data, failed, reload };
 }
@@ -45,7 +46,7 @@ export function useCalendarEvents() {
 /** Teilnehmer der Termine als Begegnungen (für Vorschläge neuer Kontakte). */
 export function useEncounters(): Encounter[] {
   const events = useCalendarEvents();
-  return useMemo(() => events.flatMap((e) => (e.people ?? []).map((p) => ({ email: p.email, ...(p.name ? { name: p.name } : {}), title: e.title, atMs: e.startMs }))), [events]);
+  return useMemo(() => events.flatMap((e) => (e.people ?? []).map((p) => ({ email: p.email, ...(p.name ? { name: p.name } : {}), title: e.title, atMs: e.startMs, source: { kind: "calendar" as const, id: e.id } }))), [events]);
 }
 
 /** Zeile als Link: Klick navigiert in der App, ⌘-/Strg-Klick und Mittelklick bleiben beim Browser. */
@@ -177,9 +178,9 @@ function NewCompanyDialogContent({ client, onClose, onDone, data }: DialogProps 
 }
 
 export const NewContactDialog = guarded("NewContactDialog", NewContactDialogContent);
-function NewContactDialogContent({ client, onClose, onDone, company, data }: DialogProps & { onDone: (r: Created) => void; company?: { id: string; name: string } }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+function NewContactDialogContent({ client, onClose, onDone, company, data, suggestion }: DialogProps & { suggestion?: { name: string; email: string; context: string }; onDone: (r: Created) => void; company?: { id: string; name: string } }) {
+  const [name, setName] = useState(suggestion?.name ?? "");
+  const [email, setEmail] = useState(suggestion?.email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [linkCompany, setLinkCompany] = useState(true);
@@ -200,7 +201,7 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
     }
   };
   return (
-    <RecordForm onClose={onClose} onSubmit={() => void save()} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} {...(suggestion ? { subtitle: suggestion.context } : {})} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open person" : "Create person"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <>
         <BasedField label="Name" placeholder={normalized ? personNameFromEmail(normalized) : "Jane Doe"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />

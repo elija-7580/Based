@@ -584,7 +584,10 @@ export class History {
   private go(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     const tab = this.active;
-    const at = opts.replace || sameStop(r, this.route) ? "replace" : opts.up || r.name === "home" ? returnTo(tab.entries, tab.index, r) : undefined;
+    // Aus dem Chat ist Home ein eigener Schritt: Zurück öffnet wieder dasselbe Gespräch.
+    // Explizites „up“ (etwa am Telefon) behält den Rückweg zur Liste.
+    const up = opts.up || (r.name === "home" && this.route.name !== "chat");
+    const at = opts.replace || sameStop(r, this.route) ? "replace" : up ? returnTo(tab.entries, tab.index, r) : undefined;
     if (typeof at === "number") {
       tab.index = at;
       this.syncURL();

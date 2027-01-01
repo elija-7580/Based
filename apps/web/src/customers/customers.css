@@ -97,6 +97,17 @@
   .cust-col-side { display: none; }
   .cust-col-time { width: auto; }
 }
+/* Narrow forecasts keep the stage visible while the three figures share the available width. */
+@container cust-list (max-width: 32rem) {
+  .cust-head:has(.cust-num), .row.cust-static:has(.cust-num) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+  .cust-num { width: auto; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+  .cust-pair .cust-col-time { max-width: 35%; white-space: normal; }
+}
 /* Mit Rolle und Firma braucht die Zeile mehr Platz; wird es eng, geht die Rolle zuerst. */
 @container cust-list (max-width: 60rem) { .cust-head:has(.cust-col-role) .cust-col-side, .cust-row:has(.cust-col-role) .cust-col-side { width: 18%; } }
 @container cust-list (max-width: 46rem) { .cust-col-role { display: none; } }

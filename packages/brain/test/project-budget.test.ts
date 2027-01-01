@@ -4,7 +4,7 @@
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentRunner, AgentStore, fromMs, localBackend, MAIN_AGENT_ID, ModelEngine, projectSpentThisMonth, ScriptedEngine, TaskRunner,
+  addCompanyPolicySource, companyVerdictIn, AgentRunner, AgentStore, fromMs, localBackend, MAIN_AGENT_ID, ModelEngine, projectSpentThisMonth, ScriptedEngine, TaskRunner,
   type AgentRunBackend, type ChatEngine,
 } from "../src/index.js";
 import { ScriptedProvider } from "./helpers.js";
@@ -168,4 +168,41 @@ describe("Shared project budgets", () => {
     await runner(new ModelEngine({ provider: { ...provider, id: "ollama", stream: provider.stream.bind(provider) }, model: "m" })).start(local);
     expect(a.run(local)?.data).toMatchObject({ status: "done", costEUR: 0, result: "local" });
   });
+});
+
+it("isolates workspace rules and shares monthly reservations across projects and agents", () => {
+  const left = setup(10), right = setup(10);
+  const a = left.a;
+  const offA = addCompanyPolicySource(() => ({ v: 1, groups: { mail: "deny" },
+    execution: { providers: ["fake"], models: ["fake/m"], monthlyBudgetEUR: 1 } }), a.store);
+  const offB = addCompanyPolicySource(() => ({ v: 1, execution: { providers: ["other"] } }), right.a.store);
+  try {
+    expect(companyVerdictIn(a.store, "mail_send", {}, true)?.effect).toBe("deny");
+    expect(companyVerdictIn(right.a.store, "mail_send", {}, true)).toBeUndefined();
+    const id = left.assign();
+    const request = { reserveModel: "fake/m", reserveUSD: 0.6 };
+    expect(() => a.updateRun(id, { ...request, reserveModel: "other/m" })).toThrow("workspace rules");
+    expect(() => a.updateRun(id, { ...request, reserveModel: "fake/other" })).toThrow("workspace rules");
+    expect(right.a.updateRun(right.assign(), { ...request, reserveModel: "other/m" })).toBeDefined();
+    a.updateRun(id, request);
+    const second = a.assign({ agentID: a.createAgent({ name: "Other" }).id }, "Read", { projectID: a.createProject("Other").id });
+    expect(() => a.updateRun(second.id, request)).toThrow("reserved");
+    a.updateRun(id, { addUsage: usage(0.6), reserveUSD: null, status: "done" });
+    expect(() => a.updateRun(second.id, request)).toThrow("workspace monthly budget");
+    left.advance(31 * 86400_000);
+    expect(a.updateRun(second.id, request)?.data.budgetHold?.eur).toBe(0.6);
+  } finally { offA(); offB(); }
+});
+
+it("rechecks the actual provider before a continuation when the owner revokes access", async () => {
+  const { a, runner, assign } = setup(10);
+  const provider = new ScriptedProvider([{ text: "partial", stop: "length" }, { text: "never" }]);
+  const off = addCompanyPolicySource(() => ({ v: 1, execution: { models: provider.seen.length ? [] : ["fake/m"] } }), a.store);
+  try {
+    const id = assign();
+    await runner(new ModelEngine({ provider, model: "m" })).start(id);
+    expect(provider.seen).toHaveLength(1);
+    expect(a.run(id)?.data).toMatchObject({ status: "failed", result: expect.stringContaining("workspace rules") });
+    expect(a.run(id)?.data.budgetHold).toBeUndefined();
+  } finally { off(); }
 });

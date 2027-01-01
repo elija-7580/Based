@@ -101,3 +101,25 @@ it("shows one session summary in both plan and run and opens the actual review n
     expect(view.text()).toContain("Reloading clears it");
   } finally { view.unmount(); }
 });
+
+it("invalidates changed step instructions and preserves earlier evidence for just that criterion", () => {
+  const { book, client, plan } = fixture();
+  const first = book.read("p")[0]!;
+  expect(book.record(first, review)).toBe(true);
+  plan.nodes[0]!.instructions = "Build for the phone";
+  const updated = book.read("p")[0]!;
+  expect(updated.status).toBe("stale");
+  expect(book.record(updated, { ...review, verdict: "failed", note: "Phone build failed" })).toBe(true);
+  expect(book.read("p")[1]!.previous).toEqual([]);
+  const view = mount(<AcceptanceChecks client={client} planID="p" />);
+  try {
+    const section = view.host.querySelector("[data-testid=manual-checks]")!;
+    flushSync(() => section.querySelector("button")!.click());
+    flushSync(() => section.querySelectorAll("button")[1]!.click());
+    expect(view.text()).toContain("Phone build failed");
+    expect(view.text()).not.toContain(review.note);
+    view.press("Show earlier checks");
+    expect(view.text()).toContain("Previous version");
+    expect(view.text()).toContain(review.note);
+  } finally { view.unmount(); }
+});

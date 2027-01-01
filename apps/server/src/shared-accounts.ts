@@ -127,7 +127,9 @@ export class SharedAccounts {
   private readonly vault: MailVault;
   private readonly request: typeof fetch;
   private readonly now: () => number;
-  private readonly renewing = new Map<string, Promise<void>>();
+  private readonly renewing = new WeakMap<ConnectionRow, Promise<void>>();
+  private readonly lifetimes = new WeakMap<ConnectionRow, AbortController>();
+
   private readonly listeners = new Set<() => void>();
   /** Gesetzt von app.ts, sobald es den Mail-Dienst gibt. */
   google: GoogleRelay | undefined;
@@ -182,6 +184,35 @@ export class SharedAccounts {
   }
 
   // MARK: Verbindungen (MCP)
+
+  private lifetime(row: ConnectionRow): AbortSignal {
+    let controller = this.lifetimes.get(row);
+    if (!controller) {
+      controller = new AbortController();
+      this.lifetimes.set(row, controller);
+    }
+    return controller.signal;
+  }
+
+  connectionLifetime(id: string): AbortSignal {
+    const row = this.data.connections.find(r => r.id === id);
+    return row ? this.lifetime(row) : AbortSignal.abort();
+  }
+
+  private retire(row: ConnectionRow) {
+    this.lifetimes.get(row)?.abort();
+    this.programs.stop(row.id);
+    this.proposals.delete(row.id);
+  }
+
+  private replace(row: ConnectionRow) {
+    const previous = this.data.connections.find(r => r.id === row.id);
+    if (previous) row.savedAt = Math.max(row.savedAt, previous.savedAt + 1);
+    this.data.connections = [...this.data.connections.filter(r => r.id !== row.id), row];
+    if (previous) this.retire(previous);
+    this.save();
+    return info(row);
+  }
 
   /** Die Adresse, die dieser Server für alle Geräte ansprechen darf: https, ohne Zugangsdaten. */
   addressProblem(url: string): string | undefined {
@@ -260,12 +291,8 @@ export class SharedAccounts {
     return this.storeOwn(id, input.url, { auth: "bridge", key: input.key }, { service: input.service, actions: input.actions, computer: input.computer, ...(input.readOnly ? { readOnly: true as const } : {}) });
   }
   private storeOwn(id: string, url: string, grant: ConnectionGrant, own: OwnInfo, bridgeKey?: string): SharedConnectionInfo {
-    this.programs.stop(id);
-    this.proposals.delete(id);
     const row: ConnectionRow = { id, url, auth: grant.auth, own, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(bridgeKey ? { bridgeKey: this.seal(`bridge:${id}`, bridgeKey) } : {}) };
-    this.data.connections = [...this.data.connections.filter((r) => r.id !== id), row];
-    this.save();
-    return info(row);
+    return this.replace(row);
   }
   /** Am Mac: ist dieser Eintrag für genau diese Brücke freigegeben? */
   bridgesWith(id: string, key: string): boolean {
@@ -278,19 +305,19 @@ export class SharedAccounts {
   }
   private readonly closing: (() => void)[] = [];
   onClose(fn: () => void) { this.closing.push(fn); }
-  close() { for (const fn of this.closing) fn(); this.bridge.close(); this.programs.close(); }
+  close() { for (const row of this.data.connections) this.lifetimes.get(row)?.abort(); for (const fn of this.closing) fn(); this.bridge.close(); this.programs.close(); }
 
   /** `access` nur für Google Drive; fehlt es beim erneuten Anmelden, bleibt die bisherige Einstellung. */
   putConnection(id: string, url: string, grant: ConnectionGrant, access?: DriveAccess): SharedConnectionInfo {
     const problem = this.addressProblem(url);
     if (problem) throw new SharedAccountError(problem, 400);
     if (grant.auth === "oauth" && !grant.oauth.tokens?.access_token) throw new SharedAccountError("Sign in first.", 400);
-    const kept = url === DRIVE_MCP_URL ? access ?? this.data.connections.find((r) => r.id === id && r.url === url)?.access : undefined;
+    const previous = this.data.connections.find(r => r.id === id && r.url === url);
+    const sameLogin = grant.auth === "google" ? previous?.google?.accountID === grant.accountID : previous?.auth === grant.auth;
+    // A replacement account has not opted into agent access, even if its predecessor had.
+    const kept = url === DRIVE_MCP_URL ? access ?? (sameLogin ? previous?.access : previous ? "off" : undefined) : undefined;
     const row: ConnectionRow = { ...(kept ? { access: kept } : {}), id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(grant.auth === "google" ? { google: { accountID: grant.accountID, service: grant.service } } : {}) };
-    this.proposals.delete(id);
-    this.data.connections = [...this.data.connections.filter((r) => r.id !== id), row];
-    this.save();
-    return info(row);
+    return this.replace(row);
   }
 
   /** Was KI in Google Drive darf. Gilt sofort, auch für laufende Agenten (shared-tools.ts prüft jeden Aufruf). */
@@ -318,11 +345,10 @@ export class SharedAccounts {
     return queue;
   }
   removeConnection(id: string): boolean {
-    this.proposals.delete(id);
-    this.programs.stop(id);
-    const before = this.data.connections.length;
+    const previous = this.data.connections.find(r => r.id === id);
+    if (!previous) return false;
     this.data.connections = this.data.connections.filter((r) => r.id !== id);
-    if (this.data.connections.length === before) return false;
+    this.retire(previous);
     this.save();
     return true;
   }
@@ -342,7 +368,10 @@ export class SharedAccounts {
       keep.push(r);
     }
     if (!changed) return;
+    const retained = new Set(keep);
+    const removed = this.data.connections.filter(r => !retained.has(r));
     this.data.connections = keep;
+    for (const row of removed) this.retire(row);
     this.save();
   }
 
@@ -365,7 +394,7 @@ export class SharedAccounts {
     const read = () => { const g = this.grant(row); return g?.auth === "oauth" ? g : undefined; };
     const latest = read()?.oauth.tokens?.access_token;
     if (latest && latest !== stale) return latest;
-    let running = this.renewing.get(row.id);
+    let running = this.renewing.get(row);
     if (!running) {
       running = (async () => {
         const g = read();
@@ -380,10 +409,10 @@ export class SharedAccounts {
         await renewSignIn(row.url, provider, g.scopes, (input, init) => {
           const problem = this.addressProblem(String(input));
           if (problem) throw new Error(problem);
-          return this.request(input, { ...init, signal: AbortSignal.timeout(25_000) });
+          return this.request(input, { ...init, signal: AbortSignal.any([this.lifetime(row), AbortSignal.timeout(25_000)]) });
         });
-      })().finally(() => { this.renewing.delete(row.id); });
-      this.renewing.set(row.id, running);
+      })().finally(() => { this.renewing.delete(row); });
+      this.renewing.set(row, running);
     }
     await running;
     const next = read()?.oauth.tokens?.access_token;
@@ -396,15 +425,17 @@ export class SharedAccounts {
    * Arbeitsbereich kann sich ändern, das Token geht trotzdem nie woanders hin.
    */
   fetchFor(id: string): typeof fetch {
-    const request:typeof fetch=async (input, init) => {
-      const row = this.data.connections.find((r) => r.id === id);
+    // A cached transport must never silently start using another account.
+    const row = this.data.connections.find((r) => r.id === id);
+    const request: typeof fetch = async (input, init) => {
       if (!row) throw new SharedAccountError("This connection is no longer on the server.", 404);
+      if (!this.current(row)) throw new SharedAccountError("This connection changed. Connect again.", 409);
       const target = input instanceof Request ? input.url : String(input);
       if (new URL(target).href !== new URL(row.url).href) throw new SharedAccountError("The address of this connection changed. Connect it again.", 409);
       if ((init?.method ?? "GET") !== "POST") return new Response(null, { status: 405 });
       const grant = this.grant(row);
       if (!grant) { this.flag(row, true); throw this.needsSignIn(); }
-      const signal = AbortSignal.any([...(init?.signal ? [init.signal] : []), AbortSignal.timeout(CALL_TIMEOUT_MS)]);
+      const signal = AbortSignal.any([this.lifetime(row), ...(init?.signal ? [init.signal] : []), AbortSignal.timeout(CALL_TIMEOUT_MS)]);
       const headers = new Headers(init?.headers);
       if (grant.auth === "google") return this.viaGoogle(grant, headers, String(init?.body ?? ""), signal);
       if (grant.auth === "own" || grant.auth === "program" || grant.auth === "bridge") return this.viaOwn(row, grant, headers, String(init?.body ?? ""), signal);
@@ -428,6 +459,7 @@ export class SharedAccounts {
   private async signed(row: ConnectionRow, grant: ConnectionGrant, send: (token: string) => Promise<Response>): Promise<Response> {
     let token = grant.auth === "token" ? grant.token : grant.auth === "oauth" ? grant.oauth.tokens?.access_token ?? "" : "";
     let res = await send(token);
+    this.lifetime(row).throwIfAborted();
     if (res.status === 401 && grant.auth === "oauth") {
       await res.body?.cancel();
       try { token = await this.renew(row, token); }
@@ -436,7 +468,9 @@ export class SharedAccounts {
         this.flag(row, true);
         throw this.needsSignIn();
       }
+      this.lifetime(row).throwIfAborted();
       res = await send(token);
+      this.lifetime(row).throwIfAborted();
     }
     if (res.status === 401) { await res.body?.cancel(); this.flag(row, true); throw this.needsSignIn(); }
     if (res.ok) this.flag(row, false);
@@ -451,10 +485,11 @@ export class SharedAccounts {
     if (!url) throw new SharedAccountError("Check the file.", 400);
     const grant = this.grant(row);
     if (!grant) { this.flag(row, true); throw this.needsSignIn(); }
-    const within = AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]);
+    const within = AbortSignal.any([this.lifetime(row), signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]);
     if (grant.auth === "google") {
       if (!this.googleDrive) throw new SharedAccountError("Mail is off on this server. Google tools need it.", 409);
       return this.googleDrive({ accountID: grant.accountID, service: grant.service, key: grant.key, url, upload }, within)
+        .then(response => { within.throwIfAborted(); return response; })
         .catch((e: unknown) => { throw e instanceof MailError ? new SharedAccountError(e.message, 409) : e; });
     }
     if (grant.auth !== "oauth") throw this.needsSignIn();
@@ -493,6 +528,7 @@ export class SharedAccounts {
   private async viaGoogle(g: Extract<ConnectionGrant, { auth: "google" }>, headers: Headers, body: string, signal: AbortSignal) {
     if (!this.google) throw new SharedAccountError("Mail is off on this server. Google tools need it.", 409);
     const r = await this.google({ accountID: g.accountID, service: g.service, key: g.key, message: JSON.parse(body), session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined }, signal);
+    signal.throwIfAborted();
     const out = new Headers({ "Content-Type": r.type ?? "application/json" });
     if (r.session) out.set("mcp-session-id", r.session);
     return new Response(r.body || null, { status: r.status, headers: out });

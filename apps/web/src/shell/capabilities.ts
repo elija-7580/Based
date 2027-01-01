@@ -25,11 +25,10 @@ export const creation = {
 } as const satisfies Record<CreateKind, { title: string; icon: IconName; keywords: string; route: Route }>;
 
 export const capabilities = new Map(OBJECT_TYPES.map(type => {
-  const searchable = type !== "event";
   const relations = domain.LINKABLE.some(t => t === type) ? domain.LINKABLE : [];
   return [type, {
-    create: type in creation ? creation[type as CreateKind] : undefined, quickFind: searchable, mention: searchable,
-    connected: searchable && relations.length > 0, relations,
+    create: type in creation ? creation[type as CreateKind] : undefined, quickFind: true, mention: true,
+    connected: type !== "event" && relations.length > 0, relations,
     link: (id: string) => linkOf({ type, id }),
     route: (id: string) => routeOfObject({ type, id }),
     actions: objectMenu,

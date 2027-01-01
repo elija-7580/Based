@@ -11,7 +11,7 @@ import { issueURL } from "../agents/githubMirror.js";
 import { getRecord, RUN_TYPE, type RunData } from "../agents/records.js";
 import { resultLine } from "../agents/resultLine.js";
 import type { AgentSnapshot } from "../agents/store.js";
-import { githubIssueRowID } from "../agents/taskCreate.js";
+import { githubIssueRowID, projectOnlyRows } from "../agents/githubIssueRowID.js";
 import { objectLinks } from "../domain/links.js";
 import { postLinks } from "../domain/postLinks.js";
 import { resolveProjectLinks } from "../domain/projects.js";
@@ -108,13 +108,7 @@ function taskSources(store: WorkspaceStore, snapshot: AgentSnapshot, access: Sou
   return sources;
 }
 
-/** Never use a title match as an identity. A device's explicit personal list can include a project issue. */
-export function projectOnlyRows(snapshot: Pick<AgentSnapshot, "issueRows" | "tasks">, personal: readonly string[] = []) {
-  const included = new Set(personal);
-  const rows = snapshot.issueRows ?? snapshot.tasks.flatMap(({ id, data: { projectID, githubIssue: issue } }) =>
-    projectID && issue ? [{ taskID: id, rowID: githubIssueRowID(projectID, issue.repo, issue.number), assigned: !!issue.assignedToAccount }] : []);
-  return new Set(rows.filter(r => !r.assigned && !included.has(r.taskID)).map(r => r.rowID));
-}
+export { projectOnlyRows } from "../agents/githubIssueRowID.js";
 
 /**
  * Home and overview share one read-only projection of the workspace. Collect exclusions before

@@ -135,7 +135,7 @@ export function workspaceSources(store: WorkspaceStore, nowMs: number, previous:
     }
     const taskRowID = githubIssueRowID(d.projectID, issue.repo, issue.number);
     if (issue.receivedAt <= nowMs) source.fetchedMs = Math.max(source.fetchedMs ?? 0, issue.receivedAt);
-    if (issue.updatedAt >= source.fromMs && issue.updatedAt <= nowMs && issue.assignedToAccount === true) {
+    if (issue.updatedAt >= source.fromMs && issue.updatedAt <= nowMs && (issue.assignedToAccount === true || d.personalIssue === true)) {
       source.items.push({ id: taskRowID, taskRowID, projectID: d.projectID, atMs: issue.updatedAt, title: issue.title,
         href: issueURL(repo, issue.number), detail: issue.state, resolved: issue.state === "closed" });
     }

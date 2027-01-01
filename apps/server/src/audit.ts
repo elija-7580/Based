@@ -207,12 +207,12 @@ export class AuditLog {
    * Falsches Passwort. `login` nur, wenn es das Konto gibt: in das Feld der Adresse tippt mancher sein Passwort, und
    * eine unbekannte Eingabe hat deshalb im Protokoll nichts verloren.
    */
-  failedSignIn(login: string | undefined, step?: "second_factor" | "company") {
+  failedSignIn(login: string | undefined, step?: "second_factor" | "company", accountID?: string) {
     const t = this.now(), key = `${step ?? ""}\n${login ?? ""}`;
     const last = this.failures.get(key);
     // Geht die Uhr zurück, gilt die Pause nicht mehr. Und sie beginnt erst mit einem Eintrag, der wirklich dasteht.
     if (last !== undefined && t >= last && t - last < AUDIT_FAILURE_MS) return;
-    const seq = this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login } } : {}), ...(step ? { detail: { step } } : {}) });
+    const seq = this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login, ...(accountID ? { id: accountID } : {}) } } : {}), ...(step ? { detail: { step } } : {}) });
     if (seq !== undefined) this.failures.set(key, t);
   }
 

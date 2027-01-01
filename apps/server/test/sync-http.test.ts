@@ -250,3 +250,18 @@ describe("Sync v2", () => {
     expect((await get(`${app.url}/sync/pull`, {})).status).toBe(401);
   });
 });
+
+it("checks the expected workspace and account before reading or writing", async () => {
+  const app = await startApp();
+  try {
+    const info = (await get(app.url + "/sync/v2/info")).body!;
+    const scope = info.scope as { workspaceID: string; memberID: string };
+    const headers = { ...auth, "X-Based-Workspace": scope.workspaceID, "X-Based-Member": scope.memberID };
+    expect((await get(app.url + "/sync/v2/pull", headers)).status).toBe(200);
+    for (const key of ["X-Based-Workspace", "X-Based-Member"]) {
+      const changed = { ...headers, [key]: "other" };
+      expect((await get(app.url + "/sync/v2/pull", changed)).status).toBe(403);
+      expect((await post(app.url + "/sync/v2/push", { records: [], deletions: [] }, changed)).status).toBe(403);
+    }
+  } finally { await app.close(); }
+});

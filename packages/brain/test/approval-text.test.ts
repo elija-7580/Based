@@ -26,3 +26,10 @@ it("names the deadline decision or follow-up action without exposing identifiers
   expect(approvalText("manage_commitment", { op: "follow", due: "2027-01-05T11:00:00+01:00" })).toMatch(/^Wants to schedule a follow-up for .+/);
   expect(approvalText("manage_commitment", { op: "undo" })).toBe("Wants to undo the last deadline decision");
 });
+
+it("distinguishes local inspection, a single press and temporary browser actions", () => {
+  expect(approvalText("local_app_control", { action: "inspect" })).toContain("read the approved button names");
+  expect(approvalText("local_app_control", { action: "press" })).toContain("press a button once");
+  expect(approvalText("browser_open")).toContain("temporary browser");
+  expect(approvalText("browser_fill", { value: "private" })).toBe("Wants to enter text in the temporary browser");
+});

@@ -2,9 +2,9 @@
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
    Checkliste der ersten Tage (docs/design/elements.md „Checkliste“): Zeilen mit Linie wie „Needs you“, keine Karte. */
 .first-days { container: first-days / inline-size; min-width: 0; }
-.first-days-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-md); margin: 0; }
+.first-days-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-md); margin: 0; }
 .first-days h2 { margin: 0; }
-.first-days-end { display: flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.first-days-end { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .first-days ol { list-style: none; margin: 0; padding: 0; }
 .first-days li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1) var(--space-3); padding-block: var(--space-3); }
 .first-days li + li { border-block-start: 1px solid var(--line); }
@@ -22,3 +22,8 @@
   .first-days li:has(.first-days-aside button) .first-days-aside { flex: 1 0 100%; margin-block-start: var(--space-1); padding-inline-start: calc(var(--space-4) + var(--space-half) + var(--space-3)); }
 }
 .page-grid > .first-days { margin-block-end: var(--space-5); }
+
+.first-days h3 { margin: var(--space-3) 0 var(--space-2); }
+.first-days section p { margin: var(--space-2) 0; }
+.first-days .backlink .backlink-title { white-space: normal; overflow-wrap: anywhere; }
+.first-days .backlink { height: auto; min-height: var(--control-md); }

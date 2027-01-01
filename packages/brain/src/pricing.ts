@@ -16,8 +16,13 @@ export const PRICE_CLASSES = {
 
 /** Preisklasse aus dem Modellnamen (Anbieter-Präfix erlaubt, z. B. „ollama/llama3“). */
 export function priceFor(model: string): Price {
-  const m = model.toLowerCase();
-  if (m.startsWith("ollama/") || m.startsWith("apple/") || m.includes("on-device")) return PRICE_CLASSES.free;
+  const ref = model.toLowerCase();
+  const slash = ref.indexOf("/");
+  const provider = slash < 0 ? undefined : ref.slice(0, slash);
+  const m = ref.slice(slash + 1);
+  // A remote model name is not evidence of local execution. Subscription use has no per-token API charge.
+  if (provider === "ollama" || provider === "apple" || provider === "claude" || provider === "chatgpt"
+    || (!provider && m.includes("on-device"))) return PRICE_CLASSES.free;
   if (["haiku", "mini", "flash", "nano", "small"].some((s) => m.includes(s))) return PRICE_CLASSES.small;
   if (["opus", "gpt-5", "-pro", "ultra"].some((s) => m.includes(s))) return PRICE_CLASSES.strong;
   return PRICE_CLASSES.balanced;
@@ -29,7 +34,11 @@ const CACHE_READ = 0.1;
 
 export function estimateCost(model: string, usage: Usage): number {
   const p = priceFor(model);
-  const input = usage.inputTokens + (usage.cacheWriteTokens ?? 0) * (CACHE_WRITE - 1) - (usage.cacheReadTokens ?? 0) * (1 - CACHE_READ);
+  // Only the Anthropic adapter reports inclusive input counts with these cache semantics.
+  const read = usage.cacheReadTokens ?? 0, write = usage.cacheWriteTokens ?? 0;
+  const matched = model.startsWith("anthropic/") && Number.isSafeInteger(read) && Number.isSafeInteger(write)
+    && read >= 0 && write >= 0 && read + write <= usage.inputTokens;
+  const input = matched ? usage.inputTokens + write * (CACHE_WRITE - 1) - read * (1 - CACHE_READ) : usage.inputTokens;
   return (input * p.input + usage.outputTokens * p.output) / 1_000_000;
 }
 

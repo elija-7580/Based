@@ -181,3 +181,12 @@ it("does not resume a manual cycle when its account check returns after shutdown
   expect(engine).not.toHaveBeenCalled();
   expect(agents.run(run.id)?.data.status).toBe("queued");
 });
+
+it("applies scoped weekly windows only to the selected Claude family and respects other session lengths", () => {
+  const report = { ...sample(start, 100, "Week (Opus)"), model: "claude/claude-opus-5-6@high" };
+  expect(checkQuota(report, start)).toMatchObject({ state: "exhausted", reason: "Claude reached the weekly opus limit." });
+  for (const other of ["claude/auto", "claude/sonnet", "claude/opuslike", "chatgpt/opus"]) {
+    expect(checkQuota({ ...report, model: other }, start).state).toBe("unknown");
+  }
+  expect(checkQuota(sample(start, 100, "3 hours"), start)).toMatchObject({ state: "exhausted", reason: "ChatGPT reached the 3-hour limit." });
+});

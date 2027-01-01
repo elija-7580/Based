@@ -29,6 +29,8 @@ export interface FirstDaysMark {
   preparedAt?: number;
   finishedAt?: number;
   hidden?: boolean;
+  /** Nur die zusätzlichen Wegweiser auf diesem Gerät. Ohne Auswahl bleibt der persönliche Einstieg. */
+  guide?: "freelance" | "team";
 }
 
 export type FirstDaysStep = "setup" | "plan" | "prepare" | "finish";
@@ -65,7 +67,7 @@ function parse(raw: string | null | undefined): FirstDaysMark | undefined {
   try {
     const v = JSON.parse(raw ?? "null") as Partial<FirstDaysMark> | null;
     if (!v || !time(v.startedAt)) return undefined;
-    return { startedAt: v.startedAt, ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
+    return { startedAt: v.startedAt, ...(v.guide === "freelance" || v.guide === "team" ? { guide: v.guide } : {}), ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
       ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
   } catch {
     return undefined;

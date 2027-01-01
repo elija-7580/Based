@@ -1106,7 +1106,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   const canLink = !!client && !!thread && !isGuest() && client.getState().status.state !== "readonly";
   const via = useMemo(() => (thread ? {
     link: async (targetID: string) => { const r = await store.linkThread(thread.accountId, thread.id, targetID); return { ok: true as const, existed: r.existed }; },
-    task: (title: string, taskSet: string) => store.taskFromThread(thread.accountId, thread.id, title, taskSet),
+    task: (title: string, taskSet: string, fields?: import("./store.js").MailTaskFields) => store.taskFromThread(thread.accountId, thread.id, title, taskSet, fields),
     taskTitle: thread.subject.trim().replace(/^((re|aw|fwd?|wg):\s*)+/i, ""),
   } : undefined), [store, thread?.accountId, thread?.id, thread?.subject]);
   // Der Chat nennt die offene Mail beim Betreff („Looking at“), nicht nur „Mail conversation“.

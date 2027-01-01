@@ -28,6 +28,7 @@ import { projectFlow } from "./branches.js";
 import { formatDay } from "./milestoneDay.js";
 import type { ProjectsWork } from "./mapSteps.js";
 import { useDeleteProject } from "./deleteProject.js";
+import { changeProject } from "./projectChange.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";
 import "./command.css";
@@ -63,7 +64,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const [secondary, setSecondary] = useListPreference("projects.secondary", "updated");
   const [peopleColumn, setPeople] = useListPreference("projects.people", "show");
   const [saving, setSaving] = useState(false);
-  const [viewName, setViewName] = useState("");
+  const [viewName, setViewName] = useListPreference("projects.viewName");
   const saved = useSyncExternalStore(savedProjectViews.subscribe, savedProjectViews.get);
   const hidden = useSyncExternalStore(projectHomeHidden.subscribe, projectHomeHidden.get);
   const pins = useSyncExternalStore(projectHomePins.subscribe, projectHomePins.get);
@@ -161,7 +162,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
           <span className="portfolio-search"><BasedField type="search" label="Find projects" labelHidden placeholder="Search goals and steps" value={search} onChange={setSearch} /></span>
         </div>
         {saving && !native && <div className="thread-actions">
-          <BasedField label="View name" value={viewName} onChange={setViewName} />
+          <BasedField label="View name" autoFocus onEnter={save} value={viewName} onChange={setViewName} />
           <BasedButton label={saved.some(v => v.name === viewName.trim()) ? "Update view" : "Save view"} disabled={!viewName.trim()} onClick={save} />
           {saved.some(v => v.name === viewName.trim()) && <BasedButton label="Delete view" variant="ghost" onClick={() => {
             savedProjectViews.set(saved.filter(v => v.name !== viewName.trim())); setViewName(""); setSaving(false);
@@ -192,6 +193,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
               } : undefined;
               // „Ready“ und „Done“ sagen neben den Zahlen nichts Neues: dann bleibt die Zeile still.
               const quiet = status === "Ready" ? work ? "No tasks" : workFailed ? "Unknown" : "Loading…" : status === "Done" ? "Done" : "";
+              const stageLabel = stages.find(s => s.id === p.data.status)?.label;
+              const progress = total ? `${done} of ${total} done` : quiet || status;
+              const meta = new Set([total && !quiet ? status : "", layout !== "board" && stageLabel !== progress ? stageLabel : ""]);
               const budget = p.data.budgetEUR !== undefined ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
               return <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row" data-testid="project-row">
                 <div className="portfolio-name">
@@ -206,8 +210,8 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                   {people.length ? <><span>{people[0]}</span>{people.length > 1 ? <span className="t-meta">+{people.length - 1}</span> : null}</> : null}
                 </span>}
                 <div className="portfolio-progress">
-                  <span className="t-ui" data-testid="project-task-count">{total ? `${done} of ${total} done` : quiet || status}</span>
-                  <span className="t-meta">{[total && !quiet ? status : "", budget].filter(Boolean).join(" · ")}</span>
+                  <span className="t-ui" data-testid="project-task-count">{progress}</span>
+                  <span className="t-meta">{[...meta, budget].filter(Boolean).join(" · ")}</span>
                 </div>
                 {/* Weiteres an einer Zeile steht überall im Menü rechts, geöffnet wird mit einem Klick auf den Namen. */}
                 <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
@@ -223,7 +227,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                   ] : []),
                   ...(writable && layout === "board" ? stages.filter(s => s.id !== p.data.status).map(stage => ({
                     label: "Move to " + stage.label, onSelect: () => {
-                      void client.agents({ op: "updateProject", id: p.id, patch: { status: stage.id }, expected: { status: p.data.status } })
+                      void changeProject(client, p, { status: stage.id })
                         .catch(() => client.showNotice("Could not move this project. Check its current status and try again."));
                     },
                   })) : []),

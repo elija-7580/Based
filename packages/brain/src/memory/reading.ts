@@ -47,7 +47,10 @@ export async function readMemories(o: MemoryReading): Promise<StoredChatEvent[] 
     const id = crypto.randomUUID();
     const card: StoredChatEvent = { type: "memorySuggestion", id, suggestion };
     // `updates` ohne `replaces`: Das Modell hat den Widerspruch zur vorhandenen Memory nicht geklärt, also fragen.
-    if (!own || suggestion.updates || !settled(suggestion, o.user)) { events.push(card); continue; }
+    // A model label alone cannot distinguish two projects with the same name.
+    const target = suggestion.replaces && existing.find(m => m.id === suggestion.replaces);
+    const scoped = target && (target.about?.length || existing.some(m => m.id !== target.id && m.title === target.title));
+    if (!own || scoped || suggestion.updates || !settled(suggestion, o.user)) { events.push(card); continue; }
     const kept = await o.keep({ title: suggestion.title, kind: suggestion.kind, body: suggestion.body, replaces: suggestion.replaces }).catch(() => undefined);
     if (!kept) events.push(card);
     else if (!kept.duplicate) events.push(card, { type: "memoryDecision", id, decision: "saved", auto: true, memoryID: kept.id, ...(kept.replacedID ? { replacedID: kept.replacedID } : {}) });

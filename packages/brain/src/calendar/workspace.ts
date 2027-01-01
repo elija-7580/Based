@@ -188,13 +188,13 @@ function representative(id: string, data: EventData, viewer: string, now: number
 }
 
 /** One entry per saved event or series, for finding it by name. The ID stays the same on every device. */
-export function workspaceEventIndex(store: WorkspaceStore, now = Date.now()): { id: string; title: string; startMs: number }[] {
-  const out: { id: string; title: string; startMs: number }[] = [];
+export function workspaceEventIndex(store: WorkspaceStore, now = Date.now()) {
+  const out: { id: string; title: string; startMs: number; allDay: boolean }[] = [];
   const viewer = deviceZone();
   for (const { id, data } of listRecords<EventData>(store, WORKSPACE_EVENT)) {
     if (!valid(data) || typeof data.revision !== "string") continue;
     const event = representative(id, data, viewer, now);
-    if (event) out.push({ id: "workspace:" + id, title: data.title, startMs: event.startMs });
+    if (event) out.push({ id: "workspace:" + id, title: data.title, startMs: event.startMs, allDay: event.allDay });
   }
   return out;
 }

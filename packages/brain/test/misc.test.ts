@@ -203,3 +203,21 @@ describe("httpErrorText (lesbare Anbieterfehler)", () => {
     expect(httpErrorText(400, '{"error":{"message":"cut off')).toBe('HTTP 400: {"error":{"message":"cut off');
   });
 });
+
+it("only applies Anthropic cache rates to consistent inclusive token counts", () => {
+  const usage = { inputTokens: 100, outputTokens: 0 };
+  const cached = { ...usage, cacheReadTokens: 90 };
+  expect(estimateCost("anthropic/same", cached)).toBeLessThan(estimateCost("anthropic/same", usage));
+  expect(estimateCost("compatible/same", cached)).toBe(estimateCost("compatible/same", usage));
+  expect(estimateCost("anthropic/same", { ...cached, cacheWriteTokens: 11 })).toBe(estimateCost("anthropic/same", usage));
+});
+
+it("separates API price classes from local and subscription access for the same model name", () => {
+  const usage = { inputTokens: 100, outputTokens: 20 };
+  for (const provider of ["ollama", "apple", "chatgpt", "claude"]) {
+    expect(estimateCost(provider + "/gpt-5", usage)).toBe(0);
+  }
+  expect(estimateCost("openai/gpt-5", usage)).toBeGreaterThan(0);
+  expect(estimateCost("compatible/on-device", usage)).toBeGreaterThan(0);
+  expect(priceFor("small-provider/gpt-5")).toEqual(priceFor("openai/gpt-5"));
+});

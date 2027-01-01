@@ -440,6 +440,12 @@ Neuer Record `agentPolicy` mit fester ID `00000000-0000-4000-8000-0000000c0a17` 
 wenn der Besitzer Regeln setzt. Verbindlich ist die Tabelle `agent_policy` des Servers, der Record ist ihr Abbild. Ältere
 Apps und Server behalten ihn, wenden ihn aber nicht an. Keine Migration.
 
+Seit 01.01.2027 kann `policy.execution` die optionalen Listen `providers` (Anbieterkennungen) und `models`
+(exakte Referenzen einschließlich Anbieter und gegebenenfalls Denkstufe) sowie `monthlyBudgetEUR` für die
+gemeinsame Reservierung aller Agentenläufe enthalten. Beide Listen gelten zugleich. Eine leere Liste sperrt alle,
+eine fehlende schränkt nicht ein. Beim Speichern über die Serverroute bewahrt ein fehlendes `execution` die bisherigen
+Grenzen, `execution: {}` hebt sie auf. Ältere Ausführungsgeräte setzen diese Grenzen nicht durch.
+
 ### 24.12.2026 · Datenbank zählt nicht auf Home
 
 `props.format.hideOnHome` (optional, `true`) am Block einer Datenbank: ihre Zeilen stehen nicht unter „Overdue“,
@@ -561,6 +567,12 @@ Absender, Kontonamen und Nachrichtentexte werden hier nicht gespeichert. Ältere
 weiter nutzen. Unbekannte Versionen oder Zustände werden nicht überschrieben. Das Lesen verändert keine
 bestehenden Aufgaben, Erinnerungen oder Dateien. Es gibt keine neue Tabelle und keine Migration.
 
+Seit 01.01.2027 kann `follow.confirmations` frühere Wartefristen enthalten. Jeder Eintrag hält
+Beginn und Fälligkeit der bisherigen Frist (`sinceMs`, `dueMs`), den manuell bestätigten Versandzeitpunkt
+(`sentMs`, jeweils Unix-Millisekunden) und optional die `runID` der Bestätigung fest. Erst die Bestätigung
+schreibt den Eintrag und setzt die nächste Frist auf derselben Aufgabe. Ohne Feld gibt es keine erfasste
+Versandbestätigung. Entwürfe und Nachrichtentexte werden hier nicht gespeichert.
+
 ### Lesestand des Tagesbriefings · 31.12.2026
 
 Ein erfolgreicher Hauptgesprächs- oder Check-in-Lauf kann im vorhandenen Run-Record ein optionales
@@ -592,3 +604,12 @@ Der Server legt bei der ersten Geräteübernahme lokal `server_run_claims` an (`
 `approved` markiert Schritte mit Freigabe. Beim nächsten Zugriff entfallen abgelaufene gewöhnliche Zusagen.
 Der Nachweis einer vergebenen Freigabe bleibt über deren Ablauf hinaus erhalten. Die Tabelle nimmt nicht am
 Abgleich teil. Bestehende Records und die Version der Workspace-Datei bleiben unverändert.
+
+## Workspace-Identität am 01.01.2027
+
+Im bestehenden Metadatenspeicher hält die Serverdatenbank unter `server.workspace.id` ihre einmal erzeugte UUID.
+Der TypeScript-Client speichert unter `sync.v2.scope` ein JSON-Paar aus Workspace- und Mitgliedskennung für die
+gebundene Serveradresse. Fehlt bei der ersten Verbindung die optionale Angabe `scope` in `/sync/v2/info`, bleibt der
+bisherige Weg erhalten. Meldet eine bereits gebundene Adresse später eine andere oder keine Identität, stoppt die
+Übertragung. Ein bestätigter Adresswechsel setzt die Bindung mit den bisherigen Cursorn zurück. Keine Änderungen
+am SQLite-Schema, keine Umschreibung von Records. [Modell und Grenzen](architecture/workspace-scope.md)

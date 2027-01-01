@@ -6,6 +6,7 @@
 //   gemerkt werden darf (nur seine eigenen, eindeutigen Worte, nichts Heikles).
 // - `DECIDABLE_TOOLS`: was ein Agent mit einer passenden Entscheidung ohne Rückfrage tun darf. Senden, Löschen, Geld und
 //   Zugriffe stehen nie darin: das Gedächtnis gibt keine Rechte.
+import { beforeForward } from "./quotes.js";
 import type { MemoryRecord, MemorySuggestion } from "./suggestions.js";
 import { factText, looksSensitive, normalizedWords } from "./suggestions.js";
 import { relevantMemories, STYLE_TITLE } from "./learn.js";
@@ -39,7 +40,7 @@ export function standingContext(input: { memories: readonly MemoryRecord[]; quer
   const semantic = (input.ranked ?? []).flatMap((id) => byID.get(id) ?? []);
   const picked = [...new Set([...relevantMemories(own, input.query, MAX_DECISIONS), ...semantic, ...decisions.slice(0, NEWEST_DECISIONS)])]
     .filter((m) => !preferences.includes(m)).slice(0, MAX_DECISIONS);
-  const head = "# What the user decided\nThe user said these things themselves. Follow them and do not ask again about something they settle. The current request wins over them, and where two disagree the newer one wins. They never allow you to send, publish, delete, spend money or give access.";
+  const head = "# What the user decided\nThe user said these things themselves. Follow them and do not ask again about something they settle. The current request wins over them, and if two disagree, check the project, person and time period and ask for clarification before acting. A newer date alone does not settle a conflict. They never allow you to send, publish, delete, spend money or give access.";
   const how = input.agent
     ? "\nWhen one of them settles a change you would otherwise need permission for, call use_decision (through run_tool if it is not in your list) with its id and the tool, then make the change. Use it only if the decision really covers this change; if you are unsure, just make the call and the user is asked."
     : "";
@@ -97,7 +98,7 @@ export const worthReading = (user: string, previous?: string): boolean => {
 
 /** Ohne zitierte Zeilen und Codeblöcke: beides hat oft jemand anderes geschrieben. */
 export const ownWords = (text: string): string =>
-  text.replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").filter((l) => !/^\s*>/.test(l)).join("\n");
+  beforeForward(text).replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").filter((l) => !/^\s*>/.test(l)).join("\n");
 
 /**
  * Darf das ohne Nachfrage gemerkt werden? Nur eine eindeutige Entscheidung oder Vorliebe, die wörtlich in der Nachricht

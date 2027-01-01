@@ -150,7 +150,8 @@ export const NOT_FROM_SERVER = "Something else answered instead of the server. Y
 export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
-const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, GONE_KEY];
+const SCOPE_KEY = "sync.v2.scope";
+const SERVER_CURSOR_KEYS = [SCOPE_KEY, PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, GONE_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -535,6 +536,7 @@ export function decodeDeletions(list: unknown, log?: SyncLog): { keys: RecordKey
 
 /** Antwort von /sync/v2/info, soweit der Client sie nutzt. */
 export interface ServerInfo {
+  scope?: { workspaceID: string; memberID: string; role: string };
   /** Protokoll, das der Server mit diesem Client spricht (fehlt bei sehr alten Servern = 2). */
   protocol?: number;
   /** Höchste Änderungsnummer des Servers. */
@@ -610,6 +612,7 @@ export class SyncClient {
   private largePushRefused = false;
   /** ADR 0017 A2: ein komprimierter Push wurde abgelehnt – in dieser Sitzung unkomprimiert senden. */
   private gzipRefused = false;
+  private scope: ServerInfo["scope"];
   readonly baseURL: string;
   pageSize: number;
   lastError: string | undefined;
@@ -707,6 +710,7 @@ export class SyncClient {
     };
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.opts.token}`,
+      ...(this.scope && !path.startsWith("sync/v2/info") ? { "X-Based-Workspace": this.scope.workspaceID, "X-Based-Member": this.scope.memberID } : {}),
       // BSD-30: Protokoll 3, wenn dieser Store Properties als eigene Records führt – der Server weist das andere ab
       "X-Based-Protocol": this.store.propertyRecords ? "3" : "2",
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -935,7 +939,19 @@ export class SyncClient {
     const caps = syncCapabilities(info, this.pageSize, this.opts.pageBytes ?? PULL_PAGE_BYTES);
     const last = this.history()?.boot;
     if (last !== undefined && typeof info?.boot === "string" && info.boot !== last && this.restart?.boot !== info.boot) this.restart = { boot: info.boot, at: Date.now() };
+    // Vor dem ersten Push prüfen, auch wenn am selben Ort ein anderer Server mit höherem Zähler antwortet.
+    const scope = info?.scope;
+    if (scope !== undefined && (!scope || ![scope.workspaceID, scope.memberID].every((id) => typeof id === "string" && /^[a-zA-Z0-9._:-]{1,256}$/.test(id)))) {
+      throw new Error("Invalid workspace identity");
+    }
+    const identity = scope && JSON.stringify([scope.workspaceID, scope.memberID]);
+    const previous = this.persistence.meta(SERVER_KEY) === this.baseURL ? this.persistence.meta(SCOPE_KEY) : undefined;
+    if (previous !== undefined && previous !== identity) {
+      throw new Error("Workspace or account changed. Reconnect the original account or open a separate local workspace.");
+    }
     this.bindCursors(info);
+    if (identity !== undefined && this.persistence.meta(SCOPE_KEY) !== identity) this.persistence.setMeta(SCOPE_KEY, identity);
+    this.scope = scope;
     // Nur eine Antwort zählt: ohne Verbindung gilt, was dieser Server zuletzt gesagt hat.
     if (info) this.persistence.setMeta(SERVER_RUNS_KEY, info.sync?.runs === true ? this.baseURL : undefined);
     if (info) this.persistence.setMeta(SERVER_SEEN_KEY, caps.seen ? this.baseURL : undefined);

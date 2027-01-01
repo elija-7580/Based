@@ -31,11 +31,39 @@ it("requires a review before saving, then opens a new draft without starting any
     view.render(panel());
     view.press("Use workflow");
     view.type("New goal", "Publish");
-    view.press("Create draft");
+    view.press("Disable version");
+    view.press("Cancel");
+    expect(view.field("New goal")?.value).toBe("Publish");
+    flushSync(() => { view.field("New goal")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })); });
     await settle();
     const draft = store.plans().find(p => p.data.status === "draft");
     expect(draft?.data).toMatchObject({ workflow: { name: "Release", version: 1 }, goal: "Publish" });
     expect(onNavigate).toHaveBeenCalledWith({ name: "team", plan: draft!.id });
     expect(store.runs()).toHaveLength(1);
+  } finally { view.unmount(); }
+});
+
+it("keeps a selected version pinned and blocks a broken graph before draft creation", () => {
+  const store = new AgentStore(new WorkspaceStore({ node: "a", persistence: new MemoryPersistence() }));
+  store.createProject("Launch");
+  const snap = store.snapshot();
+  const project = snap.projects[0]!;
+  const step = { id: "a", title: "Check", role: "reviewer" as const, skills: [], acceptance: [], dependsOn: ["b"] };
+  const broken = { name: "Release", version: 1, steps: [step, { ...step, id: "b", dependsOn: ["a"] }] };
+  project.data.workflows = [broken];
+  const agents = vi.fn();
+  const client = { agents } as unknown as StoreClient;
+  const panel = () => <ProjectWorkflows client={client} snap={snap} onNavigate={vi.fn()} />;
+  const view = mount(panel());
+  try {
+    view.press("Use workflow");
+    view.type("New goal", "Publish");
+    expect(view.text()).toContain("circle");
+    expect(view.button("Create draft")?.disabled).toBe(true);
+    project.data.workflows = [{ ...broken, version: 2, steps: [{ ...step, dependsOn: [] }] }];
+    view.render(panel());
+    expect(view.text()).toContain("This version is no longer available.");
+    expect(view.button("Create draft")?.disabled).toBe(true);
+    expect(agents).not.toHaveBeenCalled();
   } finally { view.unmount(); }
 });

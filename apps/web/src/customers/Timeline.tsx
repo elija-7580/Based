@@ -32,7 +32,7 @@ const eventRoute = (e: TimelineEvent): Route | undefined =>
   e.target?.kind === "call" ? { name: "call", id: e.target.id } : e.target?.kind === "page" ? { name: "page", id: e.target.id } : e.target?.kind === "customer" ? { name: "customer", id: e.target.id } : undefined;
 
 function talkRoute(c: Conversation): Route | undefined {
-  if (c.channel === "calendar") return { name: "calendar" };
+  if (c.channel === "calendar") return { name: "calendar", ...(c.eventID ? { event: c.eventID } : {}) };
   const ref = c.link ? parseObjectLink(c.link) : undefined;
   return ref?.type === "mail" ? { name: "mail", thread: ref.id } : undefined;
 }

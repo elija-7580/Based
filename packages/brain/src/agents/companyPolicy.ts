@@ -6,6 +6,7 @@
 // strengere von beiden. Ohne gesetzte Regeln ändert sich nichts.
 // Die Wahrheit liegt am Server (Tabelle, apps/server/src/agent-policy.ts). Ein Record mit fester ID trägt sie per Sync
 // in jede App, weil Chat und Läufe dort auch ohne Server arbeiten.
+import { z } from "zod";
 import type { Block, WorkspaceStore } from "@based/core";
 import { mainArgument, pagePathCandidates, parseLayer, ruleArguments, ruleMatches, ruleText, targetPage, touchedPages, type PermissionCall, type PermissionEffect, type PermissionRule, type Permissions } from "./permissions.js";
 
@@ -18,7 +19,15 @@ export const COMPANY_RULES_MAX = 20_000;
 
 export type CompanyEffect = "ask" | "deny";
 
+// Exact provider/model references, including the access route. Empty lists deliberately block all.
+const executionSchema = z.strictObject({
+  providers: z.array(z.string().regex(/^[a-zA-Z0-9._-]+$/)).optional(),
+  models: z.array(z.string().regex(/^[a-zA-Z0-9._-]+\/\S+$/)).optional(),
+  monthlyBudgetEUR: z.number().finite().nonnegative().optional(),
+});
+
 export interface CompanyPolicy {
+  execution?: z.infer<typeof executionSchema>;
   v: 1;
   /** Vor jeder Änderung fragen, auch wo jemand „Work freely“ oder eine Erlaubt-Regel gesetzt hat. */
   askBeforeChanges?: boolean;
@@ -74,7 +83,9 @@ export function parseCompanyRules(text: string): { rules: PermissionRule[]; erro
 export function checkCompanyPolicy(input: unknown): { ok: true; policy: CompanyPolicy } | { ok: false; error: string } {
   const bad = (error: string) => ({ ok: false as const, error });
   if (!input || typeof input !== "object" || Array.isArray(input)) return bad("expected rules as an object");
-  const { v, askBeforeChanges, groups, rules, ...rest } = input as Record<string, unknown>;
+  const { v, askBeforeChanges, groups, execution, rules, ...rest } = input as Record<string, unknown>;
+  const limits = executionSchema.optional().safeParse(execution);
+  if (!limits.success) return bad("invalid execution limits");
   const unknown = Object.keys(rest)[0];
   if (unknown !== undefined) return bad(`unknown field: ${unknown}`);
   if (v !== undefined && v !== 1) return bad("this server does not know these rules yet; update it first");
@@ -93,7 +104,7 @@ export function checkCompanyPolicy(input: unknown): { ok: true; policy: CompanyP
   if (errors.length) return bad(`only ask and deny rules are possible here: ${errors[0]!.slice(0, 200)}`);
   const key = unknownRuleKey(text);
   if (key !== undefined) return bad(`unknown field in the rules: ${key.slice(0, 200)}`);
-  return { ok: true, policy: { v: 1, ...(askBeforeChanges ? { askBeforeChanges: true } : {}), ...(Object.keys(out).length ? { groups: out } : {}), ...(text ? { rules: text } : {}) } };
+  return { ok: true, policy: { v: 1, ...(limits.data && { execution: limits.data }), ...(askBeforeChanges ? { askBeforeChanges: true } : {}), ...(Object.keys(out).length ? { groups: out } : {}), ...(text ? { rules: text } : {}) } };
 }
 
 /** Schlüssel einer Regel in JSON-Form, die Based nicht kennt: ein Tippfehler darin hieße, dass sie nicht gilt. */
@@ -115,8 +126,10 @@ function unknownRuleKey(text: string): string | undefined {
 export function readCompanyPolicy(raw: unknown): CompanyPolicy | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== "object" || Array.isArray(raw)) return { v: 1, askBeforeChanges: true };
-  const { v, askBeforeChanges, groups, rules, updatedAt: _, ...rest } = raw as Record<string, unknown>;
-  let unread = (v !== undefined && v !== 1) || Object.keys(rest).length > 0 || (askBeforeChanges !== undefined && typeof askBeforeChanges !== "boolean");
+  const { v, askBeforeChanges, groups, execution, rules, updatedAt: _, ...rest } = raw as Record<string, unknown>;
+  const limits = executionSchema.optional().safeParse(execution);
+  const safe = limits.success ? limits.data : { models: [] };
+  let unread = !limits.success || (v !== undefined && v !== 1) || Object.keys(rest).length > 0 || (askBeforeChanges !== undefined && typeof askBeforeChanges !== "boolean");
   const known: Partial<Record<CompanyGroup, CompanyEffect>> = {};
   if (groups !== undefined && (!groups || typeof groups !== "object" || Array.isArray(groups))) unread = true;
   else for (const [k, e] of Object.entries(groups ?? {})) {
@@ -127,12 +140,12 @@ export function readCompanyPolicy(raw: unknown): CompanyPolicy | undefined {
   if (rules !== undefined && typeof rules !== "string") unread = true;
   const text = typeof rules === "string" ? rules.trim() : "";
   if (text && parsedRules(text).unread) unread = true;
-  return { v: 1, ...(askBeforeChanges === true || unread ? { askBeforeChanges: true } : {}), ...(Object.keys(known).length ? { groups: known } : {}), ...(text ? { rules: text } : {}) };
+  return { v: 1, ...(safe && { execution: safe }), ...(askBeforeChanges === true || unread ? { askBeforeChanges: true } : {}), ...(Object.keys(known).length ? { groups: known } : {}), ...(text ? { rules: text } : {}) };
 }
 
 /** Schränkt diese Fassung überhaupt etwas ein? */
 export const limitsAnything = (p: CompanyPolicy | undefined): p is CompanyPolicy =>
-  !!p && (p.askBeforeChanges === true || Object.keys(p.groups ?? {}).length > 0 || !!p.rules?.trim());
+  !!p && (Object.keys(p.execution ?? {}).length > 0 || p.askBeforeChanges === true || Object.keys(p.groups ?? {}).length > 0 || !!p.rules?.trim());
 
 /**
  * Regeln aus dem Record, auch in einer Fassung, die diese Version nicht kennt (`readCompanyPolicy` liest sie). `undefined`
@@ -149,20 +162,40 @@ export const companyPolicyRecord = (store: WorkspaceStore): CompanyPolicyData | 
 // MARK: die gerade geltenden Regeln
 
 type Source = () => CompanyPolicy | undefined;
-const sources = new Set<Source>();
+const sources = new Map<Source, WorkspaceStore | undefined>();
 
 /**
  * Quelle der Regeln anmelden (Server: seine Tabelle, App: der Record). Sie wird bei jeder Prüfung neu gelesen, also
  * gilt eine Änderung auch für schon laufende Agenten. Mehrere Quellen: das Strengste aus allen. Gibt das Abmelden zurück.
  */
-export function addCompanyPolicySource(source: Source): () => void {
+export function addCompanyPolicySource(source: Source, store?: WorkspaceStore): () => void {
   const own: Source = () => source();
-  sources.add(own);
+  sources.set(own, store);
   return () => { sources.delete(own); };
 }
 
-export function companyPolicies(): CompanyPolicy[] {
-  return [...sources].map((s) => readCompanyPolicy(s())).filter(limitsAnything);
+export function companyPolicies(store?: WorkspaceStore): CompanyPolicy[] {
+  const policies = [...sources].filter(([, owner]) => !store || !owner || owner === store);
+  const values = policies.map(([source]) => readCompanyPolicy(source()));
+  if (store && !policies.some(([, owner]) => owner === store)) values.push(readCompanyPolicy(companyPolicyRecord(store)));
+  return values.filter(limitsAnything);
+}
+
+export class ModelPolicyError extends Error {
+  constructor() { super("Stopped: this model is not allowed by the workspace rules."); }
+}
+
+/** Re-read the authoritative source at each reservation, including summary and consultation calls. */
+export function checkRunModel(store: WorkspaceStore, ref: string | undefined): number | undefined {
+  let cap: number | undefined;
+  for (const { execution } of companyPolicies(store)) {
+    if (!execution) continue;
+    const { providers, models, monthlyBudgetEUR } = execution;
+    if ((providers || models) && (!ref || !ref.includes("/") || (providers && !providers.includes(ref.split("/")[0]!))
+      || (models && !models.includes(ref)))) throw new ModelPolicyError();
+    if (monthlyBudgetEUR !== undefined) cap = Math.min(cap ?? Infinity, monthlyBudgetEUR);
+  }
+  return cap;
 }
 
 /** Fassung der geltenden Regeln, um eine Änderung zu erkennen. */
@@ -218,9 +251,9 @@ function verdictOf(p: CompanyPolicy, call: PermissionCall, write: boolean): Comp
 }
 
 /** Was die Regeln für alle zu diesem Aufruf sagen; `undefined`: nichts, dann gilt die persönliche Einstellung allein. */
-export function companyVerdict(call: PermissionCall, write: boolean): CompanyVerdict | undefined {
+export function companyVerdict(call: PermissionCall, write: boolean, store?: WorkspaceStore): CompanyVerdict | undefined {
   let ask: CompanyVerdict | undefined;
-  for (const p of companyPolicies()) {
+  for (const p of companyPolicies(store)) {
     const v = verdictOf(p, call, write);
     if (v?.effect === "deny") return v;
     ask ??= v;
@@ -241,14 +274,14 @@ export function companyCall(tool: string, input: unknown, paths?: readonly strin
 
 /** Wie `companyVerdict`, dort wo der Store selbst da ist. `ids`: weitere Seiten, die der Aufruf berührt. */
 export function companyVerdictIn(store: WorkspaceStore, tool: string, input: unknown, write: boolean, ids?: readonly string[]): CompanyVerdict | undefined {
-  if (companyPolicies().length === 0) return undefined;
+  if (companyPolicies(store).length === 0) return undefined;
   const pages = [...new Set([...touchedPages(input), ...(ids ?? [])])];
   const whole = namesOf(tool).bare === "empty_trash" && ids === undefined;
   const found = pages.map((id) => pagePathCandidates(store, id));
   const call = companyCall(tool, input, whole ? undefined : found.flat());
   // Es gibt den Record, aber nicht die Seite, auf der er liegt. Kennungen von woanders (Mail, Termine) zählen nicht.
   const lost = pages.some((id, i) => found[i]!.length === 0 && (store.blocks.has(id) || store.databases.has(id) || store.views.has(id)));
-  return companyVerdict(lost ? { ...call, pathsUnknown: true } : call, write);
+  return companyVerdict(lost ? { ...call, pathsUnknown: true } : call, write, store);
 }
 
 /** Wie `companyVerdictIn`, wenn die Pfade erst erfragt werden müssen. Scheitert das, gelten sie als unbekannt. */

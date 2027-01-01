@@ -14,11 +14,21 @@ const artifacts = [
   { id: "document", label: "Document revision" },
 ];
 
+function ReviewNote({ proof, outdated }: { proof: NonNullable<Criterion["receipt"]>; outdated: boolean }) {
+  return <section aria-label="Review note">
+    <strong>{outdated ? "Previous version · " : ""}{labels[proof.verdict]}</strong>
+    <p className="t-desc">{new Date(proof.checkedAt).toLocaleString()} · Run {proof.runID} · Output {proof.version}</p>
+    {proof.revision && <p className="t-desc">{proof.artifact === "commit" ? "Commit" : "Document"} · {proof.revision}</p>}
+    <p>{proof.note}</p>
+  </section>;
+}
+
 function ManualReview({ item, close, record }: {
   item: Criterion;
   close: () => void;
   record: (item: Criterion, check: ManualCheck) => boolean;
 }) {
+  const [history, setHistory] = useState(false);
   const [note, setNote] = useState("");
   const [artifact, setArtifact] = useState<ManualCheck["artifact"]>("result");
   const [revision, setRevision] = useState("");
@@ -40,12 +50,12 @@ function ManualReview({ item, close, record }: {
     </>}>
     <section className="manual-check-detail">
       <p className="t-desc">Personal review in this tab only. Reloading clears it. No automated test runs and no approval is granted.</p>
-      {proof && <section aria-label="Review note">
-        <strong>{item.status === "stale" ? "Previous version · " : ""}{labels[proof.verdict]}</strong>
-        <p className="t-desc">{new Date(proof.checkedAt).toLocaleString()} · Run {proof.runID} · Output {proof.version}</p>
-        {proof.revision && <p className="t-desc">{proof.artifact === "commit" ? "Commit" : "Document"} · {proof.revision}</p>}
-        <p>{proof.note}</p>
-      </section>}
+      {proof && <ReviewNote proof={proof} outdated={item.status === "stale"} />}
+      {item.previous.length > 0 && <>
+        <BasedButton label={history ? "Hide earlier checks" : "Show earlier checks"} variant="ghost" onClick={() => setHistory(!history)} />
+        {history && [...item.previous].reverse().map((entry, index) =>
+          <ReviewNote key={index} proof={entry} outdated={entry.version !== item.version} />)}
+      </>}
       {item.version ? <>
         <p className="t-desc">Current output · {item.version}</p>
         <p>{item.result}</p>

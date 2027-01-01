@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { causeOf, isAutomaticRun, type AgentStore, type Rec, type RunData } from "@based/brain";
+import { parsePlanModel, causeOf, isAutomaticRun, type AgentStore, type Rec, type RunData } from "@based/brain";
 import type { UsageWindow } from "./plan-usage.js";
 
 export interface PlanReport {
@@ -25,7 +25,10 @@ export function checkQuota(report: PlanReport | undefined, now: number): Check {
   const unknown: Check = { state: "unknown", until: now + 30_000 };
   if (!report || !Number.isFinite(report.checkedAt) || report.checkedAt > now || report.checkedAt + FRESH_MS <= now) return unknown;
   // A scoped weekly limit (e.g. Opus) is not evidence that the whole account is exhausted.
-  const shared = report.windows.filter(w => /^(Session|5 hours|Week)$/.test(w.label));
+  const selected = report.model.startsWith("claude/") ? parsePlanModel(report.model.slice(7)).model : undefined;
+  const family = /^(?:claude-)?(opus|sonnet|fable)(?:-|$)/i.exec(selected ?? "")?.[1]?.toLowerCase();
+  const shared = report.windows.filter(w => /^(Session|(?:[1-9]|1[0-9]|2[0-4]) hours|Week)$/.test(w.label)
+    || (family && w.label.toLowerCase() === `week (${family})`));
   const windows = shared.filter(w => Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100
     && (w.resetsAt === undefined || (Number.isFinite(w.resetsAt) && w.resetsAt > now)));
   if (!windows.length) return unknown;
@@ -35,7 +38,7 @@ export function checkQuota(report: PlanReport | undefined, now: number): Check {
   // Recheck, never assume that reaching a reset timestamp grants new capacity.
   const until = Math.min(report.checkedAt + FRESH_MS, ...full.map(w => w.resetsAt ?? Infinity));
   const provider = report.model.startsWith("claude/") ? "Claude" : "ChatGPT";
-  const limits = [...new Set(full.map(w => w.label === "Week" ? "weekly" : w.label === "Session" ? "session" : "5-hour"))];
+  const limits = [...new Set(full.map(w => w.label === "Week" ? "weekly" : w.label === "Session" ? "session" : w.label.startsWith("Week (") ? `weekly ${family}` : w.label.replace(" hours", "-hour")))];
   return { state: "exhausted", until, reason: `${provider} reached the ${limits.join(" and ")} ${limits.length > 1 ? "limits" : "limit"}.` };
 }
 

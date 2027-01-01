@@ -6,11 +6,11 @@
 // sales.ts: Deals, Prognose, nächste Schritte.
 import { canEmbedDatabase } from "../database-target.js";
 import { createLinkedView, trashedRoot, type WorkspaceStore } from "@based/core";
-import { COMPANIES_DB_ID, PEOPLE_DB_ID, baseRequest, ensureSpace, listPipelines, type BaseQuery } from "./customers.js";
+import { COMPANIES_DB_ID, PEOPLE_DB_ID, P, liveRows, overview, related, selected, baseRequest, ensureSpace, listPipelines, type BaseQuery } from "./customers.js";
 import { duplicatesOf, link, merge, network, reconnects, relationsOf, suggestContacts, timeline, touch, unlink, type Encounter } from "./relations.js";
 import { addEntries, archiveRecords, mergeRecords, removeRecords } from "./bulk.js";
 import { linkedItems } from "./linked.js";
-import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
+import { salesSummary, saveDeal, type DealFilter, type DealPatch } from "./sales.js";
 import { privateNote, setPrivateNote } from "./notes.js";
 import { peopleSourceChoices, peopleSource, setPeopleSource, type PeopleSource, type PeopleSourceChoice } from "./peopleSource.js";
 
@@ -28,6 +28,7 @@ export * from "./contacts-sync.js";
 
 export type CustomersQuery =
   | BaseQuery
+  | { op: "companyStages"; pipelineID: string }
   /** Öffnet die Originaldatenbank (Block-ID) oder bettet eine eigene Ansicht in eine Seite ein. */
   | { op: "openDatabase"; databaseID: string }
   | { op: "embedDatabase"; databaseID: string; pageID: string }
@@ -50,7 +51,7 @@ export type CustomersQuery =
   /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
   | { op: "saveDeal"; rowID: string; patch: DealPatch }
   /** Prognose, nächste Schritte, fällige Kontakte (Antwort: SalesOverview). */
-  | { op: "sales" }
+  | { op: "sales"; filter?: DealFilter }
   /** Etappe 5: private Notiz einer Person (Antwort: PrivateNote); `saveNote` ändert Text oder Erlaubnis für Agenten. */
   | { op: "note"; id: string }
   | { op: "saveNote"; id: string; body?: string; agents?: boolean }
@@ -76,8 +77,30 @@ export interface SalesOverview extends ReturnType<typeof salesSummary> {
   reconnects: ReturnType<typeof reconnects>;
 }
 
+/** Only return assignments for companies in this overview. A company can have several deals. */
+export function companyStages(store: WorkspaceStore, pipelineID: string) {
+  const data = overview(store);
+  const pipeline = data.pipelines.find(p => p.id === pipelineID && p.tracks === "company");
+  if (!pipeline) return data;
+  const visible = new Set(data.companies.map(c => c.id));
+  const stages = new Set(pipeline.stages.map(s => s.id));
+  const assignments = new Map<string, Set<string>>();
+  for (const row of liveRows(store, pipeline.id)) {
+    const stage = selected(row, P.stage);
+    if (!stage || !stages.has(stage)) continue;
+    for (const id of related(row, P.record)) {
+      if (!visible.has(id)) continue;
+      const ids = assignments.get(id) ?? new Set<string>();
+      ids.add(stage);
+      assignments.set(id, ids);
+    }
+  }
+  return { ...data, grouping: { pipelineID, assignments: [...assignments].map(([id, ids]) => [id, [...ids]] as const) } };
+}
+
 export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unknown {
   switch (q.op) {
+    case "companyStages": return companyStages(store, q.pipelineID);
     case "openDatabase":
     case "embedDatabase": {
       if (q.op === "embedDatabase" && !canEmbedDatabase(store, q.pageID)) throw new Error("Choose an editable document page.");
@@ -104,7 +127,7 @@ export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unkn
     case "linked": return linkedItems(store, q.id);
     case "suggest": return suggestContacts(store, q.seen);
     case "saveDeal": return saveDeal(store, { rowID: q.rowID }, q.patch);
-    case "sales": return { ...salesSummary(store, Date.now()), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
+    case "sales": return { ...salesSummary(store, Date.now(), q.filter), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;
     case "note": return privateNote(store, q.id);
     case "peopleSource": { const source = peopleSource(store); return { ...(source ? { source } : {}), choices: peopleSourceChoices(store, new Set(listPipelines(store).map((p) => p.id))) } satisfies PeopleSourceState; }
     case "setPeopleSource": return setPeopleSource(store, q.source) ?? null;

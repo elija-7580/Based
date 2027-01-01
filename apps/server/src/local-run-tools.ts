@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { MAIN_AGENT_ID, type AgentRunnerOptions, type AgentStore, type ToolHost } from "@based/brain";
+import { MAIN_AGENT_ID, runAttempt, type AgentRunnerOptions, type AgentStore, type ToolHost } from "@based/brain";
 import { InteractiveBrowsers } from "./interactive-browser.js";
 import { desktopControlHost } from "./desktop-control.js";
 import { pythonTools } from "./python.js";
@@ -18,10 +18,15 @@ export class LocalRunTools {
   forRun(agents: AgentStore, req: Request, env: Env): ToolHost[] {
     const { runID, agentID } = req;
     if (!runID || !agentID) return [];
+    const start = agents.run(runID)?.data;
+    if (!start || start.status !== "running" || start.pendingEffect) return [];
+    // A prepared host belongs to this attempt and target, even if a later one also has access.
+    const attempt = runAttempt(start), device = env.BASED_AGENT_DEVICE_ID;
     const allowed = (key: string) => {
       const run = agents.run(runID)?.data;
       if (!run || run.status !== "running" || run.agentID !== agentID) return false;
-      if (run.deviceID && run.deviceID !== env.BASED_AGENT_DEVICE_ID) return false;
+      if (runAttempt(run) !== attempt || run.projectID !== start.projectID || run.account !== start.account
+        || run.deviceID !== start.deviceID || device !== env.BASED_AGENT_DEVICE_ID || (run.deviceID && run.deviceID !== device)) return false;
       const assigned = (env.BASED_LOCAL_TOOL_AGENTS ?? MAIN_AGENT_ID).split(",").map(s => s.trim());
       if (!assigned.includes(agentID)) return false;
       if (agentID !== MAIN_AGENT_ID) {
@@ -39,7 +44,14 @@ export class LocalRunTools {
       const host = init();
       if (!host) return;
       hosts.push({
-        specs: host.specs,
+        specs: host.specs.map(spec => {
+          const guidance = spec.name === "browser_open"
+            ? "Prefer a matching Based function. Use this isolated browser only for a public site with no sign-in. Never switch sessions to repeat an uncertain action."
+            : spec.name === "local_app_control"
+            ? "Prefer a matching Based function, then structured browser controls for websites. Only use the explicitly selected app for a local step. If the window or outcome is unclear, stop and ask. Never switch apps or accounts."
+            : "";
+          return guidance ? { ...spec, description: guidance + " " + spec.description } : spec;
+        }),
         isWrite: name => host.isWrite(name),
         call: async (name, input, signal) => {
           if (signal?.aborted || !allowed(key)) return { isError: true, text: "This device no longer grants access to the requested tool." };

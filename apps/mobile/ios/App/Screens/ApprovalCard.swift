@@ -116,7 +116,14 @@ struct ApprovalCard: View {
         }
     }
 
-    private func answer(_ allow: Bool, always: Bool = false) { store.act(part, "answer", model.key, allow, always) }
+    private func answer(_ allow: Bool, always: Bool = false) {
+        guard armed, !model.busy, model.hold != true, !allow || mayAllow else { return }
+        // A release from a removed sheet must not act on a replacement request.
+        if part == .request {
+            guard let current = store.request, current == model else { return }
+        }
+        store.act(part, "answer", model.key, allow, always)
+    }
 
     private func fields(_ list: [FieldModel]) -> some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 6) {

@@ -240,7 +240,7 @@ it("keeps calendar names, visibility and last check with their account, includin
   answer = () => ({ calendars: [{ ...calendar, account: ACCOUNT.id }], events: [] });
   await store.load(true);
   expect(source.items().map(i => i.calendarRead)).toEqual([
-    { empty: false, detail: expect.stringMatching(/^Team · Last checked /) },
+    { empty: false, detail: expect.stringMatching(/^Editing allowed — Team · Agent access unverified · Last checked /) },
     { empty: true, detail: expect.stringMatching(/Check calendar access.*Last checked /) },
   ]);
   const original = hiddenCalendarIDs.get();
@@ -254,4 +254,34 @@ it("keeps calendar names, visibility and last check with their account, includin
   answer = () => ({ calendars: [calendar], events: [] });
   await store.loadEvents();
   expect(source.items().map(i => i.calendarRead)).toEqual([undefined, undefined]);
+});
+
+it("keeps the rights of identically named calendars separate without probing a write", async () => {
+  const store = caldavStore();
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ accounts: [ACCOUNT, { ...ACCOUNT, id: "b", user: "ben" }] }));
+  answer = () => ({ calendars: [
+    { id: "1", name: "Team", account: "a", readOnly: true },
+    { id: "2", name: "Team", account: "b", readOnly: false },
+  ], events: [] });
+  await store.load(true);
+  const rows = caldavConnectionSource().items();
+  expect(rows[0]?.calendarRead?.detail).toContain("Read only — Team");
+  expect(rows[1]?.calendarRead?.detail).toContain("Editing allowed — Team");
+  expect(asked.every(path => path.startsWith("GET "))).toBe(true);
+});
+
+it.each(["accounts", "events"])("drops cached calendars and late range results when %s access is revoked", async endpoint => {
+  const store = caldavStore();
+  answer = () => ({ calendars: [{ id: "1", name: "Team", readOnly: false }], events: [{ id: "old" }] });
+  await store.load(true);
+  let release!: () => void;
+  gate = new Promise(resolve => { release = resolve; });
+  const pending = store.eventsBetween(1, 2);
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({}, { status: 403 }));
+  if (endpoint === "accounts") await store.load(true); else await store.loadEvents();
+  release();
+  await expect(pending).rejects.toThrow("Calendar accounts changed");
+  expect(store.getState().accounts).toEqual([]);
+  expect(store.getState().read).toBeUndefined();
+  expect(calendarStore().getState().events.map(e => e.id)).not.toContain("old");
 });

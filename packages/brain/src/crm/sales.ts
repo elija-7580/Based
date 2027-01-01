@@ -54,9 +54,17 @@ export interface PipelineSummary {
   open: { count: number; amount: number; weighted: number };
   won: { count: number; amount: number };
   lost: { count: number };
+  overdue: number;
+}
+
+export interface DealFilter {
+  pipelineID: string;
+  state: DealState | "overdue";
+  limit: number;
 }
 
 export interface SalesSummary {
+  detail?: DealFilter & { rows: DealItem[]; total: number };
   pipelines: PipelineSummary[];
   /** Offene Deals, die etwas brauchen; überfällige Schritte zuerst. Höchstens `ATTENTION_MAX`. */
   attention: DealItem[];
@@ -105,28 +113,34 @@ export function deals(store: WorkspaceStore, nowMs: number, pipelineID?: string)
 const ORDER: Record<Attention, number> = { overdue: 0, close: 1, none: 2 };
 
 /** Zahlen je Pipeline und was als Nächstes dran ist. Rechnet nur, speichert nichts. */
-export function salesSummary(store: WorkspaceStore, nowMs: number): SalesSummary {
+export function salesSummary(store: WorkspaceStore, nowMs: number, filter?: DealFilter): SalesSummary {
+  const detail = filter ? { ...filter, rows: [] as DealItem[], total: 0 } : undefined;
   const pipelines: PipelineSummary[] = [];
   const attention: DealItem[] = [];
   for (const p of listPipelines(store)) {
     const s: PipelineSummary = {
       id: p.id, name: p.name, tracks: p.tracks, stages: p.stages.map((x) => ({ name: x.name, count: 0, amount: 0, weighted: 0 })),
-      open: { count: 0, amount: 0, weighted: 0 }, won: { count: 0, amount: 0 }, lost: { count: 0 },
+      open: { count: 0, amount: 0, weighted: 0 }, won: { count: 0, amount: 0 }, lost: { count: 0 }, overdue: 0,
     };
     for (const row of liveRows(store, p.id)) {
       const d = dealOf(store, p, row, nowMs);
+      if (detail?.pipelineID === p.id && (detail.state === "overdue" ? d.attention === "overdue" : d.state === detail.state)) {
+        detail.total += 1;
+        if (detail.rows.length < detail.limit) detail.rows.push(d);
+      }
       const amount = d.amount ?? 0;
       if (d.state === "won") { s.won.count += 1; s.won.amount += amount; continue; }
       if (d.state === "lost") { s.lost.count += 1; continue; }
       s.open.count += 1; s.open.amount += amount; s.open.weighted += amount * d.probability;
       const st = s.stages.find((x) => x.name === d.stage);
       if (st) { st.count += 1; st.amount += amount; st.weighted += amount * d.probability; }
+      if (d.attention === "overdue") s.overdue += 1;
       if (d.attention) attention.push(d);
     }
     pipelines.push(s);
   }
   attention.sort((a, b) => ORDER[a.attention!] - ORDER[b.attention!] || (a.nextMs ?? a.closeMs ?? Infinity) - (b.nextMs ?? b.closeMs ?? Infinity) || (b.amount ?? 0) - (a.amount ?? 0));
-  return { pipelines, attention: attention.slice(0, ATTENTION_MAX), attentionTotal: attention.length };
+  return { ...(detail ? { detail } : {}), pipelines, attention: attention.slice(0, ATTENTION_MAX), attentionTotal: attention.length };
 }
 
 export interface DealPatch {

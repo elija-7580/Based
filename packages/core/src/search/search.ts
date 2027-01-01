@@ -10,6 +10,7 @@
 // Anders als Swift ist das Ergebnis stabil: Inhalts-Snippet aus dem ersten passenden Block in Dokumentreihenfolge,
 // Zeilen-Snippet über die Werte nach Property-ID, Gleichstand nach pageID. Verifiziert über fixtures/search.
 import type { Block, Database, PropertyValue, RichText, WireRecord } from "../model/records.js";
+import { isTaskTracker } from "../store/database-ops.js";
 import { placeDisplay, richPlain } from "../query/engine.js";
 import { fromJSDate } from "../query/value.js";
 import { graphemes } from "../graphemes.js";
@@ -27,6 +28,7 @@ export interface SearchHit {
 }
 
 export interface SearchFilters {
+  pageKind?: "page" | "task";
   titleOnly?: boolean;
   inPage?: string;
   createdBy?: string;
@@ -1009,6 +1011,11 @@ export class SearchIndex implements SearchSource {
     const filtered = filters.createdBy !== undefined || filters.editedAfter !== undefined || filters.editedBefore !== undefined || filters.inPage !== undefined;
     const allowed = (o: number) => {
       if (open[o] === 0) return false;
+      if (filters.pageKind) {
+        const parent = blocks[o]!.parent;
+        const row = parent.startsWith("d:");
+        if (filters.pageKind === "page" ? row : !row || !isTaskTracker(this.blocks.get(this.databases.get(parent.slice(2))?.blockID ?? ""))) return false;
+      }
       if (!filtered) return true;
       const page = blocks[o]!;
       if (filters.createdBy !== undefined && page.createdBy !== filters.createdBy) return false;

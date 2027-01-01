@@ -3,6 +3,8 @@
 
 import { addRow, derivedID, ensureWorkspaceTasks, MemoryPersistence, pv, rowsOf, setValue, trashPages, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
+import { AgentStore } from "../src/agents/store.js";
+import { WorkspaceTools } from "../src/tools.js";
 import { CHECK_IN_ID, CHECK_IN_ROLE } from "../src/agents/checkIn.js";
 import { fromMs, MAIN_AGENT_ID, putRecord, RUN_TYPE } from "../src/agents/records.js";
 import type { BriefingItem, BriefingSource } from "../src/home/sourceState.js";
@@ -179,4 +181,80 @@ describe("one deadline, one follow-up per task", () => {
     trashPages(t.store, [t.taskRowID]);
     expect(commitmentStates(t.store, t.sources, nextDay)).toEqual([]);
   });
+});
+
+it("invalidates a choice on a source edit or withdrawal even when the proposed date stays the same", () => {
+  const t = setup();
+  const key = t.question().key;
+  t.chat.revision = "edited";
+  expect(t.question().key).not.toBe(key);
+  const accept = () => changeCommitment(t.store, t.sources, start, { op: "resolve", choice: "accept", key, taskRowID: t.taskRowID });
+  expect(accept).toThrow(/changed/);
+  t.sources.pop();
+  expect(accept).toThrow(/changed/);
+  expect(commitmentStates(t.store, t.sources, start)).toEqual([]);
+});
+
+it("deferring a second question does not bring back a rejected proposal or a late old mail", () => {
+  const t = setup();
+  const resolve = (at: number, choice: "later" | "keep") => changeCommitment(t.store, t.sources, at, {
+    op: "resolve", taskRowID: t.taskRowID, choice, key: commitmentStates(t.store, t.sources, at)[0]!.conflict!.key,
+  });
+  resolve(start, "keep");
+  t.sources[1]!.items.push(t.reply("Wie wäre es mit Dienstag?"));
+  resolve(start + hour, "later");
+  t.sources[0]!.items.push({ ...t.chat, id: "late", atMs: start - 1 });
+  const result = commitmentStates(t.open(), t.sources, nextDay + hour);
+  expect(result[0]?.conflict?.question).toContain("Tuesday");
+  expect(result[0]?.conflict?.evidence.map(i => i.id)).toEqual(["m", "r"]);
+});
+
+it("only manual send confirmation advances one cycle, even after restart and duplicate delivery", () => {
+  const t = setup();
+  t.follow();
+  const state = () => commitmentStates(t.store, t.sources, nextDay);
+  const key = state()[0]!.followUp!.key!;
+  expect(commitmentLines(state()).join()).toContain(key);
+  expect(followUpSince(t.open())).toBe(start);
+  const action = { op: "confirm_sent" as const, key, taskRowID: t.taskRowID, sentMs: nextDay, dueMs: nextDay + hour };
+  const confirm = (changes = {}) => changeCommitment(t.store, t.sources, nextDay, { ...action, ...changes });
+  expect(() => confirm({ sentMs: nextDay + 1 })).toThrow();
+  expect(() => confirm({ sentMs: start })).toThrow();
+  expect(() => confirm({ key: "stale" })).toThrow();
+  expect(() => changeCommitment(t.store, [], nextDay, action)).toThrow();
+  expect(followUpSince(t.open())).toBe(start);
+  confirm();
+  const reopened = t.open();
+  expect(followUpSince(reopened, nextDay)).toBe(nextDay);
+  expect(rowsOf(reopened, t.db.id)).toHaveLength(1);
+  const next = commitmentStates(reopened, t.sources, nextDay + hour)[0]!.followUp!;
+  expect(next.status).toBe("due");
+  expect(next.key).not.toBe(key);
+  expect(() => changeCommitment(reopened, t.sources, nextDay + hour, { ...action, dueMs: nextDay + 2 * hour })).toThrow();
+  const reply = { ...t.reply("Passt."), atMs: nextDay + 1 };
+  t.sources[1]!.items.push(reply, reply);
+  const answered = commitmentStates(reopened, t.sources, nextDay + hour)[0]!.followUp!;
+  expect(answered.status).toBe("answered");
+  expect(answered.draft).toBeUndefined();
+  expect(() => changeCommitment(reopened, t.sources, nextDay + hour, {
+    ...action, key: next.key!, sentMs: nextDay + hour, dueMs: nextDay + 2 * hour,
+  })).toThrow();
+});
+
+it("consumes approval for the exact send confirmation once through the main conversation tool", async () => {
+  const t = setup();
+  t.sources[1]!.account = "workspace";
+  changeCommitment(t.store, t.sources, start - hour / 4, { op: "follow", taskRowID: t.taskRowID, dueMs: start });
+  const key = commitmentStates(t.store, t.sources, start)[0]!.followUp!.key!;
+  const agents = new AgentStore(t.store, () => start);
+  const run = agents.say("Sent just now. Remind me tomorrow.");
+  const name = "manage_commitment";
+  const args = { id: t.taskRowID, op: "confirm_sent", sent: new Date(start).toISOString(), due: new Date(nextDay).toISOString(), key };
+  agents.updateRun(run.id, { status: "running", lease: { owner: "demo", until: fromMs(start + hour) }, grantedCall: { name, arguments: args } });
+  const tools = new WorkspaceTools(t.store, { commitmentApprovals: true });
+  const call = (input = args) => tools.callForRun(run.id, name, input, undefined, [t.sources[0]!]);
+  expect((await call({ ...args, key: "different" })).isError).toBe(true);
+  expect(await call()).toMatchObject({ isError: false, text: expect.stringContaining("No message sent") });
+  expect((await call()).isError).toBe(true);
+  expect(followUpSince(t.open())).toBe(start);
 });

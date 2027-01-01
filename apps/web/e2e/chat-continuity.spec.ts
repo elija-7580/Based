@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 
 type Hooks = {
-  __based: { client: { agents<T>(action: unknown): Promise<T>; command(action: unknown): Promise<string> } };
+  __based: { client: { agents<T>(action: unknown): Promise<T>; chatList(): Promise<{ id: string }[]>; command(action: unknown): Promise<string> } };
   __basedTasks: { useTalkScript(answer: unknown[], background: unknown[], delay?: number): void; useRunScript(script: unknown[], delay?: number): void };
 };
 
@@ -210,10 +211,105 @@ for (const via of ["sidebar", "shortcut"]) for (const [width, height] of [[900, 
     await expect(home).toHaveAttribute("aria-current", "page");
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
       await page.screenshot({ path: `test-results/screens/web-chat-custom-home-${via}-${width}.png`, animations: "disabled" });
-    if (width === 900) await expect(dock).toHaveCount(0);
-    else {
-      await expect(dock).toBeVisible();
-      await expect(dock).not.toHaveAttribute("data-floating");
+    const checkLayout = async () => {
+      if (width === 900) await expect(dock).toHaveCount(0);
+      else {
+        await expect(dock).toBeVisible();
+        await expect(dock).not.toHaveAttribute("data-floating");
+      }
+    };
+    await checkLayout();
+    // As in split.spec.ts, only Chromium retains OPFS across reloads in a temporary test context.
+    if (browserName === "chromium") {
+      await page.reload();
+      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      await expect(page.getByLabel("Page title")).toHaveValue("Garden");
+      await expect(home).toHaveAttribute("aria-current", "page");
+      await checkLayout();
     }
   });
 }
+
+test("Daily Home stays open during a late reply and Back restores the draft, file and reading position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await areaMore(page, /Use Daily Home/);
+  await page.waitForFunction(() => "__basedTasks" in globalThis);
+  const answer = (title: string, delay = 0) => page.evaluate(({ title, delay }) => {
+    const text = Array.from({ length: 40 }, (_, i) => title + " " + (i + 1)).join("\n\n");
+    (globalThis as unknown as Hooks).__basedTasks.useTalkScript([{ text, chunk: text.length }], [], delay);
+  }, { title, delay });
+  await answer("Plan");
+  const start = page.locator("#home-ask");
+  await start.fill("List the steps");
+  await start.press("Enter");
+  const talk = page.getByTestId("main-conversation");
+  await expect(talk).toContainText("Plan 40");
+  await answer("Update", 1500);
+  const field = page.getByRole("textbox", { name: "Message the main agent", exact: true });
+  await field.fill("Update the steps");
+  await field.evaluate(el => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["GIF89a"], "sample.gif", { type: "image/gif" }));
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: transfer });
+    el.dispatchEvent(paste);
+  });
+  await page.getByRole("button", { name: "Continue without pictures" }).click();
+  await expect(field).toHaveValue("Update the steps");
+  await field.press("Enter");
+  await expect(talk.getByTestId("user-message")).toHaveCount(2);
+  await field.fill("Compare the plans");
+  const choose = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach", exact: true }).click();
+  await (await choose).setFiles({ name: "plans.txt", mimeType: "text/plain", buffer: Buffer.from("Plans") });
+  await expect(page.getByTestId("chat-page")).toContainText("plans.txt");
+  const log = page.getByTestId("chat-messages");
+  await log.evaluate(el => { el.scrollTop = 320; });
+  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+h");
+  const home = page.getByTestId("home");
+  await expect(home).toHaveAttribute("data-daily", "");
+  const completedTurns = () => page.evaluate(async () => {
+    const snap = await (globalThis as unknown as Hooks).__based.client.agents<{ runs: { data: { status: string } }[] }>({ op: "snapshot" });
+    return snap.runs.filter(run => run.data.status === "done").length;
+  });
+  expect(await completedTurns()).toBe(1);
+  await expect.poll(completedTurns, { timeout: 12000 }).toBe(2);
+  await expect(home).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).first().click();
+  await expect(talk).toContainText("Update 40");
+  await expect(talk.getByTestId("user-message")).toHaveText(["List the steps", "Update the steps"]);
+  await expect(field).toHaveValue("Compare the plans");
+  await expect(page.getByTestId("chat-page")).toContainText("plans.txt");
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(320);
+  if (process.env.BASED_SCREENSHOTS === "1")
+    await page.screenshot({ path: test.info().outputPath("chat-return.png"), animations: "disabled" });
+});
+
+test("Classic Home and Back keep a new chat draft without creating a session", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const rail = page.getByTestId("rail");
+  await rail.getByRole("button", { name: "Chat", exact: true }).click();
+  const field = page.getByTestId("chat-page").getByLabel("Ask Based", { exact: true });
+  await field.fill("Outline a garden");
+  const sessions = () => page.evaluate(async () => (await (globalThis as unknown as Hooks).__based.client.chatList()).map(chat => chat.id));
+  const before = await sessions();
+  await page.evaluate(() => (globalThis as unknown as Hooks).__based.client.command({ op: "createPage", title: "Garden map" }));
+  await page.getByRole("treeitem", { name: "Garden map" }).click({ modifiers: ["Alt"] });
+  const neighbor = page.locator(".panel[data-pane=right]").getByLabel("Page title");
+  await expect(neighbor).toHaveValue("Garden map");
+  await rail.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByTestId("home")).toBeVisible();
+  await expect(page.getByTestId("home")).not.toHaveAttribute("data-daily", "");
+  await page.getByRole("button", { name: "Back", exact: true }).first().click();
+  await expect(field).toHaveValue("Outline a garden");
+  await expect(neighbor).toHaveValue("Garden map");
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
+  expect(await sessions()).toEqual(before);
+});

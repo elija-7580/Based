@@ -122,7 +122,7 @@ export function formatEUR(eur: number): string {
 
 /** Restbetrag vor einer Anfrage. Alle Grenzen gelten zugleich. Plan und Lauf zählen über die gesamte Laufzeit,
  * Projekt (alle Agenten) und Agent jeweils im laufenden Monat. Reservierungen sind keine Ausgaben. */
-export function runAllowance(run: Rec<RunData>, runs: readonly Rec<RunData>[], nowMs: number, agentLimit?: number, projectLimit?: number, planLimit?: number) {
+export function runAllowance(run: Rec<RunData>, runs: readonly Rec<RunData>[], nowMs: number, agentLimit?: number, projectLimit?: number, planLimit?: number, workspaceLimit?: number) {
   let available = Infinity;
   let reason = "";
   let reserved = false;
@@ -145,6 +145,7 @@ export function runAllowance(run: Rec<RunData>, runs: readonly Rec<RunData>[], n
     }
   };
   limit("run", run.data.budgetEUR, (r) => r.id === run.id, false);
+  limit("workspace monthly", workspaceLimit, () => true, true);
   limit("monthly", agentLimit, (r) => r.data.agentID === run.data.agentID, true);
   if (run.data.projectID) limit("project monthly", projectLimit, (r) => r.data.projectID === run.data.projectID, true);
   if (run.data.planID && planLimit && planLimit > 0) limit("plan", planLimit, (r) => r.data.planID === run.data.planID, false);

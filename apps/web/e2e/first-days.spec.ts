@@ -285,3 +285,56 @@ test("passt in jede Breite, nichts läuft hinaus", async ({ playwright, browserN
     }
   } finally { await close(); }
 });
+
+test("freiwillige Wege wechseln, ohne die Aufgabe zu ersetzen oder Zugänge einzurichten", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!, { ai: false });
+  const choose = async (label: string) => {
+    await list(page).getByRole("button", { name: /^Guide/ }).click();
+    await page.getByRole("menuitem", { name: new RegExp("^" + label) }).click();
+  };
+  try {
+    await expect(list(page).getByText("Add a client")).toHaveCount(0);
+    await plan(page, "Sketch the sample project");
+    const id = await taskID(page);
+    await choose("Freelancer");
+    await expect(list(page)).toContainText("Projects are available when AI is on");
+    await expect(list(page).getByText("Invite members and choose roles")).toHaveCount(0);
+    await list(page).getByText("Add a client").click();
+    await expect(page.getByRole("button", { name: "New company" }).first()).toBeVisible();
+    await page.goBack();
+    await choose("Team");
+    await page.reload();
+    await expect(list(page)).toContainText("Invitations and shared connections require a server");
+    await expect(list(page).getByText("Create a pipeline and add a deal")).toBeVisible();
+    await shots(page, "team");
+    await list(page).getByText("Invite members and choose roles").click();
+    await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "sync");
+    await page.goBack();
+    await choose("Personal");
+    await expect(list(page).getByText("Add a client")).toHaveCount(0);
+    await expect(step(page, "plan")).toContainText("Sketch the sample project");
+    expect(await taskID(page)).toBe(id);
+    await expect(step(page, "prepare")).toHaveCount(0);
+  } finally { await close(); }
+});
+
+test("Freelancer legt über den Einstieg eine Firma und ein Projekt an", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    await list(page).getByRole("button", { name: /^Guide/ }).click();
+    await page.getByRole("menuitem", { name: /^Freelancer/ }).click();
+    await list(page).getByText("Add a client").click();
+    await page.getByRole("button", { name: "New company" }).first().click();
+    const company = page.getByTestId("customers-new-company");
+    await company.getByLabel("Company name").fill("Sample Studio");
+    await company.getByRole("button", { name: "Create company" }).click();
+    await expect(page.getByTestId("customer-name")).toHaveText("Sample Studio");
+    await page.goto("/#home");
+    await list(page).getByText("Create a client project").click();
+    await page.getByRole("button", { name: "New project" }).first().click();
+    const form = page.getByRole("form", { name: "New project" });
+    await form.getByRole("textbox", { name: /Name/ }).fill("Sample Studio launch");
+    await form.getByRole("button", { name: /^Create project/ }).click();
+    await expect(page.getByTestId("project-detail")).toContainText("Sample Studio launch");
+  } finally { await close(); }
+});

@@ -166,3 +166,19 @@ const KIND: Record<string, string> = { owner: "Owner", admin: "Admin", member: "
 
 /** Wer es war: „mara@example.org · Admin“. Der Server und das Server-Token nennen sich selbst. */
 export const activityActor = (e: ActivityEntry): string => (KIND[e.actor.kind] ? `${e.actor.label} · ${KIND[e.actor.kind]}` : e.actor.label);
+
+export interface NoticeSummary { signIns: number; refusals: number; partial: boolean }
+export async function readNotices(server: SyncConfig): Promise<NoticeSummary | undefined> {
+  const response = await call(server.url, "/audit/v1/notices", { token: server.token });
+  if ([401, 403, 404, 405].includes(response.status)) return undefined;
+  if (!response.ok) throw new Error("Could not check security notices.");
+  const data: unknown = await response.json();
+  if (!isRecord(data) || !Array.isArray(data.notices) || !["ok", "partial"].includes(String(data.status))) return undefined;
+  const signIns = new Set<string>(), refusals = new Set<string>();
+  for (const n of data.notices) {
+    if (!isRecord(n) || !text(n.id)) continue;
+    if (n.rule === "success_after_failures") signIns.add(String(n.id));
+    if (n.rule === "repeated_denial") refusals.add(String(n.id));
+  }
+  return { signIns: signIns.size, refusals: refusals.size, partial: data.status === "partial" };
+}

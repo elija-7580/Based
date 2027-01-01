@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { AgentStore, MAIN_AGENT_ID, Permissions } from "@based/brain";
 import { ServerAgents } from "../src/agent-engine.js";
 import { LocalRunTools } from "../src/local-run-tools.js";
@@ -64,4 +65,21 @@ it("a device-pinned API run saves a program only after explicit approval, once",
   expect(await new PythonPrograms(root).execute({ action: "read", name: "average" })).toMatchObject({ code: args.code });
   const req = { runID: id, agentID: MAIN_AGENT_ID, policy: { mode: "free" as const } };
   expect(new LocalRunTools().forRun(agents, req, env)).toHaveLength(0);
+});
+
+it("keeps local tools on the selected device and declines a second route after an uncertain action", async () => {
+  const agents = new AgentStore(new WorkspaceStore({ node: "fixture", persistence: new MemoryPersistence() }));
+  const { id } = agents.createRun({ agentID: MAIN_AGENT_ID, kind: "subagent", title: "Read agenda", deviceID: "mac", status: "running" });
+  const req = { runID: id, agentID: MAIN_AGENT_ID, policy: { mode: "free" as const } };
+  const env = { BASED_AGENT_DEVICE_ID: "mac", BASED_BROWSER_ORIGINS: "https://example.org" };
+  const local = new LocalRunTools();
+  const [host] = local.forRun(agents, req, env);
+  expect(host?.specs.find(s => s.name === "browser_open")?.description).toContain("Prefer a matching Based function");
+  expect(host?.specs.some(s => s.name === "local_app_control")).toBe(false);
+  env.BASED_AGENT_DEVICE_ID = "another";
+  expect(local.forRun(agents, req, env)).toHaveLength(0);
+  expect(await host!.call("browser_snapshot", {})).toMatchObject({ isError: true, text: expect.stringContaining("no longer grants") });
+  env.BASED_AGENT_DEVICE_ID = "mac";
+  agents.updateRun(id, { pendingEffect: "awaiting-confirmation" });
+  expect(local.forRun(agents, req, env)).toHaveLength(0);
 });

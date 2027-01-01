@@ -310,3 +310,15 @@ it("a subscription run keeps the note about outside text after a restart and pas
   // Ein neu gestarteter Server beginnt ohne Speicher; der Vermerk steht am Lauf.
   expect(new RunRules(store).askRoutine(run)).toBe(true);
 });
+
+it("validates and preserves workspace execution limits across edits from earlier clients", async () => {
+  const { set, app } = await server();
+  for (const execution of [{ providers: "fake" }, { models: ["bare"] }, { monthlyBudgetEUR: -1 }, { unknown: true }]) {
+    expect((await set({ execution })).status).toBe(400);
+  }
+  const execution = { providers: ["fake"], models: ["fake/same"], monthlyBudgetEUR: 1 };
+  expect((await set({ execution })).body).toMatchObject({ active: true, policy: { execution } });
+  expect((await set({ groups: { mail: "deny" } })).body).toMatchObject({ policy: { execution } });
+  expect(companyPolicyRecord(app.sync.store)?.execution).toEqual(execution);
+  expect((await set({ execution: {} })).body).toMatchObject({ active: false });
+});

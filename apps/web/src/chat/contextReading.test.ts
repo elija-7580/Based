@@ -45,3 +45,23 @@ it("keeps activity separate from measured history and resets at compaction and m
   expect(contextHistory([...events, { ...next, context: { ...next.context, source: "acp" } }])).toMatchObject({ values: [78], call: undefined });
   expect(contextHistory(Array(15).fill(sample)).values).toHaveLength(12);
 });
+
+it("uses the last snapshot per visible message without filling gaps or attributing hidden prompts", () => {
+  const message = { type: "userMessage", text: "Example" } as const;
+  const measured = (used: number) => ({ ...sample, at: 1700000000000, context: { ...sample.context, used } });
+  const series = [message, measured(30), measured(40), message, measured(55), { ...message, agentPrompt: true }, measured(50)];
+  expect(contextHistory(series)).toMatchObject({ at: 1700000000000, changes: [{ message: 2, delta: 10 }] });
+  expect(contextHistory([message, measured(40), message, message, measured(50)]).changes).toEqual([]);
+  expect(contextHistory([message, measured(40), message, { ...sample, model: "another" }]).changes).toEqual([]);
+  expect(contextHistory([message, measured(40), message, sample]).at).toBeUndefined();
+  expect(contextHistory([message, measured(40), message, { ...sample, at: 1e17 }]).at).toBeUndefined();
+});
+
+it("only lists recent visible page and project references since compaction", () => {
+  const about = (key: string) => ({ type: "userMessage" as const, text: "Example", about: { key, label: "private old label" } });
+  const result = contextHistory([about("page:old"), { type: "compacted", turns: 1, summary: "private" },
+    about("page:one"), about("project:two"), about("page:one"), about("page:bad/path"), about("text:private"),
+    { ...about("page:hidden"), agentPrompt: true }, sample]);
+  expect(result.sources).toEqual(["project:two", "page:one"]);
+  expect(JSON.stringify(result)).not.toContain("private");
+});

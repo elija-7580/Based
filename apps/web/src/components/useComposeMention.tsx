@@ -57,7 +57,7 @@ function MentionList({ client, state, active, setActive, hitsRef, busyRef, retry
   }, [state.field, id]);
   return (
     <BasedFieldList label="Mention" id={id} testID="mention-list" active={active} onPick={(i) => onPick(hits[i]!)} accept={{ keys: "Enter", label: "insert" }}
-      items={hits.map((h) => ({ id: `${h.type}:${h.id}`, object: `${h.type}:${h.id}`, title: h.title, icon: <Icon name={OBJECT_ICON[h.type] ?? "link"} size={16} />, kind: h.type === "run" ? "Agent run" : objectNoun(h.type) }))}
+      items={hits.map((h) => ({ id: `${h.type}:${h.id}`, object: `${h.type}:${h.id}`, title: h.title, icon: <Icon name={OBJECT_ICON[h.type] ?? "link"} size={16} />, kind: h.eventTime ? "Event · " + h.eventTime : h.type === "run" ? "Agent run" : objectNoun(h.type) }))}
       empty={loading ? "Searching…" : state.query.trim() ? "Nothing found." : "Type to find a page, task, person or project."}
       problem={found.failed && !loading ? <LoadProblem what={hits.length ? "some results" : "results"} retry={found.retry} /> : undefined} />
   );

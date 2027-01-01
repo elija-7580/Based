@@ -26,7 +26,7 @@ async function readable(button: Locator) {
   })).toBeGreaterThanOrEqual(4.5);
 }
 
-async function insert(page: Page, field: Locator, touch = false, mod = false) {
+async function insert(page: Page, field: Locator, touch = false, mod = false, query = "Weekend") {
   const picker = page.getByRole("dialog", { name: "Mention", exact: true });
   await field.fill("ann@example.org !");
   await field.press("ArrowLeft");
@@ -39,7 +39,7 @@ async function insert(page: Page, field: Locator, touch = false, mod = false) {
   await page.keyboard.press("Backspace");
   await page.keyboard.type("@");
   await expect(input).toBeFocused();
-  await page.keyboard.type("Weekend");
+  await page.keyboard.type(query);
   const hit = picker.getByTestId("object-picker-hit").filter({ hasText: "Weekend" }).first();
   await expect(hit).toBeVisible();
   if (mod) await readable(picker.getByRole("button", { name: /^Insert/ }));
@@ -81,7 +81,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
   const phone = width < 600;
   test.describe("Mention from mail " + width, () => {
     test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
-    for (const theme of ["light", "dark"]) test("preserves the draft and never sends · " + theme, async ({ page }) => {
+    for (const theme of ["light", "dark"]) test("preserves the draft and never sends · " + theme, async ({ page, browserName }) => {
       await page.addInitScript(t => { try { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); } catch { /* mail frame */ } }, theme);
       await page.addInitScript(installMailFake, { accounts: 1 as const });
       const id = await start(page, "mail");
@@ -98,7 +98,12 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await expect(link).toHaveAttribute("href", "#page-" + id);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (phone) await link.tap();
-      else { await page.keyboard.press("Tab"); await expect(link).toBeFocused(); await page.keyboard.press("Enter"); }
+      else {
+        // WebKit auf dem Mac nimmt Links mit Option+Tab in die Tastaturnavigation auf.
+        await page.keyboard.press(process.platform === "darwin" && browserName === "webkit" ? "Alt+Tab" : "Tab");
+        await expect(link).toBeFocused();
+        await page.keyboard.press("Enter");
+      }
       await expect(page.getByTestId("block-editor")).toBeVisible();
       await page.goBack();
       await expect(page.getByTestId("mail-row").first()).toBeVisible();
@@ -115,22 +120,26 @@ for (const theme of ["light", "dark"]) test("a linked title in a comment opens t
   try {
     const page = context.pages()[0] ?? await context.newPage();
     await page.addInitScript(theme => localStorage.setItem("based.appearance", JSON.stringify({ theme })), theme);
-    const id = await start(page, "tasks", "Weekend with @Main agent");
+    // Auch bei einem geteilten WebKit-Speicher muss der Test seinen eigenen Eintrag wiederfinden.
+    const tag = Date.now().toString(36) + theme;
+    const title = `Weekend ${tag} with @Main agent`;
+    const task = `Pack bags ${theme} ${Date.now()}`;
+    const id = await start(page, "tasks", title);
     const tracker = page.getByTestId("tasks-tracker");
     await tracker.getByRole("button", { name: "New", exact: true }).last().click();
     await page.waitForFunction(() => { const el = document.activeElement as HTMLElement; return el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)); });
-    await page.keyboard.type("Pack bags");
+    await page.keyboard.type(task);
     await page.keyboard.press("Enter");
     const labels = await tracker.getByRole("columnheader").allInnerTexts();
-    await tracker.getByRole("row").filter({ hasText: "Pack bags" }).getByRole("gridcell").nth(labels.findIndex(n => n.trim() === "Name")).hover();
-    await tracker.getByRole("button", { name: "Open Pack bags" }).click();
+    await tracker.getByRole("row").filter({ hasText: task }).getByRole("gridcell").nth(labels.findIndex(n => n.trim() === "Name")).hover();
+    await tracker.getByRole("button", { name: "Open " + task }).click();
     const activity = page.getByTestId("task-activity");
     const field = activity.getByRole("textbox", { name: /^Comment/ });
-    await insert(page, field, false, true);
+    await insert(page, field, false, true, tag);
     await readable(activity.getByRole("button", { name: /^Comment/ }));
     await expect(activity.getByTestId("task-comment")).toHaveCount(0);
     await field.press("ControlOrMeta+Enter");
-    const link = activity.getByTestId("task-comment").getByRole("link", { name: "Weekend with @Main agent" });
+    const link = activity.getByTestId("task-comment").getByRole("link", { name: title });
     await expect(link).toHaveAttribute("href", "#page-" + id);
     await expect(activity.getByTestId("task-run")).toHaveCount(0);
     await link.press("Enter");
@@ -268,3 +277,81 @@ for (const area of ["home", "chat"]) test(area + " previews a chosen page and pr
   await expect(field).toHaveValue(before + "!");
   await expect(page.getByTestId("user-message")).toHaveCount(0);
 });
+
+for (const area of ["home", "chat", "comment"]) test(area + " distinguishes two Based events and inserts only the chosen reference", async ({ page, playwright, browserName, baseURL }) => {
+  // The chat test reloads the actual workspace. Private WebKit pages discard it.
+  const context = area === "chat" ? await playwright[browserName].launchPersistentContext("", { baseURL: baseURL! }) : undefined;
+  try {
+    await chooseEvent(context ? context.pages()[0] ?? await context.newPage() : page, area);
+  } finally { await context?.close(); }
+});
+
+async function chooseEvent(page: Page, area: string) {
+  const from = await start(page, area === "comment" ? "tasks" : area);
+  const { id, task } = await page.evaluate(async ({ from, area }) => {
+    type Query = (q: unknown) => Promise<string>;
+    const c = (globalThis as unknown as { __based: { client: { command: Query; agents: Query } } }).__based.client;
+    const add = (hour: number) => {
+      const startMs = new Date(2028, 1, 17, hour, 15).getTime();
+      return c.agents({ op: "calendarChange", change: { kind: "create", fields: { title: "Lunora review", startMs, endMs: startMs + 900000, allDay: false } } });
+    };
+    await add(9);
+    const id = "workspace:" + await add(11);
+    const task = area === "comment" && await c.command({ op: "linkedTask", from, title: "Plan review" });
+    return { id, task };
+  }, { from, area });
+  if (task) await page.goto("/#page-" + task);
+  if (area === "chat") {
+    await page.waitForFunction(() => "__basedChat" in globalThis);
+    await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(steps: unknown[], ms: number): void } }).__basedChat.useScript([{ text: "Done." }], 0));
+  }
+  const field = task ? page.getByRole("textbox", { name: "Comment", exact: true })
+    : area === "home" ? page.locator("#home-ask") : page.getByLabel("Ask Based", { exact: true }).first();
+  const list = task ? page.getByRole("dialog", { name: "Mention", exact: true }) : page.getByTestId("mention-list");
+  await field.fill("Plain @Lunora review ");
+  await page.keyboard.type("@");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await field.fill("Plain @Lunora review and ");
+  await page.keyboard.type("@");
+  if (task) await list.getByRole("searchbox").fill("Lunora");
+  else await page.keyboard.type("Lunora");
+  const hits = list.locator('[data-object^="event:"]');
+  await expect(hits).toHaveCount(2);
+  await expect(hits.filter({ hasText: /9:15/ })).toHaveCount(1);
+  const target = list.locator('[data-object="event:' + id + '"]');
+  await expect(target).toContainText("11:15");
+  if (process.env.BASED_SCREENSHOTS) await list.screenshot({ path: `test-results/screens/mention-event-${area}-${test.info().project.name}.png` });
+  await target.click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
+  if (task) {
+    await expect(field).toHaveValue("Plain @Lunora review and [Lunora review](based://event/" + encodeURIComponent(id) + ")");
+    return;
+  }
+  await expect(field).toHaveValue("Plain @Lunora review and @Lunora review");
+  if (area !== "chat") return;
+  await field.press("Enter");
+  const link = page.getByTestId("user-message").getByRole("link");
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute("href", "#calendar/" + encodeURIComponent(id));
+  await page.evaluate(async id => {
+    const c = (globalThis as unknown as { __based: { client: { agents(q: unknown): Promise<{ ref: string }> } } }).__based.client;
+    const { ref } = await c.agents({ op: "calendarEvent", id });
+    const startMs = new Date(2029, 3, 5, 15).getTime();
+    await c.agents({ op: "calendarChange", change: { kind: "update", ref, fields: { title: "Moved review", startMs, endMs: startMs + 900000, allDay: false } } });
+  }, id);
+  await page.reload();
+  const href = await link.getAttribute("href");
+  await link.click();
+  await expect(page.getByTestId("event-dialog").getByLabel("Title")).toHaveValue("Moved review");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async id => {
+    const c = (globalThis as unknown as { __based: { client: { agents(q: unknown): Promise<{ ref: string }> } } }).__based.client;
+    const { ref } = await c.agents({ op: "calendarEvent", id });
+    await c.agents({ op: "calendarChange", change: { kind: "delete", ref } });
+  }, id);
+  await page.goto("/" + href);
+  await expect(page.getByTestId("calendar-toast")).toContainText("no longer on your calendar");
+}

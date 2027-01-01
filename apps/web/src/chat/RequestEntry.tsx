@@ -6,9 +6,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { AttachedDocuments, attachedDocuments } from "./AttachedDocuments.js";
 import { AcceptanceChecks } from "../team/AcceptanceChecks.js";
-import { CONVERSATION_RESULT_CHARS, hasPartResult, isProjectTurn, isRunFinished, runAnswer, type TaskRunner } from "@based/brain";
+import { CONVERSATION_RESULT_CHARS, hasPartResult, isProjectTurn, isRunFinished, runAnswer, taskRetryBlock, type TaskRunner } from "@based/brain";
 import { taskCard } from "@based/brain/home";
-import { canonicalEqual } from "@based/core";
 import { circleOf, StatusCircle } from "@based/ui";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { QuestionChoices } from "../components/QuestionChoices.js";
@@ -50,9 +49,8 @@ function ProjectOutput({ client, run: { data } }: { client: StoreClient; run: Ru
 function ProjectApproval({ client, run, onNavigate }: { client: StoreClient; run: Run; onNavigate: (r: Route) => void }) {
   const [error, setError] = useState<string>();
   const snap = client.getState().agents, rt = tasksRuntime(client), held = run.data.approval;
-  const approval = held && rt.getState().approvals.find(a => a.runID === run.id && a.callID === held.callID &&
-    a.name === held.name && (!a.expected || canonicalEqual(a.expected, held)) && canonicalEqual(a.input, held.arguments));
-  if (!snap || !approval) return null;
+  const approval = held && rt.getState().approvals.find(a => a.runID === run.id && a.callID === held.callID);
+  if (!snap || !approval) return <p className="t-desc" role="status">Waiting for the current request to sync.</p>;
   return <>
     <RunApproval client={client} snap={snap} run={run} approval={approval} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
     {error && <p role="alert" className="t-desc">{error}</p>}
@@ -69,12 +67,16 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
   const lead = !request && runs[0] && isProjectTurn(runs[0].data) ? runs[0] : undefined;
   const input = card?.input ?? (lead && (lead.data.instructions || lead.data.title || lead.name));
   const attachments = useMemo(() => input ? attachedDocuments(input) : undefined, [input]);
-  const snap = lead && client.getState().agents;
+  const snap = runs.length ? client.getState().agents : undefined;
+  const project = lead?.data.projectID && projectName(lead.data.projectID);
+  const actor = lead && askingAgent(lead, snap);
   const delegated = !!lead && (runs.length > 1 || !!lead.data.squadPartIDs?.length);
+  const retryBlocked = request?.data.state === "failed" && (taskRetryBlock(request.data)
+    || (runs.some(r => r.data.pendingEffect) ? "Check the outcome of the external action before starting another task." : undefined));
   const canStop = runs.some(r => !isRunFinished(r.data.status));
   return <article className="thread-entry" data-object={request ? "task:" + request.id : key} data-status={status ?? request?.data.state ?? runs[0]?.data.status} data-needs={needsYou || undefined} aria-busy={busy}>
     <div className="thread-meta t-meta">
-      <span>{card?.head ?? (lead ? askingAgent(lead, snap) : needsYou ? "Needs your input" : "Agent update")}</span>
+      <span>{card?.head ?? (lead ? project && project !== actor ? actor + " · " + project : actor : needsYou ? "Needs your input" : "Agent update")}</span>
       <span>{relative(new Date((updatedAt + 978_307_200) * 1000))}</span>
     </div>
     {input && <p className="thread-input"><MentionText text={attachments?.caption ?? input} /></p>}
@@ -89,18 +91,23 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
       const missing = lead && data.squadPart && data.status === "done" && !hasPartResult(data);
       const shown = missing ? "failed" : lead === run && status ? status : data.status;
       const label = run === lead ? "Open run" : data.title || name;
+      const stop = lead ? run === lead && canStop
+        : !data.external && data.kind !== "request" && !isRunFinished(data.status);
       return <Fragment key={id}>
-        <BasedLinkRow label={lead && run !== lead ? askingAgent(run, snap) + " · " + label : label}
+        <BasedLinkRow label={run !== lead && data.kind !== "request" ? askingAgent(run, snap) + " · " + label : label}
           meta={data.paused && shown === "queued" ? "Paused" : statusLabel(shown)}
           icon={<StatusCircle state={circleOf(shown)} size={16} />}
-          onClick={() => onNavigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })}
-          action={writable && run === lead && canStop &&
-            <BasedButton label="Stop" variant="ghost" disabled={disabled} onClick={() => act(id, () => tasksRuntime(client).stopRun(id))} />} />
+          onClick={() => onNavigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />
+        {writable && stop && <div className="thread-actions">
+          <BasedButton label="Stop" variant="secondary" disabled={disabled} onClick={() => act(id, () => tasksRuntime(client).stopRun(id))} />
+        </div>}
+        {data.deviceID && (!lead || data.status !== "queued" || data.paused) && <p className="t-meta">Assigned to {data.deviceID}</p>}
+        {data.pendingEffect && !isRunFinished(data.status) && <p className="t-desc" role="status">Waiting for confirmation of the external action. Check the outcome before trying again.</p>}
         {missing && <p className="t-desc">No confirmed findings. Open this step to review the transcript.</p>}
         {lead && !missing && !teamResult && data.status !== "queued" && !(data.status === "needsYou" && data.squadQuestion)
           && !(run === lead && delegated && data.status === "done") && <ProjectOutput client={client} run={run} />}
         {lead && <ProjectStep {...{ run, client, writable, disabled, act }} />}
-        {lead && writable && !disabled && data.status === "needsYou" && data.approval &&
+        {writable && !disabled && !data.pendingEffect && data.status === "needsYou" && data.approval &&
           <ProjectApproval key={JSON.stringify(data.approval)} client={client} run={run} onNavigate={onNavigate} />}
         {writable && data.planID && <AcceptanceChecks client={client} planID={data.planID} runID={id} />}
       </Fragment>;
@@ -122,7 +129,8 @@ export function RequestEntry({ entry: { key, request, runs, updatedAt, needsYou,
       {writable && <div className="thread-actions">
         {card.phase === "proposal" && card.canConfirm && <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "secondary"} disabled={disabled} onClick={() => act(card.id, () => runner.confirm(card.id))} />}
         {deciding && <BasedButton label={card.dismissLabel} variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.dismiss(card.id))} />}
-        {request?.data.state === "failed" && <BasedButton label="Retry" disabled={disabled} onClick={() => act(card.id, () => runner.retry(card.id))} />}
+        {retryBlocked && <p className="t-desc" role="status">{retryBlocked}</p>}
+        {request?.data.state === "failed" && !retryBlocked && <BasedButton label="Retry" disabled={disabled} onClick={() => act(card.id, () => runner.retry(card.id))} />}
         {card.canUndo && <BasedButton label="Undo" variant="ghost" disabled={disabled} onClick={() => act(card.id, () => runner.undo(card.id))} />}
       </div>}
       {card.pageID && <BasedButton label="Open page" variant="ghost" onClick={() => onNavigate({ name: "page", id: card.pageID! })} />}

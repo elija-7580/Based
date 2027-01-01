@@ -79,6 +79,18 @@ describe("firstDays", () => {
     expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON } });
   });
 
+  it("wechselt nur den Wegweiser und behält die geplante Aufgabe auch bei unbekannter Auswahl", () => {
+    firstDays.set(mark);
+    for (const guide of ["freelance", "team", undefined] as const) {
+      firstDays.update({ guide });
+      firstDays._reset();
+      expect(firstDays.get()).toEqual(guide ? { ...mark, guide } : mark);
+    }
+    kept.set("based.firstDays", JSON.stringify({ ...mark, guide: "unknown" }));
+    firstDays._reset();
+    expect(firstDays.get()).toEqual(mark);
+  });
+
   it("verschwindet nach 14 Tagen; ein unlesbarer Merker zeigt nichts", () => {
     expect(firstDaysShown({ startedAt: MON }, at(17, 23))).toBe(true);
     expect(firstDaysShown({ startedAt: MON }, at(18))).toBe(false);

@@ -51,10 +51,12 @@ test("wer selbst nach oben rollt, bleibt dort, auch wenn die Karte wächst", () 
 });
 
 test("docking restores the reading position after reflow, only in the same workspace and conversation", () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
   const owner = {};
   flushSync(() => root.render(<Log key="panel" owner={owner} />));
   top = 300;
   flushSync(() => log().dispatchEvent(new Event("scroll")));
+  width.mockReturnValue(900);
   height = 1600;
   flushSync(() => root.render(<Log key="page" owner={owner} />));
   expect(top).toBe(600);
@@ -65,4 +67,17 @@ test("docking restores the reading position after reflow, only in the same works
   expect(top).toBe(600);
   flushSync(() => root.render(<Log key="workspace" owner={{}} />));
   expect(top).toBe(1200);
+});
+
+test("returning after a late answer keeps the same line at the same width", () => {
+  const owner = {};
+  flushSync(() => root.render(<Log owner={owner} />));
+  top = 300;
+  flushSync(() => log().dispatchEvent(new Event("scroll")));
+  flushSync(() => root.render(null));
+  height = 1600;
+  top = 0;
+  flushSync(() => root.render(<Log owner={owner} />));
+  expect(top).toBe(300);
+  expect(log().dataset.away).toBe("true");
 });

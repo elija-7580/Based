@@ -3,8 +3,10 @@
 
 import type { DueState } from "@based/brain/home";
 import { mailTaskSet } from "@based/brain/mail";
+import { TASK_PRIORITIES } from "@based/core";
+import { parseDay } from "../home/milestoneDay.js";
 import { StatusCircle } from "@based/ui";
-import { BasedButton, BasedFormDialog, BasedInlineForm, BasedField, BasedLinkRow } from "@based/ui/astryx";
+import { BasedButton, BasedFormDialog, BasedInlineForm, BasedField, BasedPicker, BasedLinkRow } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { pushOpenLinks } from "../shell/openLinks.js";
 import { readDeadline } from "../shell/readDeadline.js";
@@ -16,7 +18,7 @@ type TaskLink = { id: string; title: string };
 interface MailTasks {
   linked: TaskLink[];
   linkExisting(): void;
-  task(title: string, taskSet: string): Promise<string>;
+  task(title: string, taskSet: string, fields?: import("../mail/store.js").MailTaskFields): Promise<string>;
   taskTitle?: string | undefined;
 }
 
@@ -39,6 +41,10 @@ function LinkedTaskDialog({ client, id, close, mail, inline }: {
   client: StoreClient; id: string; close: () => void; inline?: boolean; mail?: MailTasks | undefined;
 }) {
   const [title, setTitle] = useState(mail?.taskTitle ?? "");
+  const [date, setDate] = useState("");
+  const [priority, setPriority] = useState("");
+  const due = parseDay(date);
+  const invalidDate = !!date.trim() && !due;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -48,12 +54,14 @@ function LinkedTaskDialog({ client, id, close, mail, inline }: {
   const review = mail && !created && !busy && mail.linked.length > 0 && reviewed !== taskSet;
   const open = (rowID: string) => { close(); pushOpenLinks([linkOf({ type: "task", id: rowID })]); };
   async function submit() {
-    if (!title.trim() || saving.current || created || review) return;
+    if (invalidDate || !title.trim() || saving.current || created || review) return;
     saving.current = true;
     setError("");
     setBusy(true);
     try {
-      const row = mail ? await mail.task(title.trim(), taskSet) : await client.command<string>({ op: "linkedTask", from: id, title });
+      const row = mail
+        ? await mail.task(title.trim(), taskSet, { ...(due ? { due } : {}), ...(priority ? { priority } : {}) })
+        : await client.command<string>({ op: "linkedTask", from: id, title });
       setCreated(row);
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
@@ -72,11 +80,19 @@ function LinkedTaskDialog({ client, id, close, mail, inline }: {
   return <Frame onClose={close} busy={busy} title={created ? "Task linked" : "Create linked task"}
     onSubmit={() => void submit()} actions={<>
       <BasedButton label={created ? "Done" : "Cancel"} variant="ghost" onClick={close} disabled={busy} />
-      {mail && !created && title === (mail.taskTitle ?? "") &&
+      {mail && !created && !date && !priority && title === (mail.taskTitle ?? "") &&
         <BasedButton label="Link instead…" variant="ghost" onClick={mail.linkExisting} disabled={busy} />}
       {created ? <BasedButton label="Open task" onClick={() => open(created)} /> :
-        <BasedButton label="Create" keys="Enter" variant="primary" busy={busy} disabled={!title.trim()} onClick={() => void submit()} />}
+        <BasedButton label="Create" keys="Enter" variant="primary" busy={busy} disabled={invalidDate || !title.trim()} onClick={() => void submit()} />}
     </>}>
-    {created ? <p role="status">{title}</p> : <BasedField label="Task title" onEnter={() => void submit()} autoFocus value={title} onChange={setTitle} disabled={busy} error={error} />}
+    {created ? <p role="status">{title}</p> : <>
+      <BasedField label="Task title" onEnter={() => void submit()} autoFocus value={title} onChange={setTitle} disabled={busy} error={error} />
+      {mail && <>
+        <BasedField label="Due date" placeholder="YYYY-MM-DD" value={date} onChange={setDate} disabled={busy}
+          onEnter={() => void submit()} error={invalidDate ? "Enter a valid date (YYYY-MM-DD)." : ""} />
+        <BasedPicker label="Priority" options={[{ id: "", label: "None" }, ...TASK_PRIORITIES.map(({ name }) => ({ id: name, label: name }))]}
+          value={priority} onChange={setPriority} disabled={busy} />
+      </>}
+    </>}
   </Frame>;
 }

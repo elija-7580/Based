@@ -14,7 +14,7 @@ import { useShell } from "../shell/shellState.js";
 import { aiSetting } from "../shell/ai.js";
 import { diagnosticsLog } from "../shell/diagnostics.js";
 import { NAV, navAvailable, matchCommands, type NavCommand } from "../shell/sidebarNav.js";
-import { DATE_OPTIONS, SORT_OPTIONS, toSearchFilters, type QuickFindFilters } from "../shell/quickFindFilters.js";
+import { DATE_OPTIONS, SORT_OPTIONS, TYPE_OPTIONS, type SearchType, toSearchFilters, type QuickFindFilters } from "../shell/quickFindFilters.js";
 import type { RecentEntry } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { QuickFindHit } from "../worker/protocol.js";
@@ -80,7 +80,7 @@ const HOLD_MS = 200;
 
 type Entry = ObjectAction | { separator: true };
 
-const filtered = (f: QuickFindFilters) => f.titleOnly || f.inPage || f.date !== "any";
+const filtered = (f: QuickFindFilters) => (!!f.type && f.type !== "all") || f.titleOnly || f.inPage || f.date !== "any";
 
 const KIND_NOUN: Record<QuickFindHit["kind"], string> = { page: "Page", database: "Database", row: "Row" };
 const OBJECT_ICON: Record<string, IconName> = {
@@ -144,6 +144,11 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Review 20.11. (Beta-Weg 6): Enter, bevor die Treffer zur Eingabe da sind, öffnete den obersten Eintrag der alten Liste
   // (zuletzt geöffnete Seiten oder Treffer der vorigen Eingabe) – meist die Seite, die schon offen war. Jetzt wartet
   // Enter auf die Treffer genau dieser Eingabe; Befehle stehen sofort fest und öffnen gleich.
+  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const type = filters.type ?? "all";
+  const pageSearch = type === "all" || type === "page" || type === "task";
+  const searchDirectory = !filters.inPage && (type === "all" || (!pageSearch && type !== "chat"));
+  const types = directory && onCommand ? TYPE_OPTIONS.filter(o => ai || o.id !== "chat") : [];
   const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id, attempt]) : "";
   const hits = result?.key === searchKey ? result.hits : undefined;
   const current = !searchKey || !!hits;
@@ -163,6 +168,11 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     setFailed(false);
     if (!query.trim()) {
       setResult(undefined);
+      setTook(undefined);
+      return;
+    }
+    if (!pageSearch) {
+      setResult({ key: searchKey, hits: [] });
       setTook(undefined);
       return;
     }
@@ -187,7 +197,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       if (!r) throw new Error("Missing search response");
       setFailed(false);
       const ids = new Set(r.hits.filter(h => h.kind === "row").map(h => h.pageID));
-      const resolve = desktop && ids.size > 0;
+      const resolve = desktop && type === "all" && ids.size > 0;
       if (resolve) setResult({ key: searchKey, hits: r.hits, resolving: true });
       const contacts = resolve ? await contactRows(ids, since).catch(() => {
         if (alive) setMissing(sources => [...sources, "contact"]);
@@ -211,13 +221,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       alive = false;
       clearTimeout(timeout);
     };
-  }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since, habits]);
+  }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since, habits, pageSearch, type]);
 
   // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
   const q = query.trim();
   useEffect(() => {
     setMissing((before) => before.length ? [] : before);
-    if (!directory || !q || filters.inPage) { setFound(undefined); return; }
+    if (!directory || !q || !searchDirectory) { setFound(undefined); return; }
     const request = new AbortController();
     const unavailable = (type: string) => {
       if (request.signal.aborted) return;
@@ -228,35 +238,34 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       if (request.signal.aborted) return;
       setFound({ q, partial, refs: refs.filter(r => !!routeOfObject(parseObjectLink(r.link) ?? { type: "", id: "" })) });
     };
-    void directory.search(q, unavailable, refs => publish(refs, true), request.signal)
+    void directory.search(q, unavailable, refs => publish(refs, true), request.signal, { type, titleOnly: filters.titleOnly })
       .then(refs => publish(refs, false), () => unavailable("directory"));
     return () => request.abort();
-  }, [directory, q, filters.inPage, attempt]);
+  }, [directory, q, searchDirectory, type, filters.titleOnly, attempt]);
   // Die Liste wurde früher mit jeder Taste kurz leer, bis der Worker antwortete. Jetzt bleibt das Vorige so lange stehen;
   // Enter wartet weiter auf die Treffer dieser Eingabe. Zeilen, deren Art noch ungeklärt ist, bleiben nicht.
   const terms = fold(q).split(" ").filter(Boolean);
   const holdAll = !current && late !== searchKey;
   const matching = (...texts: (string | undefined)[]) => terms.every((t) => texts.some((x) => x && fold(x).includes(t)));
   const fits = (...texts: (string | undefined)[]) => holdAll || matching(...texts);
-  const directoryHits = filters.inPage || !found || !q ? [] : found.q === q ? found.refs : found.refs.filter((r) => fits(r.title, r.detail));
+  const directoryHits = !searchDirectory || !found || !q ? [] : found.q === q ? found.refs : found.refs.filter((r) => fits(r.title, r.detail));
 
   const recentHits: QuickFindHit[] = recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
   // Beim ersten Buchstaben gibt es noch keine Treffer: vom zuletzt Geöffneten nur, was wirklich passt, nie als falscher Treffer.
   const held = result ? result.hits.filter((h) => (!result.resolving || h.kind !== "row") && fits(h.title, h.snippet)) : recentHits.filter((h) => matching(h.title));
-  const pages = !q ? recentHits : hits ?? held;
-  const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const pages = !q ? (type === "all" ? recentHits : []) : hits ?? (type === "all" && !filters.titleOnly ? held : []);
   useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
   const narrowed = filtered(filters);
-  const linked = onCommand ? objectFromLink(query) : undefined;
-  const chat = useChatSearch(client, directory && ai && !filters.inPage && !linked ? q : "", filters.titleOnly, 8, attempt);
+  const linked = onCommand && type === "all" ? objectFromLink(query) : undefined;
+  const chat = useChatSearch(client, directory && ai && (type === "all" || type === "chat") && !filters.inPage && !linked ? q : "", filters.titleOnly, 8, attempt);
   const unavailable = [...new Set(chat.error ? [...missing, "chat"] : missing)];
   const sourceError = missing.length > 0;
   const incomplete = failed || unavailable.length > 0;
   const problem = failed || unavailable.length !== 1 ? "all search results" : `${objectNoun(unavailable[0]!)} results`;
-  const waiting = chat.loading || (!!directory && !!q && !filters.inPage && (found?.q !== q || found.partial) && !sourceError);
+  const waiting = chat.loading || (!!directory && !!q && searchDirectory && (found?.q !== q || found.partial) && !sourceError);
   const others: ObjectMentionRef[] = [
     ...chat.hits.map(h => ({
       title: h.title || "New chat", noun: "Chat", group: "Chats",
@@ -274,11 +283,11 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     return { object, libraryType: page.libraryType };
   });
   const linkCommand: NavCommand[] = linked && routeOfObject(linked) ? [{ id: OPEN_LINK + linkOf(linked), label: `Open linked ${OBJECT_NOUN[linked.type] ?? "item"}`, keywords: [] }] : [];
-  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && current && hits !== undefined && hits.length === 0 && !others.length))];
+  const commands: NavCommand[] = [...linkCommand, ...(onCommand && !linked && type === "all" ? matchCommands(query, { ai }) : []).filter((c) => !c.id.startsWith("team.hand:") || (!incomplete && !waiting && current && hits !== undefined && hits.length === 0 && !others.length))];
   if (desktop) commands.sort((a, b) => Number(fold(b.label) === fold(q)) - Number(fold(a.label) === fold(q)));
-  const jumps: Item[] = desktop && !q && onCommand ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
+  const jumps: Item[] = desktop && !q && onCommand && type === "all" ? NAV.filter(n => n.home === "top" && navAvailable(n.id, { ai, advanced: true }))
     .map(n => ({ command: { id: n.id, label: n.name, keywords: [] } })) : [];
-  const further = !q && onCommand && places ? places : [];
+  const further = !q && onCommand && places && type === "all" ? places : [];
   // Funktionen, Reiter und Einstellungen: nach den ersten Seiten, damit Enter weiter die gefundene Seite öffnet. Nur wer
   // „new …“ tippt, will anlegen und bekommt das zuerst.
   // Pfeiltasten und eintreffende Treffer ändern daran nichts: nur je Eingabe durchsuchen (alle Einstellungen, mit Tippfehlern).
@@ -326,11 +335,17 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     pendingEnter.current = undefined;
     setActions(undefined);
     setSelected(undefined);
+    setResult(undefined);
+    if (next.type || next.titleOnly !== undefined || next.inPage !== undefined) setFound(undefined);
     setFilters((f) => ({ ...f, ...next }));
   };
   const setFilter = (next: Partial<QuickFindFilters>) => {
     change(next);
     input.current?.focus(); // nach „Clear filters“ weitertippen können
+  };
+  const selectType = (value: SearchType) => {
+    if (value === "all" || value === "task" || value === "page") change({ type: value });
+    else change({ type: value, inPage: false, date: "any", sort: "bestMatch" });
   };
   const changeQuery = (value: string) => {
     pendingEnter.current = undefined;
@@ -446,7 +461,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const moreIcon = useMemo(() => <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => actOnCurrent.current()} />, []);
   const back = () => { setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
-    : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
+    : waiting && !items.length ? "Searching…" : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
     : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
   const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0;
   const native = !desktop && !!onCommand && nativeScreens();
@@ -465,13 +480,14 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   useNativePart("search", !native ? undefined : {
     sections: q ? (nativeItems.length ? [{ id: "hits", title: head, rows: nativeItems }] : [])
       : [{ id: "recent", title: "Recent", rows: nativeItems.slice(0, split) }, { id: "places", title: "Go to", rows: nativeItems.slice(split) }].filter((s) => s.rows.length),
-    chips: q || narrowed ? [{ id: "titleOnly", label: "Title only", on: filters.titleOnly }, ...(currentPage ? [{ id: "inPage", label: "In this page", on: filters.inPage }] : []),
-      ...DATE_OPTIONS.filter((o) => o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
+    chips: q || narrowed ? [{ id: "titleOnly", label: "Title only", on: filters.titleOnly }, ...types.filter(o => o.id !== "all").map(o => ({ id: "type:" + o.id, label: o.label, on: o.id === type })),
+      ...(currentPage && pageSearch ? [{ id: "inPage", label: "In this page", on: filters.inPage }] : []),
+      ...DATE_OPTIONS.filter((o) => pageSearch && o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
     ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
     ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
     ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.` } : {}),
   }, { ...nativeList.on, close: onClose, retry, query: changeQuery, go: () => enter(),
-    chip: (id: string) => change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
+    chip: (id: string) => id.startsWith("type:") ? selectType(id.slice(5) === type ? "all" : id.slice(5) as SearchType) : change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
   if (native) return <div data-native-page="search" hidden />;
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -546,7 +562,15 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
         {/* Elija 22.11.2026: Filter gelten nur für die Suche – sie erscheinen mit dem ersten Zeichen (oder solange einer
             gesetzt ist). Das leere Feld zeigt nur „Recent“ und die Befehle. */}
         {!actions && (query.trim() || narrowed || filters.sort !== "bestMatch") ? <div className="qf-filters" role="group" aria-label="Filters">
+          {types.length > 0 && <label className="qf-chip qf-select" data-active={type !== "all" ? "" : undefined}>
+            <span className="sr-only">Content type</span>
+            <select aria-label="Content type" value={type} onChange={(e) => selectType(e.target.value as SearchType)}>
+              {types.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+            <Icon name="chevron" size={14} />
+          </label>}
           <BasedChip label="Title only" pressed={filters.titleOnly} onChange={(on) => change({ titleOnly: on })} />
+          {pageSearch && <>
           {currentPage ? (
             <BasedChip label="In this page" pressed={filters.inPage} tooltip={`Only “${currentPage.title}” and its sub-pages`} onChange={(on) => change({ inPage: on })} />
           ) : null}
@@ -564,6 +588,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             </select>
             <Icon name="chevron" size={14} />
           </label>
+          </>}
         </div> : null}
         {(actions || q || !desktop) && <div className="qf-head t-meta" data-testid="qf-head">{head}</div>}
         {actions ? (
@@ -629,7 +654,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
               <span className="t-desc">{narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>
-              {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ titleOnly: false, inPage: false, date: "any" })} />
+              {narrowed ? <BasedButton label="Clear filters" onClick={() => setFilter({ type: "all", titleOnly: false, inPage: false, date: "any" })} />
                 : <BasedButton label="Clear search" onClick={() => { changeQuery(""); input.current?.focus(); }} />}
             </li>
           ) : null}

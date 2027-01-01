@@ -31,6 +31,9 @@ const PHRASES: Record<string, string> = {
   "create teamspace": "create a teamspace", "update teamspace": "change a teamspace", "delete teamspace": "delete a teamspace", "update workspace": "change the workspace settings",
   "create schedule": "create a routine", "update schedule": "change a routine", "create plan": "create a plan", "update plan": "change a plan", "start plan": "start a plan", "cancel plan": "cancel a plan",
   "assign task": "assign a task", "delegate task": "hand on a task", "create issue": "create an issue", "save skill": "save a skill", "update meeting": "change a meeting",
+  "browser open": "open a site in a temporary browser", "browser click": "click a control in the temporary browser",
+  "browser fill": "enter text in the temporary browser", "browser select": "select an option in the temporary browser",
+  "browser snapshot": "read the temporary browser page", "browser close": "close the temporary browser",
   "browser send": "send something from a web page", "browser handoff": "hand you its browser", "browser go": "open a web page", "browser type": "type into a web page",
   "send mail": "send an email", "mail send": "send an email", "mail draft": "draft an email", "calendar create": "create an event", "calendar create event": "create an event", "calendar update event": "change an event", "calendar delete event": "delete an event", "calendar invite": "send calendar invitations",
   "workspace calendar create event": "create an event", "workspace calendar update event": "change an event", "workspace calendar delete event": "delete an event",
@@ -47,13 +50,24 @@ export function approvalText(tool: string, args?: unknown, page?: string): strin
     return n > 1 ? `Wants to save ${n} memories` : "Wants to save a memory";
   }
   const words = tool.replace(/_+/g, " ").trim();
+  if (words === "local app control") {
+    const action = (args as { action?: unknown } | undefined)?.action;
+    if (action === "inspect") return "Wants to read the approved button names in the front window";
+    if (action === "press") return "Wants to press a button once in the front window";
+  }
   if (words === "manage commitment") {
-    const input = args as { op?: unknown; choice?: unknown; due?: unknown } | undefined;
+    const input = args as { op?: unknown; choice?: unknown; due?: unknown; sent?: unknown } | undefined;
     if (input?.op === "resolve") {
       if (input.choice === "accept") return "Wants to move the task to the proposed deadline";
       if (input.choice === "keep") return "Wants to keep the current deadline";
       if (input.choice === "separate") return "Wants to keep the two commitments separate";
       if (input.choice === "later") return "Wants to ask about the deadline again tomorrow";
+    }
+    if (input?.op === "confirm_sent") {
+      const sent = typeof input.sent === "string" ? Date.parse(input.sent) : NaN;
+      const due = typeof input.due === "string" ? Date.parse(input.due) : NaN;
+      return "Wants to record that you sent the message" + (Number.isFinite(sent) ? " at " + new Date(sent).toLocaleString() : "") +
+        " and schedule the next follow-up" + (Number.isFinite(due) ? " for " + new Date(due).toLocaleString() : "");
     }
     if (input?.op === "follow" || input?.op === "snooze") {
       const at = typeof input.due === "string" ? Date.parse(input.due) : NaN;

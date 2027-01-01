@@ -2,7 +2,7 @@
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
+import { checkRunModel, AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
 import { kDrivePermits, kDriveTools } from "./kdrive-tools.js";
@@ -225,11 +225,13 @@ export class ServerAgents {
   async chatProvider(ref: string) {
     const asked = splitRef(ref);
     if (asked && this.fromApp(asked.kind)?.models.includes(asked.model)) {
+      checkRunModel(this.store, ref);
       const provider = this.provider(asked.kind);
       return provider && { provider, model: asked.model };
     }
     const model = resolveServerModel(await this.status());
     if (!model.ready || model.source !== "server" || model.ref !== ref) return undefined;
+    checkRunModel(this.store, ref);
     const choice = splitRef(ref)!;
     const provider = this.provider(choice.kind);
     return provider && { provider, model: choice.model };
@@ -295,6 +297,12 @@ export class ServerAgents {
       if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
       if (!choice || !this.usable(choice.kind)) return undefined;
+      const low = (this.c.env.BASED_AGENT_LOW_MODEL ?? "").trim();
+      const lowRef = splitRef(low);
+      const downgrade = req.forceLow && !asked && low && this.keyed().includes(choice.kind) && (!lowRef || lowRef.kind === choice.kind);
+      const lowerEffort = req.forceLow && !asked && choice.model === "auto" && (choice.kind === "claude" || choice.kind === "chatgpt");
+      const model = lowerEffort ? "low" : downgrade ? (lowRef?.model ?? low) : choice.model;
+      checkRunModel(this.store, choice.kind + "/" + model);
       const plan = this.plan;
       // Einmal je Lauf: dieselbe Angabe bekommt darin überall denselben Platzhalter.
       const mask = isLocalModel(choice.kind) ? undefined : this.c.redaction?.redactor();
@@ -312,8 +320,8 @@ export class ServerAgents {
         // „<modell>@<stufe>“: Modell und Denkstufe des Abos, wie die CLI sie nennt (packages/brain plan-models.ts).
         // Am Budget (forceLow) gilt wie bisher das Modell der CLI mit niedriger Stufe.
         const claude = choice.kind === "claude";
-        const wish = planSessionChoice(req.forceLow ? "low" : choice.model, !claude);
-        return planMemory(Object.assign(masked(new CodexChatEngine({ backend, ...wish, ...(req.account && { account: req.account }), sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) })), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        const wish = planSessionChoice(model, !claude);
+        return planMemory(Object.assign(masked(new CodexChatEngine({ backend, ...wish, ...(req.account && { account: req.account }), sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) })), { modelRef: choice.kind + "/" + model }), req, this.store, workspace);
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
@@ -324,9 +332,6 @@ export class ServerAgents {
       const bare = this.provider(choice.kind);
       if (!bare) return undefined;
       const hiding = mask && new RedactingProvider(bare, mask), provider = hiding ?? bare;
-      const low = (this.c.env.BASED_AGENT_LOW_MODEL ?? "").trim();
-      const lowRef = splitRef(low);
-      const model = req.forceLow && low && (!lowRef || lowRef.kind === choice.kind) ? (lowRef?.model ?? low) : choice.model;
       if (!model) return undefined;
       // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
       const id = req.agentID ?? MAIN_AGENT_ID;

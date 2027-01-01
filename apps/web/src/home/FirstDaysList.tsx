@@ -6,9 +6,12 @@
 import { agentName, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { dayStart, type DueState } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
-import { BasedButton, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedField, BasedLinkRow, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isoDay } from "../calendar/planner.js";
+import { AI_OPTION } from "../shell/ai.js";
+import { commandVisible, featureVisible } from "../shell/beta.js";
+import { navRoute } from "../shell/sidebarNav.js";
 import { isGuest } from "../shell/guest.js";
 import { offerUndo, runUndoableResult } from "../shell/pageUndo.js";
 import type { Route } from "../shell/router.js";
@@ -163,12 +166,15 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
   return <section ref={root} className="first-days" aria-labelledby="first-days-title" data-testid="first-days">
     <header className="first-days-head">
       <h2 id="first-days-title" className="t-heading">{finished ? "All done" : "Your first two days"}</h2>
+      {!finished && commandVisible("customers") ? <BasedPicker label="Guide" options={guides} value={mark.guide ?? "personal"}
+        onChange={(id) => firstDays.update({ guide: id === "freelance" || id === "team" ? id : undefined })} /> : null}
       <span className="first-days-end">
         <span className="t-meta" role="status">{view.done} of {view.steps.length} done</span>
         <BasedButton label={finished ? "Close" : "Hide"} ariaLabel={finished ? "Close checklist" : "Hide checklist"} variant="ghost" onClick={hide} />
       </span>
     </header>
     <ol>{view.steps.map((s) => <Row key={s.id} id={s.id} done={s.done} error={error?.step === s.id ? error.text : undefined} {...rows[s.id]} />)}</ol>
+    {!finished && mark.guide && commandVisible("customers") ? <WorkGuide guide={mark.guide} ai={ai} onNavigate={onNavigate} /> : null}
     {finished ? <p className="t-desc">{ai ? "You plan, Based prepares, you decide. Your tasks for each day are on this page." : "Your tasks for each day are under Tasks."}</p> : null}
   </section>;
 }
@@ -192,4 +198,30 @@ function Row({ id, title, detail, aside, children, done, error }: RowProps & { i
 function lastRun(snap: AgentSnapshot | undefined, rowID: string | undefined) {
   if (!snap || !rowID) return undefined;
   return snap.runs.filter((r) => r.data.taskRowID === rowID).sort((a, b) => b.createdAt - a.createdAt)[0];
+}
+
+const guides = [
+  { id: "personal", label: "Personal", description: "Plan a task on this device." },
+  { id: "freelance", label: "Freelancer or founder", description: "Add clients, deals and projects." },
+  ...(featureVisible("sharing") ? [{ id: "team", label: "Team", description: "Invite members and share work." }] : []),
+];
+
+/** Wegweiser zu vorhandenen Bereichen. Ein Besuch ist kein Nachweis für eine abgeschlossene Einrichtung. */
+function WorkGuide({ guide, ai, onNavigate }: Pick<Props, "ai" | "onNavigate"> & { guide: NonNullable<FirstDaysMark["guide"]> }) {
+  const team = guide === "team" && featureVisible("sharing");
+  const link = (label: string, route: Route, meta: string) =>
+    <BasedLinkRow label={label} meta={meta} onClick={() => onNavigate(route)} />;
+  return <section aria-labelledby="work-guide-title">
+    <h3 id="work-guide-title" className="t-heading">{team ? "Set up a shared project" : "From first client to project"}</h3>
+    {team ? <p className="t-desc">Invitations and shared connections require a server and permission to manage them.</p> : null}
+    {team ? link("Invite members and choose roles", { name: "settings", page: "sync" }, "Sync & server") : null}
+    {link("Import contacts from the More menu", { name: "customers", view: "people" }, "People")}
+    {link("Add a client", { name: "customers", view: "companies" }, "Companies")}
+    {commandVisible("connections") ? link(team ? "Connect mail and calendar and review sharing" : "Connect mail and calendar", { name: "connections" }, "Connections") : null}
+    {link("Create a pipeline and add a deal", { name: "customers", view: "pipelines" }, "Pipelines")}
+    {ai && commandVisible("projects") ? link(team ? "Create a project and assign a task" : "Create a client project", navRoute("projects"), "Projects")
+      : <p className="t-desc">Projects are available when AI is on. You can use Tasks without AI.</p>}
+    {AI_OPTION ? link("Set up agents (optional)", { name: "settings", page: "agents" }, "Models") : null}
+    {link("Show or hide areas", { name: "settings", page: "sidebar" }, "Sidebar")}
+  </section>;
 }

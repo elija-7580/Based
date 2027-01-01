@@ -173,8 +173,13 @@ export class SharedAccountsClient {
    */
   fetchFor(c: Pick<Connection, "id" | "data">): typeof fetch {
     const id = c.id, bound = { id, data: { ...c.data } }, server = base(this.checkedFor.split("\n")[0]!);
+    const original = this.find(bound);
     const check = () => {
-      if (base(this.o.server()?.url ?? "") !== server || !this.find(bound)) throw new Error("This connection has changed. Try again.");
+      const current = this.find(bound);
+      if (base(this.o.server()?.url ?? "") !== server || !original || !current || original.at !== current.at ||
+        original.auth !== current.auth || original.google?.accountID !== current.google?.accountID || original.google?.service !== current.google?.service) {
+        throw new Error("This connection has changed. Try again.");
+      }
     };
     return async (url, init) => {
       if ((init?.method ?? "GET") !== "POST" || typeof init?.body !== "string") return new Response(null, { status: 405 });
@@ -188,17 +193,22 @@ export class SharedAccountsClient {
       const r = await this.send("POST", message.method === "tools/call" ? withOperation(relay) : relay, {
         message, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
       }, init.signal ?? undefined);
+      check();
       if (!r.ok) {
         const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
         if (reply.signIn) {
           // Inzwischen gewechselt: die Antwort gilt nicht der Verbindung, die jetzt unter dieser Kennung steht.
+          check();
           if (asked !== this.key()) throw new Error(SHARED_SIGN_IN);
           this.set({ ...this.state, connections: this.state.connections.map((c) => (c.id === id ? { ...c, signIn: true } : c)) });
           throw new Error(SHARED_SIGN_IN);
         }
         throw new Error(reply.error ?? `HTTP ${r.status}`);
       }
-      return unwrap(r);
+      const response = await unwrap(r);
+      check();
+      if (asked !== this.key()) throw new Error("This connection has changed. Try again.");
+      return response;
     };
   }
 

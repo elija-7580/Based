@@ -11,6 +11,7 @@ import { isConversationTurn } from "../agents/conversation.js";
 import { fromMs, getRecord, listRecords, MAIN_AGENT_ID, RUN_TYPE, SCHEDULE_TYPE, toMs, type RunData, type ScheduleData } from "../agents/records.js";
 import { dueRule, hiddenOnHome } from "../home/due.js";
 import { confirmDeadline } from "../home/confirmDeadline.js";
+import { containsForward } from "./quotes.js";
 import type { BriefingItem, BriefingSource } from "../home/sourceState.js";
 
 // One workspace-private record per task. Never copy a sender, subject, excerpt or account name
@@ -30,6 +31,7 @@ const decision = z.looseObject({
 const follow = z.looseObject({
   sinceMs: z.number(), dueMs: z.number(), channels: z.array(z.string()), runID: z.string().optional(),
   contact: z.string().optional(), project: z.string().optional(), period: z.string().optional(), thread: z.string().optional(),
+  confirmations: z.array(z.looseObject({ sinceMs: z.number(), dueMs: z.number(), sentMs: z.number(), runID: z.string().optional() })).optional(),
   state: z.enum(["waiting", "paused", "done", "answered"]),
 });
 const agreement = z.looseObject({ v: z.literal(1), taskRowID: z.string(), decisions: z.array(decision), follow: follow.optional() });
@@ -39,16 +41,16 @@ type Follow = z.infer<typeof follow>;
 export type CommitmentAction = { taskRowID: string; runID?: string } & (
   | { op: "resolve"; choice: "accept" | "keep" | "separate" | "later"; key: string }
   | { op: "follow" | "snooze"; dueMs: number }
+  | { op: "confirm_sent"; key: string; dueMs: number; sentMs: number }
   | { op: "pause" | "answered" | "done" | "undo" }
 );
 export interface CommitmentState {
   taskRowID: string;
   title: string;
   conflict?: { currentMs: number; proposedMs: number; question: string; evidence: BriefingItem[]; key: string; asked?: true };
-  followUp?: { status: Follow["state"] | "due" | "unknown"; dueMs: number; draft?: string; reason: string };
+  followUp?: { status: Follow["state"] | "due" | "unknown"; dueMs: number; key?: string; draft?: string; reason: string };
 }
 
-const forwarded = /(?:^|\n)\s*(?:>|[- ]*(?:forwarded message|original message|weitergeleitete nachricht|ursprüngliche nachricht)|(?:fwd?|wg):|on .+ wrote:|am .+ schrieb .+:)/i;
 const automatic = /\b(out of office|auto(?:matic)?[ -]?(?:reply|response)|abwesenheits(?:notiz|meldung)|automatische antwort)\b/i;
 const positive = /\b(?:confirmed|approved|agreed|works for me|sounds good|bestätigt|einverstanden|passt(?: für mich)?|zugesagt)\b/i;
 const negative = /\b(?:not|no|never|cannot|can't|unconfirmed|nicht|kein\w*|nein|leider|vielleicht|maybe|if|falls|wenn)\b/i;
@@ -72,7 +74,7 @@ function proposedDate(text: string, atMs: number) {
 export function commitmentEvidence(item: BriefingItem): BriefingItem {
   if (!item.taskRowID || item.reply === "other") return item;
   const text = item.title + "\n" + (item.detail ?? "");
-  if (item.quoted || forwarded.test(text)) return { ...item, quoted: true, reply: "ambiguous" };
+  if (item.quoted || containsForward(text)) return { ...item, quoted: true, reply: "ambiguous" };
   if (automatic.test(text) || item.reply === "auto") return { ...item, reply: "auto" };
   const proposal = item.dueMs ?? proposedDate(item.detail?.trim() || item.title, item.atMs);
   const out = proposal === undefined ? item : { ...item, dueMs: proposal };
@@ -149,16 +151,18 @@ export function followUpSince(store: WorkspaceStore, nowMs = toMs(store.now())):
 
 const scope = ["contactID", "projectID", "periodID"] as const;
 const consistent = (items: BriefingItem[]) => scope.every(k => new Set(items.flatMap(item => item[k] ? [item[k]] : [])).size <= 1);
-const fingerprint = (item: BriefingItem) => derivedID("deadline-evidence", item.href, String(item.atMs), String(item.dueMs), ...scope.map(k => item[k] ?? ""));
+const fingerprint = (item: BriefingItem) => derivedID("deadline-evidence", item.id, item.href, item.revision ?? "", item.title, item.detail ?? "", String(item.atMs), String(item.dueMs), ...scope.map(k => item[k] ?? ""));
 
 function conflict(currentMs: number, items: BriefingItem[], nowMs: number, a: Agreement): CommitmentState["conflict"] {
   const previous = a.decisions.at(-1);
   if (previous?.choice === "later" && nowMs < previous.atMs + DAY_MS) return;
-  const dates = items.filter(i => !i.quoted && i.reply !== "other" && i.reply !== "auto" && Number.isFinite(i.dueMs));
-  const alternatives = dates.filter(i => day(i.dueMs!) !== day(currentMs) &&
-    (!previous || previous.choice === "later" || i.atMs > previous.atMs));
+  // Deferring a new proposal must not revive older, already rejected alternatives.
+  const resolved = a.decisions.findLast(d => d.choice !== "later");
+  const dates = items.filter(i => !i.quoted && i.reply !== "other" && i.reply !== "auto" && Number.isFinite(i.dueMs) &&
+    (!resolved || i.atMs > resolved.atMs || day(i.dueMs!) === day(currentMs)));
+  const alternatives = dates.filter(i => day(i.dueMs!) !== day(currentMs));
   if (!alternatives.length || !consistent(dates) || new Set(alternatives.map(i => day(i.dueMs!))).size !== 1) return;
-  const evidence = [...new Map(dates.map(i => [fingerprint(i), i])).values()].sort((a, b) => a.atMs - b.atMs || a.href.localeCompare(b.href));
+  const evidence = [...new Map(dates.map(i => [fingerprint(i), i])).values()].sort((a, b) => a.atMs - b.atMs || fingerprint(a).localeCompare(fingerprint(b), "en"));
   const proposedMs = alternatives[0]!.dueMs!;
   const key = derivedID("deadline-choice", a.taskRowID, day(currentMs), previous?.choice === "later" ? String(previous.atMs) : "", ...evidence.map(fingerprint));
   const label = (at: number) => new Date(at).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
@@ -206,7 +210,7 @@ export function commitmentStates(store: WorkspaceStore, sources: readonly Briefi
     for (const item of s.items) {
       if (!item.taskRowID || item.atMs > nowMs || item.atMs < s.fromMs || item.atMs > s.toMs) continue;
       const list = groups.get(item.taskRowID) ?? [];
-      list.push(item);
+      list.push(commitmentEvidence(item));
       groups.set(item.taskRowID, list);
     }
   }
@@ -224,7 +228,11 @@ export function commitmentStates(store: WorkspaceStore, sources: readonly Briefi
     const f = a.follow && ((received ??= acknowledgements(store, nowMs)).answered(taskRowID, a.follow)
       ? { status: "answered" as const, dueMs: a.follow.dueMs, reason: "A matching reply arrived. Any earlier draft is out of date." }
       : followUp(a.follow, items, channels, nowMs, row.title, quiet));
-    if (f) state.followUp = f;
+    if (f && a.follow) {
+      state.followUp = f.status === "due"
+        ? { ...f, key: derivedID("follow-cycle", taskRowID, String(a.follow.sinceMs), String(f.dueMs)) }
+        : f;
+    }
     if (q || f) out.push(state);
   }
   return out;
@@ -259,7 +267,7 @@ export function changeCommitment(store: WorkspaceStore, sources: readonly Briefi
   } else if (action.op === "follow") {
     if (a.follow) throw new Error("This task already has a follow-up. Review it before changing the waiting period.");
     const channels = sources.filter(isChannel);
-    const items = channels.flatMap(s => s.items.filter(i => i.taskRowID === taskRowID && !i.quoted && i.reply !== "other" &&
+    const items = channels.flatMap(s => s.items.map(commitmentEvidence).filter(i => i.taskRowID === taskRowID && !i.quoted && i.reply !== "other" &&
       i.reply !== "auto" && i.atMs >= s.fromMs && i.atMs <= s.toMs && i.atMs <= nowMs));
     if (!items.length || !consistent(items)) throw new Error("Link the task to one person and topic first.");
     const contact = items.find(i => i.contactID)?.contactID, project = items.find(i => i.projectID)?.projectID, period = items.find(i => i.periodID)?.periodID;
@@ -273,7 +281,17 @@ export function changeCommitment(store: WorkspaceStore, sources: readonly Briefi
   } else {
     const f = a.follow;
     if (!f || f.state === "done" || f.state === "answered") throw new Error("No active follow-up for this task.");
-    if (action.op === "snooze") {
+    if (action.op === "confirm_sent") {
+      // Only a deliberate confirmation of this cycle, never a draft, app launch or retry.
+      if (current?.followUp?.status !== "due" || current.followUp.key !== action.key ||
+          !Number.isSafeInteger(action.sentMs) || action.sentMs < f.dueMs || action.sentMs > nowMs) {
+        throw new Error("Review the current follow-up and confirm when you sent the message.");
+      }
+      (f.confirmations ??= []).push({ sinceMs: f.sinceMs, dueMs: f.dueMs, sentMs: action.sentMs, ...origin });
+      f.sinceMs = action.sentMs;
+      f.dueMs = action.dueMs;
+      f.channels = [...new Set(sources.filter(isChannel).map(channelID))];
+    } else if (action.op === "snooze") {
       if (current?.followUp?.status === "answered") throw new Error("A reply has already arrived.");
       f.dueMs = action.dueMs;
       f.state = "waiting";
@@ -291,8 +309,8 @@ export function commitmentLines(states: readonly CommitmentState[]): string[] {
     const prefix = "- " + JSON.stringify(s.title.slice(0, 160)) + " (row id: " + s.taskRowID + ") ";
     const q = s.conflict, f = s.followUp;
     if (q) lines.push(prefix + q.question + (q.asked ? " Do not repeat this question." : " Keep, accept, separate cases or ask later.") + " Choice key " + q.key + ". Evidence " +
-      JSON.stringify(q.evidence.map(i => ({ href: i.href, at: i.atMs, day: day(i.dueMs!) }))));
-    if (f?.status === "due" || f?.status === "unknown") lines.push(prefix + f.reason + (f.draft ? " Unsent draft " + JSON.stringify(f.draft) : ""));
+      JSON.stringify(q.evidence.map(i => ({ href: i.href, at: i.atMs, day: day(i.dueMs!), contact: i.contactID, project: i.projectID, period: i.periodID, direction: i.direction }))));
+    if (f?.status === "due" || f?.status === "unknown") lines.push(prefix + f.reason + (f.draft ? " Unsent draft " + JSON.stringify(f.draft) + " Follow-up key " + f.key + "." : ""));
     return lines;
   });
 }

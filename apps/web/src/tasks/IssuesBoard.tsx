@@ -61,6 +61,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   const cards = cols.flatMap((c) => c.cards);
   const detail = cards.find((c) => c.taskID === opened);
   const detailTask = snap.tasks.find((t) => t.id === opened);
+  const adopted = detailTask?.data.personalIssue ?? (!!detail && personal.includes(detail.taskID));
   // Im Blatt steht das ganze Ergebnis, auf der Karte nur seine erste Zeile.
   const result = (detail?.runID ? snap.runs.find((r) => r.id === detail.runID)?.data.result : detailTask?.data.answer) ?? detail?.preview;
 
@@ -177,9 +178,10 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}
             {snap.issueRows && !snap.issueRows.some(row => row.taskID === detail.taskID) ? <span className="t-meta">This issue has no linked task.</span> :
               detailTask.data.githubIssue?.assignedToAccount ? <span className="t-meta">Assigned to your GitHub account</span> :
-              <BasedButton label={personal.includes(detail.taskID) ? "Remove from my tasks" : "Add to my tasks"} onClick={() => {
-                const ids = personalIssueIDs.get();
-                personalIssueIDs.set(ids.includes(detail.taskID) ? ids.filter(id => id !== detail.taskID) : [...ids, detail.taskID]);
+              <BasedButton label={adopted ? "Remove from my tasks" : "Add to my tasks"} disabled={!writable} onClick={() => {
+                setError(undefined);
+                void client.agents({ op: "setPersonalIssue", id: detail.taskID, personal: !adopted })
+                  .catch(() => setError({ id: detail.taskID, text: "Could not update My tasks. Try again." }));
               }} />}
             <BasedButton label="Open on GitHub" onClick={() => github(detail)} />
           </span>

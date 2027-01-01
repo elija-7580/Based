@@ -9,6 +9,7 @@
 import { dateText, sameJSON } from "@based/core";
 import { EmptyDesk } from "../screens/Desk.js";
 import { offerUndo } from "../shell/pageUndo.js";
+import { Beeper } from "../messenger/Beeper.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { InboxRun } from "../team/InboxRun.js";
@@ -90,7 +91,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [review, setReview] = useState(false);
   const [capture, setCapture] = useState<{ file?: File; text?: string; seq?: number }>();
   const writable = state.status.state !== "readonly";
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<boolean | "beeper">(false);
   const listRef = useRef<HTMLUListElement>(null);
   const phone = useIsPhone();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -130,6 +131,31 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     return ask ? approvalText(ask.name, ask.arguments, askedPage(ask.arguments)) : undefined;
   };
   const current = rows.find((r) => r.key === selected);
+  // Remember visible rows, not their indices. A priority change or parallel answer can move the list.
+  const returnToList = useRef<{ top: number; visible: { row: Element; offset: number }[] } | undefined>(undefined);
+  const beginReview = () => {
+    const list = listRef.current;
+    if (list) {
+      const bounds = list.getBoundingClientRect();
+      const visible = [];
+      for (const row of list.querySelectorAll("[data-key]")) {
+        const rect = row.getBoundingClientRect();
+        if (rect.top >= bounds.bottom) break;
+        if (rect.bottom > bounds.top) visible.push({ row, offset: rect.top - bounds.top });
+      }
+      returnToList.current = { top: list.scrollTop, visible };
+    }
+    setReviewKey(current?.key ?? rows[0]?.key);
+  };
+  useLayoutEffect(() => {
+    if (reviewKey) return;
+    const saved = returnToList.current, list = listRef.current;
+    returnToList.current = undefined;
+    if (!saved || !list) return;
+    const first = saved.visible.find(({ row }) => list.contains(row));
+    if (first) list.scrollTop += first.row.getBoundingClientRect().top - list.getBoundingClientRect().top - first.offset;
+    else list.scrollTop = saved.top;
+  }, [reviewKey]);
   // In der iPhone-App zeichnet SwiftUI die Liste (mobile/nativeScreens.ts). Eine Freigabe kommt dort als Blatt darüber,
   // jede andere Nachricht öffnet sich hier.
   const drawn = phone && nativeScreens() && !settings;
@@ -413,6 +439,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
           {}]),
           { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
+          { label: "Beeper messages…", onSelect: () => setSettings("beeper") },
           { label: "Notification settings…", onSelect: () => setSettings(true) },
         ]}>
         {showSuggestions && !sideShown ? <BasedButton label="Suggestion lists" variant="ghost" onClick={() => onNavigate({ name: "foryou", at: "today" })} /> : null}
@@ -422,14 +449,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         setCapture((now) => (next ? { file: next, seq: (now?.seq ?? 0) + 1 } : undefined));
         if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}
-      {settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
-      <div className="form-behind" hidden={settings}>
+      {settings === "beeper" ? <BasedInlineForm title="Beeper messages" onClose={() => setSettings(false)} actions={<BasedButton label="Close" onClick={() => setSettings(false)} />}><Beeper /></BasedInlineForm> : settings ? <Settings client={client} muted={snap?.inboxPrefs?.muted ?? []} onClose={() => setSettings(false)} /> : null}
+      <div className="form-behind" hidden={!!settings}>
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v as InboxView)} testID="notifications-views"
           items={views} />
         {view === "needsYou" && !drawn && deck && (waiting || project !== ALL_PROJECTS) ? <>
           <BasedPicker label="Project" options={deck.options} value={project} onChange={setProject} defaultValue={ALL_PROJECTS} testID="notifications-project" />
-          <BasedButton label="Review one by one" disabled={!rows.length} onClick={() => setReviewKey(current?.key ?? rows[0]?.key)} />
+          <BasedButton label="Review one by one" disabled={!rows.length} onClick={beginReview} />
         </> : null}
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>

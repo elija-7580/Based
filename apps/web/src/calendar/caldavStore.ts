@@ -56,6 +56,16 @@ class CalDavStore {
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   private set(p: Partial<State>) { this.state = { ...this.state, ...p }; for (const fn of this.listeners) fn(); }
 
+  private forgetAccounts() {
+    this.generation++;
+    this.asking.clear();
+    clearTimeout(this.late);
+    this.late = undefined;
+    knownCalendars.set([]);
+    calendarStore().setWritable([], []);
+    this.set({ accounts: [], read: undefined, problems: NONE, syncing: false, failed: true, loaded: true });
+  }
+
   private readonly operations = new OpenOperations();
   /** Etwas anlegen oder ändern: noch einmal gedrückt, bevor eine Antwort kam, ist es für den Server dieselbe Handlung. */
   private write<T>(path: string, body: object, check?: (r: T) => void): Promise<T> {
@@ -123,22 +133,35 @@ class CalDavStore {
       this.set({ syncing: true });
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
-      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, syncing: false, failed: false, unread: undefined, problems: NONE, read: undefined }); return; }
+      if (!server) {
+        if (this.state.server) knownCalendars.set([]);
+        calendarStore().setWritable([], []);
+        this.set({ server: undefined, accounts: [], loaded: true, syncing: false, failed: false, unread: undefined, problems: NONE, read: undefined });
+        return;
+      }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
         calendarStore().setWritable([], []);
         // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
-        if (this.state.server && server.url !== this.state.server.url) knownCalendars.set([]);
+        if (this.state.server) knownCalendars.set([]);
         this.set({ server, accounts: [], loaded: false, failed: false, problems: NONE, read: undefined });
       }
       try {
         const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
         if (generation !== this.generation) return;
         if (!Array.isArray(accounts)) throw new Error("Could not read your calendar accounts. Try again.");
-        this.set({ accounts, loaded: true, failed: false, unread: undefined });
+        const changed = accounts.length !== this.state.accounts.length || accounts.some(a => !this.state.accounts.some(b =>
+          a.id === b.id && a.user === b.user && a.server === b.server && a.mailbox === b.mailbox && a.auth === b.auth));
+        if (changed) {
+          if (this.state.accounts.length) knownCalendars.set([]);
+          calendarStore().setWritable([], []);
+        }
+        this.set({ accounts, loaded: true, failed: false, unread: undefined, ...(changed ? { read: undefined, problems: NONE } : {}) });
       } catch (e) {
         // Ein älterer Server oder ein Zugang ohne Konten antwortet mit 4xx: dann gibt es hier keine.
         const { status = 0 } = e as { status?: number };
-        if (generation === this.generation) this.set({ loaded: true, syncing: false, failed: true, unread: status >= 400 && status < 500 ? undefined : e instanceof Error ? e.message : String(e) });
+        if (generation !== this.generation) return;
+        if (status === 401 || status === 403) this.forgetAccounts();
+        this.set({ loaded: true, syncing: false, failed: true, unread: status >= 400 && status < 500 ? undefined : e instanceof Error ? e.message : String(e) });
         return;
       }
       await this.loadEvents();
@@ -166,6 +189,8 @@ class CalDavStore {
       if (old()) return;
       // Antwortet kein Konto, nennt der Server trotzdem je Konto den Grund. Termine eines Kontos, dessen Anmeldung
       // nicht mehr gilt, bleiben nicht stehen (sie ließen sich weder prüfen noch ändern).
+      const { status } = e as { status?: number };
+      if (status === 401 || status === 403) return this.forgetAccounts();
       const problems = this.agendaProblems(e);
       if (problems.length) calendarStore().setWritable([], []);
       this.set({ failed: true, problems });
@@ -191,7 +216,9 @@ class CalDavStore {
   /** Wie `eventsBetween`, dazu die Konten, deren Termine in genau diesem Fenster fehlen (sonst gälte ihre Zeit als frei). */
   async rangeBetween(fromMs: number, toMs: number, partial = false): Promise<{ events: CalendarEvent[]; problems: readonly CalDavProblem[] }> {
     if (!this.state.accounts.length) return { events: [], problems: NONE };
+    const generation = this.generation;
     const r = await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial);
+    if (generation !== this.generation) throw new Error("Calendar accounts changed. Try again.");
     return { events: r.events, problems: problemsOf(r) };
   }
 
@@ -243,6 +270,10 @@ class CalDavStore {
     clearTimeout(this.late);
     this.late = undefined;
     this.tries = 0;
+    if (this.state.accounts.some(a => !accounts.includes(a))) {
+      knownCalendars.set([]);
+      calendarStore().setWritable([], []);
+    }
     this.set({ accounts, read: undefined, problems: NONE, failed: false, syncing: true });
     return this.loadEvents();
   }

@@ -385,6 +385,17 @@ describe("Bindung an Server und Verbindung", () => {
     expect(log.at(-1)).toBe("https://b.example Bearer t2");
   });
 
+  it("does not reuse a transport for a second Google account at the same address", async () => {
+    const server = based(), { client } = device(server, workspace());
+    const set = (accountID: string) => client.putConnection(conn().id, tracker.url, { auth: "google", accountID, service: "google-docs", key: "fixture" });
+    await set("first");
+    const old = client.fetchFor(conn());
+    await set("second");
+    await expect(post(old)).rejects.toThrow("has changed");
+    expect(server.log.some(entry => entry.includes("/relay"))).toBe(false);
+    expect((await post(client.fetchFor(conn()))).ok).toBe(true);
+  });
+
   it("dasselbe Based mit erneuertem Token gilt weiter", async () => {
     const { client, log, move } = two();
     await client.refresh();

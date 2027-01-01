@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import {
-  MAIN_AGENT_ID, planProgress, previewProjectWorkflow, projectWorkflowRef, type AgentPlanData, type AgentSnapshot,
+  MAIN_AGENT_ID, isAgentRole, validatePlan, planProgress, previewProjectWorkflow, projectWorkflowRef, type AgentPlanData, type AgentSnapshot,
   type ProjectWorkflow, type ProjectWorkflowAction, type Rec,
 } from "@based/brain";
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
@@ -67,11 +67,15 @@ export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
   } else if (dialog && !current) problem = "This version is no longer available.";
   else if (dialog === "draft") {
     if (!target || lead?.squadID || (lead && !agent)) problem = "Select an active project with an individual lead or the main agent.";
-    else {
+    else if (current && current.value.steps.some(step => !isAgentRole(step.role))) problem = "This workflow contains an unknown role.";
+    else if (current) {
+      problem = validatePlan(current.value.steps.map(step => ({ ...step }))).join(" ");
       const missing = new Set(current?.value.steps.flatMap(step => step.skills.filter(id => !agent?.data.skills?.includes(id))));
-      if (missing.size) problem = "This lead is missing required skills: " + [...missing].join(", ");
+      if (!problem && missing.size) problem = "This lead is missing required skills: " + [...missing].join(", ");
     }
   }
+  if (!problem && saving && name.trim().length > 100) problem = "Enter a workflow name of up to 100 characters.";
+  if (!problem && dialog === "draft" && goal.length > 4000) problem = "Enter a goal of up to 4,000 characters.";
   const ref = saving && source && value ? projectWorkflowRef(source.id, value) : current?.ref;
   const reviewID = JSON.stringify(ref);
   const disabled = !!problem || !ref || (saving ? !name.trim() || reviewed !== reviewID : !disabling && !goal.trim());
@@ -96,9 +100,10 @@ export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
       select(choices[0]!.id); setProject(source?.id ?? choices[0]!.ref.sourceID); show("draft");
     }} />}
     {dialog && <BasedDialog open form title={saving ? "Save workflow" : disabling ? "Disable this version?" : "Use workflow"}
+      busy={busy} {...(!disabling ? { onSubmit: submit } : {})}
       onClose={() => { if (!busy) close(); }} actions={<>
         {!saving && !disabling && current && <BasedButton label="Disable version" variant="ghost" disabled={busy} onClick={() => { show("disable"); setError(""); }} />}
-        <BasedButton label="Cancel" disabled={busy} onClick={close} />
+        <BasedButton label="Cancel" disabled={busy} onClick={() => disabling ? show("draft") : close()} />
         <BasedButton label={saving ? "Save version" : disabling ? "Disable" : "Create draft"} variant={disabling ? "danger" : "primary"} onClick={submit} disabled={disabled} busy={busy} />
       </>}>
       <section className="workflow-review">
