@@ -1,5 +1,7 @@
 # Was Based kann
 
+[Stand der fünf P0- und 39 P1-Issues](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
+
 [Arbeitsliste je Issue](backlog.md) · [Prüfprotokoll und Pflege](pflege.md) · [Plattformen](../platforms.md) · [Architektur](../architecture/README.md)
 
 [Änderungen vom 01.01.2027](umsetzung-2027-01-01.md) · Ausgangsstand 31.12.2026 auf [adbe7224c](https://github.com/elija-7580/Based/tree/adbe7224c992ecf35f92559a6cbdd26966da8921). Die Beschreibungen nennen vorhandene Wege und ihre Grenzen. Ein Link auf eine Testsuite zeigt, wo man nachprüfen kann. Ausführung und Ergebnis stehen im Prüfprotokoll. Beta, interne Builds, Berechtigungen und verbundene Dienste bestimmen, was sichtbar ist.
@@ -80,6 +82,8 @@ Tickets · [#592](https://github.com/elija-7580/Based/issues/592) · [#593](http
 
 ## Suche und Bibliothek
 
+Entwicklungsbranch · In der Websuche einen von sechs Inhaltstypen auswählen und die Suche bei Bedarf auf Titel eingrenzen. [Code](../../apps/web/src/shell/quickFindFilters.ts) · [Prüfung](../../apps/web/e2e/find.spec.ts)
+
 Inhalte über Suche, Typen und Verweise finden, Objekte erwähnen und aus Treffern öffnen. Semantische Suche ergänzt Texttreffer.
 
 Einstieg und Belege · [search](../../packages/core/src/search) · [find.spec.ts](../../apps/web/e2e/find.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts) · [library-types.spec.ts](../../apps/web/e2e/library-types.spec.ts) · [library-matching.spec.ts](../../apps/web/e2e/library-matching.spec.ts) · [object-mention.spec.ts](../../apps/web/e2e/object-mention.spec.ts)
@@ -132,6 +136,8 @@ Tickets · [#692](https://github.com/elija-7580/Based/issues/692) · [#825](http
 
 ## Mail
 
+Entwicklungsbranch · Beim Erstellen einer Aufgabe Fälligkeit und Priorität setzen. Die Unterhaltung kann gleichzeitig auf mehrere Ziele verweisen. [Code](../../apps/server/src/mail/tasks.ts) · [Prüfung](../../apps/server/test/mail-tasks.test.ts)
+
 Bei teilweise angenommenem Direktversand nennen die Webansicht und das Mailwerkzeug die vom Mailserver abgelehnten Adressen. Bereits angenommene Empfänger sollen keine zweite Mail erhalten. Der Entwurf wird geschlossen, eine verknüpfte Aufgabe bleibt offen. Die Annahme durch den Mailserver bestätigt noch keine Zustellung ins Postfach. [Test](../../apps/server/test/mail-routes.test.ts)
 
 Konten einrichten, Nachrichten durchsuchen, markieren, beantworten, planen und nachverfolgen. Einladungen verarbeiten und Versand freigeben.
@@ -141,6 +147,8 @@ Einstieg und Belege · [mail](../../apps/web/src/mail) · [mail.spec.ts](../../a
 Tickets · [#601](https://github.com/elija-7580/Based/issues/601) · [#630](https://github.com/elija-7580/Based/issues/630) · [#787](https://github.com/elija-7580/Based/issues/787) · [#835](https://github.com/elija-7580/Based/issues/835) · [#843](https://github.com/elija-7580/Based/issues/843)
 
 ## Kalender
+
+Entwicklungsbranch · In Home, Chat und Kommentaren mit @ einen eigenen Based-Termin auswählen. In den Verbindungen sind lesbare und bearbeitbare CalDAV-Kalender getrennt aufgeführt. [Code](../../apps/web/src/calendar/caldav.tsx) · [Prüfung](../../apps/web/e2e/compose-mention.spec.ts)
 
 Einzeltermine und Serien bearbeiten, Verfügbarkeit und Buchungen verwalten. Auf Home Termine öffnen und Besprechungsnotizen ausdrücklich anlegen.
 
@@ -158,6 +166,8 @@ Tickets · [#584](https://github.com/elija-7580/Based/issues/584) · [#633](http
 
 ## Kontakte und CRM
 
+Entwicklungsbranch · Vorschläge aus Kalender und ausgewähltem Postfach prüfen, nach Firmenphase gruppieren und eine Aufgabe aus einem Deal erstellen. [Code](../../apps/web/src/customers/MailSuggestions.tsx) · [Prüfung](../../apps/web/e2e/contacts-sales.spec.ts)
+
 Personen und Firmen mit Kommunikation, Verkaufschancen und Verlauf verknüpfen. Kontakte über verbundene Adressbücher abgleichen.
 
 Einstieg und Belege · [crm](../../packages/brain/src/crm) · [contacts-sales.spec.ts](../../apps/web/e2e/contacts-sales.spec.ts) · [person-history.spec.ts](../../apps/web/e2e/person-history.spec.ts) · [people-list.spec.ts](../../apps/web/e2e/people-list.spec.ts) · [customers.spec.ts](../../apps/web/e2e/customers.spec.ts) · [google-contacts.spec.ts](../../apps/web/e2e/google-contacts.spec.ts)
@@ -173,6 +183,8 @@ Einstieg und Belege · [connections](../../apps/web/src/connections) · [connect
 Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](https://github.com/elija-7580/Based/issues/587) · [#629](https://github.com/elija-7580/Based/issues/629) · [#731](https://github.com/elija-7580/Based/issues/731) · [#824](https://github.com/elija-7580/Based/issues/824) · [#840](https://github.com/elija-7580/Based/issues/840)
 
 ## Chat und Anhänge
+
+Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. Formulare ohne angebundenen Versand sind kopierbar. [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
 
@@ -240,6 +252,8 @@ Tickets · [#594](https://github.com/elija-7580/Based/issues/594) · [#595](http
 
 ## Messenger
 
+Entwicklungsbranch · Optional lokale Beeper-Nachrichten als Besitzer lesen, filtern und Antworten vorformulieren. Kein Versand, keine dauerhafte Ablage und kein Agentenzugriff. [Code](../../apps/server/src/beeper.ts) · [Prüfung](../../apps/server/test/beeper.test.ts)
+
 Der Eingang und die Freigabe von Mailentwürfen sind vorhanden. Eine vollständige Beeper-Anbindung ist hier nicht belegt.
 
 Einstieg und Belege · [inbox](../../apps/web/src/inbox) · [inbox.spec.ts](../../apps/web/e2e/inbox.spec.ts) · [chat-mail-approval.spec.ts](../../apps/web/e2e/chat-mail-approval.spec.ts)
@@ -256,6 +270,8 @@ Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](http
 
 ## Kontoschutz
 
+Entwicklungsbranch · Im geöffneten Serverprotokoll sehen Berechtigte Gruppen wiederholter Ablehnungen und bestätigter Fehlanmeldungen mit anschließendem Erfolg. Die Anzeige aktualisiert sich alle 45 Sekunden. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
+
 Zugänge über Tresore verwenden, App-Passwörter verwalten und Ereignisse im Aktivitätsprotokoll nachsehen.
 
 Einstieg und Belege · [vaults.ts](../../apps/server/src/vaults.ts) · [secrets.spec.ts](../../apps/web/e2e/secrets.spec.ts) · [activity-log.spec.ts](../../apps/web/e2e/activity-log.spec.ts) · [app-pass.spec.ts](../../apps/web/e2e/app-pass.spec.ts)
@@ -263,6 +279,8 @@ Einstieg und Belege · [vaults.ts](../../apps/server/src/vaults.ts) · [secrets.
 Tickets · [#590](https://github.com/elija-7580/Based/issues/590) · [#853](https://github.com/elija-7580/Based/issues/853) · [#854](https://github.com/elija-7580/Based/issues/854) · [#856](https://github.com/elija-7580/Based/issues/856) · [#857](https://github.com/elija-7580/Based/issues/857)
 
 ## Speicherung und Sync
+
+Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 
