@@ -270,6 +270,7 @@ erfundenen Daten: `packages/core/test/notion-html-layout.test.ts`. Neuere Export
 | --- | --- |
 | `X <id>.html` mit `collection-content-wrapper`, daneben `X <id>.csv` und `X/` ohne Kennung | eine ganzseitige Datenbank mit dem Titel der Seite und den Zeilen aus dem Ordner |
 | Zeilen, die nur die CSV nennt (die exportierte Ansicht war gefiltert) | Zeilen mit den Werten aus der CSV, wenn die Rechnung genau aufgeht; sonst nennt der Bericht die Anzahl. Kennung: `derivedID(<Datenbank>, "row", Titel, Nummer)` |
+| `X <id>_Quelle <id>.csv` (Datenbank mit mehreren Quellen; die Seite zeigt nur eine) | je weitere Quelle eine eigene Datenbank daneben, mit Werten und geratenen Spaltentypen aus der CSV |
 | dieselbe Datenbank als Ansicht auf einer anderen Seite | verknüpfte Ansicht; die Zeilen bleiben bei der Datenbank |
 | angehängte `.md`, `.csv`, `.html` im Ordner der Seite | Anhang der Seite, nie eine eigene Seite oder Datenbank |
 | Seite, auf deren Ordner nichts zeigt | unter der nächsten Seite darüber statt ganz oben |

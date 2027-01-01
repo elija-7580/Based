@@ -94,6 +94,18 @@ describe("Neuer HTML-Export: ganzseitige Datenbank", () => {
     expect(titles(s, "d:" + db(s, "Log").id).join()).not.toContain("Yesterday");
   });
 
+  it("mehrere Quellen: die Seite zeigt eine, die anderen kommen aus ihrer CSV als eigene Datenbank", () => {
+    const { [`Home/Plants ${id(2)}.csv`]: main, ...rest } = plants;
+    const tree = { ...rest, [`Home/Plants ${id(2)}_Zones ${id(21)}.csv`]: main!, [`Home/Plants ${id(2)}_Beds ${id(20)}.csv`]: "Name,Size,Built\nNorth,4,\"May 2, 2026\"\nSouth,6,\"May 3, 2026\"\n" };
+    const { s } = load(tree), beds = db(s, "Beds");
+    expect([...s.databases.values()].map((d) => plainText(d.title)).sort()).toEqual(["Beds", "Plants"]);
+    expect(titles(s, "d:" + db(s, "Plants").id).sort()).toEqual(["Fern", "Ivy", "Moss", "Reed"]);
+    expect(titles(s, "d:" + beds.id)).toEqual(["North", "South"]);
+    expect(beds.properties.map((x) => [x.name, x.type])).toEqual([["Name", "title"], ["Size", "number"], ["Built", "date"]]);
+    expect(Object.keys(rowOf(s, beds, "North").values ?? {})).toHaveLength(2);
+    twice(tree);
+  });
+
   it("eine verknüpfte Ansicht auf einer anderen Seite nimmt ihr die Zeilen nicht weg", () => {
     const { s } = load({ ...plants, [`Board ${id(8)}.html`]: html(8, "Board", `<div id="${dash(id(9))}" class="collection-content"><h4 class="collection-title">Plants</h4>${table(["Name", "Bed", "Done"], row(3, `Home/Plants/Fern%20${id(3)}.html`, "Fern", chip("North"), ""))}</div>`) });
     expect(s.databases.size).toBe(1);
