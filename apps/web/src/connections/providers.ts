@@ -26,7 +26,7 @@ export interface ProviderFamily {
 
 /** Reihenfolge der Anbieter im Marktplatz. */
 export const PROVIDER_FAMILIES: readonly ProviderFamily[] = [
-  { id: "google", name: "Google", note: "Gmail, Calendar, Contacts and the Workspace tools share one sign-in on your Based server." },
+  { id: "google", name: "Google", note: "Gmail can include Calendar, Contacts and Workspace tools in one sign-in." },
   { id: "icloud", name: "iCloud", note: "One app password covers mail and calendars. Turn on contact sync later in the account’s menu." },
   { id: "microsoft", name: "Outlook", note: "For Outlook.com, Hotmail and Microsoft 365." },
   { id: "infomaniak", name: "Infomaniak", note: "Mail needs a device password for each address. Calendar and Contacts share one application password." },

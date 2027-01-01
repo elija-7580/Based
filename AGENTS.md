@@ -19,6 +19,10 @@ ADRs erklären Entscheidungen. Vorschläge, alte Aufträge und Übergaben in `do
 - [Beiträge und Clean Room](CONTRIBUTING.md) beachten. Sicherheitsprobleme [privat melden](SECURITY.md).
   Für Serverzugriffe gelten die [Schutzregeln](docs/quality/server-guards.md). Keine Zugangsdaten oder privaten Inhalte
   in Commits, Testdaten, Protokolle oder Bildschirmfotos übernehmen.
+- Das Repo ist öffentlich. Vor jedem Commit oder Merge `git config user.email` prüfen: Es muss die noreply-Adresse des Autors
+  aus `git log` sein. Sonst zuerst mit `git config --local user.email <noreply-Adresse>` setzen.
+- In zsh bricht ein Muster ohne Treffer den ganzen Befehl ab (`cat next.config.*`, `--include=*.ts`). Muster und Pfade mit
+  `*`, `?` oder `[…]` in Anführungszeichen setzen und Dateien mit `git ls-files` oder `find` suchen.
 
 ## Sichtbare Änderungen
 
@@ -41,9 +45,12 @@ Records geschrieben; was von Zeitzone, Nutzer oder Einstellung des Geräts abhä
 
 ## Prüfen und zusammenführen
 
+- Fehlt `pnpm` oder läuft ein anderes Node als 22: `eval "$(scripts/pnpm.sh --env)"` oder `scripts/pnpm.sh <Argumente>`.
+  Keine eigenen Werkzeugordner anlegen.
 - Pro Änderung `ci/typecheck/run-ts.sh --fast` ausführen. Das umfasst Typen, Lint, Tests beider Datenformate,
   Fixtures, Laden nach Bedarf, Chromium-Smoke und Beta. Für sichtbare Änderungen `--e2e-area <Muster>` anhängen
-  (Dateiname oder Titel, beide Browser). Bei parallelen Läufen getrennte `BASED_E2E_PORT` wählen, Traces ausschalten.
+  (Dateiname oder Titel, beide Browser). Bei parallelen Läufen getrennte `BASED_E2E_PORT` bis 38000 wählen, Traces ausschalten.
+  Unit- und Browser-Tests warten von selbst, solange ein anderer Arbeitsordner sie auf derselben Maschine ausführt.
   Unabhängige Prüfungen parallelisieren, ohne die Maschine zu überlasten.
 - `@smoke` bleibt Kernabläufen vorbehalten. Identische, farbunabhängige Fälle beider Themes in `ci/e2e-theme-split.json`
   eintragen, außer bei geteiltem Zustand oder abweichenden Erwartungen. Swift unter `legacy/` nur für Änderungen

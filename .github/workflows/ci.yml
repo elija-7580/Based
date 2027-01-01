@@ -4,7 +4,7 @@
 #
 # BSD-322 „CI schnell und verlässlich“ – Jobs:
 #   static    typecheck, lint, Tests der CI-Skripte.
-#   unit      Unit-Tests, ein Job je Datenformat.
+#   unit      Unit-Tests, je Datenformat zwei Jobs (Vitest verteilt die Dateien).
 #   smoke     baut die App für den Smoke-Test; Playwright-Smoke (@smoke, Chromium) und Beta-Build-Durchgang
 #             (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612).
 #   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Wer mergen will, wartet nur
@@ -88,9 +88,11 @@ jobs:
           path: out/
           retention-days: 7
 
-  # Beide Datenformate (BSD-30) nebeneinander statt nacheinander; je Format alle Pakete in einem Vitest-Lauf.
+  # Beide Datenformate (BSD-30) nebeneinander statt nacheinander; je Format alle Pakete in zwei Vitest-Läufen.
+  # 01.01.2027: geteilt, weil ein Lauf rund 13 Minuten brauchte und damit allein den Merge-Check aufhielt. „total“ muss
+  # je Format zur Zahl der Zeilen passen (ci/ci-template.test.mjs), sonst fielen Dateien weg.
   unit:
-    name: Unit-Tests (${{ matrix.format }})
+    name: Unit-Tests (${{ matrix.format }} ${{ matrix.shard }}/${{ matrix.total }})
     if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -98,8 +100,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { format: altes Datenformat, records: "" }
-          - { format: neues Datenformat, records: "1" }
+          - { format: altes Datenformat, records: "", shard: 1, total: 2 }
+          - { format: altes Datenformat, records: "", shard: 2, total: 2 }
+          - { format: neues Datenformat, records: "1", shard: 1, total: 2 }
+          - { format: neues Datenformat, records: "1", shard: 2, total: 2 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,16 +130,17 @@ jobs:
       - name: Unit-Tests (inkl. Fixture-Runner)
         timeout-minutes: 16
         env: { BASED_PROPERTY_RECORDS: "${{ matrix.records }}" }
+        # test:node (Sekunden) kennt keine Teile und läuft deshalb je Format nur im ersten Job.
         run: |
           set -o pipefail
-          { pnpm test:unit && pnpm test:node; } 2>&1 | tee unit.log
+          { pnpm test:unit --shard=${{ matrix.shard }}/${{ matrix.total }} && ${{ matrix.shard == 1 && 'pnpm test:node' || 'true' }}; } 2>&1 | tee unit.log
       - name: Log sichern
         if: always()
-        run: mkdir -p out && { echo "--- unit ${{ matrix.format }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.records }}.txt" || true
+        run: mkdir -p out && { echo "--- unit ${{ matrix.format }} ${{ matrix.shard }}/${{ matrix.total }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.records }}-${{ matrix.shard }}.txt" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: log-ts-unit${{ matrix.records }}
+          name: log-ts-unit${{ matrix.records }}-${{ matrix.shard }}
           path: out/
           retention-days: 7
 
@@ -248,8 +253,9 @@ jobs:
     # der Browserzeit ging an Läufe, die der nächste Push abbrach.
     # 28.12.2026: nur noch hinter „smoke“ (baut die App). Auf die Unit-Tests zu warten kostete rund fünf Minuten je Lauf;
     # „report“ verlangt weiter Merge-Check und Browser-Tests.
-    needs: [smoke]
-    if: ${{ !cancelled() && !inputs.only && !github.event.pull_request.draft }}
+    # 01.01.2027: ohne Warten. Diese Jobs übernehmen nichts aus „smoke“ und liefen auch nach einem roten; die knapp fünf
+    # Minuten davor verlängerten nur jeden Lauf.
+    if: ${{ !inputs.only && !github.event.pull_request.draft }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 35) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
@@ -307,20 +313,29 @@ jobs:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-
-      - name: Browser holen (BSD-548)
+      # Zugleich: der Browser wartet auf Netz und apt, der Bau rechnet. Gebaut wird in jedem Job lokal, mit denselben
+      # Schaltern wie in playwright.config.ts (ci/ci-template.test.mjs).
+      - name: Browser holen (BSD-548) und App bauen
         id: pwsetup
         timeout-minutes: 16
-        run: bash ci/playwright-install.sh ${{ matrix.browser }}
+        env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on", BASED_LAZY_SHELL: "on" }
+        run: |
+          timeout 300 pnpm --filter @based/web build > build.log 2>&1 & build=$!
+          browser=0; bash ci/playwright-install.sh ${{ matrix.browser }} || browser=$?
+          built=0; wait "$build" || built=$?
+          tail -n 15 build.log
+          if [ "$built" -ne 0 ]; then echo "::error title=Test-Build::gescheitert (Exit $built)"; fi
+          test "$browser" -eq 0 && test "$built" -eq 0
       - name: apt-Pakete in den Cache
         if: ${{ always() && steps.pwsetup.outputs.apt-new == 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Playwright baut pro Job lokal, wie beim bisherigen Fallback.
       - name: Playwright (ohne @perf)
         timeout-minutes: 35
         env:
+          BASED_E2E_DIST: "1"
           BASED_THEME_SPLIT: "${{ github.event_name == 'pull_request' && '1' || '' }}"
         run: |
           set -o pipefail

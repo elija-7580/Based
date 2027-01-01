@@ -100,6 +100,10 @@ describe("Gmail OAuth", () => {
       expect(linked.body?.account).toMatchObject({ auth: "google", email: ME, ...gmailSettings() });
       expect(JSON.stringify(linked.body)).not.toMatch(/offline-secret|client-secret-fixture|initial-access/);
       const account = (await app.mail.accounts())[0]!;
+      expect((await post(base + "config", {})).body).toMatchObject({ configured: true });
+      const second = await post(base + "start", { redirect: app.url + "/oauth/callback" });
+      expect(new URL(String(second.body?.url)).searchParams.get("client_id")).toBe(client.clientID);
+      expect(JSON.stringify(second.body)).not.toContain(client.clientSecret);
       const saved = app.mail.store.sealedPassword(account.id)!;
       expect(saved[0]).toBe(2);
       expect(Buffer.from(saved).toString()).not.toMatch(/offline-secret|client-secret-fixture|initial-access/);

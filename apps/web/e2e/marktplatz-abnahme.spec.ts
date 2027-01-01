@@ -58,7 +58,7 @@ test("Suche „Google“: sechs Einträge, die sagen, was sie verbinden; der Lin
     const card = offers(page).and(page.getByRole("listitem", { name, exact: true }));
     for (const text of want) await expect(card.getByTestId("connection-how")).toContainText(text);
     // Der reine Lese-Link braucht keine Google-Anmeldung, also auch den Satz dazu nicht.
-    if (name !== "Google calendar link") await expect(card.getByTestId("provider-note")).toContainText("Gmail, Calendar, Contacts and the Workspace tools share one sign-in");
+    if (name !== "Google calendar link") await expect(card.getByTestId("provider-note")).toContainText("Gmail can include Calendar, Contacts and Workspace tools in one sign-in");
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
   };

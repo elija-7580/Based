@@ -32,7 +32,12 @@ async function finger(target: Locator, steps: Step[]) {
   }, steps);
 }
 const HOLD: Step = { wait: 520 };
-const middle = async (l: Locator): Promise<[number, number]> => { const b = (await l.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
+/** Mitte eines Elements, sobald nichts mehr gleitet: nach dem Umordnen rücken die Zeilen erst an ihren Platz (tasks/tasks.css). */
+const middle = async (l: Locator): Promise<[number, number]> => {
+  await l.page().evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+  const b = (await l.boundingBox())!;
+  return [b.x + b.width / 2, b.y + b.height / 2];
+};
 
 async function ready(page: Page, hash = "home") {
   await page.goto("/#" + hash);

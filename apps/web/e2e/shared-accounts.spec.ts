@@ -280,3 +280,52 @@ test("kDrive nur an diesem Gerät zieht erst auf Klick zum Server um", async ({ 
   await expect(mac.page.getByRole("button", { name: "Let agents use it" })).toHaveAttribute("aria-pressed", "false");
   await mac.close();
 });
+
+test("Asana signs in through the server once, including after a canceled attempt", async ({ browser, baseURL }) => {
+  test.setTimeout(60_000);
+  const mac = await device(browser, baseURL!);
+  try {
+    let count = 0;
+    await mac.page.context().route("https://app.asana.com/-/oauth_authorize**", async route => {
+      const url = new URL(route.request().url()), params = url.searchParams;
+      expect(params.get("client_id")).toBe("test-asana-app");
+      expect(params.has("client_secret")).toBe(false);
+      expect(params.get("code_challenge_method")).toBe("S256");
+      expect(params.get("redirect_uri")).toBe(at.url + "/oauth/callback");
+      const redirect = new URL(params.get("redirect_uri")!);
+      redirect.searchParams.set("state", params.get("state")!);
+      if (++count === 1) redirect.searchParams.set("error", "access_denied");
+      else redirect.searchParams.set("code", "test-consent");
+      await route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(redirect.href)})</script>` });
+    });
+    const page = mac.page;
+    await page.getByRole("button", { name: "Connect Asana", exact: true }).click();
+    const form = page.getByTestId("connection-dialog");
+    const submit = form.getByRole("button", { name: "Sign in with Asana" });
+    await expect(submit).toBeEnabled();
+    await expect(form.locator("input:not([type=checkbox])")).toHaveCount(0);
+    await share(page).uncheck();
+    await expect(form.getByRole("button", { name: "Set up Asana manually" })).toBeVisible();
+    await share(page).check();
+    await submit.click();
+    await expect(form.getByRole("alert")).toContainText("cancelled");
+    await expect(page.getByTestId("connection").filter({ hasText: "Asana" })).toHaveCount(0);
+    const list = await fetch(at.url + "/connections/v1", { headers: { Authorization: "Bearer " + at.token } });
+    expect(await list.json()).toMatchObject({ connections: [] });
+    await submit.click();
+    await expect(row(page, "Asana").getByTestId("connection-state")).toHaveText("Connected", { timeout: 15_000 });
+    await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced");
+    const phone = await device(browser, baseURL!, "dark");
+    try {
+      await expect(row(phone.page, "Asana").getByTestId("connection-detail")).toContainText("2 tools · chat only · all devices");
+      expect(count).toBe(2);
+      await ask({ token: "revoked" });
+      await manage(page, "Asana", "Test connection");
+      await expect(row(page, "Asana").getByTestId("connection-state")).not.toHaveText("Connected");
+      await manage(page, "Asana", "Sign in again");
+      await expect(row(page, "Asana").getByTestId("connection-state")).toHaveText("Connected", { timeout: 15_000 });
+      expect(count).toBe(3);
+      expect([...mac.received, ...phone.received].join("\n")).not.toMatch(/test-asana-(secret|access|refresh)/);
+    } finally { await phone.close(); }
+  } finally { await mac.close(); }
+});

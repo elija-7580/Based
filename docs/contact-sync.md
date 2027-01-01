@@ -18,13 +18,16 @@ Choosing a contact-only connection does not set up mail or calendar.
   ([device authorization](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code)). There is no secret and no redirect
   address, so it works on every server. Microsoft needs one app registration: in [Microsoft Entra](https://entra.microsoft.com/) register an app
   for work, school and personal accounts and turn on **Allow public client flows**. Put its ID on the server as `BASED_MICROSOFT_CLIENT_ID`
-  (the ID is not a secret) or enter it in the form. Based syncs the main contacts folder through Microsoft Graph (`Contacts.ReadWrite`).
+  (the ID is not a secret) or choose **Set up Microsoft manually** to enter it. With a configured server, choose
+  **Sign in with Microsoft**. Based syncs the main contacts folder through Microsoft Graph (`Contacts.ReadWrite`).
 - **Fastmail Contacts**. Account email and an app password. With Fastmail Mail and Calendar connected, choose Manage → Enable contact sync instead.
 - **Other contacts account**. Nextcloud, mailbox.org and any other CardDAV server over HTTPS. The server name is enough for Nextcloud: Based tries
   `/.well-known/carddav` and `/remote.php/dav/`. The password is sent only to the server you entered. After a rejected password Based stops trying.
-- **Google Contacts**. If the server has a Google client, or a Gmail account is already connected, only the Google sign-in is left.
+- **Google Contacts**. Choose **Sign in with Google**. Based can reuse the app registration already configured on the
+  server or used by a connected Gmail account. You grant access to contacts separately.
   Google's CardDAV and People API [accept OAuth only](https://developers.google.com/people/carddav), so an app password does not work here.
-  Without a client: in a Google Cloud project, [enable the People API](https://console.cloud.google.com/apis/library/people.googleapis.com).
+  If Google sign-in is missing, ask your server operator to [configure it once](mail-google.md#google-client-für-einen-eigenen-server).
+  For manual setup, choose **Set up Google manually** and [enable the People API](https://console.cloud.google.com/apis/library/people.googleapis.com).
   Configure the consent screen and add your address as a test user if the app is in testing.
   Create an OAuth client of type **Web application**. Copy the redirect address displayed by Based exactly
   into the authorized redirect URIs. Use HTTPS or localhost. The browser opening the consent page must be

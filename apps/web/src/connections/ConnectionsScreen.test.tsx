@@ -185,7 +185,7 @@ test("a healthy connection stays silent, a deviating one says what is wrong; off
     expect(visible(card)).toBe("Google CalendarAdd anotherRead and edit your Google calendars");
     flushSync(() => card.click());
     expect(visible(card)).toContain("Works in Calendar and Home · Read and write · Sign in with Google");
-    expect(visible(card)).toContain("share one sign-in");
+    expect(visible(card)).toContain("in one sign-in");
     expect(visible(card)).toContain("Connected · calendar.test");
   } finally { root.unmount(); host.remove(); dispose(); }
 });
