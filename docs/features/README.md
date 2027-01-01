@@ -1,6 +1,6 @@
 # Was Based kann
 
-[Dritte Runde der fünf P0-Issues](p0-runde-3-2027-01-01.md) · [Zweite Abnahme der fünf P0- und 39 P1-Issues](restabnahme-2027-01-01.md) · [Erste Runde](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
+[Vierte Abnahme](abnahme-4-2027-01-01.md) · [Dritte Runde der fünf P0-Issues](p0-runde-3-2027-01-01.md) · [Zweite Abnahme der fünf P0- und 39 P1-Issues](restabnahme-2027-01-01.md) · [Erste Runde](prioritaeten-2027-01-01.md) · Entwicklungsbranch, noch nicht ausgeliefert.
 
 [Arbeitsliste je Issue](backlog.md) · [Prüfprotokoll und Pflege](pflege.md) · [Plattformen](../platforms.md) · [Architektur](../architecture/README.md)
 
@@ -120,6 +120,8 @@ Tickets · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](http
 
 ## Aufgaben und GitHub
 
+Entwicklungsbranch · 100 gespiegelte Test-Issues ergeben zwei eigene Zuweisungen und eine manuelle Übernahme. Neuzuordnung, Schließen, Wiederöffnung und Briefing behalten die korrekte persönliche Auswahl. [Code](../../apps/web/src/tasks/personalIssues.ts) · [Prüfung](../../apps/server/test/github-assignment-sync.test.ts)
+
 In der Projektaktivität unter Check pull requests together das Repository und zwei bis 16 PR-Nummern in der gewünschten Reihenfolge eingeben. Load commits zeigt Basis, Commit-IDs und Einzelstatus. Erst Check combination startet die gemeinsame Prüfung in einer temporären Kopie. Konflikte nennen den betroffenen PR und die Dateien. Eine geänderte Auswahl oder Basis macht den Stand ungültig. Es gibt keinen Push oder Merge der geprüften Änderungen. [Test](../../apps/server/test/pull-combination.test.ts)
 
 Aufgaben zuweisen, wiederholen und nach Projekt planen. GitHub-Issues spiegeln, persönliche Aufgaben übernehmen, Status und Abhängigkeiten bearbeiten.
@@ -172,6 +174,8 @@ Tickets · [#584](https://github.com/elija-7580/Based/issues/584) · [#633](http
 
 ## Kontakte und CRM
 
+Entwicklungsbranch · Deal-CSV unterstützt Feldzuordnung, Konfliktbericht, erneuten Export und Rückgängig. [Code](../../packages/brain/src/crm/dealTransfer.ts) · [Prüfung](../../apps/web/src/customers/roundFour.test.ts)
+
 Entwicklungsbranch · Aktuelle Mail- und Gesprächsquellen ersetzen veraltete Vorschläge. Gleichnamige Kontakte und private Sprachnotizen werden nicht allein anhand des Namens verknüpft. Die Probe mit 100 Kontakten schützt manuell geänderte Felder bei erneuter Annahme. [Code](../../packages/brain/src/crm/relations.ts) · [Prüfung](../../packages/brain/test/crm-review.test.ts)
 
 Entwicklungsbranch · Vorschläge aus Kalender und ausgewähltem Postfach prüfen, nach Firmenphase gruppieren und eine Aufgabe aus einem Deal erstellen. [Code](../../apps/web/src/customers/MailSuggestions.tsx) · [Prüfung](../../apps/web/e2e/contacts-sales.spec.ts)
@@ -194,6 +198,8 @@ Tickets · [#586](https://github.com/elija-7580/Based/issues/586) · [#587](http
 
 ## Chat und Anhänge
 
+Entwicklungsbranch · Ein fehlgeschlagener Dateiersatz erhält das Original. Tests prüfen Text-PDF, Scan, unbekannte Typen, 33 KB, Mischsendungen sowie vier Bilder und die Grenze von 6 MiB. [Code](../../apps/web/src/components/DocumentDraft.tsx) · [Prüfung](../../apps/server/test/picture-turns.test.ts)
+
 Entwicklungsbranch · Vom Desktop-Chat über Home und Zurück zur Leseposition wechseln. Strukturierte Vergleiche lassen sich sortieren. In Haupt- und Projektchat lassen sich Formularantworten vor dem Versand prüfen. [Formulartest](../../apps/web/src/chat/formReply.test.tsx) [Code](../../apps/web/src/chat/AnswerBlock.tsx) · [Prüfung](../../apps/web/e2e/chat-continuity.spec.ts)
 
 Vor einem ChatGPT- oder Claude-Abo-Chat prüft der Webclient die offenen Änderungen der referenzierten Seite. Das gilt auch für markierten Text und eingefügte Seitenlinks. Bereits abgeglichene Seiten benötigen keinen zusätzlichen Push. Bei offenen Änderungen stößt der Client den Abgleich an und prüft erneut. Nach spätestens 3,5 Sekunden bricht er bei Unklarheit mit einem Hinweis ab. Die Kennung bleibt maßgeblich. Der lokale Worker wartet auf open_link und die Chatregeln prüfen auch den Lesezugriff auf das Ziel. [Test](../../apps/web/src/chat/pageRead.test.ts)
@@ -214,6 +220,8 @@ Tickets · [#579](https://github.com/elija-7580/Based/issues/579) · [#583](http
 
 ## Modelle und Gedächtnis
 
+Entwicklungsbranch · Anbieter, Modelle und Monatsbudgets lassen sich verwalten. Überholte Antworten und Änderungen werden verworfen. [Code](../../apps/server/src/agent-policy.ts) · [Prüfung](../../apps/web/e2e/company-rules.spec.ts)
+
 Modelle und Konten wählen, lokale Modelle nutzen, Erinnerungen aus Gesprächen prüfen und beim nächsten Auftrag abrufen.
 
 Einstieg und Belege · [memory](../../packages/brain/src/memory) · [model-picker.spec.ts](../../apps/web/e2e/model-picker.spec.ts) · [agent-memory.spec.ts](../../apps/web/e2e/agent-memory.spec.ts) · [run-memories.spec.ts](../../apps/web/e2e/run-memories.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts)
@@ -232,6 +240,8 @@ Tickets · [#641](https://github.com/elija-7580/Based/issues/641) · [#662](http
 
 ## Pläne und Routinen
 
+Entwicklungsbranch · Planvorschau, Zielprojekt, fehlende Skills, Zyklen, Versionswechsel während eines Laufs und feste Routinenbindung sind geprüft. Deaktivierte Fassungen verhindern neue Starts und lassen alte Pläne bestehen. [Code](../../apps/web/src/team/ProjectWorkflows.tsx) · [Prüfung](../../packages/brain/test/workflows.test.ts)
+
 Schritte planen, Abläufe wiederverwenden, Läufe zeitgesteuert ausführen und Ergebnisse als Seiten öffnen. Wiederaufnahme hängt von Gerät und Konto ab.
 
 Einstieg und Belege · [scheduler.ts](../../apps/server/src/scheduler.ts) · [plans.spec.ts](../../apps/web/e2e/plans.spec.ts) · [plan-steps.spec.ts](../../apps/web/e2e/plan-steps.spec.ts) · [routines.spec.ts](../../apps/web/e2e/routines.spec.ts) · [routine-result-page.spec.ts](../../apps/web/e2e/routine-result-page.spec.ts) · [server-runs.spec.ts](../../apps/web/e2e/server-runs.spec.ts)
@@ -239,6 +249,8 @@ Einstieg und Belege · [scheduler.ts](../../apps/server/src/scheduler.ts) · [pl
 Tickets · [#585](https://github.com/elija-7580/Based/issues/585) · [#661](https://github.com/elija-7580/Based/issues/661) · [#667](https://github.com/elija-7580/Based/issues/667) · [#793](https://github.com/elija-7580/Based/issues/793) · [#795](https://github.com/elija-7580/Based/issues/795) · [#845](https://github.com/elija-7580/Based/issues/845)
 
 ## Freigaben und Werkzeuge
+
+Entwicklungsbranch · Ein Auftrag und die Zuordnung zum Konto werden in derselben SQLite-Transaktion gespeichert. Verschachtelte Aufträge erben Widerrufe. Entfernen und Herabstufen stoppen laufende Arbeit. [Code](../../apps/server/src/run-access.ts) · [Prüfung](../../apps/server/test/run-access-atomic.test.ts)
 
 Werkzeuge über Agenten und MCP verwenden. Änderungen vorab ansehen, Aktionen erlauben oder ablehnen und Entscheidungen im Verlauf prüfen.
 
@@ -264,6 +276,8 @@ Tickets · [#594](https://github.com/elija-7580/Based/issues/594) · [#595](http
 
 ## Messenger
 
+Entwicklungsbranch · Nach ausdrücklicher Freigabe durchsucht der Hauptchat lokal Nachrichten nach Datum, Person, Projekt und Inhalt. [Code](../../apps/web/src/messenger/LocalBrief.tsx) · [Prüfung](../../apps/web/src/messenger/private.test.tsx)
+
 Entwicklungsbranch · Optional lokale Beeper-Nachrichten als Besitzer im Eingang, in der Suche und auf Home lesen, privat zuordnen und Antworten vorformulieren. [Grenzen der Sitzung](../beeper.md) Kein Versand, keine dauerhafte Ablage und kein Agentenzugriff. [Code](../../apps/server/src/beeper.ts) · [Prüfung](../../apps/server/test/beeper.test.ts)
 
 Der Eingang und die Freigabe von Mailentwürfen sind vorhanden. Eine vollständige Beeper-Anbindung ist hier nicht belegt.
@@ -281,6 +295,8 @@ Einstieg und Belege · [members.ts](../../apps/server/src/members.ts) · [member
 Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](https://github.com/elija-7580/Based/issues/599) · [#726](https://github.com/elija-7580/Based/issues/726) · [#728](https://github.com/elija-7580/Based/issues/728) · [#729](https://github.com/elija-7580/Based/issues/729) · [#733](https://github.com/elija-7580/Based/issues/733) · [#736](https://github.com/elija-7580/Based/issues/736) · [#737](https://github.com/elija-7580/Based/issues/737)
 
 ## Kontoschutz
+
+Entwicklungsbranch · Sperre und Fehlversuche mit anschließendem Erfolg haben getrennte Regeln. Testuhr, getrennte Bereiche, Wiederholung, SQLite-Neustart, Rollenentzug und Ausfall der Auswertung wurden geprüft. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
 
 Entwicklungsbranch · Im geöffneten Serverprotokoll sehen Berechtigte bestätigte Sperren, wiederholte Ablehnungen und Fehlanmeldungen mit anschließendem Erfolg. Bei erteilter Berechtigung meldet ein offener Hintergrundtab neue dringende Ereignisse. [Meldungstest](../../apps/web/src/shell/securityAlerts.test.ts) Die Anzeige aktualisiert sich alle 45 Sekunden. [Code](../../apps/server/src/security-notifications.ts) · [Prüfung](../../apps/server/test/audit.test.ts)
 
