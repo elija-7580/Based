@@ -414,8 +414,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       <div className="conn-bar">
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
           items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
-        {googleActions.length && !open ? <BasedMenu label="Connect Google" items={googleActions} align="end" /> : null}
-        {calendarActions.length && !open ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
+        {googleActions.length ? <BasedMenu label="Connect Google" items={googleActions} align="end" /> : null}
+        {calendarActions.length ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
         {search}{showOffers ? categoryPicker : null}
         {custom && mcp ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}
