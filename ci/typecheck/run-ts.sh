@@ -24,7 +24,10 @@ case "$mode" in
   --e2e-area) area="${2:?--e2e-area braucht ein Muster}" ;;
   *) echo "unbekannte Option: $mode (erlaubt: --fast, --e2e, --e2e-area <muster>)" >&2; exit 2 ;;
 esac
-corepack enable >/dev/null 2>&1 || true
+# pnpm und Node 22 wie in der CI, auch wenn die Maschine beides nicht hat. Mit neuerem Node scheitern Web- und Website-Tests.
+tool_env="$(scripts/pnpm.sh --env)"
+eval "$tool_env"
+node --test ci/pnpm-sh.test.mjs
 pnpm install --frozen-lockfile
 pnpm -r typecheck
 pnpm lint
