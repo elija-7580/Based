@@ -86,6 +86,10 @@ describe("Router", () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
     expect(pre.headers.get("access-control-allow-headers")).toContain("Authorization");
+    // Ohne diese Angabe fragt der Browser vor fast jeder Anfrage erneut: eine Netzlaufzeit mehr und doppelt so viele Anfragen.
+    expect(pre.headers.get("access-control-max-age")).toBe("7200");
+    const foreign = await fetch(`${app.url}/sync/v2/info`, { method: "OPTIONS", headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "GET" } });
+    expect(foreign.headers.get("access-control-max-age")).toBeNull();
     const own = await fetch(`${app.url}/health`, { headers: { Origin: "https://based.example" } });
     expect(own.headers.get("access-control-allow-origin")).toBe("https://based.example");
     const other = await fetch(`${app.url}/health`, { headers: { Origin: "https://evil.example" } });
