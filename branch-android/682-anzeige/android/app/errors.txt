@@ -1,0 +1,13 @@
+> Task :app:compileDebugUnitTestKotlin FAILED
+e: file:///home/runner/work/Based/Based/apps/android/app/src/test/java/com/friedrichulrich/based/DaysTest.kt:16:38 Unresolved reference 'read'.
+
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+--
+* What went wrong:
+Execution failed for task ':app:compileDebugUnitTestKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+--
+BUILD FAILED in 3m 50s
+73 actionable tasks: 57 executed, 16 from cache
