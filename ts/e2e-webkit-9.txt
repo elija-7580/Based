@@ -1,61 +1,61 @@
-success 353a0535af3f45fcdd62a9a14795f979f5cbb0c1
-  ✓  188 [webkit] › e2e/start-hang.spec.ts:48:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (16.1s)
-  ✓  189 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (10.5s)
-(node:21058) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success bf91706f317756c6628021265640d9858707f3bf
+(node:22749) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  190 [webkit] › e2e/start-hang.spec.ts:64:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (3.2s)
-  ✓  192 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (5.3s)
-  ✓  193 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (5.7s)
-  -  194 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
-  -  195 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
-  ✓  191 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (14.5s)
-  -  196 [webkit] › e2e/start-hang.spec.ts:141:1 › Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst
-(node:21681) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  211 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (3.6s)
+  ✓  213 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (3.9s)
+  ✓  214 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (3.0s)
+  ✓  212 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.7s)
+  ✓  215 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (2.5s)
+(node:23093) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  198 [webkit] › e2e/start-hang.spec.ts:160:1 › Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist (6.7s)
-  -  199 [webkit] › e2e/start-hang.spec.ts:172:1 › Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche
-  ✓  197 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (10.8s)
-(node:22186) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  217 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.5s)
+  ✓  216 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.8s)
+  ✓  218 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (4.4s)
+(node:23292) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  200 [webkit] › e2e/start-hang.spec.ts:187:1 › Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst (4.8s)
-  ✓  201 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (11.9s)
-(node:22489) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  202 [webkit] › e2e/start-hang.spec.ts:205:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (13.4s)
-  ✓  204 [webkit] › e2e/start-hang.spec.ts:234:1 › Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace (3.6s)
-  ✓  203 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (12.3s)
-(node:22865) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  205 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (14.5s)
-  ✓  206 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (13.3s)
-  ✓  207 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (4.8s)
-(node:23079) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  209 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.0s)
-  ✓  210 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (light) (5.8s)
-  ✓  208 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (15.2s)
-  ✓  211 [webkit] › e2e/theme.spec.ts:22:3 › Astryx-Komponenten tragen die Based-Farben (dark) (5.8s)
-(node:23426) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  213 [webkit] › e2e/theme.spec.ts:86:1 › Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil (4.7s)
-  ✓  212 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (8.0s)
-  ✓  214 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme dark bei System light (3.5s)
-  ✓  216 [webkit] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (3.8s)
-  ✓  217 [webkit] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (3.1s)
-  ✓  215 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (8.7s)
-  ✓  219 [webkit] › e2e/ui-finish-tools.spec.ts:62:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (3.2s)
-  ✓  218 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (5.7s)
-  ✓  220 [webkit] › e2e/ui-finish-tools.spec.ts:78:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (5.8s)
-  ✓  221 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (5.9s)
-  ✓  222 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (5.0s)
-  ✓  223 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (4.0s)
-  -  224 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  225 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  226 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  227 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  228 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  229 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  230 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  220 [webkit] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (4.6s)
+  ✓  221 [webkit] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (2.8s)
+  ✓  222 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (5.8s)
+  ✓  219 [webkit] › e2e/shared-accounts.spec.ts:283:1 › Asana signs in through the server once, including after a canceled attempt (16.5s)
+  ✓  223 [webkit] › e2e/ui-finish-tools.spec.ts:62:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.1s)
+  ✓  224 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.5s)
+  -  226 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  227 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  228 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  229 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  230 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  231 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  232 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  225 [webkit] › e2e/ui-finish-tools.spec.ts:78:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.9s)
 
+
+  1) [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "calendar",
+    + ]
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      35 |   await expect.poll(async () => !!(await part(page, "calendar"))).toBe(true);
+      36 |   await page.setViewportSize({ width: 1024, height: 1366 });
+    > 37 |   await expect.poll(() => sent(page)).toEqual([]);
+         |                                       ^
+      38 | });
+      39 |
+      40 | // Astra F160: Unter Uhrzeit und Batterie nimmt iOS die Tipps weg. Dort steht nichts, was man antippen kann.
+        at /home/runner/work/Based/Based/apps/web/e2e/ipad-native.spec.ts:37:39
+
+    Error Context: test-results/ipad-native-Wird-das-Fenst-a7595-nd-breit-gibt-sie-wieder-ab-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
   20 skipped
-  210 passed (12.5m)
+  210 passed (9.6m)

@@ -1,61 +1,61 @@
-success 353a0535af3f45fcdd62a9a14795f979f5cbb0c1
-  ✓  240 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (4.0s)
-{"t":"2027-01-01T20:30:36.783Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  241 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.7s)
-  ✓  243 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.3s)
-  ✓  244 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (429ms)
-  ✓  242 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (14.0s)
-  ✓  246 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (14.2s)
-  ✓  245 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (19.2s)
-  ✓  248 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (4.9s)
-  ✓  249 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.3s)
-  ✓  247 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (16.3s)
-  ✓  250 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.1s)
-  ✓  252 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.6s)
-  ✓  253 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.5s)
-  ✓  251 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (15.4s)
-  ✓  254 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.9s)
-  ✓  256 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (7.5s)
-  ✓  255 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (13.3s)
-  ✓  257 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (8.6s)
-  ✓  258 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (14.0s)
-  ✓  259 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (10.4s)
-  ✓  261 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.8s)
-  ✓  260 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (13.1s)
-  ✓  262 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (13.4s)
-  ✓  263 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (11.3s)
-  ✓  264 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (13.0s)
-  -  265 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
+success bf91706f317756c6628021265640d9858707f3bf
+  ✓  260 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (15.2s)
+  ✓  261 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (11.7s)
+  ✓  263 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (10.9s)
+  ✓  262 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (14.7s)
+  ✓  264 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (14.3s)
+  ✓  265 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.1s)
+  -  266 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
 
 
-  1) [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) 
+  1) [webkit] › e2e/key-hints.spec.ts:175:3 › ⌘ halten · tasks: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich 
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(received).toEqual(expected) // deep equality
 
-    Locator: getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status')
-    Expected: "no-server"
-    Timeout: 5000ms
-    Error: element(s) not found
+    - Expected  -  0
+    + Received  + 20
 
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status') with timeout 5000ms
-      - waiting for getByTestId('settings-section-ai-providers').getByTestId('claude-plan-status')
+    @@ -6,7 +6,27 @@
+        "H1 Tasks 546,9 68×26",
+        "A Tasks 546,9 68×26",
+        "BUTTON New task 1072,6 112×32",
+        "BUTTON Split view 1192,6 32×32",
+        "BUTTON More 1232,6 32×32",
+    +   "BUTTON All tasks 512,66 95×28",
+    +   "BUTTON Board 611,66 78×28",
+    +   "BUTTON Gantt 693,66 76×28",
+    +   "BUTTON By project 512,66 108×28",
+    +   "BUTTON Calendar 512,66 100×28",
+    +   "BUTTON More views: 2 772,64 103×32",
+    +   "BUTTON Add view 879,64 32×32",
+    +   "BUTTON Filter 1000,66 30×28",
+    +   "BUTTON 2 sorts 1034,66 82×28",
+    +   "BUTTON Group 1120,66 30×28",
+    +   "BUTTON Search 1154,64 32×32",
+    +   "BUTTON View settings 1190,64 32×32",
+    +   "BUTTON New page templates 1226,66 22×28",
+    +   "BUTTON Name 512,100 352×32",
+    +   "BUTTON Assignee 864,100 84×32",
+    +   "BUTTON Priority 948,100 66×32",
+    +   "BUTTON Due 1014,100 104×32",
+    +   "BUTTON Project 1118,100 66×32",
+    +   "BUTTON Add property 1184,100 40×32",
+    +   "BUTTON New 464,132 784×32",
+        "BUTTON Ask about your tasks 1058,788 195×32",
+      ]
 
+      200 |       expect(caps.length + rows.length + (["chat", "settings"].includes(area.name) ? hints.length : 0), `${tag}: ${JSON.stringify({ caps, rows, hints })}`).toBeGreaterThan(0);
+      201 |       // nichts verschiebt sich, kein Knopf wird breiter, keine Leiste bricht um
+    > 202 |       expect(await controlRects(page)).toEqual(before);
+          |                                        ^
+      203 |       // keine Kappe abgeschnitten, verdeckt oder über dem Wort eines Nachbarn
+      204 |       expect(await capProblems(page)).toEqual([]);
+      205 |
+        at /home/runner/work/Based/Based/apps/web/e2e/key-hints.spec.ts:202:40
 
-      73 |   await section.getByTestId("ai-provider").getByRole("button").click();
-      74 |   await page.getByRole("menuitem", { name: "Claude subscription" }).click();
-    > 75 |   await expect(section.getByTestId("claude-plan-status")).toHaveAttribute("data-state", "no-server");
-         |                                                           ^
-      76 |
-      77 |   await nav.getByRole("button", { name: "Sync & server" }).click();
-      78 |   await page.getByLabel("Server URL").fill(serverURL);
-        at /home/runner/work/Based/Based/apps/web/e2e/claude-plan.spec.ts:75:59
-
-    Error Context: test-results/claude-plan-Claude-Abo-übe-3e77e-hlen-Status-Chat-Turn-dark--webkit/error-context.md
-
-    Error Context: test-results/claude-plan-Claude-Abo-übe-3e77e-hlen-Status-Chat-Turn-dark--webkit/error-context.md
+    Error Context: test-results/key-hints-⌘-halten-·-tasks-1835a-sten-nichts-verschiebt-sich-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) 
+    [webkit] › e2e/key-hints.spec.ts:175:3 › ⌘ halten · tasks: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich 
   17 skipped
-  246 passed (12.1m)
+  247 passed (15.3m)
