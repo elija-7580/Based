@@ -322,6 +322,8 @@ Der optionale [schnelle Erstabgleich](../sync-protocol.md) bleibt auf dem Server
 
 Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradresse hält der Sync lokale Änderungen zurück. Ein Wechsel zwischen vollständigen Teamprofilen bleibt offen. [Code](../../packages/sync/src/client.ts) · [Prüfung](../../packages/sync/test/recovery.test.ts)
 
+Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
+
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)
