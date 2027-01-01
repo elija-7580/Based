@@ -49,7 +49,8 @@ export function useGoogleMailForm({ accountID, email, target, calendar: wantCale
   const active = useRef<AbortController | undefined>(undefined);
   // Drive braucht einen Server, der auch die Dateiansicht bedient, und ein Gerät, das dort ablegen darf.
   const drive = sharedAccounts().getState().drive && sharedAccounts().canShare();
-  const ask = manual || !configured;
+  const ask = manual;
+  const needsSetup = !configured && !manual;
   const problem = ask ? googleClientProblem(clientID) : undefined;
   const redirect = server ? googleRedirect(server) : "";
 
@@ -84,7 +85,7 @@ export function useGoogleMailForm({ accountID, email, target, calendar: wantCale
   }, [accountID, target, wantCalendar]);
 
   const signIn = async () => {
-    if (!server || busy || (showTools && !workspace?.length) || problem || (ask && (!clientID.trim() || !secret.trim()))) return;
+    if (!server || needsSetup || busy || (showTools && !workspace?.length) || problem || (ask && (!clientID.trim() || !secret.trim()))) return;
     const stop = new AbortController();
     active.current = stop;
     setBusy(true);
@@ -127,18 +128,21 @@ export function useGoogleMailForm({ accountID, email, target, calendar: wantCale
     apis: ["Gmail API", ...(contacts ? ["People API"] : []), ...(calendar ? ["CalDAV API"] : []), ...tools.flatMap(g => GOOGLE_API_FOR_HOST[new URL(g.url!).host] ?? [])],
   });
   return {
-    server, configured, contacts, setContacts, calendar, setCalendar, workspace, setWorkspace, showTools, manual, setManual, clientID, setClientID, secret, setSecret, busy, failure, drive, ask, problem, redirect, signIn, setup,
+    server, configured, contacts, setContacts, calendar, setCalendar, workspace, setWorkspace, showTools, manual, needsSetup,
+    setManual: (open: boolean) => { setManual(open); setSecret(""); setClientID(""); setFailure(undefined); }, clientID, setClientID, secret, setSecret, busy, failure, drive, ask, problem, redirect, signIn, setup,
     chooseTools: (on: boolean) => { setShowTools(on); if (!on) setWorkspace([]); },
     stop: () => active.current?.abort(),
-    ready: !!server && !(showTools && !workspace?.length) && !problem && !(ask && (!clientID.trim() || !secret.trim())),
+    ready: !!server && !needsSetup && !(showTools && !workspace?.length) && !problem && !(ask && (!clientID.trim() || !secret.trim())),
     words: {
+      setup: "Google sign-in is not set up on this server. Ask your administrator to enable it, then reopen this form.",
+      manual: manual ? "Close manual setup" : configured ? "Advanced setup" : "Set up Google manually",
       calendar: wantCalendar ? "Google Calendar uses the Google sign-in of Gmail on your Based server. One sign-in connects the mailbox and its calendars; a calendar without Gmail is not possible yet." : undefined,
       access: server && `Google requires full mail access${email ? " for " + email : ""} to sync and send mail. ${serverLabel(server.url)} stores your sign-in encrypted.`,
       gmailOnly: "This server supports Gmail sign-in only. Connect Contacts separately.",
       contacts: linked ? "Clear to stop contact sync when you sign in again." : "One sign-in. Enable two-way sync later in Connections.",
       withCalendar: hadCalendar ? "Clear to disconnect Google Calendar when you sign in again." : "Your Google calendars in Calendar and on Home, to read and change. Same sign-in.",
       withTools: hadTools ? "Signing in again replaces previous tool links for this mailbox." : drive ? "Use the same sign-in through this server." : "Use the same sign-in through this server. Drive connects separately.",
-      tools: `Choose tools for ${sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only. Enable the selected APIs and AI agent access in Google Cloud.`,
+      tools: `Choose tools for ${sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only.`,
     },
     /** Die Werkzeuge, die dieser Server mit derselben Anmeldung bedient. */
     services: serverServices.filter(s => drive || s.id !== "google-drive").map(s => ({ id: s.id, label: s.name.replace(" (Google Workspace)", ""), detail: googlePermissions(s.scopes!) })),
@@ -168,9 +172,9 @@ export function GoogleMailForm({ onBack, ...props }: Props) {
             </div>
           </>}
         </>}
-        {f.configured ? <div className="mail-form-toggle">
-          <BasedButton variant="ghost" disabled={busy} label={manual ? "Use configured client" : "Use a different Google client"} onClick={() => f.setManual(!manual)} />
-        </div> : null}
+        {f.needsSetup ? <p className="t-desc" role="status">{words.setup}</p> : <div className="mail-form-toggle">
+          <BasedButton variant="ghost" disabled={busy} label={words.manual} onClick={() => f.setManual(!manual)} />
+        </div>}
         {f.ask ? <>
           <p className="t-desc mail-form-note">Create a web client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a>{contacts ? <> and enable <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">People API</a></> : null}{calendar ? <> {contacts ? "and" : "and enable"} <a href="https://console.cloud.google.com/apis/library/caldav.googleapis.com" target="_blank" rel="noopener noreferrer">CalDAV API</a></> : null}.</p>
           <SetupPrompt disabled={busy} text={f.setup()} />
@@ -187,7 +191,8 @@ export function GoogleMailForm({ onBack, ...props }: Props) {
     </div>
     <div className="mail-form-actions">
       <BasedButton variant="ghost" label={busy ? "Cancel sign-in" : "Back"} onClick={() => { f.stop(); onBack(); }} />
-      <BasedButton variant="primary" label="Sign in with Google" busy={busy} disabled={!f.ready} onClick={() => void signIn()} />
+      {server && f.needsSetup ? <BasedButton variant="secondary" label={words.manual} onClick={() => f.setManual(true)} />
+        : <BasedButton variant="primary" label="Sign in with Google" busy={busy} disabled={!f.ready} onClick={() => void signIn()} />}
     </div>
   </div>;
 }
