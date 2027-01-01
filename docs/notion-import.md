@@ -261,6 +261,24 @@ Unterschiede zum Import mit Token:
   Untergruppen, Titelbild und Kartengröße, Zeilenumbruch und feste Spalten: sie stehen als unbekannter Schlüssel im Bericht und
   werden nicht geraten. Das Symbol einer Ansicht hat in Based keinen Platz.
 
+## HTML-Export (gewöhnlicher ZIP-Import)
+
+Geprüft am 02.01.2027 mit einem echten Export (GitHub #622). Code: `interop/notion-html.ts`, `interop/csv-rows.ts`, Tests mit
+erfundenen Daten: `packages/core/test/notion-html-layout.test.ts`. Neuere Exporte sind so aufgebaut:
+
+| Im Export | In Based |
+| --- | --- |
+| `X <id>.html` mit `collection-content-wrapper`, daneben `X <id>.csv` und `X/` ohne Kennung | eine ganzseitige Datenbank mit dem Titel der Seite und den Zeilen aus dem Ordner |
+| Zeilen, die nur die CSV nennt (die exportierte Ansicht war gefiltert) | Zeilen mit den Werten aus der CSV, wenn die Rechnung genau aufgeht; sonst nennt der Bericht die Anzahl. Kennung: `derivedID(<Datenbank>, "row", Titel, Nummer)` |
+| dieselbe Datenbank als Ansicht auf einer anderen Seite | verknüpfte Ansicht; die Zeilen bleiben bei der Datenbank |
+| angehängte `.md`, `.csv`, `.html` im Ordner der Seite | Anhang der Seite, nie eine eigene Seite oder Datenbank |
+| Seite, auf deren Ordner nichts zeigt | unter der nächsten Seite darüber statt ganz oben |
+| „@Yesterday“ als Titel einer Zeile | das Datum aus der Zeilenseite |
+| „#“ im Titel, auch unkodiert im Link | Seite an ihrer Stelle; sie behält die Kennung, unter der sie schon bisher ankam |
+
+Ein Workspace, in den ein solcher Export schon mit einer früheren Fassung kam, übernimmt beim nächsten Import Seiten und Zeilen
+an ihren Kennungen. Nur die Datenbank selbst entsteht neu: sie lag vorher ohne Titel in einer Seite.
+
 ## „Markdown & CSV“ (gewöhnlicher ZIP-Import)
 
 Geprüft am 01.01.2027 mit einem echten Export (GitHub #622). Code: `interop/notion-import.ts`, Aufbau der Dateien in

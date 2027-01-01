@@ -15,6 +15,7 @@ import { HTMLNode } from "../html.js";
 import { ImportBuilder } from "../builder.js";
 import { derivedID, notionIDInFileName, notionUUID, removingPercentEncoding } from "../importids.js";
 import { decodeCSV } from "../markdown.js";
+import { withoutRows } from "../csv-rows.js";
 import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
 import { convertNotionFormula } from "../notion-api/mapper.js";
@@ -138,24 +139,8 @@ function relationIDs(c: Cell): { ids: string[]; unlinked: number } {
   return { ids: [...new Set(ids.filter((x): x is string => x !== undefined))], unlinked: ids.filter((x) => x === undefined).length };
 }
 
-/**
- * Zeilen der CSV-Datei mit demselben Titel ohne die, die schon da sind. Bei gleichen Titeln entscheiden die Werte: was in
- * den meisten Spalten übereinstimmt, ist dieselbe Zeile. `sure`: keine Zuordnung blieb unter verschiedenen Zeilen offen.
- */
-function withoutRows(rows: string[][], had: readonly Row[], header: readonly string[]): { rest: string[][]; sure: boolean } {
-  if (had.length === 0 || rows.length <= had.length) return { rest: rows.slice(had.length), sure: true };
-  if (had.length * rows.length > 1e6) return { rest: rows.slice(had.length), sure: false };
-  const bare = (t: string) => squash(t).replace(/^@/, "");
-  const listed = rows.map((x) => header.slice(1).map((_, i) => bare(x[i + 1] ?? "")));
-  const scores = had.flatMap((r) => {
-    const own = header.slice(1).map((h) => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : bare(cellText(c)); });
-    return listed.map((x, at) => ({ r, at, n: own.filter((v, i) => v === x[i]).length }));
-  }).sort((a, b) => b.n - a.n);
-  const found = new Map<Row, { at: number; n: number }>(), taken = new Set<number>();
-  for (const { r, at, n } of scores) if (!found.has(r) && !taken.has(at)) { found.set(r, { at, n }); taken.add(at); }
-  const sure = !scores.some(({ r, at, n }) => { const f = found.get(r)!; return !taken.has(at) && n === f.n && listed[at]!.some((v, i) => v !== listed[f.at]![i]); });
-  return { rest: rows.filter((_, i) => !taken.has(i)), sure };
-}
+/** Werte einer Zeile, so geschrieben wie in der CSV. */
+const rowText = (r: Row) => (h: string): string => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : cellText(c); };
 
 /** Spalten anderer Seiten, die ein Ausdruck nennt: `current.prop("…")`. */
 function pageProperties(e: FormulaExpr, out = new Set<string>()): Set<string> {
@@ -452,7 +437,7 @@ class Assembly {
       for (const r of s.rows.values()) { const t = name(plain(r.title)), l = have.get(t); if (l) l.push(r); else have.set(t, [r]); }
       for (const r of csv.rows) { const t = name(r[0] ?? ""), l = listed.get(t); if (l) l.push(r); else listed.set(t, [r]); }
       const unsure = new Set<string[]>();
-      const missing = new Set([...listed].flatMap(([t, rows]) => { const x = withoutRows(rows, have.get(t) ?? [], csv.header); if (!x.sure) for (const r of x.rest) unsure.add(r); return x.rest; }));
+      const missing = new Set([...listed].flatMap(([t, rows]) => { const x = withoutRows(rows, (have.get(t) ?? []).map(rowText), csv.header); if (!x.sure) for (const r of x.rest) unsure.add(r); return x.rest; }));
       const only = csv.rows.filter((r) => missing.has(r));
       if (only.length !== csv.rows.length - s.rows.size) { this.findings.add(KIND.rowCount, `${s.title || "Untitled"}: ${csv.rows.length} rows in the CSV file, ${s.rows.size} found`); continue; }
       const seen = new Map<string, number>();
