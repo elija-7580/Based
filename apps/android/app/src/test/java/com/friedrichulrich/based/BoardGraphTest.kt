@@ -3,6 +3,7 @@
 package com.friedrichulrich.based
 
 import com.friedrichulrich.based.model.BoardModel
+import com.friedrichulrich.based.model.BoardRect
 import com.friedrichulrich.based.model.GraphBox
 import com.friedrichulrich.based.model.GraphModel
 import com.friedrichulrich.based.model.GraphNaming

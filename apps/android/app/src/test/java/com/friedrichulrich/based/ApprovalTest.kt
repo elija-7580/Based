@@ -3,6 +3,7 @@
 package com.friedrichulrich.based
 
 import com.friedrichulrich.based.model.ApprovalModel
+import com.friedrichulrich.based.model.read
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertNull
