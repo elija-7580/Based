@@ -16,7 +16,7 @@ const ROWS: unknown[][] = [
 interface Wire { id: string; type: string; props?: Record<string, unknown>; trashedAt?: number }
 interface Based { client: { command(c: unknown): Promise<string>; openPage(id: string): Promise<{ store: { blocks: Map<string, Wire>; children(p: string): string[]; transact(n: string, f: (tx: { put(r: unknown): void }) => void): void } }> } }
 
-async function open(page: Page, rows = ROWS, props: Record<string, unknown> = {}): Promise<string> {
+async function open(page: Page, rows = ROWS, props: Record<string, unknown> = {}, table = "table"): Promise<string> {
   await page.addInitScript(() => localStorage.setItem("based.newEditor", "true"));
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
@@ -24,17 +24,17 @@ async function open(page: Page, rows = ROWS, props: Record<string, unknown> = {}
   const id = await page.evaluate(() => (globalThis as unknown as { __based: Based }).__based.client.command({ op: "createPage", title: "Reading list" }));
   await page.goto(`/#page-${id}`);
   await expect(page.getByTestId("block-editor")).toBeVisible();
-  await page.evaluate(async ([id, rows, props]) => {
+  await page.evaluate(async ([id, rows, props, table]) => {
     const { store } = await (globalThis as unknown as { __based: Based }).__based.client.openPage(id);
     const now = (Date.now() - 978_307_200_000) / 1000;
     const block = (bid: string, type: string, parent: string, sk: string, more: object) => ({ kind: "block", data: { id: bid, type, parent, sk, createdAt: now, updatedAt: now, ...more } });
     store.transact("Seed", (tx) => {
       tx.put(block("before", "text", "b:" + id, "a0", { text: "Books for the next months." }));
-      tx.put(block("table", "table", "b:" + id, "a1", { props: { tableColumns: rows[0]!.length, tableHeaderRow: true, ...props } }));
-      rows.forEach((cells, i) => tx.put(block("row" + i, "tableRow", "b:table", "a" + String(i).padStart(4, "0"), { props: { cells } })));
+      tx.put(block(table, "table", "b:" + id, "a1", { props: { tableColumns: rows[0]!.length, tableHeaderRow: true, ...props } }));
+      rows.forEach((cells, i) => tx.put(block("row" + i, "tableRow", "b:" + table, "a" + String(i).padStart(4, "0"), { props: { cells } })));
       tx.put(block("after", "text", "b:" + id, "a2", { text: "Next step." }));
     });
-  }, [id, rows, props] as const);
+  }, [id, rows, props, table] as const);
   await expect(cell(page, 0, 0)).toBeVisible();
   return id;
 }
@@ -45,13 +45,13 @@ const grip = (page: Page, axis: "row" | "col") => page.locator(`.bx2-table-grip[
 const mod = (keys: string) => `ControlOrMeta+${keys}`;
 
 /** Was gespeichert ist: Inhalt je Zeile (Klartext) und die Eigenschaften der Tabelle. */
-async function saved(page: Page, id: string) {
-  return page.evaluate(async (id) => {
+async function saved(page: Page, id: string, table = "table") {
+  return page.evaluate(async ([id, table]) => {
     const { store } = await (globalThis as unknown as { __based: Based }).__based.client.openPage(id);
     const plain = (c: unknown) => (typeof c === "string" ? c : (c as { t: string }[]).map((r) => r.t).join(""));
-    const rows = store.children("b:table").map((x) => store.blocks.get(x)!).filter((b) => b.trashedAt === undefined);
-    return { props: store.blocks.get("table")?.props ?? {}, text: rows.map((r) => (r.props!.cells as unknown[]).map(plain)), cells: rows.map((r) => r.props!.cells as unknown[]), colors: rows.map((r) => r.props!.cellColors) };
-  }, id);
+    const rows = store.children("b:" + table).map((x) => store.blocks.get(x)!).filter((b) => b.trashedAt === undefined);
+    return { props: store.blocks.get(table)?.props ?? {}, text: rows.map((r) => (r.props!.cells as unknown[]).map(plain)), cells: rows.map((r) => r.props!.cells as unknown[]), colors: rows.map((r) => r.props!.cellColors) };
+  }, [id, table] as const);
 }
 const text = async (page: Page, id: string) => (await saved(page, id)).text;
 
@@ -320,11 +320,13 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize({ width: 1280, height: 820 });
     };
     await page.emulateMedia({ colorScheme: theme });
-    const id = await open(page, [...ROWS, ["", "", "", ""]]);
-    const before = await saved(page, id);
+    // Eigene Kennung: WebKit teilt den Speicher zwischen Läufen, an „table“ hingen sonst Ansichten aus früheren.
+    const table = "table-" + Date.now();
+    const id = await open(page, [...ROWS, ["", "", "", ""]], {}, table);
+    const before = await saved(page, id, table);
     await shots("before");
     await cell(page, 1, 1).hover();
-    await page.locator('[data-handle="table"]').click();
+    await page.locator(`[data-handle="${table}"]`).click();
     await shots("menu");
     await page.getByTestId("block-menu").getByRole("menuitem", { name: "Turn into database" }).click();
 
@@ -341,7 +343,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press(mod("z"));
     await expect(page.locator(".bx2-table")).toHaveCount(1);
     await expect(db).toHaveCount(0);
-    expect(await saved(page, id)).toEqual(before);
+    expect(await saved(page, id, table)).toEqual(before);
     await page.keyboard.press(mod("Shift+z"));
     await expect(db.locator("[data-row-id]")).toHaveCount(4);
     await page.reload();

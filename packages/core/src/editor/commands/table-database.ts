@@ -69,7 +69,8 @@ export function turnTableIntoDatabase(store: WorkspaceStore, tableId: string): F
   const widths = table.props?.tableColumnWidths;
   const view: DatabaseView = {
     id: viewID, databaseID, blockID: tableId, name: defaultViewName("table"), type: "table", sortKey: keyBetween(undefined, undefined),
-    ...(widths?.length === m.cols ? { properties: properties.map((p, i) => ({ id: p.id, visible: true, width: widths[i]! })) } : {}),
+    // Ausdrücklich sichtbar: als Liste (Telefon) zeigt eine Ansicht nur die Spalten, die sie nennt.
+    properties: properties.map((p, i) => ({ id: p.id, visible: true, ...(widths?.length === m.cols ? { width: widths[i]! } : {}) })),
     createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP },
   };
   const sk = keysBetween(body.length, undefined, undefined);

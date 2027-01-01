@@ -48,6 +48,12 @@ describe("Tabelle → Datenbank", () => {
     expect(dump(s)).toBe(after);
   });
 
+  it("alle Spalten sind ausdrücklich sichtbar: am Telefon steht die Tabelle als Liste, und die zeigt nur solche", () => {
+    const s = make([["A", "B", "C"], ["1", "2", "3"]]);
+    cmd.turnTableIntoDatabase(s, "T");
+    const view = viewsForBlock(s, "T")[0]!, db = s.databases.get(view.databaseID)!;
+    expect(view.properties).toEqual(db.properties.map((p) => ({ id: p.id, visible: true })));
+  });
   it("doppelte und fehlende Spaltennamen werden eindeutig", () => {
     const s = make([["", "Status", "status", "", "Column 4"], ["a", "b", "c", "d", "e"]]);
     cmd.turnTableIntoDatabase(s, "T");
