@@ -59,14 +59,22 @@ it("uses a configured client without sending a secret from the browser and refre
   } finally { close(); }
 });
 
-it("requires manual credentials only without a configured client and shows the exact redirect URI", async () => {
+it("explains missing server setup and shows credentials and the exact redirect only on request", async () => {
   const { request, render, close } = mount();
   request.mockResolvedValueOnce(Response.json({ configured: false }));
   try {
     render();
-    await vi.waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    await vi.waitFor(() => expect(button("Set up Google manually")).toBeTruthy());
+    expect(document.body.textContent).toContain("Ask your administrator");
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(button("Sign in with Google")).toBeUndefined();
+    flushSync(() => button("Set up Google manually").click());
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
     expect(document.body.textContent).toContain("https://test.invalid/oauth/callback");
     expect(button("Sign in with Google").disabled).toBe(true);
+    flushSync(() => button("Close manual setup").click());
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(request).toHaveBeenCalledOnce();
   } finally { close(); }
 });
 

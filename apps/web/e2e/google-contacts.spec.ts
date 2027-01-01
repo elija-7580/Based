@@ -30,6 +30,9 @@ test("Google server consent opens from Settings before Mail has loaded, with Con
   await expect(form).toHaveCSS("display", "flex");
   await form.getByText("Include Google Contacts", { exact: true }).click();
   await expect(include).toBeChecked();
+  await expect(form.getByText(/Ask your administrator/)).toBeVisible();
+  await expect(form.locator("input[type=password]")).toHaveCount(0);
+  await form.getByRole("button", { name: "Set up Google manually" }).click();
   await expect(form.getByRole("link", { name: "People API" })).toBeVisible();
   const tools = form.getByRole("checkbox", { name: /Include Workspace chat tools/ });
   await expect(tools).not.toBeChecked();

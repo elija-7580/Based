@@ -1079,14 +1079,17 @@ export class MailService implements MailApi {
       const grant = blob && readGrant(this.vault, a, blob);
       if (grant) return { client_id: grant.client_id, client_secret: grant.client_secret };
     }
-    return configuredClient();
+    return this.knownGoogleClient();
   }
 
-  /** Für Google Contacts: der Client des Servers, sonst der eines schon verbundenen Gmail-Kontos. Nur im Server. */
+  /** Für weitere Anmeldungen: der Client des Servers, sonst der eines schon verbundenen Gmail-Kontos. Nur im Server. */
   knownGoogleClient() {
-    if (this.closed) return configuredClient();
-    const grant = configuredClient() ? undefined : this.store.accounts().map((a) => this.grantOf(a)).find((g) => g !== undefined);
-    return grant ? { client_id: grant.client_id, client_secret: grant.client_secret } : configuredClient();
+    const configured = configuredClient();
+    if (configured || this.closed) return configured;
+    for (const account of this.store.accounts()) {
+      const grant = this.grantOf(account);
+      if (grant) return { client_id: grant.client_id, client_secret: grant.client_secret };
+    }
   }
 
   gmailConfigured(accountID?: string): boolean {
