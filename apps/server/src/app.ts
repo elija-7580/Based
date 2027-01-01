@@ -404,7 +404,7 @@ export function createApp(opts: AppOptions): App {
     const workspace = req.headers["x-based-workspace"], member = req.headers["x-based-member"];
     if ((workspace !== undefined && workspace !== workspaceID) || (member !== undefined && member !== scopeOf(caller)?.memberID)) return "Workspace or account changed";
     // Server-wide connections are personal until a separate delegation can be proved.
-    if (caller.kind !== "shared" && /^\/(?:connections\/v1|accounts\/v1|mail\/v1|calendar\/v1|contacts\/v1|local\/bridge)(?:\/|$)/.test(path)
+    if (caller.kind !== "shared" && /^\/(?:connections\/v1|accounts\/v1|mail\/v1|calendar\/v1|contacts\/v1|cloud\/v1|agents\/v1\/capture-filing|local\/bridge)(?:\/|$)/.test(path)
       && members.byDevice(caller.device)) return "This connection belongs to another account";
     if (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device)) return "Only the owner can do this on this server";
     return undefined;

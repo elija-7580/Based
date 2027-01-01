@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -406,6 +406,37 @@ describe("subscription agents", () => {
       during = () => {};
       const client = { availableModes: [], currentMode: undefined };
       await expect((coding as unknown as { requireAsking(s: unknown, c: unknown): Promise<void> }).requireAsking({ agent: agent() }, client)).rejects.toThrow(/no mode that asks/);
+    } finally { coding.closeAll(); }
+  });
+
+  it("work of another account gets Based's tools only, whoever would allow more", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-contained-")));
+    const fake = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url))], env: {}, icon: "x", enabled: true, note: "" });
+    const started: { servers: string[]; meta: unknown }[] = [];
+    const coding = new CodingSessions({ agents: () => [fake("claude"), fake("codex"), fake("gemini")], roots: [root], rules: () => "allow Bash\nallow Edit",
+      mcpServers: () => [{ name: "own", url: "http://127.0.0.1:9/own", headers: {} }] as never, chatMcpServers: () => [{ name: "based", url: "http://127.0.0.1:9/mcp", headers: {} }] as never,
+      connect: async (agent, cwd, roots, permissions) => {
+        const p = await spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH, HOME: "/home/x" } });
+        const open = p.client.newSession.bind(p.client);
+        p.client.newSession = (dir, servers = [], meta) => { started.push({ servers: servers.map((s) => s.name), meta }); return open(dir, [], meta); };
+        return p;
+      } });
+    const answer = async (id: string, prompt: string) => {
+      await coding.prompt(id, prompt);
+      for (let n = 0; n < 200 && coding.get(id)!.state === "running"; n++) await new Promise((r) => setTimeout(r, 25));
+      return JSON.stringify((await coding.events(id, 0, 0)).events);
+    };
+    try {
+      for (const agentId of ["codex", "gemini"]) await expect(coding.create({ agentId, cwd: root, purpose: "chat", contained: true })).rejects.toThrow(/another account/);
+      const own = await coding.create({ agentId: "claude", cwd: root, purpose: "chat" });
+      const contained = await coding.create({ agentId: "claude", cwd: root, purpose: "chat", contained: true });
+      expect(started[0]).toEqual({ servers: ["own", "based"], meta: undefined });
+      expect(started[1]).toMatchObject({ servers: ["based"], meta: { claudeCode: { options: { tools: [], strictMcpConfig: true, settingSources: [], disallowedTools: expect.arrayContaining(["Bash", "Write", "Read", "WebFetch"]) } } } });
+      expect(await answer(own.id, "run ls")).toContain('"ran"');
+      expect(await answer(contained.id, "run ls")).toContain("Denied");
+      const file = join(root, "a.txt");
+      await answer(contained.id, "edit " + file);
+      expect(existsSync(file)).toBe(false);
     } finally { coding.closeAll(); }
   });
 

@@ -29,9 +29,34 @@ const CLAUDE = {
   code: ["Bash", "BashOutput", "KillShell", "Monitor", "mcp__acp__Bash"],
   files: ["Edit", "Write", "MultiEdit", "NotebookEdit", "mcp__acp__Edit", "mcp__acp__Write"],
   web: ["WebFetch", "WebSearch"],
+  reads: ["Read", "Glob", "Grep", "LS", "NotebookRead", "mcp__acp__Read"],
 } as const;
 
 const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `${r.tool}(${r.pattern})`);
+
+/**
+ * Läufe, die ein anderes Konto mitbestimmt, arbeiten nur mit den Werkzeugen von Based: ohne Befehle, Dateien und
+ * eigene Verbindungen der CLI. Das lässt sich nur für Claude Code sicher einstellen; jede andere CLI startet dafür nicht.
+ */
+export function containedRefusal(agent: AgentDefinition): string | undefined {
+  return agent.id === "claude" ? undefined
+    : `${agent.name} can't run work that another account asked for, because Based can't switch off its access to this computer. Use the Claude plan or an API key for it.`;
+}
+
+/** Falls die CLI eines dieser Werkzeuge trotzdem anfragt: ablehnen, auch wenn jemand zustimmen würde. */
+export const CONTAINED_RULES = ["Bash", "Edit", "Delete", "Move", "Read", "Search"].map((tool) => `deny ${tool}`).join("\n");
+
+/** `_meta` einer solchen Sitzung: keine eingebauten Werkzeuge, MCP-Server oder Einstellungen (Hooks, Plugins) des Rechners. */
+export function containedSessionMeta(agentID: string): Record<string, JSONValue> {
+  const company = companySessionMeta(agentID) as { claudeCode: { options: Record<string, JSONValue> } } | undefined;
+  const options = company?.claudeCode.options ?? {};
+  const denied = Array.isArray(options.disallowedTools) ? options.disallowedTools : [];
+  return { claudeCode: { options: {
+    ...options, tools: [], strictMcpConfig: true, settingSources: [],
+    // Ältere Adapter kennen `tools` nicht: dieselben Werkzeuge auch einzeln sperren.
+    disallowedTools: [...new Set([...denied, ...CLAUDE.code, ...CLAUDE.files, ...CLAUDE.reads, ...CLAUDE.web])],
+  } } };
+}
 
 /** `_meta` für `session/new`: Claude Code sperrt und fragt damit selbst, unabhängig von den Einstellungen des Nutzers. */
 export function companySessionMeta(agentID: string): Record<string, JSONValue> | undefined {

@@ -13,7 +13,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
-import { askingModes, cliRefusal, companyAgent, companySessionMeta } from "./company.js";
+import { askingModes, cliRefusal, companyAgent, companySessionMeta, CONTAINED_RULES, containedRefusal, containedSessionMeta } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -228,7 +228,7 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined }): Promise<CodingSessionView> {
+  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined; contained?: boolean | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
@@ -236,7 +236,7 @@ export class CodingSessions {
     if (!base) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
     if (input.account && !this.profile) throw new CodingError("Account selection is unavailable.", 409);
     const agent = companyAgent(this.profile?.(base, input.account) ?? base);
-    const refused = cliRefusal(agent);
+    const refused = cliRefusal(agent) ?? (input.contained ? containedRefusal(agent) : undefined);
     if (refused) throw new CodingError(refused, 403);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
     const cwd = normalizePath(input.cwd);
@@ -258,7 +258,7 @@ export class CodingSessions {
     s.tools = !!s.work && this.workspace?.hasTask(s.work.rowID) === true && !!this.o.chatMcpServers;
     this.release();
     this.sessions.set(s.id, s);
-    const permissions = () => this.permissionsFor(s);
+    const permissions = () => input.contained ? this.permissionsFor(s).layered(CONTAINED_RULES) : this.permissionsFor(s);
     // Ändern sich die Regeln oder wird die Sitzung beendet, während der Agent startet, liefe er mit alten Vorgaben an.
     const rules = companyPolicyKey();
     const stillValid = () => {
@@ -286,9 +286,9 @@ export class CodingSessions {
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
+        mcpServers: [...(input.contained ? [] : this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
-        sessionMeta: companySessionMeta(agent.id),
+        sessionMeta: input.contained ? containedSessionMeta(agent.id) : companySessionMeta(agent.id),
         inbox: this.inbox,
         permissions,
         handoffFrom: from?.agent.name,

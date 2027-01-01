@@ -45,8 +45,28 @@ Abo gleich, und der Server prüft es vor jedem Werkzeugaufruf neu. Nur der Besit
 erlauben. Seine App führt Läufe anderer Konten nicht aus. Websuche, GitHub und Based Calendar gehören dem Workspace
 und bleiben. Ohne weitere Konten ändert sich nichts. [Tests](../../apps/server/test/run-connections.test.ts)
 
+Arbeitet ein solcher Lauf über ein Abo, startet Claude Code ohne eigene Befehle, Dateiwerkzeuge, Verbindungen und
+Projektordner. Es bleiben die Werkzeuge von Based. Für Codex und andere Programme lässt sich das nicht sicher
+einstellen, sie starten dafür nicht. Eine Meldung nennt das Claude-Abo oder einen API-Schlüssel als Weg. Läufe des
+Besitzers und der Solo-Betrieb bleiben unverändert. [Tests](../../packages/brain/test/company-policy.test.ts)
+
 Hat ein anderes Konto eine Routine des Besitzers geändert, behält sie diese Grenze. Für den vollen Zugriff legt der
 Besitzer sie neu an. Eine ausdrückliche Delegation einzelner Verbindungen gibt es noch nicht.
+
+## Geprüfte Zugriffsmatrix
+
+Der [Routentest](../../apps/server/test/access-matrix.test.ts) ruft jede Serverroute mit jeder Art von Zugang auf. Eine
+neue Route fällt auf, bis ihre Freigabe entschieden ist. Der [Inhaltstest](../../apps/server/test/scope-isolation.test.ts)
+prüft zwei Organisationen mit gleichnamigen Seiten, zwei Mitgliedern, Gast und Link.
+
+| Zugang | Inhalte | Verwaltung, Läufe, Suche, Export, MCP | Verbindungen des Besitzers |
+| --- | --- | --- | --- |
+| Besitzer | alles | ja | ja |
+| Admin | alles | ja, ohne Konto des Besitzers und andere Admins | nein |
+| Mitglied, Gast, Link | freigegebene Seiten nach Rolle | nein | nein |
+| Verbundene App | über MCP nach ihren Befehlen | nur MCP | nein |
+
+Löschmarken im Sync tragen nur Art und Kennung. Sie räumen Geräte nach einem Entzug auf.
 
 ## Lokaler Wechsel im Web
 
