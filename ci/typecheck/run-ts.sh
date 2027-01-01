@@ -8,11 +8,18 @@
 #                       beide Browser, z. B. --e2e-area editor  oder  --e2e-area "database-(views|create)"
 #   --e2e               dazu der volle Playwright-Lauf (WebKit + Chromium, inkl. @perf mit den lokalen Schwellen)
 #   Browser vorher mit `pnpm --filter @based/web exec playwright install --with-deps chromium webkit` holen.
-#   Mehrere Arbeitsordner auf einer Maschine: BASED_E2E_PORT=<port> setzen. Unit- und Browser-Tests warten, bis der
-#   Durchgang eines anderen Ordners fertig ist (BASED_GATE_SLOT=off schaltet das ab).
+#   Mehrere Arbeitsordner auf einer Maschine: BASED_E2E_PORT=<port> setzen (höchstens 38000). Unit- und
+#   Browser-Tests warten, bis der Durchgang eines anderen Ordners fertig ist (BASED_GATE_SLOT=off schaltet das ab).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
+# Browser-Tests leiten eigene Server-Ports ab, bis zu BASED_E2E_PORT + 27 506. Über 65 535 startet kein Server, und der
+# Test meldet nur eine abgelaufene Frist. Deshalb hier gleich abbrechen.
+E2E_PORT_MAX=38000
+if [[ -n "${BASED_E2E_PORT:-}" ]] && ! { [[ "$BASED_E2E_PORT" =~ ^[1-9][0-9]{3,4}$ ]] && (( BASED_E2E_PORT <= E2E_PORT_MAX )); }; then
+  echo "BASED_E2E_PORT=$BASED_E2E_PORT geht nicht: eine Zahl von 1000 bis $E2E_PORT_MAX wählen" >&2
+  exit 2
+fi
 mode="${1:-}"
 area=""
 case "$mode" in

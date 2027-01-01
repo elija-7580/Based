@@ -69,3 +69,11 @@ test("BASED_GATE_SLOT=off und ein nicht beschreibbarer Ordner halten niemanden a
   assert.equal(r.stdout.trim(), "weiter");
   assert.match(r.stderr, /kein Platz anlegbar/);
 });
+
+test("run-ts.sh lehnt einen Port ab, aus dem die Browser-Tests keinen gültigen Server-Port ableiten können", () => {
+  const gate = new URL("typecheck/run-ts.sh", import.meta.url).pathname;
+  // Die unbekannte Option beendet das Skript vor der Installation: ein gültiger Port kommt bis dorthin.
+  const start = (port) => spawnSync("bash", [gate, "--gibt-es-nicht"], { encoding: "utf8", env: { ...process.env, BASED_E2E_PORT: port } });
+  for (const port of ["38001", "47310", "80", "abc"]) assert.match(start(port).stderr, /BASED_E2E_PORT=\S+ geht nicht/, port);
+  for (const port of ["", "4173", "38000"]) assert.match(start(port).stderr, /unbekannte Option/, port);
+});
