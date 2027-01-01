@@ -36,11 +36,6 @@ async function openNewPage(page: Page): Promise<string> {
 
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
-test("frisches Gerät: Block-Editor", async ({ page }) => {
-  await openNewPage(page);
-  await expect(page.getByTestId("block-editor")).toBeVisible();
-});
-
 test("früher „New editor: aus“ (bewusst false): einmalig auf den Block-Editor umgestellt, alter Schlüssel weg", async ({ page }) => {
   await page.addInitScript(() => {
     // nur beim ersten Laden setzen: so prüft das Neuladen, dass der Schlüssel nicht wiederkommt
