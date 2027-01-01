@@ -239,7 +239,9 @@ test("Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleib
   const chooser = page.waitForEvent("filechooser");
   await press(page, "Choose .ics file");
   await (await chooser).setFiles({ name: "Trip.ics", mimeType: "text/calendar", buffer: Buffer.from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20261228T090000Z\r\nDTEND:20261228T100000Z\r\nSUMMARY:Ferry\r\nEND:VEVENT\r\nEND:VCALENDAR") });
-  await item(page, /^Trip\.ics · 1 appointments?/);
+  // Der Import ist auf das angezeigte Jahr begrenzt. Das Beispiel bleibt im Dezember 2026.
+  await act(page, "form", "set", (await item(page, "Year")).id, "2026");
+  await item(page, /^Trip\.ics · 1 appointment$/);
   expect((await sheet(page))!.save).toEqual({ label: "Import to Based", id: expect.any(String) });
   await closed(page);
 });

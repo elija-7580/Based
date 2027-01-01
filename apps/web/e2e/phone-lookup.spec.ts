@@ -174,7 +174,7 @@ for (const theme of ["light", "dark"] as const) {
   }
 }
 
-test("Handy · lesbare Suche über Text bei doppelter Schriftgröße", async ({ page }) => {
+test("Handy · lesbare Suche über Text bei doppelter Schriftgröße", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await seed(page);
   await find(page, "Reiseplanung");
@@ -189,9 +189,13 @@ test("Handy · lesbare Suche über Text bei doppelter Schriftgröße", async ({ 
   // WebKit's glass material is translucent when backdrop blur is unavailable.
   expect(await dialog.evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
   await expect(input).toBeFocused();
-  await page.keyboard.press("Tab");
+  // Auf dem Mac nimmt WebKit Knöpfe mit Option+Tab in die Tastaturnavigation auf.
+  const tab = process.platform === "darwin" && browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
   await expect(dialog.getByRole("button", { name: "Close search" })).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
+  await expect(dialog.getByRole("combobox", { name: "Content type" })).toBeFocused();
+  await page.keyboard.press(tab);
   await expect(dialog.getByRole("button", { name: "Title only" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

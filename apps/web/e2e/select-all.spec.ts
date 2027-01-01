@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor, expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { userSelect } from "./user-select.js";
 
 // Elija 17.11.: ⌘A und Ziehen wie in Notion – ausgewählt werden nur die Blöcke der Seite, nie Titel, Metazeile,
 // Kopfzeile, Backlinks oder die Seitenleiste; von der Oberfläche lässt sich nichts markieren oder kopieren.
@@ -84,7 +85,7 @@ test("im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter", async (
 test("Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick)", async ({ page }) => {
   await pageWithLines(page);
   for (const sel of [".meta-line", ".topbar", ".sidebar"]) {
-    expect(await page.locator(sel).first().evaluate((el) => getComputedStyle(el).userSelect || (getComputedStyle(el) as unknown as { webkitUserSelect: string }).webkitUserSelect), sel).toBe("none");
+    expect(await userSelect(page.locator(sel).first()), sel).toBe("none");
   }
   await page.locator(".meta-line span").first().dblclick();
   expect(await selectedText(page)).toBe("");
