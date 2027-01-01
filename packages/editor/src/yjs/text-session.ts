@@ -511,6 +511,7 @@ export class TextSession {
     for (const id of ids) this.pending.add(id);
     const ms = this.opts.debounceMs ?? 120;
     if (ms <= 0) return this.guarded(() => this.flush());
+    if (this.timer !== undefined && !correct) return;
     this.arm(correct ? ms : Math.max(ms, this.wroteAt + (this.opts.minGapMs ?? 0) - performance.now()));
   }
 

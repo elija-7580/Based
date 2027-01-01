@@ -242,6 +242,27 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     }
   });
 
+  it("Nach einem gescheiterten Schreiben kürzt weiteres Tippen die Wartezeit bis zum nächsten Versuch nicht ab", () => {
+    vi.useFakeTimers();
+    try {
+      const persistence = new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "" })]);
+      const store = new WorkspaceStore({ persistence, node: "server" });
+      const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 120, minGapMs: 1000, onError: () => undefined });
+      const y = doc.getMap<Y.Text>(TEXTS).get("t")!, flush = vi.spyOn(session, "flush");
+      persistence.write = () => { throw new Error("disk full"); };
+      doc.transact(() => y.insert(0, "x"), "device");
+      vi.advanceTimersByTime(120);
+      expect(flush).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 40; i++) { doc.transact(() => y.insert(y.length, "x"), "device"); vi.advanceTimersByTime(100); }
+      expect(flush).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
+      expect(flush).toHaveBeenCalledTimes(2);
+      session.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Agent ändert am Server einen Text, während Getipptes noch nicht als Record steht: beides bleibt", () => {
     const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "milk and tea" })]), node: "server", now: () => 1000 });
     const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 60_000 });
