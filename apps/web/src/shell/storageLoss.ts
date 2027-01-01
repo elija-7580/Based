@@ -4,10 +4,11 @@
 // allererste. localStorage liegt getrennt davon und bleibt oft: Dort steht, dass es hier einen Workspace mit Inhalt gab.
 // Fehlt seine Datei beim Start, sagt Based das (shell/StorageAlert.tsx), statt Seiten „gelöscht“ zu nennen.
 // Hier steht nur ja/nein, nichts aus dem Workspace.
+import { workspaceKey } from "./localWorkspace.js";
 import { diskFull } from "../worker/diskFull.js";
 import type { InitResult, StatusInfo } from "../worker/protocol.js";
 
-const KEY = "based.workspaceHere";
+const KEY = workspaceKey("based.workspaceHere");
 
 export interface WorkspaceMark {
   /** Auf diesem Gerät liegt ein Workspace, in dem jemand etwas getan hat. */

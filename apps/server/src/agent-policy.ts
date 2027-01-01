@@ -30,7 +30,7 @@ export class AgentPolicy {
     this.row = this.read();
     if (!this.row) this.adopt(companyPolicyRecord(store));
     this.stop.push(
-      addCompanyPolicySource(() => this.current()),
+      addCompanyPolicySource(() => this.current(), store),
       store.observe((c) => { if ([...c.keys].includes(POLICY_KEY)) queueMicrotask(() => this.settle()); }),
     );
     this.settle();
@@ -131,9 +131,16 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
     // Ist der zweite Faktor des Besitzers an, verlangt `withPassword` auch den Code.
     const refused = await withPassword(req, caller, v, "/agents/v1/policy");
     if (refused) return refused;
+    // Check after authentication so a concurrent owner edit cannot silently undo a restriction.
+    if (v.expectedUpdatedAt !== undefined && v.expectedUpdatedAt !== (policy.current()?.updatedAt ?? null)) {
+      return error("The rules changed while you were editing. Close and reopen the form to review them.", 409);
+    }
+    // Older editors submit only tool rules. An explicit execution: {} clears execution limits.
+    const previous = policy.current()?.execution;
+    if (previous !== undefined && checked.policy.execution === undefined) checked.policy.execution = previous;
     policy.set(checked.policy);
     const groups = Object.values(checked.policy.groups ?? {});
-    audit?.add("agent_rules_changed", { detail: { everyChange: checked.policy.askBeforeChanges === true, blocked: groups.filter((e) => e === "deny").length, asked: groups.filter((e) => e === "ask").length, toolRules: parseCompanyRules(checked.policy.rules ?? "").rules.length } });
+    audit?.add("agent_rules_changed", { detail: { ...(checked.policy.execution && { executionLimits: Object.keys(checked.policy.execution).length }), everyChange: checked.policy.askBeforeChanges === true, blocked: groups.filter((e) => e === "deny").length, asked: groups.filter((e) => e === "ask").length, toolRules: parseCompanyRules(checked.policy.rules ?? "").rules.length } });
     router.config.log.info("rules for all agents changed", { areas: Object.keys(checked.policy.groups ?? {}).length, askBeforeChanges: checked.policy.askBeforeChanges === true });
     return view(caller);
   }, { bodyLimit: 64 * 1024 });

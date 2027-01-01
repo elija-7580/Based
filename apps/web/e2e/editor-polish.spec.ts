@@ -1,9 +1,8 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { blockEditor, expectEditable, focusEditorEnd } from "./editor-helpers.js";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { blockEditor, expectEditable, focusEditorEnd, moveCaretToEdge } from "./editor-helpers.js";
+import { readFileSync } from "node:fs";
 import { overflows, overlaps } from "./layout-checks.js";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { inWorkspace } from "./persistent-workspace.js";
 
 // BSD-305: Feinschliff-Durchgang Editor. Eine Seite mit vielen Blocktypen in Ruhe und in den wichtigsten Zuständen
 // (leere Seite, Slash-Menü oben/gefiltert/ohne Treffer, Formatleiste, Blockmenü am Griff, Blockauswahl), hell und
@@ -14,14 +13,10 @@ const SHOTS = process.env.BASED_SCREENSHOTS === "1";
 
 const test = base.extend<{ page: Page }>({
   page: async ({ playwright, browserName, baseURL }, use) => {
-    const dir = mkdtempSync(join(tmpdir(), "based-polish-"));
-    const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
-    try {
-      await use(ctx.pages()[0] ?? (await ctx.newPage()));
-    } finally {
-      await ctx.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
+    await inWorkspace(playwright[browserName], baseURL!, async page => {
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await use(page);
+    });
   },
 });
 
@@ -86,7 +81,9 @@ test("Editor in Ruhe und in seinen Zuständen", async ({ page, browserName }) =>
       await page.waitForTimeout(400);
       await shoot("rest", theme, w);
       // Formatleiste über einem markierten Wort
-      await firstText().dblclick();
+      // Das Feld reicht bis zum rechten Rand. In seiner Mitte kann hinter dem letzten Wort Leerraum liegen.
+      await firstText().dblclick({ position: { x: 16, y: 10 } });
+      await expect.poll(() => page.evaluate(() => getSelection()?.toString().trim())).toBe("Plain");
       await expect(page.getByTestId("format-bar")).toBeVisible();
       await shoot("toolbar", theme, w);
       // Slash-Menü: oben, gefiltert, ohne Treffer (vorher Leiste schließen, sonst trifft der Klick die Leiste)
@@ -94,7 +91,7 @@ test("Editor in Ruhe und in seinen Zuständen", async ({ page, browserName }) =>
       await page.mouse.move(w - 5, 300);
       await expect(page.getByTestId("format-bar")).toHaveCount(0);
       await firstText().click({ position: { x: 4, y: 4 } });
-      await page.keyboard.press("End");
+      await moveCaretToEdge(firstText(), "end");
       await page.keyboard.press("Enter");
       await page.keyboard.type("/");
       await expect(page.getByTestId("slash-menu")).toBeVisible();

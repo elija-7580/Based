@@ -177,7 +177,7 @@ export interface RouterConfig {
   mainToken?: ((req: IncomingMessage) => boolean) | undefined;
   /** `WWW-Authenticate` für ein 401 an dieser Route (MCP: wo die Anmeldung beginnt, mcp-oauth.ts); ohne: keiner. */
   /** Absage für einen angemeldeten Aufrufer vor dem Handler (Admins, members.ts); ohne: keine. */
-  refuse?: ((caller: Caller<unknown>, method: string, routePath: string) => string | undefined) | undefined;
+  refuse?: ((caller: Caller<unknown>, method: string, routePath: string, req: IncomingMessage) => string | undefined) | undefined;
   /** Führt den Handler im Namen des Aufrufers aus (Protokoll, audit.ts); ohne: direkt. */
   within?: ((caller: Caller<unknown> | undefined, run: () => Promise<RouteResult> | RouteResult, at: { method: string; path: string; params: Record<string, string> }) => Promise<RouteResult>) | undefined;
   challenge?: ((req: IncomingMessage, route: Route, hadToken: boolean) => string | undefined) | undefined;
@@ -331,7 +331,7 @@ export class Router {
         headers: {
           // PATCH: /mail/v1/accounts/:id (docs/mail.md)
           "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Authorization, Content-Type, Content-Encoding, Range, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, X-Based-Protocol",
+          "Access-Control-Allow-Headers": "Authorization, Content-Type, Content-Encoding, Range, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, X-Based-Protocol, X-Based-Workspace, X-Based-Member",
         },
       };
     }
@@ -356,7 +356,7 @@ export class Router {
         if (route.path !== "/mcp" || method !== "POST") return error("forbidden", 403);
       } else if (route.access === "owner" && caller.kind !== "owner") return error("forbidden", 403);
     }
-    const refused = caller && this.config.refuse?.(caller, method, route.path);
+    const refused = caller && this.config.refuse?.(caller, method, route.path, req);
     if (refused) return error(refused, 403);
     let body: Buffer;
     try {
@@ -385,7 +385,7 @@ export class Router {
     if (caller && token && method !== "GET" && method !== "HEAD") {
       caller = this.identify(req, token, route);
       if (!caller && route.access !== "public") return error("unauthorized", 401);
-      const now = caller && this.config.refuse?.(caller, method, route.path);
+      const now = caller && this.config.refuse?.(caller, method, route.path, req);
       if (now) return error(now, 403);
     }
     const op = route.once && this.config.once ? url.searchParams.get("op") : null;

@@ -367,3 +367,31 @@ it("Google Drive uses the mailbox sign-in for its file view, only with its own g
     expect(files).toEqual([url]);
   } finally { await app.close(); }
 });
+
+it("binds a pending Google consent to its starting session without consuming another session’s code", async () => {
+  const google = provider();
+  const oauth = new GmailOAuth(Date.now, google.fetch);
+  const { state } = oauth.begin({ ...client, redirect }, undefined, "first");
+  await expect(oauth.finish(state, "code", "second")).rejects.toThrow("device");
+  await expect(oauth.finish(state, "code")).rejects.toThrow("device");
+  expect(google.requests).toHaveLength(0);
+  await expect(oauth.finish(state, "code", "first")).resolves.toMatchObject({ email: ME });
+  expect(google.requests).toHaveLength(1);
+});
+
+it("discards consent if the device was signed out during Google verification", async () => {
+  const transport = new GoogleTransport();
+  transport.mailbox(ME, "");
+  const app = await startApp({ mail: { googleFetch: provider().fetch, transport } });
+  try {
+    const { state } = app.mail.startGmail({ ...client, redirect }, "first");
+    await expect(app.mail.finishGmail(state, "code", undefined, "first", () => !transport.seen.length)).rejects.toMatchObject({ status: 403 });
+    expect(await app.mail.accounts()).toEqual([]);
+  } finally { await app.close(); }
+});
+
+it("requires explicit mail consent on the initial Google exchange", async () => {
+  const oauth = new GmailOAuth(Date.now, async () => Response.json({ access_token: "fixture", refresh_token: "fixture" }));
+  const { state } = oauth.begin({ ...client, redirect });
+  await expect(oauth.finish(state, "code")).rejects.toThrow("Grant Gmail access");
+});

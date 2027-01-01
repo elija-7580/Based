@@ -5,9 +5,11 @@
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
+import { watchRunAccess } from "./run-access.js";
+import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { isToolRequest, readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
@@ -20,6 +22,7 @@ export interface SchedulerOptions {
   rankFacts?: RankAgentFacts | undefined;
   deviceID?: string | undefined;
   pinnedOnly?: boolean | undefined;
+  deviceProbe?: DeviceProbe;
   replays?: AgentRunnerOptions["replays"];
   takePictures?: AgentRunnerOptions["takePictures"];
   /** Abstand der Prüfungen (Standard 30 s). */
@@ -30,6 +33,7 @@ export interface SchedulerOptions {
   ledger?: EffectLedger;
   /** Aktuell aufgelöstes Ziel und aktuelle Berechtigung der zustimmenden Person. */
   effectInput?: (name: string, input: unknown) => unknown;
+  runAllowed?: (id: string) => boolean;
   approverValid?: (runID: string) => boolean;
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
@@ -92,6 +96,7 @@ const PROJECT_STOP_MS = 2_000;
 
 export class Scheduler {
   private readonly owner: string;
+  private readonly placement?: ProjectPlacement;
   private readonly shutdown = new AbortController();
   private readonly calendarFailures = new Map<string, number>();
   private activeCalendars = new Set<string>();
@@ -125,6 +130,9 @@ export class Scheduler {
     this.now = opts.now ?? Date.now;
     this.owner = opts.owner ?? "server:" + randomUUID();
     this.agents = new AgentStore(store, this.now, opts.deviceID, opts.pinnedOnly);
+    if (opts.engine && opts.deviceID) this.placement = new ProjectPlacement(this.agents,
+      opts.deviceProbe ?? ((folder, tool) => ({ folderReady: !folder, toolsReady: !tool })),
+      () => Math.max(0, 2 - (this.runner?.activeRuns.length ?? 0)), this.now);
     this.agents.outside = opts.outside;
     this.agents.pollBriefing = opts.pollBriefing;
     this.runRows = new RunRows(store, this.agents, { onError: () => opts.log?.warning("scheduler: run row failed") });
@@ -134,11 +142,13 @@ export class Scheduler {
     }) : undefined;
     const quota = opts.routineUsage && new RoutineQuota(this.agents, opts.routineUsage, this.now,
       () => this.wakeRunner("quota"), at => this.recheckQuotaAt(at));
+    const checkAccess = watchRunAccess(this.agents, opts.runAllowed);
     this.runner = opts.engine
       ? new AgentRunner({
+        onChange: () => { if (this.runner) checkAccess(this.runner); },
         replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
-        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run)
+        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => opts.runAllowed?.(run.id) !== false && (!run.data.placement || this.placement?.ready(run) === true) && this.tasks!.ready(run)
           && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)) && (!quota || quota.ready(run)),
         approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger, opts) } : {}),
       })
@@ -154,8 +164,22 @@ export class Scheduler {
     return this.runner !== undefined;
   }
 
+  /** Called after the role change commits. Stop effects even if saving the cancellation fails. */
+  revokeRuns(ids: readonly string[]) {
+    for (const id of ids) this.runner?.cancel(id);
+    for (const id of ids) {
+      const data = this.agents.run(id)?.data;
+      if (!data || !["queued", "running", "needsYou"].includes(data.status)) continue;
+      // Once a host has started an external effect, only its journal can report the outcome.
+      if (isToolRequest(data) && data.status === "running") continue;
+      try {
+        this.agents.updateRun(id, { requireOpen: true, status: "cancelled", lease: null, approval: null, resume: null });
+      } catch { this.opts.log?.warning("scheduler: could not save revoked run"); }
+    }
+  }
+
   private ownedSchedules() {
-    return this.agents.schedules().filter(({ data }) => onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
+    return this.agents.schedules().filter(({ id, data }) => this.opts.runAllowed?.(id) !== false && onAgentDevice(data, this.opts.deviceID, this.opts.pinnedOnly));
   }
 
   private watchCalendars(initial = false) {
@@ -206,7 +230,7 @@ export class Scheduler {
         const { kind, id } = parseKey(key);
         if (kind !== "block") continue;
         const type = this.store.blocks.get(id)?.type;
-        if (type === PROJECT_TYPE || type === PLAN_TYPE || type === AGENT_TYPE) this.wakeRunner();
+        if (type === "agentDevice" || type === PROJECT_TYPE || type === PLAN_TYPE || type === AGENT_TYPE) this.wakeRunner();
         if (type !== RUN_TYPE) continue;
         const run = this.agents.run(id);
         if (run && run.data.status !== "running" && !run.data.external && run.data.kind !== "main") this.wakeRunner();
@@ -272,6 +296,7 @@ export class Scheduler {
     this.wake = setImmediate(() => {
       this.wake = undefined;
       if (!this.shutdown.signal.aborted && !this.store.isReadOnly) {
+        this.placement?.refresh();
         void this.runner?.tick(false).catch(() => this.opts.log?.warning("scheduler: queue failed"));
       }
     });
@@ -314,6 +339,7 @@ export class Scheduler {
     try {
       for (const f of this.routines.due(now, EVENTS_PER_TURN)) {
         try {
+          if (this.opts.runAllowed?.(f.routineID) === false) continue;
           if (this.agents.fireRoutine(f.routineID, f.cause, now, { recordSkipped: true })) fired++;
         } catch (e) {
           if (f.journalKey) failed.add(f.journalKey);
@@ -394,6 +420,7 @@ export class Scheduler {
 
   deliverMail(fire: RoutineFire, attempts = 0) {
     if (this.store.isReadOnly) throw new Error("Workspace is read-only");
+    if (this.opts.runAllowed?.(fire.routineID) === false) return undefined;
     if (fire.mail) {
       // Zwischen Ankunft und Zustellung (Fehler, Neustart) kann die Routine geändert worden sein: neu zuordnen.
       const current = this.mailRules(fire.mail).find((f) => f.routineID === fire.routineID);
@@ -475,6 +502,7 @@ export class Scheduler {
     let fired = this.clock(now);
     if (this.routines.nextDue !== undefined && this.routines.nextDue <= now) fired += this.fireEvents(now);
     fired += this.safeCalendar(now);
+    this.placement?.refresh();
     this.recorded(fired);
     this.checkedAt = now;
     this.armAlarm(true); // auch nach einem Uhrensprung oder Ruhezustand wieder richtig

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
+import { createPage, MemoryPersistence, renamePage, WorkspaceStore } from "@based/core";
 import type { AgentSnapshot } from "@based/brain";
 import { expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { mount } from "../shell/testDom.js";
-import type { ShellState, StoreClient } from "../worker/client.js";
+import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { AcceptanceChecks } from "./AcceptanceChecks.js";
-import { manualChecks, type ManualCheck } from "./acceptanceEvidence.js";
+import { manualChecks, pageRevision, type ManualCheck } from "./acceptanceEvidence.js";
 
 const guest = vi.hoisted(() => ({ value: false }));
 vi.mock("../shell/guest.js", () => ({ isGuest: () => guest.value }));
@@ -100,4 +101,63 @@ it("shows one session summary in both plan and run and opens the actual review n
     expect(view.text()).toContain(review.note);
     expect(view.text()).toContain("Reloading clears it");
   } finally { view.unmount(); }
+});
+
+it("invalidates changed step instructions and preserves earlier evidence for just that criterion", () => {
+  const { book, client, plan } = fixture();
+  const first = book.read("p")[0]!;
+  expect(book.record(first, review)).toBe(true);
+  plan.nodes[0]!.instructions = "Build for the phone";
+  const updated = book.read("p")[0]!;
+  expect(updated.status).toBe("stale");
+  expect(book.record(updated, { ...review, verdict: "failed", note: "Phone build failed" })).toBe(true);
+  expect(book.read("p")[1]!.previous).toEqual([]);
+  const view = mount(<AcceptanceChecks client={client} planID="p" />);
+  try {
+    const section = view.host.querySelector("[data-testid=manual-checks]")!;
+    flushSync(() => section.querySelector("button")!.click());
+    flushSync(() => section.querySelectorAll("button")[1]!.click());
+    expect(view.text()).toContain("Phone build failed");
+    expect(view.text()).not.toContain(review.note);
+    view.press("Show earlier checks");
+    expect(view.text()).toContain("Previous version");
+    expect(view.text()).toContain(review.note);
+  } finally { view.unmount(); }
+});
+
+it("tracks the selected Based page and expires only its criterion after an edit, even on a late confirmation", () => {
+  const { book, state } = fixture();
+  const store = new WorkspaceStore({ node: "one", persistence: new MemoryPersistence() });
+  const pageID = createPage(store, { title: "Original" });
+  state.titles = new Map([[pageID, "Original"]]);
+  const release = vi.fn();
+  const page = { pageID, store, hold: () => release } as unknown as PageReplica;
+  const check = { ...review, artifact: "page" as const, revision: pageRevision(page) };
+  const [first, second, third] = book.read("p");
+  expect(book.record(first!, check, page)).toBe(true);
+  expect(book.record(second!, review)).toBe(true);
+  renamePage(store, pageID, "Updated");
+  expect(book.read("p").map(c => c.status)).toEqual(["stale", "confirmed", "unchecked"]);
+  expect(release).toHaveBeenCalledOnce();
+  expect(book.record(third!, check, page)).toBe(false);
+  expect(book.record(book.read("p")[0]!, { ...check, revision: pageRevision(page) }, page)).toBe(true);
+});
+
+it("hides revoked page evidence including history and rejects a late result with identical text", () => {
+  const { book, state } = fixture();
+  const store = new WorkspaceStore({ node: "one", persistence: new MemoryPersistence() });
+  const pageID = createPage(store, { title: "Original" });
+  state.titles = new Map([[pageID, "Original"]]);
+  const page = { pageID, store, hold: () => () => {} } as unknown as PageReplica;
+  const check = { ...review, artifact: "page" as const, revision: pageRevision(page), note: "Restricted observation" };
+  const [first, second, pending] = book.read("p");
+  expect(book.record(first!, check, page)).toBe(true);
+  expect(book.record(second!, check, page)).toBe(true);
+  expect(book.record(book.read("p")[1]!, review)).toBe(true);
+  state.titles = new Map();
+  expect(book.read("p").map(c => c.status)).toEqual(["unchecked", "confirmed", "unchecked"]);
+  expect(JSON.stringify(book.read("p"))).not.toContain(check.note);
+  state.agents!.runs[0]!.updatedAt++;
+  expect(book.read("p")[1]!.status).toBe("stale");
+  expect(book.record(pending!, review)).toBe(false);
 });

@@ -71,8 +71,11 @@ test("Die neunte Seite per Taste, die aktive Aktion bleibt im Bild", async ({ pa
   const name = await options.nth(8).locator("strong").innerText();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByTestId("qf-actions")).toBeVisible();
-  const controlled = await field.getAttribute("aria-controls");
+  const actionField = page.getByRole("combobox", { name: /^Filter actions for Zebra/ });
+  await expect(actionField).toBeFocused();
+  const controlled = await actionField.getAttribute("aria-controls");
   await expect(page.locator('[id="' + controlled + '"]')).toHaveCount(1);
+  await expect(page.getByTestId("qf-actions")).toHaveAttribute("id", controlled!);
   for (let n = 0; n < await options.count(); n++) await page.keyboard.press("ArrowDown");
   await expect(options.last()).toHaveAttribute("aria-selected", "true");
   await expect(options.last()).toBeInViewport({ ratio: 1 });

@@ -26,7 +26,7 @@ export interface ObjectSource {
   /** Alle Dinge dieser Art (für kleine Mengen); die Verzeichnis-Suche filtert nach Titel und Angabe. */
   list?: () => Promise<ObjectEntry[]>;
   /** Für große Mengen (Mail): selbst suchen; ab zwei Zeichen. */
-  search?: (query: string, signal?: AbortSignal) => Promise<ObjectEntry[]>;
+  search?: (query: string, signal?: AbortSignal, titleOnly?: boolean) => Promise<ObjectEntry[]>;
 }
 
 const sources = new Map<string, ObjectSource>();
@@ -146,9 +146,10 @@ function folded(e: ObjectEntry) {
  * Treffer bewerten: Anfang des Titels vor Wortanfang vor irgendwo; Angabe und verstreute Wörter zählen schwächer.
  * `q` ist gefaltet („vertrage“ findet „Verträge“, wie bei den Seiten).
  */
-export function matchScore(e: ObjectEntry, q: string): number {
+export function matchScore(e: ObjectEntry, q: string, titleOnly = false): number {
   if (!q) return 1;
-  const { title: t, detail } = folded(e);
+  const { title: t, detail: extra } = folded(e);
+  const detail = titleOnly ? "" : extra;
   if (t.startsWith(q)) return 4;
   // Scan only actual occurrences. A query containing a delimiter can match a
   // title or substring but never fit inside one of the old split() words.
@@ -199,7 +200,8 @@ const LIMIT = 8;
 
 interface WorkspaceDirectory extends ObjectDirectory {
   search(query: string, unavailable?: (type: string) => void,
-    localHits?: (refs: ObjectMentionRef[]) => void, signal?: AbortSignal): Promise<ObjectMentionRef[]>;
+    localHits?: (refs: ObjectMentionRef[]) => void, signal?: AbortSignal,
+    options?: { type: string; titleOnly: boolean }): Promise<ObjectMentionRef[]>;
 }
 
 type Ranked = { e: ObjectEntry; type: string; score: number };
@@ -207,7 +209,7 @@ const order = (a: Ranked, b: Ranked) => b.score - a.score || a.e.title.localeCom
 
 // A source cannot contribute more than LIMIT entries to the combined result.
 // Insert after ties to preserve source order, including across async replies.
-function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean): Ranked[] {
+function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean, titleOnly = false): Ranked[] {
   const best: Ranked[] = [];
   if (!q) {
     const e = entries.find(x => !x.archived);
@@ -215,7 +217,7 @@ function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean
   }
   for (const e of entries) {
     if (e.archived) continue;
-    let score = Math.max(searched ? 2 : 0, matchScore(e, q));
+    let score = Math.max(searched && !titleOnly ? 2 : 0, matchScore(e, q, titleOnly));
     if (!score && (best[0]?.score ?? NEAR) <= NEAR && near(e, q)) score = NEAR;
     if (!score) continue;
     const last = best[LIMIT - 1];
@@ -231,7 +233,7 @@ function rank(entries: ObjectEntry[], type: string, q: string, searched: boolean
 
 export function objectDirectory(open: (link: string) => void, since = 0): WorkspaceDirectory {
   return {
-    async search(query, unavailable, localHits, signal) {
+    async search(query, unavailable, localHits, signal, options) {
       const raw = query.trim();
       const q = fold(raw);
       const combine = (groups: Ranked[][]) => {
@@ -244,14 +246,14 @@ export function objectDirectory(open: (link: string) => void, since = 0): Worksp
       };
       const local: Promise<Ranked[]>[] = [];
       let pending = 0;
-      const all = [...sources.values()].map(s => {
+      const all = [...sources.values()].filter(s => !options || (options.type === "all" ? s.type !== "chat" : s.type === options.type)).map(s => {
         const searched = !!s.search && q.length >= 2;
         if (searched) pending++;
         const read = async () => {
           try {
-            const entries = searched ? await readDeadline(s.search!(raw.toLowerCase(), signal))
+            const entries = searched ? await readDeadline(s.search!(raw.toLowerCase(), signal, options?.titleOnly))
               : await listOf(s, ["person", "company", "file", "folder"].includes(s.type) ? since : 0);
-            return signal?.aborted ? [] : rank(entries, s.type, q, searched);
+            return signal?.aborted ? [] : rank(entries, s.type, q, searched, options?.titleOnly);
           } catch {
             if (!signal?.aborted) unavailable?.(s.type);
             return [];

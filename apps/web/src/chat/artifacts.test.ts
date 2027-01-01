@@ -84,3 +84,15 @@ describe("Artifact formats and scope", () => {
     expect(createdPageID("Created page “(id: other)” (id: " + id + ")")).toBe(id);
   });
 });
+
+it("opens only long, complete comparisons as inert Markdown, keeping forms inline", () => {
+  const head = "```based_v1\nTable | Work\nSource | Tasks\nName | Days";
+  const table = (n: number) => head + "\nNorth | 10".repeat(n) + "\n```";
+  const form = "```based_v1\nForm | Plan\nSource | Tasks\ntext | Project\n```";
+  const long = table(11);
+  for (const plain of [table(10), table(41), long.slice(0, -1), form, fence])
+    expect(splitArtifacts(plain, true)).toEqual([plain]);
+  for (const only of [true, false]) expect(splitArtifacts(long + "\n" + form, only)).toEqual([
+    { title: "Work", format: "markdown", source: long }, form,
+  ]);
+});

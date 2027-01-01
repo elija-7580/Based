@@ -100,6 +100,7 @@ test("skip and arrows navigate without writing, new priorities keep the question
   expect(button("Confirm answer")).toBeUndefined();
   old.click();
   click("Review update");
+  list.scrollTop = 0;
   click("Back to list");
   expect(list.scrollTop).toBe(90);
   expect(runtime.answer).not.toHaveBeenCalled();
@@ -180,4 +181,30 @@ test("the tool request uses the revision read and a changed call restarts the to
   await vi.waitFor(() => expect(dialog().textContent).toContain("No more decisions"));
   expect(agents).toHaveBeenCalledWith({ op: "reviewRequest", id: "r", revision: pendingReviews(snap.runs)[0]!.revision, ok: true });
   expect(agents).toHaveBeenCalledTimes(1);
+});
+
+test("a held touch cannot confirm a successor after the guard expires and two devices reply", () => {
+  render(); click("Review one by one"); arm(); click("First");
+  button("Confirm answer")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  snap = structuredClone(snap);
+  snap.notifications = snap.notifications!.slice(2);
+  snap.notifications[6]!.data.at = 180;
+  render(); arm();
+  expect(dialog().textContent).toContain("Question 2?");
+  click("Second");
+  const confirm = button("Confirm answer")!;
+  const release = () => confirm.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  expect(release()).toBe(false);
+  expect(runtime.answer).not.toHaveBeenCalled();
+  confirm.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  flushSync(() => { release(); });
+  expect(runtime.answer).toHaveBeenCalledWith("t2", "Second", { questionAt: 98 });
+});
+
+test("a cancelled touch cannot become a confirmation even on the same card", () => {
+  render(); click("Review one by one"); arm(); click("First");
+  const confirm = button("Confirm answer")!;
+  for (const type of ["pointerdown", "pointercancel"]) confirm.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+  expect(confirm.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))).toBe(false);
+  expect(runtime.answer).not.toHaveBeenCalled();
 });

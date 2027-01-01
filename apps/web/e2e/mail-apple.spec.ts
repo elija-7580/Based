@@ -160,8 +160,16 @@ test("Unterhaltung sichtbar verbinden und zur Aufgabe machen", async ({ page }) 
   await page.keyboard.press("t");
   const task = page.getByRole("form", { name: "Create linked task" });
   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
+  await task.getByLabel("Due date").fill("2027-02-30");
+  await expect(task.getByRole("button", { name: /^Create/ })).toBeDisabled();
+  await task.getByLabel("Due date").fill("2027-02-12");
+  await task.getByRole("button", { name: /Priority/ }).click();
+  await page.getByRole("menuitem", { name: "High" }).click();
   await task.getByLabel("Task title").fill("Review clause 7");
+  if (process.env.BASED_SCREENSHOTS === "1") await task.screenshot({ path: test.info().outputPath("task.png") });
+  const request = page.waitForRequest(r => new URL(r.url()).pathname === "/mail/v1/task");
   await page.keyboard.press("Enter");
+  expect((await request).postDataJSON()).toMatchObject({ title: "Review clause 7", due: "2027-02-12", priority: "High" });
   await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Done" }).click();
   await expect(connected).toContainText("Review clause 7", { timeout: 15_000 });
@@ -430,4 +438,35 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list");
   await page.reload();
   await expect(page.getByTestId("mail-screen")).toHaveAttribute("data-layout", "list", { timeout: 30_000 });
+});
+
+test("Same subject in another account opens an independent task form with AI off", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => localStorage.setItem("based.ai", "false"));
+  await withAccount(page);
+  const added = await api(page, "/mail/v1/accounts", {
+    email: "studio@example.org", user: stack.user, password: stack.password,
+    imap: { host: "127.0.0.1", port: stack.imap, secure: true }, smtp: { host: "127.0.0.1", port: stack.smtp, secure: true },
+  });
+  expect(added.ok()).toBe(true);
+  const { account } = await added.json() as { account: { id: string } };
+  const threads = async () => {
+    const response = await page.request.get(stack.server + "/mail/v1/threads?limit=100&account=" + account.id, { headers: auth() });
+    const data = await response.json() as { threads: { id: string; accountId: string; subject: string }[] };
+    return data.threads.filter(t => t.subject === "Contract draft v3");
+  };
+  await expect.poll(async () => (await threads()).length, { timeout: 12_000 }).toBe(1);
+  const second = (await threads()).find(t => t.accountId === account.id)!;
+  await page.goto("/#mail/" + encodeURIComponent(second.id));
+  const form = page.getByRole("form", { name: "Create linked task" });
+  await page.getByTestId("mail-task").click();
+  await form.getByLabel("Due date").fill("2027-01-08");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await page.getByTestId("mail-task").click();
+  await expect(form.getByLabel("Due date")).toHaveValue("");
+  const request = page.waitForRequest(r => new URL(r.url()).pathname === "/mail/v1/task");
+  await form.getByLabel("Task title").press("Enter");
+  const input = (await request).postDataJSON();
+  expect(input).toEqual({ title: "Contract draft v3", accountID: account.id, threadID: second.id });
+  await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible();
 });

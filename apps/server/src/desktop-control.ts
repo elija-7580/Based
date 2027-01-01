@@ -65,7 +65,7 @@ export function desktopControlHost(env: Environment, desktop = localDesktop(), s
       busy = true;
       let dispatched = false;
       try {
-        if (!await desktop.confirm(message, signal)) return fail("Desktop request declined.");
+        if (!await desktop.confirm(message, signal, app)) return fail("Desktop request declined.");
         if (ended()) return fail("Desktop access ended.");
         dispatched = true;
         const output = await desktop.control({ app, buttons: press ? [press] : labels, ...(press ? { press } : {}) }, signal);

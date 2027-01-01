@@ -93,6 +93,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
         <span>{label}{r.kind === "schedule" && " · " + dateAndTime(toMs(r.endedAt ?? r.startedAt), now)}</span>
         {r.model ? <span className="t-meta"><ModelName model={r.model} /></span> : null}
       </span>
+      {r.workflow && <p className="t-meta">Workflow · {r.workflow.name} v{r.workflow.version}</p>}
       {r.status !== "done" && finished && r.result ? <AgentText text={r.result} className="t-desc" testID="run-row-reason" /> : null}
       {(r.status === "failed" || r.status === "cancelled") && info?.blocked ? <p className="t-desc run-row-reason" role="status">Retry blocked · {info.blocked}</p> : null}
       {writable && r.planID && <AcceptanceChecks client={client} planID={r.planID} runID={runID} />}

@@ -42,6 +42,7 @@ const PEOPLE_VIEW_ID = "00000000-0000-4000-8000-000000C12013";
 
 /** Spalten-IDs (fest, damit jede App dieselben Spalten findet; die Namen darf man ändern). */
 export const P = {
+  externalID: "crmExternalID",
   domain: "crmDomain", description: "crmDescription", last: "crmLastInteraction", archived: "crmArchived", people: "crmPeople",
   email: "crmEmail", phone: "crmPhone", linkedin: "crmLinkedIn", company: "crmCompany", lastContacted: "crmLastContacted",
   record: "crmRecord", stage: "crmStage", outcome: "crmOutcome", revenue: "crmRevenue", close: "crmCloseDate",
@@ -79,6 +80,7 @@ export interface CompanyItem {
 }
 
 export interface PersonItem {
+  externalID?: string;
   id: string;
   name: string;
   email?: string;
@@ -149,6 +151,7 @@ export interface RecordPatch {
 /** `archived` und `lastMs` stehen im eigenen Export; fremde Dateien kennen sie nicht. */
 export interface ImportCompany { name?: string; domains: string[]; description?: string; archived?: boolean; lastMs?: number }
 export interface ImportContact {
+  externalID?: string;
   name?: string;
   email?: string;
   phone?: string;
@@ -372,6 +375,8 @@ export function personItem(store: WorkspaceStore, b: Block): PersonItem {
   if (email) item.email = email;
   if (phone) item.phone = phone;
   if (linkedin) item.linkedin = linkedin;
+  const externalID = textOf(b, P.externalID);
+  if (externalID) item.externalID = externalID;
   const title = textOf(b, P.title), rhythm = selected(b, P.rhythm);
   if (title) item.title = title;
   if (rhythm && RHYTHMS.some((r) => r.id === rhythm)) item.rhythm = rhythm;
@@ -632,9 +637,19 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
   const emails = new Set<string>(), known = new Set<string>(), profiles = new Set<string>();
   /** Personen je Namen, um ein LinkedIn-Profil der einen richtigen zuzuordnen statt sie doppelt anzulegen. */
   const byPerson = new Map<string, PersonItem[]>();
+  const external = new Map<string, PersonItem | null>();
+  const repeated = new Set<string>(), incoming = new Set<string>();
+  for (const r of rows.slice(0, IMPORT_MAX)) {
+    const key = r.externalID?.trim();
+    if (!key) continue;
+    if (incoming.has(key)) repeated.add(key);
+    incoming.add(key);
+  }
+  const fills = new Map<string, { phone?: string; title?: string }>();
   // Ohne Adresse erkennt man dieselbe Person nur an Name, Nummer und Firma zusammen (zweimal dieselbe Datei importiert).
   const sameKey = (name: string, phone = "", company = "") => [name, phone.replace(/\D/g, ""), company].map((x) => x.trim().toLowerCase()).join("\n");
   for (const p of allPeople(store)) {
+    if (p.externalID) external.set(p.externalID, external.has(p.externalID) ? null : p);
     if (p.email) emails.add(p.email.toLowerCase());
     known.add(sameKey(p.name, p.phone, p.companyName));
     if (p.linkedin) profiles.add(profileKey(p.linkedin));
@@ -655,6 +670,21 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
   const now = Date.now();
   for (const r of rows.slice(0, IMPORT_MAX)) {
     const email = r.email ? normalizeEmail(r.email) : undefined;
+    const keyID = r.externalID?.trim();
+    if (keyID && repeated.has(keyID)) { skipped++; continue; }
+    if (keyID && external.has(keyID)) {
+      const match = external.get(keyID);
+      // Fill blanks only when two independent identifiers agree. Never touch private sources.
+      if (match && !match.source && email && email === match.email?.toLowerCase()) {
+        const phone = !match.phone && r.phone?.trim(), title = !match.title && r.title?.trim();
+        if (phone || title) {
+          fills.set(match.id, { ...(phone ? { phone } : {}), ...(title ? { title } : {}) });
+          continue;
+        }
+      }
+      skipped++;
+      continue;
+    }
     const name = r.name?.trim() || (email ? personNameFromEmail(email) : "");
     if (!name || (email && emails.has(email))) { skipped += 1; continue; }
     const profile = r.linkedin?.trim() ? profileKey(r.linkedin) : undefined;
@@ -663,7 +693,7 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       profiles.add(profile);
       // Nur Name und Profil (LinkedIns Export seit 20.12.2026): genau eine Person heißt so und hat noch keins → dort eintragen.
       const same = byPerson.get(name.toLowerCase()) ?? [];
-      if (!email && !r.phone && !r.company && same.length === 1 && !same[0]!.linkedin && !profileFor.has(same[0]!.id) && store.blocks.get(same[0]!.id)?.parent === "d:" + PEOPLE_DB_ID) {
+      if (!keyID && !email && !r.phone && !r.company && same.length === 1 && !same[0]!.linkedin && !profileFor.has(same[0]!.id) && store.blocks.get(same[0]!.id)?.parent === "d:" + PEOPLE_DB_ID) {
         profileFor.set(same[0]!.id, r.linkedin!.trim());
         continue;
       }
@@ -711,6 +741,7 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       }
       values[P.company] = pv("relation", [companyID]);
     }
+    if (keyID) values[P.externalID] = pv("text", keyID);
     if (r.title?.trim()) values[P.title] = pv("text", r.title.trim());
     if (r.linkedin?.trim()) values[P.linkedin] = pv("url", r.linkedin.trim());
     if (r.lastMs !== undefined) values[P.lastContacted] = dateValue(r.lastMs);
@@ -719,14 +750,20 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     people.push({ id: newID(), title: name, values });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
-  if (people.length || profileFor.size) store.atomic("Import contacts", () => {
+  if (people.some(p => p.values[P.externalID])) ensureColumns(store, PEOPLE_DB_ID, [prop(P.externalID, "External ID", "text")]);
+  if (people.length || profileFor.size || fills.size) store.atomic("Import contacts", () => {
     store.transact("Import contacts", (tx) => {
       insertRows(store, tx, COMPANIES_DB_ID, companies);
       insertRows(store, tx, PEOPLE_DB_ID, people);
     });
+    for (const [id, patch] of fills) {
+      if (patch.phone) dbops.setValue(store, id, P.phone, pv("phone", patch.phone));
+      if (patch.title) dbops.setValue(store, id, P.title, pv("text", patch.title));
+    }
     for (const [id, url] of profileFor) dbops.setValue(store, id, P.linkedin, pv("url", url));
   });
-  return { added: people.length, skipped, ...(profileFor.size ? { updated: profileFor.size } : {}) };
+  const updated = new Set([...profileFor.keys(), ...fills.keys()]).size;
+  return { added: people.length, skipped, ...(updated ? { updated } : {}) };
 }
 
 // MARK: E-Mail → Customers

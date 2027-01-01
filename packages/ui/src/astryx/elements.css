@@ -10,7 +10,7 @@
    Feld, höchstens acht Zeilen; steht im Elternteil mit `position: relative`. Tasten erst beim Halten von ⌘. */
 .based-field-list {
   position: absolute; inset-inline: 0; bottom: calc(100% + var(--space-1)); z-index: 6; display: flex; flex-direction: column; box-sizing: border-box;
-  max-width: 26rem; max-height: min(50vh, calc(var(--control-md) * 8 + var(--space-1) * 2)); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1);
+  max-width: 26rem; max-height: min(50vh, calc(var(--control-md) * 8 + var(--space-1) * 2)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-1);
   background: var(--surface-card); color: var(--ink); border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); font-size: var(--type-ui-size); user-select: none;
   --rise: calc(-1 * var(--overlay-gap, var(--space-1))); animation: rise-in var(--duration-fast) var(--ease-out);
 }
@@ -74,7 +74,8 @@
 
 /* Tastenkappe an einem Knopf (`keys`): erst solange ⌘ gehalten wird (24.12.2026), dann halb über der unteren rechten Ecke.
    Sie liegt über dem Knopf statt in ihm: nichts verschiebt sich, und das Wort bleibt lesbar. Im Menü hält die Kappe ihren Platz. */
-.based-button-keys { position: absolute; z-index: 3; inset-inline-end: 0; inset-block-end: calc(var(--keycap) / -2); display: none; pointer-events: none; }
+.based-button-keys { position: absolute; z-index: 3; inset-inline-end: calc(-1 * var(--space-half)); inset-block-end: calc(-1 * var(--space-1)); display: none; pointer-events: none; }
+:is(.topbar, .area-topbar, .mail-row-actions, .mail-reader-bar) .based-button-keys { inset-inline-end: 0; inset-block-end: calc(-1 * var(--space-half)); }
 :root[data-show-keys] .based-button-keys { display: inline-flex; }
 /* Ein gesperrter Knopf hat keine Taste, also auch keine Kappe (auch beim Halten: gleiche Stärke wie die Regel darüber). */
 :root :is(button:disabled, button[aria-disabled="true"]) .based-button-keys { display: none; }
@@ -167,7 +168,7 @@
 .based-choice-title, .based-choice-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-choice-title { font-size: var(--type-ui-size); line-height: var(--type-ui-leading); font-weight: var(--type-label-weight); }
 .based-choice[data-tone="danger"] .based-choice-detail { color: var(--accent); }
-.based-choice-count { flex: none; line-height: var(--type-ui-leading); }
+.based-choice-count { flex: none; line-height: var(--type-ui-leading); font-variant-numeric: tabular-nums; }
 .based-group-head { margin: 0; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
 .based-group-head > button {
   display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md); padding: 0 var(--space-2); border: 0;
@@ -186,7 +187,7 @@
 .based-object-link { color: var(--ink); text-decoration: underline; overflow-wrap: anywhere; }
 .based-action-strip {
   display: flex; align-items: center; min-width: 0; gap: var(--space-2);
-  overflow-x: auto; padding: var(--space-1); scroll-padding: var(--space-2);
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: var(--space-1); scroll-padding: var(--space-2);
 }
 .based-action-strip > * { flex: none; }
 /* Ein Menü am Titel teilt sich die verfügbare Breite mit den benachbarten Aktionen. */
@@ -285,14 +286,14 @@
 .based-quick-panel {
   position: fixed; inset: auto; margin: 0; padding: var(--space-1); background: var(--surface-card); color: var(--ink); border: 0;
   box-shadow: var(--shadow-menu); border-radius: var(--radius-xl); width: min(calc(var(--space-8) * 7), calc(100vw - var(--space-4)));
-  overflow-y: auto; overscroll-behavior: contain; text-align: left; white-space: normal; user-select: none;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; text-align: left; white-space: normal; user-select: none;
 }
 .based-quick-panel:popover-open { display: flex; flex-direction: column; }
 .based-quick-search { margin: var(--space-1); padding-inline: var(--space-2); background: var(--surface-raised); flex: none; color: var(--muted); }
 .based-quick-search input { flex: 1; min-width: 0; padding: 0; font: inherit; background: transparent; color: var(--ink); border: none; outline: none; }
 .based-quick-group, .based-quick-scope { font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-leading) var(--font-ui); color: var(--muted); padding: var(--space-1) var(--space-3); }
 .based-quick-scope { color: var(--ink-2); }
-.based-quick-list { overflow-y: auto; overscroll-behavior: contain; max-height: calc(var(--space-8) * 6); }
+.based-quick-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; max-height: calc(var(--space-8) * 6); }
 .based-quick-list:not(:empty) { min-height: var(--space-8); }
 .based-quick-line { gap: 0; }
 .based-quick-line[data-default] { margin-top: var(--space-1); }

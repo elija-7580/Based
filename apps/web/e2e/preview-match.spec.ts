@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expectComposerRows } from "./composer-rows.js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fillWorkspace, type FullWorkspace } from "./full-workspace.js";
 import { overflows } from "./layout-checks.js";
@@ -52,7 +53,7 @@ test("Voller Workspace: Home, Eingabefeld auf einer Kante mit dem Inhalt und ohn
   await shoot(page, "home", browserName);
 });
 
-test("Eingabefeld auf Home mit verbundenem Modell: Knöpfe in einer Zeile unter dem Text, kurzer Name, Denkstufe nur mit „Show agent details“", async ({ page, context, browserName }) => {
+test("Eingabefeld auf Home mit verbundenem Modell: Modell über der Aktionszeile, kurzer Name, Denkstufe nur mit „Show agent details“", async ({ page, context, browserName }) => {
   await context.route("https://home.example/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const json = path.endsWith("/providers") ? { providers: [{ id: "chatgpt", ready: true, summary: "Test" }], model: { ready: true, ref: "chatgpt/auto", source: "plan" } }
@@ -66,15 +67,13 @@ test("Eingabefeld auf Home mit verbundenem Modell: Knöpfe in einer Zeile unter 
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
   await page.goto("/#home");
-  const model = page.getByTestId("home-planner").getByRole("button");
+  const field = page.locator(".home-dock .composer-field");
+  const model = field.getByRole("group", { name: "Message context" }).getByTestId("home-planner").getByRole("button");
   await expect(model).toHaveText("Auto");
   await model.click();
   await page.getByRole("option", { name: /^ChatGPT · Standard/ }).click();
   await expect(model).toHaveText("ChatGPT");
-  const field = page.locator(".home-dock .composer-field");
-  const middles = () => field.evaluate((el) => [...el.querySelectorAll("button")].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; }));
-  const m = await middles();
-  expect(Math.max(...m) - Math.min(...m)).toBeLessThanOrEqual(2);
+  await expectComposerRows(field);
   await shoot(page, "composer", browserName);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();

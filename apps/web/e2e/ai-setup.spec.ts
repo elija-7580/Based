@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inWorkspace } from "./persistent-workspace.js";
 
 // Einstieg mit KI: Modell verbinden, Team anstellen, Memories aus einem anderen Assistenten übernehmen, eine KI-App am
 // echten Based-Server anschließen. Der Anbieter (Mistral) wird im Browser abgefangen, die KI-App spielt der Test selbst.
@@ -191,11 +192,9 @@ test("Einstieg mit KI: Modell, Team, Kontext und eine KI-App am echten Server", 
 
 test("Kontext: abgebrochene Antwort nur mit ganzen Einträgen, mehr als 200 in zwei Runden", async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(90_000);
-  const dir = mkdtempSync(join(tmpdir(), "based-ai-context-"));
-  const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: SIZES[0]! });
-  await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
-  const page = ctx.pages()[0] ?? (await ctx.newPage());
-  try {
+  await inWorkspace(playwright[browserName], baseURL!, async page => {
+    await page.setViewportSize(SIZES[0]!);
+    await page.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
     await page.goto("/");
     await page.getByRole("button", { name: "Start on this device" }).click();
     await at(page, "welcome");
@@ -218,14 +217,13 @@ test("Kontext: abgebrochene Antwort nur mit ganzen Einträgen, mehr als 200 in z
     await look(page, "review-more", browserName);
     await button(page, "Leave out: Project p0 belongs to customer c0.").click();
     await button(page, "Save 199 memories").click();
+    // The local worker writes each reviewed memory before returning to the input step.
+    await answer.waitFor({ state: "visible" });
     await expect(page.getByTestId("setup-memories")).toContainText("Saved 199 memories from ChatGPT. 30 more to look at.");
     await button(page, "Look at 30 things").click();
     await expect(page.getByTestId("setup-facts")).toContainText("Project p200 belongs");
     await button(page, "Save 30 memories").click();
     await expect(page.getByTestId("setup-memories")).toContainText("Saved 30 memories from ChatGPT. Ask the next assistant");
     await expect(answer).toHaveValue("");
-  } finally {
-    await ctx.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });

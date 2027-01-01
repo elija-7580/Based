@@ -10,7 +10,7 @@ import { calendarStore } from "../calendar/store.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { keepSame } from "../shell/shellState.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { RELATION_CHOICES } from "@based/brain/crm/types";
+import { RHYTHMS, RELATION_CHOICES } from "@based/brain/crm/types";
 import type { AddEntryResult, CompanyItem, Created, CustomersOverview, Encounter, LinkResult, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
 import { companyNameFromDomain, domainOfEmail, isCompanyDomain, isPersonalDomain, normalizeDomain, normalizeEmail, personNameFromEmail } from "./domains.js";
 import { initial } from "./model.js";
@@ -18,8 +18,9 @@ import { initial } from "./model.js";
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Firmen, Personen und Pipelines; lädt neu, wenn sich Titel im Workspace ändern oder nach `reload()`. */
-export function useOverview(client: StoreClient, state: ShellState): { data: CustomersOverview | undefined; failed: boolean; reload: () => void } {
-  const [data, setData] = useState<CustomersOverview>();
+type Overview = CustomersOverview & { grouping?: { pipelineID: string; assignments: (readonly [string, readonly string[]])[] } };
+export function useOverview(client: StoreClient, state: ShellState, pipelineID?: string): { data: Overview | undefined; failed: boolean; reload: () => void } {
+  const [data, setData] = useState<Overview>();
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   const revision = useObjectRevision(client);
@@ -27,9 +28,9 @@ export function useOverview(client: StoreClient, state: ShellState): { data: Cus
     if (!state.ready) return;
     let live = true;
     setFailed(false);
-    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(keepSame(d)); }, () => { if (live) setFailed(true); });
+    client.customers<Overview>(pipelineID ? { op: "companyStages", pipelineID } : { op: "overview" }).then((d) => { if (live) setData(keepSame(d)); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, revision, tick]);
+  }, [client, state.ready, state.titles, revision, tick, pipelineID]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
   return { data, failed, reload };
 }
@@ -45,7 +46,7 @@ export function useCalendarEvents() {
 /** Teilnehmer der Termine als Begegnungen (für Vorschläge neuer Kontakte). */
 export function useEncounters(): Encounter[] {
   const events = useCalendarEvents();
-  return useMemo(() => events.flatMap((e) => (e.people ?? []).map((p) => ({ email: p.email, ...(p.name ? { name: p.name } : {}), title: e.title, atMs: e.startMs }))), [events]);
+  return useMemo(() => events.flatMap((e) => (e.people ?? []).map((p) => ({ email: p.email, ...(p.name ? { name: p.name } : {}), title: e.title, atMs: e.startMs, source: { kind: "calendar" as const, id: e.id } }))), [events]);
 }
 
 /** Zeile als Link: Klick navigiert in der App, ⌘-/Strg-Klick und Mittelklick bleiben beim Browser. */
@@ -177,12 +178,13 @@ function NewCompanyDialogContent({ client, onClose, onDone, data }: DialogProps 
 }
 
 export const NewContactDialog = guarded("NewContactDialog", NewContactDialogContent);
-function NewContactDialogContent({ client, onClose, onDone, company, data }: DialogProps & { onDone: (r: Created) => void; company?: { id: string; name: string } }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+function NewContactDialogContent({ client, onClose, onDone, company, data, suggestion }: DialogProps & { suggestion?: { name: string; email: string; context: string }; onDone: (r: Created) => void; company?: { id: string; name: string } }) {
+  const [name, setName] = useState(suggestion?.name ?? "");
+  const [email, setEmail] = useState(suggestion?.email ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [linkCompany, setLinkCompany] = useState(true);
+  const [linkCompany, setLinkCompany] = useState(!suggestion);
+  const [rhythm, setRhythm] = useState("");
   const normalized = normalizeEmail(email);
   const existing = normalized && data?.people.find(p => p.email?.toLowerCase() === normalized);
   const domain = normalized && domainOfEmail(normalized);
@@ -193,14 +195,14 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
     if (!ok || busy) return;
     setBusy(true);
     try {
-      onDone(await client.customers<Created>({ op: "createContact", name, email, linkCompany, ...(company ? { companyID: company.id } : {}) }));
+      onDone(await client.customers<Created>(suggestion ? { op: "acceptSuggestion", name, email, linkCompany, rhythm } : { op: "createContact", name, email, linkCompany, ...(company ? { companyID: company.id } : {}) }));
     } catch (e) {
       setError(message(e));
       setBusy(false);
     }
   };
   return (
-    <RecordForm onClose={onClose} onSubmit={() => void save()} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} {...(suggestion ? { subtitle: suggestion.context } : {})} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open person" : "Create person"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
       <>
         <BasedField label="Name" placeholder={normalized ? personNameFromEmail(normalized) : "Jane Doe"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
@@ -208,6 +210,8 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
           hint={existing ? `Already saved as ${personLabel(existing)}. No duplicate will be created.`
             : normalized && !name.trim() ? `Save as ${personNameFromEmail(normalized)}.` : "Optional. Enter a work address to link a company."}
           {...(badEmail ? { error: "Enter an address like jane@acme.com." } : {})} onEnter={() => void save()} />
+        {suggestion && !existing ? <BasedPicker label="Stay in touch" value={rhythm} onChange={setRhythm}
+          options={[{ id: "", label: "No reminder" }, ...RHYTHMS.map(r => ({ id: r.id, label: r.name }))]} /> : null}
         {!existing && !company && domain && isCompanyDomain(domain) ? (
           <BasedCheck label={match ? `Link to ${companyLabel(match)}` : `Create and link ${companyNameFromDomain(domain)}`}
             description={domain} checked={linkCompany} onChange={setLinkCompany} />

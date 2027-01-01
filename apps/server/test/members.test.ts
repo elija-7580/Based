@@ -444,7 +444,7 @@ it("only the owner manages admins; an account an admin could hold in hand names 
 });
 
 it("an admin gets neither shared secrets nor a shell on the server", () => {
-  for (const [method, path] of [["GET", "/contacts/v1/phone"], ["GET", "/github/v1/connection/webhook"], ["POST", "/coding/sessions"], ["GET", "/coding/sessions/:id/files"], ["POST", "/coding/sessions/:id/prompt"], ["GET", "/coding/history"], ["POST", "/coding/claude/login"]] as const) expect(ownerOnlyRoute(method, path), path).toBe(true);
+  for (const [method, path] of [["POST", "/beeper/v1/read"], ["GET", "/contacts/v1/phone"], ["GET", "/github/v1/connection/webhook"], ["POST", "/coding/sessions"], ["GET", "/coding/sessions/:id/files"], ["POST", "/coding/sessions/:id/prompt"], ["GET", "/coding/history"], ["POST", "/coding/claude/login"]] as const) expect(ownerOnlyRoute(method, path), path).toBe(true);
   for (const path of ["/coding/models", "/coding/claude", "/github/v1/connection", "/members/v1"]) expect(ownerOnlyRoute("GET", path), path).toBe(false);
 });
 
@@ -491,4 +491,37 @@ it.each(["admin", "member"] as const)("lets the %s delete their own account with
   expect((await call("GET", "/audit/v1", TOKEN)).json.entries.find((e: { action: string }) => e.action === "member_deleted_account")).toMatchObject({ actor: { label: "lena@example.org" }, detail: { role } });
   // Die Adresse ist wieder frei.
   expect((await join("lena@example.org", role)).token).toBeTruthy();
+});
+
+it("keeps a stable workspace identity across restarts and distinguishes accounts without exposing their login", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-scope-"));
+  const db = join(dir, "server.db");
+  try {
+    const first = server({ db });
+    const owner = (await first.call("GET", "/sync/v2/info", TOKEN)).json.scope;
+    expect(owner).toEqual({ workspaceID: expect.any(String), memberID: "owner", role: "owner" });
+    const ids = new Set([owner.memberID]);
+    for (const role of ["member", "member", "admin"] as const) {
+      const account = await first.join(`account${ids.size}@example.org`, role);
+      const { json } = await first.call("GET", "/sync/v2/info", account.token);
+      expect(json.scope).toEqual({ workspaceID: owner.workspaceID, memberID: expect.stringMatching(/^account-[a-f0-9-]+$/), role });
+      ids.add(json.scope.memberID);
+    }
+    expect(ids.size).toBe(4);
+    await first.close();
+    const again = server({ db });
+    expect((await again.call("GET", "/sync/v2/info", TOKEN)).json.scope).toEqual(owner);
+    await again.close();
+    expect((await server().call("GET", "/sync/v2/info", TOKEN)).json.scope.workspaceID).not.toBe(owner.workspaceID);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+it("keeps personal server connections separate from workspace administration", async () => {
+  const { call, join } = server();
+  const admin = await join("admin@example.org", "admin");
+  for (const path of ["/mail/v1/accounts", "/calendar/v1/accounts", "/connections/v1"]) {
+    expect((await call("GET", path, admin.token)).status, path).toBe(403);
+    expect((await call("GET", path, TOKEN)).status, path).toBe(200);
+  }
+  expect((await call("GET", "/members/v1", admin.token)).status).toBe(200);
 });

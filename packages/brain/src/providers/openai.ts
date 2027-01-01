@@ -131,7 +131,13 @@ export class OpenAIStream {
       const err = isObj(v.error) ? v.error : {};
       throw new HTTPFailure(int(err.code) ?? 500, str(err.message) ?? JSON.stringify(v.error));
     }
-    if (isObj(v.usage)) this.usage = { inputTokens: int(v.usage.prompt_tokens) ?? 0, outputTokens: int(v.usage.completion_tokens) ?? 0 };
+    if (isObj(v.usage)) {
+      const inputTokens = int(v.usage.prompt_tokens) ?? 0;
+      const details = v.usage.prompt_tokens_details;
+      const cached = isObj(details) ? int(details.cached_tokens) : undefined;
+      this.usage = { inputTokens, outputTokens: int(v.usage.completion_tokens) ?? 0,
+        ...(cached !== undefined && Number.isSafeInteger(cached) && cached > 0 && cached <= inputTokens && { cacheReadTokens: cached }) };
+    }
     const choice = Array.isArray(v.choices) ? v.choices[0] : undefined;
     if (!isObj(choice)) return false;
     this.hasChoice = true;

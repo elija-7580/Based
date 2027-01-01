@@ -136,3 +136,18 @@ it("E14-033: „Copied“ steht nur beim Ausschnitt, der kopiert wurde", async (
   ui.type("Search the log", "erste");
   expect(ui.text()).not.toContain("Copied");
 });
+
+it("groups repeated notices once and clears them on losing access", async () => {
+  h.activity.mockResolvedValue({ state: "ok", entries: [], more: false });
+  h.retention.mockResolvedValue(undefined);
+  const event = { id: "n1", rule: "success_after_failures" };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ status: "ok", notices: [event, event] }))
+    .mockResolvedValueOnce(Response.json({}, { status: 403 })));
+  ui = mount(<ActivityLogSection {...props} />);
+  await settle();
+  await settle();
+  expect(ui.text()).toContain("Groups in the last 24 hours: 1");
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  expect(ui.text()).not.toContain("Successful sign-in");
+});

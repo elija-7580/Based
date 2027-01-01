@@ -12,7 +12,7 @@ import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectData, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
 export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
@@ -60,6 +60,7 @@ export type AgentAction =
   | { op: "undoAssign"; rowID: string; back: AssignBack }
   | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
+  | { op: "setPersonalIssue"; id: string; personal: boolean }
   | { op: "assignIssue"; id: string; to: Assignee }
   | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
@@ -120,7 +121,7 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string; createLead?: boolean }
   | { op: "messageProject"; id: string; runID?: string; text: string; useOpenCode?: boolean; expected: { agentID: string; squadID?: string; replyTo?: string } }
-  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string };
+  | { op: "updateProject"; id: string; patch: { lead?: { agentID: string; squadID?: string } | null; name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string };
     /** Stand der geänderten Felder, den der Mensch vor sich hatte; weicht er ab, wird nichts geschrieben. */ expected?: Extract<AgentAction, { op: "updateProject" }>["patch"] }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
   | { op: "trashProject"; id: string }
@@ -360,6 +361,7 @@ export class AgentHost {
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
       // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben
+      case "setPersonalIssue": return this.checked(() => s.setPersonalIssue(a.id, a.personal));
       case "assignIssue": return this.checked(() => s.assignIssue(a.id, a.to, "Review and propose a response."));
       case "callTranscribed": return this.routines.transcribed(a.id);
       case "callTasks": return domain.openCallTasks(this.store, a.email);

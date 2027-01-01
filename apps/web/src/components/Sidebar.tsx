@@ -37,7 +37,7 @@ import { AreaFamily, AreaName, useAreaColumnRoom, useAreaSubFilled } from "../sh
 import { CalendarPlaces, TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
 import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { resetSidebar } from "../shell/resetSidebar.js";
-import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
+import { applySidebar, isSidebarToggle, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
 import { IconView } from "@based/editor";
@@ -458,7 +458,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
             <Icon name="right" size={14} />
           </button>
           <span className="tree-icon" aria-hidden="true"><IconView icon={row.icon} fallback={<Icon name="teamspace" size={16} />} /></span>
-          <span className="tree-title">{row.name}</span>
+          <span className="tree-title" title={row.name}>{row.name}</span>
           <span className="tree-actions" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu
               hasChevron={false}
@@ -948,22 +948,32 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         aria-valuemax={SIDEBAR_MAX}
         aria-valuenow={width}
         tabIndex={0}
-        title={`Drag to resize · click to hide (${keyLabel("\\")})`}
+        title={`Drag to resize · Double-click to reset (${keyLabel("\\")} to hide)`}
         data-testid="sidebar-resize"
         onPointerDown={(e) => {
+          e.preventDefault();
           drag.current = { x: e.clientX, w: width };
+          document.documentElement.dataset.dragging = "";
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           if (drag.current) resize(drag.current.w + e.clientX - drag.current.x);
         }}
-        onPointerUp={(e) => {
-          const moved = drag.current ? Math.abs(e.clientX - drag.current.x) > 3 : true;
+        onPointerUp={() => {
           drag.current = undefined;
-          if (!moved) {
-            sidebarSize.setHidden(true);
-            setHidden(true);
-          }
+          delete document.documentElement.dataset.dragging;
+        }}
+        onPointerCancel={() => {
+          drag.current = undefined;
+          delete document.documentElement.dataset.dragging;
+        }}
+        onLostPointerCapture={() => {
+          drag.current = undefined;
+          delete document.documentElement.dataset.dragging;
+        }}
+        onDoubleClick={(e) => {
+          e.preventDefault();
+          resize(SIDEBAR_DEFAULT);
         }}
         data-arrow-nav="off"
         onKeyDown={(e) => {
@@ -1058,7 +1068,7 @@ function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kin
       }}>
       <span className="twisty" aria-hidden="true" />
       <span className="tree-icon" aria-hidden="true"><Icon name={appIcon(row.icon)} size={16} /></span>
-      <span className="tree-title">{row.name}</span>
+      <span className="tree-title" title={row.name}>{row.name}</span>
       <BasedMenu label={"Actions for " + row.name} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
         { label: "Open", onSelect: onOpen },
         { label: "Remove from sidebar", description: "Keep in Apps", onSelect: () => showSidebarApp(row.id, false) },
@@ -1139,7 +1149,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
           }}
         />
       ) : (
-        <span className="tree-title">{title}</span>
+        <span className="tree-title" title={title}>{title}</span>
       )}
       {p.libraryType && !p.renaming && <span className="tree-type" aria-hidden="true"><LibraryTypeBadge type={p.libraryType} /></span>}
       <span className="tree-actions">
@@ -1275,7 +1285,7 @@ function useMenuInWindow(ref: { current: HTMLElement | null }, at: { x: number; 
     observer.observe(el);
     return () => { window.removeEventListener("resize", measure); observer.disconnect(); };
   }, [ref, at.x, at.y]);
-  return { ...pos, maxHeight: "calc(100vh - var(--space-4))", overflowY: "auto" };
+  return { ...pos, maxHeight: "calc(100vh - var(--space-4))", overflowY: "auto", overscrollBehavior: "contain" };
 }
 
 /** „More“ in der Icon-Leiste: die Bereiche, die oben keinen Platz haben, als Menü neben dem Knopf. */

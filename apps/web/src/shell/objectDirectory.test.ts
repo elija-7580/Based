@@ -200,3 +200,27 @@ describe("Quick Find under load", () => {
     off();
   });
 });
+
+it("only stable Based events appear, with an all-day label and no device-only IDs", async () => {
+  const startMs = new Date(2028, 1, 17, 9).getTime();
+  const off = registerBuiltinObjectSources({
+    getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined,
+    agents: async () => ["workspace:42", "device:17", "caldav:12", undefined, "", "workspace:", "workspace: ", "workspace:42:rev", "workspace:42@invalid"].map(id => ({ id, title: "Lunora", startMs, allDay: true })),
+  } as unknown as StoreClient);
+  try {
+    const hits = await objectDirectory(() => undefined).search("lunora", undefined, undefined, undefined, { type: "event", titleOnly: false });
+    expect(hits).toMatchObject([{ title: "Lunora", link: "based://event/workspace%3A42", detail: expect.stringContaining("All day") }]);
+  } finally { off(); }
+});
+
+it("title-only file search ignores a folder match, and other kinds cannot crowd files out", async () => {
+  registerObjectSource({ type: "file", list: async () => [
+    { id: "1", title: "Lunora.pdf" }, { id: "2", title: "Minutes.pdf", detail: "Lunora" },
+  ] });
+  const unrelated = vi.fn(async () => Array.from({ length: 10 }, (_, n) => ({ id: String(n), title: "Lunora" })));
+  registerObjectSource({ type: "person", list: unrelated });
+  const dir = objectDirectory(() => undefined);
+  const hits = await dir.search("lunora", undefined, undefined, undefined, { type: "file", titleOnly: true });
+  expect(hits.map(h => h.title)).toEqual(["Lunora.pdf"]);
+  expect(unrelated).not.toHaveBeenCalled();
+});

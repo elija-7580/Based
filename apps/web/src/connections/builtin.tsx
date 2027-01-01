@@ -9,7 +9,7 @@ import { githubSourceFor } from "./githubSource.js";
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, oauthRefFor, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
 import { storeOwnApp } from "@based/brain/mcp";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";
@@ -20,7 +20,7 @@ import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
-import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
+import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolAccess, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
 import { missingCalendar } from "./linkedAccounts.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
@@ -313,6 +313,8 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
 }
 
 function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(message?: string): void }) {
+  const runtime = useSyncExternalStore(rt.subscribe, rt.getState);
+  const current = runtime.connections.find(row => row.id === c.id);
   const [name, setName] = useState(c.name);
   const [url, setURL] = useState(c.data.url ?? "");
   const [token, setToken] = useState("");
@@ -325,7 +327,7 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
   return (
     <ConnectionForm submit="Save" busy={busy} disabled={!name.trim()} onSubmit={save}>
       <p className="t-desc" data-testid="mcp-access">
-        {c.data.transport === "http" ? "Remote MCP server" : "Local MCP process"} · {c.data.enabled ? c.data.exposeToAgents ? "Chat and permitted agents" : "Chat only" : "Paused"}
+        {c.data.transport === "http" ? "Remote MCP server" : "Local MCP process"} · {current ? toolAccess(runtime.status[c.id], current.data.enabled, current.data.exposeToAgents, current.data.catalogID === "google-drive" ? rt.serverDrive(c.id) : undefined) : "Disconnected"}
         {c.data.transport === "http" && c.data.auth === "oauth" && c.data.url ? " · " + hostOf(c.data.url) : ""}
       </p>
       <BasedField label="Name" value={name} onChange={setName} required disabled={busy} {...(error ? { error } : {})} />

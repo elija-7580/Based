@@ -6,6 +6,7 @@ import { BasedButton, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Row } from "../screens/settings/parts.js";
 import { agentMail, type AgentMail } from "../shell/agentMail.js";
+import { copyText } from "../shell/copyText.js";
 import { syncConfig } from "../shell/storage.js";
 
 const OFF = "off";
@@ -29,7 +30,7 @@ export function AgentMailRow() {
       ? "Send or forward mail here from an account you connected. It lands in your conversation, and so does the answer."
       : "Give it an address, then forward it mails or write to it from any mail app."}>
       {address ? <BasedButton label={copied ? "Copied" : "Copy"} ariaLabel="Copy address" variant="ghost"
-        onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(true), () => setError("Could not copy the address."))} /> : null}
+        onClick={() => void copyText(address).then((ok) => ok ? setCopied(true) : setError("Could not copy the address."))} /> : null}
       <BasedPicker label="Address of the main agent" brief value={address ?? OFF} onChange={choose}
         options={[{ id: OFF, label: "Off" }, ...state.choices.map((a) => ({ id: a, label: a }))]} />
     </Row>

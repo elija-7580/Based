@@ -13,11 +13,16 @@ function run(argv) {
   var dialog = Application.currentApplication();
   dialog.includeStandardAdditions = true;
   try {
-    var answer = dialog.displayDialog(JSON.parse(argv[0]), {
+    var request = JSON.parse(argv[0]);
+    ObjC.import("AppKit");
+    var front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+    if (ObjC.unwrap(front.bundleIdentifier) !== request.app) return "no";
+    var pid = front.processIdentifier;
+    var answer = dialog.displayDialog(request.message, {
       withTitle: "Based · Desktop access", buttons: ["Deny", "Allow once"],
       defaultButton: "Deny", cancelButton: "Deny", givingUpAfter: 45
     });
-    if (!answer.gaveUp && answer.buttonReturned === "Allow once") return "yes";
+    if (!answer.gaveUp && answer.buttonReturned === "Allow once") return String(pid);
   } catch (_) {}
   return "no";
 }
@@ -36,12 +41,14 @@ function run(argv) {
     return app.processIdentifier;
   }
   var pid = front();
+  if (pid !== request.pid) throw Error("changed process");
   var targets = system.applicationProcesses.whose({frontmost:true})();
   if (targets.length !== 1) throw Error("focus");
   var target = targets[0];
   function check() {
     if (target.unixId() !== pid || target.bundleIdentifier() !== request.app ||
         !target.frontmost() || front() !== pid) throw Error("focus");
+    if (target.windows.length !== 1) throw Error("ambiguous window");
     var window = target.windows[0];
     if (window.subrole() !== "AXStandardWindow" || window.sheets.length) throw Error("modal");
     return window;
@@ -155,7 +162,7 @@ else:
 
 export interface DesktopAdapter {
   platform: "darwin" | "linux";
-  confirm(message: string, signal?: AbortSignal): Promise<boolean>;
+  confirm(message: string, signal: AbortSignal | undefined, app: string): Promise<boolean>;
   control(request: { app: string; buttons: string[]; press?: string }, signal?: AbortSignal): Promise<string>;
 }
 
@@ -178,9 +185,24 @@ export function localDesktop(): DesktopAdapter | undefined {
     });
     return result.stdout.trim();
   };
+  // This stays inside the adapter. Neither the agent nor the caller supplies the PID.
+  let approved: { app: string; pid: number } | undefined;
   return {
     platform,
-    confirm: async (message, signal) => await exec(true, message, signal) === "yes",
-    control: (request, signal) => exec(false, request, signal),
+    confirm: async (message, signal, app) => {
+      approved = undefined;
+      if (platform !== "darwin") return await exec(true, message, signal) === "yes";
+      const pid = Number(await exec(true, { message, app }, signal));
+      if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+      approved = { app, pid };
+      return true;
+    },
+    control: async (request, signal) => {
+      if (platform !== "darwin") return exec(false, request, signal);
+      const target = approved;
+      approved = undefined;
+      if (!target || target.app !== request.app) throw Error("No matching desktop approval");
+      return exec(false, { ...request, pid: target.pid }, signal);
+    },
   };
 }

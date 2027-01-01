@@ -15,20 +15,22 @@
 //   Ausnahmen: An- und Abmelden hält das Protokoll nie auf, und was in anderen Dateien liegt (Verbindungen, Mail), steht
 //   erst nach dem Erfolg da. Fehlt dort ein Eintrag, meldet das Log des Servers es sofort, und der nächste Eintrag, der
 //   gelingt, nennt die Lücke (`log_entries_missed`).
+import { createHash } from "node:crypto";
+import { noticeTool } from "./security-notifications.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { SqlDatabase, SqlValue } from "@based/sync";
-import { getRecord, isToolRequest, RUN_TYPE, type RunData } from "@based/brain";
+import { getRecord, isToolRequest, RUN_TYPE, type AgentRunnerOptions, type RunData } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { Logger } from "./log.js";
 import { error, type Caller, type RouteResult, type Router } from "./router.js";
 
 /** Was protokolliert wird, nach Bereich. Namen sind Teil des Exports: nur ergänzen, nie umbenennen. */
 export const AUDIT_ACTIONS = {
-  sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "account_deleted", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "two_factor_policy_changed", "two_factor_sign_out", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
+  sign_in: ["sign_in", "sign_in_failed", "access_locked", "sign_out", "account_created", "account_recovered", "account_reset", "account_deleted", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "two_factor_policy_changed", "two_factor_sign_out", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
   members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed", "member_deleted_account", "member_two_factor_removed"],
   devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked", "connection_added", "connection_changed", "connection_removed"],
   sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed", "booking_link_created", "booking_link_removed", "form_link_created", "form_link_removed"],
-  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_rules_changed", "run_redaction_changed"],
+  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_policy_blocked", "agent_rules_changed", "run_redaction_changed"],
   log: ["log_exported", "log_export_stopped", "log_retention_changed", "log_entries_removed", "log_entries_missed", "content_exported", "mail_exported", "backup_restored"],
 } as const;
 export type AuditCategory = keyof typeof AUDIT_ACTIONS;
@@ -101,6 +103,10 @@ const TYPED = new Set(["person", "tool"]);
 export const atomically = <T>(audit: AuditLog | undefined, work: () => T): T => (audit ? audit.atomic(work) : work());
 
 type Scope = { actor: () => AuditActor; open: boolean };
+
+function requestKey(run: string, tool: string, id: string) {
+  return createHash("sha256").update(JSON.stringify([run, tool, id])).digest("hex");
+}
 
 export class AuditLog {
   private readonly scope = new AsyncLocalStorage<Scope>();
@@ -207,12 +213,12 @@ export class AuditLog {
    * Falsches Passwort. `login` nur, wenn es das Konto gibt: in das Feld der Adresse tippt mancher sein Passwort, und
    * eine unbekannte Eingabe hat deshalb im Protokoll nichts verloren.
    */
-  failedSignIn(login: string | undefined, step?: "second_factor" | "company") {
+  failedSignIn(login: string | undefined, step?: "second_factor" | "company", accountID?: string) {
     const t = this.now(), key = `${step ?? ""}\n${login ?? ""}`;
     const last = this.failures.get(key);
     // Geht die Uhr zurück, gilt die Pause nicht mehr. Und sie beginnt erst mit einem Eintrag, der wirklich dasteht.
     if (last !== undefined && t >= last && t - last < AUDIT_FAILURE_MS) return;
-    const seq = this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login } } : {}), ...(step ? { detail: { step } } : {}) });
+    const seq = this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login, ...(accountID ? { id: accountID } : {}) } } : {}), ...(step ? { detail: { step } } : {}) });
     if (seq !== undefined) this.failures.set(key, t);
   }
 
@@ -262,6 +268,19 @@ export class AuditLog {
     }
   }
 
+  guardAgentEngine(engine: AgentRunnerOptions["engine"]): AgentRunnerOptions["engine"] {
+    return request => {
+      const run = request.runID;
+      if (!run) return engine(request);
+      return engine({ ...request, policy: { ...request.policy, onPolicyBlock: (id, name) => {
+        const tool = noticeTool(name);
+        if (!id || !tool) return;
+        this.add("agent_policy_blocked", { actor: SERVER_ACTOR, target: { kind: "run", id: run },
+          detail: { tool, request: requestKey(run, tool, id) } });
+      } } });
+    };
+  }
+
   /** Wer diese Rückfrage eines Agenten erlaubt hat (für Freigaben, die daraus entstehen). */
   approver(runID: string): AuditActor | undefined {
     const r = this.db.all("SELECT * FROM audit_log WHERE action = 'agent_request_allowed' AND target_id = ? ORDER BY seq DESC LIMIT 1", [runID])[0];
@@ -274,14 +293,14 @@ export class AuditLog {
    * gemerkt wird, worauf ein Lauf wartet, und der erste Stand danach entscheidet. Rückgabe: Beobachten beenden.
    */
   watchApprovals(store: WorkspaceStore): () => void {
-    const waiting = new Map<string, { name: string; memories: boolean }>();
+    const waiting = new Map<string, { name: string; memories: boolean; request: string }>();
     const look = (id: string) => {
       const run = getRecord<RunData>(store, RUN_TYPE, id)?.data;
       if (run?.status === "needsYou" && run.approval) {
         // Läufe liegen immer direkt im Arbeitsbereich. Was ein Mitglied unter eine geteilte Seite schiebt, ist keiner,
         // und sein „Werkzeugname“ wäre freier Text im Protokoll.
         if (store.blocks.get(id)?.parent !== "w") return;
-        waiting.set(id, { name: /^[\w.:/-]{1,100}$/.test(run.approval.name) ? run.approval.name : "other", memories: run.approval.name === "remember" && !isToolRequest(run) });
+        waiting.set(id, { request: requestKey(id, run.approval.name, run.approval.scope?.id ?? run.approval.callID), name: /^[\w.:/-]{1,100}$/.test(run.approval.name) ? run.approval.name : "other", memories: run.approval.name === "remember" && !isToolRequest(run) });
         return;
       }
       const asked = waiting.get(id);
@@ -289,7 +308,7 @@ export class AuditLog {
       waiting.delete(id);
       const answer = run ? decision(run, asked) : "closed";
       this.add(answer === "allowed" ? "agent_request_allowed" : answer === "denied" ? "agent_request_denied" : "agent_request_closed",
-        { target: { kind: "run", id }, detail: { tool: asked.name } });
+        { target: { kind: "run", id }, detail: { tool: asked.name, ...(answer === "denied" ? { request: asked.request } : {}) } });
     };
     for (const id of store.blocks.keys()) look(id);
     return store.observe((change) => {

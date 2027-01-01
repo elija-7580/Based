@@ -95,7 +95,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} data-tip={`Select row (${visibleKeys("Shift+Space")})`} aria-label={`Select ${rowTitle(row)}`}
             // BSD-359: kein preventDefault – sonst setzt der Browser das Häkchen nach dem Klick zurück und die gewählte Zeile
             // zeigt ein leeres Kästchen; der Zustand kommt ohnehin aus `selected`.
-            onClick={(e) => onSelect(row, e.shiftKey, groupOfEl(e.currentTarget))} onChange={() => undefined} />
+            onClick={(e) => { if (e.shiftKey) globalThis.getSelection?.()?.removeAllRanges(); onSelect(row, e.shiftKey, groupOfEl(e.currentTarget)); }} onChange={() => undefined} />
         )}
         <button type="button" className="dbui-row-handle" aria-label="Row actions" tabIndex={-1} onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
       </div>

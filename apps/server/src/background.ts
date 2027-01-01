@@ -3,7 +3,7 @@
 
 import { derivedID, parseKey, type StoreChange } from "@based/core";
 import {
-  AgentStore, assess, getRecord, localBackend, MAIN_AGENT_ID, ModelEngine, needsWork, parseLayer, Permissions, PROJECT_TYPE,
+  AgentStore, assess, checkRunModel, getRecord, localBackend, MAIN_AGENT_ID, ModelEngine, needsWork, parseLayer, Permissions, PROJECT_TYPE,
   scheduleBudgetStop, TASK_TYPE, taskSafety, TaskRunner, usdToEUR,
   type ProjectData, type TaskBackend, type TaskData, type TaskEvent, type TaskView, type ValidPlan,
 } from "@based/brain";
@@ -138,6 +138,9 @@ export class BackgroundProjects {
         decisions: a.allowedStanding(MAIN_AGENT_ID, a.projects().find((p) => p.id === projectID)?.data.permissions) };
     };
     const fail = (error: string) => a.apply(id, { type: "fail", error });
+    // The configured planner may be shared across stores. Bind each stream to this
+    // task's metered reservation, including automatic reviews after delegation.
+    let reservation: { runID: string; model: string; cap: number | undefined } | undefined;
     const backend: TaskBackend = {
       ...local,
       planningContext: async () => context(),
@@ -145,12 +148,17 @@ export class BackgroundProjects {
         if (patch.reserveUSD != null) {
           const data = current();
           const main = a.main();
-          if (!data || data.runID !== runID) throw new Error("Project access changed");
+          if (!data || data.runID !== runID || !patch.reserveModel) throw new Error("Project access changed");
           if (main.perTaskEUR !== undefined && (patch.reserveUSD === "remaining"
             || (a.run(runID)?.data.costEUR ?? 0) + usdToEUR(patch.reserveUSD, main) > main.perTaskEUR)) {
             throw new Error("Task budget reached");
           }
+          const cap = checkRunModel(a.store, patch.reserveModel);
+          const run = a.updateRun(runID, patch);
+          reservation = run && { runID, model: patch.reserveModel, cap };
+          return run;
         }
+        if (patch.reserveUSD === null) reservation = undefined;
         return a.updateRun(runID, patch);
       },
       apply: async (_taskID, event: TaskEvent) => {
@@ -188,6 +196,13 @@ export class BackgroundProjects {
       const reviewing = data?.state === "delegated" && review?.state === "started";
       if (!data || (data.state !== "understanding" && !reviewing) || opts.tools.length
         || scheduleBudgetStop(a.main(), a.runs(), MAIN_AGENT_ID, this.now())) throw new Error("Background planning paused");
+      // Policy may have changed while awaiting the reservation. Never spend
+      // against a superseded limit or consume a ledger entry for a blocked call.
+      const model = provider.id + "/" + opts.model;
+      const held = reservation;
+      reservation = undefined;
+      if (!held || held.model !== model || held.runID !== data.runID || checkRunModel(a.store, model) !== held.cap)
+        throw new Error("Project model or budget changed. Review before retrying.");
       const key = "project:" + derivedID(id, data.serverRequest!, String(data.answers?.length ?? 0), reviewing ? "review" : "plan");
       if (!this.ledger.beginOnce(key, reviewing ? "review" : "plan")) throw new Error("Check the prior attempt");
       const timeout = AbortSignal.timeout(90_000);

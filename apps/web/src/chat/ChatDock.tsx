@@ -97,11 +97,9 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
   // A floating panel from a previous page must not cover Home when leaving
   // a full conversation. Keep intentional docking and wide split views.
   const atHome = route.name === "home" || (route.name === "page" && route.id === homePage);
-  const previous = useRef(route.name);
   useLayoutEffect(() => {
-    if (previous.current === "chat" && atHome && floats && open && !asked) setOpenSaved(false);
-    previous.current = route.name;
-  }, [route.name, atHome, floats, open, asked, setOpenSaved]);
+    if (atHome && floats && open && !asked) setOpenSaved(false);
+  }, [atHome, floats, open, asked, setOpenSaved]);
 
   const toChat = useCallback(() => {
     let left: () => void = () => undefined;
@@ -198,13 +196,17 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
         aria-valuenow={shown}
         tabIndex={0}
         onPointerDown={(e) => {
+          e.preventDefault();
           drag.current = { x: e.clientX, w: shown };
+          document.documentElement.dataset.dragging = "";
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           if (drag.current) resize(drag.current.w + drag.current.x - e.clientX);
         }}
-        onPointerUp={() => { drag.current = undefined; }}
+        onPointerUp={() => { drag.current = undefined; delete document.documentElement.dataset.dragging; }}
+        onPointerCancel={() => { drag.current = undefined; delete document.documentElement.dataset.dragging; }}
+        onLostPointerCapture={() => { drag.current = undefined; delete document.documentElement.dataset.dragging; }}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft") resize(shown + 24);
           else if (e.key === "ArrowRight") resize(shown - 24);

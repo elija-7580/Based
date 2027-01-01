@@ -54,7 +54,11 @@ describe("Chat über den Store-Worker", () => {
     const r = await a.client.chatTool("create_page", { title: "From agent", markdown: "one\n\ntwo" });
     expect(r.isError).toBe(false);
     await settle();
-    expect([...a.client.getState().titles.values()]).toContain("From agent");
+    const page = [...a.client.getState().titles].find(([, title]) => title === "From agent")![0];
+    const linked = await a.client.chatTool("open_link", { link: "based://page/" + page });
+    expect(linked.isError).toBe(false);
+    expect(linked.text).toContain("two");
+    expect((await a.client.chatTool("open_link", { link: "based://page/missing" })).isError).toBe(true);
     await a.client.chatSave(chat.id, 0, [{ type: "userMessage", text: "make it" }, { type: "toolUse", id: "c", name: "create_page", input: { title: "From agent" } }, { type: "toolResult", id: "c", output: r.text, isError: false }, { type: "usage", inputTokens: 10, outputTokens: 5, costUSD: 0.001, estimated: true }, { type: "result", text: "", isError: false }]);
     await settle();
     expect(a.client.getState().chats?.map((c) => c.title)).toEqual(["make it"]);

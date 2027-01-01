@@ -4,6 +4,7 @@
 // Einstellungen → Connections: dieselbe Liste wie im Bereich „Connections“ (ConnectionsScreen), ohne eigenen Kopf.
 // Ersetzt die getrennten Abschnitte „MCP servers“ und „Calendars“ (früher auf zwei Seiten).
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
+import { Beeper } from "../messenger/Beeper.js";
 import { ConnectionsScreen } from "./ConnectionsScreen.js";
 import { searchItems } from "./model.js";
 import { offerStatus, withoutBundled } from "./providers.js";
@@ -23,3 +24,5 @@ registerSettingsSection({ id: "connections", page: "connections", title: "Connec
   keywords: ["Calendar", "Google Calendar", "iCloud", "iCal", "ics", "webcal", "Events", "Agenda", "Mail", "Gmail", "Google", "Contacts", "Accounts", "Connected accounts"],
   // Ohne AI zeigt die Seite keine Werkzeuge und keine Modelle.
   aiKeywords: ["MCP servers", "Add a server", "GitHub", "Linear", "API key", "Anthropic", "OpenAI", "Claude plan", "ChatGPT", "Ollama"] });
+
+registerSettingsSection({ id: "beeper", page: "connections", title: "Beeper", order: 19, component: Beeper, keywords: ["Messenger", "Messages"] });

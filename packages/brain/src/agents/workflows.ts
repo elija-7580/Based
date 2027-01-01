@@ -3,8 +3,8 @@
 
 import { canonicalEqual, canonicalStringify, derivedID } from "@based/core";
 import { AgentBrain } from "../agentbrain/store.js";
-import { isAgentRole, planProgress, validatePlan, type AgentPlanData, type AgentRole, type PlanNode } from "./graph.js";
-import { getRecord, MAIN_AGENT_ID, PROJECT_TYPE, updateRecord, type AgentData, type ProjectData, type Rec } from "./records.js";
+import { computeWaves, isAgentRole, isReadOnlyRole, planProgress, validatePlan, type AgentPlanData, type AgentRole, type PlanNode } from "./graph.js";
+import { getRecord, MAIN_AGENT_ID, SCHEDULE_TYPE, type ScheduleData, PROJECT_TYPE, updateRecord, type AgentData, type ProjectData, type Rec } from "./records.js";
 import type { AgentStore } from "./store.js";
 
 export interface ProjectWorkflowStep {
@@ -30,6 +30,7 @@ export interface ProjectWorkflowRef {
 }
 export type ProjectWorkflowAction =
   | { kind: "save"; planID: string; reviewed: ProjectWorkflowRef }
+  | { kind: "bind"; scheduleID: string; expected: ScheduleData; ref: ProjectWorkflowRef | null }
   | { kind: "disable"; ref: ProjectWorkflowRef }
   | { kind: "draft"; ref: ProjectWorkflowRef; projectID: string; agentID: string; goal: string };
 
@@ -106,8 +107,35 @@ export function validateWorkflowStart(store: AgentStore, plan: AgentPlanData) {
   return skills;
 }
 
+/** One scheduled execution keeps the routine's single budget, trigger and write target.
+ * Never merge different per-step skill grants into one execution. */
+export function routineWorkflow(store: AgentStore, schedule: ScheduleData, ref: ProjectWorkflowRef) {
+  if (!schedule.projectID || schedule.checkIn || schedule.conversation) throw new Error("Choose a project routine outside the main conversation.");
+  const { nodes, skills } = materialize(store, ref, schedule.projectID, schedule.agentID, schedule.prompt);
+  const grant = skills.get(nodes[0]!.id)!;
+  if (nodes.some(n => !canonicalEqual(skills.get(n.id), grant))) throw new Error("Steps with different skills need separate runs. Use a plan instead.");
+  const waves = computeWaves(nodes);
+  const steps = nodes.sort((a, b) => waves.get(a.id)! - waves.get(b.id)!).map(n =>
+    [n.id + " (" + n.role + "): " + n.title, ...(n.dependsOn ? ["After: " + n.dependsOn.join(", ")] : []),
+      ...(n.acceptance ?? []).map(item => "Acceptance criterion: " + item)].join("\n"));
+  const prompt = [schedule.prompt, "Complete these workflow steps in order:", ...steps].join("\n\n");
+  if (prompt.length > 8000) throw new Error("This workflow is too long for one routine. Use a plan instead.");
+  return { prompt, grant, readOnly: nodes.some(n => isReadOnlyRole(n.role)) };
+}
+
 export function changeProjectWorkflow(store: AgentStore, action: ProjectWorkflowAction) {
   if (store.store.isReadOnly) throw new Error("This workspace is read-only.");
+  if (action.kind === "bind") {
+    const schedule = getRecord<ScheduleData>(store.store, SCHEDULE_TYPE, action.scheduleID);
+    if (!schedule || !canonicalEqual(schedule.data, action.expected)) throw new Error("The routine changed. Review it again.");
+    const ref = action.ref;
+    if (ref) routineWorkflow(store, schedule.data, ref);
+    store.store.transact("Set routine workflow", tx => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, schedule.id, data => {
+      if (ref) data.workflow = ref;
+      else delete data.workflow;
+    }), { undoable: false });
+    return;
+  }
   if (action.kind === "draft") {
     const { ref, projectID, agentID, goal } = action;
     const { nodes } = materialize(store, ref, projectID, agentID, goal);

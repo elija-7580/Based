@@ -45,3 +45,16 @@ describe("GitHub-Issues als Board", () => {
     expect(issueRepos(s.tasks)).toEqual(["studio/app", "studio/site"]);
   });
 });
+
+it("keeps manual adoption visible across reassignment and respects removed links", () => {
+  const s = snap([task(1), task(2), task(3), task(4)]);
+  s.issueRows = [
+    { taskID: "t1", rowID: "r1", assigned: true },
+    { taskID: "t2", rowID: "r2", assigned: true, personal: true },
+    { taskID: "t3", rowID: "r3", assigned: false, personal: false },
+  ];
+  const labels = () => issueColumns(s, NOW, { personal: ["t3", "t4"] })[0]!.cards.map(c => c.personalLabel);
+  expect(labels()).toEqual(["Assigned to you", "Assigned to you · Added manually", undefined, undefined]);
+  s.issueRows[1]!.assigned = false;
+  expect(labels()[1]).toBe("Added manually");
+});

@@ -69,3 +69,25 @@ it("fasst zusammen, was gilt", () => {
   expect(policySummary({ v: 1, askBeforeChanges: true, groups: { mail: "ask", delete: "deny" }, rules: "deny based.create_page" }))
     .toBe("Blocked: Delete. Always asked: Every change, Send messages. 1 more rule for single tools.");
 });
+
+it("shows execution rules even without tool restrictions, including zero and blocked lists", () => {
+  const summary = policySummary({ v: 1, execution: { providers: [], models: ["claude/auto"], monthlyBudgetEUR: 0, subscriptionFallback: "chatgpt/auto" } });
+  expect(summary).toContain("Allowed providers: none.");
+  expect(summary).toContain("Allowed models: claude/auto.");
+  expect(summary).toContain("Monthly budget: €0.");
+  expect(summary).toContain("ChatGPT subscription");
+});
+
+it("discards a late policy read after sync revocation and stops it across workspace switches", async () => {
+  const client = fake(null);
+  const old = loadCompanyRules(client);
+  client.event(deny);
+  await old;
+  expect(create()).toBe("deny");
+
+  const late = loadCompanyRules(client);
+  const next = loadCompanyRules(fake(deny));
+  await expect(late).rejects.toThrow("workspace changed");
+  await next;
+  expect(create()).toBe("deny");
+});

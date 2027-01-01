@@ -138,14 +138,14 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
     content?.scrollTo({ top: 0 });
     panel?.scrollTo({ top: 0 });
   };
-  const here = <a href={"#" + routeToHash(route)} className="crumb-destination" onClick={e => go(e, route)}>{c.place ?? c.area}</a>;
+  const here = <a href={"#" + routeToHash(route)} className="crumb-destination" title={c.place ?? c.area} onClick={e => go(e, route)}>{c.place ?? c.area}</a>;
   return (
     <BasedPageHeader className="topbar area-topbar t-desc" testID="area-topbar" title={c.place ?? c.area}
       current={titled(route) ? <h1 className="area-title" {...(route.name === "library" ? { "data-route-focus": "", tabIndex: -1 } : {})}>{here}</h1> : here}
       history={<HistoryButtons history={history} />} path={
         (c.place ? [...(sideShown && named ? [] : [{ label: c.area, route: c.root }]), ...(c.mid ? [c.mid] : [])] : []).map((l) => (
           <span key={l.label} className="crumb">
-            <a className="crumb-link" aria-label={l.label} href={"#" + routeToHash(l.route)} onClick={e => go(e, l.route)}>
+            <a className="crumb-link" aria-label={l.label} title={l.label} href={"#" + routeToHash(l.route)} onClick={e => go(e, l.route)}>
               <span className="crumb-label">{l.label}</span>
             </a>
             <span className="crumb-sep" aria-hidden="true">/</span>

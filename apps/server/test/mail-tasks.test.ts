@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { createPage } from "@based/core";
+import { createPage, databaseOfRow, valueCase } from "@based/core";
 import { createContact } from "@based/brain/crm";
 import { AgentStore, createToolRequest, domain, delegateTask, MAIN_AGENT_ID } from "@based/brain";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
@@ -100,7 +100,8 @@ it("links a conversation to a person or page by hand and makes a plain task from
   const transport = new FakeMailTransport();
   const db = join(mkdtempSync(join(tmpdir(), "based-maillink-")), "workspace.sqlite");
   await transport.mailbox(ME).deliver({ from: "anna@example.org", subject: "Private subject", text: "Confidential details." });
-  const app = await startApp({ db, scheduleEvery: false, mail: { transport } });
+  const start = () => startApp({ db, scheduleEvery: false, mail: { transport } });
+  let app = await start();
   try {
     await app.mail.addAccount(accountInput());
     await until(async () => (await app.mail.accounts())[0]?.state === "connected");
@@ -122,18 +123,37 @@ it("links a conversation to a person or page by hand and makes a plain task from
     expect((await get(app.url + "/mail/v1/task-links?sourceID=" + encodeURIComponent(sourceID))).body).toEqual({ links: [{ ...at, sourceID, targetID: page.id }] });
 
     expect((await post(app.url + "/mail/v1/task", { ...at, title: " " })).status).toBe(400);
-    const task = await post(app.url + "/mail/v1/task", { ...at, title: "Answer Anna", due: "2026-12-24" });
+    const input = { ...at, title: "Answer Anna", due: "2026-12-24", priority: "High" };
+    expect((await post(app.url + "/mail/v1/task", { ...input, due: "2026-02-30" })).status).toBe(400);
+    expect((await post(app.url + "/mail/v1/task", { ...input, priority: "Bad" })).status).toBe(400);
+    const taskURL = app.url + "/mail/v1/task?op=mail_task_retry_12345";
+    const task = await post(taskURL, input);
+    expect((await post(taskURL, input)).body).toEqual(task.body);
     expect(task.status).toBe(200);
     expect(task.body!.sourceID).toBe(sourceID);
     const rowID = String(task.body!.rowID);
+    const props = databaseOfRow(store, rowID)!.properties;
+    const priority = props.find(p => p.name === "Priority")!;
+    const cells = store.blocks.get(rowID)!.values!;
+    expect(valueCase(cells[priority.id])?.[1]).toBe(priority.options!.find(o => o.name === "High")!.id);
+    expect(valueCase(cells[props.find(p => p.name === "Due")!.id])?.[1]).toMatchObject({ day: "2026-12-24", includeTime: false });
     expect(domain.objectRefOf(store, rowID)).toEqual({ type: "task", id: rowID });
     expect(domain.objectLinks(store)).toHaveLength(2);
     expect(new AgentStore(store).runs()).toHaveLength(0);
     expect(JSON.stringify([...store.blocks.values()])).not.toMatch(/Private subject|Confidential details|anna@example/);
 
+    await app.close();
+    app = await start();
+    expect(app.sync.store.blocks.get(rowID)?.values).toEqual(cells);
+    const lookup = app.url + "/mail/v1/task-links?sourceID=" + encodeURIComponent(sourceID);
+    const linked = (await get(lookup)).body!.links;
+    expect(linked).toHaveLength(2);
+    expect(linked).toContainEqual({ ...at, sourceID, targetID: rowID });
+    expect(linked).toContainEqual({ ...at, sourceID, targetID: page.id });
     // Gelöste Verbindung: die Kennung führt nicht mehr zur Unterhaltung.
-    domain.unlinkObjects(store, sourceID, page.id);
-    domain.unlinkObjects(store, sourceID, rowID);
+    domain.unlinkObjects(app.sync.store, sourceID, page.id);
+    expect((await get(lookup)).body!.links).toEqual([{ ...at, sourceID, targetID: rowID }]);
+    domain.unlinkObjects(app.sync.store, sourceID, rowID);
     expect((await get(app.url + "/mail/v1/task-links?sourceID=" + encodeURIComponent(sourceID))).body).toEqual({ links: [] });
   } finally { await app.close(); }
 });

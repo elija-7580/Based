@@ -14,7 +14,9 @@ const press = { app, buttons: ["Add"], press: "Add" };
 it("the JXA prompt denies by default, on timeout and on cancellation", () => {
   const displayDialog = vi.fn();
   const ask = () => runInNewContext(macConfirm + "\nrun(argv)", {
-    Application: { currentApplication: () => ({ displayDialog }) }, argv: [JSON.stringify("Allow?")],
+    ObjC: { import() {}, unwrap: (value: string) => value },
+    $: { NSWorkspace: { sharedWorkspace: { frontmostApplication: { bundleIdentifier: app, processIdentifier: 41 } } } },
+    Application: { currentApplication: () => ({ displayDialog }) }, argv: [JSON.stringify({ app, message: "Allow?" })],
   });
   displayDialog.mockReturnValueOnce({ buttonReturned: "Deny" });
   expect(ask()).toBe("no");
@@ -24,7 +26,7 @@ it("the JXA prompt denies by default, on timeout and on cancellation", () => {
   displayDialog.mockImplementationOnce(() => { throw new Error("cancel"); });
   expect(ask()).toBe("no");
   displayDialog.mockReturnValueOnce({ buttonReturned: "Allow once" });
-  expect(ask()).toBe("yes");
+  expect(ask()).toBe("41");
 });
 
 it("the JXA helper checks foreground identity, ambiguity, active controls, and modal state", () => {
@@ -37,12 +39,18 @@ it("the JXA helper checks foreground identity, ambiguity, active controls, and m
   const target = { unixId: () => 41, bundleIdentifier: () => app, frontmost, windows: [window] };
   const frontmostApplication = { bundleIdentifier: app, processIdentifier: 41, bundleURL: { path: "/Applications/Counter.app" } };
   const invoke = (request: object) => runInNewContext(macControl + "\nrun(argv)", {
-    ObjC: { import() {}, unwrap: (value: string) => value }, argv: [JSON.stringify(request)],
+    ObjC: { import() {}, unwrap: (value: string) => value }, argv: [JSON.stringify({ pid: 41, ...request })],
     $: { NSWorkspace: { sharedWorkspace: { frontmostApplication } } },
     Application: () => ({ applicationProcesses: { whose: () => () => [target] } }),
   });
   expect(JSON.parse(invoke({ app, buttons: ["Add"] }))).toEqual(["Add"]);
   expect(invoke(press)).toBe("pressed");
+  expect(perform).toHaveBeenCalledOnce();
+  // Another instance of the same bundle, or another window, cannot inherit approval.
+  expect(() => invoke({ ...press, pid: 42 })).toThrow("changed process");
+  target.windows.push({ ...window });
+  expect(() => invoke(press)).toThrow("ambiguous window");
+  target.windows.pop();
   expect(perform).toHaveBeenCalledOnce();
   children.push(button);
   expect(() => invoke(press)).toThrow();

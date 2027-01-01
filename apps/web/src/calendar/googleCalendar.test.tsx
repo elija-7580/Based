@@ -28,7 +28,7 @@ vi.mock("../desktop.js", async (original) => ({ ...(await original<typeof import
 vi.mock("../connections/oauth.js", () => ({ waitAtServer: wait, googleClientProblem: () => undefined }));
 
 const { caldavConnectionSource, caldavStore } = await import("./caldav.js");
-const { GoogleCalendarForm } = await import("./googleCalendar.js");
+const { GoogleCalendarForm, addGoogleCalendar } = await import("./googleCalendar.js");
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
@@ -82,7 +82,7 @@ it("eine bestehende Google-Anmeldung bekommt den Kalender mit genau einer erneut
     expect(mail.refresh).toHaveBeenCalled();
     // Der Kalender steht danach als Konto da und in Connections in derselben Zeile wie das Postfach.
     const rows = caldavConnectionSource().items();
-    expect(rows).toMatchObject([{ id: "caldav:google-a1", offerID: "caldav:google", account: "ann@example.org", state: "configured", stateText: "Google Calendar · read and write" }]);
+    expect(rows).toMatchObject([{ id: "caldav:google-a1", offerID: "caldav:google", account: "ann@example.org", state: "configured", stateText: "Google Calendar" }]);
     const gmail: ConnectionItem = { id: "mail:a1", offerID: "mail:google", account: "ann@example.org", group: "accounts", name: "Ann", icon: "mail", state: "connected", actions: [{ id: "remove", label: "Remove", danger: true, run: async () => undefined }] };
     const merged = mergeAccounts([gmail, ...rows]);
     expect(merged).toHaveLength(1);
@@ -155,4 +155,30 @@ it("ein gestörtes Konto unter mehreren nennt seinen Grund, die anderen bleiben 
   mail.state.accounts = [];
   for (const fn of mail.listeners) fn();
   await vi.waitFor(() => expect(caldavStore().getState().accounts.map((a) => a.id)).toEqual(["c9"]));
+});
+
+it("does not confirm a Google calendar when only a different mailbox has access", async () => {
+  mail.state.accounts = [MAIL];
+  const now = { accounts: [] as unknown[] };
+  serve(now);
+  vi.spyOn(window, "open").mockReturnValue({ location: { replace: vi.fn() }, close: vi.fn(), closed: false } as unknown as Window);
+  await caldavStore().load(true);
+  const request = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (new URL(String(input)).pathname.endsWith("/finish")) {
+      now.accounts = [{ ...GOOGLE, id: "other", mailbox: "other" }];
+      return Response.json({ account: MAIL });
+    }
+    return request(input as string, init);
+  });
+  await expect(addGoogleCalendar(MAIL.id)).rejects.toThrow("Calendar access was not confirmed");
+});
+
+it("does not report calendar success when consent worked but the selected account could not be read", async () => {
+  mail.state.accounts = [MAIL];
+  serve({ accounts: [], events: () => Response.json({ calendars: [], events: [], problems: [{ account: GOOGLE.id, message: "Unavailable" }] }) });
+  vi.spyOn(window, "open").mockReturnValue({ location: { replace: vi.fn() }, close: vi.fn(), closed: false } as unknown as Window);
+  await caldavStore().load(true);
+  await expect(addGoogleCalendar(MAIL.id)).rejects.toThrow("calendars could not be read");
+  expect(caldavConnectionSource().items()[0]?.state).toBe("reconnect");
 });

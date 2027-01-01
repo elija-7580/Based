@@ -122,3 +122,15 @@ describe("a key travels encrypted, or stays in the own network", () => {
     expect((await config.provider(choice())).id).toBe("compatible");
   });
 });
+
+it("previews the precise API route without enabling it or transferring its price to another provider", async () => {
+  const { modelPreview } = await import("./modelChoices.js");
+  const config = new AiConfig({ storage: { getItem: () => null, setItem: () => {} }, secrets: () => new SecretStore(memoryKV()) });
+  const choice = { kind: "openai" as const, model: "gpt-4.1", ref: "openai/gpt-4.1", usable: true, source: "server" as const };
+  const preview = modelPreview(config, choice);
+  expect(preview).toContain("Images: yes · Tools: yes · Context: 1,047,576 · Max output: 32,768");
+  expect(preview).toContain("2 USD input, 8 USD output");
+  expect(preview).toContain("OpenAI GPT-4.1 API model page (2027-01-01)");
+  expect(modelPreview(config, { ...choice, kind: "compatible", ref: "compatible/gpt-4.1" })).toContain("API price unknown");
+  expect(config.models().some(m => m.ref === choice.ref)).toBe(false);
+});

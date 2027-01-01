@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { parsePlanModel, type ComputeLevel } from "@based/brain";
+import { modelDetails, parsePlanModel, type ComputeLevel } from "@based/brain";
 import { providerInfo, type AiConfig, type ModelChoice, type ProviderKind } from "./aiConfig.js";
 
 export const routes = { auto: "Auto", low: "Fast", high: "Deep" } as const;
 const thinking: Record<string, string> = { low: "Low", auto: "Standard", high: "High" };
+
+export function modelPreview(config: AiConfig, choice: ModelChoice): string {
+  const access = providerInfo(choice.kind).viaServer ? "subscription" : config.isLocal(choice) ? "local" : "api";
+  const model = access === "subscription" ? config.planModel(choice)?.id ?? parsePlanModel(choice.model).model ?? "auto" : choice.model;
+  const details = modelDetails(choice.kind, model, access);
+  const supported = (value: boolean | null) => value === null ? "unknown" : value ? "yes" : "no";
+  const price = details.estimate;
+  const cost = price ? `API estimate per million tokens: ${price.input} USD input, ${price.output} USD output`
+    + (price.cachedInput !== undefined ? `, ${price.cachedInput} USD cached input` : "")
+    : access === "api" ? "API price unknown" : access === "subscription" ? "Subscription" : "Local";
+  return [
+    `Images: ${supported(details.images)}`, `Tools: ${supported(details.tools)}`,
+    `Context: ${details.contextTokens?.toLocaleString("en-US") ?? "unknown"}`,
+    `Max output: ${details.outputTokens?.toLocaleString("en-US") ?? "unknown"}`,
+    cost, details.source && `${details.source} (${details.asOf})`,
+  ].filter(Boolean).join(" · ");
+}
 
 export function modelText(config: AiConfig, choice: ModelChoice) {
   const { kind, model, ref } = choice;

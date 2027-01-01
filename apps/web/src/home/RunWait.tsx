@@ -26,5 +26,6 @@ export function RunWait({ run, now, running }: { run: RunData; now: number; runn
     here: runsHere(run),
     ...(running !== undefined ? { running } : {}),
   });
+  if (!queued && run.placement && run.deviceID) return <p className="t-desc run-wait">Assigned to {run.deviceID}. At assignment: {run.placement.reason}</p>;
   return text ? <p className="t-desc run-wait" role="status" data-testid="run-wait">{text}</p> : null;
 }

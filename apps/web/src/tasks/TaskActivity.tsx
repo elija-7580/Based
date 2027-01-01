@@ -158,13 +158,22 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
                     { label: "Delete", danger: true, onSelect: () => setRemoving(it.id) },
                   ]} /></span>}
                 </span>
-                {edits[it.id] !== undefined && !readOnly ? <>
-                  <BasedTextArea label="Edit comment" value={edits[it.id]!} onChange={(body) => setEdit(it.id, body)} rows={2} />
+                {edits[it.id] !== undefined && !readOnly ? <div className="task-activity-editing" onKeyDown={(e) => {
+                  if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+                  if (document.querySelector("dialog[open], [role=listbox], [role=menu]")) return;
+                  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!busy) setEdit(it.id); }
+                  else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!busy && edits[it.id]!.trim()) void change(it.id, commentBody(edits[it.id]!));
+                  }
+                }}>
+                  <BasedTextArea label="Edit comment" autoFocus value={edits[it.id]!} onChange={(body) => setEdit(it.id, body)} rows={2} />
                   <span className="task-activity-edit">
-                    <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setEdit(it.id)} />
-                    <BasedButton label="Save" variant="secondary" disabled={busy || !edits[it.id]!.trim()} onClick={() => void change(it.id, commentBody(edits[it.id]!))} />
+                    <BasedButton label="Cancel" variant="ghost" keys="Escape" disabled={busy} onClick={() => setEdit(it.id)} />
+                    <BasedButton label="Save" variant="secondary" keys="Mod+Enter" disabled={busy || !edits[it.id]!.trim()} onClick={() => void change(it.id, commentBody(edits[it.id]!))} />
                   </span>
-                </> : it.author === "me" ? <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
+                </div> : it.author === "me" ? <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
                   // Agenten und GitHub schreiben Markdown, eigene Kommentare sind Klartext mit Erwähnungen
                   : <AgentText text={it.body} />}
               </span>

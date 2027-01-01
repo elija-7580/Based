@@ -46,7 +46,13 @@ export function decisionDeck(snap: AgentSnapshot, project: string, rows = decisi
 export type Decision = ReturnType<typeof decisionDeck>["cards"][number];
 
 /** Keep the current group in view, even when a new high-priority decision arrives. */
-export function decisionPosition(cards: readonly Decision[], cursor: { key: string; next?: string | undefined }) {
+export function decisionPosition(cards: readonly Decision[], cursor: { key: string; successors?: readonly string[] }) {
   const index = cards.findIndex(c => c.row.key === cursor.key);
-  return index < 0 ? Math.max(0, cards.findIndex(c => c.row.key === cursor.next)) : index;
+  if (index >= 0) return index;
+  const positions = new Map(cards.map((c, i) => [c.row.key, i]));
+  for (const key of cursor.successors ?? []) {
+    const next = positions.get(key);
+    if (next !== undefined) return next;
+  }
+  return 0;
 }

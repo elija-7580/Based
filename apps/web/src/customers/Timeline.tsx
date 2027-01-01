@@ -11,6 +11,8 @@ import type { Route } from "../shell/router.js";
 import type { TimelineEvent } from "../worker/customers.js";
 import { conversationsWith, type Conversation } from "./conversations.js";
 import { dateLabel, fullDate, relativeTime } from "./model.js";
+import { usePrivateConversations, type PrivateConversation } from "../messenger/timeline.js";
+import { focusMessage } from "../messenger/session.js";
 import { RowLink } from "./parts.js";
 
 const EVENT_ICON: Record<TimelineEvent["kind"], IconName> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus", history: "edit" };
@@ -26,13 +28,14 @@ export interface TimelineRow {
   to?: Route | undefined;
   /** Geschriebener Eintrag: ein, zwei ganze Sätze, die umbrechen statt abzuschneiden. */
   written?: boolean;
+  source?: PrivateConversation["source"];
 }
 
 const eventRoute = (e: TimelineEvent): Route | undefined =>
   e.target?.kind === "call" ? { name: "call", id: e.target.id } : e.target?.kind === "page" ? { name: "page", id: e.target.id } : e.target?.kind === "customer" ? { name: "customer", id: e.target.id } : undefined;
 
 function talkRoute(c: Conversation): Route | undefined {
-  if (c.channel === "calendar") return { name: "calendar" };
+  if (c.channel === "calendar") return { name: "calendar", ...(c.eventID ? { event: c.eventID } : {}) };
   const ref = c.link ? parseObjectLink(c.link) : undefined;
   return ref?.type === "mail" ? { name: "mail", thread: ref.id } : undefined;
 }
@@ -44,7 +47,8 @@ export function timelineRows(events: readonly TimelineEvent[], talks: readonly C
   const rows: TimelineRow[] = events.filter((e) => !said(e)).map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e), ...(e.kind === "history" ? { written: true } : {}) }));
   talks.forEach((c, i) => {
     if (c.atMs > now) return; // nicht `upcoming`: das galt beim Laden, inzwischen kann der Termin gewesen sein (E8-024)
-    rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: talkRoute(c) });
+    rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: c.channel === "Beeper" && "source" in c ? { name: "notifications" } : talkRoute(c),
+      ...(c.channel === "Beeper" && "source" in c ? { source: (c as PrivateConversation).source } : {}) });
   });
   return rows.sort((a, b) => b.atMs - a.atMs);
 }
@@ -85,7 +89,8 @@ export function Timeline({ events, emails, name, now, max = 30, onNavigate }: { 
     // `key` steht für die Adressen (neues Array bei jedem Render)
   }, [of]);
   // Nicht `now`: das rückt nur jede Minute vor, eine eben verschickte Mail stünde so lange noch in der Zukunft.
-  const rows = useMemo(() => timelineRows(events ?? [], talks?.items ?? [], Math.max(now, Date.now())), [events, talks, now]);
+  const privateItems = usePrivateConversations(emails);
+  const rows = useMemo(() => timelineRows(events ?? [], [...talks?.items ?? [], ...privateItems ?? []], Math.max(now, Date.now())), [events, talks, privateItems, now]);
   const { shown, toggle } = useBasedShowMore(rows, max, "entries");
   if (!events) return <p className="t-desc" aria-busy="true">Loading…</p>;
   return (
@@ -102,7 +107,7 @@ export function Timeline({ events, emails, name, now, max = 30, onNavigate }: { 
               <time className="t-meta cust-col-time" dateTime={new Date(r.atMs).toISOString()} title={fullDate(r.atMs)}>{dateLabel(r.atMs, now)}</time>
             </>
           );
-          return <li key={r.key}>{r.to ? <RowLink to={r.to} onNavigate={onNavigate} label={r.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
+          return <li key={r.key}>{r.to ? <RowLink to={r.to} onNavigate={route => { if (!r.source || focusMessage(r.source)) onNavigate(route); }} label={r.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
         })}
       </ul>
       {toggle}

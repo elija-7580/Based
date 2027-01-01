@@ -95,10 +95,42 @@ export class SharedAccountsClient {
   private now() { return (this.o.now ?? Date.now)(); }
   private key() { const s = this.o.server(); return s ? `${s.url}\n${s.token}` : ""; }
 
+  // Also cover requests started before the first inventory refresh. Keep a generation
+  // so switching away and back cannot revive an earlier response.
+  private activeKey = "";
+  private generation = new AbortController();
+  private currentGeneration() {
+    const key = this.key();
+    if (key !== this.activeKey) {
+      const previous = this.generation;
+      this.activeKey = key;
+      this.generation = new AbortController();
+      previous.abort();
+    }
+    return this.generation.signal;
+  }
+
+  /** A multi-step sign-in must not install the old account's bindings after a switch. */
+  captureSession() {
+    const generation = this.currentGeneration();
+    return () => this.currentGeneration() === generation;
+  }
+
+  private async request(url: string, init: RequestInit) {
+    const generation = this.currentGeneration();
+    const signal = init.signal ? AbortSignal.any([generation, init.signal]) : generation;
+    const response = await (this.o.fetch ?? fetch)(url, { ...init, signal, redirect: "error", cache: "no-store" });
+    if (generation !== this.currentGeneration()) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error("This connection has changed. Try again.");
+    }
+    return response;
+  }
+
   private send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const s = this.o.server();
     if (!s) return Promise.reject(new Error("Connect your Based server first (Settings → Sync & server)."));
-    return (this.o.fetch ?? fetch)(`${base(s.url)}${path}`, {
+    return this.request(`${base(s.url)}${path}`, {
       method, headers: { Authorization: `Bearer ${s.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ?? AbortSignal.timeout(20_000),
     });
@@ -106,6 +138,7 @@ export class SharedAccountsClient {
 
   /** Nachsehen, was am Server liegt. Ohne `force` höchstens alle 30 Sekunden. */
   refresh(force = false): Promise<void> {
+    this.currentGeneration();
     if (this.key() !== this.checkedFor) { this.running = undefined; this.checkedAt = 0; if (this.checkedFor) this.set(NONE); }
     if (this.running) return this.running;
     if (!force && this.checkedAt && this.now() - this.checkedAt < FRESH_MS) return Promise.resolve();
@@ -173,8 +206,13 @@ export class SharedAccountsClient {
    */
   fetchFor(c: Pick<Connection, "id" | "data">): typeof fetch {
     const id = c.id, bound = { id, data: { ...c.data } }, server = base(this.checkedFor.split("\n")[0]!);
+    const original = this.find(bound);
     const check = () => {
-      if (base(this.o.server()?.url ?? "") !== server || !this.find(bound)) throw new Error("This connection has changed. Try again.");
+      const current = this.find(bound);
+      if (base(this.o.server()?.url ?? "") !== server || !original || !current || original.at !== current.at ||
+        original.auth !== current.auth || original.google?.accountID !== current.google?.accountID || original.google?.service !== current.google?.service) {
+        throw new Error("This connection has changed. Try again.");
+      }
     };
     return async (url, init) => {
       if ((init?.method ?? "GET") !== "POST" || typeof init?.body !== "string") return new Response(null, { status: 405 });
@@ -188,17 +226,22 @@ export class SharedAccountsClient {
       const r = await this.send("POST", message.method === "tools/call" ? withOperation(relay) : relay, {
         message, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
       }, init.signal ?? undefined);
+      check();
       if (!r.ok) {
         const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
         if (reply.signIn) {
           // Inzwischen gewechselt: die Antwort gilt nicht der Verbindung, die jetzt unter dieser Kennung steht.
+          check();
           if (asked !== this.key()) throw new Error(SHARED_SIGN_IN);
           this.set({ ...this.state, connections: this.state.connections.map((c) => (c.id === id ? { ...c, signIn: true } : c)) });
           throw new Error(SHARED_SIGN_IN);
         }
         throw new Error(reply.error ?? `HTTP ${r.status}`);
       }
-      return unwrap(r);
+      const response = await unwrap(r);
+      check();
+      if (asked !== this.key()) throw new Error("This connection has changed. Try again.");
+      return response;
     };
   }
 
@@ -211,7 +254,7 @@ export class SharedAccountsClient {
     if (!s) throw new Error("Connect your Based server first (Settings → Sync & server).");
     let r: Response;
     try {
-      r = await (this.o.fetch ?? fetch)(base(s.url) + (upload ? withOperation(at) : at), {
+      r = await this.request(base(s.url) + (upload ? withOperation(at) : at), {
         method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type || "application/octet-stream" } : {}) },
         ...(upload ? { body: upload } : {}), signal: AbortSignal.timeout(120_000),
       });

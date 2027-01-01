@@ -42,7 +42,7 @@
 .call-cite { color: inherit; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: var(--space-half); }
 .call-transcript { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .call[data-wide] .call-transcript { position: sticky; top: var(--space-4); max-height: calc(100vh - var(--space-8) * 2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); }
-.call-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-y: auto; }
+.call-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
 .call-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-lg); min-width: 0; }
 .call-line:focus-visible { outline-offset: calc(var(--marker-width) * -1); }
 .call-line[data-active] { background: var(--selected); }
@@ -59,6 +59,6 @@
 }
 .call-quote { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .call-quote p, .call-result { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.call-quote p { max-block-size: 28vh; overflow: auto; }
-.call-preview { max-block-size: 32vh; overflow-y: auto; }
+.call-quote p { max-block-size: 28vh; overflow: auto; overscroll-behavior: contain; }
+.call-preview { max-block-size: 32vh; overflow-y: auto; overscroll-behavior: contain; }
 .call-source { color: var(--ink); font-weight: var(--weight-heading); scroll-margin: var(--space-3); }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { causeOf, isAutomaticRun, type AgentStore, type Rec, type RunData } from "@based/brain";
+import { subscriptionFallback, parsePlanModel, causeOf, isAutomaticRun, type AgentStore, type Rec, type RunData } from "@based/brain";
 import type { UsageWindow } from "./plan-usage.js";
 
 export interface PlanReport {
@@ -25,7 +25,10 @@ export function checkQuota(report: PlanReport | undefined, now: number): Check {
   const unknown: Check = { state: "unknown", until: now + 30_000 };
   if (!report || !Number.isFinite(report.checkedAt) || report.checkedAt > now || report.checkedAt + FRESH_MS <= now) return unknown;
   // A scoped weekly limit (e.g. Opus) is not evidence that the whole account is exhausted.
-  const shared = report.windows.filter(w => /^(Session|5 hours|Week)$/.test(w.label));
+  const selected = report.model.startsWith("claude/") ? parsePlanModel(report.model.slice(7)).model : undefined;
+  const family = /^(?:claude-)?(opus|sonnet|fable)(?:-|$)/i.exec(selected ?? "")?.[1]?.toLowerCase();
+  const shared = report.windows.filter(w => /^(Session|(?:[1-9]|1[0-9]|2[0-4]) hours|Week)$/.test(w.label)
+    || (family && w.label.toLowerCase() === `week (${family})`));
   const windows = shared.filter(w => Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 100
     && (w.resetsAt === undefined || (Number.isFinite(w.resetsAt) && w.resetsAt > now)));
   if (!windows.length) return unknown;
@@ -35,7 +38,7 @@ export function checkQuota(report: PlanReport | undefined, now: number): Check {
   // Recheck, never assume that reaching a reset timestamp grants new capacity.
   const until = Math.min(report.checkedAt + FRESH_MS, ...full.map(w => w.resetsAt ?? Infinity));
   const provider = report.model.startsWith("claude/") ? "Claude" : "ChatGPT";
-  const limits = [...new Set(full.map(w => w.label === "Week" ? "weekly" : w.label === "Session" ? "session" : "5-hour"))];
+  const limits = [...new Set(full.map(w => w.label === "Week" ? "weekly" : w.label === "Session" ? "session" : w.label.startsWith("Week (") ? `weekly ${family}` : w.label.replace(" hours", "-hour")))];
   return { state: "exhausted", until, reason: `${provider} reached the ${limits.join(" and ")} ${limits.length > 1 ? "limits" : "limit"}.` };
 }
 
@@ -47,33 +50,41 @@ export class RoutineQuota {
     private readonly now: () => number, private readonly wake: () => void,
     private readonly recheckAt?: (at: number) => void) {}
 
-  ready({ id, data }: Rec<RunData>): boolean {
-    if (data.status !== "queued" || !checksPlan(data)) return true;
-    const model = data.modelRef ?? data.model;
-    if (model && !plan.test(model)) return true;
-    const key = JSON.stringify([model, data.account]);
+  private lookup(model: string | undefined, account: string | undefined) {
+    const key = JSON.stringify([model, account]);
     const now = this.now();
     const check = this.checks.get(key);
     if (!check || now < check.started || now >= (check.value?.until ?? check.started + FRESH_MS)) {
       for (const [k, old] of this.checks) if (now >= (old.value?.until ?? old.started + FRESH_MS)) this.checks.delete(k);
       const entry = { started: now };
       this.checks.set(key, entry);
-      void this.inspect(model, data.account).catch(() => undefined).then(report => {
+      void this.inspect(model, account).catch(() => undefined).then(report => {
         if (this.checks.get(key) !== entry) return;
         const matching = report && plan.test(report.model) && (!model || model === report.model)
-          && data.account === report.account ? report : undefined;
-        const complete = { ...entry, value: checkQuota(matching, this.now()), ...(matching && { model: matching.model }) };
+          && account === report.account ? report : undefined;
+        const value = checkQuota(matching, this.now());
+        const complete = { ...entry, value, ...(matching && { model: matching.model }) };
         this.checks.set(key, complete);
         // An automatic default that hits a limit stays on that subscription after a restart.
         if (!model && matching && complete.value.state === "exhausted") {
-          const bound = JSON.stringify([matching.model, data.account]);
+          const bound = JSON.stringify([matching.model, account]);
           if (!this.checks.has(bound)) this.checks.set(bound, complete);
         }
         this.wake();
       });
-      return false;
+      return;
     }
-    if (!check.value) return false;
+    return check.value && { value: check.value, model: check.model };
+  }
+
+  ready({ id, data }: Rec<RunData>): boolean {
+    if (data.status !== "queued" || !checksPlan(data)) return true;
+    const model = data.modelRef ?? data.model;
+    if (model && !plan.test(model)) return true;
+    const automatic = !model && !data.account && data.kind === "schedule" && !data.projectID && !data.parentID
+      && !data.pendingEffect && !data.writeTracking && !data.retryCount;
+    const check = this.lookup(model, data.account);
+    if (!check) return false;
     const waiting = data.result?.startsWith(WAIT);
     if (waiting || check.value.state === "exhausted") {
       // Runner selection can use a snapshot from before a cancellation or reassignment.
@@ -82,6 +93,19 @@ export class RoutineQuota {
         || current.account !== data.account || (current.modelRef ?? current.model) !== model
         || current.result !== data.result || !checksPlan(current) || current.retryCount !== data.retryCount
         || current.autoRetries !== data.autoRetries || current.projectID !== data.projectID) return false;
+    }
+    if (automatic && check.value.state === "exhausted" && check.model) {
+      const target = subscriptionFallback(this.agents.store, check.model);
+      if (target) {
+        const alternative = this.lookup(target, undefined);
+        if (!alternative) return false;
+        if (alternative.value.state === "available") {
+          const current = this.agents.run(id)?.data;
+          if (!current || current.kind !== data.kind || current.parentID || current.pendingEffect || current.writeTracking) return false;
+          // Bind before the runner claims the job. The next selection rechecks this exact plan.
+          return !!this.agents.updateRun(id, { modelRef: target, result: check.value.reason + " Using the approved alternative " + target + "." });
+        }
+      }
     }
     if (check.value.state === "exhausted" || (waiting && check.value.state === "unknown")) {
       const reason = check.value.state === "exhausted" ? check.value.reason : "The latest usage is unavailable.";

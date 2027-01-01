@@ -980,7 +980,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                 if (e.key === "Escape" && s.editing !== undefined) { stop(); cancelEdit(); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
-                {!showSettings && <div className="chat-contexts" role="group" aria-label="Message context">{context}{scope}
+                {!showSettings && <div className="chat-contexts">{context}{phone && scope}
                   {extras}
                   {!s.loading && <ContextRing events={s.events} selected={config.activeModel()?.ref} />}
                 </div>}
@@ -1005,9 +1005,9 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                   disabled={s.loading}
                   sendDisabled={(!s.ready || config.needsApproval()) && !worksWithoutModel(draft)}
                   list={<SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />}
-                  modelPicker={<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
+                  modelPicker={<>{!phone && scope}<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}
-                    setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: (kind) => { if (kind && !offline) setSetupKind(kind); openModelSettings(); } }} />}
+                    setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: (kind) => { if (kind && !offline) setSetupKind(kind); openModelSettings(); } }} /></>}
                   permission={<BasedPicker label="Permission" brief testID="chat-permission" options={permissionOptions} value={ai.settings.permission ?? "askEdits"}
                     onChange={(mode) => config.setPermission(mode as PermissionMode)} />}
                 />

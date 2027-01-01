@@ -176,8 +176,8 @@ describe("Kosten", () => {
     expect(priceFor("ollama/llama3.1")).toEqual({ input: 0, output: 0 });
     expect(priceFor("anthropic/claude-haiku-x")).toEqual({ input: 1, output: 5 });
     expect(priceFor("anthropic/claude-opus-x")).toEqual({ input: 5, output: 25 });
-    expect(priceFor("openai/gpt-4.1")).toEqual({ input: 3, output: 15 });
-    expect(estimateCost("openai/gpt-4.1", { inputTokens: 1_000_000, outputTokens: 100_000 })).toBeCloseTo(4.5);
+    expect(priceFor("openai/gpt-4.1")).toEqual({ input: 2, output: 8, cachedInput: 0.5 });
+    expect(estimateCost("openai/gpt-4.1", { inputTokens: 1_000_000, outputTokens: 100_000 })).toBeCloseTo(2.8);
     expect([formatTokens(950), formatTokens(1200), formatTokens(34_400), formatTokens(1_100_000)]).toEqual(["950", "1.2k", "34k", "1.1M"]);
     expect([formatCost(0), formatCost(0.0042), formatCost(0.129), formatCost(2.4)]).toEqual(["$0", "$0.0042", "$0.13", "$2.40"]);
   });
@@ -202,4 +202,22 @@ describe("httpErrorText (lesbare Anbieterfehler)", () => {
     expect(httpErrorText(401, "invalid key")).toBe("HTTP 401: invalid key");
     expect(httpErrorText(400, '{"error":{"message":"cut off')).toBe('HTTP 400: {"error":{"message":"cut off');
   });
+});
+
+it("only applies Anthropic cache rates to consistent inclusive token counts", () => {
+  const usage = { inputTokens: 100, outputTokens: 0 };
+  const cached = { ...usage, cacheReadTokens: 90 };
+  expect(estimateCost("anthropic/same", cached)).toBeLessThan(estimateCost("anthropic/same", usage));
+  expect(estimateCost("compatible/same", cached)).toBe(estimateCost("compatible/same", usage));
+  expect(estimateCost("anthropic/same", { ...cached, cacheWriteTokens: 11 })).toBe(estimateCost("anthropic/same", usage));
+});
+
+it("separates API price classes from local and subscription access for the same model name", () => {
+  const usage = { inputTokens: 100, outputTokens: 20 };
+  for (const provider of ["ollama", "apple", "chatgpt", "claude"]) {
+    expect(estimateCost(provider + "/gpt-5", usage)).toBe(0);
+  }
+  expect(estimateCost("openai/gpt-5", usage)).toBeGreaterThan(0);
+  expect(estimateCost("compatible/on-device", usage)).toBeGreaterThan(0);
+  expect(priceFor("small-provider/gpt-5")).toEqual(priceFor("openai/gpt-5"));
 });

@@ -60,6 +60,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Automationen finden (24. 12. 2026) | additiv: neue Zeitform im vorhandenen Textfeld `when` des Zeitplans, „every 2d 08:00“ (jeder n-te Kalendertag zur Uhrzeit, gezählt in Tagen seit 1970 in der Zone der Routine). Verworfene Routinen-Vorschläge eines Agenten (`suggestion`, `kind: routine`, `status: dismissed`) bleiben stehen (die jüngsten 200), statt nach 30 Tagen gelöscht zu werden, ebenso eingeschaltete, solange ihre Routine lebt und nachdem sie gelöscht wurde. Offene Routinen-Vorschläge eines Agenten werden nach 30 Tagen `resolved`. Die ID eines Zeitplans aus einem Vorschlag ist aus Vorschlag und `stateChangedAt` abgeleitet (zwei Geräte treffen denselben Record). Optionales Feld `dismissedBy: "agent"` am Vorschlag, wenn ein Agent ihn weggeräumt hat (zählt nicht als Nein) | ältere Apps können die Zeitform nicht lesen: sie zeigen die Routine und lassen sich dort nicht bearbeiten oder pausieren; ein schon gesetzter Termin läuft höchstens einmal, danach rechnen sie keinen nächsten. Ab dieser Fassung bleibt eine unbekannte Zeitform beim Bearbeiten stehen; nichts wird umgeschrieben |
 | Agent stumm (11. 12. 2026) | additiv: optionales Feld `mutedAgents` (Agenten-IDs) in `inboxPrefs`; deren „fertig“/„gescheitert“ legen keine Benachrichtigung an, „braucht dich“ schon | ältere Apps ignorieren das Feld und melden weiter alles; nichts wird umgeschrieben |
 | Drive: Dateien und Ordner (11. 12. 2026) | additiv: zwei neue Record-Arten unter „w“ – `driveFile` (`props.file`: `asset` als gewöhnlicher AssetRef, optional `folderID`, `starred`, `trashedAt`) und `driveFolder` (`props.folder`: optional `parentID`, `starred`, `trashedAt`); der Name steht in `text`. Die Bytes liegen im Dateispeicher des Syncs (SHA-256, wie Anhänge in Seiten) | ältere Apps lassen beide Arten unangetastet (ADR 0002); Sicherung und Archiv nehmen die Dateien über den AssetRef mit; nichts wird umgeschrieben |
+| Projektgespräche und Routinen (01. 01. 2027) | Ein Lauf mit `via: "project-comment"` verweist in `projectComment` auf Projektseite, Gespräch und Fingerabdruck des Startkommentars. Erst eine bestätigte Antwort wird als gewöhnlicher Seitenkommentar gepostet. Optional pinnt `workflow` am Zeitplan dieselbe Fassung wie am Lauf. | Nur neue oder ausdrücklich geänderte Records. Vor Verwendung alle ausführenden Clients aktualisieren. Ältere Runner prüfen die Bindungen nicht und können den ursprünglichen Zeitplan ohne Ablauf ausführen. |
 | Projektabläufe (29. 12. 2026) | Additiv am Projekt unter `workflows` liegen Fassungen mit Name, Version, geprüften Schritten und optionalem `disabled`. An Plan und Lauf verweist `workflow` über Quellprojekt, Name, Version und Fingerabdruck der Schritte auf die gewählte Fassung. Keine Freigaben oder Zugangsdaten. | Keine Migration. Ältere Clients kennen die erneute Prüfung bei Start eines solchen Entwurfs nicht. Vor Verwendung alle Clients aktualisieren. Bestehende Pläne und eingebaute Vorlagen bleiben unverändert. |
 | Agenten-Graph (11. 12. 2026) | additiv: optionale Felder am Lauf `dependsOn` (Lauf-IDs), `wave`, `role` (offene Aufzählung: orchestrator, advisor, implementer, reviewer, researcher), `planID`, `planNodeID`, `external` (Lauf eines Agenten außerhalb von Based, über MCP `create_run` eingetragen: kein Runner führt ihn aus oder meldet ihn als unterbrochen); neue Record-Art `agentPlan` (`props.plan`: Knoten mit `id`, `title`, `dependsOn`, `wave`, `role` …, gespeicherter Stand nur `draft`/`started`/`cancelled`). Läufe eines Plans haben IDs aus Plan und Knoten (`derivedID`), damit zwei Geräte nichts doppelt anlegen. Fortschritt wird gerechnet, nicht gespeichert. Am Projekt optional `contextPages` (Seiten-IDs des Kontext-Pakets). Budget des Plans (`budgetEUR`) wird gegen die gerechneten Kosten seiner Läufe geprüft; Vorlagen sind Code, kein Record | ältere Apps starten einen Lauf mit `dependsOn` sofort (sie kennen das Feld nicht) und melden einen laufenden `external`-Lauf ohne Lease als unterbrochen; Pläne lassen sie unangetastet; nichts wird umgeschrieben |
 | Agenten von außen an Aufgaben (28. 12. 2026) | additiv: optionales Feld `externalAgent` am Lauf (Anzeigename des Programms, z. B. „Claude Code“; nur mit `external`). `taskRowID` steht jetzt auch an externen Läufen, mit derselben Bedeutung wie an eigenen | ältere Apps zeigen an diesen Läufen den Hauptagenten als Namen; nichts wird umgeschrieben |
@@ -372,6 +373,8 @@ Ein konfigurierter Server mit Modell meldet seine frei gewählte Gerätekennung 
 
 Bei expliziter Gerätewahl liegen die Daten von `agentRun` in `props.deviceRun` und von `agentSchedule` in `props.deviceSchedule`. Beide tragen die Gerätekennung als `deviceID`. Ältere Runner sehen deshalb keinen gewöhnlichen Auftrag, den sie ohne Bindung starten könnten. Ohne Gerätewahl bleiben die bisherigen Felder `props.run` und `props.schedule` unverändert. Ein Wechsel ändert nur die bearbeitete Routine. Angelegte Läufe behalten ihre Gerätekennung. Zuweisungen aus dem Dialog schreiben den Zuständigen bei Gerätebindung nur an den Lauf, damit ein älterer Runner den Auftrag nicht nochmals aus dem Personenfeld erzeugt.
 
+Für eine optionale Projektgruppe enthält `agentProject` in `deviceGroup` eine Liste `devices` und optional die Kennung `tool` eines lokalen Coding-Agenten. Neue Gruppenaufträge benutzen ebenfalls `props.deviceRun`. Bis zur Zuteilung fehlt `deviceID`, sodass ältere Runner diesen Auftrag ignorieren. `placement` hält die gewählte Gruppe und den Grund der Entscheidung fest. Das Zielgerät meldet über `placement.waiting` optional ein aktuelles Hindernis und entfernt den Hinweis, sobald die Prüfung gelingt. Nur der Koordinator ergänzt die Gerätekennung. `agentDevice.checks` enthält vorübergehend für wartende Aufträge die Kennungen von Lauf und Projekt, den Prüfzeitpunkt in Unix-Millisekunden, die Bestätigungen für Projekt, Ordner und Werkzeug sowie die Zahl freier Plätze. Lokale Pfade und Werkzeuglisten werden in diesen Meldungen nicht übertragen. Bestehende Records brauchen keine Migration.
+
 Der verschlüsselte Peer-Sync speichert seine lokalen Fortschrittsmarken in bestehenden Metaeinträgen mit dem Präfix `peer.v1.`. Keine Änderung am Dateiformat oder an vorhandenen Workspace-Daten.
 
 Die optionale Python-Bibliothek liegt lokal unter `<db>.python/programs.sqlite` oder im gewählten privaten Verzeichnis. Sie enthält Namen, Quelltext und Revisionskennung. Die verschlüsselten Replay-Dateien und ihr Schlüssel liegen außerhalb der Workspace-Datei. Die normalen Aufträge und Chatverläufe können weiterhin Werkzeugargumente und Antworten enthalten. Siehe [Agentenausführung](architecture/device-runtime.md).
@@ -437,6 +440,12 @@ Neuer Record `agentPolicy` mit fester ID `00000000-0000-4000-8000-0000000c0a17` 
 `{ v: 1, askBeforeChanges?, groups?, rules?, updatedAt }` (`docs/server.md`, „Regeln für alle Agenten“). Er entsteht erst,
 wenn der Besitzer Regeln setzt. Verbindlich ist die Tabelle `agent_policy` des Servers, der Record ist ihr Abbild. Ältere
 Apps und Server behalten ihn, wenden ihn aber nicht an. Keine Migration.
+
+Seit 01.01.2027 kann `policy.execution` die optionalen Listen `providers` (Anbieterkennungen) und `models`
+(exakte Referenzen einschließlich Anbieter und gegebenenfalls Denkstufe) sowie `monthlyBudgetEUR` für die
+gemeinsame Reservierung aller Agentenläufe enthalten. Beide Listen gelten zugleich. Eine leere Liste sperrt alle,
+eine fehlende schränkt nicht ein. Beim Speichern über die Serverroute bewahrt ein fehlendes `execution` die bisherigen
+Grenzen, `execution: {}` hebt sie auf. Ältere Ausführungsgeräte setzen diese Grenzen nicht durch.
 
 ### 24.12.2026 · Datenbank zählt nicht auf Home
 
@@ -559,6 +568,17 @@ Absender, Kontonamen und Nachrichtentexte werden hier nicht gespeichert. Ältere
 weiter nutzen. Unbekannte Versionen oder Zustände werden nicht überschrieben. Das Lesen verändert keine
 bestehenden Aufgaben, Erinnerungen oder Dateien. Es gibt keine neue Tabelle und keine Migration.
 
+Seit 01.01.2027 kann `follow.confirmations` frühere Wartefristen enthalten. Jeder Eintrag hält
+Beginn und Fälligkeit der bisherigen Frist (`sinceMs`, `dueMs`), den manuell bestätigten Versandzeitpunkt
+(`sentMs`, jeweils Unix-Millisekunden) und optional die `runID` der Bestätigung fest. Erst die Bestätigung
+schreibt den Eintrag und setzt die nächste Frist auf derselben Aufgabe. Ohne Feld gibt es keine erfasste
+Versandbestätigung. Entwürfe und Nachrichtentexte werden hier nicht gespeichert.
+
+Das optionale Feld `follow.discardedAtDueMs` merkt die Fälligkeit der Erinnerung, deren Entwurf ausdrücklich
+verworfen wurde. Ein Zeitwert in Unix-Millisekunden unterdrückt nur den Vorschlag dieser Frist. Die Erinnerung
+bleibt aktiv. Verschieben oder bestätigter Versand entfernt die Markierung. Ohne Feld gilt der bisherige
+Ablauf. Ältere Clients können den Entwurf erneut vorschlagen, aber keinen Versand dadurch bestätigen.
+
 ### Lesestand des Tagesbriefings · 31.12.2026
 
 Ein erfolgreicher Hauptgesprächs- oder Check-in-Lauf kann im vorhandenen Run-Record ein optionales
@@ -590,3 +610,33 @@ Der Server legt bei der ersten Geräteübernahme lokal `server_run_claims` an (`
 `approved` markiert Schritte mit Freigabe. Beim nächsten Zugriff entfallen abgelaufene gewöhnliche Zusagen.
 Der Nachweis einer vergebenen Freigabe bleibt über deren Ablauf hinaus erhalten. Die Tabelle nimmt nicht am
 Abgleich teil. Bestehende Records und die Version der Workspace-Datei bleiben unverändert.
+
+## Workspace-Identität am 01.01.2027
+
+Im bestehenden Metadatenspeicher hält die Serverdatenbank unter `server.workspace.id` ihre einmal erzeugte UUID.
+Der TypeScript-Client speichert unter `sync.v2.scope` ein JSON-Paar aus Workspace- und Mitgliedskennung für die
+gebundene Serveradresse. Fehlt bei der ersten Verbindung die optionale Angabe `scope` in `/sync/v2/info`, bleibt der
+bisherige Weg erhalten. Meldet eine bereits gebundene Adresse später eine andere oder keine Identität, stoppt die
+Übertragung. Ein bestätigter Adresswechsel setzt die Bindung mit den bisherigen Cursorn zurück. Keine Änderungen
+am SQLite-Schema, keine Umschreibung von Records. [Modell und Grenzen](architecture/workspace-scope.md)
+
+### Lokale Bereiche und CRM im Web
+
+Der erste Speicherplatz verwendet die bisherigen Dateinamen und Schlüssel. Die Plätze zwei und drei verwenden
+getrennte Dateien und die Präfixe `w2-` und `w3-` für bereichsgebundene Einstellungen und Entwürfe. Der Parameter
+`workspace` wählt beim Laden einen Platz und verleiht keine Rechte. Vorhandene Dateien werden weder verschoben
+noch umgeschrieben. [Wechseltest](../apps/web/e2e/workspace-slots.spec.ts)
+
+Der CSV-Import kann die Textspalte `crmExternalID` bei Bedarf ergänzen. Sie hilft beim erneuten Zuordnen und
+ersetzt keine Record-ID. Bestehende Kontakte ohne diese Spalte bleiben lesbar. Das Serverprotokoll unterscheidet
+den neuen Ereigniswert `access_locked` von `sign_in_failed`. Frühere Fehlversuche werden nicht umgedeutet.
+
+### Serverseitige Zuordnung von Agentenaufträgen · 01.01.2027
+
+Der Server ergänzt beim Öffnen die lokale Tabelle `server_run_access` mit `CREATE TABLE IF NOT EXISTS`.
+Der Schlüssel besteht aus der Kennung des Laufs oder Zeitplans (`id`) und dem auslösenden Mitgliedskonto
+(`account`). Ein Widerruf (`revoked = 1`) bleibt über einen Neustart und eine erneute Beförderung hinweg erhalten.
+Neue Unteraufträge übernehmen die Zuordnungen ihrer Eltern und Zeitpläne in derselben SQLite-Transaktion wie die
+Records. Die Tabelle gehört zur Serversicherung. Sie wird weder an Geräte synchronisiert noch aus übertragenen
+Autorennamen rekonstruiert. Für alte Aufträge ohne Zuordnung gelten die bisherigen Prüfungen. Die Records und die
+Version der Workspace-Datei bleiben unverändert.

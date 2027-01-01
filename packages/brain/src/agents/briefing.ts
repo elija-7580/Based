@@ -13,6 +13,7 @@ import { companyVerdict } from "./companyPolicy.js";
 import { isConversationTurn } from "./conversation.js";
 import { Permissions } from "./permissions.js";
 import { getRecord, MAIN_AGENT_ID, SCHEDULE_TYPE, type ScheduleData } from "./records.js";
+import { waitsForUser } from "./taskState.js";
 import { AgentStore } from "./store.js";
 
 /** Only checkpoints and opaque fingerprints go on a successful run. Never cache the underlying mail or chat. */
@@ -152,7 +153,7 @@ export async function readBriefing(store: WorkspaceStore, runID: string, nowMs: 
     ...states.flatMap(s => [s.conflict?.key, s.followUp && ["due", "unknown"].includes(s.followUp.status)
       ? derivedID("follow", s.taskRowID, String(s.followUp.dueMs), s.followUp.status) : undefined].filter((x): x is string => !!x)),
     ...snapshot.runs.filter(r => r.data.status === "needsYou").map(r => derivedID("ask", r.id, r.data.approval?.callID ?? "")),
-    ...snapshot.tasks.filter(t => t.data.state === "question" || t.data.state === "proposal").map(t => derivedID("ask", t.id, String(t.data.updatedAt))),
+    ...snapshot.tasks.filter(t => waitsForUser(t.data)).map(t => derivedID("ask", t.id, String(t.data.updatedAt))),
     ...access.priorities.due.filter(d => d.dueMs <= nowMs).map(d => derivedID("due", d.rowID, String(d.dueMs))),
     ...sources.filter(s => s.gap).map(s => derivedID("gap", s.source, s.account, s.gap!)),
   ];

@@ -185,6 +185,8 @@ export interface MembersDeps { work: PasswordWork; members: MemberAccounts; acco
   enroll?: ((m: Member) => RouteResult) | undefined;
   /** Was andere Dateien zu einem Konto wissen (zweiter Faktor, Firmen-Login), für die Liste. */
   extra?: ((id: string) => Record<string, boolean | number>) | undefined;
+  /** Rollenwechsel oder Entfernung, innerhalb der Transaktion. */
+  onCutOff?: (id: string) => void;
   /** Das Konto wurde entfernt; `bySelf`: von der Person selbst gelöscht. */
   onRemoved?: ((id: string, bySelf: boolean) => void) | undefined;
   /** Die Person hat mit einem Einmal-Code ein eigenes Passwort gesetzt. */
@@ -208,6 +210,8 @@ export function memberOf(members: MemberAccounts, caller: Caller<unknown> | unde
 const CODING_READS = new Set(["/coding/agents", "/coding/models", "/coding/chatgpt", "/coding/claude"]);
 /** `path` ist das Muster der Route, nicht die Adresse der Anfrage. */
 export function ownerOnlyRoute(method: string, path: string): boolean {
+  // Die lokale Messenger-Verbindung gehört dem Besitzer, auch wenn Admins den Workspace verwalten.
+  if (path.startsWith("/beeper/v1/")) return true;
   if (path.startsWith("/agents/v1/picture-turns") || path === "/agents/v1/usage" || path === "/contacts/v1/phone" || path === "/github/v1/connection/webhook") return true;
   return path.startsWith("/coding/") && !(method === "GET" && CODING_READS.has(path));
 }
@@ -258,6 +262,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   };
   /** Konto endet oder wechselt die Rolle: Anmeldungen, selbst angelegte Zugänge, ausgestellte Codes und Links enden mit. */
   const cutOff = (m: Member): { signedOut: number; links: number } => {
+    deps.onCutOff?.(m.id);
     members.dropCodesBy(m.id);
     return { signedOut: signOutAll(m), links: share.endLinksOf(m.id) };
   };
@@ -550,7 +555,8 @@ export function registerMembers(router: Router, deps: MembersDeps) {
       }
       const found = attempt(req, `member-login\n${login}\n${password}`, "/account/v1/login", () => members.verify(login, password), login);
       if (found.ok) return deps.enroll?.(found.value) ?? second(req, found.value.id, code, "/account/v1/login") ?? signIn(found.value, name);
-      audit?.failedSignIn(login);
+      const current = members.byLogin(login);
+      audit?.failedSignIn(current?.login, undefined, current?.id);
       return denied(found, "Wrong email or password");
     },
   };

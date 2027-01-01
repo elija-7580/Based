@@ -610,6 +610,10 @@ function Row({ row, at, showLocation, inTrash, selected, dropping, onClick, onMe
   return (
     <li className="drive-row" role="row" aria-rowindex={at + 2} data-row-at={at} data-drive-row={it.id} data-name={it.name} data-kind={row.kind} data-selected={selected ? "" : undefined} data-drop={dropping ? "" : undefined}
       aria-selected={selected} draggable={!inTrash && !naming} onDragStart={(e) => onDragStart(e, it)} {...(drop ?? {})}
+      onClick={(e) => {
+        if (naming || (e.target as Element).closest("a, button, input, .drive-c-actions")) return;
+        onClick(e, it);
+      }}
       onContextMenu={(e) => { e.preventDefault(); onMenu(it, { x: e.clientX, y: e.clientY }); }}>
       <span className="drive-c-name" role="cell">
         {naming ? <span className="drive-open">

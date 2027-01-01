@@ -27,13 +27,13 @@
 .mail-reader-none { align-items: center; justify-content: center; }
 
 .mail-main[hidden], .mail-fill[hidden] { display: none; }
-.mail-fill { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-6); user-select: auto; -webkit-user-select: auto; }
+.mail-fill { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 0 var(--space-2) var(--space-6); }
 
 /* Zustände ohne Liste: leer, kein Server, Fehler */
 .mail-blank { align-items: center; justify-content: center; padding-bottom: var(--space-4); }
 .mail-blank > .mail-main { align-self: stretch; }
 /* Ohne Konto oder Server: wie jeder Bereich (Kopf, Leerzustand darunter), 14.12.2026 */
-.mail-blank.content { display: block; padding: var(--space-3) var(--space-6) var(--space-6); user-select: auto; -webkit-user-select: auto; }
+.mail-blank.content { display: block; padding: var(--space-3) var(--space-6) var(--space-6); }
 .mail-blank .mail-setup { max-width: none; margin: 0; }
 .mail-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); max-width: 26rem; text-align: center; padding: var(--space-5); }
 .mail-empty h1, .mail-empty p { margin: 0; }
@@ -95,7 +95,7 @@
 .mail-picked[data-pane] { width: auto; flex-direction: column; }
 .mail-picked[data-pane] .mail-picked-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); }
 .mail-picked { display: flex; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; flex-wrap: wrap; }
-.mail-picked-text { margin-right: auto; }
+.mail-picked-text { margin-right: auto; font-variant-numeric: tabular-nums; }
 .mail-row-skeleton, .mail-row-skeleton:hover { background: transparent; margin-bottom: var(--space-half); }
 .mail-row-dot { justify-self: center; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); }
 .mail-row[data-unread] .mail-row-dot { background: var(--ink); }
@@ -151,7 +151,7 @@
 .mail-reader-bar { flex: none; display: flex; align-items: center; min-height: var(--control-md); }
 .mail-reader-pos { margin: 0 var(--space-2) 0 var(--space-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mail-reader-tools { margin-left: auto; flex: none; display: flex; align-items: center; }
-.mail-reader-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) 0 var(--space-7); }
+.mail-reader-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-5) 0 var(--space-7); }
 .mail-reader-col { --mail-inset: var(--space-4); width: 100%; max-width: 46rem; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); }
 .mail-reader-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2) var(--space-3); padding: 0 var(--mail-inset); }
 .mail-reader-head > .page-assignment { flex: 1 1 100%; }
@@ -164,7 +164,7 @@
 .mail-message { min-width: 0; }
 /* Frühere Nachricht: eine Zeile ohne eigene Fläche */
 .mail-message[data-open="false"] {
-  display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-lg); padding: 0 var(--space-1) 0 var(--mail-inset); border-radius: var(--radius-md);
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-lg); padding: 0 var(--space-1) 0 var(--mail-inset); border: 1px solid transparent; border-radius: var(--radius-md);
   font-size: var(--type-ui-size); line-height: var(--type-ui-leading); color: var(--ink-2); cursor: default; transition: background var(--duration-fast) var(--ease-out);
 }
 .mail-message[data-open="false"]:hover { background: var(--surface-raised); }
@@ -218,7 +218,7 @@
 .mail-redirect-text { margin: 0; }
 .mail-redirect-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .mail-flag-icon { display: inline-flex; }
-.mail-source { margin: 0; max-height: 24rem; overflow: auto; padding: var(--space-3) 0; border: solid var(--line); border-width: 1px 0; font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); user-select: text; -webkit-user-select: text; cursor: text; }
+.mail-source { margin: 0; max-height: 24rem; overflow: auto; overscroll-behavior: contain; padding: var(--space-3) 0; border: solid var(--line); border-width: 1px 0; font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); user-select: text; -webkit-user-select: text; cursor: text; }
 .mail-reply { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--mail-inset); }
 /* „Connected“ der Unterhaltung: hinter einer Linie unter den Antwort-Knöpfen, ohne eigene Fläche */
 /* Nichts verbunden: weder Linie noch Abstand (Elija 24. 12. 2026: „schaut weird aus“) */
@@ -233,7 +233,7 @@
 .mail-form, .mail-composer[data-mode="new"] { max-height: calc(75dvh - 6.5rem); }
 /* Auf der Seite statt im Fenster: die Höhe unter Kopf und Titel gehört dem Formular, Knöpfe bleiben sichtbar. */
 .mail-fill .mail-form, .mail-fill .mail-composer[data-mode="new"] { max-height: calc(100dvh - 12rem); }
-.mail-form-fields { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
+.mail-form-fields { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
 /* Schreiben sieht aus wie Schreiben: ein Blatt mit Haarlinie, darin Zeilen ohne eigene Fläche mit leiser
    Beschriftung davor und der Text darunter. Wie im Composer von Chat und Home (`.composer-field input`) zeigt die
    Einfügemarke, wo geschrieben wird; die Zeilen zeichnen keinen eigenen Rahmen. */
@@ -374,7 +374,14 @@
 .mail[data-layout="split"] .mail-row-text { display: contents; }
 .mail[data-layout="split"] .mail-row-subject { grid-area: 1 / 1; }
 .mail[data-layout="split"] .mail-row-snippet { display: block; grid-area: 2 / 1 / 3 / -1; }
-.mail[data-layout="split"] .mail-row .mail-row-actions { display: none; }
+.mail[data-layout="split"] .mail-row .mail-row-actions {
+  inset: 0 0 0 auto;
+  padding-inline-start: var(--space-3);
+  background: linear-gradient(to right, transparent, var(--surface-raised) var(--space-3));
+}
+.mail[data-layout="split"] .mail-row[data-cursor] .mail-row-actions {
+  background: linear-gradient(to right, transparent, var(--selected) var(--space-3));
+}
 @media (hover: hover) {
   .mail[data-layout="split"] .mail-row-dot { display: block; }
   .mail[data-layout="split"] .mail-row .mail-row-select > :not(.mail-row-dot) { opacity: 0; }

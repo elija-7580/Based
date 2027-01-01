@@ -126,6 +126,9 @@ export class AuthGuard {
     return f ? Math.max(0, Math.ceil((f.lockedUntil - this.now()) / 1000)) : 0;
   }
 
+  /** Only the transition itself, without client identifiers or credentials. */
+  onLock?: () => void;
+
   private reject(client: string, mark: string, where: string) {
     const now = this.now();
     let f = this.failures.get(client);
@@ -140,6 +143,7 @@ export class AuthGuard {
     if (f.tokens.size < FAILURE_LIMIT) return;
     f.lockedUntil = now + LOCK_MS;
     f.since = now - FAILURE_WINDOW_MS; // nach der Sperre beginnt die Zählung neu
+    try { this.onLock?.(); } catch { /* Logging must never affect the decision. */ }
     this.log.warning("client locked", { client, seconds: LOCK_MS / 1000 });
   }
 

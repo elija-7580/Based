@@ -139,8 +139,9 @@ describe("BSD-138 based-server --local", () => {
   it("BSD-424: zweiter Start auf demselben Port löst den verwaisten ersten ab; fremder Port → klare Meldung", async () => {
     const home = mkdtempSync(join(tmpdir(), "based-stale2-home-"));
     const data = mkdtempSync(join(tmpdir(), "based-stale2-db-"));
-    const port = await new Promise<number>((resolve) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => resolve(p)); }); });
-    const start = (db: string) => {
+    // A bindet selbst einen freien Port. Eine Probe vor dem Prozessstart gäbe den Port
+    // für andere parallele Tests frei, während der Server noch lädt.
+    const start = (db: string, port: number) => {
       const child = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--local", "--port", String(port), "--db", join(data, db)], {
         cwd: serverDir,
         env: { ...process.env, HOME: home, BASED_TOKEN: "stale-token-0123456789", BASED_LOG_LEVEL: "warning", BASED_LOCAL_OWNER: "Based Next" },
@@ -150,15 +151,21 @@ describe("BSD-138 based-server --local", () => {
       child.stdout!.setEncoding("utf8").on("data", (d: string) => { out += d; });
       child.stderr!.setEncoding("utf8").on("data", (d: string) => { err += d; });
       const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-      const ready = async () => { for (let i = 0; i < 300 && !/BASED_LOCAL_READY/.test(out); i++) { if (child.exitCode !== null) break; await new Promise((r) => setTimeout(r, 100)); } return /BASED_LOCAL_READY/.test(out); };
+      const ready = async () => {
+        for (let i = 0; i < 300 && !/BASED_LOCAL_READY .*\n/.test(out); i++) { if (child.exitCode !== null) break; await new Promise((r) => setTimeout(r, 100)); }
+        const match = /BASED_LOCAL_READY (\{.*\})\n/.exec(out);
+        if (!match) throw new Error(`Server nicht bereit (Exit ${child.exitCode}): ${err}`);
+        return new URL((JSON.parse(match[1]!) as { url: string }).url);
+      };
       return { child, exited, ready, err: () => err };
     };
     try {
-      const a = start("a.sqlite");
-      expect(await a.ready()).toBe(true);
+      const a = start("a.sqlite", 0);
+      const port = Number((await a.ready()).port);
+      expect(port).toBeGreaterThan(0);
       // A ist verwaist (stdin bleibt offen, die App ist weg); B startet auf demselben Port
-      const b = start("b.sqlite");
-      expect(await b.ready()).toBe(true);
+      const b = start("b.sqlite", port);
+      expect(Number((await b.ready()).port)).toBe(port);
       expect(await a.exited).not.toBeNull();
       expect((await fetch(`http://127.0.0.1:${port}/health`)).ok).toBe(true);
       b.child.stdin!.end();
@@ -168,7 +175,7 @@ describe("BSD-138 based-server --local", () => {
       const foreign = createServer();
       await new Promise<void>((r) => foreign.listen(port, "127.0.0.1", () => r()));
       try {
-        const c = start("c.sqlite");
+        const c = start("c.sqlite", port);
         expect(await c.exited).not.toBe(0);
         expect(c.err()).toContain(`Port ${port} is already in use`);
         expect(foreign.listening).toBe(true);

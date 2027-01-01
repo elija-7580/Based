@@ -3,7 +3,7 @@
 
 // Neues Gerät verbinden (26.12.2026) gegen einen echten Server, mit zwei Geräten: scannen mit einer nachgestellten Kamera,
 // kurzer Code ohne Kamera, falsche Zahl, zweimal benutzter Code.
-import { expect, test, type BrowserContext, type BrowserType, type Page, type Route } from "@playwright/test";
+import { expect, test as base, type BrowserContext, type BrowserType, type Page, type Route } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +11,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import qrcode from "qrcode-generator";
 import { act, installShell, part } from "./native-shell.js";
+import { withWorkspaceOrigin } from "./persistent-workspace.js";
+
+// WebKit kann den lokalen Speicher eines früheren Geräts am selben Ursprung behalten.
+// Beide Geräte eines Tests teilen sich eine eigene Vorschau und einen frischen Server.
+const test = base.extend({
+  baseURL: async ({ baseURL, browserName }, use) => {
+    if (browserName === "webkit") await withWorkspaceOrigin(baseURL!, use);
+    else await use(baseURL);
+  },
+});
 
 const TOKEN = "e2e-add-device-token-0123456789abcdef";
 const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
@@ -18,8 +28,9 @@ const shots = process.env.BASED_SCREENSHOTS === "1";
 let server: ChildProcess, dir: string, serverURL: string;
 const open: BrowserContext[] = [];
 
-test.beforeAll(async ({ browserName, baseURL }) => {
-  const port = 20_000 + Number(new URL(baseURL!).port) + 5600 + (browserName === "webkit" ? 100 : 0);
+test.beforeEach(async ({ browserName, baseURL }, { parallelIndex }) => {
+  const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
+  const port = 20_000 + webPort + 5600 + parallelIndex + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dir = mkdtempSync(join(tmpdir(), "based-add-device-"));
   server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--web-url", baseURL!], {
@@ -28,7 +39,7 @@ test.beforeAll(async ({ browserName, baseURL }) => {
   await expect.poll(() => fetch(serverURL + "/health").then((r) => r.ok, () => false), { timeout: 25_000 }).toBe(true);
 });
 test.afterEach(async () => { for (const context of open.splice(0)) await context.close(); });
-test.afterAll(async () => {
+test.afterEach(async () => {
   if (server?.pid && server.exitCode === null) await new Promise<void>((done) => {
     server.once("exit", () => done());
     try { process.kill(-server.pid!, "SIGTERM"); } catch { server.kill(); }
@@ -74,6 +85,7 @@ async function connected(page: Page, theme: "light" | "dark" = "light") {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { (globalThis as { __copied?: string }).__copied = text; } } });
   }, { url: serverURL, token: TOKEN, theme });
   await page.goto("/#prefs-pair");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("button", { name: "Add device" }).click();
   const panel = page.getByTestId("tailnet-pairing");
   await expect(panel.getByRole("img", { name: "QR code for the new device" })).toBeVisible();
@@ -248,6 +260,7 @@ test("iPhone-App: „Scan with the new device“ steht nicht ohne den Code da (F
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { (globalThis as { __copied?: string }).__copied = text; } } });
   }, { url: serverURL, token: TOKEN });
   await page.goto("/#prefs-pair");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   type Item = { id: string; kind: string; label: string; value?: string; row?: { id: string; actions?: { id: string; label: string }[] } };
   const sections = async () => ((await part(page, "panel")) as unknown as { sections: { title?: string; items: Item[] }[] } | undefined)?.sections ?? [];
   const items = async () => (await sections()).flatMap((s) => s.items);

@@ -318,7 +318,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const found = await attempt(req, login, password, "/account/v1/login");
     if ("busy" in found) return found.busy;
     if (!found.ok) {
-      audit?.failedSignIn(login === account.state().login ? login : undefined);
+      audit?.failedSignIn(login === account.state().login ? login : undefined, undefined, "owner");
       return denied(found, "Wrong email or password");
     }
     const more = second(req, "owner", v.secondFactor, "/account/v1/login");
@@ -335,7 +335,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const code = v.code;
     const found = check(clientAddress(req), `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.hasRecoveryCode(login, code));
     if (!found.ok) {
-      audit?.failedSignIn(login === account.state().login ? login : undefined);
+      audit?.failedSignIn(login === account.state().login ? login : undefined, undefined, "owner");
       return denied(found, "Wrong email or recovery code");
     }
     // Mit zweitem Faktor braucht es zwei Dinge: diesen Code und einen aus der App (oder einen anderen Code der Liste).

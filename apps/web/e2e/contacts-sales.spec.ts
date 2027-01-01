@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { installMailFake } from "./mail-fake.js";
 import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -154,6 +155,11 @@ for (const theme of ["light", "dark"] as const) {
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /^Import people/ }).click();
     await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });
+    const preview = page.getByTestId("customers-import-review");
+    await expect(preview).toContainText("2 rows recognized · 1 skipped");
+    await expect(preview).toContainText("Jane Doe");
+    expect(await customers(page, { op: "overview" })).toMatchObject({ people: [], companies: [] });
+    await preview.getByRole("button", { name: "Import", exact: true }).click();
     await expect(page.getByTestId("trash-toast")).toContainText("2 contacts added, 1 skipped");
     await expect(page.getByTestId("customers-people").locator("li")).toHaveCount(2);
     const after = await customers<{ people: { name: string; title?: string; companyName?: string }[] }>(page, { op: "overview" });
@@ -198,9 +204,21 @@ for (const theme of ["light", "dark"] as const) {
     await expect(suggested.locator("li").nth(1)).toContainText("Mei Chen");
     await fits(page, "customers-screen");
     await shots(page, "suggested", theme, browserName);
-    await suggested.getByRole("button", { name: "Add Omar Haddad to People" }).click();
-    await expect(page.getByTestId("customers-notice")).toContainText("Omar Haddad added to People");
-    await expect(suggested.locator("li")).toHaveCount(1);
+    await suggested.getByRole("button", { name: "Review Omar Haddad" }).click();
+    const sources = suggested.getByRole("list", { name: "Sources" });
+    await expect(sources.getByRole("link", { name: "Kickoff with Acme" })).toHaveAttribute("href", /^#calendar\//);
+    await expect(sources.getByRole("link")).toHaveCount(2);
+    await expect(sources).toContainText("Calendar ·");
+    const form = page.getByTestId("customers-new-contact");
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(suggested.locator("li")).toHaveCount(2);
+    await suggested.getByRole("button", { name: "Review Omar Haddad" }).click();
+    const company = form.getByRole("checkbox", { name: /Link to Acme/ });
+    await expect(company).not.toBeChecked();
+    await company.click();
+    await expect(company).toBeChecked();
+    await form.getByRole("button", { name: "Create person" }).click();
+    await expect(page.getByTestId("customer-name")).toHaveText("Omar Haddad");
 
     // an der Person steht der nächste Termin
     const people = (await customers<{ people: { id: string; name: string; companyName?: string }[] }>(page, { op: "overview" })).people;
@@ -295,6 +313,8 @@ for (const theme of ["light", "dark"] as const) {
     const pipeline = page.getByTestId("sales-pipeline").first();
     await expect(pipeline.getByRole("heading")).toHaveText("Sales");
     await expect(pipeline).toContainText("11 deals");
+    await expect(pipeline).toContainText("100%");
+    await expect(pipeline.locator("div").filter({ has: page.getByText("Overdue steps", { exact: true }) }).locator("dd")).toHaveText("1");
     await expect(pipeline).toContainText("1 deal");
     const stages = await pipeline.locator("ul.group li").evaluateAll((items) => items.map((li) => [...li.querySelectorAll("strong, .cust-num")].map((e) => e.textContent)));
     expect(stages.map((s) => s[0])).toEqual(["Lead", "Qualified", "Demo", "Trial", "Negotiation"]);
@@ -303,12 +323,22 @@ for (const theme of ["light", "dark"] as const) {
     expect(Math.abs(numbers(await pipeline.getByTestId("sales-forecast").textContent()) - weighted)).toBeLessThanOrEqual(stages.length);
     await fits(page, "customers-screen");
     await shots(page, "sales", theme, browserName);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect.poll(() => pipeline.locator(".row.cust-static").first().evaluate(row => {
+      const area = row.getBoundingClientRect();
+      return row.querySelector("strong")!.getBoundingClientRect().width > 0 &&
+        [...row.querySelectorAll(".cust-num")].every(n => n.getBoundingClientRect().right <= area.right + 1);
+    })).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 820 });
 
     // Tastatur: j/k durch die Zeilen, Enter öffnet; „Open board“ führt zur Pipeline
     await page.keyboard.press("j");
     await expect(steps.locator("li a.row").first()).toBeFocused();
     await page.keyboard.press("j");
     await expect(steps.locator("li a.row").nth(1)).toBeFocused();
+    await pipeline.getByTestId("sales-sources").getByRole("button").click();
+    await page.getByRole("menuitem", { name: "Overdue", exact: true }).click();
+    await expect(pipeline.getByTestId("sales-source-deals").getByRole("link")).toHaveAttribute("href", "#page-" + first.rowID);
     await pipeline.getByRole("button", { name: "Open the Sales board" }).click();
     await expect(page.getByTestId("customers-pipeline")).toBeVisible();
     await expect(page.getByTestId("area-sidebar").getByRole("button", { name: /^Sales/ })).toHaveAttribute("aria-current", "page");
@@ -372,4 +402,80 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await expect(area.getByRole("button", { name: /^All people/ })).toHaveAttribute("aria-current", "page");
   await area.getByRole("button", { name: /^Companies/ }).click();
   await expect(page).toHaveURL(/#customers-companies$/);
+});
+
+test("Companies grouped by the selected board, filtered and restored", async ({ page }) => {
+  await open(page, "customers-companies");
+  const picker = page.getByTestId("companies-group");
+  await expect(picker).toHaveCount(0);
+  const add = (name: string) => customers<{ id: string }>(page, { op: "createCompany", name });
+  const a = await add("Northstar");
+  await add("Missing");
+  const hidden = await add("Archived");
+  await customers(page, { op: "update", id: hidden.id, patch: { archived: true } });
+  const pipeline = (name: string, stages: string[], tracks = "company") =>
+    customers<{ id: string; stages: { id: string }[] }>(page, { op: "createPipeline", name, stages, tracks });
+  const first = await pipeline("Acquisition", ["Intro", "Demo"]);
+  const second = await pipeline("Support", ["Onboarding", "Care"]);
+  await pipeline("Hiring", ["Interview"], "contact");
+  const entry = (p: typeof first, i: number, recordID = a.id) => customers<{ rowID: string }>(page,
+    { op: "addEntry", pipelineID: p.id, recordID, stageID: p.stages[i]!.id });
+  const deal = await entry(first, 1);
+  await entry(first, 0, hidden.id);
+  await entry(second, 0);
+  await open(page, "customers-people");
+  await open(page, "customers-companies");
+  const rows = page.getByTestId("customers-companies");
+  const choose = async (name: string) => {
+    await picker.getByRole("button").click();
+    await expect(page.getByRole("menuitem", { name: "Hiring" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await expect(rows.getByRole("heading")).toHaveCount(0);
+  await choose("Acquisition");
+  await expect(rows.getByRole("heading")).toHaveText(["Demo · 1", "Unassigned · 1"]);
+  await choose("Support");
+  await expect(rows.getByRole("heading")).toHaveText(["Onboarding · 1", "Unassigned · 1"]);
+  await choose("Acquisition");
+  await customers(page, { op: "saveDeal", rowID: deal.rowID, patch: { stage: "Intro" } });
+  await expect(rows.getByRole("heading")).toHaveText(["Intro · 1", "Unassigned · 1"]);
+  await page.getByPlaceholder("Search companies").fill("north");
+  await expect(rows.getByRole("heading")).toHaveText(["Intro · 1"]);
+  await rows.getByRole("link", { name: "Northstar" }).click();
+  await expect(record(page)).toBeVisible();
+  await page.goBack();
+  await expect(rows.getByRole("heading")).toHaveText(["Intro · 1"]);
+  await expect(page.getByPlaceholder("Search companies")).toHaveValue("north");
+  await expect(rows.getByRole("link", { name: "Northstar" })).toBeFocused();
+  await choose("No grouping");
+  await expect(rows.getByRole("heading")).toHaveCount(0);
+});
+
+test("Inbox suggestions use only the selected account and link to the original conversation", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 2 as const });
+  await open(page, "customers-sales");
+  await page.getByRole("button", { name: "Review inbox senders" }).click();
+  await page.getByTestId("sales-inbox").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "ann@work.example" }).click();
+  const suggestions = page.getByTestId("sales-suggested");
+  await suggestions.getByRole("button", { name: "Review Lena Hoffmann" }).click();
+  await expect(suggestions).not.toContainText("wort@lang.example");
+  await expect(suggestions.getByRole("link", { name: "Quarterly numbers are in" })).toHaveAttribute("href", /t-numbers/);
+  await expect(suggestions).toContainText("Mail ·");
+  expect(await customers(page, { op: "overview" })).toMatchObject({ people: [], companies: [] });
+  await page.getByTestId("customers-new-contact").getByRole("button", { name: "Create person" }).click();
+  await expect(page.getByTestId("customer-name")).toHaveText("Lena Hoffmann");
+});
+
+test("A sales next step creates a task linked to the deal", async ({ page }) => {
+  await open(page, "customers");
+  await customers(page, { op: "seed", companies: 4 });
+  await open(page, "customers-sales");
+  const steps = page.getByTestId("sales-attention");
+  await steps.getByRole("button", { name: /^New task for/ }).first().click();
+  await steps.getByLabel("Task title").fill("Follow up with buyer");
+  await steps.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(steps.getByRole("button", { name: "Open task" })).toBeVisible();
+  await steps.getByRole("button", { name: "Open task" }).click();
+  await expect(page).toHaveURL(/#page-/);
 });

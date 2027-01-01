@@ -17,7 +17,7 @@
 /* Schmale Fenster: Filter brechen um statt über die Fläche hinauszuragen (sonst schob sich die Fläche seitlich, 14.11.). */
 .lib-toolbar [role="toolbar"] { flex-wrap: wrap; height: auto; row-gap: var(--space-2); }
 .lib-toolbar [role="toolbar"] > * { flex-wrap: wrap; min-width: 0; max-width: 100%; }
-.lib-bulk { flex: none; background: var(--surface-raised); border-radius: var(--radius-lg); padding-inline: var(--space-2); }
+.lib-bulk { flex: none; background: var(--surface-raised); border-radius: var(--radius-lg); padding-inline: var(--space-2); font-variant-numeric: tabular-nums; }
 .lib-nocheck { display: inline-block; width: var(--icon-sm); height: var(--icon-sm); }
 
 .lib-table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -27,7 +27,7 @@
 }
 .lib-columns { flex: none; height: var(--space-6); color: var(--muted); border-bottom: 1px solid var(--line); border-radius: 0; }
 .lib-list { flex: 1; min-height: 0; }
-.lib-list .lib-row { border-bottom: 1px solid var(--line); border-radius: 0; cursor: default; }
+.lib-list .lib-row { border-bottom: 1px solid var(--line); border-radius: 0; cursor: pointer; }
 .lib-list .lib-row:hover { background: var(--surface-raised); }
 .lib-list .lib-row.selected { background: var(--selected); }
 .lib-check { display: inline-flex; align-items: center; justify-content: center; }
@@ -37,7 +37,7 @@
 button.lib-title:hover .lib-title-text { text-decoration: underline; text-underline-offset: 3px; }
 .lib-fav { display: inline-flex; color: var(--muted); flex: none; }
 .lib-kind, .lib-location { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-date { color: var(--muted); white-space: nowrap; text-align: right; }
+.lib-date { color: var(--muted); white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .lib-columns .lib-date { text-align: right; }
 .lib-empty { display: flex; justify-content: center; }
 .lib-failed { padding: var(--space-3) var(--space-2); }

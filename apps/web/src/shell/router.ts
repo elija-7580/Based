@@ -1,6 +1,7 @@
 // BSD-153: Navigation über schlichte Hash-Namen (#home, #graph, #prefs, #prefs-<seite>, #trash, #page-<id>; die claude.ai-
 // Vorschau kennt nur #name, „settings“ ist dort reserviert) mit eigenem Verlauf für Vor/Zurück.
 
+import { workspaceKey } from "./localWorkspace.js";
 import { backSteps } from "./backSteps.js";
 import { driveRouteFromHash, driveRouteToHash, type DriveRoute } from "../drive/route.js";
 
@@ -305,18 +306,19 @@ export interface TabsStorage {
 }
 
 const MAX_ENTRIES = 50;
-const TABS_KEY = "based.tabs";
+const TABS_KEY = workspaceKey("based.tabs");
 
 /**
  * Tabs im Browser: sessionStorage gehört zu genau diesem Browser-Tab (überlebt Neuladen, mehrere Browser-Tabs kommen
  * sich nicht in die Quere); localStorage hält den letzten Stand für ein neues Fenster.
  */
-export function browserTabsStorage(opts: { shared?: boolean } = {}): TabsStorage {
+export function browserTabsStorage(opts: { shared?: boolean; guestID?: string } = {}): TabsStorage {
   // BSD-202: ein Seitenfenster (`shared: false`) merkt sich seine Tabs nur für sich (sessionStorage), nie fürs nächste Fenster.
-  const shared = opts.shared ?? true;
+  const shared = !opts.guestID && (opts.shared ?? true);
+  const key = opts.guestID ? "based.guestTabs." + opts.guestID : TABS_KEY;
   const get = (s: () => Storage | undefined) => {
     try {
-      const raw = s()?.getItem(TABS_KEY);
+      const raw = s()?.getItem(key);
       return raw ? (JSON.parse(raw) as SavedTabs) : undefined;
     } catch {
       return undefined;
@@ -324,7 +326,7 @@ export function browserTabsStorage(opts: { shared?: boolean } = {}): TabsStorage
   };
   const put = (s: () => Storage | undefined, v: SavedTabs) => {
     try {
-      s()?.setItem(TABS_KEY, JSON.stringify(v));
+      s()?.setItem(key, JSON.stringify(v));
     } catch {
       // nur für diese Sitzung
     }
@@ -584,7 +586,10 @@ export class History {
   private go(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     const tab = this.active;
-    const at = opts.replace || sameStop(r, this.route) ? "replace" : opts.up || r.name === "home" ? returnTo(tab.entries, tab.index, r) : undefined;
+    // Aus dem Chat ist Home ein eigener Schritt: Zurück öffnet wieder dasselbe Gespräch.
+    // Explizites „up“ (etwa am Telefon) behält den Rückweg zur Liste.
+    const up = opts.up || (r.name === "home" && this.route.name !== "chat");
+    const at = opts.replace || sameStop(r, this.route) ? "replace" : up ? returnTo(tab.entries, tab.index, r) : undefined;
     if (typeof at === "number") {
       tab.index = at;
       this.syncURL();

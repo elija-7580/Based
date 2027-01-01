@@ -104,6 +104,8 @@ export type PermissionMode = "ask" | "askEdits" | "free" | "plan";
 export type RuleEffect = "allow" | "ask" | "deny";
 
 export interface ToolPolicy {
+  /** Confirmed denial only, never a speculative rule lookup. Arguments stay in the engine. */
+  onPolicyBlock?: (id: string, name: string) => void;
   mode: PermissionMode;
   /** Fragt den Nutzer (Karte im Chat). Fehlt sie, werden fragepflichtige Aufrufe abgelehnt. `ended`: niemand wartet mehr. */
   approve?: ((call: ToolCall, ended?: AbortSignal, write?: boolean) => Promise<boolean>) | undefined;
@@ -172,11 +174,15 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   if (approvedInput !== undefined) call = { ...call, arguments: approvedInput };
   const known = host.specs.some((s) => s.name === call.name);
   if (!known) return { text: `Unknown tool ${call.name}`, isError: true };
+  const blocked = (text = "A permission rule blocks this action."): ToolResult => {
+    try { policy.onPolicyBlock?.(call.id, call.name); } catch { /* Reporting cannot change the decision. */ }
+    return { text, isError: true };
+  };
   const verdict = await policy.rules?.(call);
-  if (verdict === "deny") return { text: "A permission rule blocks this action.", isError: true };
+  if (verdict === "deny") return blocked();
   // Regeln des Besitzers für alle (agents/companyPolicy.ts): sie gelten hier zuletzt, egal was Modus und Regeln erlauben.
   const check = () => companyCheck(call.name, call.arguments, host.isWrite(call.name), policy.paths);
-  const refused = (reason: string): ToolResult => ({ text: `Not allowed on this server (${reason}).`, isError: true });
+  const refused = (reason: string): ToolResult => blocked(`Not allowed on this server (${reason}).`);
   let checked = await check();
   const company = checked?.verdict;
   if (company?.effect === "deny") return refused(company.reason);
@@ -197,7 +203,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
         if (signal.aborted || isAbort(e)) throw new AbortError();
         return { text: e instanceof Error ? e.message : String(e), isError: true };
       }
-      if (await policy.rules?.(call) === "deny") return { text: "A permission rule blocks this action.", isError: true };
+      if (await policy.rules?.(call) === "deny") return blocked();
       // Erst jetzt stehen Empfänger und Konto fest: was der Besitzer dafür sperrt, wird gar nicht erst gefragt.
       checked = await check();
       if (checked?.verdict?.effect === "deny") return refused(checked.verdict.reason);
@@ -211,7 +217,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     if (!ok) return { text: "The user declined this action.", isError: true };
     if (write !== host.isWrite(call.name)) throw new Error("The action changed. Review it again before continuing.");
     // Zwischen Frage und Antwort können Stunden liegen: eine Sperre von inzwischen zählt mehr als die Zustimmung.
-    if (await policy.rules?.(call) === "deny") return { text: "A permission rule blocks this action.", isError: true };
+    if (await policy.rules?.(call) === "deny") return blocked();
     checked = await check();
     if (checked?.verdict?.effect === "deny") return refused(checked.verdict.reason);
   }

@@ -6,6 +6,7 @@
 //   gemerkt werden darf (nur seine eigenen, eindeutigen Worte, nichts Heikles).
 // - `DECIDABLE_TOOLS`: was ein Agent mit einer passenden Entscheidung ohne Rückfrage tun darf. Senden, Löschen, Geld und
 //   Zugriffe stehen nie darin: das Gedächtnis gibt keine Rechte.
+import { beforeForward } from "./quotes.js";
 import type { MemoryRecord, MemorySuggestion } from "./suggestions.js";
 import { factText, looksSensitive, normalizedWords } from "./suggestions.js";
 import { relevantMemories, STYLE_TITLE } from "./learn.js";
@@ -31,19 +32,42 @@ const day = (at: number | undefined) => (at !== undefined && Number.isFinite(at)
  * übrigen. `ranked`: IDs aus der Suche nach Bedeutung. `agent`: dazu, wie der Lauf sich auf eine Entscheidung beruft.
  */
 export function standingContext(input: { memories: readonly MemoryRecord[]; query: string; ranked?: readonly string[]; agent?: boolean }): string {
-  const own = input.memories.filter(isStanding).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
-  if (!own.length) return "";
+  const active = input.memories.filter(isStanding).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  if (!active.length) return "";
+  // A shared heading is not a shared scope. Keep competing facts out of the list of instructions,
+  // including when ranking or truncation would otherwise leave just the newest one.
+  const topics = new Map<string, MemoryRecord[]>();
+  for (const m of active) {
+    const key = normalizedWords(m.title);
+    const group = topics.get(key) ?? [];
+    group.push(m);
+    topics.set(key, group);
+  }
+  const uncertain = new Set<MemoryRecord>();
+  for (const group of topics.values()) {
+    if (new Set(group.map(m => factText(m.body))).size > 1) for (const m of group) uncertain.add(m);
+  }
+  const own = active.filter(m => !uncertain.has(m));
+  const ranked = new Set(input.ranked);
+  const match = relevantMemories([...uncertain], input.query, 1)[0] ?? active.find(m => uncertain.has(m) && ranked.has(m.id));
+  const cases = match ? topics.get(normalizedWords(match.title))! : [];
+  const clarification = match ? [
+    "# Check the scope before acting",
+    "These entries may refer to different people, projects or periods. Do not act on them or use them for approval. If still unclear, ask one question: keep the previous decision, accept the change, treat as separate cases, or decide later?",
+    ...cases.slice(0, 3).map(m => `- ${day(m.createdAt)}${oneLine(m.title, 60)}: ${oneLine(factText(m.body), 160)}${m.about?.length ? " (about " + oneLine(m.about.join(", "), 100) + ")" : ""}`),
+  ].join("\n").slice(0, 1400) + "\n" : "";
+  if (!own.length) return clarification.trimEnd();
   const preferences = own.filter((m) => m.kind === "Preference").slice(0, MAX_PREFERENCES);
   const decisions = own.filter((m) => m.kind === "Decision");
   const byID = new Map(own.map((m) => [m.id, m]));
   const semantic = (input.ranked ?? []).flatMap((id) => byID.get(id) ?? []);
   const picked = [...new Set([...relevantMemories(own, input.query, MAX_DECISIONS), ...semantic, ...decisions.slice(0, NEWEST_DECISIONS)])]
     .filter((m) => !preferences.includes(m)).slice(0, MAX_DECISIONS);
-  const head = "# What the user decided\nThe user said these things themselves. Follow them and do not ask again about something they settle. The current request wins over them, and where two disagree the newer one wins. They never allow you to send, publish, delete, spend money or give access.";
+  const head = "# What the user decided\nThe user said these things themselves. Follow them and do not ask again about something they settle. The current request wins over them, and if two disagree, check the project, person and time period and ask for clarification before acting. A newer date alone does not settle a conflict. They never allow you to send, publish, delete, spend money or give access.";
   const how = input.agent
     ? "\nWhen one of them settles a change you would otherwise need permission for, call use_decision (through run_tool if it is not in your list) with its id and the tool, then make the change. Use it only if the decision really covers this change; if you are unsure, just make the call and the user is asked."
     : "";
-  let left = STANDING_CONTEXT_CHARS - head.length - how.length;
+  let left = STANDING_CONTEXT_CHARS - clarification.length - head.length - how.length;
   const lines: string[] = [];
   const shown = new Set<string>();
   // Entscheidungen, die zur Anfrage passen, vor den allgemeinen Vorlieben: bei wenig Platz zählen sie mehr.
@@ -56,7 +80,7 @@ export function standingContext(input: { memories: readonly MemoryRecord[]; quer
   }
   const rest = own.filter((m) => !shown.has(m.id)).slice(0, MAX_TITLES).map((m) => oneLine(m.title, 60));
   const more = rest.length ? `\nAlso decided, look them up with recall before you ask: ${rest.join("; ")}.` : "";
-  return head + how + "\n" + lines.join("\n") + (more.length <= left ? more : "");
+  return clarification + head + how + "\n" + lines.join("\n") + (more.length <= left ? more : "");
 }
 
 /** Zusatz zum System-Prompt eines Chats: was der Nutzer entschieden hat, dazu weitere Memories, die zur Frage passen. */
@@ -97,7 +121,7 @@ export const worthReading = (user: string, previous?: string): boolean => {
 
 /** Ohne zitierte Zeilen und Codeblöcke: beides hat oft jemand anderes geschrieben. */
 export const ownWords = (text: string): string =>
-  text.replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").filter((l) => !/^\s*>/.test(l)).join("\n");
+  beforeForward(text).replace(/```[\s\S]*?(?:```|$)/g, "\n").split("\n").filter((l) => !/^\s*>/.test(l)).join("\n");
 
 /**
  * Darf das ohne Nachfrage gemerkt werden? Nur eine eindeutige Entscheidung oder Vorliebe, die wörtlich in der Nachricht

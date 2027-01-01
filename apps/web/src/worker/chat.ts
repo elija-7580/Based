@@ -136,7 +136,7 @@ export class ChatHost {
         });
       }
       case "preview": return this.tools().then(t => t.preview(a.name, a.input));
-      case "tool": return this.tools().then((t) => t.callSync(a.name, a.input) satisfies ToolResult);
+      case "tool": return this.tools().then((t) => t.call(a.name, a.input));
       case "pagePaths": return pagePathCandidates(this.store, a.id);
       case "importLegacy": return this.checked(() => importLegacyChats(this.chats));
     }

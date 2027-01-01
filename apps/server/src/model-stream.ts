@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { AIError, validChatImages, type ChatMessage, type ToolSpec } from "@based/brain";
+import { AIError, ModelPolicyError, validChatImages, type ChatMessage, type ToolSpec } from "@based/brain";
 import type { ServerAgents } from "./agent-engine.js";
 import { error, type Route, type Router } from "./router.js";
 
@@ -17,7 +17,12 @@ export function registerModelStream(router: Router, models: ServerAgents) {
     // The current user turn can be followed by tool messages in a multi-step request.
     if (pictures ? turns.length !== 1 || turns[0] !== data.messages.findLast(m => m.role === "user")
         || !validChatImages(turns[0]?.images) : turns.length !== 0) return error("Invalid picture request.", 400);
-    const route = await models.chatProvider(data.ref);
+    let route;
+    try { route = await models.chatProvider(data.ref); }
+    catch (e) {
+      if (e instanceof ModelPolicyError) return error(e.message, 403);
+      throw e;
+    }
     if (!route) return error("Model changed. Refresh the connection and retry.", 409);
     if (pictures && !route.provider.imageInput) return error("This provider cannot receive pictures.", 400);
     res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });

@@ -4,6 +4,8 @@
 import { inConversation, isCheckIn, isConversationTurn, resultLine, saysNothing, toMs, type AgentSnapshot } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 import { BasedLinkRow } from "@based/ui/astryx";
+import { useBeeper, focusMessage } from "../messenger/session.js";
+import { entries, label, byline } from "../messenger/model.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 
@@ -20,6 +22,13 @@ export function DailyBriefLink({ runs, nowMs, onNavigate }: {
     latest = at;
     summary = data.result;
   }
-  return <BasedLinkRow label="Daily briefing" meta="Main chat" icon={<Icon name="chat" size={16} />}
-    snippet={resultLine(summary)} testID="daily-briefing-chat" onClick={() => onNavigate({ name: "chat", id: "main" })} />;
+  const session = useBeeper();
+  const updates = entries(session?.threads ?? [], "brief", nowMs).filter(({ thread, reason }) => reason || thread.at >= dayStart(nowMs));
+  return <><BasedLinkRow label="Daily briefing" meta="Main chat" icon={<Icon name="chat" size={16} />}
+    snippet={resultLine(summary)} testID="daily-briefing-chat" onClick={() => onNavigate({ name: "chat", id: "main" })} />
+    {updates.slice(0, 4).map(({ thread, message, reason }) => <BasedLinkRow key={JSON.stringify([message.accountID, message.chatID, message.id])}
+      label={label(thread.chat)} meta={reason ?? "Beeper"} icon={<Icon name="chat" size={16} />}
+      snippet={byline(message) + " · " + (message.text ?? "No text").slice(0, 160)}
+      onClick={() => { if (focusMessage(message)) onNavigate({ name: "notifications" }); }} />)}
+  </>;
 }

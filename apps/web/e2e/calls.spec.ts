@@ -258,6 +258,21 @@ const recording = test.extend<{ page: Page }>({
       baseURL: baseURL!, viewport: SIZES[0]!,
       ...(browserName === "chromium" ? { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"], permissions: ["microphone"] } : {}),
     });
+    // Unter macOS kann Chromium trotz Fake-Gerät auf das Systemmikrofon warten.
+    // Ein Web-Audio-Stream liefert Ton für den echten MediaRecorder und die Wiedergabe.
+    if (browserName === "chromium" && process.platform === "darwin") {
+      await ctx.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = async () => {
+          const audio = new AudioContext();
+          const source = audio.createOscillator();
+          const destination = audio.createMediaStreamDestination();
+          source.connect(destination);
+          source.start();
+          await audio.resume();
+          return destination.stream;
+        };
+      });
+    }
     await use(ctx.pages()[0] ?? (await ctx.newPage()));
     await ctx.close();
     rmSync(dir, { recursive: true, force: true });

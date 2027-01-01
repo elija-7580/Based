@@ -70,7 +70,7 @@ export interface Usage {
   /** Alle Eingabe-Tokens, auch die aus dem Prompt-Cache gelesenen und dort abgelegten. */
   inputTokens: number;
   outputTokens: number;
-  /** Davon aus dem Prompt-Cache gelesen bzw. dort abgelegt (nur Anthropic, nur wenn > 0). */
+  /** Davon aus dem Prompt-Cache gelesen bzw. dort abgelegt (nur wenn gemeldet und > 0). */
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
 }

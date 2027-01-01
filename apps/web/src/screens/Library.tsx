@@ -284,9 +284,13 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     const item = rows[i]!;
     const isSelected = selected.has(item.id);
     const onRowClick = (e: MouseEvent<HTMLDivElement>) => {
-      // Klick auf die Zeile wählt aus (Umschalt = Bereich); der Titel öffnet.
       if ((e.target as HTMLElement).closest("button, input, label, a")) return;
-      toggle(item.id, e.shiftKey);
+      if (e.shiftKey || e.metaKey || e.ctrlKey || selected.size > 0) {
+        if (e.shiftKey) window.getSelection()?.removeAllRanges();
+        toggle(item.id, e.shiftKey);
+        return;
+      }
+      onOpenPage(item.id);
     };
     return (
       <div role="listitem" aria-label={item.title} className={"lib-row" + (isSelected ? " selected" : "")} style={style} data-id={item.id} data-object={objectAttr("page", item.id)} onClick={onRowClick}>

@@ -25,6 +25,7 @@ export interface NewTaskInput {
   id?: string;
   /** Fälligkeit als Kalendertag „YYYY-MM-DD“. */
   due?: string;
+  priority?: string;
   /** Uhrzeit der Fälligkeit „HH:MM“ (Ortszeit); gilt nur zusammen mit `due`. */
   dueTime?: string;
   /** Agenten-Projekt: die Aufgabe bekommt dessen Option „Project“. */
@@ -62,10 +63,17 @@ export function createTask(store: WorkspaceStore, input: NewTaskInput): NewTaskR
   if (input.projectID && !project) return { ok: false, reason: "unknown-project", message: "This project no longer exists." };
   const due = input.due ? values.parseDate(input.due.slice(0, 10) + (input.dueTime ? "T" + input.dueTime : "")) : undefined;
   const dueProperty = due ? dueRule(db)?.date : undefined;
+  const priority = input.priority ? db.properties.find(p => p.type === "select" && /^(priority|priorität)$/i.test(p.name.trim())) : undefined;
+  const option = priority?.options?.find(o => o.name === input.priority);
+  if (input.priority && !option) return { ok: false, reason: "no-tracker", message: "Choose an available priority or leave it blank." };
+  if (input.due && !dueProperty) return { ok: false, reason: "no-tracker", message: "Check the due date and the Tasks date field." };
   const rowID = store.atomic("New task", () => {
     const id = addRow(store, db.id, {
       title, ...(input.id !== undefined ? { id: input.id } : {}),
-      ...(due && dueProperty ? { values: { [dueProperty.id]: pv("date", { ...due, includeTime: !!input.dueTime }) } } : {}),
+      values: {
+        ...(due && dueProperty ? { [dueProperty.id]: pv("date", { ...due, includeTime: !!input.dueTime }) } : {}),
+        ...(priority && option ? { [priority.id]: pv("select", option.id) } : {}),
+      },
     });
     if (!id) return undefined;
     const lines = (input.notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean);

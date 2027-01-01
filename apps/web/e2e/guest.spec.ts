@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { moveCaretToEdge } from "./editor-helpers.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,7 +72,7 @@ test("Bearbeiten-Link öffnet den Gast-Modus: nur die geteilte Seite, Änderunge
   // Gast schreibt: neuer Absatz kommt beim Server an
   const editor = page.getByTestId("page-content").getByText("Welcome to the shared wiki");
   await editor.click();
-  await page.keyboard.press("End");
+  await moveCaretToEdge(editor, "end");
   await page.keyboard.type(" – edited by guest");
   await expect.poll(async () => {
     const pull = await fetch(`${serverURL}/sync/v2/pull?after=0&limit=5000`, { headers: owner });
@@ -91,6 +92,18 @@ test("Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235)", asyn
   await expect(content).toContainText("Welcome to the shared wiki", { timeout: 20_000 });
   await expect(content.locator("[contenteditable='true']")).toHaveCount(0);
   await expect(page.getByLabel("Page title")).not.toBeEditable();
+  // #789: Die Suche im Gast-Tab bleibt auf freigegebene Seiten beschränkt.
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog", { name: "Quick Find" });
+  const input = search.getByRole("combobox", { name: "Search pages" });
+  await input.fill("Team Wiki");
+  await expect(search.getByRole("option", { name: /Team Wiki/ })).toBeVisible();
+  await expect(search.getByLabel("Content type")).toHaveCount(0);
+  await input.fill("Private Diary");
+  await expect(search.getByTestId("qf-none")).toBeVisible();
+  await expect(search.getByRole("listbox", { name: "Results" }).getByRole("option")).toHaveCount(0);
+  await input.press("Escape");
+  await expect(search).toBeHidden();
   // Gast-Oberfläche: ein Abschnitt ohne „+“, keine Teamspaces, kein Papierkorb-Knopf an der Seite, Status „Shared link“
   const nav = page.getByRole("navigation", { name: "Workspace" });
   await expect(nav.getByText("Shared with you")).toBeVisible();
@@ -236,8 +249,9 @@ test("Eingeladene schreiben live mit und sind mit Namen zu sehen; wer nur lesen 
   const at = (p: Page) => p.getByTestId("block-editor").locator("[data-block-id]", { hasText: line }).last();
 
   await at(guest).click();
-  await guest.keyboard.press("End");
+  await moveCaretToEdge(at(guest).locator("[data-editable-id]"), "end");
   await guest.keyboard.type(" and hello from me");
+  await expect(at(guest)).toContainText("and hello from me");
   for (const p of [mine, reader]) await expect(at(p)).toContainText("and hello from me", { timeout: 10_000 });
   await expect(mine.locator(".bx2-peer")).toHaveAttribute("data-peer", "Guest");
   await expect(reader.locator(".bx2-peer")).toHaveAttribute("data-peer", "Guest");
@@ -246,8 +260,9 @@ test("Eingeladene schreiben live mit und sind mit Namen zu sehen; wer nur lesen 
   await expect(mine.getByTestId("page-presence").getByRole("button")).toHaveCount(1);
 
   await at(mine).click();
-  await mine.keyboard.press("Home");
+  await moveCaretToEdge(at(mine).locator("[data-editable-id]"), "start");
   await mine.keyboard.type("Hi! ");
+  await expect(at(mine)).toContainText("Hi! Welcome to the shared wiki");
   for (const p of [guest, reader]) await expect(at(p)).toContainText("Hi! Welcome to the shared wiki", { timeout: 10_000 });
   await expect(guest.locator(".bx2-peer")).toHaveAttribute("data-peer", browserName === "webkit" ? /^Safari on / : /^Chrome on /);
 

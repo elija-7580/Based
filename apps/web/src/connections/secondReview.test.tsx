@@ -358,3 +358,16 @@ it("E8-030: die Anmeldung bei Google Contacts lässt sich abbrechen, ein geschlo
   view.press("Cancel");
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+it("keeps the calendar shortcut before a long list of connected calendars", async () => {
+  const items = Array.from({ length: 60 }, (_, i) => item("calendar:team-" + i, { offerID: "calendar:ics" }));
+  page({ items, offers: ["ics"] });
+  await settle();
+  const shortcut = button("Add calendar");
+  const rows = document.querySelectorAll('[data-testid="connection"]');
+  expect(rows).toHaveLength(60);
+  expect(shortcut).toBeTruthy();
+  expect(shortcut!.compareDocumentPosition(rows[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await press(shortcut);
+  await vi.waitFor(() => expect(text()).toContain("Calendar link (.ics)"));
+});

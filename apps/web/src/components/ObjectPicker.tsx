@@ -22,7 +22,7 @@ export const OBJECT_ICON: Record<string, IconName> = {
   agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "graph", mail: "mail", event: "calendar",
 };
 
-export interface PickedObject { id: string; type: string; title: string }
+export interface PickedObject { id: string; type: string; title: string; eventTime?: string }
 
 /** Wer ein Ding wählen lässt, sagt, welche Arten zählen (`page` umfasst Zeilen und Aufgaben) und welche nicht in Frage kommen. */
 export interface ObjectPickerProps {
@@ -78,7 +78,7 @@ export function useObjectHits(client: StoreClient, q: string, types?: readonly s
       const dir = objectSearch();
       const objects = dir ? dir.search(query, (type) => { if (allowed(type)) unavailable(); }).then((refs) => refs.flatMap((r): PickedObject[] => {
         const ref = parseObjectLink(r.link);
-        return ref && allowed(ref.type) ? [{ id: ref.type === "notion" ? "notion:" + ref.id : ref.id, type: ref.type, title: r.title }] : [];
+        return ref && allowed(ref.type) ? [{ id: ref.type === "notion" ? "notion:" + ref.id : ref.id, type: ref.type, title: r.title, ...(ref.type === "event" && r.detail ? { eventTime: r.detail } : {}) }] : [];
       })) : Promise.resolve([]);
       void Promise.all([pages.catch(unavailable), objects.catch(unavailable)]).then(([p, o]) => {
         if (n !== seq.current) return;
@@ -122,7 +122,7 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
       {loading ? <p role="status">Searching…</p> : failed && !hits.length ? null : hits.length === 0 ? <p className="t-desc">{q.trim() ? "Nothing found." : "Type to search."}</p> : (
         <div className="backlinks-list object-picker-list" role="listbox" id={listID} aria-label="Results" aria-activedescendant={current ? `${listID}-${at}` : undefined}>
           {hits.map((h, i) => (
-            <BasedLinkRow object={`${h.type}:${h.id}`} key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={objectNoun(h.type)}
+            <BasedLinkRow object={`${h.type}:${h.id}`} key={`${h.type}:${h.id}`} id={`${listID}-${i}`} option selected={i === at} label={h.title} meta={h.eventTime ? "Event · " + h.eventTime : objectNoun(h.type)}
               icon={<Icon name={OBJECT_ICON[h.type] ?? "link"} size={18} />} onClick={() => { setAt(i); void choose(h); }} testID="object-picker-hit" />
           ))}
         </div>

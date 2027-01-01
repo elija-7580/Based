@@ -375,6 +375,7 @@
   max-height: 340px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: var(--space-1);
   border: 0;
   /* BSD-527: das eine Menü (elements.md, Abschnitt 4) – Fläche surface-card, Radius xl */

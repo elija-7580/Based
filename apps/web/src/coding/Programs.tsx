@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useState } from "react";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import { copyText } from "../shell/copyText.js";
 import { runtimeRequest } from "./Accounts.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import type { ProgramHost } from "../chat/cliPrograms.js";
@@ -57,7 +58,7 @@ function ProgramList({connection}: {connection: ProgramHost}) {
     }catch{note("Check the installed command and server version. Only the server owner can change programs.");}
     finally{wait(false);}
   };
-  const copy=(id:string)=>void navigator.clipboard.writeText(mcpSetup(id)).then(()=>note("Copied setup for the Based CLI on this computer."),()=>note("Clipboard unavailable."));
+  const copy=(id:string)=>void copyText(mcpSetup(id)).then(ok=>note(ok?"Copied setup for the Based CLI on this computer.":"Clipboard unavailable."));
   const row=(p:Entry,custom:boolean)=><li className="row" key={p.id}>
     <div className="grow"><strong>{p.name}</strong><p className="t-desc">{custom?"Added":p.enabled?"Enabled":p.installed?"Installed":"Not found"} · {[p.command,...p.args].join(" ")}</p>
     {p.id === "antigravity-acp" && !p.installed && <p className="t-desc">Install Google Antigravity CLI on {connection.source === "local" ? "this Mac" : "your server"} and run agy login there.</p>}</div>

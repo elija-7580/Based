@@ -322,7 +322,7 @@ it.each(["routine", "rights", "lease"] as const)("checks the %s again after the 
   const { start, deliver } = setup();
   const { agents, app, account, model } = await start();
   const answer = model.run.bind(model);
-  vi.spyOn(model, "run").mockImplementation(async function* (...args) {
+  const inference = vi.spyOn(model, "run").mockImplementation(async function* (...args) {
     yield* answer(...args);
     if (what === "routine") agents.updateSchedule(agents.schedules()[0]!.id, { enabled: false });
     else if (what === "rights") agents.saveMain(d => { d.permissions.mode = "askEdits"; });
@@ -332,7 +332,12 @@ it.each(["routine", "rights", "lease"] as const)("checks the %s again after the 
   await deliver();
   await until(() => model.requests.length);
   if (what === "lease") await new Promise(r => setTimeout(r, 300));
-  else await until(() => agents.runs()[0]?.data.status === "failed");
+  else if (what === "rights") {
+    // The server cancels on revocation before triage can report its own permission failure.
+    await until(() => agents.runs()[0]?.data.status === "cancelled");
+    expect(inference).toHaveBeenCalledOnce();
+    expect(inference.mock.calls[0]![1].aborted).toBe(true);
+  } else await until(() => agents.runs()[0]?.data.status === "failed");
   expect(prepare).not.toHaveBeenCalled();
   expect(triageRows(app).map(r => r.answer)).toEqual([null]);
   expect(agents.runs()[0]!.data.mailTaskID).toBeUndefined();

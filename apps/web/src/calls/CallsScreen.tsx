@@ -231,10 +231,10 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
                           onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); open(r); }}>
                           <span className="tile"><Icon name={r.kind === "voiceNote" ? "mic" : "phone"} /></span>
                           <span className="grow calls-text">
-                            <strong>{r.title}</strong>
+                            <strong title={r.title}>{r.title}</strong>
                             {r.hit?.snippet ? (
                               <span className="t-desc" data-testid="calls-hit">{r.hit.seconds === undefined ? null : <>{r.hit.speaker ? r.hit.speaker + " · " : ""}{timecode(r.hit.seconds)} · </>}{r.hit.snippet}</span>
-                            ) : r.summary ? <span className="t-desc">{r.summary}</span> : null}
+                            ) : r.summary ? <span className="t-desc" title={r.summary}>{r.summary}</span> : null}
                           </span>
                           {badge ? <span className="calls-badge" data-status={r.status}>{badge}</span> : null}
                           <span className="t-meta calls-meta">{[speakers, duration, rowTime(r.atMs, g.bucket)].filter(Boolean).join(" · ")}</span>

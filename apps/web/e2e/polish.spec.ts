@@ -1,3 +1,4 @@
+import { expectComposerRows } from "./composer-rows.js";
 import { areaMore } from "./area-more.js";
 import { createFromMenu } from "./create-from-menu.js";
 import { expect, test, type Page } from "@playwright/test";
@@ -823,6 +824,8 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    // ChatDock wird nach der Shell geladen und registriert erst dann ⌘J.
+    await expect(page.getByTestId("agent-button")).toBeVisible();
     await page.keyboard.press("ControlOrMeta+j");
     await expect(page.getByTestId("chat-panel")).toBeVisible();
     for (const [w, h] of [[1280, 820], [900, 600]] as const) {
@@ -1251,19 +1254,19 @@ test("Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tipp
   await expect(page.getByRole("dialog", { name: /create|new/i })).toHaveCount(0);
 });
 
-test("900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an", async ({ page }) => {
+test("900 × 600: Chat-Modell über der Aktionszeile mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#chat");
-  const send = page.getByRole("button", { name: /send/i }).last();
-  const model = page.getByRole("button", { name: /No model/ }).last();
-  await expect(model).toBeVisible();
-  const [s, m] = [(await send.boundingBox())!, (await model.boundingBox())!];
-  expect(Math.abs((s.y + s.height / 2) - (m.y + m.height / 2))).toBeLessThan(6);
+  const field = page.getByTestId("chat-page").locator(".composer-field");
+  const model = field.getByRole("group", { name: "Message context" }).getByTestId("chat-model").getByText("No model", { exact: true });
+  // Knapp über der Grenze, an der die Seitenleiste einklappt, brach Senden aus der Aktionszeile um (CI-Schrift, 12.12.).
+  for (const width of [900, 880]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(model).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => model.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expectComposerRows(field);
+  }
   await expect(page.getByText("no model set up", { exact: true })).toHaveCount(0);
-  // knapp über der Grenze, an der die Seitenleiste einklappt, brach Senden in eine zweite Zeile um (CI-Schrift, 12.12.)
-  await page.setViewportSize({ width: 880, height: 600 });
-  const [s2, m2] = [(await send.boundingBox())!, (await model.boundingBox())!];
-  expect(Math.abs((s2.y + s2.height / 2) - (m2.y + m2.height / 2))).toBeLessThan(6);
   await page.setViewportSize({ width: 900, height: 600 });
 
   await page.goto("/#customers-companies");
@@ -1519,6 +1522,8 @@ test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N
   };
   for (const [hash, label] of Object.entries(areas)) {
     await page.evaluate((h) => { location.hash = h; }, hash);
+    // Home und Notifications haben beide „New idea“. Erst nach dem Wechsel die neue Leiste messen.
+    if (hash === "notifications") await expect(page.getByTestId("notifications-screen")).toBeVisible();
     const bar = page.getByTestId("area-topbar");
     const text = bar.locator("[data-area-actions] button").filter({ hasText: /[a-z]{2}/ });
     if (label) {
@@ -1529,8 +1534,11 @@ test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N
     // „More“ ist, wo es das gibt, das letzte Element der Zeile.
     const more = bar.locator("[data-area-more] button");
     if (await more.count()) {
-      const right = await more.evaluate((el) => el.getBoundingClientRect().right);
-      expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
+      await expect(more).toBeVisible();
+      await expect.poll(() => more.evaluate(el => {
+        const buttons = el.closest("[data-testid=area-topbar]")!.querySelectorAll("button");
+        return Math.max(...Array.from(buttons, b => b.getBoundingClientRect().right)) - el.getBoundingClientRect().right;
+      }), { message: hash }).toBeLessThanOrEqual(1);
     }
   }
 });

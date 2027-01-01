@@ -211,6 +211,13 @@ Neue Mail steht bis zum Einordnen (gespeicherte Suchen, blockierte Absender) in 
   wird als beantwortet markiert. Die Kopie legt der Server in „Gesendet“ ab – außer bei Gmail, das tut es selbst.
   Geht das gerade nicht, bleibt sie verschlüsselt in `mail_sent_copies` und kommt beim nächsten Abgleich nach (höchstens eine Woche lang).
   Bcc-Empfänger stehen nur im Umschlag und in der eigenen Kopie. Die Nachricht enthält optional eine HTML-Fassung und ausgewählte Anhänge.
+- **Teilweise angenommen** (#601) · Beim direkten Versand mit und ohne Anhang nennen die App und `mail_send`
+  die Adressen, die der Mailserver abgewiesen hat. Nur diese nach Prüfung erneut anschreiben. Die übrigen hat der
+  Server angenommen, die Zustellung im Postfach ist damit noch nicht bestätigt. Der Entwurf schließt sich, eine
+  verknüpfte Aufgabe bleibt offen. Lehnt der Server alle Adressen ab, bleibt der Entwurf erhalten.
+  `POST /mail/v1/send` und `POST /mail/v1/outbox/send` liefern bei Teilannahme zusätzlich `rejected: string[]`.
+  Die Antwort bleibt für Wiederholungen mit derselben Kennung im Arbeitsspeicher. Nach einem Neustart bestätigt das
+  Journal den abgeschlossenen Versand ohne Adressliste.
 - **[Versand planen und zurücknehmen](mail-scheduling.md)** mit 10 oder 30 Sekunden Wartezeit oder einem eigenen Termin.
   Unter „Scheduled“ lassen sich wartende Nachrichten abbrechen und als Kopie bearbeiten.
 - **Entwurf**: wird mit `\Draft` in „Drafts“ abgelegt (jedes Speichern legt einen neuen an).

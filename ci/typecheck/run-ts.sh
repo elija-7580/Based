@@ -28,8 +28,14 @@ corepack enable >/dev/null 2>&1 || true
 pnpm install --frozen-lockfile
 pnpm -r typecheck
 pnpm lint
+# Die Update- und Release-Tests führen Linux-Skripte aus (u. a. stat -c, date -d und flock).
+# Unter macOS die Homebrew-Werkzeuge nur für diese Testphase vorziehen.
+test_path="$PATH"
+if [[ "$OSTYPE" == darwin* ]] && brew_prefix="$(brew --prefix 2>/dev/null)"; then
+  test_path="$brew_prefix/opt/coreutils/libexec/gnubin:$brew_prefix/opt/flock/bin:$brew_prefix/opt/curl/bin:$PATH"
+fi
 # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
-node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs
+PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs
 node ci/design-guard.mjs --base origin/main
 # Die Pakete laufen parallel. Auf kleinen Maschinen konkurrieren sonst mehrere volle Worker-Pools.
 export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}"

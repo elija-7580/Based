@@ -23,7 +23,7 @@
 .drive-head .drive-c-name { margin-left: calc(var(--space-2) * -1); }
 .drive-head .drive-c-kind, .drive-head .drive-c-size, .drive-head .drive-c-modified { margin-left: calc(var(--space-3) * -1); }
 .drive-head .drive-c-location { font-weight: var(--type-label-weight); }
-.drive-row { min-height: var(--touch-min); border-radius: var(--radius-lg); }
+.drive-row { min-height: var(--touch-min); border-radius: var(--radius-lg); cursor: pointer; }
 .drive-row:hover, .drive-row:focus-within { background: var(--surface-soft); }
 .drive-row[data-selected], .drive-row[data-drop] { background: var(--selected); }
 .drive-c-name { min-width: 0; display: flex; }
@@ -73,11 +73,11 @@
 .drive-file-body { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .drive-file-body > .drive-empty { margin: auto; width: 100%; max-width: 36rem; }
 .drive-file-note { margin: auto; }
-.drive-file-image { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); overflow: auto; }
+.drive-file-image { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); overflow: auto; overscroll-behavior: contain; }
 .drive-file-image img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-xs); }
 .drive-file-media { margin: auto; width: 100%; max-width: 56rem; }
 .drive-file-media[data-kind="audio"] { max-width: 36rem; }
-.drive-file-text { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-raised); }
+.drive-file-text { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-raised); }
 .drive-file-text:focus-visible { outline-offset: calc(var(--space-half) * -1); }
 .drive-file-text pre { margin: 0; font-family: var(--font-mono); font-size: var(--type-code-size); line-height: var(--type-code-leading); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .drive-file-text > p { margin: var(--space-3) 0 0; }
@@ -108,7 +108,7 @@
 /* Codex-Review F20: Datei und „Connected“ nebeneinander; schmal untereinander */
 .drive-file { container: drive-file / inline-size; }
 .drive-file-main { flex: 1; min-height: 0; min-width: 0; display: flex; gap: var(--space-4); }
-.drive-file-side { flex: none; width: 18rem; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
+.drive-file-side { flex: none; width: 18rem; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
 /* Nach der Breite des Bereichs, nicht des Fensters: mit dem Chat daneben blieb sonst ein Buchstabe je Zeile (M222). */
 @container drive-file (width < 44rem) { .drive-file-main { flex-direction: column; } .drive-file-side { width: auto; max-height: 40%; } }
 

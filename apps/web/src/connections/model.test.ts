@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { calendarConnection, serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolState } from "./model.js";
+import { calendarConnection, serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolAccess, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -210,4 +210,12 @@ it("keeps calendar accounts and the mail-only setup action without unrelated ser
   expect(calendarConnection({ ...account, serves: ["mail", "calendar"] })).toBe(true);
   expect(calendarConnection({ ...account, icon: "calendar" })).toBe(true);
   expect(calendarConnection({ ...account, group: "tools", icon: "calendar" })).toBe(false);
+});
+
+it("reports Drive restrictions independently of discovery and agent selection", () => {
+  const ready = { status: "ready", tools: 4, place: "everywhere" } as const;
+  expect(toolAccess(ready, true, true, "off")).toContain("Chat and agents off");
+  expect(toolAccess(ready, true, false, "read")).toContain("all devices · Read only · Chat only");
+  expect(toolAccess(ready, true, true, "edit")).toContain("Edits require approval · Agent access unverified");
+  expect(toolAccess({ status: "failed", tools: 0, error: "Mac offline" }, true, true, "edit")).toContain("Unavailable here");
 });

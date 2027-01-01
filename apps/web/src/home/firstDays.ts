@@ -9,9 +9,11 @@
 // Merker liegt nur auf diesem Gerät (localStorage), nichts davon verlässt es: keine Workspace-Records, kein Zählen.
 import { dayStart, type DueState } from "@based/brain/home";
 
+import { workspaceKey } from "../shell/localWorkspace.js";
+
 declare const __BASED_FIRST_DAYS__: boolean | undefined;
 
-const KEY = "based.firstDays";
+const KEY = workspaceKey("based.firstDays");
 /** Danach verschwindet die Liste von selbst, auch unfertig. */
 export const FIRST_DAYS_MAX = 14;
 
@@ -20,7 +22,11 @@ export function firstDaysOn(): boolean {
   return typeof forced === "boolean" ? forced : typeof __BASED_FIRST_DAYS__ === "boolean" && __BASED_FIRST_DAYS__;
 }
 
+const guideSteps = ["members", "contacts", "client", "connections", "deal", "project", "agents", "sidebar"] as const;
+export type GuideStep = typeof guideSteps[number];
+
 export interface FirstDaysMark {
+  checked?: GuideStep[];
   /** Der Einstieg war fertig (ms seit 1970); alle Zeiten hier genauso. */
   startedAt: number;
   /** Die geplante Aufgabe (Zeile in Tasks) und wann sie geplant wurde. */
@@ -29,6 +35,8 @@ export interface FirstDaysMark {
   preparedAt?: number;
   finishedAt?: number;
   hidden?: boolean;
+  /** Nur die zusätzlichen Wegweiser auf diesem Gerät. Ohne Auswahl bleibt der persönliche Einstieg. */
+  guide?: "freelance" | "team";
 }
 
 export type FirstDaysStep = "setup" | "plan" | "prepare" | "finish";
@@ -65,7 +73,8 @@ function parse(raw: string | null | undefined): FirstDaysMark | undefined {
   try {
     const v = JSON.parse(raw ?? "null") as Partial<FirstDaysMark> | null;
     if (!v || !time(v.startedAt)) return undefined;
-    return { startedAt: v.startedAt, ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
+    const checked = guideSteps.filter(step => Array.isArray(v.checked) && v.checked.includes(step));
+    return { startedAt: v.startedAt, ...(checked.length ? { checked } : {}), ...(v.guide === "freelance" || v.guide === "team" ? { guide: v.guide } : {}), ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
       ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
   } catch {
     return undefined;
@@ -102,6 +111,12 @@ export const firstDays = {
   update(patch: { [K in keyof FirstDaysMark]?: FirstDaysMark[K] | undefined }): void {
     const was = this.get();
     if (was) this.set(Object.fromEntries(Object.entries({ ...was, ...patch }).filter(([, v]) => v !== undefined)) as unknown as FirstDaysMark);
+  },
+  check(step: GuideStep, done: boolean): void {
+    const checked = new Set(this.get()?.checked);
+    if (done) checked.add(step);
+    else checked.delete(step);
+    this.update({ checked: checked.size ? [...checked] : undefined });
   },
   set(v: FirstDaysMark | undefined): void {
     cache = v;

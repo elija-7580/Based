@@ -464,3 +464,28 @@ describe("Speicher", () => {
     expect(revertPropertyRecords(db)).toBe(1);
   });
 });
+
+it("bindet Offline-Änderungen an Workspace und Konto, ohne die Rolle festzuschreiben", async () => {
+  const server = new FakeServer(), d = device("scope");
+  const initial = { workspaceID: "team", memberID: "one", role: "member" };
+  let scope: typeof initial | undefined = initial;
+  const paths: string[] = [];
+  const f = change(server, (path, body, init) => {
+    paths.push(path);
+    if (path === "/sync/v2/info") return { ...body, scope };
+    expect(new Headers(init?.headers).get("X-Based-Workspace")).toBe("team");
+    expect(new Headers(init?.headers).get("X-Based-Member")).toBe("one");
+    return body;
+  });
+  await client(d, server, { fetch: f }).syncOnce();
+  create(d, "offline");
+  for (scope of [{ ...initial, workspaceID: "other" }, { ...initial, memberID: "two" }, undefined]) {
+    paths.length = 0;
+    await expect(client(d, server, { fetch: f }).syncOnce()).rejects.toThrow("Workspace or account changed");
+    expect(paths).toEqual(["/sync/v2/info"]);
+  }
+  scope = { ...initial, role: "admin" };
+  await client(d, server, { fetch: f }).syncOnce();
+  expect(paths).toContain("/sync/v2/push");
+  d.db.close();
+});

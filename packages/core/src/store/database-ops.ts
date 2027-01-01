@@ -3,6 +3,8 @@
 // eine Store-Transaktion (ein Undo-Schritt); Reparaturen (Spiegel, Rollups, Ansichten) laufen in derselben.
 import { ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { Block, Database, DatabaseView, FilterGroup, FilterItem, PropertySchema, PropertyValue, RichText, WireRecord } from "../model/records.js";
+import { isTaskTracker, TASK_TRACKER_KIND } from "../model/task-tracker.js";
+export { isTaskTracker, TASK_TRACKER_KIND };
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { databaseOfRow, enumCase, propertyByName, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
@@ -211,9 +213,6 @@ export const TASK_STATUSES: readonly { name: string; color: string; group: 0 | 1
 ];
 const TASK_STATUS_GROUPS: readonly { name: string; color: string }[] = [{ name: "To-do", color: "gray" }, { name: "In progress", color: "blue" }, { name: "Complete", color: "green" }];
 
-/** Kennzeichen am Block eines Aufgaben-Trackers (`props.tracker`): seine Zeilen sind Aufgaben, die Agenten übernehmen können. */
-export const TASK_TRACKER_KIND = "tasks";
-
 /** Feste Kennungen des einen Trackers je Workspace (Bereich „Tasks“): zwei Geräte legen dieselben Records an, Sync führt sie zusammen. */
 const wsTaskID = (n: number) => "00000000-0000-4000-8000-00007A5C" + n.toString(16).toUpperCase().padStart(4, "0");
 export const WORKSPACE_TASKS_BLOCK_ID = wsTaskID(1);
@@ -251,9 +250,6 @@ export function dependencyProperty(db: Database | undefined): PropertySchema | u
   const self = db?.properties.filter((p) => p.type === "relation" && p.relation?.databaseID === db.id && p.relation.syncedPropertyID === undefined) ?? [];
   return self.find((p) => p.name === TASK_BLOCKED_BY) ?? self[0];
 }
-
-/** Ist das der Block eines Aufgaben-Trackers? */
-export const isTaskTracker = (b: Block | undefined): boolean => b?.props?.tracker === TASK_TRACKER_KIND;
 
 /**
  * Aufgaben-Tracker (Elija 11.12.2026: Tasks mit Prioritäten, nach Projekten unterteilt; Stand wie Macro): eine gewöhnliche

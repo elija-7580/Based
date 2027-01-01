@@ -31,7 +31,7 @@ it("connects via the Based mailbox only, keeps secrets off sync and refuses a ch
     return Response.json({ status: id === undefined ? 202 : 200, type: "application/json", body: id === undefined ? "" : JSON.stringify({ jsonrpc: "2.0", id, result }) });
   });
   vi.stubGlobal("fetch", request);
-  const original = server.url;
+  const original = server.url, originalToken = server.token;
   try {
     expect(await bindWorkspace(runtime, vault, original, "mail", [selected])).toBe(1);
     const connection = runtime.getState().connections[0]!;
@@ -40,12 +40,28 @@ it("connects via the Based mailbox only, keeps secrets off sync and refuses a ch
     const tools = runtime.tools()!;
     expect((await tools.call(tools.specs[0]!.name, {})).text).toContain("Garden");
     const calls = request.mock.calls.length;
+    server.token = "second-fixture";
+    expect((await tools.call(tools.specs[0]!.name, {})).isError).toBe(true);
+    expect(request).toHaveBeenCalledTimes(calls);
+    server.token = originalToken;
     server.url = "https://elsewhere.example";
     expect((await tools.call(tools.specs[0]!.name, {})).isError).toBe(true);
     expect(request).toHaveBeenCalledTimes(calls);
     expect(direct).not.toHaveBeenCalled();
     server.url = original;
+    request.mockImplementationOnce(async (_url, init) => {
+      server.token = "changed-during-call";
+      const { id } = JSON.parse(String(init?.body)).message;
+      return Response.json({ status: 200, type: "application/json", body: JSON.stringify({
+        jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "Old session" }] },
+      }) });
+    });
+    const late = await tools.call(tools.specs[0]!.name, {});
+    expect(late.isError).toBe(true);
+    expect(late.text).not.toContain("Old session");
+    expect(server.token).toBe("changed-during-call");
+    server.token = originalToken;
     await bindWorkspace(runtime, vault, original, "mail", []);
     expect(runtime.getState().connections).toHaveLength(0);
-  } finally { server.url = original; await runtime.close(); vi.unstubAllGlobals(); }
+  } finally { server.token = originalToken; server.url = original; await runtime.close(); vi.unstubAllGlobals(); }
 });

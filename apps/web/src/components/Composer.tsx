@@ -19,6 +19,8 @@ import { Icon } from "../icons.js";
 export interface ComposerProps {
   pictures?: PictureDraft | undefined;
   pictureRecipient?: string | undefined;
+  /** Keep typing available while the agent snapshot resolves the destination. */
+  recipientPending?: boolean;
   pictureIssue?: string | undefined;
   client?: StoreClient;
   showDetails: boolean;
@@ -67,7 +69,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, pictures, pictureRecipient, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, pictures, pictureRecipient, recipientPending, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
   const { draft: documents, state: docs } = useDocumentDraft(pictures);
@@ -134,7 +136,7 @@ function ComposerField({ client, pictures, pictureRecipient, pictureIssue, model
       }
     });
   }, [delivery, draftKey]);
-  const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey, client, pictureRecipient);
+  const dictation = useDictation(field, setShown, !live || disabled || sending || !!recipientPending, draftKey, client, pictureRecipient);
   // The first send assigns a new chat ID and remounts this field during delivery.
   useEffect(() => {
     if (!attached.busy && attached.caption && !typed.current && !draft.read()) setText(attached.caption, true);
@@ -333,11 +335,15 @@ function ComposerField({ client, pictures, pictureRecipient, pictureIssue, model
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
         <div className="composer-bar" role="group" aria-label="Message controls">
+          {modelPicker || permission ? <div className="composer-context" role="group" aria-label="Message context">
+            {modelPicker}
+            {permission ? <span className="composer-permission">{permission}</span> : null}
+          </div> : null}
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
           {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
             onClick={() => { if (field.current) mention.open(field.current); }} />}
           {pictures && live && <DocumentPicker draft={documents} recipient={pictureRecipient}
-            disabled={disabled || sending || docs.sending || attached.busy} add={add} />}
+            disabled={disabled || sending || docs.sending || attached.busy || !!recipientPending} add={add} />}
           {tools}
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach && !pictures ? (
@@ -345,8 +351,6 @@ function ComposerField({ client, pictures, pictureRecipient, pictureIssue, model
               <Icon name="plus" size={18} />
             </button>
           ) : null}
-          {modelPicker}
-          {permission ? <span className="composer-permission">{permission}</span> : null}
           {showDetails ? <span className="details">{details ?? "model auto · ask before edits"}</span> : null}
           <span className="composer-end">
           {live && dictation.button}

@@ -19,6 +19,7 @@ import { aiConfig } from "./aiConfig.js";
 import { useChatInput } from "./chatInput.js";
 import { ContextRing } from "./ContextRing.js";
 import { RequestComposer, mainDraftKey } from "../components/RequestComposer.js";
+import { LocalBrief } from "../messenger/LocalBrief.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
@@ -44,6 +45,7 @@ import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
 import { useChatScroll } from "./useChatScroll.js";
+import { formReply } from "./formReply.js";
 import { sendMainTurn } from "./sendMainTurn.js";
 import { subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
@@ -234,6 +236,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
+      {writable && snap && <LocalBrief now={now} snap={snap} onNavigate={onNavigate} />}
       {offer ? <aside className="talk-offer" data-testid="check-in-offer">
         <p className="t-desc">It can also look at your mail, calendar and tasks every few hours, and write here only when something needs you.</p>
         <span><BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
@@ -318,7 +321,11 @@ const Turn = memo(function Turn({ info, onReading, waits, writable, onHandedOver
   }, [client, d.chatID, setEvents, p.onError, writable]);
   // Wie im Chat: Was sich Based gemerkt hat, steht unter der Antwort.
   const plain = useContext(AnswerHooksContext);
-  const hooks = useMemo<AnswerHooks>(() => (memory ? { ...plain, turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> } : plain), [plain, memory, events]);
+  const hooks = useMemo<AnswerHooks>(() => ({
+    ...plain,
+    ...(memory && { turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> }),
+    reply: writable && d.status === "done" ? formReply(client, run, p.snap.runs) : undefined,
+  }), [plain, memory, events, writable, d.status, client, run, p.snap.runs]);
   return <AnswerHooksContext.Provider value={hooks}><div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}

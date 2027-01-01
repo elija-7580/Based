@@ -1,7 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
-import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
+import { checkRunModel, COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { answerOnly } from "./inquiry.js";
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { isFormAnswer } from "../formText.js";
@@ -12,7 +12,8 @@ import { afterQuiet, CHECK_IN_ID, CHECK_IN_NAME, CHECK_IN_PROMPT, checkInSetting
 import { retryWaits, runStep, type AutoRetry } from "./recovery.js";
 import { sameApprovalRun } from "./approvalScope.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
-import { validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
+import { PAGE_COMMENT_TYPE, type PageCommentData } from "./pageComments.js";
+import { routineWorkflow, validateWorkflowStart, type ProjectWorkflowRef } from "./workflows.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { basedTool } from "../tools/toolNames.js";
 import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingContext } from "../memory/decisions.js";
@@ -62,7 +63,7 @@ export interface AgentSnapshot {
   workspaceEvents?: import("../calendar/ics.js").CalendarEvent[];
   tasks: TaskView[];
   /** Compact mirror index, independent of the recent conversation/task limit. */
-  issueRows?: { taskID: string; rowID: string; assigned: boolean }[];
+  issueRows?: { taskID: string; rowID: string; assigned: boolean; personal?: boolean }[];
   runs: Rec<RunData>[];
   projects: Rec<ProjectData>[];
   schedules: Rec<ScheduleData>[];
@@ -119,7 +120,8 @@ export interface TeamInput {
 export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
 
 export interface AssignOptions {
-  via?: "project-reply";
+  via?: "project-reply" | "project-comment";
+  projectComment?: RunData["projectComment"];
   pictureCount?: number;
   /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
   foreign?: boolean;
@@ -155,6 +157,7 @@ export interface AssignOptions {
 function graphFields(o: AssignOptions): Partial<RunData> {
   const deps = [...new Set((o.dependsOn ?? []).map((d) => d.trim()).filter(Boolean))];
   return {
+    ...(o.projectComment ? { projectComment: o.projectComment } : {}),
     ...(o.via ? { via: o.via } : {}),
     ...(deps.length ? { dependsOn: deps } : {}),
     ...(o.wave !== undefined && Number.isInteger(o.wave) && o.wave >= 1 ? { wave: o.wave } : {}),
@@ -270,6 +273,8 @@ export interface RunPatch {
   expectedQueuedStep?: string;
   expectedReview?: { owner: string; key: string };
   /** Preis der nächsten Anfrage vor dem Start reservieren, null gibt frei. */
+  /** Actual request target, never persisted as the selected model. */
+  reserveModel?: string;
   reserveUSD?: number | "remaining" | null;
   status?: RunData["status"];
   result?: string;
@@ -312,16 +317,17 @@ export class AgentStore {
   }
 
   /** Once per minute, only on an explicitly configured host with an engine. No machine names or tokens. */
-  announceDevice() {
+  announceDevice(checks?: AgentDeviceData["checks"]) {
     const deviceID = this.deviceID;
     if (!deviceID || this.store.isReadOnly) return;
     const id = derivedID("agent-device", deviceID);
     const previous = getRecord<AgentDeviceData>(this.store, DEVICE_TYPE, id);
     const seenAt = this.nowMs();
-    if (previous && previous.data.seenAt <= seenAt && seenAt - previous.data.seenAt < 60_000) return;
+    const changed = checks && !canonicalEqual(previous?.data.checks ?? [], checks);
+    if (!changed && previous && previous.data.seenAt <= seenAt && seenAt - previous.data.seenAt < 60_000) return;
     this.store.transact("Agent device", tx => {
-      if (previous) updateRecord<AgentDeviceData>(tx, DEVICE_TYPE, id, d => { d.seenAt = seenAt; });
-      else if (!this.store.blocks.has(id)) putRecord(this.store, tx, DEVICE_TYPE, id, deviceID, { v: 1, deviceID, seenAt } satisfies AgentDeviceData);
+      if (previous) updateRecord<AgentDeviceData>(tx, DEVICE_TYPE, id, d => { d.seenAt = seenAt; if (checks) d.checks = checks; });
+      else if (!this.store.blocks.has(id)) putRecord(this.store, tx, DEVICE_TYPE, id, deviceID, { v: 1, deviceID, seenAt, ...(checks?.length && { checks }) } satisfies AgentDeviceData);
     }, { undoable: false });
   }
 
@@ -370,6 +376,14 @@ export class AgentStore {
     }
     this.store.transact("New task", (tx) => putRecord(this.store, tx, TASK_TYPE, id, taskTitle(input), data), { undoable: false });
     return this.task(id);
+  }
+
+  setPersonalIssue(id: string, personal: boolean) {
+    const { githubIssue, projectID } = this.task(id).data;
+    if (!githubIssue || !projectID) throw new Error("Choose a GitHub issue.");
+    const row = githubIssueRowID(projectID, githubIssue.repo, githubIssue.number);
+    if (!this.store.blocks.has(row) || isTrashed(this.store, row)) throw new Error("This issue has no linked task.");
+    this.store.transact("Personal issue", tx => updateRecord<TaskData>(tx, TASK_TYPE, id, d => { d.personalIssue = personal; }));
   }
 
   /** Explicit review of a particular issue revision. No implicit authorization to post or close. */
@@ -911,10 +925,28 @@ export class AgentStore {
 
   private prepareRun(data: NewRun): RunData {
     const usage: RunData["usage"] = (data.usage as RunData["usage"] | undefined) ?? { inputTokens: 0, outputTokens: 0, costUSD: 0 };
+    let workflowSkills: string[] | undefined;
+    if (data.kind === "schedule" && typeof data.scheduleID === "string") {
+      const schedule = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, data.scheduleID)?.data;
+      if (schedule?.workflow) {
+        data = { ...data, workflow: schedule.workflow };
+        if (data.status === "queued") {
+          try {
+            const { prompt, grant, readOnly } = routineWorkflow(this, schedule, schedule.workflow);
+            workflowSkills = grant;
+            if (readOnly) data.role = "advisor";
+            data.instructions = routineInstructions(prompt, schedule.condition, causeOf(data as RunData), schedule.targetPageID);
+          } catch (e) {
+            data.status = "cancelled";
+            data.result = e instanceof Error ? e.message : "Workflow unavailable.";
+          }
+        }
+      }
+    }
     // Routine eines eigenen Agenten: Rolle, Anweisungen und Modell gehen mit, wie bei „Assign task“.
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
       const a = this.agents().find((x) => x.id === data.agentID);
-      const system = a ? this.withSkills(agentSystem(a.name, a.data), a.data.skills) : "";
+      const system = a ? this.withSkills(agentSystem(a.name, a.data), workflowSkills ?? a.data.skills) : "";
       data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
@@ -923,9 +955,44 @@ export class AgentStore {
       run.foreign = true;
       delete run.keepDecisions;
     }
-    if (run.projectID) run.projectFolderAtDispatch = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data.codeFolder ?? null;
+    if (run.projectID) {
+      const project = getRecord<ProjectData>(this.store, PROJECT_TYPE, run.projectID)?.data;
+      run.projectFolderAtDispatch = project?.codeFolder ?? null;
+      // A main-chat turn starts a new job. A cancelled request that never got a
+      // device also has no pin to inherit. Bound children keep the parent's ID in createRun.
+      const parent = run.parentID ? this.run(run.parentID)?.data : undefined;
+      const needsPlacement = !run.parentID || (parent && !parent.deviceID && (isConversationTurn(parent) || parent.placement));
+      if (project?.deviceGroup && run.deviceID === undefined && needsPlacement && !run.external && !run.pictureCount
+        && run.status === "queued" && (run.kind === "subagent" || run.kind === "schedule")) {
+        run.placement = { ...project.deviceGroup, reason: "Waiting for the workspace coordinator." };
+      }
+    }
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
     return run;
+  }
+
+  /** Only the target reports a local obstacle. The coordinator decision remains intact. */
+  placementWait(id: string, reason: string | undefined) {
+    const run = this.run(id)?.data;
+    if (!this.deviceID || !run?.placement || run.status !== "queued" || run.deviceID !== this.deviceID
+      || run.placement.waiting === reason || run.lease || run.paused || this.store.isReadOnly) return;
+    this.store.transact("Device check", tx => updateRecord<RunData>(tx, RUN_TYPE, id, d => {
+      if (reason) d.placement!.waiting = reason;
+      else delete d.placement!.waiting;
+    }), { undoable: false });
+  }
+
+  /** A device can be set once, before the first claim. A cancellation can be
+   * retried before assignment. Once bound, retries always retain deviceID. */
+  placeRun(id: string, reason: string, deviceID?: string) {
+    const run = this.run(id)?.data;
+    if (!this.deviceID || this.pinnedOnly || !run?.placement || run.status !== "queued" || run.deviceID !== undefined
+      || run.lease || run.paused || run.resume || (deviceID && !run.placement.devices.includes(deviceID))
+      || (!deviceID && run.placement.reason === reason)) return;
+    this.store.transact("Assign device", tx => updateRecord<RunData>(tx, RUN_TYPE, id, d => {
+      d.placement!.reason = reason;
+      if (deviceID) d.deviceID = deviceID;
+    }), { undoable: false });
   }
 
   createRun(data: NewRun, id = makeRecordID()): Rec<RunData> {
@@ -1044,6 +1111,7 @@ export class AgentStore {
       // Synchron im Store: Zwischen Prüfung und Reservierung kann kein zweiter Lauf denselben Rest beanspruchen.
       const run = current.data;
       if (isRunFinished(run.status)) return undefined;
+      const workspaceLimit = checkRunModel(this.store, patch.reserveModel);
       if (patch.expectedReview) {
         const task = run.taskID && this.taskView(run.taskID)?.data;
         if (!task || !run.taskID || task.runID !== id || task.state !== "delegated"
@@ -1061,7 +1129,8 @@ export class AgentStore {
         const stop = scheduleBudgetStop({ dailyTokenBudget: rate.dailyTokenBudget }, runs, run.agentID, this.nowMs());
         if (stop) throw new Error("Stopped: " + stop);
       }
-      const budget = runAllowance(current, runs, this.nowMs(), rate.monthlyBudgetEUR, project?.data.budgetEUR, plan?.data.budgetEUR);
+      if (patch.reserveUSD === 0) return current;
+      const budget = runAllowance(current, runs, this.nowMs(), rate.monthlyBudgetEUR, project?.data.budgetEUR, plan?.data.budgetEUR, workspaceLimit);
       if (Number.isFinite(budget.available)) {
         const eur = patch.reserveUSD === "remaining" ? budget.available : usdToEUR(patch.reserveUSD, rate);
         if (eur > budget.available || !(eur > 0)) {
@@ -1070,7 +1139,7 @@ export class AgentStore {
           throw new Error("Stopped: " + budget.reason + detail);
         }
         hold = { eur, until: fromMs(this.nowMs()) + 300 };
-      } else if (Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
+      } else if (Object.keys(patch).every(k => ["reserveUSD", "reserveModel", "requireOwner"].includes(k))) return current;
     }
     if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
     this.store.transact("Run", (tx) => updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
@@ -1212,6 +1281,8 @@ export class AgentStore {
   private startStop(r: Rec<RunData>): { result?: string } | undefined {
     const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
     if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
+    if (r.data.via === "project-comment" && !this.currentComment(r.data.projectID, r.data.projectComment))
+      return { result: "The project discussion changed or is no longer available." };
     if (r.data.via === "project-reply") {
       const { projectID, parentID, agentID, squadID } = r.data;
       if (parentID && !this.run(parentID) && !gone(parentID)) return {};
@@ -1223,8 +1294,18 @@ export class AgentStore {
     if (isConversationTurn(r.data)) return busyConversations(this.runs(), this.nowMs()).size ? {} : undefined;
     const id = r.data.scheduleID;
     if (r.data.kind !== "schedule" || !id) return undefined;
+    const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+    if (r.data.workflow || s?.data.workflow) {
+      if (!s || !r.data.workflow || !s.data.workflow || !canonicalEqual(s.data.workflow, r.data.workflow)
+        || s.data.agentID !== r.data.agentID || s.data.projectID !== r.data.projectID) return { result: "The routine workflow changed. Start a new run." };
+      try {
+        const { prompt, readOnly } = routineWorkflow(this, s.data, r.data.workflow);
+        if (readOnly && r.data.role !== "advisor") return { result: "This workflow requires a read-only run." };
+        if (r.data.instructions !== routineInstructions(prompt, s.data.condition, causeOf(r.data), s.data.targetPageID))
+          return { result: "The routine instructions changed. Start a new run." };
+      } catch (e) { return { result: e instanceof Error ? e.message : "Workflow unavailable." }; }
+    }
     if (isAutomaticRun(r.data)) {
-      const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
       if (!s) return gone(id) ? { result: ROUTINE_DELETED } : {};
       if (!s.data.enabled) return { result: ROUTINE_PAUSED };
     }
@@ -1526,22 +1607,38 @@ export class AgentStore {
     return this.run(partID)!;
   }
 
-  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]> & { replyTo?: string }, useOpenCode = false, runID?: string) {
+  private currentComment(id: string | undefined, ref: RunData["projectComment"]) {
+    if (!id || !ref || this.store.userID !== "me" || this.store.isReadOnly) return false;
+    const project = getRecord<ProjectData>(this.store, PROJECT_TYPE, id)?.data;
+    const page = this.store.blocks.get(ref.pageID);
+    if (project?.status !== "active" || project.pageID !== ref.pageID || page?.type !== "page"
+      || page.parent.startsWith("d:") || isTrashed(this.store, ref.pageID)) return false;
+    const comment = getRecord<PageCommentData>(this.store, PAGE_COMMENT_TYPE, ref.threadID);
+    return !!comment && comment.data.pageID === ref.pageID && !comment.data.threadID && comment.data.resolvedAt === undefined
+      && derivedID("project-comment", comment.data.body) === ref.revision;
+  }
+
+  messageProject(id: string, text: string, expected: NonNullable<ProjectData["lead"]> & { replyTo?: string; projectComment?: RunData["projectComment"] }, useOpenCode = false, runID?: string) {
     const { replyTo, agentID, squadID } = expected;
     const document = hasAttachedDocument(text);
     const main = agentID === MAIN_AGENT_ID && !squadID && (!!replyTo || (document && !useOpenCode));
-    const to = this.projectRecipient(id, main ? undefined : expected);
+    const ref = expected.projectComment;
+    if (ref && (!this.currentComment(id, ref) || !runID || replyTo !== undefined || squadID || useOpenCode || document
+      || !this.agents().some(a => a.id === agentID))) throw new Error("Review the project discussion and agent again.");
+    const to = ref ? { agentID } : this.projectRecipient(id, main ? undefined : expected);
     if (main && to) throw new Error("The project lead changed. Review the recipient and send again.");
     if (runID !== undefined) {
       if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runID)) throw new Error("Invalid message ID.");
       const existing = this.run(runID);
       if (existing && existing.data.kind === "subagent" && existing.data.projectID === id && existing.data.parentID === replyTo
+        && canonicalEqual(existing.data.projectComment ?? null, ref ?? null)
         && (!replyTo || existing.data.via === "project-reply") && !existing.data.pictureCount
         && existing.data.agentID === expected.agentID && existing.data.squadID === expected.squadID
         && (!document || existing.data.foreign) && existing.data.instructions === text.trim()) return existing;
       if (existing || this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) throw new Error("This ID already belongs to another message.");
     }
     const opts = { projectID: id, ...(runID ? { id: runID } : {}) };
+    if (ref) return this.assign({ agentID }, text, { ...opts, projectComment: ref, via: "project-comment", role: "advisor", foreign: true });
     if (replyTo !== undefined) {
       const prior = this.projectResult(replyTo, id, agentID, squadID);
       if (!prior) throw new Error("Choose a completed answer from this project and recipient.");
@@ -1579,7 +1676,7 @@ export class AgentStore {
     return pageID;
   }
 
-  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string }) {
+  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     if (patch.lead) this.checkedLead(patch.lead);
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
@@ -1589,6 +1686,13 @@ export class AgentStore {
       else if (patch.contextPages !== undefined) {
         const ids = [...new Set(patch.contextPages.filter((x) => typeof x === "string" && x.trim()))].slice(0, CONTEXT_PAGES_MAX);
         if (ids.length) d.contextPages = ids; else delete d.contextPages;
+      }
+      if (patch.deviceGroup === null) delete d.deviceGroup;
+      else if (patch.deviceGroup) {
+        const { devices, tool } = patch.deviceGroup;
+        if (!Array.isArray(devices) || !devices.length || devices.length > 8 || !devices.every(isAgentDeviceID)
+          || (tool !== undefined && !isAgentDeviceID(tool))) throw new Error("Choose up to eight devices and a valid tool ID.");
+        d.deviceGroup = { devices: [...new Set(devices)], ...(tool && { tool }) };
       }
       if (patch.codeFolder !== undefined) { if (patch.codeFolder.trim()) d.codeFolder = patch.codeFolder.trim(); else delete d.codeFolder; }
       if (patch.status) d.status = patch.status;
@@ -1641,6 +1745,7 @@ export class AgentStore {
    * (`contextPack`, nur Seiten-IDs, die es gibt) als Markdown, gekürzt. Leer, wenn nichts festgelegt ist.
    */
   contextPack(runID: string): string {
+    if (this.run(runID)?.data.via === "project-comment") return "";
     return [this.mailSources(runID), this.buildPack(runID)].filter(Boolean).join("\n");
   }
 
@@ -1663,7 +1768,7 @@ export class AgentStore {
 
   async rankedContextPack(runID: string, rank: RankAgentFacts): Promise<string> {
     const run = this.run(runID);
-    if (!run) return "";
+    if (!run || run.data.via === "project-comment") return "";
     const { agentID, projectID, instructions } = run.data;
     const user = this.store.userID;
     const query = (instructions?.trim() || run.name.trim()).slice(0, 2000);
@@ -1799,7 +1904,7 @@ export class AgentStore {
     if (!p) throw new Error("This project no longer exists.");
     if (runID) {
       const r = this.run(runID);
-      if (!r || r.data.projectID !== projectID || r.data.via === "project-reply") return;
+      if (!r || r.data.projectID !== projectID || r.data.via === "project-reply" || r.data.via === "project-comment") return;
       // Preserve automatic project logs for existing projects. Explicit boundaries apply here too.
       if (writeScope(this.store, r.data.agentID) && (!p.data.pageID || !mayAppend(this.store, r.data.agentID, p.data.pageID))) return;
     }
@@ -2136,11 +2241,11 @@ export class AgentStore {
   snapshot(): AgentSnapshot {
     const runs = this.runs();
     const records = this.taskRecords(), tasks = this.tasks(records);
-    const issueRows = records.flatMap(({ id, data: { projectID, githubIssue: issue } }) => {
+    const issueRows = records.flatMap(({ id, data: { projectID, githubIssue: issue, personalIssue } }) => {
       if (!issue || !projectID) return [];
       const rowID = githubIssueRowID(projectID, issue.repo, issue.number);
       if (!this.store.blocks.has(rowID) || isTrashed(this.store, rowID)) return [];
-      return [{ taskID: id, rowID, assigned: issue.assignedToAccount === true }];
+      return [{ taskID: id, rowID, assigned: issue.assignedToAccount === true, ...(personalIssue !== undefined ? { personal: personalIssue } : {}) }];
     });
     const linked = new Set(tasks.flatMap(({ data }) =>
       data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],

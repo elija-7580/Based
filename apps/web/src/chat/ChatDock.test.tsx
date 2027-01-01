@@ -56,6 +56,10 @@ it.each([
   html.style.setProperty("--sidebar-current", "240px");
   const draw = (at: Route) => <ChatDock client={client} history={history} route={at} homePage="garden" />;
   try {
+    view = mountView(draw(to));
+    expect(!!view.host.querySelector('[data-testid="chat-dock"]')).toBe(dock);
+    view.close();
+    storage.set("based.chatOpen", "1");
     view = mountView(draw(route));
     view.render(draw(to));
     expect(!!view.host.querySelector('[data-testid="chat-dock"]')).toBe(dock);

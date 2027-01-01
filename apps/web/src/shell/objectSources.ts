@@ -13,6 +13,7 @@ import type { CustomersOverview } from "../worker/customers.js";
 import { objectsChanged, registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
 import { readDeadline } from "./readDeadline.js";
 
+const eventTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 /** Records zählen Sekunden seit 2001 (Astra, 27.12.2026, M207: der Lauf von heute stand mit „10 Jan“ da). */
 const recordDay = (seconds: number) => day(seconds * 1000 + SWIFT_REFERENCE_DATE_UNIX_MS);
@@ -94,7 +95,9 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     registerObjectSource({
       type: "event",
       // Nur Termine des Based-Kalenders: ihre ID gilt auf jedem Gerät. Die aus iCal/CalDAV kommen je Gerät (Etappe 4).
-      list: async () => (await client.agents<Array<{ id: string; title: string; startMs: number }>>({ op: "calendarIndex" })).map((e) => ({ id: e.id, title: e.title, detail: day(e.startMs) })),
+      list: async () => (await client.agents<Array<{ id: string; title: string; startMs: number; allDay: boolean }>>({ op: "calendarIndex" }))
+        .filter(e => typeof e.id === "string" && /^workspace:[^:@\s]+$/.test(e.id))
+        .map(e => ({ id: e.id, title: e.title, detail: day(e.startMs) + " · " + (e.allDay ? "All day" : eventTime.format(e.startMs)) })),
     }),
     registerObjectSource({
       type: "agent",
@@ -116,18 +119,26 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     registerObjectSource({
       type: "mail",
       // Mails liegen auf dem Server, nie im Workspace: nur gezielt suchen (ab zwei Zeichen), höchstens 1,5 s warten
-      search: async (q) => {
+      search: async (q, signal, titleOnly) => {
         const { mailStore } = await import("../mail/store.js");
-        const api = await Promise.race([mailStore().mailApi(), new Promise<undefined>((r) => setTimeout(() => r(undefined), 1500))]);
+        const api = await readDeadline(mailStore().mailApi(), 1500);
         if (!api) return [];
-        const { threads } = await api.threads({ q, limit: 5 });
+        // Den Betreff bereits auf dem Server einschränken, vor der Grenze von fünf Threads.
+        const query = titleOnly ? q.split(/\s+/).map(word => "subject:" + word).join(" ") : q;
+        const { threads } = await api.threads({ q: query, limit: 5 }, signal ? { signal } : {});
         return threads.map((t) => ({ id: t.id, title: t.subject || "(no subject)", detail: t.participants[0]?.name || t.participants[0]?.address }));
       },
     }),
   ];
   offs.push(client.subscribeObjects(() => objectsChanged(["person", "company", "call"])));
+  let calendar = client.getState().agents?.workspaceCalendarRevision;
   let files = client.getState().drive;
   offs.push(client.subscribe(() => {
+    const revision = client.getState().agents?.workspaceCalendarRevision;
+    if (revision !== calendar) {
+      calendar = revision;
+      objectsChanged(["event"]);
+    }
     const now = client.getState().drive;
     if (now === files) return;
     files = now;

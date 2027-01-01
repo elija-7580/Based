@@ -21,22 +21,30 @@ struct InboxScreen: View {
                 }
                 if inbox.view == "needsYou" {
                     let cards = inbox.sections.filter { $0.id != "filing" }.flatMap { store.rows($0.rows) }
-                    if let review {
-                        decision(inbox, cards, review)
-                    } else if let first = cards.first {
+                    if let first = cards.first {
                         Section {
                             Button("Review one by one") { self.review = InboxReviewPosition(cards.map(\.id), first.id) }
                         }
                     }
                 }
-                if inbox.view != "needsYou" || review == nil {
-                    rows(inbox)
-                }
+                rows(inbox)
             }
         }
         .screenList()
         .environment(\.firm, !store.swipesRows("inbox"))
         .refreshable { await store.refresh(.inbox) }
+        // Keep the original List mounted at its scroll position, but outside hit testing and VoiceOver.
+        .opacity(review == nil ? 1 : 0)
+        .allowsHitTesting(review == nil)
+        .accessibilityHidden(review != nil)
+        .overlay {
+            if let review, let inbox = store.inbox, inbox.view == "needsYou" {
+                let cards = inbox.sections.filter { $0.id != "filing" }.flatMap { store.rows($0.rows) }
+                List { decision(inbox, cards, review) }
+                    .screenList()
+                    .refreshable { await store.refresh(.inbox) }
+            }
+        }
         .onChange(of: store.inbox?.view) { _, value in
             if let value, value != "needsYou" { review = nil }
         }
@@ -72,7 +80,7 @@ struct InboxScreen: View {
                 }
                 .accessibilityElement(children: .combine)
                 Button("Review details") {
-                    guard store.inbox?.view == "needsYou", store.inbox?.filter == inbox.filter,
+                    guard self.review?.id == row.id, store.inbox?.view == "needsYou", store.inbox?.filter == inbox.filter,
                           store.inbox?.sections.contains(where: { store.rows($0.rows).contains(row) }) == true else { return }
                     store.tap(.inbox, row)
                 }
@@ -84,6 +92,7 @@ struct InboxScreen: View {
                         Button("Skip") { review = InboxReviewPosition(ids, ids[(index + 1) % ids.count]) }
                     }
                     .buttonStyle(.borderless)
+                    .id(row.id + "-navigation")
                 }
             } else {
                 Text("No more decisions in this list.")

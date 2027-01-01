@@ -18,7 +18,7 @@ export interface ServerSeen {
 }
 
 /** Warum ein eingereihter Lauf noch nicht läuft; `undefined`, wenn es nichts zu sagen gibt. */
-export function waitReason(d: Pick<RunData, "status" | "paused" | "deviceID" | "retryAt" | "result" | "dependsOn" | "external" | "externalAgent" | "coding">, nowMs: number, o: { server?: ServerSeen | undefined; running?: number; /** Hat dieses Gerät ein Modell dafür (tasks/runtime.ts)? */ here?: boolean } = {}): string | undefined {
+export function waitReason(d: Pick<RunData, "status" | "paused" | "placement" | "deviceID" | "retryAt" | "result" | "dependsOn" | "external" | "externalAgent" | "coding">, nowMs: number, o: { server?: ServerSeen | undefined; running?: number; /** Hat dieses Gerät ein Modell dafür (tasks/runtime.ts)? */ here?: boolean } = {}): string | undefined {
   const last = resultLine(d.result);
   // Ein Agent von außen fragt in seinem eigenen Programm; hier steht, worauf er wartet und wo man antwortet.
   if (d.external && d.status === "needsYou") {
@@ -28,7 +28,15 @@ export function waitReason(d: Pick<RunData, "status" | "paused" | "deviceID" | "
   if (d.status !== "queued") return undefined;
   if (d.paused) return "Paused. Resume this step when you’re ready.";
   if (retryWaits(d as RunData, nowMs)) return `${retryText(d as RunData)} on its own.${last ? ` Last attempt: ${last}` : ""}`;
+  if (d.result?.startsWith("Waiting for subscription capacity.")) {
+    const reason = resultLine(d.result, 256);
+    return d.deviceID ? `Assigned to ${d.deviceID}. ${reason}` : reason;
+  }
   if (last === BUDGET_BUSY) return last;
+  if (d.placement) {
+    if (!d.deviceID) return d.placement.reason;
+    return "Assigned to " + d.deviceID + ". " + (d.placement.waiting ?? "Waiting for this device to start. At assignment: " + d.placement.reason);
+  }
   if (d.deviceID) return "Waiting for " + d.deviceID + ". Only this device can run this step.";
   if (d.dependsOn?.length) return undefined;
   const s = o.server;

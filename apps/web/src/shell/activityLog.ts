@@ -94,6 +94,7 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
   const from = d.codeFrom ? ` from ${d.codeFrom}` : "";
   switch (e.action) {
     case "sign_in": return `Signed in on ${name ?? "a device"}${d.method === "company" ? " with the company sign-in" : ""}`;
+    case "access_locked": return "Server temporarily blocked access after repeated failures";
     case "sign_in_failed": if (d.step === "company") return "Failed company sign-in";
       if (d.step === "second_factor") return `Wrong code after the password${name ? ` for ${name}` : ""}`;
       return name ? `Failed sign-in for ${name}` : "Failed sign-in with an unknown email";
@@ -136,6 +137,7 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "share_access_set": return `Gave ${d.person ?? "someone"} access to ${quoted}${role ? ` (${role})` : ""}`;
     case "share_access_removed": return `Removed access to ${quoted} from ${d.person ?? "someone"}`;
     case "agent_request_allowed": return `Allowed an agent to use ${d.tool ?? "a tool"}`;
+    case "agent_policy_blocked": return `A rule blocked an agent from using ${d.tool ?? "a tool"}`;
     case "agent_request_denied": return `Declined an agent's request to use ${d.tool ?? "a tool"}`;
     case "agent_request_closed": return `An agent's request to use ${d.tool ?? "a tool"} ended without an answer`;
     case "agent_rules_changed": {
@@ -166,3 +168,32 @@ const KIND: Record<string, string> = { owner: "Owner", admin: "Admin", member: "
 
 /** Wer es war: „mara@example.org · Admin“. Der Server und das Server-Token nennen sich selbst. */
 export const activityActor = (e: ActivityEntry): string => (KIND[e.actor.kind] ? `${e.actor.label} · ${KIND[e.actor.kind]}` : e.actor.label);
+
+export interface NoticeSummary {
+  signIns: number; refusals: number; locks: number; partial: boolean;
+  urgent: string[];
+  details: { id: string; blocked: boolean; label: string; first: number; last: number; count: number }[];
+}
+export async function readNotices(server: SyncConfig): Promise<NoticeSummary | undefined> {
+  const response = await call(server.url, "/audit/v1/notices", { token: server.token });
+  if ([401, 403, 404, 405].includes(response.status)) return undefined;
+  if (!response.ok) throw new Error("Could not check security notices.");
+  const data: unknown = await response.json();
+  if (!isRecord(data) || !Array.isArray(data.notices) || !["ok", "partial"].includes(String(data.status))) return undefined;
+  const signIns = new Set<string>(), refusals = new Set<string>(), locks = new Set<string>();
+  const urgent = new Set<string>(), details = new Map<string, NoticeSummary["details"][number]>();
+  for (const n of data.notices) {
+    if (!isRecord(n) || !text(n.id)) continue;
+    const id = String(n.id);
+    if (n.rule === "access_locked") locks.add(id);
+    if (n.rule === "success_after_failures") signIns.add(id);
+    if ((locks.has(id) || signIns.has(id)) && n.urgency === "urgent" && Number.isSafeInteger(n.triggered) && /^[a-f0-9]{64}$/.test(id)) urgent.add(id);
+    if ((n.rule === "repeated_denial" || n.rule === "repeated_policy_block") && typeof n.tool === "string" && /^[a-z_]{1,48}$/.test(n.tool)
+      && typeof n.first === "number" && typeof n.last === "number" && typeof n.count === "number" && n.count >= 2
+      && n.first >= 0 && n.first <= n.last && n.last <= 8.64e15) {
+      details.set(id, { id, blocked: n.rule === "repeated_policy_block", label: n.tool.replaceAll("_", " "), first: n.first, last: n.last, count: n.count });
+    }
+    if (n.rule === "repeated_denial") refusals.add(String(n.id));
+  }
+  return { signIns: signIns.size, refusals: refusals.size, locks: locks.size, partial: data.status === "partial", urgent: [...urgent], details: [...details.values()] };
+}

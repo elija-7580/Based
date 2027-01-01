@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { expect, it, vi } from "vitest";
+import { AgentStore, CodingSessions } from "@based/brain";
+import { githubFromEnv } from "../src/github.js";
+import { startApp, post } from "./helpers.js";
 import { reviewCombination, sameCombination } from "../src/pull-combination.js";
 
 function fixture() {
@@ -75,4 +78,42 @@ it("invalidates old results after a base update and cleans up after cancellation
       return "passed";
     } })).status).toBe("stale");
   } finally { f.clean(); }
+});
+
+it("previews GitHub tips, checks the exact authorized project snapshot and refuses stale or unauthorized input", async () => {
+  const f = fixture();
+  const projectID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", repository = "user/app";
+  const config = githubFromEnv({ BASED_GITHUB_TOKEN: "fixture", BASED_GITHUB_PROJECTS: JSON.stringify({
+    [repository]: { projectID, review: { folder: f.root, executable: "/usr/bin/true" } },
+  }) })!;
+  const coding = new CodingSessions({ roots: [f.root], agents: () => [], connect: async () => { throw Error(); } });
+  const app = await startApp({ scheduleEvery: false, coding, github: { ...config, fetch: async url => {
+    const path = new URL(String(url)).pathname;
+    const row = f.pulls.find(p => path.endsWith("/pulls/" + p.number));
+    if (row) return Response.json({ number: row.number, title: "PR " + row.number, state: "open",
+      head: { sha: row.head }, base: { ref: row.target, sha: row.base, repo: { full_name: repository } } });
+    return Response.json(path.endsWith("/status") ? { statuses: [] } : { check_runs: [{ status: "completed", conclusion: "success" }] });
+  } } });
+  try {
+    const agents = new AgentStore(app.sync.store);
+    agents.createProject("Site", { id: projectID });
+    const data = { projectID, repository, numbers: [1, 2], checker: true };
+    const check = (patch: object) => post(app.url + "/coding/pull-combination", { ...data, ...patch });
+    expect((await check({})).status).toBe(403);
+    agents.updateProject(projectID, { codeFolder: f.root });
+    expect((await check({ repository: "other/app" })).status).toBe(403);
+    expect((await check({ numbers: [1, 1] })).status).toBe(400);
+    const expected = await f.read();
+    expect((await check({})).body).toMatchObject({ rows: expected.map(p => ({ ...p, checks: "passing" })), checker: true });
+    expect((await check({ expected, numbers: [2, 1] })).body?.status).toBe("stale");
+    expect((await check({ expected })).body?.status).toBe("passed");
+    config.reviews![repository]!.executable = "/usr/bin/false";
+    expect((await check({ expected })).body?.status).toBe("failed");
+    delete config.reviews![repository];
+    expect((await check({ expected })).body?.status).toBe("stale");
+    expect((await check({ expected, checker: false })).body?.status).toBe("unchecked");
+    expect((await check({ numbers: [1, 3], checker: false, expected: [f.pulls[0], f.pulls[2]] })).body)
+      .toMatchObject({ status: "conflict", conflictingPull: 3, files: ["a"] });
+    expect(readFileSync(join(f.root, "a"), "utf8")).toBe("unsaved");
+  } finally { await app.close(); f.clean(); }
 });

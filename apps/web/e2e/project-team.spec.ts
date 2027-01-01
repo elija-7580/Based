@@ -52,12 +52,16 @@ for (const theme of ["light", "dark"] as const) test(`Two project findings and a
         await page.screenshot({ path: `test-results/screens/project-team-${label}-${theme}-${width}.png`, animations: "disabled" });
     }
   };
+  const stop = entry.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+  await expect(stop.locator("..")).toHaveCSS("opacity", "1");
   await check("waiting");
   await finish(late.id, "capacity.csv · checked 4 rows · 37 seats");
   await expect(entry).toHaveAttribute("data-status", "done");
   await expect(entry.locator(".thread-result")).toHaveCount(1);
   await expect(entry.locator(".thread-result")).toContainText("37 seats");
   await expect(entry.locator(".thread-result")).toContainText("Receipt 42");
+  await expect(stop).toHaveCount(0);
   await check("done");
   await task.getByRole("button", { name: "Ask about result" }).click();
   await expect(page.getByTestId("project-delivery")).toContainText("Reply to");

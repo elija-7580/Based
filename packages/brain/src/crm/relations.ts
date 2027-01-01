@@ -13,7 +13,7 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { historyOf } from "./history.js";
-import { meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
 import { allPeople,
@@ -233,9 +233,34 @@ export function touch(store: WorkspaceStore, id: string, atMs: number): boolean 
 // MARK: Vorschläge aus Kalender und Mail
 
 /** Jemand, mit dem man zu tun hatte oder haben wird: Teilnehmer eines Termins, Absender einer Mail. */
-export interface Encounter { email: string; name?: string; title: string; atMs: number }
+export interface Encounter { source?: { kind: "calendar" | "mail" | "call"; id: string }; email: string; name?: string; title: string; atMs: number }
+
+/** A selected call only. Never return transcript excerpts, draft segments or voice notes. */
+export function reviewCalls(store: WorkspaceStore) {
+  return meetingBlocks(store).filter(b => !isTrashed(store, b.id) && !b.props?.meeting?.voiceNote)
+    .map(b => ({ id: b.id, title: plainText(b.text) || "Call", atMs: toMs(b.props?.meeting?.startedAt ?? b.createdAt) }))
+    .sort((a, b) => b.atMs - a.atMs);
+}
+
+export function callEncounters(store: WorkspaceStore, id: string): Encounter[] {
+  const call = reviewCalls(store).find(c => c.id === id);
+  if (!call) return [];
+  const addresses = new Set<string>();
+  for (const attendee of store.blocks.get(id)?.props?.meeting?.attendees ?? []) {
+    const email = normalizeEmail(attendee);
+    if (email) addresses.add(email);
+  }
+  for (const segment of meetingTranscript(store, id, false)) {
+    for (const match of segment.t.matchAll(/(?<![\w.+@-])[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+\b/g)) {
+      const email = normalizeEmail(match[0]);
+      if (email) addresses.add(email);
+    }
+  }
+  return [...addresses].map(email => ({ email, title: call.title, atMs: call.atMs, source: { kind: "call", id } }));
+}
 
 export interface ContactSuggestion {
+  sources?: Encounter[];
   email: string;
   name: string;
   /** Firma, zu der die Adresse gehört (bekannt oder aus der Domain benannt). */
@@ -248,6 +273,19 @@ export interface ContactSuggestion {
 
 export const SUGGESTIONS_MAX = 8;
 const SYSTEM_DOMAIN = /(^|\.)(calendar\.google\.com|resource\.calendar\.google\.com|calendar\.apple\.com|icloud\.com\.invalid)$/;
+
+// A refreshed thread or recording replaces the previous snapshot, even when
+// participants changed. A recurring calendar event can have several dates.
+export function currentEncounters(seen: readonly Encounter[]): Encounter[] {
+  const latest = new Map<string, number>();
+  const entries = seen.flatMap(row => {
+    if (!Number.isFinite(row.atMs) || (row.source && !row.source.id.trim())) return [];
+    const key = row.source && row.source.kind !== "calendar" ? JSON.stringify([row.source.kind, row.source.id]) : undefined;
+    if (key) latest.set(key, Math.max(latest.get(key) ?? -Infinity, row.atMs));
+    return [{ row, key }];
+  });
+  return entries.filter(({ row, key }) => !key || latest.get(key) === row.atMs).map(({ row }) => row);
+}
 
 /**
  * Wer noch nicht in Customers steht, aber in Terminen (oder Mails) vorkommt. Nichts wird angelegt oder gespeichert –
@@ -264,25 +302,34 @@ export function suggestContacts(store: WorkspaceStore, seen: readonly Encounter[
   }
   const byEmail = new Map<string, ContactSuggestion>();
   const occasions = new Set<string>();
-  for (const s of seen) {
+  const unique = new Set<string>();
+  const attendance = new Map<string, number>();
+  for (const s of currentEncounters(seen)) {
     const email = normalizeEmail(s.email), domain = email ? domainOfEmail(email) : undefined;
-    occasions.add(`${s.title}|${s.atMs}`);
+    const occasion = JSON.stringify([s.source?.kind, s.source?.id ?? s.title, s.atMs]);
+    if ((!s.source || s.source.kind === "calendar")) occasions.add(occasion);
     if (!email || !domain || isRoleAddress(email) || SYSTEM_DOMAIN.test(domain)) continue;
+    const key = JSON.stringify([email, occasion]);
+    if (unique.has(key)) continue;
+    unique.add(key);
+    if ((!s.source || s.source.kind === "calendar")) attendance.set(email, (attendance.get(email) ?? 0) + 1);
     const cur = byEmail.get(email);
     if (cur) {
       cur.count += 1;
+      if (s.source) (cur.sources ??= []).push(s);
       if (!s.name?.trim()) continue;
       if (cur.name === personNameFromEmail(email)) cur.name = s.name.trim();
       continue;
     }
     const item: ContactSuggestion = { email, name: s.name?.trim() || personNameFromEmail(email), title: s.title, atMs: s.atMs, count: 1 };
+    if (s.source) item.sources = [s];
     if (isCompanyDomain(domain)) item.companyName = companies.get(domain) ?? companyNameFromDomain(domain);
     byEmail.set(email, item);
   }
   // Die eigene Adresse: steht in mehr als der Hälfte der Anlässe (ab drei Anlässen) und häufiger als jede andere.
-  const ranked = [...byEmail.values()].sort((a, b) => b.count - a.count);
-  const own = occasions.size >= 3 && ranked[0] && ranked[0].count * 2 > occasions.size && ranked[0].count > (ranked[1]?.count ?? 0) ? ranked[0].email : undefined;
-  return ranked.filter((x) => x.email !== own && !known.has(x.email)).sort((a, b) => b.count - a.count || a.atMs - b.atMs || a.email.localeCompare(b.email)).slice(0, limit);
+  const [first, second] = [...attendance].sort((a, b) => b[1] - a[1]);
+  const own = occasions.size >= 3 && first && first[1] * 2 > occasions.size && first[1] > (second?.[1] ?? 0) ? first[0] : undefined;
+  return [...byEmail.values()].filter((x) => x.email !== own && !known.has(x.email)).sort((a, b) => b.count - a.count || a.atMs - b.atMs || a.email.localeCompare(b.email)).slice(0, limit);
 }
 
 // MARK: Verlauf (beim Lesen zusammengesetzt, nichts wird gespeichert)
@@ -307,15 +354,30 @@ function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[], ids: R
   }
   const linked = new Set(objectLinks(store).flatMap(({ data: { a, b } }) => (ids.has(a.id) ? [b.id] : ids.has(b.id) ? [a.id] : [])));
   if (!names.size && !emails.size && !linked.size) return [];
+  // A name alone cannot identify which of two contacts participated. Load the
+  // directory only when there is a matching name without an explicit address.
+  let ambiguous: Set<string> | undefined;
   const hit = (who: string) => {
     const w = who.trim().toLowerCase();
-    return !!w && (names.has(w) || emails.has(normalizeEmail(w) ?? ""));
+    const email = normalizeEmail(w);
+    if (email) return emails.has(email);
+    if (!names.has(w)) return false;
+    if (!ambiguous) {
+      ambiguous = new Set();
+      const seen = new Set<string>();
+      for (const person of allPeople(store)) {
+        const name = person.name.trim().toLowerCase();
+        if (seen.has(name)) ambiguous.add(name);
+        seen.add(name);
+      }
+    }
+    return !ambiguous.has(w);
   };
   const out: TimelineEvent[] = [];
   for (const b of meetingBlocks(store)) {
     if (isTrashed(store, b.id)) continue;
     const info = b.props?.meeting;
-    if (!linked.has(b.id) && ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) continue;
+    if (!linked.has(b.id) && (info?.voiceNote || ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit))) continue;
     const e: TimelineEvent = { atMs: toMs(info?.startedAt ?? b.createdAt), kind: "call", title: plainText(b.text) || "Call", target: { kind: "call", id: b.id } };
     if (info?.duration !== undefined) e.detail = `${Math.max(1, Math.round(info.duration / 60))} min`;
     out.push(e);

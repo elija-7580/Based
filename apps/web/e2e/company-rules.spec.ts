@@ -121,6 +121,12 @@ test("der Besitzer legt Regeln fest, und sie gelten im Chat auch bei „Work fre
   await shots(page, "form-top", browserName);
   await choice(page, "Send messages", "Always ask").click();
   await choice(page, "Delete", "Blocked").click();
+  await choice(page, "Providers", "Only listed").click();
+  await form.getByLabel("Allowed providers").fill("claude\nchatgpt");
+  await choice(page, "Models", "Only listed").click();
+  await form.getByLabel("Allowed models").fill("claude/auto\nchatgpt/auto");
+  await choice(page, "Subscription fallback", "Claude").click();
+  await form.getByLabel("Monthly budget (EUR)").fill("12,50");
   await shots(page, "form", browserName);
 
   // Eine Erlaubnis ist hier keine Regel; das falsche Passwort ändert nichts.
@@ -138,7 +144,11 @@ test("der Besitzer legt Regeln fest, und sie gelten im Chat auch bei „Work fre
 
   await form.getByLabel("Your password").fill(PASSWORD);
   await form.getByRole("button", { name: /Save rules/ }).click();
-  await expect(summary).toHaveText("Blocked: Delete. Always asked: Send messages. 1 more rule for single tools.");
+  await expect(summary).toContainText("Monthly budget: €12.5.");
+  expect((await api("/agents/v1/policy")).json).toMatchObject({ policy: { execution: {
+    providers: ["claude", "chatgpt"], models: ["claude/auto", "chatgpt/auto"], monthlyBudgetEUR: 12.5, subscriptionFallback: "claude/auto",
+  } } });
+  await expect(summary).toContainText("Blocked: Delete. Always asked: Send messages. 1 more rule for single tools.");
   // Zurück zur Zeile: sie ist im Bild und ihr Knopf hat den Fokus.
   await expect(page.getByTestId("company-rules-saved")).toBeInViewport();
   await expect(page.getByRole("button", { name: "Edit rules" })).toBeFocused();

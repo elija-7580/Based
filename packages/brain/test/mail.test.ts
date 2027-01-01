@@ -489,6 +489,14 @@ describe("Werkzeuge", () => {
     expect(api.log[1]!.input!.replyTo).toBe("m1");
   });
 
+  it("mail_send names refused recipients without reporting a failed send", async () => {
+    const api = fakeMail([me], inbox());
+    api.send = async () => ({ rejected: ["bob@y.de"] });
+    const result = await host(api).call("mail_send", { to: "ann@x.org", cc: "bob@y.de", subject: "Plan", text: "Hello" });
+    expect(result.isError).toBe(false);
+    expect(result.text).toContain("refused bob@y.de and accepted the other recipients");
+  });
+
   it("mailEnvelope: sagt vor der Freigabe dieselben Empfänger, an die mail_send dann sendet", async () => {
     const api = fakeMail([me], [message("m1", { cc: [{ address: "boss@x.org" }, { address: ME }], to: [{ address: ME }, { address: "bob@y.de" }] }), message("m2", { from: { address: ME }, to: [{ address: "eva@z.com" }] })]);
     for (const input of [

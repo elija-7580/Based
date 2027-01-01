@@ -738,6 +738,30 @@ Seit 28.12.2026 kommen `two_factor_policy_changed`, `two_factor_sign_out` (Anmel
 
 `GET /server/info` meldet `capabilities.audit: 1` und `auditRetention: 1`.
 
+### Sicherheitshinweise im Aktivitätsprotokoll
+
+Besitzer und Admins erhalten über `GET /audit/v1/notices` eine Auswertung der letzten 24 Stunden.
+Der Server bildet feste UTC-Viertelstunden je Workspace und Regel. Er liest höchstens 2.000 Protokollzeilen.
+Ein angeschnittenes Zeitfenster oder eine protokollierte Lücke führt zu einer unvollständigen Anzeige.
+Bei Ausfall der Auswertung bleiben Anmeldung und Werkzeugentscheidungen unverändert.
+
+- **Anmeldesperre.** Nur die vom Server bestätigte Sperre zählt. Die Anzahl nennt protokollierte Sperren.
+- **Erfolg nach Fehleingaben.** Mindestens zwei protokollierte Fehlanmeldungen und danach ein Erfolg desselben
+  bekannten Kontos im selben Fenster. Die Anzahl ist wegen der Drosselung eine Untergrenze.
+  Geräteanmeldungen und frühere Einträge ohne bestätigte Konto-ID ersetzen diesen Nachweis nicht.
+- **Werkzeuganfragen.** Ab zwei Ablehnungen desselben bekannten Werkzeugs im selben Lauf entsteht eine Gruppe.
+  Menschliche Ablehnungen und bestätigte Regelsperren des Serveragenten bilden getrennte Gruppen.
+  Gespeichert wird ein Fingerabdruck der Anfragekennung mit Lauf und Werkzeug, ohne Eingabe oder Ergebnis.
+  Mehrfache Zustellung derselben Kennung zählt einmal. Alte Zeilen ohne Fingerabdruck lassen sich nur
+  anhand ihrer Protokollnummer unterscheiden. Ohne bestätigten Zusammenhang bleiben Unteraufträge getrennt.
+
+Die Auswertung erzeugt keine Workspace-Records. Das offene Protokoll fragt alle 45 Sekunden neu ab.
+Bei aktivierten Desktop-Hinweisen und erteilter Systemberechtigung prüft ein Hintergrundfenster alle
+40 Sekunden auf neue dringende Anmeldehinweise. Die erste Abfrage nach dem Verbinden bleibt still.
+Ein gemeinsamer Browser-Speicher hält für höchstens 48 Stunden bis zu 2.048 opake Hinweiskennungen vor.
+Ohne Web Locks und lokalen Speicher bleibt die Anzeige auf das Protokoll beschränkt. Vor dem Anzeigen
+und Öffnen fragt die App die aktuelle Berechtigung erneut ab.
+
 ## Sicherungen: Stand in der App (26.12.2026)
 
 Settings → Sync & server zeigt Besitzer und Admins in einer Zeile die letzte gute Sicherung und warnt, wenn der letzte
@@ -952,6 +976,10 @@ Die Verbindung ist optional. Unter `GET /github/v1/status` sieht der Besitzer di
 4. Alle genutzten Werte gehören in die geschützte Serverkonfiguration. Bei einer bestehenden Installation im Dienst `based.environment` der eigenen docker-compose.yml die drei Zeilen für `BASED_GITHUB_*` aus der Vorlage übernehmen. Das Update ersetzt die eigene Compose-Datei nicht. Dienst mit aktualisierten Einstellungen neu erstellen. Status und Projektzuordnung prüfen.
 
 Unter `GET /github/v1/status` stehen `enabled`, `source`, `login`, `webhookEnabled`, `pullEnabled`, optional `fix` und `reconcileMs`. In `repositories[]` sind `repo`, `projectID`, `count`, `truncated`, `closeOnDone`, `tasks`, `write`, optionale `error`, `closeError`, `detailError`, `lastIssue`, `lastPullAt` und `lastDeliveryAt` (Zeiten in ms). `pending` enthält nur die Auftrags-IDs laufender Bestätigungen. Bei `needsReview` fehlt die Bestätigung nach einem Fehler oder Abbruch. Vor erneutem Bestätigen auf GitHub nachsehen. `task.complete` als Besitzer erledigt nur die Aufgabe vor Ort.
+
+**Pull Requests gemeinsam prüfen (#799).** Im Web den Projektchat öffnen, „Show project activity“ und „Check pull requests together“ wählen. Repository und zwei bis 16 offene PR-Nummern in der gewünschten Reihenfolge eintragen. „Load commits“ liest die GitHub-Stände. Erst „Check combination“ prüft den gemeinsamen Stand. Für die Abfrage braucht der GitHub-Token Leserechte auf Pull Requests, Checks und Commit-Status. Der Besitzer braucht ein aktives Projekt mit zugeordnetem Repository und einem als Coding-Ordner erlaubten lokalen Git-Stamm. Basis und Spitzen müssen dort bereits als Commits verfügbar sein. Based lädt keine fremden Branches und veröffentlicht keine Änderungen.
+
+Ohne gesonderte Freigabe prüft Based nur Konflikte. Ein fehlender Test gilt als ungeprüft. Für eine Projektprüfung kann der Serverbetreiber beim Eintrag in `BASED_GITHUB_PROJECTS` zusätzlich `"review":{"folder":"/srv/code/app","executable":"/opt/based-checks/app"}` neben `projectID` setzen. Das gilt nur für die Verbindung aus der Serverkonfiguration. Der kanonische Ordner muss exakt übereinstimmen. Das fest installierte Programm außerhalb des Projekts bekommt keine Argumente. Es läuft in der temporären Kopie mit minimaler Umgebung, maximal 120 Sekunden. Exit 0 bedeutet erfolgreich geprüft, 1 fehlgeschlagen, alle anderen Ausgänge ungeprüft. Das Programm muss selbst eine abgeschottete Testumgebung für fremden Code bereitstellen. Die temporäre Git-Kopie schützt die Arbeitsdateien und ist keine Prozess-Sandbox.
 
 **Einrichtung in der App (Abnahme Runde 2, 22. 12. 2026).** Settings → Connections → „GitHub issues and pull requests“ → Connect ersetzt die Umgebungsvariablen:
 

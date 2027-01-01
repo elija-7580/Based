@@ -30,7 +30,7 @@ interface Props {
 }
 
 function cursorFor(cards: Decision[], index: number) {
-  return { key: cards[index]?.row.key ?? "", version: cards[index]?.version, next: cards[index + 1]?.row.key };
+  return { key: cards[index]?.row.key ?? "", version: cards[index]?.version, successors: [...cards.slice(index + 1), ...cards.slice(0, index)].map(c => c.row.key) };
 }
 
 const stillOpen = (snap: AgentSnapshot, card: Decision) =>
@@ -43,6 +43,7 @@ export function DecisionReview({ cards, initial, client, snap, writable, onClose
   const open = cards.filter(c => !answered.has(c.version));
   const index = decisionPosition(open, cursor);
   const card = open[index];
+  const press = useRef<{ version: string | undefined; button: Element | null } | undefined>(undefined);
   const move = (by: number) => setCursor(cursorFor(open, (index + by + open.length) % open.length));
   const skip = () => {
     if (!card || open.length < 2) return;
@@ -67,7 +68,7 @@ export function DecisionReview({ cards, initial, client, snap, writable, onClose
     setBusy(true);
     try {
       const live = client.getState();
-      if (!writable || live.status.state === "readonly" || !live.agents || !stillOpen(live.agents, card)) throw new Error("Decision changed");
+      if (!writable || !live.ready || live.status.state === "readonly" || !live.agents || !stillOpen(live.agents, card)) throw new Error("Decision changed");
       await send();
       setAnswered(previous => new Set(previous).add(card.version));
     } catch (e) {
@@ -101,7 +102,22 @@ export function DecisionReview({ cards, initial, client, snap, writable, onClose
     if (!e.repeat && !busy && open.length > 1) move(by);
   };
   const route = targetRoute(card?.row.head.target);
-  return <section onKeyDownCapture={keys} aria-label="Decision review">
+  return <section onKeyDownCapture={keys} aria-label="Decision review"
+    onPointerDownCapture={e => {
+      press.current = { version: card?.version, button: (e.target as Element).closest("button") };
+    }}
+    onPointerCancelCapture={() => { press.current = { version: undefined, button: null }; }}
+    onClickCapture={e => {
+      // A touch can outlast the timer, even across a round trip back to the same question.
+      // Keyboard and assistive activation have no pointer press.
+      if (!e.detail) return;
+      const start = press.current;
+      press.current = undefined;
+      if (start && (start.version !== card?.version || start.button !== (e.target as Element).closest("button"))) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }}>
     <BasedDialog open title="Needs you" width={560} testID="decision-review" busy={busy} onClose={onClose}
       actions={<>
         <BasedButton label="Back to list" variant="ghost" disabled={busy} onClick={onClose} />

@@ -74,6 +74,8 @@ interface Ctx {
   places: CommentPlaces;
   /** Kurzer Hinweis unten im Fenster (z. B. „Moved to …“, abgelehnter Synced Block). */
   notify: (message: string) => void;
+  /** Öffnet das Slash-Menü vom +-Knopf am Blockrand (auf leerer Zeile direkt, sonst auf einer neuen Zeile darunter). */
+  openSlashFromPlus: (id: string) => void;
 }
 const EditorCtx = createContext<Ctx | null>(null);
 /**
@@ -732,6 +734,23 @@ export function BlockEditor(props: PageEditorProps) {
     if (!el) return;
     setSlash({ id, at, query: "", index: 0, ...menuAnchor(el) });
   };
+  const openSlashRef = useRef(openSlash);
+  openSlashRef.current = openSlash;
+  const openSlashFromPlus = useCallback((id: string) => {
+    const b = store.blocks.get(id);
+    let targetId = id;
+    if (b && b.type === "text" && plainText(b.text).length === 0) {
+      cmd.replaceText(store, { blockId: id, from: 0, to: 0 }, "/");
+      ctrl.setCaret({ id, from: 1, to: 1 });
+    } else {
+      const f = cmd.insertBlock(store, { after: id }, "text", { text: "/" });
+      if (!f || !("blockId" in f)) return;
+      targetId = f.blockId;
+      ctrl.setCaret({ id: targetId, from: 1, to: 1 });
+    }
+    if (ctrl.editable(targetId)) openSlashRef.current(targetId, 0);
+    else requestAnimationFrame(() => openSlashRef.current(targetId, 0));
+  }, [store, ctrl]);
   const updateSlash = (id: string) => {
     const s = slashRef.current;
     if (!s || s.id !== id) return;
@@ -1825,7 +1844,7 @@ export function BlockEditor(props: PageEditorProps) {
   // Seite, um Leser zu suchen (2 000 Blöcke: ~4 ms), auch wenn es keinen gibt.
   const hostRenders = useMemo(() => new HostRenders(), []);
   useLayoutEffect(() => hostRenders.drawn(props), [hostRenders, props]);
-  const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify, places }), [ctrl, store, stableProps, editable, notify, places]);
+  const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify, places, openSlashFromPlus }), [ctrl, store, stableProps, editable, notify, places, openSlashFromPlus]);
   // Links im Text: ⌘-Klick öffnet sie. Ein einfacher Klick setzt beim Schreiben die Schreibmarke; auf gesperrten Seiten ist
   // es ein gewöhnlicher Link.
   const onLinkClick = (e: React.MouseEvent) => {
@@ -2038,14 +2057,12 @@ function ChildList({ id, depth }: { id: string; depth: number }) {
  * mit 2 000 Blöcken und beim Schließen eines Dialogs darüber (26.12.2026).
  */
 function Gutter({ id }: { id: string }) {
-  const { store, ctrl, editable } = useCtx();
+  const { editable, openSlashFromPlus } = useCtx();
   if (!editable) return null;
   const add = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const b = store.blocks.get(id);
-    if (b && b.type === "text" && plainText(b.text).length === 0) { ctrl.setCaret({ id, from: 0, to: 0 }); return; }
-    ctrl.apply(cmd.insertBlock(store, { after: id }, "text"));
+    openSlashFromPlus(id);
   };
   return (
     <div className="bx2-gutter" contentEditable={false}>

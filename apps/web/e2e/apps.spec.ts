@@ -125,6 +125,8 @@ test("App löschen und zurückholen; schmales Fenster zeigt Liste oder Eintrag",
   await seed(page);
   await page.getByTestId("apps-start").getByRole("button", { name: /^Sales/ }).click();
   await expect(page.getByTestId("app-screen")).toBeVisible();
+  await expect(page.getByTestId("app-list")).toBeVisible();
+  await expect(page.getByTestId("app-page")).toBeVisible();
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(page.getByTestId("app-page")).toHaveCount(0);
   await row(page, "Northwind").click();
@@ -134,6 +136,9 @@ test("App löschen und zurückholen; schmales Fenster zeigt Liste oder Eintrag",
   await page.getByRole("button", { name: "Back to Companies" }).click();
   await expect(page.getByTestId("app-list")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 820 });
+  // Erst nach dem Wechsel zurück zur geteilten Ansicht das Menü öffnen.
+  await expect(page.getByTestId("app-page")).toBeVisible();
+  await expect(page.getByTestId("app-list")).toBeVisible();
   await page.getByRole("button", { name: "More", exact: true }).last().click();
   await page.getByRole("menuitem", { name: /Delete app/ }).click();
   await page.getByTestId("apps-deleted").getByRole("button", { name: /^Sales/ }).first().click();

@@ -1,5 +1,7 @@
 // BSD-159: der eine ChatController der App und der Haken für Tests/E2E (`globalThis.__basedChat`): eine
 // ScriptedEngine statt eines echten Anbieters einsetzen – deterministisch, ohne Netz.
+import { workspaceKey } from "../shell/localWorkspace.js";
+import { syncChatPages, withPageReads } from "./pageRead.js";
 import { keepWaiting } from "./waitingDraft.js";
 import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, Permissions, ScriptedEngine, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
 import { makeRecordID } from "@based/core";
@@ -72,7 +74,7 @@ export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { ch
     }
   }
 }
-const LAST_KEY = "based.chat";
+const LAST_KEY = workspaceKey("based.chat");
 
 function remember(id: string | undefined) {
   try {
@@ -103,6 +105,7 @@ export function chatController(client: StoreClient): ChatController {
     maskPeople(() => new BrainClient(client).personNames());
     shared = new ChatController({
       backend: client, config: aiConfig(),
+      syncPages: (key, text, signal) => syncChatPages(client, key, text, signal),
       // Deep Research (nach Odysseus): das Web erreicht der Based-Server (chat/web.ts).
       web: async () => {
         await loadCompanyRules(client);
@@ -124,13 +127,13 @@ export function chatController(client: StoreClient): ChatController {
         if (!main.permissions.rules.trim() && companyPolicies().length === 0) return undefined;
         const perms = Permissions.from(main.permissions.rules, main.permissions.mode);
         const projects = await client.agents<Rec<ProjectData>[]>({ op: "projects" });
-        return async (call) => {
+        return withPageReads(async (call) => {
           const ids = touchedPages(call.arguments);
           const paths = await Promise.all(ids.map((id) => client.chatPagePaths(id))).catch(() => undefined);
           if (!paths) return "deny";
           // „Vor jeder Änderung fragen“ prüft der Turn selbst (engine.ts), hier ist nicht bekannt, ob der Aufruf schreibt.
           return callRules(perms, call.name, call.arguments, { paths: new Map(ids.map((id, i) => [id, paths[i]!])), projects });
-        };
+        }, id => client.chatPagePaths(id));
       },
     });
     // Agent Brain: Skills, Privacy-Redact, Memories, Zitate (BSD-163/198/199).

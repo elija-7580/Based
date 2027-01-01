@@ -1,6 +1,7 @@
 // BSD-220 Teil 3: Echtzeit-Text – Seiten-Y.Docs über `<sync-url>/collab` (Hocuspocus, MIT) abgleichen. Die
 // Regeln (Abstammung, Rückfall ohne /collab) liegen in @based/editor (CollabBinder); hier nur die Verbindung.
 // Token aus dem verschlüsselten Speicher, als Hocuspocus-Auth-Nachricht – nie in der URL.
+import { workspaceKey } from "./shell/localWorkspace.js";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { CollabBinder, type CollabBinderOptions, type CollabConnection, type CollabSource, type PresenceChannel, type WindowChannel, type WindowMessage, type YDocStore } from "@based/editor";
 import type * as Y from "yjs";
@@ -69,7 +70,7 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
 /** Die Fenster dieses Browsers am selben Store: der eigene Workspace, oder die Tabs einer Einladung (`guest`). */
 export function otherWindows(guest: string | undefined): WindowChannel | undefined {
   if (typeof BroadcastChannel !== "function") return undefined;
-  const channel = new BroadcastChannel(guest === undefined ? "based-live-text" : `based-live-text-guest-${guest}`);
+  const channel = new BroadcastChannel(guest === undefined ? workspaceKey("based-live-text") : `based-live-text-guest-${guest}`);
   return {
     post: (m) => channel.postMessage(m),
     onMessage: (fn) => { channel.onmessage = (e: MessageEvent<WindowMessage>) => fn(e.data); },

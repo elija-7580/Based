@@ -80,3 +80,49 @@ test("removing a pending file cancels delivery even after the read resolves", as
   await reading;
   expect(draft.snapshot()).toEqual({ files: [], busy: false, sending: false });
 });
+
+test("a failed replacement keeps the original and blocks delivery until the error is resolved", async () => {
+  const draft = new DocumentDraft(), send = vi.fn();
+  await draft.add(new File(["x".repeat(79_999)], "original.txt"), "main");
+  const original = draft.snapshot().files[0]!;
+  const broken = new File(["x"], "unreadable.md");
+  vi.spyOn(broken, "arrayBuffer").mockRejectedValue(new Error("offline"));
+  await Promise.all([draft.add(broken, "main", original), draft.add(new File(["ok"], "extra.csv"), "main")]);
+  const [kept, error, extra] = draft.snapshot().files;
+  expect(kept).toBe(original);
+  expect(error).toMatchObject({ name: "unreadable.md", error: expect.stringContaining("Cannot read") });
+  expect(extra?.error).toContain("80,000");
+  await draft.send("Read", "main", send);
+  expect(send).not.toHaveBeenCalled();
+  draft.remove(error!);
+  draft.remove(extra!);
+  await draft.send("Read", "main", send);
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('"name":"original.txt"'));
+});
+
+test.each([["note.txt", 12], ["sheet.xlsx", 8]] as const)("checks the byte limit before reading %s", async (name, mb) => {
+  const file = new File(["Text"], name);
+  const read = vi.spyOn(file, "arrayBuffer");
+  Object.defineProperty(file, "size", { value: mb * 1024 * 1024 + 1 });
+  await expect(readDocument(file)).rejects.toThrow("up to " + mb + " MB");
+  expect(read).not.toHaveBeenCalled();
+});
+
+test("an image-only PDF cannot silently replace a readable attachment", async () => {
+  // Eight rows of monochrome pixels form a letter A. No text operators or fonts.
+  const page = "q 160 0 0 160 20 20 cm /Scan Do Q";
+  const pixels = "E7C39999819999FF>";
+  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+    + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<</XObject<</Scan 5 0 R>>>>>>endobj\n"
+    + `4 0 obj<</Length ${page.length}>>stream\n${page}\nendstream\nendobj\n`
+    + "5 0 obj<</Type/XObject/Subtype/Image/Width 8/Height 8/ColorSpace/DeviceGray/BitsPerComponent 1"
+    + `/Filter/ASCIIHexDecode/Length ${pixels.length}>>stream\n${pixels}\nendstream\nendobj\ntrailer<</Root 1 0 R>>\n%%EOF`;
+  const draft = new DocumentDraft(), send = vi.fn();
+  await draft.add(new File(["Original"], "notes.txt"), "main");
+  const original = draft.snapshot().files[0]!;
+  await draft.add(new File([pdf], "scan.pdf"), "main", original);
+  expect(draft.snapshot().files[0]).toBe(original);
+  expect(draft.snapshot().files[1]).toMatchObject({ name: "scan.pdf", error: expect.stringContaining("text recognition") });
+  await draft.send("Keep the caption", "main", send);
+  expect(send).not.toHaveBeenCalled();
+});

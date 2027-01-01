@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // @vitest-environment jsdom
+import { MAX_CHAT_IMAGE_BYTES, validChatImages } from "@based/brain";
 import { expect, it, vi } from "vitest";
 import { PictureDraft } from "./PictureDraft.js";
 
@@ -49,6 +50,9 @@ it("rejects overflow while a batch is being read without losing its earlier pict
   await Promise.all([draft.paste(paste([file(png), file(png), file(png)]).event),
     draft.paste(paste([file(jpeg), file(jpeg)]).event)]);
   expect(draft.snapshot().images).toHaveLength(4);
+  expect(validChatImages(draft.snapshot().images)).toBe(true);
+  expect(validChatImages([...draft.snapshot().images, draft.snapshot().images[0]])).toBe(false);
+  expect(draft.snapshot().problems).toEqual([{ name: "clipboard", reason: "Choose up to four pictures." }]);
   expect(draft.snapshot()).toMatchObject({ busy: false, rejected: true });
   draft.dismissRejected();
   draft.remove(3);
@@ -127,14 +131,22 @@ it("keeps the previous draft on a size error and reads the next valid paste afte
 it("accepts exactly 6 MiB together, rejects one more byte, and lets the user replace a single image", async () => {
   const draft = new PictureDraft();
   const first = file(png), second = file(jpeg);
-  const bytes = 6 * 1024 * 1024 - first.size;
+  expect(MAX_CHAT_IMAGE_BYTES).toBe(6 * 1024 * 1024);
+  const bytes = MAX_CHAT_IMAGE_BYTES - first.size;
   const padded = (extra: number) => new File([second, new Uint8Array(bytes + extra - second.size)], "last.jpg", { type: "image/jpeg" });
-  await draft.addFiles([first, padded(1)]);
+  await draft.addFiles([first, padded(-1)]);
+  expect(validChatImages(draft.snapshot().images)).toBe(true);
+  const kept = draft.snapshot().images[1];
+  await draft.addFiles([padded(1)], undefined, kept);
+  expect(draft.snapshot().images[1]).toBe(kept);
   expect(draft.snapshot().problems?.[0]?.reason).toContain("6 MB total");
   const original = draft.snapshot().images[0];
+  draft.remove(1);
   await draft.addFiles([padded(0)], undefined, draft.snapshot().problems?.[0]);
   expect(draft.snapshot().rejected).toBeFalsy();
   expect(draft.snapshot().images).toHaveLength(2);
+  expect(validChatImages(draft.snapshot().images)).toBe(true);
+  expect(JSON.stringify({ images: draft.snapshot().images }).length).toBeLessThan(9 * 1024 * 1024);
   await draft.addFiles([second], undefined, draft.snapshot().images[1]);
   expect(draft.snapshot().images[0]).toBe(original);
   expect(draft.snapshot().images[1]?.data).toBe(jpeg);

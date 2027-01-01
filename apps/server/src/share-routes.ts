@@ -12,7 +12,9 @@
 import { isTrashed, titleOf } from "@based/core";
 import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
 import type { AssetStore } from "./assets.js";
-import { ASSET_HASH, sendFile } from "./assets.js";
+import { createReadStream } from "node:fs";
+import { pipeline, Transform } from "node:stream";
+import { ASSET_HASH } from "./assets.js";
 import { clientAddress } from "./auth-guard.js";
 import { PerMinute } from "./per-minute.js";
 import { atomically, type AuditLog } from "./audit.js";
@@ -145,19 +147,29 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     const mime = mimeFor(share, hash);
     // Der Name ist der Inhalt: Nach Ablauf reicht die Nachfrage, ob die Datei hier noch zu sehen ist.
     const etag = `"${hash}"`;
-    if (ctx.req.headers["if-none-match"] === etag) return { status: 304, headers: { ETag: etag, "Cache-Control": "private, max-age=300" } };
+    if (ctx.req.headers["if-none-match"] === etag) return { status: 304, headers: { ETag: etag, "Cache-Control": "private, no-cache" } };
     const inline = mime !== undefined && /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/|audio\/)/.test(mime);
     ctx.res.writeHead(200, {
       "Content-Type": inline ? mime! : "application/octet-stream",
       "Content-Length": String(found.size),
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
-      "Cache-Control": "private, max-age=300",
+      "Cache-Control": "private, no-cache",
       ETag: etag,
       ...(inline ? {} : { "Content-Disposition": "attachment" }),
     });
     if (found.size === 0) ctx.res.end();
-    else sendFile(ctx.res, found.path);
+    else {
+      // Zwischen zwei Blöcken kann der Link ablaufen oder die letzte lesbare Referenz verschwinden.
+      const principal = { kind: "link", link } as const;
+      const check = new Transform({
+        transform(chunk, _encoding, done) {
+          if (!share.canReadAsset(principal, hash)) return done(new Error("Access ended"));
+          done(null, chunk);
+        },
+      });
+      pipeline(createReadStream(found.path), check, ctx.res, () => undefined);
+    }
     return undefined;
   };
   router.add("GET", "/p/:id/asset/:hash", (ctx) => assetFor(share.publishedLink(ctx.params.id!), ctx.params.hash!, ctx), { access: "public" });

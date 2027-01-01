@@ -14,15 +14,17 @@ import { derivedID, makeRecordID, type JSONValue, type WorkspaceStore } from "@b
 import {
   AgentStore, getRecord, githubIssueRowID, GITHUB_MAX_LABELS, GITHUB_MAX_PULLS, listRecords, mirrorIssueComments, mirrorIssueExtras, mirrorIssueTask, newTask, NOTE_OPTION,
   PROJECT_TYPE, putRecord, TASK_TYPE, taskTitle, updateRecord,
-  type GithubChecks, type GithubPull, type IssueComment, type ProjectData, type TaskData, type ToolHost, type ToolResult, type ToolSpec,
+  type CodingSessions, type GithubChecks, type GithubPull, type IssueComment, type ProjectData, type TaskData, type ToolHost, type ToolResult, type ToolSpec,
 } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
 import type { EffectLedger } from "./effect-ledger.js";
 import { MailVault } from "./mail/store.js";
+import { registerPullReview, type ReviewPermission } from "./pull-review.js";
 import { error, json, type Router } from "./router.js";
 
 export interface GitHubConfig {
   projects: Record<string, string>;
+  reviews?: Record<string, ReviewPermission>;
   closeOnDone?: string[];
   /** Repositories whose issues stay requests only (`"tasks": false`). By default every open issue is also a row in Tasks. */
   noTasks?: string[];
@@ -61,17 +63,21 @@ export function githubFromEnv(env: Readonly<Record<string, string | undefined>>)
   const secret = env.BASED_GITHUB_WEBHOOK_SECRET?.trim(), token = env.BASED_GITHUB_TOKEN?.trim();
   const api = env.BASED_GITHUB_API_URL?.trim();
   if (!object(projects) || (!secret && !token)) return;
+  const reviews: Record<string, ReviewPermission> = {};
   const mapping: Record<string, string> = {}, closeOnDone: string[] = [], noTasks: string[] = [];
   for (const [name, value] of Object.entries(projects)) {
     const repo = name.toLowerCase();
     const id = object(value) ? value.projectID : value;
     if (!repoName.test(name) || [".", ".."].includes(repo.split("/")[1]!) || typeof id !== "string" || !id.trim() || mapping[repo]) return;
     mapping[repo] = id;
+    if (object(value) && object(value.review) && typeof value.review.folder === "string" && typeof value.review.executable === "string") {
+      reviews[repo] = { projectID: id, folder: value.review.folder, executable: value.review.executable };
+    }
     if (object(value) && value.closeOnDone === true) closeOnDone.push(repo);
     if (object(value) && value.tasks === false) noTasks.push(repo);
   }
   if (!Object.keys(mapping).length) return;
-  return { projects: mapping, ...(closeOnDone.length ? { closeOnDone } : {}), ...(noTasks.length ? { noTasks } : {}), ...(secret ? { secret } : {}), ...(token ? { token } : {}), ...(api ? { api } : {}) };
+  return { projects: mapping, ...(Object.keys(reviews).length ? { reviews } : {}), ...(closeOnDone.length ? { closeOnDone } : {}), ...(noTasks.length ? { noTasks } : {}), ...(secret ? { secret } : {}), ...(token ? { token } : {}), ...(api ? { api } : {}) };
 }
 
 /** Konfiguration des Servers: die Umgebungsvariablen, sonst nur die API-Adresse (die Verbindung kommt dann aus Connections). */
@@ -854,7 +860,10 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
     };
   }
 
-  function register(router: Router) {
+  function register(router: Router, coding?: CodingSessions) {
+    registerPullReview(router, { coding, store, project: repo => token ? projects.get(repo) : undefined,
+      permission: repo => stored ? undefined : config?.reviews?.[repo], read: (path, signal) => call(path, { signal }),
+      checks: checksOf, stop: stop.signal });
     router.add("POST", "/github/v1/webhook", ({ req, body }) => {
       if (!secret || !projects.size) return error("not found", 404);
       if (req.headers["content-encoding"] && req.headers["content-encoding"] !== "identity") return error("unsupported encoding", 415);

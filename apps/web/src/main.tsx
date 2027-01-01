@@ -1,3 +1,4 @@
+import { activeSlot, installWorkspaceSwitch, workspaceAddress, workspaceFiles } from "./shell/localWorkspace.js";
 import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
 import { ObjectActions } from "./components/ObjectActionsHost.js";
 import { authorID } from "@based/core";
@@ -84,7 +85,7 @@ import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
 import { openCells, restoreCells } from "./shell/cellDrafts.js";
-import { takeDrafts } from "./shell/draftsOnDevice.js";
+import { draftsKept, noRoom, takeDrafts } from "./shell/draftsOnDevice.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
@@ -154,7 +155,7 @@ if (handleOAuthReturn()) {
     void watchStep("guest link", loadGuest(secretVault(), id)).catch((e: unknown) => { diagnosticsLog.add("error", `guest link could not be read: ${e instanceof Error ? e.name : "error"}`); return undefined; }).then(async (config) => {
       if (!config) {
         // unbekannt (anderes Profil, gelöscht): normal starten
-        history.replaceState(null, "", location.pathname);
+        history.replaceState(null, "", workspaceAddress(location.pathname));
         return start(undefined);
       }
       const me = await reachGuest(config);
@@ -169,7 +170,7 @@ if (handleOAuthReturn()) {
         // Ein Mitglied ohne Freigaben ist angemeldet, nur ist noch nichts für es da.
         const server = { url: config.server, token: config.secret };
         const account = await memberSelf(server);
-        return showGuestRevoked(true, account ? { login: account.login, server, onSignedOut: () => location.replace(location.pathname) } : undefined);
+        return showGuestRevoked(true, account ? { login: account.login, server, onSignedOut: () => location.replace(workspaceAddress(location.pathname)) } : undefined);
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
@@ -185,7 +186,7 @@ if (handleOAuthReturn()) {
 function enterGuest(config: GuestConfig) {
   void rememberGuest(secretVault(), config).then(
     (id) => location.replace(location.pathname + guestSearch(id, config.page)),
-    () => location.replace(location.pathname),
+    () => location.replace(workspaceAddress(location.pathname)),
   );
 }
 
@@ -213,7 +214,7 @@ async function openShare(config: GuestConfig) {
   const own = await syncConfig.load().catch(() => undefined);
   const target = await resolveShare(config, { guest: false, server: own?.url }).catch(() => ({ kind: "guest" as const }));
   if (target.kind !== "page") return enterGuest(config);
-  history.replaceState(null, "", `${location.pathname}#${routeToHash({ name: "page", id: target.id })}`);
+  history.replaceState(null, "", `${workspaceAddress(location.pathname)}#${routeToHash({ name: "page", id: target.id })}`);
   return startOwner();
 }
 
@@ -296,7 +297,7 @@ async function showGuestRevoked(removed = false, member?: { login: string; serve
   createRoot(root).render(
     <StrictMode>
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
-        <GuestRevoked removed={removed} signedOut={signedOut} member={member} onOpenBased={() => location.replace(location.pathname)} />
+        <GuestRevoked removed={removed} signedOut={signedOut} member={member} onOpenBased={() => location.replace(workspaceAddress(location.pathname))} />
       </Theme>
     </StrictMode>,
   );
@@ -310,15 +311,17 @@ function start(guest: GuestBoot | undefined) {
   let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
   const settings = firstSync.catch(() => undefined);
   const drafts = guest ? undefined : takeDrafts({ own: isPageWindow() }).then(({ copied }) => { returnWaiting(copied); return openCells(copied); }).catch(() => []);
+  const files = workspaceFiles(activeSlot);
+  const channel = guest ? `based-guest-${guest.id}` : files.channel;
   const link = new StoreLink({
-    ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
-    ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
+    ...browserLinkOptions(channel),
+    lockName: channel,
     onWait: noteBootWait,
     ...(isTauri() || nativePort() || appShellPort() ? {} : { onUnloaded: () => reloadWhenBack(() => unsaved() > 0) }),
     startStore(attempt) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
-      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: (fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store") + (attempt > 1 ? " again" : "") });
+      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: (guest ? "guest-store" : files.channel) + (fail && /^(history|ydocs)$/.test(fail) ? ` fail-${fail}` : "") + (attempt > 1 ? " again" : "") });
       return {
         endpoint: worker as unknown as Endpoint<Event, RequestMessage>,
         terminate: () => worker.terminate(),
@@ -336,7 +339,7 @@ function start(guest: GuestBoot | undefined) {
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
       if (guest) return { userID: authorID({ kind: "guest", name: guest.me?.name || guest.id }), ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(sync ? { propertyRecords: (await serverUsesPropertyRecords(sync.url)) === true } : {}) };
-      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(syncConfig.unread() ? { syncUnread: true } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
+      return { opfs: files.database, ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(syncConfig.unread() ? { syncUnread: true } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
     },
   });
   const client = new StoreClient(link);
@@ -420,6 +423,16 @@ function start(guest: GuestBoot | undefined) {
     const { status } = client.getState();
     return onlyInWindow(storageAlertKind(status, workspaceMark.get(), !!syncConfig.get()?.url || syncConfig.unread()), status);
   };
+  if (!guest && !isTauri() && !nativePort() && !appShellPort() && !isPageWindow() && navigator.locks) {
+    installWorkspaceSwitch({
+      confirm: () => confirmLeave(undefined, undefined, history.tabs.map(tab => tab.id)),
+      flush: () => Promise.all([client.settled(), draftsKept(), syncConfig.flush()]),
+      otherTabs: async () => !!(await navigator.locks.query()).pending?.some(lock => lock.name === channel),
+      blocked: () => !!(unsaved() || noRoom.size || !client.getState().status.persistent || onlyHere()),
+      notice: message => client.showNotice(message),
+      open: slot => location.assign(workspaceAddress(location.pathname, slot)),
+    });
+  }
   installUnloadGuard(window, () => unsaved() + (onlyHere() ? 1 : 0));
   installChunkReload(() => unsaved() > 0 || onlyHere());
   installSelectAll(window);
@@ -437,7 +450,7 @@ function start(guest: GuestBoot | undefined) {
   });
   // Startseite: selbst gewählte Seite (Einstellungen → My settings → Start page) oder Home.
   // BSD-202: ein eigenes Seitenfenster hat nur seinen eigenen Verlauf (die Tabs des Hauptfensters bleiben unberührt).
-  const history = new History(window, browserTabsStorage({ shared: !isPageWindow() && !guest }), () => {
+  const history = new History(window, browserTabsStorage({ shared: !isPageWindow(), ...(guest ? { guestID: guest.id } : {}) }), () => {
     const id = guest ? guest.start : aiSetting.get() ? startPage.withAgents() : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });

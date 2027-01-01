@@ -3,7 +3,19 @@ import type { SearchFilters, SearchSort } from "@based/core";
 
 export type DateFilter = "any" | "today" | "week" | "month" | "year";
 
+export const TYPE_OPTIONS = [
+  { id: "all", label: "All types" },
+  { id: "page", label: "Pages" },
+  { id: "task", label: "Tasks" },
+  { id: "mail", label: "Mail" },
+  { id: "chat", label: "Chats" },
+  { id: "file", label: "Files" },
+  { id: "person", label: "Contacts" },
+] as const;
+export type SearchType = typeof TYPE_OPTIONS[number]["id"];
+
 export interface QuickFindFilters {
+  type?: SearchType;
   titleOnly: boolean;
   /** Nur die offene Seite und ihre Unterseiten. */
   inPage: boolean;
@@ -33,6 +45,7 @@ const DAYS: Record<Exclude<DateFilter, "any" | "today">, number> = { week: 7, mo
 
 export function toSearchFilters(f: QuickFindFilters, currentPage: string | undefined, now = new Date()): SearchFilters {
   const out: SearchFilters = {};
+  if (f.type === "page" || f.type === "task") out.pageKind = f.type;
   if (f.titleOnly) out.titleOnly = true;
   if (f.inPage && currentPage !== undefined) out.inPage = currentPage;
   if (f.date === "today") {

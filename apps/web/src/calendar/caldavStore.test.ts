@@ -240,7 +240,7 @@ it("keeps calendar names, visibility and last check with their account, includin
   answer = () => ({ calendars: [{ ...calendar, account: ACCOUNT.id }], events: [] });
   await store.load(true);
   expect(source.items().map(i => i.calendarRead)).toEqual([
-    { empty: false, detail: expect.stringMatching(/^Team · Last checked /) },
+    { empty: false, detail: expect.stringMatching(/^Editing allowed — Team · Agent access unverified · Last checked /) },
     { empty: true, detail: expect.stringMatching(/Check calendar access.*Last checked /) },
   ]);
   const original = hiddenCalendarIDs.get();
@@ -254,4 +254,137 @@ it("keeps calendar names, visibility and last check with their account, includin
   answer = () => ({ calendars: [calendar], events: [] });
   await store.loadEvents();
   expect(source.items().map(i => i.calendarRead)).toEqual([undefined, undefined]);
+});
+
+it("keeps the rights of identically named calendars separate without probing a write", async () => {
+  const store = caldavStore();
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ accounts: [ACCOUNT, { ...ACCOUNT, id: "b", user: "ben" }] }));
+  answer = () => ({ calendars: [
+    { id: "1", name: "Team", account: "a", readOnly: true },
+    { id: "2", name: "Team", account: "b", readOnly: false },
+  ], events: [] });
+  await store.load(true);
+  const rows = caldavConnectionSource().items();
+  expect(rows[0]?.calendarRead?.detail).toContain("Read only — Team");
+  expect(rows[1]?.calendarRead?.detail).toContain("Editing allowed — Team");
+  expect(asked.every(path => path.startsWith("GET "))).toBe(true);
+});
+
+it.each(["accounts", "events"])("drops cached calendars and late range results when %s access is revoked", async endpoint => {
+  const store = caldavStore();
+  answer = () => ({ calendars: [{ id: "1", name: "Team", readOnly: false }], events: [{ id: "old" }] });
+  await store.load(true);
+  let release!: () => void;
+  gate = new Promise(resolve => { release = resolve; });
+  const pending = store.eventsBetween(1, 2);
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({}, { status: 403 }));
+  if (endpoint === "accounts") await store.load(true); else await store.loadEvents();
+  release();
+  await expect(pending).rejects.toThrow("Calendar accounts changed");
+  expect(store.getState().accounts).toEqual([]);
+  expect(store.getState().read).toBeUndefined();
+  expect(calendarStore().getState().events.map(e => e.id)).not.toContain("old");
+});
+
+it("shows only the last successful read when offline and drops it on denied range access", async () => {
+  const store = caldavStore(), source = caldavConnectionSource();
+  answer = () => ({ calendars: [{ id: "c", name: "Team", readOnly: false }], events: [] });
+  await store.load(true);
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+  await store.loadEvents();
+  const row = source.items()[0]!;
+  expect(row.state).toBe("reconnect");
+  expect(row.calendarRead?.detail).toMatch(/^Last successful read .*Current access unverified$/);
+  expect(row.calendarRead?.detail).not.toContain("Team");
+  const tools = store.tools()!;
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({}, { status: 403 }));
+  await expect(store.eventsBetween(1, 2)).rejects.toThrow("HTTP 403");
+  expect(source.items()).toEqual([]);
+  const before = vi.mocked(fetch).mock.calls.length;
+  await expect(tools.call("calendar_list", {})).rejects.toMatchObject({ name: "AbortError" });
+  expect(vi.mocked(fetch).mock.calls).toHaveLength(before);
+});
+
+it("does not restore a saved calendar when the session was revoked during setup", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  let finish!: (r: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  const adding = store.add({ server: ACCOUNT.server, user: ACCOUNT.user, password: "fixture" });
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({}, { status: 401 }));
+  await store.load(true);
+  finish(Response.json({ account: ACCOUNT, calendars: 1 }));
+  await expect(adding).rejects.toMatchObject({ name: "AbortError" });
+  expect(store.getState().accounts).toEqual([]);
+});
+
+it("retires tools immediately on a same-server session change, even if account IDs match", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  const tools = store.tools()!;
+  store.sessionChanged();
+  expect(store.getState().accounts).toEqual([]);
+  expect(store.getState().server).toBeUndefined();
+  await store.load();
+  expect(store.getState().accounts).toEqual([ACCOUNT]);
+  await expect(tools.call("calendar_list", {})).rejects.toMatchObject({ name: "AbortError" });
+  expect(asked.every(path => path.startsWith("GET "))).toBe(true);
+});
+
+it.each(["pending", "failed", "ready"] as const)("distinguishes discovery from a %s first agenda read", async firstRead => {
+  const store = caldavStore();
+  await store.load(true);
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ account: ACCOUNT, calendars: 1 }));
+  answer = () => ({ calendars: [], events: [], problems: firstRead === "ready" ? [] : [
+    { account: ACCOUNT.id, message: "Reading calendars", pending: firstRead === "pending" },
+  ] });
+  const result = await store.add({ server: ACCOUNT.server, user: ACCOUNT.user, password: "fixture" });
+  expect(result).toMatchObject({ calendars: 1, firstRead });
+  expect(asked.filter(path => path.includes("/tool"))).toEqual([]);
+});
+
+it("isolates pending calendar writes across same-address sign-ins and ignores stale confirmations", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  let finish!: (r: Response) => void;
+  const ops: (string | null)[] = [];
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("/tool")) return original(input as string, init);
+    ops.push(url.searchParams.get("op"));
+    if (ops.length === 1) return new Promise<Response>(resolve => { finish = resolve; });
+    return Response.json({ text: "New calendar", isError: false });
+  }));
+  const run = () => store.run("calendar_create_event", { title: "Lunch" });
+  const old = run();
+  store.sessionChanged();
+  await store.load();
+  await expect(run()).resolves.toBe("New calendar");
+  const reads = asked.length;
+  finish(Response.json({ text: "Old calendar", isError: false }));
+  await expect(old).rejects.toMatchObject({ name: "AbortError" });
+  expect(ops).toHaveLength(2);
+  expect(ops[0]).not.toBe(ops[1]);
+  expect(asked).toHaveLength(reads);
+});
+
+it("cancels the outstanding agenda on account change and keeps the new account's result", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  let finish!: (r: Response) => void;
+  let request: AbortSignal | undefined;
+  vi.mocked(fetch).mockImplementationOnce(async (_url, init) => {
+    request = init?.signal ?? undefined;
+    return new Promise<Response>(resolve => { finish = resolve; });
+  });
+  const old = store.loadEvents();
+  store.sessionChanged();
+  expect(request?.aborted).toBe(true);
+  await store.load();
+  const current = store.getState().read;
+  finish(Response.json({ calendars: [{ name: "Old calendar" }], events: [] }));
+  await old;
+  expect(store.getState().read).toBe(current);
 });

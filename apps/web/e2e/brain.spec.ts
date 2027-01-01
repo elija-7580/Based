@@ -29,6 +29,8 @@ const input = (page: Page) => panel(page).getByLabel("Ask Based");
 
 async function openChat(page: Page) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // Erst der nachgeladene ChatDock registriert das Tastenkürzel.
+  await expect(page.getByTestId("agent-button").or(panel(page))).toBeVisible();
   if (!(await panel(page).isVisible())) await page.keyboard.press(`${mod}+j`);
   await expect(panel(page)).toBeVisible();
   await page.waitForFunction(() => "__basedBrain" in globalThis && "__basedChat" in globalThis);

@@ -171,8 +171,9 @@ test("What the site says about approvals is true in the code", () => {
 
 test("The areas on the home page are the ones in the sidebar of the app, and each tab opens its own sheet", () => {
   const nav = readFileSync(new URL("../../web/src/shell/sidebarNav.ts", import.meta.url), "utf8"), css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
-  // CLI sessions live in Chat, including when agent details are enabled.
+  // CLI sessions live in Chat. Compare every default top-level area, with no exceptions.
   assert.match(nav, /id: "coding", name: "Coding", home: "none"/);
+  assert.match(nav, /export const navAvailable = [^;]*&& id !== "coding" &&/);
   assert.deepEqual(AREAS.map(([, name]) => name).sort(), attrs(nav, /name: "([^"]+)", home: "top"/g).sort());
   for (const [id] of AREAS) {
     // The whole window of the app and the whole phone screen: another shape would be squeezed or cut, and the notes would point elsewhere.
@@ -206,9 +207,23 @@ test("The home page says what the app is and shows it before anything else", () 
   assert.deepEqual(order, order.toSorted((x, y) => x - y));
 });
 
+test("The site addresses people and companies without presenting the company roadmap as shipped", () => {
+  const home = text(html("/")), crm = text(html("/crm/")), macro = text(html("/compare/macro/"));
+  assert.match(home, /Personal/);
+  assert.match(home, /Freelancers and founders/);
+  assert.match(home, /Small teams/);
+  assert.match(home, /Team features are still in testing/);
+  assert.match(home, /Compare Based with Macro/);
+  assert.match(crm, /weighted forecasts/i);
+  assert.match(crm, /Team-specific mail and agent connections/);
+  assert.match(crm, /still need work/);
+  assert.match(macro, /not a release promise/);
+  assert.match(macro, /Team-wide connection and permission work is planned/);
+});
+
 test("The pen never replaces the printed words", () => {
   const h1 = (path) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(pages.find((p) => p.path === path).html)[1]).replace(/ (?=[.,])/g, "");
-  assert.equal(h1("/"), "Mail, calendar, tasks and notes in one app.");
+  assert.equal(h1("/"), "Replace seven apps with one workspace.");
   assert.equal(h1("/self-hosting/"), "Your office is on someone else's computer.");
   each((p) => attrs(p.html, /<i class="hand" data-pen="[^"]+"([^>]*)>/g).map((x) => x.includes('aria-hidden="true"') ? null : "a correction is read out twice"));
 });

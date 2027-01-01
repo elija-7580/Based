@@ -3,7 +3,7 @@
 
 // „Rules for everyone“ unter Settings → Agents (24.12.2026): was der Besitzer eines Servers für alle Agenten festlegt.
 // Geändert wird am Server und nur mit seinem Passwort; alle anderen sehen hier, was gilt.
-import { COMPANY_GROUP_IDS, COMPANY_GROUPS, limitsAnything, parseCompanyRules, type CompanyEffect, type CompanyPolicy, type CompanyGroup } from "@based/brain";
+import { checkCompanyPolicy, COMPANY_GROUP_IDS, COMPANY_GROUPS, limitsAnything, parseCompanyRules, type CompanyEffect, type CompanyPolicy, type CompanyGroup } from "@based/brain";
 import { BasedButton, BasedField, BasedInlineForm, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSecondFactor } from "../components/SecondFactor.js";
@@ -21,7 +21,12 @@ export function policySummary(p: CompanyPolicy | undefined): string {
   const of = (e: CompanyEffect) => COMPANY_GROUP_IDS.filter((g) => p.groups?.[g] === e).map((g) => COMPANY_GROUPS[g].label);
   const denied = of("deny"), asked = [...(p.askBeforeChanges ? ["Every change"] : []), ...of("ask")];
   const more = parseCompanyRules(p.rules ?? "").rules.length;
+  const limits = p.execution;
   return [
+    limits?.providers ? `Allowed providers: ${limits.providers.join(", ") || "none"}.` : "",
+    limits?.models ? `Allowed models: ${limits.models.join(", ") || "none"}.` : "",
+    limits?.monthlyBudgetEUR !== undefined ? `Monthly budget: €${limits.monthlyBudgetEUR}.` : "",
+    limits?.subscriptionFallback ? `If a scheduled task hits a limit, it may use the ${limits.subscriptionFallback === "claude/auto" ? "Claude" : "ChatGPT"} subscription.` : "",
     denied.length ? `Blocked: ${denied.join(", ")}.` : "",
     asked.length ? `Always asked: ${asked.join(", ")}.` : "",
     more ? `${more} more ${more === 1 ? "rule" : "rules"} for single tools.` : "",
@@ -66,7 +71,7 @@ function Rules({ server, synced, openSync }: CompanyRulesGroupProps & { server: 
   // Ohne Server, der solche Regeln kennt, und ohne geltende Regeln gibt es nichts zu zeigen.
   if (!state && !limitsAnything(policy)) return null;
   if (editing && state && server) {
-    return <Group><RulesForm server={server} policy={state.policy} onClose={() => setEditing(false)}
+    return <Group><RulesForm server={server} initial={state} onClose={() => { setEditing(false); void load(); }}
       onSaved={(next) => { setState(next); setError(""); setSaved(true); setEditing(false); }} /></Group>;
   }
   const needsAccount = state?.canChange && !state.hasAccount;
@@ -84,23 +89,37 @@ function Rules({ server, synced, openSync }: CompanyRulesGroupProps & { server: 
   );
 }
 
-function RulesForm({ server, policy, onClose, onSaved }: { server: SyncConfig; policy: CompanyPolicy; onClose: () => void; onSaved: (s: AgentPolicyState) => void }) {
+function RulesForm({ server, initial, onClose, onSaved }: { server: SyncConfig; initial: AgentPolicyState; onClose: () => void; onSaved: (s: AgentPolicyState) => void }) {
+  const [{ policy, updatedAt }] = useState(initial);
   const [every, setEvery] = useState(policy.askBeforeChanges === true);
   const [groups, setGroups] = useState<Partial<Record<CompanyGroup, CompanyEffect>>>(policy.groups ?? {});
   const [rules, setRules] = useState(policy.rules ?? "");
+  const [providers, setProviders] = useState(policy.execution?.providers?.join("\n"));
+  const [models, setModels] = useState(policy.execution?.models?.join("\n"));
+  const [budget, setBudget] = useState(policy.execution?.monthlyBudgetEUR?.toString() ?? "");
+  const [fallback, setFallback] = useState<string>(policy.execution?.subscriptionFallback ?? "");
+  const lines = (text: string) => [...new Set(text.split("\n").map(line => line.trim()).filter(Boolean))];
+  const amount = budget.trim().replace(",", ".");
+  const validBudget = !amount || (/^\d+(?:\.\d+)?$/.test(amount) && Number.isFinite(Number(amount)));
+  const limits = checkCompanyPolicy({ v: 1, execution: {
+    ...(providers !== undefined && { providers: lines(providers) }),
+    ...(models !== undefined && { models: lines(models) }),
+    ...(amount && { monthlyBudgetEUR: Number(amount) }),
+    ...(fallback && { subscriptionFallback: fallback }),
+  } });
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const second = useSecondFactor();
   const unread = parseCompanyRules(rules).errors;
-  const ready = !!password && !unread.length && !second.missing;
+  const ready = validBudget && limits.ok && !!password && !unread.length && !second.missing;
 
   const save = async () => {
-    if (busy || !ready) return;
+    if (busy || !ready || !limits.ok) return;
     setBusy(true);
     setError("");
     try {
-      onSaved(await saveAgentPolicy(server, { v: 1, ...(every ? { askBeforeChanges: true } : {}), groups, ...(rules.trim() ? { rules } : {}) }, password, second.value));
+      onSaved(await saveAgentPolicy(server, { ...limits.policy, ...(every ? { askBeforeChanges: true } : {}), groups, ...(rules.trim() ? { rules } : {}) }, password, updatedAt, second.value));
     } catch (e) {
       setError(second.explain(e, "Could not save the rules."));
       setBusy(false);
@@ -130,6 +149,33 @@ function RulesForm({ server, policy, onClose, onSaved }: { server: SyncConfig; p
       <BasedTextArea label="Rules for single tools" rows={3} value={rules} onChange={setRules} disabled={busy} placeholder={"ask based.create_page\ndeny based.*(path:Private/**)"}
         hint="Optional. One rule per line: ask or deny, then a tool, like in your own rules."
         {...(unread.length ? { error: `Only ask and deny rules work here: ${unread.join(" · ")}` } : {})} />
+      <div className="form-wide">
+        <Lines gap={4}>
+          <Row label="Providers" hint="Only listed providers can run agents. An empty list blocks all providers.">
+            <BasedSwitcher label="Providers" disabled={busy} value={providers === undefined ? "all" : "list"}
+              items={[{ id: "all", label: "Any" }, { id: "list", label: "Only listed" }]}
+              onChange={v => setProviders(v === "list" ? policy.execution?.providers?.join("\n") ?? "" : undefined)} />
+          </Row>
+          {providers !== undefined && <BasedTextArea label="Allowed providers" rows={2} disabled={busy} value={providers} onChange={setProviders}
+            hint="One provider ID per line, such as chatgpt or anthropic." />}
+          <Row label="Models" hint="Models must also match the provider rule. An empty list blocks all models.">
+            <BasedSwitcher label="Models" disabled={busy} value={models === undefined ? "all" : "list"}
+              items={[{ id: "all", label: "Any" }, { id: "list", label: "Only listed" }]}
+              onChange={v => setModels(v === "list" ? policy.execution?.models?.join("\n") ?? "" : undefined)} />
+          </Row>
+          {models !== undefined && <BasedTextArea label="Allowed models" rows={2} disabled={busy} value={models} onChange={setModels}
+            hint="One exact provider/model ID per line, such as chatgpt/auto." />}
+          <Row label="When a subscription runs out" hint="Scheduled tasks without a fixed model or account may use this other subscription. API credits are never used as a fallback.">
+            <BasedSwitcher label="Subscription fallback" disabled={busy} value={fallback || "wait"}
+              items={[{ id: "wait", label: "Wait" }, { id: "claude/auto", label: "Claude" }, { id: "chatgpt/auto", label: "ChatGPT" }]}
+              onChange={v => setFallback(v === "wait" ? "" : v)} />
+          </Row>
+        </Lines>
+      </div>
+      <BasedField label="Monthly budget (EUR)" disabled={busy} value={budget} onChange={setBudget}
+        hint="Leave blank for no workspace limit. Enter 0 to block paid usage."
+        {...(!validBudget ? { error: "Enter a nonnegative amount." } : {})} />
+      {validBudget && !limits.ok && <p role="alert" className="dialog-error">Check the provider and model IDs. Use one ID per line without spaces.</p>}
       <BasedField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(v) => { setPassword(v); setError(""); }} disabled={busy}
         hint="The password of your account on this server. It keeps agents from changing their own rules." />
       {second.field({ disabled: busy, onEnter: () => void save() })}

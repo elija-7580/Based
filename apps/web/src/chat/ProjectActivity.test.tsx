@@ -29,7 +29,7 @@ const run = (id: string, projectID: string, status = "needsYou") => ({
 });
 const runs = [run("First request", "one"), run("Second request", "two"), run("Background", "one", "running")];
 function Harness({ id, source }: { id: string; source: typeof runs }) {
-  const snap = { projects: [{ id: "one", name: "One" }, { id: "two", name: "Two" }], tasks: [], runs: source } as unknown as AgentSnapshot;
+  const snap = { projects: [{ id: "one", name: "One", data: { codeFolder: "/example" } }, { id: "two", name: "Two" }], tasks: [], runs: source } as unknown as AgentSnapshot;
   const state = { ready: true, agents: snap, status: { state: scope.server ? "synced" : "local" } } as ShellState;
   const activity = useProjectActivity(state, id, true);
   return <>
@@ -127,4 +127,35 @@ test("an older identity reply cannot reveal a previous account's view", async ()
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(button("Show project activity")).toBeUndefined();
   expect(panel()).toBeNull();
+});
+
+test("pull review requires an explicit start and invalidates the combined result on reorder", async () => {
+  scope.server = { url: "https://example.test", token: "synthetic" };
+  scope.call.mockResolvedValue({ ok: true, json: async () => ({ role: "owner", login: "owner" }) });
+  const rows = [12, 17].map(number => ({ number, repository: "owner/app", target: "main", title: "Test change",
+    head: String(number).repeat(20), base: "a".repeat(40), checks: "passing" }));
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ rows, checker: true }))
+    .mockResolvedValueOnce(Response.json({ status: "failed", inputs: rows }));
+  vi.stubGlobal("fetch", request);
+  render(); await preview();
+  click("Check pull requests together");
+  const type = (index: number, value: string) => {
+    const field = host.querySelectorAll("input")[index]!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    flushSync(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  };
+  type(0, "Owner/App"); type(1, "12, 12");
+  expect(button("Load commits")!.disabled).toBe(true);
+  type(1, "#12, 17"); click("Load commits");
+  await vi.waitFor(() => expect(panel()?.textContent).toContain(rows[0]!.base));
+  expect(panel()?.textContent).toContain(rows[1]!.head);
+  expect(request).toHaveBeenCalledTimes(1);
+  click("Check combination");
+  await vi.waitFor(() => expect(panel()?.textContent).toContain("Combined · Checks failed"));
+  expect(panel()?.textContent).toContain("CI passing");
+  expect(JSON.parse(request.mock.calls[1]![1].body).expected.map((p: {number: number}) => p.number)).toEqual([12, 17]);
+  type(1, "17, 12");
+  expect(panel()?.textContent).toContain("Out of date");
+  expect(button("Check combination")).toBeUndefined();
+  expect(request).toHaveBeenCalledTimes(2);
 });

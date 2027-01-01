@@ -267,6 +267,9 @@ export function DeveloperSection({ navigate }: SettingsSectionProps) {
       <Row label="Design kit" hint="Preview Based controls.">
         <BasedButton label="Open design kit" variant="ghost" onClick={() => navigate({ name: "settings", page: "kit" })} />
       </Row>
+      <Row label="UX upgrade demo" hint="Interactive preview of proposed UX improvements.">
+        <BasedButton label="Open UX demo" variant="ghost" onClick={() => navigate({ name: "settings", page: "ux-demo" })} />
+      </Row>
     </Group>
   );
 }

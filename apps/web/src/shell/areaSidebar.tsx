@@ -181,7 +181,7 @@ export function AreaColumn() {
   return (
     <aside ref={setColumn} className="area-column" aria-label={name || undefined} hidden={!shown} data-testid="area-column">
       {/* Auf einer Höhe mit den Fensterknöpfen und dem Kopf der Fläche; am Mac zieht man hier das Fenster (Elijá 26.12.2026). */}
-      <div className="area-column-head" data-tauri-drag-region="" data-testid="area-column-head"><span className="area-column-name">{name}</span></div>
+      <div className="area-column-head" data-tauri-drag-region="" data-testid="area-column-head"><span className="area-column-name" title={name || undefined}>{name}</span></div>
       <div className="area-sub-slot" ref={areaSlot.setSub} />
       <div className="area-family-slot" ref={areaSlot.setFamily} />
       <div className="area-slot" ref={areaSlot.set} />
@@ -193,7 +193,7 @@ export function AreaColumn() {
 export function AreaSection({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="area-section" aria-label={label}>
-      <div className="area-section-head"><span className="area-section-label">{label}</span>{action}</div>
+      <div className="area-section-head"><span className="area-section-label" title={label}>{label}</span>{action}</div>
       {children}
     </section>
   );

@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { setDynamicCommands } from "../shell/sidebarNav.js";
+import { connect, disconnect, receive } from "../messenger/session.js";
 import { QuickFind } from "./QuickFind.js";
 
 vi.mock("../shell/ai.js", async (load) => ({ ...(await load<object>()), aiSetting: { get: () => true, subscribe: () => () => undefined } }));
@@ -83,4 +84,18 @@ it("rückt ein neuer Treffer davor, öffnet ein wartendes Enter trotzdem die gem
   expect(t.onOpen.mock.calls.map((c) => c[0])).toEqual(["r1"]);
   contacts.rows = contacts.found = undefined;
   await t.done();
+});
+
+it("opens a local message through Inbox without handing its text or IDs to a command, and removes it on disconnect", async () => {
+  const chat = { id: "c", accountID: "work", network: "Example", title: "Sam", type: "single" };
+  connect("Test Mac", [{ accountID: "work", user: { id: "me" } }]);
+  receive(chat, { at: 1, cursor: null, messages: [{ id: "m", accountID: "work", chatID: "c", senderID: "s",
+    timestamp: "2026-12-30T12:00Z", isSender: false, text: "Prepare quarterly numbers" }] }, false);
+  const t = await run([], undefined, true);
+  try {
+    expect(t.text()).toContain("Beeper · Example · work · Sam");
+    expect(t.onCommand).toHaveBeenCalledExactlyOnceWith("notifications");
+    await act(async () => disconnect());
+    expect(t.text()).not.toContain("Beeper · Example");
+  } finally { await t.done(); }
 });

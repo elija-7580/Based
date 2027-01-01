@@ -20,6 +20,7 @@ export const CLOSED_LIMIT = 30;
 
 export interface IssueCard {
   taskID: string;
+  personalLabel?: string;
   repo: string;
   number: number;
   title: string;
@@ -35,7 +36,7 @@ export interface IssueCard {
   at: number;
 }
 export interface IssueColumn { id: IssueColumnID; label: string; empty: string; cards: IssueCard[]; total: number }
-export interface IssueFilter { query?: string; repo?: string }
+export interface IssueFilter { query?: string; repo?: string; personal?: readonly string[] }
 
 const DAY = 86_400_000;
 const span = (ms: number) => (ms >= 2 * DAY ? `${Math.floor(ms / DAY)} days` : elapsed(Math.max(0, ms)));
@@ -86,7 +87,17 @@ export function issueColumns(snap: AgentSnapshot, now: number, filter: IssueFilt
     byTask.set(id, [...(byTask.get(id) ?? []), r]);
   }
   for (const list of byTask.values()) list.sort((a, b) => b.data.startedAt - a.data.startedAt);
-  const cards = snap.tasks.filter(isIssue).map((t) => card(t, byTask.get(t.id) ?? [], snap, now))
+  const legacy = new Set(filter.personal);
+  const links = snap.issueRows && new Map(snap.issueRows.map(row => [row.taskID, row]));
+  const cards = snap.tasks.filter(isIssue).map(t => {
+    const item = card(t, byTask.get(t.id) ?? [], snap, now);
+    const link = links?.get(t.id);
+    if (links && !link) return item;
+    const assigned = link?.assigned ?? t.data.githubIssue?.assignedToAccount;
+    const adopted = link?.personal ?? t.data.personalIssue ?? legacy.has(t.id);
+    if (assigned || adopted) item.personalLabel = assigned ? adopted ? "Assigned to you · Added manually" : "Assigned to you" : "Added manually";
+    return item;
+  })
     .filter((c) => (!filter.repo || c.repo === filter.repo) && (!q || `${c.title} ${c.repo} #${c.number} ${c.people.join(" ")}`.toLowerCase().includes(q)));
   return ISSUE_COLUMNS.map((col) => {
     const mine = cards.filter((c) => c.column === col.id);

@@ -4,12 +4,13 @@
 // („Top Result Keyword Latching“), und was man in den letzten vier Wochen oft über ⌘K geöffnet hat, rückt nach vorn.
 // https://www.alfredapp.com/help/kb/understanding-result-ordering/
 // Bleibt auf diesem Gerät (localStorage), wie die zuletzt geöffneten Seiten; nichts davon steht im Workspace.
+import { workspaceKey } from "./localWorkspace.js";
 import { fold } from "@based/core";
 
 export interface Pick { q: string; id: string; at: number }
 
 export const HABIT_DAYS = 28;
-const KEY = "based.searchHabits", MAX = 400, MAX_QUERY = 64, DAY = 86_400_000;
+const KEY = workspaceKey("based.searchHabits"), MAX = 400, MAX_QUERY = 64, DAY = 86_400_000;
 /** Höchstens so viele Punkte bringt Gewohnheit: mehr als eine Stufe der Suche, nie vor einen genauen Titel (core/search). */
 export const HABIT_POINTS = 25;
 

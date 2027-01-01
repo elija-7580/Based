@@ -165,6 +165,15 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false, 
       {problem ? <p role="alert" className="mail-form-alert">{problem}</p> : null}
       <div ref={box} className="mail-rich-text" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Write your message" contentEditable={!disabled} suppressContentEditableWarning
         onInput={() => { setProblem(undefined); emit(); }} onKeyUp={refresh} onMouseUp={refresh}
+        onKeyDown={e => {
+          // WebKit führt die Formatkürzel im eingebetteten Schreibfeld nicht zuverlässig selbst aus.
+          if (e.defaultPrevented || e.nativeEvent.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey)) return;
+          const mark = MARKS.find(m => m.key === "⌘" + e.key.toUpperCase());
+          if (!mark) return;
+          e.preventDefault();
+          e.stopPropagation();
+          apply(mark.command);
+        }}
         onPaste={(e) => {
           e.preventDefault();
           const images = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));

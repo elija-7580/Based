@@ -10,6 +10,7 @@ export interface QuickChoice {
   icon?: ReactNode;
   group: string;
   keywords?: string;
+  preview?: string;
   favorite?: boolean;
 }
 
@@ -45,6 +46,7 @@ export function BasedQuickPicker({ label, title, icon, scope, value, options, on
   const opened = useRef(onOpen);
   opened.current = onOpen;
   useEffect(() => { if (open) opened.current?.(); }, [open]);
+  const [hover, setHover] = useState<string>();
   const [cursor, setCursor] = useState<string>();
   const words = query.trim().toLowerCase().split(/\s+/);
   const matches = options.filter(o => {
@@ -54,11 +56,13 @@ export function BasedQuickPicker({ label, title, icon, scope, value, options, on
   const current = matches.findIndex(o => o.id === cursor);
   const index = Math.max(0, current);
   const target = matches[index];
+  const preview = (matches.find(item => item.id === hover) ?? target)?.preview;
   const close = (restore = true) => {
     setOpen(false);
     if (restore) trigger.current?.focus({ preventScroll: true });
   };
   const show = (fromSelected = false) => {
+    setHover(undefined);
     setQuery("");
     setCursor(fromSelected ? value : undefined);
     setOpen(true);
@@ -137,6 +141,7 @@ export function BasedQuickPicker({ label, title, icon, scope, value, options, on
         if (e.nativeEvent.isComposing) { e.stopPropagation(); return; }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
         if (e.target !== field.current) return;
+        setHover(undefined);
         if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); close(); }
         if (e.key === "Enter") {
           e.preventDefault(); e.stopPropagation();
@@ -157,7 +162,7 @@ export function BasedQuickPicker({ label, title, icon, scope, value, options, on
       <div className="based-quick-list" role="listbox" id={id + "-list"} aria-label={label}>
         {matches.map((item, i) => <div key={item.id}>
           {item.group && matches[i - 1]?.group !== item.group && <div className="based-quick-group">{item.group}</div>}
-          <div className="based-quick-line" data-default={!item.group || undefined} data-target={index === i || undefined}>
+          <div className="based-quick-line" onMouseMove={() => setHover(item.id)} onMouseLeave={() => setHover(undefined)} data-default={!item.group || undefined} data-target={index === i || undefined}>
             <div role="option" id={id + "-" + i} aria-selected={value === item.id} aria-label={[item.label, item.detail, item.group].filter(Boolean).join(", ")} title={item.keywords ?? item.label}
               onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
               {item.icon}<span className="based-quick-name">{item.label}</span><span className="based-quick-detail">{item.detail}</span>
@@ -169,6 +174,7 @@ export function BasedQuickPicker({ label, title, icon, scope, value, options, on
           </div>
         </div>)}
       </div>
+      {preview && <div role="status" className="based-quick-scope">{preview}</div>}
       {!target && <div role="status" className="based-quick-scope">{options.length ? "No matches" : "No models available"}</div>}
       {/* Wie bei den Zeilen bleibt der Fokus beim Drücken im Suchfeld: sonst kann er in WebKit (Mac-App) verloren gehen
           und das Menü schließt, bevor der Klick den Knopf erreicht. */}

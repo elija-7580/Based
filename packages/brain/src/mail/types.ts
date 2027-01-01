@@ -407,7 +407,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/searches            {id?, name, q, accountId?, apply?} → {search}
  *   POST   /mail/v1/searches/delete     {id} → {ok: true}
  *   POST   /mail/v1/outbox/send or /outbox/drafts     → MailSendInput with explicitly attached files
- *   POST   /mail/v1/send                MailSendInput → {ok: true}           (mit `html`: multipart/alternative, HTML bereinigt)
+ *   POST   /mail/v1/send                MailSendInput → {ok: true, rejected?: string[]} (mit `html`: multipart/alternative, HTML bereinigt)
  *   POST   /mail/v1/accounts/:id/share  {url, token} → {pending}            (Konto auf einen anderen Based-Server legen; das Passwort geht nur dorthin)
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
  *   Was sendet oder etwas anlegt, nimmt `?op=<Kennung>` (operation.ts): dieselbe Kennung bekommt das erste Ergebnis. Bleibt
@@ -472,7 +472,8 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   /** Eine Mail unverändert an andere weiterreichen („Redirect“): Absender und Inhalt bleiben, Antworten gehen an den Absender. */
   redirect?(messageId: string, to: readonly MailAddress[], op?: string): Promise<void>;
   /** `op`: Kennung der Handlung (operation.ts); ein zweiter Aufruf mit derselben sendet nicht noch einmal. */
-  send(input: MailSendInput, op?: string): Promise<void>;
+  /** Teilerfolg ist ein abgeschlossener Versand. Nur abgewiesene Adressen erneut anschreiben. */
+  send(input: MailSendInput, op?: string): Promise<{ rejected: string[] } | void>;
   saveDraft(input: MailSendInput, op?: string): Promise<void>;
   wait(after: number, opts?: { timeoutSeconds?: number | undefined; signal?: AbortSignal | undefined }): Promise<MailChanges>;
 }

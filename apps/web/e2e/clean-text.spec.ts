@@ -3,6 +3,7 @@
 //
 // Elijá, 14.12.2026: „überlappende Texte“, „UI-Beschriftungen kopierbar“, Settings „Zurück springt falsch“.
 import { expect, test, type Page } from "@playwright/test";
+import { userSelect } from "./user-select.js";
 
 const AREAS = ["home", "notifications", "library", "graph", "tasks", "team", "team-runs", "team-routines", "calendar", "calls", "customers", "connections", "mail", "drive", "trash", "chat", "prefs-sync", "prefs-appearance", "prefs-agents", "prefs-diagnostics"];
 
@@ -101,14 +102,7 @@ test("In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schm
 
 test("Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon", async ({ page }) => {
   await open(page);
-  // WebKit meldet am Kind „auto“, obwohl das „none“ des Vorfahren gilt (Chromium rechnet es aus): der nächste Wert zählt.
-  const select = (css: string) => page.locator(css).first().evaluate((el) => {
-    for (let e: Element | null = el; e; e = e.parentElement) {
-      const style = getComputedStyle(e), value = style.userSelect || style.webkitUserSelect;
-      if (value !== "auto") return value;
-    }
-    return "auto";
-  });
+  const select = (css: string) => userSelect(page.locator(css).first());
   for (const [area, selector] of [["home", ".t-greeting"], ["library", ".lib-columns span"], ["calendar", ".cal-period"], ["connections", ".conn-offer .t-desc"], ["team-routines", ".team-routines h2"], ["prefs-appearance", ".settings-title h1"]] as const) {
     await go(page, area);
     await expect(page.locator(selector).first(), area).toBeVisible();
@@ -155,6 +149,9 @@ test("Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setze
   await day.fill("2026-11-24");
   await expect(editor.locator(".nf-cal-title")).toHaveText("November 2026");
   await editor.getByRole("button", { name: /November 26, 2026/ }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(cell).toContainText("Nov 26");
+  await cell.dblclick();
   await expect(day).toHaveValue("2026-11-26");
   // Mit Endtag und Uhrzeit wächst das Feld und bleibt im Fenster; der Kalender setzt das Feld, in dem man steht
   await editor.getByText("End date", { exact: true }).click();

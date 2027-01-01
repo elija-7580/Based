@@ -20,9 +20,9 @@ export function meteredEngine(
   book: (usage: Usage3, model: string, settled?: boolean) => Promise<unknown>,
 ) {
   const state = { started: false, refusal: "" };
-  const reserve = async (usd: number | "remaining") => {
+  const reserve = async (usd: number | "remaining", model = engine.modelRef) => {
     try {
-      if (!await update({ reserveUSD: usd })) throw new Error("The run has stopped.");
+      if (!await update({ reserveUSD: usd, ...(model && { reserveModel: model }) })) throw new Error("The run has stopped.");
       state.refusal = "";
     } catch (e) {
       state.refusal = e instanceof Error ? e.message : String(e);
@@ -39,8 +39,10 @@ export function meteredEngine(
       const count = messages.reduce((sum, m) => sum + (m.images?.length ?? 0), 0);
       const billable = count ? messages.map(m => m.images ? { ...m, images: undefined } : m) : messages;
       const inputTokens = new TextEncoder().encode(JSON.stringify([billable, opts.tools])).length + 256 + count * ContextBudget.imageTokens;
-      const amount = estimateCost(model, { inputTokens, outputTokens: opts.maxTokens });
-      if (amount > 0) await reserve(amount);
+      // Cache hits are unknown before dispatch. Reserve for a full write on supported routes.
+      const amount = estimateCost(model, { inputTokens, outputTokens: opts.maxTokens,
+        ...(opts.cache && provider.id === "anthropic" && { cacheWriteTokens: inputTokens }) });
+      await reserve(amount, model);
       try {
         if (opts.signal?.aborted) throw new AbortError();
         state.started = true;

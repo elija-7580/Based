@@ -28,7 +28,7 @@ export function parseBudget(text: string): number | null | undefined {
 }
 
 export const ProjectEditDialog = guarded("ProjectEditDialog", ProjectEditDialogContent);
-function ProjectEditDialogContent({ client, project, onClose: closed }: { client: StoreClient; project: Rec<ProjectData>; onClose: () => void }) {
+function ProjectEditDialogContent({ client, project, devices, onClose: closed }: { devices: string[]; client: StoreClient; project: Rec<ProjectData>; onClose: () => void }) {
   const [initial] = useState(project);
   const initialRules = initial.data.permissions ?? "";
   const background = useBackgroundWork();
@@ -52,6 +52,10 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
   const [status, setStatus] = useState<ProjectStatus>(project.data.status);
   const initialBudget = String(initial.data.budgetEUR ?? "");
   const [budget, setBudget] = useState(initialBudget);
+  const [selected, setSelected] = useState(initial.data.deviceGroup?.devices ?? []);
+  const [tool, setTool] = useState(initial.data.deviceGroup?.tool ?? "");
+  const available = [...new Set([...devices, ...initial.data.deviceGroup?.devices ?? []])].sort();
+  const group = selected.length ? { devices: selected, ...(tool.trim() && { tool: tool.trim() }) } : null;
   const [folder, setFolder] = useState(initial.data.codeFolder ?? "");
   const [error, setError] = useState<string>();
   /** Speichern gescheitert. Nach einem Widerspruch gilt für den nächsten Versuch der Stand von jetzt: ersetzt wird erst mit dem zweiten „Save“. */
@@ -67,6 +71,7 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
       ...(goal !== (initial.data.goal ?? "") ? { goal: goal.trim() } : {}),
       ...(status !== initial.data.status ? { status } : {}),
       ...(budget !== initialBudget && budgetValue !== undefined ? { budgetEUR: budgetValue } : {}),
+      ...(JSON.stringify(group) !== JSON.stringify(initial.data.deviceGroup ?? null) ? { deviceGroup: group } : {}),
       ...(folder.trim() !== (initial.data.codeFolder ?? "") ? { codeFolder: folder.trim() } : {}),
       ...(backgroundChanged ? { backgroundTasks } : {}),
       ...(autoReview !== (initial.data.autoReview === true) ? { autoReview } : {}),
@@ -91,6 +96,14 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
         <span className="t-desc">{background.data?.enabled ? "The server handles new requests while this app is closed. Switching this off pauses pending server work." :
           background.error ?? (!background.target ? "Connect this workspace under Sync & server first." : "Set BASED_PROJECT_MODEL on the server and restart it.")}</span>
       </section>
+      {available.length > 0 && <section className="panel-box" aria-label="Execution devices">
+        <strong>Execution devices</strong>
+        <span className="t-desc">Choose which computers can run new agent tasks and routines in this project. Leave all unchecked to use the usual runner. A fixed device takes priority.</span>
+        {available.map(id => <BasedCheck key={id} label={id} checked={selected.includes(id)}
+          onChange={checked => setSelected(ids => checked ? [...ids, id] : ids.filter(device => device !== id))} />)}
+        {selected.length > 0 && <BasedField label="Required coding tool" value={tool} onChange={setTool}
+          placeholder="Optional, e.g. codex" hint="Use the local coding agent ID. A computer without its executable will wait." />}
+      </section>}
       <section className="panel-box" aria-label="Result review">
         <BasedCheck label="Review results automatically" checked={autoReview} onChange={setAutoReview} />
         <span className="t-desc">Reviews use the project budget.</span>

@@ -17,9 +17,11 @@ import { objectNoun } from "../shell/objectDirectory.js";
 import { ancestors, markElements } from "../shell/markAncestors.js";
 import { linkOf, routeOfObject, type ObjectRef } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
-import { fenceClosed, imageSource, isBareAddress, objectOfHref, ROW_SCHEME, shortAddress, svgForImage } from "./answerText.js";
+import { fenceClosed, imageSource, isBareAddress, objectOfHref, ROW_SCHEME, shortAddress, splitFences, svgForImage } from "./answerText.js";
 import { formatLabel, type Artifact } from "./artifacts.js";
 import { ArtifactThumb } from "./ArtifactThumb.js";
+import { parseAnswerBlock } from "./answerBlockFormat.js";
+import { AnswerBlock } from "./AnswerBlock.js";
 import "./answer-parts.css";
 
 /** Der Text, aus dem gerade gezeichnet wird, und ob er noch wächst (Diagramme warten auf das Ende ihres Blocks). */
@@ -246,9 +248,31 @@ function Mermaid({ code, plain }: { code: string; plain: ReactNode }) {
   );
 }
 
+// Markdown supplies only the first word of the info string. Verify the full version,
+// a matching closing fence and a unique body before binding an interactive reply.
+function completeAnswerBlock(source: string, code: string) {
+  if (code.length > 12000) return false;
+  let found = false;
+  for (const piece of splitFences(source)) {
+    if (!piece.code) continue;
+    const lines = piece.text.trimEnd().split(/\r?\n/);
+    const start = /^ {0,3}(`{3,}|~{3,})\s*based_v1\s*$/i.exec(lines[0]!);
+    const end = lines.at(-1)!.trim();
+    const closed = start && end.startsWith(start[1]!) && /^(?:`+|~+)$/.test(end);
+    if (lines.slice(1, closed ? -1 : undefined).join("\n").trim() !== code.trim()) continue;
+    if (!closed || found) return false;
+    found = true;
+  }
+  return found;
+}
+
 /** Codeblock: rollt waagerecht statt mitten im Wort zu brechen; `mermaid` wird gezeichnet, sobald der Block fertig ist. */
 export function AnswerCode({ code, language, plain }: { code: string; language: string | undefined; plain: ReactNode }) {
   const { text, streaming } = useContext(AnswerSource);
+  if (language?.toLowerCase() === "based_v1" && !streaming && completeAnswerBlock(text, code)) {
+    const block = parseAnswerBlock(code);
+    if (block) return <AnswerBlock key={code} block={block} code={code} />;
+  }
   if (language?.toLowerCase() === "mermaid" && code.trim() && (!streaming || fenceClosed(text, code))) return <Mermaid code={code} plain={plain} />;
   return <div className="answer-code">{plain}</div>;
 }

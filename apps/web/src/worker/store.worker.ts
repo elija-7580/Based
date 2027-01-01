@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // BSD-153: Dedicated Worker mit dem Store. SQLite-WASM auf OPFS (opfs-sahpool); geht das nicht (kein OPFS, privates
 // Fenster, Datei schon in einem anderen Tab offen), läuft der Workspace im Speicher und der Status sagt es.
+import { slots, workspaceFiles } from "../shell/localWorkspace.js";
 import { openBlockedMessage, openWorkspace, SqliteHistoryStorage, SqliteYDocStorage, type SqlDatabase } from "@based/sync";
 import { openWasmDatabase, preloadWasm, storageInUse, StorageNoAnswer, wasmReady } from "@based/sync/wasm";
 import { IDBAssetStore } from "./assets.js";
@@ -56,10 +57,12 @@ async function hasFiles(): Promise<boolean> {
   }
 }
 
+const workerName = self.name.split(" ")[0];
+const files = slots.map(workspaceFiles).find(f => f.channel === workerName);
 const host = new StoreHost({
   post,
   online: () => self.navigator.onLine,
-  importedAssets: new IDBAssetStore(),
+  ...(files ? { importedAssets: new IDBAssetStore(self.indexedDB, files.imports) } : {}),
   filesThere: hasFiles,
   // BSD-231: lokale Modelle im OPFS-Ordner `models` (geladen wird nur mit Einwilligung)
   openModels: () => openOpfsModels(),
@@ -68,12 +71,13 @@ const host = new StoreHost({
     // BSD-569: ohne Angabe entscheidet die Datei (neu und leer → neues Format); `false` hält ein neues Gerät an
     // einem noch nicht umgestellten Server im alten Format.
     if (opfs) {
+      if (!files || files.database !== opfs) throw new Error("Workspace file does not match this window.");
       try {
         // Übernahme von einem geschlossenen Tab (tabs.ts): dessen Worker gibt die Datei erst kurz nach dem Lock frei.
         const db = await openFile(opfs);
         const newFile = db.all("SELECT 1 FROM sqlite_master LIMIT 1").length === 0;
         const storageWarnings: string[] = [];
-        const opened = { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords), lazy: lazy === true }), persistent: true, newFile, ...(await openHistory(storageWarnings)), ...(await openAssets(storageWarnings)), ...(await openYDocs(storageWarnings)) };
+        const opened = { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords), lazy: lazy === true }), persistent: true, newFile, ...(await openHistory(storageWarnings, files.history)), ...(await openAssets(storageWarnings, files.assets)), ...(await openYDocs(storageWarnings, files.ydocs)) };
         return storageWarnings.length ? { ...opened, storageWarnings } : opened;
       } catch (e) {
         // Eine Datei aus einer neueren Version (oder eine, deren Umstellung scheiterte) wird nicht durch einen leeren
@@ -99,7 +103,7 @@ const host = new StoreHost({
 // Satz, den Status, Einstellungen und ein Hinweis zeigen (vorher fielen history.sqlite/ydocs.sqlite unbemerkt zurück).
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
 /** Test-Haken (main.tsx, ?based-fail-store=…): diese Datei absichtlich nicht öffnen. */
-const forced = (name: string) => self.name.replace(/ again$/, "") === `based-store fail-${name}`;
+const forced = (name: string) => self.name.replace(/ again$/, "") === `${workerName} fail-${name}`;
 
 /** Legt die Tabellen einer neuen Datei in einem Zug an: jede Anweisung für sich kostet auf OPFS rund fünf fsync. */
 function created<T>(db: SqlDatabase, make: (db: SqlDatabase) => T): T {
@@ -115,10 +119,10 @@ function created<T>(db: SqlDatabase, make: (db: SqlDatabase) => T): T {
 }
 
 /** Versionsverlauf in history.sqlite neben dem Workspace (wie die Swift-App); geht das nicht, im Speicher. */
-async function openHistory(warnings: string[]) {
+async function openHistory(warnings: string[], opfs: string) {
   try {
     if (forced("history")) throw new Error("forced by test");
-    return { history: created(await openWasmDatabase({ opfs: "history.sqlite", answerMs: patience(12_000) }), (db) => new SqliteHistoryStorage(db)) };
+    return { history: created(await openWasmDatabase({ opfs, answerMs: patience(12_000) }), (db) => new SqliteHistoryStorage(db)) };
   } catch (e) {
     warnings.push(`Version history is kept in memory only (history.sqlite: ${reason(e)}).`);
     return {};
@@ -126,10 +130,10 @@ async function openHistory(warnings: string[]) {
 }
 
 /** BSD-220: Y-Zustände in ydocs.sqlite neben dem Workspace (nie gesynct); geht das nicht, im Speicher. */
-async function openYDocs(warnings: string[]) {
+async function openYDocs(warnings: string[], opfs: string) {
   try {
     if (forced("ydocs")) throw new Error("forced by test");
-    return { ydocs: new SqliteYDocStorage(await openWasmDatabase({ opfs: "ydocs.sqlite", answerMs: patience(12_000) })) };
+    return { ydocs: new SqliteYDocStorage(await openWasmDatabase({ opfs, answerMs: patience(12_000) })) };
   } catch (e) {
     warnings.push(`Live editing state is kept in memory only (ydocs.sqlite: ${reason(e)}).`);
     return {};
@@ -137,9 +141,9 @@ async function openYDocs(warnings: string[]) {
 }
 
 /** Dateien im OPFS-Ordner `assets/` (BSD-78); geht das nicht, im Speicher (bis zum Neuladen). */
-async function openAssets(warnings: string[]) {
+async function openAssets(warnings: string[], opfs: string) {
   try {
-    return { assets: await step("file storage", answerWithin("file storage", openOpfsAssets(), patience(8000)))
+    return { assets: await step("file storage", answerWithin("file storage", openOpfsAssets(opfs), patience(8000)))
       .catch((e: unknown) => { if (e instanceof NoAnswer) return noAnswer("file storage", e); throw e; }) };
   } catch (e) {
     warnings.push(`Files you add are kept in memory only (assets: ${reason(e)}).`);

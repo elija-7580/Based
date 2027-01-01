@@ -7,7 +7,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Appearance } from "../appearance.js";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -25,6 +25,7 @@ import { nativeScreens } from "../mobile/nativeScreens.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
+const UxUpgradeDemo = lazy(() => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => ({ default: m.UxUpgradeDemo })));
 import { LinkRows } from "./settings/parts.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
@@ -73,6 +74,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const groups = settingsNavigation(pages);
   const kit = pageID === "kit";
+  const uxDemo = pageID === "ux-demo";
   const entered = useRef(pageID);
   // `asked` ist die Seite der Adresse, `page` die, auf der ihre Abschnitte stehen (#prefs-import → General).
   const asked = resolveSettingsPage(pageID, pages);
@@ -233,9 +235,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
               key={p.id}
               data-testid={"settings-link-" + p.id}
               startContent={<span className="settings-nav-icon" data-native-tone={PAGE_TONES[group % PAGE_TONES.length]} aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
-              label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
+              label={<Text type="body" weight={!kit && !uxDemo && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
               description={phoneHints[p.id]}
-              isSelected={!kit && p.id === selected}
+              isSelected={!kit && !uxDemo && p.id === selected}
               onClick={() => onNavigate({ name: "settings", page: p.id })}
               {...(narrow ? { endContent: <span className="settings-nav-icon" aria-hidden><Icon name="right" size={16} /></span> } : {})}
             />
@@ -252,8 +254,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
       className={"settings-screen" + narrowMode}
       start={<LayoutPanel label="Settings pages" role="navigation" width={248} padding={3} className="settings-nav">{nav}</LayoutPanel>}
       content={
-        <LayoutContent padding={narrow ? 4 : 8} label={kit ? "Design kit" : page.title}>
-          {kit ? <AstryxKit /> : (
+        <LayoutContent padding={narrow ? 4 : 8} label={kit ? "Design kit" : uxDemo ? "UX upgrade demo" : page.title}>
+          {kit ? <AstryxKit /> : uxDemo ? <Suspense fallback={null}><UxUpgradeDemo appearance={value} onChangeAppearance={onChange} /></Suspense> : (
             <VStack key={page.id} gap={6} className="settings-page" data-testid="settings-page" data-page={page.id}>
               {narrow || parent ? <span className="settings-back"><BasedButton label={direct ? "Back" : backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
                 onClick={() => direct ? onClose() : onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}

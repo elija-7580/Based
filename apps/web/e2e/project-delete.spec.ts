@@ -138,6 +138,9 @@ for (const theme of ["light", "dark"] as const) {
       const input = page.getByLabel("Ask the main agent", { exact: true });
       await input.fill("delete the project");
       await input.press("Enter");
+      // Measure after the request picker replaces the shorter confirmation hint.
+      await expect(input).toHaveValue("");
+      await expect(page.getByTestId("project-delivery")).toBeVisible();
       const button = page.getByTestId("project-thread").getByRole("button", { name: "Delete project" });
       await expect(button).toBeInViewport({ ratio: 0.99 });
       await shot("chat", width);

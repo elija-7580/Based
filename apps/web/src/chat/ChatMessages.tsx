@@ -37,12 +37,14 @@ import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
+import { AnswerReply } from "./AnswerBlock.js";
 import { AnswerLink, AnswerSource, answerComponents } from "./AnswerParts.js";
 import { prepareAnswer } from "./answerText.js";
 import { routeOfView } from "./viewContext.js";
 
 /** Erweiterungen der Antwortanzeige (Agent Brain: Zitate → nummerierte Quellen mit Sprung zum Block). */
 export interface AnswerHooks {
+  reply?: React.ContextType<typeof AnswerReply>;
   /** Text vor dem Markdown umformen (ein React-Hook, wird immer aufgerufen). */
   useText: (text: string, streaming: boolean) => string;
   /** Links mit eigenem Schema (`based-cite:`). */
@@ -77,10 +79,10 @@ const MD_COMPONENTS = answerComponents({
 });
 
 /** Markdown einer Antwort; nur neu geparst, wenn sich der Text ändert (BSD-74: kein Re-Parse je Delta anderer Teile). */
-export const AnswerMarkdown = memo(function AnswerMarkdown({ text, streaming }: { text: string; streaming: boolean }) {
+export const AnswerMarkdown = memo(function AnswerMarkdown({ text, streaming, incomplete = false }: { text: string; streaming: boolean; incomplete?: boolean }) {
   const hooks = useContext(AnswerHooksContext);
   const shown = hooks.useText(text, streaming);
-  const source = useMemo(() => ({ text: shown, streaming }), [shown, streaming]);
+  const source = useMemo(() => ({ text: shown, streaming: streaming || incomplete }), [shown, streaming, incomplete]);
   return (
     <AnswerSource.Provider value={source}>
       <Markdown isStreaming={streaming} density="compact" contentWidth="100%" headingLevelStart={3} components={MD_COMPONENTS} autolink="gfm">
@@ -358,7 +360,7 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
 const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, cut, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, secrets, onGrow }: { /** Bitten um einen Zugang, wie `requests`. */ secrets: string; onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; /** Ohne Ende, und niemand arbeitet mehr daran. */ cut: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
   const turn = item.turn;
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
-  const { turnExtras } = useContext(AnswerHooksContext);
+  const { turnExtras, reply } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
   const [shown, setShown] = useState<number | undefined>(undefined);
   const defaults = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
@@ -389,8 +391,8 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
             const p = block;
             if (p.kind === "thinking") return <section key={p.id} hidden={!!actions && !expanded}><Thinking part={p} /></section>;
             return p.text ? <div key={p.id} className="chat-text" data-testid="answer-text">{turn.done && !turn.error && !turn.stopped && !turn.isError
-              ? <ArtifactText text={p.text} render={render} />
-              : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
+              ? <AnswerReply.Provider value={last ? reply : undefined}><ArtifactText text={p.text} render={render} /></AnswerReply.Provider>
+              : <AnswerMarkdown text={p.text} streaming={p.status === "running"} incomplete />}</div> : null;
           })}
           {client && requests ? <ChatRequests client={client} ids={requests.split(" ")} live={active} onShown={last ? onGrow : undefined} /> : null}
           {secrets && !active ? <SecretAsks ids={secrets.split(" ")} onShown={last ? onGrow : undefined} onDone={last ? actions?.handedOver : undefined} /> : null}

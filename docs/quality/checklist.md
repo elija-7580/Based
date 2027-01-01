@@ -19,6 +19,12 @@ interfaces feel better“) stehen im Entwicklungslog unter „Recherche und Plan
 5. Jeder behobene Mangel bekommt einen Test, der den Rückfall verhindert (`apps/web/e2e/polish.spec.ts`
    oder beim Bereich).
 
+## Vergleich für sichtbare Änderungen
+
+- [ ] Im [UX-Review](../../.claude/skills/based-ux-review/SKILL.md) die Aufgabe zuerst in einem Satz festhalten. Basis und Prüfstand mit denselben Beispieldaten, Zuständen, Größen, Zoom und Farbschemata getrennt aufnehmen. Für mobile Webansichten zusätzlich 375 CSS-Pixel prüfen. Native Geräte und Simulatoren gesondert nennen.
+- [ ] Bei einer Website die erste Handlung der Seite und die erste Handlung der Demo getrennt prüfen. Beim ersten Besuch ohne gespeicherte Auswahl beginnen. Prüfen, ob ein Hinweis die Handlung verdeckt und ob sie ohne Scrollen gelingt.
+- [ ] Im PR pro Befund Priorität, Stelle, Auswirkung, Herkunft und kleinste Korrektur angeben. Dieselben Schritte wiederholen und Bilder, Regressionstest und offene Prüfungen zuordnen. [Beispiele für App, Diktat und Website](ux-review-859.md).
+
 ## 1 · Sofortige Reaktion
 
 - [ ] Jede lokale Aktion zeigt in unter 100 ms eine sichtbare Wirkung. Kein Spinner für lokale Aktionen.

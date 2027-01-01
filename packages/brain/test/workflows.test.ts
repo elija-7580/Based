@@ -121,3 +121,43 @@ describe("Project workflows", () => {
     expect(s.runs()).toHaveLength(2);
   });
 });
+
+it("pins a reviewed project routine across new versions, validates at claim and never falls back after disable", () => {
+  const { s, b, target, save, grant } = setup();
+  const routine = s.createSchedule("Weekly", "daily 09:00", "New goal", { projectID: b.id, agentID: target });
+  const bind = (ref: ProjectWorkflowRef | null, expected = routine.data) =>
+    changeProjectWorkflow(s, { kind: "bind", ref, scheduleID: routine.id, expected });
+  const mixed = save();
+  expect(() => bind(mixed)).toThrow(/skills/);
+  grant();
+  expect(() => bind(mixed)).toThrow(/different skills/);
+  const plan = s.startPlan(s.createPlan({ name: "Repeat", projectID: b.id, nodes: [
+    { id: "last", title: "Review", dependsOn: ["first"], agentID: target, acceptance: ["Checked"] },
+    { id: "first", title: "Prepare", agentID: target },
+  ] }).id);
+  for (const n of plan.data.nodes) s.updateRun(n.runID!, { status: "done" });
+  const publish = () => {
+    const source = s.projects().find(p => p.id === b.id)!;
+    const reviewed = projectWorkflowRef(b.id, previewProjectWorkflow(source, plan.data, s.agents(), "Repeat"));
+    changeProjectWorkflow(s, { kind: "save", reviewed, planID: plan.id });
+    return reviewed;
+  };
+  const first = publish();
+  bind(first);
+  const second = publish();
+  expect(() => bind(second)).toThrow(/changed/);
+  const live = s.fireRoutine(routine.id, { kind: "manual" })!;
+  expect(live.data.workflow).toEqual(first);
+  expect(live.data.instructions).toMatch(/New goal.*Prepare.*Review.*Checked/s);
+  expect(live.data.system).toContain("private skill body");
+  expect(s.claimRun(live.id, "test")).toBe(true);
+  const queued = s.fireDueSchedule(routine.id, (routine.data.nextAt! + 978307200) * 1000 + 1)!;
+  expect(queued.data.workflow).toEqual(first);
+  changeProjectWorkflow(s, { kind: "disable", ref: first });
+  expect(s.claimRun(queued.id, "test")).toBe(false);
+  expect(s.run(queued.id)?.data.result).toMatch(/disabled/);
+  expect(s.run(live.id)?.data.status).toBe("running");
+  expect(s.fireRoutine(routine.id, { kind: "manual" })?.data.status).toBe("cancelled");
+  bind(null, s.schedules().find(r => r.id === routine.id)!.data);
+  expect(s.fireRoutine(routine.id, { kind: "manual" })?.data.workflow).toBeUndefined();
+});

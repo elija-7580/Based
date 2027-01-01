@@ -3,8 +3,8 @@
 //
 // Bereich Customers: CSV lesen und schreiben – rein, ohne DOM. Firmen brauchen eine Spalte mit der Domain, Personen
 // einen Namen oder eine Adresse. Spaltenköpfe ohne Rücksicht auf Groß- und Kleinschreibung.
-import type { CompanyItem, ImportCompany, ImportContact, PersonItem } from "../worker/customers.js";
-import { parseDomains } from "./domains.js";
+import type { PipelineSummary, CompanyItem, ImportCompany, ImportContact, PersonItem } from "../worker/customers.js";
+import { normalizeEmail, parseDomains } from "./domains.js";
 
 /** Textdatei lesen: UTF-8 oder UTF-16 mit Kennung, sonst Windows-1252 (so speichert Excel „CSV“; als UTF-8 gelesen wäre „Jörg“ kaputt). */
 export function decodeText(bytes: Uint8Array): string {
@@ -43,6 +43,16 @@ export function parseCSV(text: string, /** Zeile, in der ein Anführungszeichen 
   if (quoted) onOpen?.(from);
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
+}
+
+/** Explicit mapping is a whitelist. Unselected columns never reach the importer. */
+export function mappedCSV(text: string, mapping: Record<string, string>): string {
+  const rows = table(text);
+  if ("error" in rows) throw new Error(rows.error);
+  const fields = Object.entries(mapping).filter(([, index]) => index !== "");
+  if (!fields.length) throw new Error("Choose at least one column.");
+  if (new Set(fields.map(([, i]) => i)).size !== fields.length) throw new Error("Choose each column only once.");
+  return toCSV(fields.map(([name]) => name), rows.slice(1).map(row => fields.map(([, index]) => row[Number(index)] ?? "")));
 }
 
 function columns(header: readonly string[], names: readonly string[]): number[] {
@@ -106,6 +116,7 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
     .replace(/^organization \d+ - (title|name)$/, "organization $1"));
   const email = columns(fields, ["email", "email address", "e-mail", "e-mail address", "e-mail-adresse"]);
   const phone = columns(fields, PHONE_COLUMNS);
+  const external = columns(fields, ["external id"]);
   const links = columns(fields, ["linkedin", "linkedin url", "website", "url"]);
   const title = columns(fields, ["organization title", "job title", "title", "role", "position"]);
   const org = columns(fields, ["company", "company name", "organization", "organisation", "organization name", "firma"]);
@@ -116,6 +127,8 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
     let n = firstFilled(r, name) ?? [firstFilled(r, first), firstFilled(r, last)].filter(Boolean).join(" ");
     // Mehrere Werte in einer Zelle: mit Strichpunkt oder „ ::: “ (Google Contacts) getrennt, der erste zählt.
     const e = firstFilled(r, email)?.split(/;|,| ::: /)[0]?.trim();
+    if (e && !normalizeEmail(e)) { skipped++; continue; }
+    const externalID = firstFilled(r, external);
     const p = firstFilled(r, phone)?.split(/;| ::: /)[0]?.trim();
     if (!n && !e) {
       if (!p || p.replace(/\D/g, "").length < 6) { skipped += 1; continue; }
@@ -123,7 +136,7 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
     }
     const linkedin = links.map((i) => r[i]?.trim()).find((v) => v && LINKEDIN.test(v));
     const t = firstFilled(r, title), o = firstFilled(r, org);
-    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}), ...(linkedin ? { linkedin } : {}),
+    rows.push({ ...(externalID ? { externalID } : {}), ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}), ...(linkedin ? { linkedin } : {}),
       ...(yes(firstFilled(r, archived)) ? { archived: true } : {}), ...timeOf(firstFilled(r, contacted)) });
   }
   if (!rows.length) return { error: "No row has a name or an email address." };
@@ -136,10 +149,58 @@ export function toCSV(header: readonly string[], rows: readonly (readonly string
   return [header, ...rows].map((r) => r.map(cellOut).join(",")).join("\r\n") + "\r\n";
 }
 
+/** Use the same totals the user can see, with one line per currency. */
+export function salesCSV(items: readonly PipelineSummary[]) {
+  const label = (value: string) => /^\s*[=+@-]/.test(value) ? "'" + value : value;
+  return toCSV(["Pipeline", "Currency", "Open deals", "Open value", "Forecast", "Won deals", "Won value", "Lost deals", "Overdue steps"],
+    items.map(p => [label(p.name), label(p.currency ?? ""), ...[p.open.count, p.open.amount, p.open.weighted, p.won.count, p.won.amount, p.lost.count, p.overdue].map(String)]));
+}
+
+/** Describe conflicts without exposing details of an existing private contact. */
+export function contactConflicts(rows: readonly ImportContact[], existing: readonly PersonItem[]) {
+  const known = new Map<string, string | undefined>();
+  const emails = new Set<string>();
+  for (const p of existing) {
+    if (p.email) emails.add(p.email.toLowerCase());
+    if (p.externalID) known.set(p.externalID, known.has(p.externalID) ? undefined : p.email?.toLowerCase());
+  }
+  const occurrences = new Map<string, number>();
+  for (const r of rows.slice(0, 10_000)) if (r.externalID) occurrences.set(r.externalID, (occurrences.get(r.externalID) ?? 0) + 1);
+  return rows.slice(0, 10_000).flatMap((r, i) => {
+    const email = normalizeEmail(r.email ?? "");
+    if (r.externalID && occurrences.get(r.externalID)! > 1) return [`Record ${i + 1}: repeated external ID`];
+    if (r.externalID && known.has(r.externalID)) return !email || known.get(r.externalID) !== email ? [`Record ${i + 1}: external ID and email do not match`] : [];
+    if (email && emails.has(email)) return [`Record ${i + 1}: duplicate email`];
+    if (email) emails.add(email);
+    return [];
+  });
+}
+
 const iso = (ms: number | undefined) => (ms === undefined ? "" : new Date(ms).toISOString());
 
 export const companiesCSV = (items: readonly CompanyItem[]): string =>
   toCSV(["Company", "Domains", "Last interaction", "Description", "Archived"], items.map((c) => [c.name, c.domains.join("; "), iso(c.lastMs), c.description ?? "", c.archived ? "yes" : ""]));
 
-export const peopleCSV = (items: readonly PersonItem[]): string =>
-  toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived", "Job title"], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : "", p.title ?? ""]));
+export const peopleCSV = (items: readonly PersonItem[]): string => {
+  const withID = items.some(p => p.externalID);
+  return toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived", "Job title", ...(withID ? ["External ID"] : [])], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : "", p.title ?? "", ...(withID ? [p.externalID ?? ""] : [])]));
+};
+
+export const dealHeaders = ["External ID", "Deal", "Customer", "Stage", "Amount", "Owner", "Currency", "Outcome"];
+
+export function dealsFromCSV(text: string) {
+  const all = table(text);
+  if ("error" in all) throw new Error(all.error);
+  const [header = [], ...body] = all;
+  const indexes = dealHeaders.map(name => columns(header, [name.toLowerCase()]));
+  if (indexes.some((cols, i) => cols.length > 1 || (i < 4 && !cols.length))) throw new Error("Map External ID, Deal, Customer and Stage once each.");
+  return body.map(row => {
+    const [externalID = "", title = "", customer = "", stage = "", amount = "", owner = "", currency = "", outcome = ""] =
+      indexes.map(cols => firstFilled(row, cols));
+    return { externalID, title, customer, stage, amount, owner, currency, outcome };
+  });
+}
+
+export function dealsCSV(rows: readonly import("../worker/customers.js").TransferDeal[]) {
+  return toCSV(dealHeaders, rows.map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.owner, r.currency, r.outcome ?? ""]));
+}

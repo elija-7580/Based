@@ -4,17 +4,21 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 // Scroll belongs to a conversation in one live workspace. Don't persist anything
 // to the profile. A ratio survives the reflow between the panel and full page.
-const positions = new WeakMap<object, Map<string, number>>();
+type Position = { top: number; width: number; ratio: number };
+const positions = new WeakMap<object, Map<string, Position>>();
 function remember(owner: object, key: string, el: HTMLElement) {
-  const entries = positions.get(owner) ?? new Map<string, number>();
+  const entries = positions.get(owner) ?? new Map<string, Position>();
   if (!positions.has(owner)) positions.set(owner, entries);
   const height = el.scrollHeight - el.clientHeight;
-  if (height > 0) entries.set(key, el.scrollTop / height);
+  if (height > 0) entries.set(key, { top: el.scrollTop, width: el.clientWidth, ratio: el.scrollTop / height });
 }
 function restore(owner: object, key: string, el: HTMLElement) {
-  const ratio = positions.get(owner)?.get(key);
-  if (ratio === undefined) return false;
-  el.scrollTop = ratio * (el.scrollHeight - el.clientHeight);
+  const saved = positions.get(owner)?.get(key);
+  if (!saved) return false;
+  // Replies append below the reader while Home is open. At the same width the
+  // line they were reading hasn't moved, even if the log is now twice as long.
+  el.scrollTop = key.startsWith("chat:") && saved.width === el.clientWidth
+    ? saved.top : saved.ratio * (el.scrollHeight - el.clientHeight);
   return true;
 }
 

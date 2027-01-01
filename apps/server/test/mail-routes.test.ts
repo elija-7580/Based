@@ -5,6 +5,7 @@
 // @based/brain/mail (`httpMailApi`) gegen den echten Server, damit beide Seiten denselben Vertrag sprechen.
 import { httpMailApi, mailToolHost, mailAttachmentPath, MailError, type MailApi } from "@based/brain/mail";
 import { afterEach, describe, expect, it } from "vitest";
+import type { MailTransport } from "../src/mail/transport.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
@@ -109,6 +110,26 @@ describe("/mail/v1: Eingaben", () => {
     expect((await post(`${u}/send`, big(5 << 20))).status).toBe(400);
     expect((await post(`${u}/drafts`, big(9 << 20))).status).toBe(413);
   });
+});
+
+it.each([false, true])("returns partial SMTP acceptance on replay without sending twice (attachments %s)", async (files) => {
+  const { api, box, transport } = await setup();
+  const account = await api.addAccount(accountInput());
+  const rejected = ["lee@example.org", "sam@example.org"];
+  const send = transport.sendMail.bind(transport);
+  const smtp: MailTransport = transport;
+  smtp.sendMail = async (creds, mail) => {
+    await send(creds, { ...mail, to: mail.to.filter((address) => !rejected.includes(address)) });
+    return { rejected };
+  };
+  const input = {
+    accountId: account.id, to: [{ address: "anna@example.org" }], cc: [{ address: rejected[0]! }], bcc: [{ address: rejected[1]! }],
+    subject: "Report", text: "Hello", ...(files ? { attachments: [{ filename: "a.txt", contentType: "text/plain", base64: "YQ==" }] } : {}),
+  };
+  const op = "4f0c1c1e-0000-4000-8000-000000000601";
+  expect(await api.send(input, op)).toEqual({ rejected });
+  expect(await api.send(input, op)).toEqual({ rejected });
+  expect(box.sent).toHaveLength(1);
 });
 
 describe("/mail/v1 über httpMailApi", () => {

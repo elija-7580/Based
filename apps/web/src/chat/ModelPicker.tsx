@@ -10,7 +10,7 @@ import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 import { refreshProgramHosts } from "./cliPrograms.js";
-import { applyRow, currentChoice, modelChoices, modelText, shortTitle, providerGroup, type ModelRow } from "./modelChoices.js";
+import { applyRow, modelPreview, currentChoice, modelChoices, modelText, shortTitle, providerGroup, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
   low: { description: "Faster replies", search: "fast" },
@@ -127,6 +127,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
           : config.planModel(row.choice)!.description ?? "Subscription" : undefined;
         return {
           ...row,
+          ...(row.choice && !row.choice.program && { preview: modelPreview(config, row.choice) }),
           detail: row.subscription && row.group !== "Favorites" ? planDetail ?? effort?.description ?? "Automatic" : row.detail,
           keywords: effort ? row.keywords + " · " + effort.search : row.keywords,
           group: row.subscription && row.group !== "Favorites" && config.serverReachable()

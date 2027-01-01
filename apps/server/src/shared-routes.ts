@@ -209,7 +209,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     router.add("GET", "/local/bridge", () => json(worker.status()));
     router.add("DELETE", "/local/bridge", ({ caller }) => { if (!owner(caller)) return ownerOnly(); worker.stop(); return json(worker.status()); });
   }
-  router.add("DELETE", "/connections/v1/mcp/:id", ({ params, caller }) => isNotion(params.id!) && !owner(caller) ? denied() : removed(shared.removeConnection(params.id!)));
+  router.add("DELETE", "/connections/v1/mcp/:id", ({ params, caller }) => !manage(caller) || (isNotion(params.id!) && !owner(caller)) ? denied() : removed(shared.removeConnection(params.id!)));
 
   router.add("POST","/connections/v1/mcp/:id/proposals",({params,body,caller})=>guarded(()=>{
     if (!owner(caller) || !isNotion(params.id!)) return denied();
@@ -256,14 +256,14 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     if (params.kind === "compatible" && !input.baseURL) return error("Enter the address of the server.", 400);
     return json(shared.putModel(params.kind!, input));
   })());
-  router.add("DELETE", "/connections/v1/models/:kind", ({ params }) => removed(shared.removeModel(params.kind!)));
+  router.add("DELETE", "/connections/v1/models/:kind", ({ params, caller }) => manage(caller) ? removed(shared.removeModel(params.kind!)) : denied());
 
   router.add("PUT", "/connections/v1/calendars/:id", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();
     if (!ID.test(params.id!)) return error("Check the calendar.", 400);
     return json(shared.putCalendar(params.id!, parse(calendarBody, body)));
   })());
-  router.add("DELETE", "/connections/v1/calendars/:id", ({ params }) => removed(shared.removeCalendar(params.id!)));
+  router.add("DELETE", "/connections/v1/calendars/:id", ({ params, caller }) => manage(caller) ? removed(shared.removeCalendar(params.id!)) : denied());
 
   router.add("PUT", "/connections/v1/kdrive", ({ caller, body, signal }) => guarded(async () => {
     if (!manage(caller)) return denied();
@@ -271,7 +271,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     return json(await shared.putKDrive(login, { chat, agents }, signal));
   })());
   router.add("PUT", "/connections/v1/kdrive/access", ({ caller, body }) => guarded(() => (manage(caller) ? json(shared.setKDriveUse(parse(kDriveUse, body))) : denied()))());
-  router.add("DELETE", "/connections/v1/kdrive", () => removed(shared.removeKDrive()));
+  router.add("DELETE", "/connections/v1/kdrive", ({ caller }) => manage(caller) ? removed(shared.removeKDrive()) : denied());
   const drivePath = (value: string | null, root = false) => { try { return kDrivePath(value ?? "", root); } catch { throw new SharedAccountError("Choose a valid folder or file.", 400); } };
   router.add("GET", "/connections/v1/kdrive/list", ({ url, signal }) => guarded(async () => {
     const folder = drivePath(url.searchParams.get("folder"), true);

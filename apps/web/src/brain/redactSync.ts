@@ -8,6 +8,7 @@
 // - Was hier geändert wurde, geht zum Server. Hat dort inzwischen jemand anders geändert, gilt das Strengere von beidem;
 //   ebenso, wenn sich Gerät und Server zum ersten Mal sehen. Ein Gerät ohne eigene Wahl übernimmt nur.
 // - „Ask before sending“ bleibt Sache des Geräts.
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { REDACT_KINDS, type RedactKind } from "@based/brain";
 import { isGuest } from "../shell/guest.js";
 import { syncConfig } from "../shell/storage.js";
@@ -19,7 +20,7 @@ export interface RedactValue { enabled: boolean; kinds: RedactKind[]; names: str
 /** `none`: kein eigener Server. `old`: er kennt die Einstellung nicht. `failed`: gerade nicht erreichbar, neuer Versuch folgt. */
 export type RedactSyncState = "none" | "synced" | "old" | "failed";
 
-const KEY = "based.brain.redact-server";
+const KEY = workspaceKey("based.brain.redact-server");
 /** Beim Tippen von Namen nicht nach jedem Buchstaben senden. */
 const WAIT_MS = 800;
 const RETRY_MS = 60_000;

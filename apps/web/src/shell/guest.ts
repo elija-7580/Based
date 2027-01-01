@@ -4,6 +4,8 @@
 // einen eigenen, vom Besitzer getrennten Store: eigener Lock-/Kanal-Name, nur im Speicher (der OPFS-Pool gehört dem
 // Store-Tab des Besitzers), Sync mit dem Link-Geheimnis als Token. Der Server filtert, was der Gast sieht und ändern darf.
 
+import { activeSlot, workspaceAddress } from "./localWorkspace.js";
+
 export interface GuestConfig {
   /** Server-Basis, z. B. https://based.example.com (ohne /s/…). */
   server: string;
@@ -52,7 +54,7 @@ export function guestIDFromSearch(search: string): string | undefined {
  * Adresse des Gast-Tabs. Die Seite aus dem Link steht in ihr, nicht beim Zugang: Zwei Links derselben Freigabe teilen
  * sich den Zugang, aber jeder Tab öffnet nach dem Neuladen seine Seite (Astra, E15-011).
  */
-export const guestSearch = (id: string, page?: string): string => `?guest=${id}` + (page ? `&page=${encodeURIComponent(page)}` : "");
+export const guestSearch = (id: string, page?: string): string => `?guest=${id}` + (activeSlot === 1 ? "" : `&workspace=${activeSlot}`) + (page ? `&page=${encodeURIComponent(page)}` : "");
 
 /** `&page=<id>` lesen: die Unterseite aus dem Link dieses Tabs. */
 export const guestPageFromSearch = (search: string): string | undefined => new URLSearchParams(search).get("page") || undefined;
@@ -206,7 +208,7 @@ export function guestGone(o: { known: boolean; home?: { title: string } | undefi
  * Die Gast-Sitzung liegt nur im Speicher; der Link öffnet sie wieder.
  */
 export function leaveGuest(loc: Pick<Location, "replace" | "pathname"> = location) {
-  loc.replace(loc.pathname);
+  loc.replace(workspaceAddress(loc.pathname));
 }
 
 /** Seite, auf der der Gast landet (aus dem Link, sonst die erste geteilte); „Home“ des Gast-Tabs. */
@@ -267,8 +269,12 @@ export const mayDeleteForever = (): boolean => deleteForeverAllowed;
  * `undefined`. Der Tab lädt dann neu: ein Gast-Store lebt nur im Speicher, und was der Server nach dem Wechsel nicht
  * mehr annimmt, soll nicht weiter wie gespeichert aussehen.
  */
-export function guestAccessChange(me: Pick<GuestMe, "pages">): string | undefined {
+export function guestAccessChange(me: Pick<GuestMe, "pages"> & Partial<Pick<GuestMe, "kind">>): string | undefined {
   if (!guestRoles) return undefined;
+  // Ein gültiger Link hat genau eine Freigabe. Liegt ihre Seite im Papierkorb, meldet der Server keine
+  // lesbare Seite. Der Sync entfernt sie und bringt sie beim Wiederherstellen im selben Tab zurück.
+  // Widerrufene Links behandelt watchGuestRevocation separat, entzogene Nutzerfreigaben weiter unten.
+  if (me.kind === "link" && guestRoles.size === 1 && me.pages.length === 0) return undefined;
   const same = me.pages.length === guestRoles.size && me.pages.every((p) => guestRoles?.get(p.id) === p.role);
   if (same) return undefined;
   const roles = new Set(me.pages.map((p) => p.role));

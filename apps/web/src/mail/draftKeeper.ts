@@ -4,6 +4,7 @@
 // Angefangene Mails überleben Neuladen, Absturz und Neustart: je Server und Entwurf eine Zeile in der IndexedDB dieses
 // Geräts, Anhänge getrennt, damit beim Tippen nicht jedes Mal die Dateien neu geschrieben werden. Auf andere Geräte
 // kommt ein Entwurf über „Save draft“ (Ordner Drafts im Postfach).
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { call } from "../shell/account.js";
 import type { MailDraft } from "./store.js";
 
@@ -40,7 +41,7 @@ const refused = (e: unknown) => (e instanceof DOMException && (e.name === "Secur
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let r: IDBOpenDBRequest;
-    try { r = indexedDB.open("based-mail-drafts", 1); } catch (e) { reject(refused(e)); return; }
+    try { r = indexedDB.open(workspaceKey("based-mail-drafts"), 1); } catch (e) { reject(refused(e)); return; }
     r.onupgradeneeded = () => {
       r.result.createObjectStore("drafts", { keyPath: "id" });
       r.result.createObjectStore("files", { keyPath: "id" });
@@ -146,7 +147,7 @@ export async function draftScope(server: { url: string; token: string }, keeper:
   } catch { return undefined; }
 }
 
-const CLAIMED = "based.mail.draftOwner:";
+const CLAIMED = workspaceKey("based.mail.draftOwner:");
 /** Entwürfe von vor dieser Trennung gehören dem, der nach dem Update zuerst hier angemeldet ist: einmal umziehen, dann nie wieder. */
 async function claim(keeper: DraftKeeper, url: string, scope: string) {
   if (localStorage.getItem(CLAIMED + url) !== null) return;

@@ -70,7 +70,7 @@ it("requires a fresh choice if a linked task arrives while writing and allows an
   const create = button("Create")!;
   flushSync(() => { create.click(); create.click(); });
   await vi.waitFor(() => expect(form().textContent).toContain("Task linked"));
-  expect(task).toHaveBeenCalledExactlyOnceWith("Check quote", mailTaskSet(source, [linked.id]));
+  expect(task).toHaveBeenCalledExactlyOnceWith("Check quote", mailTaskSet(source, [linked.id]), {});
 });
 
 it("does not mistake a failed status lookup for a missing task", async () => {
@@ -88,7 +88,7 @@ it("displays a conflict without automatically retrying or claiming the task was 
   await ask();
   click("Create");
   await vi.waitFor(() => expect(form().textContent).toContain("The linked tasks changed."));
-  expect(task).toHaveBeenCalledExactlyOnceWith("Check quote", mailTaskSet(source, []));
+  expect(task).toHaveBeenCalledExactlyOnceWith("Check quote", mailTaskSet(source, []), {});
   expect(form().querySelector("input")?.value).toBe("Check quote");
   expect(button("Open task")).toBeUndefined();
 });

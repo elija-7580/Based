@@ -8,7 +8,9 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
   for (const hash of ["library", "customers", "meetings", "drive"]) {
     await page.goto("/#" + hash);
     const search = page.getByRole("searchbox", { name: /^Search / });
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(search).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const tools = page.getByRole("group", { name: / tools$/ }).filter({ has: search });
     for (const width of [1280, 1728, 900]) {
       await page.setViewportSize({ width, height: 820 });

@@ -4,6 +4,7 @@ import { MemoryAssetBlobStore, openWorkspace, sha256Hex } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { assetNotice, assetsLabel, createAssetBridge } from "../assetBridge.js";
+import { syncChatPages } from "../chat/pageRead.js";
 import { StoreClient } from "./client.js";
 import { readFileSync } from "node:fs";
 import { assetIDsInStore, blockCommands, makeBlock, MemoryAssetSink, type SavedTemplate } from "@based/core";
@@ -391,6 +392,18 @@ describe("Großer Import: Gegendruck und Abbruch (BSD-283)", () => {
 
 // BSD-252: Echtzeit-Text erst, wenn die lokalen Änderungen einer Seite gepusht sind.
 describe("pendingLocal (BSD-252)", () => {
+  it("pushes the selected new page before a subscription turn even with delayed automatic sync", async () => {
+    const server = fakeServer();
+    const { client } = device(server.fetcher, { syncTiming: { intervalMs: 60_000, pushDelayMs: 60_000 } });
+    const { homePageID } = await client.init({ sync });
+    await expect.poll(() => client.getState().status.state).toBe("synced");
+    const id = await client.command({ op: "createPage", parent: homePageID!, title: "Test page" });
+    expect(typeof id).toBe("string");
+    expect(await client.pendingLocal(String(id))).toBe(true);
+    await syncChatPages(client, "page:" + String(id), "", new AbortController().signal);
+    expect(await client.pendingLocal(String(id))).toBe(false);
+  });
+
   it("lokale, nicht gepushte Änderung an einer Seite → true; nach dem Push false; ohne Server false", async () => {
     const server = fakeServer();
     server.state.offline = true;

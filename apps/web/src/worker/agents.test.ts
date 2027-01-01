@@ -55,6 +55,9 @@ describe("Aufträge über den Store-Worker", () => {
     const { client } = setup(join(dir, "workspace.sqlite"));
     await client.init({});
     const { id } = await client.agents<{ id: string }>({ op: "createProject", name: "Alpha", goal: "Ship" });
+    await client.agents({ op: "updateProject", id, patch: { status: "paused" }, expected: { status: "active" } });
+    await expect(client.agents({ op: "updateProject", id, patch: { status: "done" }, expected: { status: "active" } })).rejects.toThrow("status changed elsewhere");
+    expect(await client.agents({ op: "projects" })).toContainEqual(expect.objectContaining({ id, data: expect.objectContaining({ status: "paused" }) }));
     const budget = async () => (await client.agents<{ id: string; data: { budgetEUR?: number } }[]>({ op: "projects" })).find((p) => p.id === id)!.data.budgetEUR;
     await client.agents({ op: "updateProject", id, patch: { budgetEUR: 0 } });
     await expect(client.agents({ op: "updateProject", id, patch: { budgetEUR: 30 }, expected: { budgetEUR: 20 } })).rejects.toThrow("changed elsewhere");

@@ -393,7 +393,12 @@ export class StoreHost {
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
-        case "command": this.history?.finishOpened(); reply(this.command(msg.command)); break;
+        case "command":
+          // Eine Kopie nimmt nur mit, was da ist: Beim ersten Abgleich steht mancher Titel schon ohne seinen Inhalt da.
+          if (msg.command.op === "duplicate") await this.sync?.catchingUp?.catch(() => undefined);
+          this.history?.finishOpened();
+          reply(this.command(msg.command));
+          break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.tab, msg.habits); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
@@ -805,6 +810,7 @@ export class StoreHost {
 
   private deleteForever(ids: string[]) {
     const pages = this.history?.pagesOf(ids) ?? [];
+    this.sync?.purging(ids);
     deleteForever(this.store, ids);
     this.history?.forget(pages);
   }

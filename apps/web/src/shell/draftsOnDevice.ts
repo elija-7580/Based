@@ -9,18 +9,19 @@
 // übernimmt ein Tab nur, was Tabs ohne Sperre hinterlassen haben. Jede Zeile gehört zur Kennung des Geräts, ein neu
 // angelegter Workspace sieht also nichts vom alten. Gäste haben hier nichts, und nichts davon wird synchronisiert.
 // Die Handy-Apps nehmen dasselbe (`deviceDraft`); ihre früheren Entwürfe in localStorage kommen beim ersten Start hierher.
+import { workspaceKey } from "./localWorkspace.js";
 import { isGuest } from "./guest.js";
 import { idbMissing } from "./idbMissing.js";
 import { LEFTOVER_MS, whenReleased } from "./leftoverLock.js";
 import { deviceNode } from "./storage.js";
 
 /** So heißen die Entwürfe in `sessionStorage`. */
-export const DRAFT_PREFIX = "based:unsent:";
-const DB = "based-unsent-drafts";
-const TAB = "based:draft-tab";
-const DEVICE = "based:draft-device";
+export const DRAFT_PREFIX = workspaceKey("based:unsent:");
+const DB = workspaceKey("based-unsent-drafts");
+const TAB = workspaceKey("based:draft-tab");
+const DEVICE = workspaceKey("based:draft-device");
 /** Wann dieser Tab zuletzt etwas an seinen Entwürfen geändert hat: entscheidet, ob er oder die Kopie neuer ist. */
-const CHANGED = "based:draft-changed";
+const CHANGED = workspaceKey("based:draft-changed");
 /** Zeile je Gerät: Die Entwürfe früherer Versionen sind übernommen. Ihr Löschen in localStorage kann ein Absturz zurücknehmen. */
 const MOVED = "based:moved";
 /** Liegen gebliebenes, das niemand mehr geöffnet hat. */
@@ -123,7 +124,7 @@ export const draftKept = async (scope: string): Promise<boolean> => { await draf
 
 /** Was frühere Versionen der Handy-Apps in localStorage ablegten: Entwürfe unter der Kennung des Geräts und die angefangene Notiz. */
 function earlierDrafts(device: string): { key: string; scope: string; text: string }[] {
-  const at = DRAFT_PREFIX + device + ":", note = "based:unsent-note:" + device;
+  const at = DRAFT_PREFIX + device + ":", note = workspaceKey("based:unsent-note:") + device;
   try {
     return Object.keys(localStorage).filter((key) => key === note || key.startsWith(at))
       .map((key) => ({ key, scope: key === note ? "phone-inbox" : key.slice(at.length), text: localStorage.getItem(key) ?? "" }));

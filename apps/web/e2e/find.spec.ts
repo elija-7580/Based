@@ -1,3 +1,4 @@
+import { installMailFake } from "./mail-fake.js";
 import { expect, test, type Page } from "@playwright/test";
 import { blockEditor, expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
@@ -321,3 +322,162 @@ for (const theme of ["light", "dark"] as const) {
     await expect(filterRow).toHaveCount(0);
   });
 }
+
+test("Quick Find: search by type before limits, retain the query and open the selected result", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  await ready(page);
+  await based(page, `
+    await b.client.command({ op: "newTask", title: "Lunora task" });
+    await b.client.command({ op: "seed", count: 40, prefix: "Lunora" });
+    await b.client.chatCreate("Lunora chat");
+    const notes = await b.client.chatCreate("Daily notes");
+    await b.client.chatSave(notes.id, 0, Array.from({ length: 8 }, (_, i) => ({ type: "userMessage", text: "Lunora " + i })));
+    await b.client.customers({ op: "createContact", name: "Lunora contact" });
+    await b.client.drive({ op: "addFile", asset: { id: "a".repeat(64), name: "Lunora.pdf", size: 12, mime: "application/pdf" } });
+    const folder = await b.client.drive({ op: "createFolder", name: "Lunora archive" });
+    await b.client.drive({ op: "addFile", folderID: folder.id, asset: { id: "b".repeat(64), name: "Minutes.pdf", size: 12, mime: "application/pdf" } });
+    const rows = Array.from({ length: 6 }, (_, i) => ({ id: "mail-" + i, subject: i === 5 ? "Lunora offer" : "Invoice " + i, body: "Lunora", participants: [] }));
+    b.mailApi.threads = async ({ q, limit }) => ({
+      threads: rows.filter(r => (q.startsWith("subject:") ? r.subject : r.body).toLowerCase().includes(q.replace(/^subject:/, ""))).slice(0, limit), more: false
+    });
+  `);
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Quick Find" });
+  const input = dialog.getByRole("combobox", { name: "Search pages" });
+  const type = dialog.getByLabel("Content type");
+  const hits = dialog.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await input.fill("lunora");
+  await page.keyboard.press("Tab");
+  if (!(await type.evaluate(el => el === document.activeElement))) await page.keyboard.press("Tab");
+  await expect(type).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("listbox", { name: "Content type" })).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(type).toHaveValue("page");
+  await expect(hits).toHaveCount(30);
+  for (const [kind, title] of [["task", "Lunora task"], ["person", "Lunora contact"]] as const) {
+    await type.selectOption(kind);
+    await expect(hits).toHaveCount(1);
+    await expect(hits.first()).toContainText(title);
+  }
+  const titleOnly = dialog.getByRole("button", { name: "Title only" });
+  await type.selectOption("chat");
+  await expect(hits).toHaveCount(8);
+  await expect(hits.filter({ hasText: "Daily notes" }).first()).toBeVisible();
+  await titleOnly.click();
+  await expect(hits).toHaveCount(1);
+  await expect(hits.first()).toContainText("Lunora chat");
+  await titleOnly.click();
+  await type.selectOption("file");
+  await expect(hits).toHaveCount(2);
+  await expect(hits.filter({ hasText: "Minutes.pdf" })).toHaveCount(1);
+  await titleOnly.click();
+  await expect(hits).toHaveCount(1);
+  await expect(hits.first()).toContainText("Lunora.pdf");
+  await titleOnly.click();
+  await type.selectOption("mail");
+  await expect(hits).toHaveCount(5);
+  await titleOnly.click();
+  await expect(hits).toHaveCount(1);
+  await expect(hits.first()).toContainText("Lunora offer");
+  if (process.env.BASED_SCREENSHOTS) await dialog.screenshot({ path: `test-results/screens/quick-find-mail-${test.info().project.name}.png` });
+  await type.selectOption("all");
+  await expect(input).toHaveValue("lunora");
+  await type.selectOption("person");
+  await expect(hits.first()).toContainText("Lunora contact");
+  await input.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Lunora contact", { exact: true }).first()).toBeVisible();
+});
+
+test("Quick Find: a late mail stays out after switching type and a failure offers retry", async ({ page }) => {
+  await page.addInitScript(installMailFake, { accounts: 1 as const });
+  await ready(page);
+  await based(page, `
+    await b.client.command({ op: "createPage", title: "Lunora page" });
+    b.mailApi.threads = async () => ({ threads: [], more: false });
+  `);
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Quick Find" });
+  const input = dialog.getByRole("combobox", { name: "Search pages" });
+  const type = dialog.getByLabel("Content type");
+  await input.fill("lunora");
+  await type.selectOption("page");
+  await expect(dialog.getByText("Lunora page")).toBeVisible();
+  await based(page, `
+    b.mailApi.threads = () => new Promise(resolve => {
+      b.finishMail = () => resolve({ threads: [{ id: "late", subject: "Lunora mail", participants: [] }], more: false });
+    });
+  `);
+  await type.selectOption("mail");
+  await expect(dialog.getByTestId("qf-head")).toHaveText("Searching…");
+  await expect(dialog.getByTestId("qf-none")).toHaveCount(0);
+  await expect.poll(() => based(page, "return !!b.finishMail")).toBe(true);
+  await type.selectOption("page");
+  await based(page, 'b.finishMail(); b.mailApi.threads = async () => { throw new Error("Offline"); };');
+  await expect(dialog.getByText("Lunora page")).toBeVisible();
+  await expect(dialog.getByText("Lunora mail")).toHaveCount(0);
+  await type.selectOption("mail");
+  await expect(dialog.getByRole("status").filter({ hasText: "Couldn’t load" })).toBeVisible();
+  await expect(dialog.getByTestId("qf-none")).toHaveCount(0);
+  await based(page, "b.mailApi.threads = async () => ({ threads: [], more: false });");
+  await dialog.getByRole("button", { name: /retry|try again/i }).click();
+  await expect(dialog.getByTestId("qf-none")).toBeVisible();
+  await dialog.getByRole("button", { name: "Clear filters" }).click();
+  await expect(type).toHaveValue("all");
+  await expect(input).toHaveValue("lunora");
+});
+
+test("Quick Find: a late chat cannot replace the selected page or capture Enter", async ({ page }) => {
+  await ready(page);
+  await based(page, `
+    await b.client.command({ op: "createPage", title: "Lunora North" });
+    await b.client.command({ op: "createPage", title: "Lunora South" });
+    b.client.searchChats = () => new Promise(resolve => {
+      b.finishChat = () => resolve([{ id: "late", title: "Lunora chat" }]);
+    });
+  `);
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Quick Find" });
+  const input = dialog.getByRole("combobox", { name: "Search pages" });
+  const type = dialog.getByLabel("Content type");
+  const hits = dialog.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await input.fill("lunora");
+  await type.selectOption("chat");
+  await expect.poll(() => based(page, "return !!b.finishChat")).toBe(true);
+  await expect(dialog.getByTestId("qf-head")).toHaveText("Searching…");
+  await input.press("Enter");
+  await type.selectOption("page");
+  await expect(hits).toHaveCount(2);
+  await input.press("ArrowDown");
+  await expect(hits.nth(1)).toHaveAttribute("aria-selected", "true");
+  const title = await hits.nth(1).locator("strong").innerText();
+  await based(page, "b.finishChat(); await new Promise(requestAnimationFrame);");
+  await expect(hits).toHaveCount(2);
+  await expect(dialog.getByText("Lunora chat")).toHaveCount(0);
+  await input.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("Page title")).toHaveValue(title);
+});
+
+test("Quick Find: the board page picker only offers pages and returns the selection", async ({ page }) => {
+  await ready(page);
+  await newPageWith(page, ["Board selection proof"]);
+  await page.getByLabel("Page title").fill("Lunora page");
+  await based(page, 'await b.client.chatCreate("Lunora chat");');
+  await page.keyboard.press("ControlOrMeta+n");
+  await page.keyboard.type("board");
+  await page.getByTestId("new-palette").getByRole("option", { name: "New board" }).click();
+  await page.getByTestId("board").press("@");
+  const dialog = page.getByRole("dialog", { name: "Quick Find" });
+  const input = dialog.getByRole("combobox", { name: "Search pages" });
+  await input.fill("lunora");
+  const hits = dialog.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await expect(hits).toHaveCount(1);
+  await expect(hits.first()).toContainText("Lunora page");
+  await expect(dialog.getByLabel("Content type")).toHaveCount(0);
+  await input.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("board-embed")).toContainText("Board selection proof");
+});

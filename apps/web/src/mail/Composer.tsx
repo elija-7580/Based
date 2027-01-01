@@ -144,6 +144,13 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   const form = useComposer(draftKey, store, client);
   const root = useRef<HTMLDivElement>(null);
   const mode = form?.d.mode;
+  const rich = form?.d.html !== undefined;
+  const wasRich = useRef(rich);
+  useEffect(() => {
+    // Beim Wechsel zu Klartext fällt der Fokus in WebKit sonst aus dem Formular.
+    if (wasRich.current && !rich) root.current?.querySelector<HTMLTextAreaElement>(".mail-body textarea")?.focus();
+    wasRich.current = rich;
+  }, [rich]);
   // Antwort: die Einfügemarke steht oben, über dem Zitat – dort wird geschrieben.
   useEffect(() => {
     if (mode !== "reply" && mode !== "replyAll") return;

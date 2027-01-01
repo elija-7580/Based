@@ -237,7 +237,7 @@ export function CalendarGrid(p:GridProps) {
     return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
       {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined}
         data-selected={(roomy && p.selected===taskKey(t))||undefined} data-picked={(roomy && p.pickedTasks?.has(t.rowID))||undefined} ref={roomy && p.selected===taskKey(t)?selected:null}
-        onClickCapture={ev=>{ if(!roomy || !p.markTask || !(ev.metaKey||ev.ctrlKey||ev.shiftKey)) return; ev.preventDefault(); ev.stopPropagation(); p.markTask(t,ev.shiftKey?"range":"toggle"); }}
+        onClickCapture={ev=>{ if(!roomy || !p.markTask || !(ev.metaKey||ev.ctrlKey||ev.shiftKey)) return; ev.preventDefault(); ev.stopPropagation(); globalThis.getSelection?.()?.removeAllRanges(); p.markTask(t,ev.shiftKey?"range":"toggle"); }}
         data-testid="calendar-due-task" title={t.title+" · "+taskHint(t)}>
         {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
         {t.overdue && roomy ? <span className="t-meta cal-due-date">{dueDate(t)}</span> : null}
@@ -250,7 +250,10 @@ export function CalendarGrid(p:GridProps) {
   };
   const picked=(e:CalendarEvent)=>p.group.has(eventKey(e))||undefined;
   // ⌘-Klick nimmt einen Termin dazu oder heraus, Umschalt-Klick alles bis zu ihm. Strg-Klick ist am Mac das Kontextmenü.
-  const click=(ev:MouseEvent,e:CalendarEvent)=>ev.metaKey || ev.ctrlKey ? p.mark(e,"toggle") : ev.shiftKey ? p.mark(e,"range") : p.open(e);
+  const click=(ev:MouseEvent,e:CalendarEvent)=>{
+    if(ev.metaKey || ev.ctrlKey || ev.shiftKey) globalThis.getSelection?.()?.removeAllRanges();
+    return ev.metaKey || ev.ctrlKey ? p.mark(e,"toggle") : ev.shiftKey ? p.mark(e,"range") : p.open(e);
+  };
   // Der Schlüssel gibt der Liste ein eigenes Element: Sonst erbte sie die Rollhöhe des Rasters (07:00 Uhr) und „+3 more“
   // zeigte einen späteren Tag als den angeklickten.
   if(view==="list") return <div key={"list:"+from} className="cal-list" data-testid="calendar-agenda">
@@ -403,6 +406,7 @@ export function CalendarGrid(p:GridProps) {
           onPointerDown={ev=>{
             pointer.current=ev.pointerType;
             if(!p.writable || ev.button!==0 || ev.target!==ev.currentTarget || ev.pointerType==="touch") return;
+            ev.preventDefault();
             ev.currentTarget.setPointerCapture(ev.pointerId);
             setWhole({from:d,to:d});
           }} onPointerMove={ev=>{
@@ -446,6 +450,7 @@ export function CalendarGrid(p:GridProps) {
             onPointerDown={ev=>{
               pointer.current=ev.pointerType;
               if(!p.writable || ev.button!==0 || ev.target!==ev.currentTarget || ev.pointerType==="touch") return;
+              ev.preventDefault();
               const start=position(ev.currentTarget,ev.clientY);
               ev.currentTarget.setPointerCapture(ev.pointerId);
               setSelection({day:d,start,end:start});

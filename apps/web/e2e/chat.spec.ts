@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inWorkspace } from "./persistent-workspace.js";
 
 // BSD-159: Chat mit ScriptedEngine (deterministisch, ohne Netz) – ⌘J, gestreamte Antwort mit Tool-Karte und
 // Freigabe, die Seite entsteht wirklich im Workspace, Kosten sichtbar, nach Neuladen ist der Verlauf noch da; Stop,
@@ -12,8 +13,14 @@ type Step = Record<string, unknown>;
 async function fresh(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
+  await reloadWithChat(page);
+}
+
+async function reloadWithChat(page: Page) {
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  // Das nachgeladene ChatDock registriert ⌘J erst nach dem Start der App.
+  await expect(page.getByTestId("agent-button")).toBeVisible();
 }
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -38,17 +45,11 @@ test.beforeEach(async ({ page }) => fresh(page));
 
 // Eigenes Profil: WebKit hat OPFS nur in einem dauerhaften Kontext (sonst „Not saved“ und nach Neuladen leer).
 test("⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da", { tag: "@smoke" }, async ({ playwright, browserName, baseURL }) => {
-  const dir = mkdtempSync(join(tmpdir(), "based-chat-"));
-  const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL! });
-  try {
-    const page = ctx.pages()[0] ?? (await ctx.newPage());
+  await inWorkspace(playwright[browserName], baseURL!, async page => {
     await fresh(page);
     await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "local");
     await lisbonFlow(page);
-  } finally {
-    await ctx.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 async function lisbonFlow(page: Page) {
@@ -219,8 +220,7 @@ const TWO_PAGES: Step[] = [
 for (const theme of ["light", "dark"] as const) {
   test(`Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (${theme})`, async ({ page, browserName }) => {
     await page.evaluate((t) => { localStorage.setItem("based.appearance", JSON.stringify({ theme: t, marker: "mint" })); }, theme);
-    await page.reload();
-    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await reloadWithChat(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.keyboard.press(`${mod}+j`);
     await useScript(page, TWO_PAGES);

@@ -28,10 +28,10 @@ function fixture() {
   const run = store.messageProject(project.id, question, project.data.lead!);
   const render = (projectID = project.id, writable = true, id?: string) => {
     const snap = store.snapshot();
-    const entry = projectThread(snap, projectID).find(e => !id || e.key === "run:" + id);
+    const entry = projectThread(snap, projectID).find(e => !id || e.runs.some(item => item.id === id));
     const client = { getState: () => ({ agents: snap }) } as unknown as StoreClient;
     const runner = { confirm: vi.fn(), dismiss: vi.fn(), answer: vi.fn(), retry: vi.fn(), undo: vi.fn() };
-    return renderToStaticMarkup(<RequestEntry entry={entry!} client={client} runner={runner} projectName={() => "Demo"}
+    return renderToStaticMarkup(<RequestEntry entry={entry!} client={client} runner={runner} projectName={() => "Demo project"}
       writable={writable} disabled={false} busy={false} act={vi.fn()} onNavigate={vi.fn()} />);
   };
   return { store, run, render };
@@ -78,15 +78,49 @@ describe("project requests", () => {
     const approval = { callID: "one", name: "create_page", arguments: { title: "Release plan" } };
     store.updateRun(run.id, { status: "needsYou", approval });
     mock.runID = "another";
+    expect(render()).toContain("Waiting for the current request to sync.");
     expect(render()).not.toContain("run-approval");
     mock.runID = run.id;
     expect(render(undefined, false)).not.toContain("run-approval");
     const current = render();
     expect(current).toContain("run-approval");
     expect(current).toContain("Release plan");
+    expect(current).toContain(" · Demo project");
     expect(current).not.toContain("Always allow");
     store.updateRun(run.id, { approval: { ...approval, arguments: { title: "Changed" } } });
     expect(render()).not.toContain("run-approval");
+  });
+
+  it("withholds actions for a different device, an unconfirmed effect and a late decision", () => {
+    const { store, run, render } = fixture();
+    mock.runID = run.id;
+    const approval = { callID: "one", name: "create_page", arguments: { title: "Release plan" },
+      scope: { id: "scope", runID: run.id, agentID: run.data.agentID, attempt: "0.0", projectID: run.data.projectID!,
+        effect: "write" as const, expiresAt: Date.now() + 60_000, deviceID: "other-mac" } };
+    store.updateRun(run.id, { status: "needsYou", approval });
+    expect(render()).not.toContain("run-approval");
+    store.updateRun(run.id, { approval: { callID: "one", name: approval.name, arguments: approval.arguments }, pendingEffect: "private-call" });
+    const waiting = render();
+    expect(waiting).toContain("Check the outcome");
+    expect(waiting).not.toContain("private-call");
+    expect(waiting).not.toContain("run-approval");
+    store.updateRun(run.id, { status: "cancelled", result: "Stopped" });
+    expect(render()).not.toContain("run-approval");
+    expect(render()).not.toContain("Waiting for confirmation");
+  });
+
+  it("shows a task run’s assigned device and offers Stop only until it finishes", () => {
+    const { store, run, render } = fixture();
+    const projectID = run.data.projectID!;
+    const task = store.createTask("Check agenda", { projectID });
+    const job = store.createRun({ kind: "subagent", status: "running", title: "Check agenda", taskID: task.id,
+      agentID: run.data.agentID, projectID, deviceID: "workshop-mac" });
+    const draw = (writable = true) => render(projectID, writable, job.id);
+    expect(draw()).toContain("Assigned to workshop-mac");
+    expect(draw()).toContain("Stop");
+    expect(draw(false)).not.toContain("Stop");
+    store.updateRun(job.id, { status: "done", result: "Checked" });
+    expect(draw()).not.toContain("Stop");
   });
 
   it("keeps the main agent's question in the identically named project without a lead", () => {
@@ -136,4 +170,6 @@ it("shows a decision and both late findings once, with controls on the original 
   expect(ready.match(/37 seats\./g)).toHaveLength(1);
   expect(ready.match(/Friday confirmed\./g)).toHaveLength(1);
   expect(ready).not.toContain("Send answer");
+  expect(ready).toContain("Which Friday?");
+  expect(ready).toContain("Your answer · Next Friday");
 });

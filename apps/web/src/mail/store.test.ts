@@ -615,6 +615,22 @@ describe("Call follow-up from a draft", () => {
       expect(draftSender(now(), accounts)?.address).toBe(sendAs && "alex@own.example");
     }
   });
+  it("retires a partially sent draft, keeps the task open and names only rejected recipients", async () => {
+    const f = fake(), store = await ready(f);
+    const rejected = ["lee@example.org", "sam@example.org"];
+    f.api.send = async () => ({ rejected });
+    const finish = vi.fn(async () => true);
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "dana@example.org", cc: rejected.join(", "), subject: "Pricing", text: "Hello" });
+    const input = { accountId: "a", to: [{ address: "dana@example.org" }], cc: rejected.map(address => ({ address })), subject: "Pricing", text: "Hello" };
+    expect(await store.send(NEW_DRAFT, input, finish)).toBe(true);
+    expect(finish).not.toHaveBeenCalled();
+    expect(store.getState().drafts[NEW_DRAFT]).toBeUndefined();
+    expect(store.getState().partialSend).toEqual({ rejected, taskOpen: true });
+    store.dismissPartialSend();
+    expect(store.getState().partialSend).toBeUndefined();
+  });
+
   it("waits for confirmation, retains failed mail, and separates write-back errors from send errors", async () => {
     const f = fake(), store = await ready(f);
     const input = { accountId: "a", to: [{ address: "dana@example.org" }], subject: "Pricing", text: "Here is the quote." };

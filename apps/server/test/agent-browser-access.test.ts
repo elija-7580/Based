@@ -83,7 +83,12 @@ it("Lesen geht frei, jeder Agent hat seinen eigenen Browser, Bilder kommen als B
   const { at, run, client, acts } = await setup();
   await post(at, { enabled: true });
   const c = await client(`?run=${run()}`);
-  expect(textOf(await c.callTool({ name: "browser_go", arguments: { url: "https://shop.test", agent: "someone-else" } }))).toBe("did go");
+  const before = acts.length;
+  const changed = await c.callTool({ name: "browser_go", arguments: { url: "https://shop.test", agent: "someone-else" } });
+  expect(changed.isError).toBe(true);
+  expect(textOf(changed)).toContain("The selected browser changed");
+  expect(acts).toHaveLength(before);
+  expect(textOf(await c.callTool({ name: "browser_go", arguments: { url: "https://shop.test" } }))).toBe("did go");
   expect(acts.at(-1)).toEqual({ agent: MAIN_AGENT_ID, action: { op: "go", url: "https://shop.test" } });
   expect((await c.callTool({ name: "browser_page", arguments: { op: "picture" } })).content).toContainEqual({ type: "image", data: "/9j/AAAA", mimeType: "image/jpeg" });
   // Was nur der Mensch tut, ist kein Werkzeug.

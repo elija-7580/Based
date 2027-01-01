@@ -107,7 +107,7 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
   // A literal person field would let a legacy server recreate this assignment without
   // its pin when row and run arrive in separate sync batches. Use the explicit run.
   const back: AssignBack = {};
-  if (input.deviceID === undefined && addAssignee(store, db, rowID, value)) back.person = value;
+  if (input.deviceID === undefined && !project?.data.deviceGroup && addAssignee(store, db, rowID, value)) back.person = value;
   const extra = input.rowID && note ? note : "";
   // Wer eben erst (wieder) dazukam, fängt neu an; stand er noch da, nur nach einem abgebrochenen Lauf.
   const again = back.person !== undefined || "cancelled" as const;

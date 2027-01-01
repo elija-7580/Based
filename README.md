@@ -68,6 +68,11 @@ pnpm --filter @based/desktop dev             # alternative for macOS, requires R
 
 Run the relevant tests first, then the checks in [AGENTS.md](AGENTS.md).
 
+On macOS, the release and restore tests use Linux command options. With Homebrew
+`coreutils`, `flock` and `curl` installed, run the checks in a shell with
+`export PATH="$(brew --prefix coreutils)/libexec/gnubin:$(brew --prefix flock)/bin:$(brew --prefix curl)/bin:$PATH"`.
+The [encrypted recovery test](ci/encrypted-restore.sh) runs separately in Docker with test data.
+
 ```bash
 pnpm --filter @based/editor test            # example for a single package
 pnpm --filter @based/web exec playwright install --with-deps chromium webkit

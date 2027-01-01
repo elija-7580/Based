@@ -385,6 +385,17 @@ describe("Bindung an Server und Verbindung", () => {
     expect(log.at(-1)).toBe("https://b.example Bearer t2");
   });
 
+  it("does not reuse a transport for a second Google account at the same address", async () => {
+    const server = based(), { client } = device(server, workspace());
+    const set = (accountID: string) => client.putConnection(conn().id, tracker.url, { auth: "google", accountID, service: "google-docs", key: "fixture" });
+    await set("first");
+    const old = client.fetchFor(conn());
+    await set("second");
+    await expect(post(old)).rejects.toThrow("has changed");
+    expect(server.log.some(entry => entry.includes("/relay"))).toBe(false);
+    expect((await post(client.fetchFor(conn()))).ok).toBe(true);
+  });
+
   it("dasselbe Based mit erneuertem Token gilt weiter", async () => {
     const { client, log, move } = two();
     await client.refresh();
@@ -421,4 +432,31 @@ describe("Entfernen am Based-Server", () => {
   it("lässt sich die Liste nicht lesen, gilt nichts als entfernt", async () => {
     for (const get of [404, 503]) for (const r of await Promise.allSettled(removals(server({ list: {}, get })))) expect(r.status).toBe("rejected");
   });
+});
+
+it("keeps Google tool choices separate for two accounts and disconnects only the selected account", async () => {
+  const server = based(), mac = device(server, workspace());
+  const bind = (id: string, key: string) => bindWorkspace(mac.rt, mac.secrets, SERVER, id,
+    key ? [{ service: "google-docs", key }] : [], mac.client);
+  await bind("primary", "first");
+  await bind("secondary", "second");
+  expect(server.rows.size).toBe(2);
+  await bind("primary", "renewed");
+  expect(server.rows.size).toBe(2);
+  expect([...server.rows.values()]).toMatchObject([{ accountID: "primary", key: "renewed" }, { accountID: "secondary", key: "second" }]);
+  await bind("primary", "");
+  expect([...server.rows.values()]).toMatchObject([{ accountID: "secondary", key: "second" }]);
+});
+
+it("does not install a Google binding when the Based session changes during discovery", async () => {
+  const server = based(), mac = device(server, workspace());
+  const at = { url: SERVER, token: "device" };
+  const shared = new SharedAccountsClient({ server: () => at, fetch: server.fetch });
+  const refresh = vi.spyOn(mac.rt, "refresh").mockImplementationOnce(async () => { at.token = "other"; });
+  try {
+    await expect(bindWorkspace(mac.rt, mac.secrets, SERVER, "mail", [{ service: "google-docs", key: "first" }], shared))
+      .rejects.toThrow("Based account changed");
+    expect(server.rows.size).toBe(0);
+    expect(mac.rt.getState().connections).toHaveLength(0);
+  } finally { refresh.mockRestore(); }
 });

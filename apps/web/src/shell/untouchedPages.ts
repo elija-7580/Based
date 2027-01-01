@@ -5,10 +5,11 @@
 // (Durchsicht 25.12.2026). Wer sie verlässt, ohne etwas zu tun, räumt sie damit in den Papierkorb; wer zurückgeht
 // (Zurück, Verlauf), bekommt sie wieder. Ob wirklich niemand etwas getan hat, prüft der Worker im selben Schritt
 // (worker/untouchedPage.ts). Gemerkt nur für diesen Tab: Seiten von gestern oder einem anderen Gerät fasst das nie an.
+import { workspaceKey } from "./localWorkspace.js";
 import type { StoreClient } from "../worker/client.js";
 import type { Route } from "./router.js";
 
-const KEY = "based:new-pages";
+const KEY = workspaceKey("based:new-pages");
 /** So lange darf ein Titel noch gespeichert werden, der beim Verlassen gerade getippt war. */
 export const LEAVE_MS = 1500;
 

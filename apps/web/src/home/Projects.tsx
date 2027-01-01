@@ -16,6 +16,7 @@ import { EmptyDesk } from "../screens/Desk.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { projectHomeHidden, projectHomePins, savedProjectViews, type SavedProjectView } from "../shell/storage.js";
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { useListPreference } from "../shell/batchSelection.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
@@ -28,11 +29,12 @@ import { projectFlow } from "./branches.js";
 import { formatDay } from "./milestoneDay.js";
 import type { ProjectsWork } from "./mapSteps.js";
 import { useDeleteProject } from "./deleteProject.js";
+import { changeProject } from "./projectChange.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";
 import "./command.css";
 
-const layouts = [{ id: "table", label: "Table" }, { id: "list", label: "List" }, { id: "board", label: "Board" }];
+const layouts = [{ id: "table", label: "Table" }, { id: "list", label: "List" }, { id: "grouped", label: "List by status" }, { id: "board", label: "Board" }];
 const sorts = [{ id: "priority", label: "Priority" }, { id: "name", label: "Name A–Z" }, { id: "updated", label: "Recently changed" }, { id: "tasks", label: "Most open tasks" }];
 const stages = [{ id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" }] as const;
 const views = [
@@ -54,16 +56,17 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   // Filter und Suche bleiben stehen, wenn man ein Projekt öffnet und zurückkommt.
   const phone = useIsPhone();
   const native = nativeScreens();
-  const [filter, setFilter] = useListPreference("projects.filter", "all");
-  const [search, setSearch] = useListPreference("projects.search");
-  const [preferredLayout, setLayout] = useListPreference("projects.layout", "table");
+  const [filter, setFilter] = useListPreference(workspaceKey("projects.filter"), "all");
+  const [search, setSearch] = useListPreference(workspaceKey("projects.search"));
+  const [preferredLayout, setLayout] = useListPreference(workspaceKey("projects.layout"), "table");
   // SwiftUI presents one card per project. Saved filters and ordering still apply.
   const layout = native ? "table" : preferredLayout;
-  const [sort, setSort] = useListPreference("projects.sort", "priority");
-  const [secondary, setSecondary] = useListPreference("projects.secondary", "updated");
-  const [peopleColumn, setPeople] = useListPreference("projects.people", "show");
+  const grouped = layout === "board" || layout === "grouped";
+  const [sort, setSort] = useListPreference(workspaceKey("projects.sort"), "priority");
+  const [secondary, setSecondary] = useListPreference(workspaceKey("projects.secondary"), "updated");
+  const [peopleColumn, setPeople] = useListPreference(workspaceKey("projects.people"), "show");
   const [saving, setSaving] = useState(false);
-  const [viewName, setViewName] = useState("");
+  const [viewName, setViewName] = useListPreference(workspaceKey("projects.viewName"));
   const saved = useSyncExternalStore(savedProjectViews.subscribe, savedProjectViews.get);
   const hidden = useSyncExternalStore(projectHomeHidden.subscribe, projectHomeHidden.get);
   const pins = useSyncExternalStore(projectHomePins.subscribe, projectHomePins.get);
@@ -133,7 +136,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
       {deleteConfirm}
       <AreaActions main={writable && !adding && !editing ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
       {/* Auch wenn das Schreiben kurz gesperrt ist, bleibt das Formular stehen: darin steht Getipptes (Astra, E1-001). */}
-      {editing ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
+      {editing ? <ProjectEditDialog key={editing.id} client={client} devices={snap?.devices?.map(d => d.data.deviceID) ?? []} project={editing} onClose={() => setEdit("")} />
         : adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
       <div className="form-behind" hidden={adding || !!editing}>
       {/* In der iPhone-App sagen es die Karten selbst. */}
@@ -150,7 +153,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
             label: view.name, onSelect: () => apply(view),
           }))} />) : <>
             <BasedPicker label="Layout" options={layouts} value={layout} onChange={setLayout} />
-            <BasedPicker label="Sort by" options={sorts} value={sort} onChange={setSort} />
+            <BasedPicker label="Sort by" options={sorts} value={sort} onChange={next => {
+              if (next === secondary) setSecondary(sort);
+              setSort(next);
+            }} />
             <BasedMenu label="Views" align="end" items={[
               ...saved.map(view => ({ label: view.name, onSelect: () => apply(view) })),
               { label: "Save view…", onSelect: () => setSaving(true) },
@@ -161,10 +167,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
           <span className="portfolio-search"><BasedField type="search" label="Find projects" labelHidden placeholder="Search goals and steps" value={search} onChange={setSearch} /></span>
         </div>
         {saving && !native && <div className="thread-actions">
-          <BasedField label="View name" value={viewName} onChange={setViewName} />
+          <BasedField label="View name" autoFocus onEnter={save} value={viewName} onChange={setViewName} />
           <BasedButton label={saved.some(v => v.name === viewName.trim()) ? "Update view" : "Save view"} disabled={!viewName.trim()} onClick={save} />
           {saved.some(v => v.name === viewName.trim()) && <BasedButton label="Delete view" variant="ghost" onClick={() => {
-            savedProjectViews.set(saved.filter(v => v.name !== viewName.trim())); setViewName(""); setSaving(false);
+            savedProjectViews.set(savedProjectViews.get().filter(v => v.name !== viewName.trim())); setViewName(""); setSaving(false);
           }} />}
           <BasedButton label="Cancel" variant="ghost" onClick={() => setSaving(false)} />
         </div>}
@@ -173,7 +179,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
           <BasedButton label="Show all projects" onClick={() => { setSearch(""); setFilter("all"); }} />
         </section> : null}
         {workFailed ? <LoadFailure label="the tasks of your projects" retry={() => setWorkRev((n) => n + 1)} /> : null}
-        <BasedShowMore items={rows ?? []} limit={layout === "board" ? Math.max(24, rows?.length ?? 0) : 24} noun="projects">
+        <BasedShowMore items={rows ?? []} limit={grouped ? Math.max(24, rows?.length ?? 0) : 24} noun="projects">
           {(shown) => {
             const renderRow = ({ p, steps, needs, status, spent }: Row) => {
               const tasks = work?.[p.id];
@@ -192,6 +198,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
               } : undefined;
               // „Ready“ und „Done“ sagen neben den Zahlen nichts Neues: dann bleibt die Zeile still.
               const quiet = status === "Ready" ? work ? "No tasks" : workFailed ? "Unknown" : "Loading…" : status === "Done" ? "Done" : "";
+              const stageLabel = stages.find(s => s.id === p.data.status)?.label;
+              const progress = total ? `${done} of ${total} done` : quiet || status;
+              const meta = new Set([total && !quiet ? status : "", !grouped && stageLabel !== progress ? stageLabel : ""]);
               const budget = p.data.budgetEUR !== undefined ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
               return <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row" data-testid="project-row">
                 <div className="portfolio-name">
@@ -206,8 +215,8 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                   {people.length ? <><span>{people[0]}</span>{people.length > 1 ? <span className="t-meta">+{people.length - 1}</span> : null}</> : null}
                 </span>}
                 <div className="portfolio-progress">
-                  <span className="t-ui" data-testid="project-task-count">{total ? `${done} of ${total} done` : quiet || status}</span>
-                  <span className="t-meta">{[total && !quiet ? status : "", budget].filter(Boolean).join(" · ")}</span>
+                  <span className="t-ui" data-testid="project-task-count">{progress}</span>
+                  <span className="t-meta">{[...meta, budget].filter(Boolean).join(" · ")}</span>
                 </div>
                 {/* Weiteres an einer Zeile steht überall im Menü rechts, geöffnet wird mit einem Klick auf den Namen. */}
                 <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
@@ -221,9 +230,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                     { label: hidden.includes(p.id) ? "Show on Home" : "Hide from Home", onSelect: () =>
                       projectHomeHidden.set(hidden.includes(p.id) ? hidden.filter(id => id !== p.id) : [...hidden, p.id]) },
                   ] : []),
-                  ...(writable && layout === "board" ? stages.filter(s => s.id !== p.data.status).map(stage => ({
+                  ...(writable && grouped ? stages.filter(s => s.id !== p.data.status).map(stage => ({
                     label: "Move to " + stage.label, onSelect: () => {
-                      void client.agents({ op: "updateProject", id: p.id, patch: { status: stage.id }, expected: { status: p.data.status } })
+                      void changeProject(client, p, { status: stage.id })
                         .catch(() => client.showNotice("Could not move this project. Check its current status and try again."));
                     },
                   })) : []),
@@ -231,9 +240,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                 ]} />
               </li>;
             };
-            return <div data-portfolio={layout} data-people={peopleColumn}>
-              {layout === "board" ? <div className="portfolio-board">{stages.filter(s => filter === "all" || filter === "decide" || filter === s.id).map(stage => {
+            return <div data-portfolio={layout === "grouped" ? "list" : layout} data-people={peopleColumn}>
+              {grouped ? <div className={layout === "board" ? "portfolio-board" : undefined}>{stages.filter(s => filter === "all" || filter === "decide" || filter === s.id).map(stage => {
                 const group = shown.filter(row => row.p.data.status === stage.id);
+                if (!group.length && layout === "grouped") return null;
                 return <section key={stage.id} aria-label={stage.label}>
                   <h3 className="t-label">{stage.label} · {group.length}</h3>
                   <ol className="portfolio-list">{group.map(renderRow)}</ol>

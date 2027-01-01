@@ -51,9 +51,24 @@ it("wer mitten in einer Änderung eine zweite beginnt, findet die erste danach w
     view.type("Edit comment", "First, but better");
     edit("Ben");
     expect(view.field("Edit comment").value).toBe("Second");
-    view.press("Cancel");
+    // Der Knopf zeigt seine Taste (Esc) mit an, darum über die Bearbeitung statt über den Text
+    flushSync(() => document.querySelector<HTMLButtonElement>(".discussion-edit button[aria-keyshortcuts='Escape']")!.click());
     expect(view.field("Edit comment").value).toBe("First, but better");
   } finally { view.close(); }
+});
+
+it("Esc in der Bearbeitung bricht nur die Bearbeitung ab, nicht das Fenster darum", async () => {
+  const { view, edit } = await open();
+  const outer = vi.fn();
+  window.addEventListener("keydown", outer);
+  try {
+    edit("Ann");
+    const field = view.field("Edit comment");
+    expect(document.activeElement).toBe(field);
+    view.key(field, { key: "Escape" });
+    expect(view.maybeField("Edit comment")).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+  } finally { window.removeEventListener("keydown", outer); view.close(); }
 });
 
 it("eine späte Antwort leert nicht, was danach geschrieben wurde", async () => {

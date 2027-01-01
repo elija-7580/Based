@@ -3,10 +3,12 @@
 //
 // Was die App im Hintergrund aus dem Zustand weitergibt (Chat-Kontext, Kalender, Desktop-Hinweise). Es zeichnet nichts
 // und steht deshalb neben der App: Titel und Läufe ändern sich beim Synchronisieren ständig, die App liest sie nicht.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { Route } from "./router.js";
 import { contextOfRoute, setRouteContext } from "../chat/viewContext.js";
-import { newUnseen, showDesktopAlerts } from "../inbox/alerts.js";
+import { syncConfig } from "./storage.js";
+import { watchSecurityAlerts } from "./securityAlerts.js";
+import { desktopAlerts, newUnseen, showDesktopAlerts } from "../inbox/alerts.js";
 import type { StoreClient } from "../worker/client.js";
 import { initialSnapshot } from "../worker/initialSnapshot.js";
 import { useShell, useTitle } from "./shellState.js";
@@ -31,6 +33,12 @@ export function ShellSync({ client, route, inboxOn, onNavigate }: { client: Stor
   const known = useRef<Set<string> | undefined>(undefined);
   const go = useRef(onNavigate);
   go.current = onNavigate;
+  const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const alerts = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
+  useEffect(() => {
+    if (!ready || !server || !alerts) return;
+    return watchSecurityAlerts(server, () => go.current({ name: "settings", page: "activity" }));
+  }, [ready, server, alerts]);
   const list = agents?.notifications;
   useEffect(() => {
     if (!list) return;

@@ -12,7 +12,8 @@
 // dort geht es direkt zur Wahl („start“), der Einstieg kommt also nicht ungefragt. `welcomeTour` öffnet ihn später
 // erneut (Hilfe → Show Welcome Tour, ⌘K), nur zum Lesen: dabei wird nichts angelegt.
 
-const KEY = "based.welcome";
+import { workspaceKey } from "./localWorkspace.js";
+const KEY = workspaceKey("based.welcome");
 
 /** Die Schritte des Einstiegs; „start“ ist die Wahl (Import, leer, Vorlage). */
 export type TourStepID = "welcome" | "data" | "meetings" | SetupStepID | "beta" | "start";

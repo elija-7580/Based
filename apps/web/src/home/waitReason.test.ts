@@ -66,3 +66,22 @@ it("explains a queue pause and the assigned device even if the default server is
   expect(waitReason({ ...pinned, paused: true }, now, { server })).toMatch(/^Paused/);
   expect(waitReason({ ...pinned, status: "cancelled" }, now, { server })).toBeUndefined();
 });
+
+it("shows the project coordinator decision without overriding a pause", () => {
+  const placement = { devices: ["pc"], reason: "Waiting for a free execution slot." };
+  const run = { status: "queued" as const, placement };
+  expect(waitReason(run, now)).toBe(placement.reason);
+  expect(waitReason({ ...run, paused: true }, now)).toContain("Paused");
+  expect(waitReason({ ...run, deviceID: "pc", placement: { ...placement, reason: "Folder confirmed." } }, now))
+    .toBe("Assigned to pc. Waiting for this device to start. At assignment: Folder confirmed.");
+  expect(waitReason({ ...run, deviceID: "pc", placement: { ...placement, reason: "Folder confirmed.", waiting: "Waiting for the required tools." } }, now))
+    .toBe("Assigned to pc. Waiting for the required tools.");
+});
+
+it("keeps the subscription window and next check visible on an assigned device", () => {
+  const result = "Waiting for subscription capacity. ChatGPT reached the 5-hour and weekly limits. Next check at 2026-12-29 12:01:00 UTC.";
+  const run = { status: "queued" as const, result, deviceID: "Studio", placement: { devices: ["Studio"], reason: "Folder confirmed." } };
+  expect(waitReason(run, now)).toBe("Assigned to Studio. " + result);
+  expect(waitReason({ ...run, paused: true }, now)).toMatch(/^Paused/);
+  expect(waitReason({ ...run, status: "running" }, now)).toBeUndefined();
+});

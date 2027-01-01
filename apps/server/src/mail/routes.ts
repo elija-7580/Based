@@ -135,7 +135,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       } : {}) });
     } catch (e) { return failed(e); }
   });
-  router.add("POST", "/mail/v1/gmail/start", async ({ body }) => {
+  router.add("POST", "/mail/v1/gmail/start", async ({ body, caller }) => {
     const input = read(z.object({
       clientID: text(300).min(1).optional(), clientSecret: text(1024).min(1).optional(),
       workspace: workspaceSelection.optional(), includeContacts: z.boolean().optional(), includeCalendar: z.boolean().optional(), keep: z.boolean().optional(),
@@ -144,14 +144,18 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     if (!input.ok) return input.reply;
     if (input.value.includeContacts && !contacts) return bad("Contact sync is unavailable on this server.");
     if (input.value.includeCalendar && !calendar) return bad("Calendars are turned off on this server.");
-    try { return json(mail.startGmail(input.value)); } catch (e) { return failed(e); }
+    try { return json(mail.startGmail(input.value, caller?.kind === "owner" ? caller.device : undefined)); } catch (e) { return failed(e); }
   });
-  router.add("POST", "/mail/v1/gmail/finish", async ({ body }) => {
+  router.add("POST", "/mail/v1/gmail/finish", async ({ body, caller, req }) => {
     const input = read(z.object({ state: id, code: text(4096).min(1) }).strict(), body);
     if (!input.ok) return input.reply;
     try {
+      if (caller?.kind !== "owner") return { status: 403, json: { error: "Sign in again." } };
       return json({ account: await mail.finishGmail(input.value.state, input.value.code,
-        email => contacts?.hasGoogleSource(email) === true) });
+        email => contacts?.hasGoogleSource(email) === true, caller.device, () => {
+          const active = router.callerOf(req);
+          return active?.kind === "owner" && active.device === caller.device;
+        }) });
     } catch (e) { return failed(e); }
   }, once("The account may already be connected. Check Connections before you sign in again."));
   router.add("POST", "/mail/v1/gmail/workspace", async ({ body, signal }) => {
@@ -360,7 +364,8 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       const input = read(withFiles, body);
       if (!input.ok) return input.reply;
       try {
-        if (mode === "send") await mail.send(input.value); else await mail.saveDraft(input.value);
+        if (mode === "send") return json({ ok: true, ...await mail.send(input.value) });
+        await mail.saveDraft(input.value);
         return json({ ok: true });
       } catch (e) { return failed(e); }
     }, { bodyLimit: 28 << 20, ...(mode === "send" ? SENT : DRAFT) });
@@ -368,7 +373,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/send", async ({ body }) => {
     const input = read(sendInput, body);
     if (!input.ok) return input.reply;
-    try { await mail.send(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
+    try { return json({ ok: true, ...await mail.send(input.value) }); } catch (e) { return failed(e); }
   }, { bodyLimit: MAIL_SEND_BODY_LIMIT, ...SENT });
   router.add("POST", "/mail/v1/drafts", async ({ body }) => {
     const input = read(sendInput, body);

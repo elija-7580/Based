@@ -36,6 +36,7 @@ export interface GmailStart {
   email?: string | undefined;
 }
 interface Pending {
+  device: string | undefined;
   workspace: WorkspaceSelection;
   includeContacts: boolean;
   includeCalendar: boolean;
@@ -95,7 +96,7 @@ export class GmailOAuth {
     for (const state of this.pending.keys()) this.forget(state);
   }
 
-  begin(input: GmailStart, config?: GoogleClient) {
+  begin(input: GmailStart, config?: GoogleClient, device?: string) {
     const uri = URL.canParse(input.redirect) && new URL(input.redirect);
     if (!uri || uri.pathname !== "/oauth/callback" || uri.username || uri.password || uri.search || uri.hash
       || (uri.protocol !== "https:" && !(uri.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(uri.hostname)))) {
@@ -114,7 +115,7 @@ export class GmailOAuth {
     const cleanup = setTimeout(() => this.forget(state), 600_000);
     cleanup.unref();
     const includeContacts = input.includeContacts === true, includeCalendar = input.includeCalendar === true;
-    this.pending.set(state, { cleanup, workspace, includeContacts, includeCalendar, client: { client_id, client_secret }, email: input.email,
+    this.pending.set(state, { device, cleanup, workspace, includeContacts, includeCalendar, client: { client_id, client_secret }, email: input.email,
       accountID: input.accountID, redirect_uri: input.redirect, code_verifier, expiry: this.now() + 600_000 });
     const params = new URLSearchParams({ client_id, redirect_uri: input.redirect, state, response_type: "code",
       scope: ["openid", "email", scope, ...(includeContacts ? [contactsScope] : []), ...(includeCalendar ? [calendarScope] : []), ...extra].join(" "), access_type: "offline", prompt: "consent select_account",
@@ -134,7 +135,7 @@ export class GmailOAuth {
       const data = await res.json() as { access_token?: string; refresh_token?: string; scope?: string; expires_in?: number };
       const granted = data.scope?.split(/\s+/);
       // The initial exchange must confirm both scopes. Refresh responses can omit unchanged scopes.
-      if (!data.access_token || (granted && !granted.includes(scope))
+      if (!data.access_token || ((granted || params.grant_type === "authorization_code") && !granted?.includes(scope))
         || ((granted || params.grant_type === "authorization_code") && workspaceScopes(workspace).some(s => !granted?.includes(s)))
         || (contacts && (granted || params.grant_type === "authorization_code") && !granted?.includes(contactsScope))
         || (calendar && (granted || params.grant_type === "authorization_code") && !granted?.includes(calendarScope)))
@@ -147,8 +148,10 @@ export class GmailOAuth {
     }
   }
 
-  async finish(state: string, code: string) {
+  async finish(state: string, code: string, device?: string) {
     const p = this.pending.get(state);
+    // A different session must neither exchange the code nor consume the original sign-in.
+    if (p && p.device !== device) throw invalid("Finish signing in on the device where you started.");
     this.forget(state);
     if (!p || p.expiry <= this.now() || !code) throw invalid("The Google sign-in expired. Start again.");
     const access = await this.token({ ...p.client, code, code_verifier: p.code_verifier, redirect_uri: p.redirect_uri,

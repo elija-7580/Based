@@ -180,12 +180,11 @@
    mit dem Fokus und mit offenem Menü; erst dann macht der Titel ihm Platz. Ohne Maus steht es immer da. */
 .chat-row-menu { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; align-items: center; }
 .chat-side .astryx-list-item { min-height: var(--nav-row); padding-inline: var(--space-3); }
-.chat-side [data-object]:hover .astryx-list-item:has(.chat-row-menu), .chat-side [data-object]:focus-within .astryx-list-item:has(.chat-row-menu), .chat-side [data-object]:has(.chat-row-menu[data-open]) .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); }
+.chat-side .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); }
 @media (hover: hover) {
   [data-object] > * .chat-row-menu { opacity: 0; }
   [data-object]:hover > * .chat-row-menu, [data-object]:focus-within > * .chat-row-menu, [data-object] > * .chat-row-menu[data-open] { opacity: 1; }
 }
-@media (hover: none) { .chat-side .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); } }
 .chat-side .area-section + .area-section { margin-block-start: var(--space-3); }
 .chat-side .chat-import { padding: var(--space-3) 0; }
 .chat-side .area-section-head { padding-inline: var(--space-3) 0; }
@@ -210,14 +209,9 @@
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
 .chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
-/* Schmal kürzt die Modellwahl hinten ab, statt mitten im Wort umzubrechen; der volle Name steht im Tooltip. */
-.chat-main .composer-bar > .based-quick { min-width: 0; flex: 0 1 auto; }
-/* Die Denkstufe daneben behält ihre Breite; wird es eng, gibt zuerst der Modellname nach. */
-.chat-main .composer-bar > .based-picker { flex: none; }
-.chat-main .composer-bar:has(> .based-picker) > .based-quick { flex-shrink: 100; }
-/* Mit Denkstufe wird die Leiste früher eng: dann zeigt der Freigabe-Modus seine Kurzfassung (wie sonst erst ganz schmal). */
+/* The selected permission remains readable in narrow contexts. */
 @container chat-body (max-width: 42rem) {
-  .chat-main .composer-bar:has(> .based-picker) .composer-permission { --permission-short: inline; --permission-full: none; }
+  .chat-main .composer-permission { --permission-short: inline; --permission-full: none; }
 }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
@@ -268,37 +262,13 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 .composer-permission { flex: none; display: inline-flex; min-width: 0; }
 .composer-permission .based-picker-short { display: var(--permission-short, none); }
 .composer-permission .based-picker-full { display: var(--permission-full, inline); }
-@container chat-body (max-width: 28rem) {
-  .chat-main .composer-permission { --permission-short: inline; --permission-full: none; }
-  /* Ganz schmal gezogen rücken Diktat und Senden in eine zweite Zeile, statt dass der Name des Modells abgeschnitten wird. */
-  .chat-main .composer-bar { flex-wrap: wrap; }
-  /* Modell, Denkstufe und Rechte passen hier nicht in eine Zeile: Modell und Denkstufe stehen in der ersten, der Rest darunter. */
-  .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
-  .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
-  .chat-main .composer-bar > .based-picker { order: -2; }
-}
-/* Neben einer offenen Vorschau ebenso: Mit Denkstufe und Rechten in einer Zeile bliebe vom Modell nur „Claud…“. */
-@container chat-body (max-width: 34rem) {
-  .chat-main:has(+ .artifact-panel) .composer-bar:has(> .based-picker) { flex-wrap: wrap; }
-  .chat-main:has(+ .artifact-panel) .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
-  .chat-main:has(+ .artifact-panel) .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
-  .chat-main:has(+ .artifact-panel) .composer-bar > .based-picker { order: -2; }
-}
-/* Steht die Liste der Chats daneben (900 px mit Seitenleiste), ist die Leiste genauso schmal: dieselbe Aufteilung, sonst bliebe vom Modell „C…“. */
-/* Neben der Chatliste darf die Leiste auch ohne Denkstufe umbrechen, sonst bleibt von „No model“ nur „…“. */
-.chat-side ~ .chat-main .composer-bar { flex-wrap: wrap; }
-@container chat-body (max-width: 42rem) {
-  .chat-side ~ .chat-main .composer-permission { --permission-short: inline; --permission-full: none; }
-  .chat-side ~ .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
-  .chat-side ~ .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
-  .chat-side ~ .chat-main .composer-bar > .based-picker { order: -2; }
-}
-
 /* Keep the reading column aligned with the input. A detached reader owns the scroll position. */
 .chat-main { position: relative; }
 /* Unsichtbare Beschriftungen im Verlauf (Listen, Kopierknöpfe) messen an ihm. Sonst ragen sie mit seiner ganzen Länge aus
    der Fläche, und der Bereich lässt sich samt Kopfzeile wegrollen: unter dem Eingabefeld blieb Leere (26.12.2026). */
-.chat-scroll { position: relative; }
+.chat-scroll { position: relative; overscroll-behavior: contain; scrollbar-gutter: stable; }
+:is(.chat-side, .chat-step-output, .chat-fill, .chat-queue) { overscroll-behavior: contain; }
+.chat-side { scrollbar-gutter: stable; }
 .chat-main > [data-testid="chat-messages"] { overscroll-behavior: contain; overflow-anchor: none; }
 /* Rund und am Rand der Lesespalte: in der Mitte lag der breite Knopf über dem Text, den man gerade liest. */
 .chat-latest { height: 0; position: relative; z-index: 1; bottom: calc(var(--control-md) + var(--space-2)); display: flex; justify-content: flex-end; width: 100%; max-width: calc(var(--page-measure) + var(--space-7) * 2); margin-inline: auto; padding-inline: var(--space-4); box-sizing: border-box; pointer-events: none; }

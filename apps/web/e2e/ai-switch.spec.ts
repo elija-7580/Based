@@ -173,7 +173,7 @@ test("ohne AI: Rechtsklick auf die Home-Seite ohne „Use Today as Home“, ande
   await page.getByRole("treeitem", { name: "Other home" }).click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Set as Home" }).click();
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
-  await nav(page).getByRole("button", { name: "Home" }).click();
+  await nav(page).getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Other home");
 });
 
@@ -185,7 +185,7 @@ test("ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der 
   const menu = page.getByRole("menu", { name: "Page actions" });
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Remove as Home" }).click();
-  await nav(page).getByRole("button", { name: "Home" }).click();
+  await nav(page).getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   const plain = page.getByTestId("home-plain");
   await expect(plain).toBeVisible();
   await expect(plain.getByRole("heading", { name: "Home" })).toBeVisible();
@@ -194,7 +194,7 @@ test("ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der 
   await expect(page.getByLabel("Page title")).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await nav(page).getByRole("button", { name: "Home" }).click();
+  await nav(page).getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await expect(plain).toBeVisible();
   if (browserName === "chromium") {
     await page.screenshot({ path: "test-results/screens/home-plain-light.png" });
@@ -221,7 +221,7 @@ test("ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der 
   await menu.getByRole("menuitem", { name: "Set as Home" }).click();
   await page.getByRole("treeitem", { name: "Short-lived home" }).click({ button: "right" });
   await menu.getByRole("menuitem", { name: "Move to Trash" }).click();
-  await nav(page).getByRole("button", { name: "Home" }).click();
+  await nav(page).getByTestId("rail").getByRole("button", { name: "Home", exact: true }).click();
   await expect(plain).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByLabel("Page title")).toHaveCount(0);

@@ -11,10 +11,10 @@ import "./agent-text.css";
 // Die Anzeige gehört zum Chat und bleibt außerhalb des Start-Pakets (BSD-595); bis sie da ist, steht der Text ohne Zeichen da.
 const Answer = lazy(() => import("../chat/ChatMessages.js").then((m) => ({ default: m.AnswerMarkdown })));
 
-export function AgentText({ text, className, testID }: { text: string; className?: string; testID?: string }) {
+export function AgentText({ text, className, testID, incomplete }: { text: string; incomplete?: boolean; className?: string; testID?: string }) {
   return (
     <div className={`chat-text agent-text${className ? ` ${className}` : ""}`} data-testid={testID}>
-      <Suspense fallback={<span className="agent-text-plain">{markdownPlain(text)}</span>}><Answer text={text} streaming={false} /></Suspense>
+      <Suspense fallback={<span className="agent-text-plain">{markdownPlain(text)}</span>}><Answer text={text} streaming={false} incomplete={incomplete} /></Suspense>
     </div>
   );
 }

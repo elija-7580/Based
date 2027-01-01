@@ -38,11 +38,11 @@ export function CalDavForm({ preset, linked, onDone, onCancel }: { linked?: { na
     password: "App-specific password", help: "This connects only your calendar. Your mailbox and its password stay unchanged.",
   } : preset === "other" ? undefined : KNOWN[preset];
   // undefined = noch nicht bekannt, null = kein Server (dann nichts zum Ausfüllen zeigen)
-  const [target, setTarget] = useState<string | null | undefined>(() => caldavStore().getState().server?.url);
+  const [target, setTarget] = useState<Awaited<ReturnType<typeof serverAccess>> | null>(() => caldavStore().getState().server);
   useEffect(() => {
     if (target !== undefined) return;
     let live = true;
-    void caldavStore().load().then(() => serverAccess()).then((s) => { if (live) setTarget(s?.url ?? null); }, () => { if (live) setTarget(null); });
+    void caldavStore().load().then(() => serverAccess()).then((s) => { if (live) setTarget(s ?? null); }, () => { if (live) setTarget(null); });
     return () => { live = false; };
   }, [target]);
   const [server, setServer] = useState<string>(known?.server ?? "");
@@ -51,13 +51,18 @@ export function CalDavForm({ preset, linked, onDone, onCancel }: { linked?: { na
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const add = () => {
-    if (!target || target !== caldavStore().getState().server?.url) {
+    const current = caldavStore().getState().server;
+    if (!target || current?.url !== target.url || current.token !== target.token) {
       setError("Connect a Based server and reopen this form before saving.");
       return;
     }
     setBusy(true); setError(undefined);
     caldavStore().add({ server, user: user.trim(), password, ...(known ? { name: known.name } : {}) })
-      .then((r) => onDone(r.calendars === 0 ? `Connected ${r.account.name}. No calendars found. Check calendar access and try again.` : `Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+      .then((r) => {
+        if (r.firstRead === "pending") return onDone("Account saved. Calendars are still loading.");
+        if (r.firstRead === "failed") return onDone("Account saved. Could not load events. Choose Check again in Connections.");
+        onDone(r.calendars === 0 ? `Connected ${r.account.name}. No calendars found. Check calendar access and try again.` : `Connected ${r.account.name} with ${r.calendars} calendar${r.calendars === 1 ? "" : "s"}.`);
+      }, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   // Ohne Based-Server lässt sich nichts speichern: das steht da, bevor jemand ein Passwort eintippt (wie bei iCloud).
   if (target === undefined) return <p role="status" className="t-desc">Checking your Based server…</p>;
@@ -72,7 +77,7 @@ export function CalDavForm({ preset, linked, onDone, onCancel }: { linked?: { na
   );
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={linked ? undefined : onCancel}>
-      <p className="t-desc">{known ? known.help : "Any CalDAV server (Nextcloud, mailbox.org and others)."} Your calendars then show in Calendar and on Home, and you can add and change events. The password is stored encrypted on {serverPlace(target)}. Inviting guests and deleting events always ask you first.</p>
+      <p className="t-desc">{known ? known.help : "Any CalDAV server (Nextcloud, mailbox.org and others)."} Your calendars then show in Calendar and on Home, and you can add and change events on calendars that allow editing. The password is stored encrypted on {serverPlace(target.url)}. Inviting guests and deleting events always ask you first.</p>
       {known ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
       <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus={!linked} required />
       <BasedField label={known?.password ?? "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" autoFocus={!!linked} required {...(error ? { error } : {})} />
@@ -115,17 +120,24 @@ export function caldavConnectionSource(): ConnectionSource {
         ? read.calendars.filter(c => c.account === a.id || !c.account) : undefined;
       const hidden = hiddenCalendarIDs.get();
       const allHidden = calendars?.length && calendars.every(c => hidden.includes(calendarKey(c.id)));
+      // Report only the permissions advertised by this account. Never probe writes.
+      const access = (readOnly: boolean | undefined) => readOnly === true ? "Read only" : readOnly === false ? "Editing allowed" : "Editing unverified";
+      const permissions = [...new Set(calendars?.map(c => access(c.readOnly)))];
+      const checked = read && new Date(read.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
       const detail = calendars && read ? [
-        calendars.length ? calendars.map(c => c.name).join(", ") : "Check calendar access.",
+        calendars.length ? permissions.map(label => label + " — " + calendars.filter(c => access(c.readOnly) === label).map(c => c.name).join(", ")).join(" · ") : "Check calendar access.",
+        google ? "Agent access is separate in Google Workspace tools" : "Agent access unverified",
         allHidden ? "All calendars hidden" : "",
-        "Last checked " + new Date(read.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }),
-      ].filter(Boolean).join(" · ") : undefined;
+        "Last checked " + checked,
+      ].filter(Boolean).join(" · ") : failed && !problems.length && checked && read?.calendars.some(c =>
+        c.account === a.id || (!c.account && accounts.length === 1))
+        ? "Last successful read " + checked + " · Current access unverified" : undefined;
       return {
         offerID: caldavOffer(a.server, a.auth),
         id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(server?.url)}`, icon: "calendar",
         state: broken ? "reconnect" : pending ? "connecting" : "configured",
         ...(detail ? { calendarRead: { detail, empty: !calendars?.length } } : {}),
-        stateText: problem?.message ?? (broken ? "Could not refresh calendars" : google ? "Google Calendar · read and write" : "CalDAV · access depends on the calendar"),
+        stateText: problem?.message ?? (broken ? "Could not refresh calendars" : google ? "Google Calendar" : calendars?.length ? "CalDAV" : "CalDAV · access depends on the calendar"),
         actions: [
           google && problem?.signIn && a.mailbox
             ? { id: "reconnect", label: "Sign in again", waits: true, run: async (signal) => { await addGoogleCalendar(a.mailbox!, signal); } }

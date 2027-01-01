@@ -24,7 +24,12 @@ export function stageProbability(stages: readonly { name: string }[], index: num
 export type DealState = "open" | "won" | "lost";
 export type Attention = "overdue" | "close" | "none";
 
+export interface SalesScope { team?: string; owner?: string; fromMs?: number; untilMs?: number }
+
 export interface DealItem {
+  currency?: string;
+  owner?: string;
+  team?: string;
   rowID: string;
   pipelineID: string;
   pipelineName: string;
@@ -46,6 +51,7 @@ export interface DealItem {
 export interface StageTotal { name: string; count: number; amount: number; weighted: number }
 
 export interface PipelineSummary {
+  currency?: string;
   id: string;
   name: string;
   tracks: Tracks;
@@ -54,9 +60,20 @@ export interface PipelineSummary {
   open: { count: number; amount: number; weighted: number };
   won: { count: number; amount: number };
   lost: { count: number };
+  overdue: number;
+}
+
+export interface DealFilter {
+  currency?: string;
+  pipelineID: string;
+  state: DealState | "overdue";
+  limit: number;
 }
 
 export interface SalesSummary {
+  teams: string[];
+  owners: string[];
+  detail?: DealFilter & { rows: DealItem[]; total: number };
   pipelines: PipelineSummary[];
   /** Offene Deals, die etwas brauchen; überfällige Schritte zuerst. Höchstens `ATTENTION_MAX`. */
   attention: DealItem[];
@@ -75,6 +92,15 @@ function dealOf(store: WorkspaceStore, p: PipelineInfo, row: Block, nowMs: numbe
   const state: DealState = outcome === "won" || (outcome !== "lost" && outcome !== "declined" && closedStage && byStage === 1) ? "won"
     : outcome === "lost" || outcome === "declined" || (closedStage && byStage === 0) ? "lost" : "open";
   const d: DealItem = { rowID: row.id, pipelineID: p.id, pipelineName: p.name, title: plainText(row.text ?? "").trim() || "Untitled", state, probability: state === "won" ? 1 : state === "lost" ? 0 : byStage };
+  // Optional user-defined pipeline columns. Keep unmapped amounts separate.
+  for (const key of ["currency", "team", "owner"] as const) {
+    const field = db.properties.find(prop => prop.name.trim().toLowerCase() === key);
+    if (!field) continue;
+    const value = field.options?.find(o => o.id === selected(row, field.id))?.name.trim() || textOf(row, field.id);
+    if (key === "currency") d.currency = value.toUpperCase() || "Unspecified";
+    else if (value) d[key] = value;
+  }
+  if (d.currency) d.pipelineName += " · " + d.currency;
   const recordID = related(row, P.record)[0];
   if (recordID) d.recordID = recordID;
   if (stageName) d.stage = stageName;
@@ -105,28 +131,46 @@ export function deals(store: WorkspaceStore, nowMs: number, pipelineID?: string)
 const ORDER: Record<Attention, number> = { overdue: 0, close: 1, none: 2 };
 
 /** Zahlen je Pipeline und was als Nächstes dran ist. Rechnet nur, speichert nichts. */
-export function salesSummary(store: WorkspaceStore, nowMs: number): SalesSummary {
+export function salesSummary(store: WorkspaceStore, nowMs: number, filter?: DealFilter, scope: SalesScope = {}): SalesSummary {
+  const teams = new Set<string>(), owners = new Set<string>();
+  const detail = filter ? { ...filter, rows: [] as DealItem[], total: 0 } : undefined;
   const pipelines: PipelineSummary[] = [];
   const attention: DealItem[] = [];
   for (const p of listPipelines(store)) {
-    const s: PipelineSummary = {
-      id: p.id, name: p.name, tracks: p.tracks, stages: p.stages.map((x) => ({ name: x.name, count: 0, amount: 0, weighted: 0 })),
-      open: { count: 0, amount: 0, weighted: 0 }, won: { count: 0, amount: 0 }, lost: { count: 0 },
-    };
+    const groups = new Map<string, PipelineSummary>();
+    const group = (currency?: string): PipelineSummary => ({
+      ...(currency ? { currency } : {}),
+      id: p.id, name: currency ? p.name + " · " + currency : p.name, tracks: p.tracks, stages: p.stages.map((x) => ({ name: x.name, count: 0, amount: 0, weighted: 0 })),
+      open: { count: 0, amount: 0, weighted: 0 }, won: { count: 0, amount: 0 }, lost: { count: 0 }, overdue: 0,
+    });
     for (const row of liveRows(store, p.id)) {
       const d = dealOf(store, p, row, nowMs);
+      if (d.team) teams.add(d.team);
+      if (d.owner) owners.add(d.owner);
+      if ((scope.team && d.team !== scope.team) || (scope.owner && d.owner !== scope.owner)
+        || (scope.fromMs !== undefined && (d.closeMs === undefined || d.closeMs < scope.fromMs))
+        || (scope.untilMs !== undefined && (d.closeMs === undefined || d.closeMs >= scope.untilMs))) continue;
+      const key = d.currency ?? "";
+      let s = groups.get(key);
+      if (!s) { s = group(d.currency); groups.set(key, s); }
+      if (detail?.pipelineID === p.id && detail.currency === d.currency && (detail.state === "overdue" ? d.attention === "overdue" : d.state === detail.state)) {
+        detail.total += 1;
+        if (detail.rows.length < detail.limit) detail.rows.push(d);
+      }
       const amount = d.amount ?? 0;
       if (d.state === "won") { s.won.count += 1; s.won.amount += amount; continue; }
       if (d.state === "lost") { s.lost.count += 1; continue; }
       s.open.count += 1; s.open.amount += amount; s.open.weighted += amount * d.probability;
       const st = s.stages.find((x) => x.name === d.stage);
       if (st) { st.count += 1; st.amount += amount; st.weighted += amount * d.probability; }
+      if (d.attention === "overdue") s.overdue += 1;
       if (d.attention) attention.push(d);
     }
-    pipelines.push(s);
+    if (!groups.size) pipelines.push(group());
+    for (const summary of groups.values()) pipelines.push(summary);
   }
   attention.sort((a, b) => ORDER[a.attention!] - ORDER[b.attention!] || (a.nextMs ?? a.closeMs ?? Infinity) - (b.nextMs ?? b.closeMs ?? Infinity) || (b.amount ?? 0) - (a.amount ?? 0));
-  return { pipelines, attention: attention.slice(0, ATTENTION_MAX), attentionTotal: attention.length };
+  return { teams: [...teams].sort(), owners: [...owners].sort(), ...(detail ? { detail } : {}), pipelines, attention: attention.slice(0, ATTENTION_MAX), attentionTotal: attention.length };
 }
 
 export interface DealPatch {

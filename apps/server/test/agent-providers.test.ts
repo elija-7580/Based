@@ -150,6 +150,10 @@ describe("Agenten auf dem Server mit Abo", () => {
       { type: "text", text: "Which one?" }, { type: "image_url", image_url: { url: "data:image/png;base64," + images[0]!.data } },
     ] }] });
     expect(JSON.stringify(answer)).not.toContain(images[0]!.data);
+    app.sync.agentPolicy.set({ v: 1, execution: { providers: ["ollama"] } });
+    expect((await post(endpoint, { ...request, ref: input.ref })).status).toBe(403);
+    expect((await post(endpoint + "-images", input)).status).toBe(403);
+    expect(requests).toHaveLength(2);
   });
 
   it("der Hinweis für den Prompt-Cache kommt aus der App beim Anbieter an; Unsinn darin stört nicht", async () => {
@@ -320,14 +324,15 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(a.configured).toBe(true);
     expect(await label(a, {})).toContain("claude-sonnet-5");
     expect(await label(a, { forceLow: true })).toContain("claude-haiku-5");
+    expect(await label(a, { forceLow: true, model: "anthropic/claude-opus-5" })).toContain("claude-opus-5");
     expect(await label(a, { model: "anthropic/claude-opus-5" })).toContain("claude-opus-5");
     expect(await label(a, { model: "claude-opus-5" })).toContain("claude-opus-5");
     expect(await label(a, { model: "openai/gpt-x" })).toContain("gpt-x");
     expect(await label(a, { model: "mistral/mistral-large" })).toContain("mistral-large");
     expect(await label(a, { model: "ollama/llama" })).toContain("llama");
-    // Anbieter ohne Zugang (oder Abo ohne Sitzungen) → Standard
-    expect(await label(a, { model: "groq/x" })).toContain("claude-sonnet-5");
-    expect(await label(a, { model: "claude/auto" })).toContain("claude-sonnet-5");
+    // Auch Hilfsanfragen ohne Laufkennung behalten die ausdrückliche Wahl.
+    await expect(label(a, { model: "groq/x" })).rejects.toThrow("unavailable");
+    await expect(label(a, { model: "claude/auto" })).rejects.toThrow("unavailable");
     const status = await a.status();
     expect(status.filter((p) => p.ready).map((p) => p.id)).toEqual(["anthropic", "openai", "mistral", "ollama"]);
     expect(status.find((p) => p.isDefault)?.id).toBe("anthropic");

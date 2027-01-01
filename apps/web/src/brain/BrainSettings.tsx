@@ -1,5 +1,6 @@
 // Einstellungen → Skills & memories und Privacy: Skills (BSD-198/163), Privacy-Redact (BSD-199), Memories (BSD-163). Angemeldet über
 // die Registry (registerSettingsSection), Seite „agents“.
+import { workspaceKey } from "../shell/localWorkspace.js";
 import { isTauri } from "../desktop.js";
 import { ACCESS_HINT, ACCESS_RESET_HINT, ANYWHERE_SHORTCUTS, anywhereShortcut, anywhereShortcutError } from "../desktop/anywhere.js";
 import { aiSetting } from "../shell/ai.js";
@@ -203,7 +204,7 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
   const forget = async () => {
     // Zuerst der Lesestand auf diesem Gerät: Sonst gälten die Seiten weiter als gelesen, und eine Antwort, die noch
     // unterwegs ist, würde nach dem Vergessen gespeichert (learner.ts, Astra, E4-002).
-    try { localStorage.removeItem("based.brain.learn"); } catch { /* nur für diese Sitzung */ }
+    try { localStorage.removeItem(workspaceKey("based.brain.learn")); } catch { /* nur für diese Sitzung */ }
     await client.forgetLearned();
     setForgetting(false);
     reload();
