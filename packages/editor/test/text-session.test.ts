@@ -210,6 +210,38 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     session.close();
   });
 
+  it("Durchgehendes Tippen: Der erste Buchstabe steht gleich im Record, danach höchstens einmal je Abstand; wer vorher fragt, bekommt alles", () => {
+    vi.useFakeTimers();
+    try {
+      const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "" })]), node: "server" });
+      const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 120, minGapMs: 1000 });
+      const y = doc.getMap<Y.Text>(TEXTS).get("t")!, text = () => plainText(store.blocks.get("t")?.text);
+      let writes = 0;
+      const off = store.observe(() => { writes++; });
+      const key = () => doc.transact(() => y.insert(y.length, "x"), "device");
+      key();
+      vi.advanceTimersByTime(120);
+      expect(text()).toBe("x");
+      for (let i = 0; i < 50; i++) { key(); vi.advanceTimersByTime(100); }
+      expect(writes).toBeLessThanOrEqual(6); // 5 s Tippen; ohne Abstand 26 und mehr
+      vi.advanceTimersByTime(1000);
+      expect(text()).toBe("x".repeat(51));
+      // Vor einer Antwort an ein Gerät wartet nichts
+      key();
+      session.flushSafely();
+      expect(text()).toBe("x".repeat(52));
+      // Nach einer Pause wieder ohne Wartezeit
+      vi.advanceTimersByTime(5000);
+      key();
+      vi.advanceTimersByTime(120);
+      expect(text()).toBe("x".repeat(53));
+      off();
+      session.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Agent ändert am Server einen Text, während Getipptes noch nicht als Record steht: beides bleibt", () => {
     const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "milk and tea" })]), node: "server", now: () => 1000 });
     const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 60_000 });

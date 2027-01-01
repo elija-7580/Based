@@ -264,6 +264,8 @@ export interface TextSessionOptions {
   role: "server" | "device";
   /** Server: Sammelzeit für Y-Änderungen der Geräte, bevor sie als Records geschrieben werden (Standard 120 ms). */
   debounceMs?: number;
+  /** Server: So lange liegt zwischen zwei solchen Schreibvorgängen mindestens (Standard 0). `flush` wartet nicht darauf. */
+  minGapMs?: number;
   /** Server: Knoten der Geräte, die gerade an diesem Dokument hängen (Awareness). */
   participants?: () => ReadonlySet<string>;
   /** Gerät: ein anderer hat den Text eines Blocks geändert (für die Schreibmarke: `delta` wie Y.Text). */
@@ -288,6 +290,9 @@ export class TextSession {
   private writing = false;
   private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private dueAt = 0;
+  /** Server: wann zuletzt Y-Änderungen als Records geschrieben wurden (`performance.now`, unabhängig von der Uhrzeit). */
+  private wroteAt = -Infinity;
   private readonly pending = new Set<string>();
   /** Gerät: lokal geänderte Blöcke ohne Y.Text und was seither geschah (das Eigene geht beim Binden ins Y.Text). */
   private readonly unbound = new Map<string, Step[]>();
@@ -429,7 +434,7 @@ export class TextSession {
         this.toY(id);
       }
     }, TEXT_STORE_ORIGIN);
-    if (stale.length) this.schedule(stale);
+    if (stale.length) this.schedule(stale, true);
   }
 
   private fromStoreDevice(ids: string[], origin: string, before: StoreChange["before"]) {
@@ -501,11 +506,21 @@ export class TextSession {
     });
   }
 
-  private schedule(ids: Iterable<string>) {
+  /** `correct`: Im Record steht etwas Älteres als eben noch. Das wartet den Abstand nicht ab. */
+  private schedule(ids: Iterable<string>, correct = false) {
     for (const id of ids) this.pending.add(id);
     const ms = this.opts.debounceMs ?? 120;
     if (ms <= 0) return this.guarded(() => this.flush());
-    if (this.timer === undefined) this.timer = setTimeout(() => this.guarded(() => this.flush()), ms);
+    this.arm(correct ? ms : Math.max(ms, this.wroteAt + (this.opts.minGapMs ?? 0) - performance.now()));
+  }
+
+  /** `flush` nach `ms`; wartet schon eines, gilt das frühere. */
+  private arm(ms: number) {
+    const due = performance.now() + ms;
+    if (this.timer !== undefined && this.dueAt <= due) return;
+    clearTimeout(this.timer);
+    this.dueAt = due;
+    this.timer = setTimeout(() => this.guarded(() => this.flush()), ms);
   }
 
   /** Server: gesammelte Y-Änderungen jetzt als Records schreiben. */
@@ -517,9 +532,10 @@ export class TextSession {
     const ids = [...this.pending];
     this.pending.clear();
     if (ids.length === 0) return;
+    this.wroteAt = performance.now();
     const again = () => {
       for (const id of ids) this.pending.add(id);
-      if (!this.closed) this.timer ??= setTimeout(() => this.guarded(() => this.flush()), RETRY_MS);
+      if (!this.closed) this.arm(RETRY_MS);
     };
     try {
       this.materialize(ids);

@@ -74,6 +74,11 @@ const whoOf = (c: Connection | undefined) => contextOf(c)?.guest?.who;
 
 /** So oft endet eine offene Verbindung, deren Link abgelaufen ist, auch ohne dass jemand etwas tut. */
 const EXPIRY_MS = 15_000;
+/**
+ * Jedes Schreiben sichert den ganzen Y-Zustand der Seite und weckt jedes verbundene Gerät zu einem Abgleich. Den Text
+ * selbst haben die anderen auf der Seite längst über Yjs; vor jedem Abgleich schreibt `flush`, was noch aussteht.
+ */
+const MATERIALIZE_GAP_MS = 1000;
 /** So oft wird versucht, ein Dokument zu speichern, bei dem es zuletzt nicht ging (Platte voll). */
 const UNSAVED_RETRY_MS = 5000;
 
@@ -94,6 +99,8 @@ export interface CollabOptions {
   debounce?: number;
   /** Sammelzeit, bevor Y-Änderungen der Geräte als Records geschrieben werden (Standard 120 ms). */
   materializeDelay?: number;
+  /** So lange liegt beim durchgehenden Tippen mindestens zwischen zwei solchen Schreibvorgängen (Standard 1 s). */
+  materializeGap?: number;
   /** BSD-315: weitere gültige Tokens (Geräte des Besitzers); ohne: nur `token`. */
   acceptToken?: (token: string) => boolean;
   /** Gültige Tokens von Mitgliedern und Gästen: Ohne Zugang zur Seite abgewiesen, aber kein Rateversuch. */
@@ -274,6 +281,7 @@ export class Collab {
           doc: document,
           role: "server",
           debounceMs: opts.materializeDelay ?? 120,
+          minGapMs: opts.materializeGap ?? MATERIALIZE_GAP_MS,
           // Geräte, die an diesem Dokument hängen (Awareness `node`): ihr Text kommt über Yjs, nicht über Records.
           // Es zählen nur die Geräte dessen, der gerade pusht: Sonst könnte ein Gast sich als Gerät eines anderen
           // ausgeben, und dessen Änderungen gälten als veraltet.
