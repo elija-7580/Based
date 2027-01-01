@@ -304,6 +304,12 @@
 .dbui-row-status { flex: none; display: inline-flex; padding: var(--space-1); margin: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-pill); background: transparent; }
 .dbui-row-status:not(:disabled):hover { background: var(--selected); }
 .dbui-cell.title.done { color: var(--muted); }
+/* Unterzeilen (1.1.2027): je Ebene um den Platz des Pfeils eingerückt; ohne Unterzeilen bleibt der Platz leer, damit Namen
+   derselben Ebene auf einer Linie stehen. */
+.dbui-sub { flex: none; width: var(--space-5); margin-inline-end: calc(-1 * var(--space-1)); display: inline-flex; justify-content: center; }
+.dbui-sub-toggle { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--muted); }
+.dbui-sub-toggle::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1)); }
+.dbui-sub-toggle:hover { background: var(--selected); color: var(--ink); }
 .dbui-group-icon { display: inline-flex; color: var(--muted); line-height: 1; }
 .dbui-group-head, .dbui-tab { user-select: none; -webkit-user-select: none; }
 .dbui-count { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); font-variant-numeric: tabular-nums; }

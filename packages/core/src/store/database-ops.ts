@@ -638,8 +638,14 @@ export function linkMirrors(store: WorkspaceStore, rowID: string, tx: Tx) {
   for (const p of db.properties) {
     const mirror = p.type === "relation" ? mirrorOf(store, db.id, p.id)?.id : undefined;
     if (!mirror) continue;
+    const single = mirrorOf(store, db.id, p.id)?.relation?.limitOne === true;
     for (const t of relationIDs(row.values?.[p.id])) {
       if (tx.block(t)?.parent !== "d:" + p.relation!.databaseID) continue;
+      // „Limit to 1 page“ auf der Gegenseite: Eine Kopie nimmt dem Original sein Ziel nicht weg, sie lässt es los.
+      if (single && relationIDs(tx.block(t)!.values?.[mirror]).some((x) => x !== rowID)) {
+        tx.update(rowID, (b) => setRowValue(b, p.id, pv("relation", relationIDs(b.values?.[p.id]).filter((x) => x !== t))));
+        continue;
+      }
       tx.update(t, (b) => {
         const ids = relationIDs(b.values?.[mirror]);
         if (!ids.includes(rowID)) setRowValue(b, mirror, pv("relation", [...ids, rowID]));
@@ -1212,6 +1218,7 @@ export function forgetProperty(view: DatabaseView, propertyID: string) {
   if (view.datePropertyID === propertyID) delete view.datePropertyID;
   if (view.endDatePropertyID === propertyID) delete view.endDatePropertyID;
   if (view.mapPropertyID === propertyID) delete view.mapPropertyID;
+  if (view.subItemsPropertyID === propertyID) delete view.subItemsPropertyID;
   if (view.calculations) delete view.calculations[propertyID];
   if (view.filter) view.filter = filterRemovingProperty(view.filter, propertyID);
   if (view.chart?.xPropertyID === propertyID) delete view.chart.xPropertyID;

@@ -63,8 +63,10 @@ Tickets · [#603](https://github.com/elija-7580/Based/issues/603) · [#665](http
 ## Datenbanken
 
 Einträge, Eigenschaften, Relationen und Rollups bearbeiten. Ansichten sortieren, filtern, gruppieren und in Seiten einbetten.
+Unterzeilen einer Tabelle stehen eingerückt unter ihrer Oberzeile (Schalter „Show sub-items“, „Add sub-item“ im Zeilenmenü, ⌥→ und ⌥←).
+Das gilt für Tabellen am Rechner und im Web. Board, Liste, Galerie und das Telefon zeigen dieselben Zeilen flach.
 
-Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
+Einstieg und Belege · [database-ui](../../packages/database-ui) · [database-views.spec.ts](../../apps/web/e2e/database-views.spec.ts) · [database-relations.spec.ts](../../apps/web/e2e/database-relations.spec.ts) · [sub-items.spec.ts](../../apps/web/e2e/sub-items.spec.ts) · [database-inline.spec.ts](../../apps/web/e2e/database-inline.spec.ts) · [database-columns.spec.ts](../../apps/web/e2e/database-columns.spec.ts) · [database-order.spec.ts](../../apps/web/e2e/database-order.spec.ts) · [property-records.spec.ts](../../apps/web/e2e/property-records.spec.ts)
 
 Tickets · [#644](https://github.com/elija-7580/Based/issues/644) · [#645](https://github.com/elija-7580/Based/issues/645) · [#666](https://github.com/elija-7580/Based/issues/666)
 

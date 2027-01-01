@@ -272,6 +272,8 @@ export const databaseView = z.looseObject({
   showTitle: z.boolean().optional(),
   /** Board: Swimlanes – Zeilen des Boards nach dieser Property (11.12.2026, Tasks wie Macro); fehlt = keine. */
   swimlanePropertyID: z.string().optional(),
+  /** Tabelle: Unterzeilen unter ihrer Oberzeile – Spalte „Sub-items“ einer Relation auf die Datenbank selbst (1.1.2027, store/sub-items.ts); fehlt = flach. */
+  subItemsPropertyID: z.string().optional(),
   loadLimit: int.optional(), chart: chartConfig.optional(), mapPropertyID: z.string().optional(), mapHeight: z.string().optional(),
   dashboard: dashboardConfig.optional(), widgetOf: recordID.optional(), sortKey: z.string(),
   createdAt: swiftDate, updatedAt: swiftDate, stamp,

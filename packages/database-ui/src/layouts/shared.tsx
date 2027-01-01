@@ -89,10 +89,10 @@ export function sortedNote(store: WorkspaceStore, db: Database, view: DatabaseVi
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: string }) {
   const { store, db, scope, engine } = useDB();
-  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }) => {
+  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }, extra?: Record<string, PropertyValue>) => {
     if (hasAppRows(store, db)) return undefined;
     const shown = scoped(view, scope);
-    const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID, lane),
+    const id = addRow(store, db.id, { values: { ...newRowValues(db, shown, groupProperty(db, view), groupID, lane), ...extra },
       ...(option && ("title" in option ? option : { position: option })) });
     if (id) engine.keep(shown, id);
     return id;
@@ -154,7 +154,7 @@ const WAITS_SHOWN = 4;
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Zeile öffnet überall dieses Menü (auch in der Tabelle). Wie in
 // Linear und Notion setzt man dort Status, Priorität und andere Auswahl-Felder direkt, ohne die Zelle zu treffen –
 // Unterseite im selben Menü (Pfeil, „Back“), höchstens vier Felder, die Reihenfolge der Datenbank.
-export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; onClose: () => void }) {
+export function RowMenu({ row, anchor, onClose, onAddSubItem }: { row: Block; anchor: Anchor; onClose: () => void; /** Tabelle mit Unterzeilen: eine unter dieser anlegen. */ onAddSubItem?: (() => void) | undefined }) {
   const { store, db, onOpenPage, locked, rowActions } = useDB();
   const shared = rowActions?.menu?.(row.id) ?? [];
   const [sub, setSub] = useState<string | undefined>(undefined);
@@ -219,6 +219,7 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
       {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (
         <>
+          {onAddSubItem && <MenuItem icon={<Icon name="plus" />} testID="row-add-sub-item" onClick={() => { onClose(); onAddSubItem(); }}>Add sub-item</MenuItem>}
           {!hasAppRows(store, db) && <>
             <MenuItem icon={<Icon name="copy" />} onClick={() => { withRowContents(store, [row.id], () => duplicateRow(store, row.id)); onClose(); }}>Duplicate</MenuItem>
             <MenuSeparator />

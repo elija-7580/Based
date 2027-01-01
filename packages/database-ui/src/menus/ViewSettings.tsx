@@ -4,11 +4,12 @@ import { useContext, useRef, useState } from "react";
 import { CHART_THEMES } from "../layouts/Chart.js";
 import {
   CALENDAR_PROPERTY_TYPES, DASHBOARD_COLUMNS, PROPERTY_TYPE_LABELS, TIMELINE_SCALES, calendarDateProperty, addDashboardWidget, deleteView, duplicateView, placeProperty, removeDashboardWidget,
-  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setSwimlanes, setPropertyVisible,
+  renameView, setAllPropertiesVisible, setDashboardWidgetWidth, setDatabaseLocked, setGroupBy, setSubItems, setSwimlanes, setPropertyVisible, subItemsOf,
   setViewType, updateChart, updateView, visiblePropertyIDs, valueCase, WIDGET_TYPES,
   type DatabaseView,
 } from "@based/core";
 import { InlineView, useDB } from "../context.js";
+import { hasAppRows } from "../logic/appRows.js";
 import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
@@ -400,6 +401,7 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
               {t !== "chart" && (
                 <section className="dbui-config-section" aria-label="Display">
                   {t === "table" && <Toggle label="Wrap all content" checked={view.wrapCells === true} onChange={(on) => updateView(store, view.id, (v) => { if (on) v.wrapCells = true; else delete v.wrapCells; }, "Wrap cells")} />}
+                  {t === "table" && !hasAppRows(store, db) && <Toggle label="Show sub-items" checked={subItemsOf(db, view) !== undefined} onChange={(on) => setSubItems(store, view.id, on)} />}
                   {inline && <Toggle label="Show database title" checked={view.showTitle !== false} onChange={(on) => updateView(store, view.id, (v) => { if (on) delete v.showTitle; else v.showTitle = false; }, "Database title")} />}
                   <Toggle label="Show page icon" checked={view.showIcons !== false} onChange={(on) => updateView(store, view.id, (v) => { if (on) delete v.showIcons; else v.showIcons = false; }, "Icons")} />
                   <label className="dbui-field"><span className="dbui-field-label">Open pages in</span>

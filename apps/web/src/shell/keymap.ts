@@ -228,6 +228,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.done", action: "done", label: "Mark the selected rows done", keys: ACTION_KEYS.done, scope: "database", group: "Database table" },
   { id: "db.duplicate", label: "Duplicate the row (or the selected rows), or fill down the selected cells", keys: "Mod+D", scope: "database", group: "Database table" },
   { id: "db.delete", label: "Delete the row (or the selected rows)", keys: "Mod+Backspace", scope: "database", group: "Database table" },
+  { id: "db.subItems", label: "Show or hide sub-items, then go to the parent item", keys: "Alt+ArrowRight / Alt+ArrowLeft", scope: "database", group: "Database table" },
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
 
