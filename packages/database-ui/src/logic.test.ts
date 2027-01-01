@@ -11,7 +11,7 @@ import {
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
 import { columnWidth, fillWidths, fitColumns, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, subKey, taskWidths } from "./logic/layout.js";
-import { defaultIsAgentEdit, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, withDate } from "./logic/values.js";
+import { defaultIsAgentEdit, editedTitle, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, webHref, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 
 const stamp = { millis: 1, counter: 0, node: "x" };
@@ -246,6 +246,17 @@ describe("Werte der Editoren", () => {
     expect(editText(row("1", { tx: v }), text)).toBe("see [Trip](based://page/P1)!");
     // andere Typen und der Titel bleiben reiner Text
     expect(parseTextInput("title", "[Trip](based://page/P1)")).toEqual(pv("text", "[Trip](based://page/P1)"));
+  });
+  it("Issue 677: eine Textzelle behält Formatierung und Links außerhalb der Änderung, ebenso ein Titel", () => {
+    const old = [{ t: "Has a " }, { t: "map", m: { b: true } }, { t: ", see " }, { t: "site", m: { link: "https://example.com" } }];
+    expect(parseTextInput("text", "Has no map, see site", undefined, old)).toEqual(pv("text", [{ t: "Has no " }, ...old.slice(1)]));
+    expect(parseTextInput("text", "", undefined, old)).toBeNull();
+    const row = { text: [{ t: "Loud", m: { b: true } }, { t: " one" }] } as never;
+    expect(editedTitle(row, "Loud two")).toEqual([{ t: "Loud", m: { b: true } }, { t: " two" }]);
+    expect(editedTitle({ text: "a" } as never, "b")).toBe("b");
+  });
+  it("Links im Text: nur Web, Mail und Telefon", () => {
+    expect([webHref("example.com/a"), webHref("https://a.b"), webHref("mailto:a@b.c"), webHref("javascript:alert(1)"), webHref(" data:text/html,x")]).toEqual(["https://example.com/a", "https://a.b", "mailto:a@b.c", undefined, undefined]);
   });
 
   it("Datum: Input ↔ Swift-Datum (UTC), Ende an/aus", () => {

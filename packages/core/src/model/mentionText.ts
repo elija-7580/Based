@@ -6,6 +6,8 @@
 // niemand die Form kennt. Hier steht die eine Stelle, die diese Form schreibt und liest (vorher apps/web
 // shell/composeMention.ts). Rein, ohne DOM.
 import type { RichText, TextRun } from "./records.js";
+import { editPlainText } from "../editor/commands/text.js";
+import { PLAIN, runsOf, toRichText, type Run } from "../interop/runs.js";
 import { objectLink, parseObjectLink, type ObjectLinkRef } from "./objectLink.js";
 
 /** Hat gerade jemand ein @ an einer Wortgrenze getippt (nicht eingefügt, nicht in einer Adresse)? */
@@ -41,11 +43,17 @@ export function mentionPlain(text: string): string {
 /** Ein Stück Text oder ein Verweis auf ein Ding, in Lesereihenfolge. */
 export type MentionPart = { text: string; link?: undefined } | { text: string; link: string; ref: ObjectLinkRef };
 
-const linkOf = (run: TextRun): string | undefined => {
+const linkOf = (run: Pick<TextRun, "m"> & { mention?: unknown }): string | undefined => {
   const marked = run.m?.link;
   if (typeof marked === "string") return marked;
-  const mention = (run.mention as { link?: { _0?: unknown } } | undefined)?.link?._0;
-  return typeof mention === "string" ? mention : undefined;
+  const mention = run.mention as { link?: { _0?: unknown }; page?: { _0?: unknown } } | undefined;
+  // `page`: so steht eine Seite im Text einer Seite und in einer Zelle, die aus einer einfachen Tabelle kommt (#677).
+  if (typeof mention?.page?._0 === "string") return objectLink({ type: "page", id: mention.page._0 });
+  return typeof mention?.link?._0 === "string" ? mention.link._0 : undefined;
+};
+const refOf = (run: Pick<TextRun, "m"> & { mention?: unknown }): ObjectLinkRef | undefined => {
+  const link = linkOf(run);
+  return link?.startsWith("based:") ? parseObjectLink(link) : undefined;
 };
 
 /**
@@ -73,7 +81,7 @@ export function mentionParts(value: RichText | undefined): MentionPart[] {
   if (value === undefined) return parts;
   if (typeof value === "string") { plain(value); return parts; }
   for (const run of value) {
-    const link = linkOf(run), ref = link?.startsWith("based:") ? parseObjectLink(link) : undefined;
+    const ref = refOf(run);
     if (ref && run.t) parts.push({ text: run.t, link: objectLink(ref), ref });
     else plain(run.t ?? "");
   }
@@ -90,7 +98,7 @@ export function mentionSource(value: RichText | undefined): string {
   if (value === undefined) return "";
   if (typeof value === "string") return value;
   return value.map((run) => {
-    const link = linkOf(run), ref = link?.startsWith("based:") ? parseObjectLink(link) : undefined;
+    const ref = refOf(run);
     return ref && run.t ? token(run.t, objectLink(ref)) : run.t ?? "";
   }).join("");
 }
@@ -103,4 +111,48 @@ export function mentionValue(text: string): RichText {
   const parts = mentionParts(text);
   if (!parts.some((p) => p.link !== undefined)) return text;
   return parts.map((p): TextRun => (p.link === undefined ? { t: p.text } : { t: p.text, m: { link: p.link } }));
+}
+
+/** Läufe eines Textwerts für die Anzeige: Verweise in der Klartextform sind eigene Läufe mit Link, der Rest bleibt. */
+export function mentionRuns(value: RichText | undefined): Run[] {
+  return runsOf(value).flatMap((run) => {
+    if (run.mention !== undefined || run.eq !== undefined || run.m.link) return [run];
+    const out: Run[] = [];
+    let last = 0;
+    for (const found of readMentions(run.t)) {
+      if (found.start > last) out.push({ ...run, t: run.t.slice(last, found.start) });
+      out.push({ t: found.label, m: { ...run.m, link: objectLink(found.ref) } });
+      last = found.end;
+    }
+    if (last < run.t.length) out.push({ ...run, t: run.t.slice(last) });
+    return out;
+  });
+}
+
+/** Adresse, die ein Lauf öffnet: Link oder erwähntes Ding. */
+export const runLink = (run: Run): string | undefined => linkOf(run);
+
+/**
+ * Was ein Textfeld aus `mentionSource(old)` gemacht hat, als Wert: Nur die geänderte Stelle ist neu, Formatierung, Links
+ * und Erwähnungen davor und dahinter bleiben (#677; vorher machte jede Änderung aus der Zelle reinen Text).
+ */
+export function editMentions(old: RichText | undefined, next: string): RichText {
+  const kept = new Map<string, Run>();
+  const source = runsOf(old).map((run): Run => {
+    const ref = refOf(run);
+    if (!ref) return run;
+    const t = token(run.t, objectLink(ref));
+    kept.set(t, run);
+    const m = { ...run.m };
+    delete m.link;
+    return { t, m: Object.keys(m).length ? m : PLAIN };
+  });
+  const runs = editPlainText(source, next).flatMap((run) => {
+    if (run.mention !== undefined || run.eq !== undefined) return [run];
+    return mentionRuns([{ t: run.t, m: run.m }]).map((r) => {
+      const ref = refOf(r);
+      return (ref && !run.m.link && kept.get(token(r.t, objectLink(ref)))) || r;
+    });
+  });
+  return toRichText(runs);
 }

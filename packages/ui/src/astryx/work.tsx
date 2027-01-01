@@ -57,6 +57,11 @@ export function BasedRestingTool({ label, tooltip, icon, onClick, className }: {
   return <button type="button" className={className} aria-label={label} aria-description={tooltip} onClick={onClick}>{icon}</button>;
 }
 
+/** Pfeil in einer Tabellenzeile, der die Zeilen darunter zeigt oder verbirgt. Leicht wie `BasedRestingTool`; die Tastatur bedient ihn über das Raster. */
+export function BasedRowToggle({ open, label, tooltip, icon, onToggle, className }: { open: boolean; label: string; tooltip: string; icon: ReactNode; onToggle: () => void; className: string }) {
+  return <button type="button" className={className} tabIndex={-1} aria-expanded={open} aria-label={label} data-tip={tooltip} onClick={(e) => { e.stopPropagation(); onToggle(); }}>{icon}</button>;
+}
+
 export function BasedDialogFooter({ children }: { children: ReactNode }) {
   return <HStack className="based-dialog-footer" gap={2} wrap="wrap" hAlign="end">{children}</HStack>;
 }
