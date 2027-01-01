@@ -724,7 +724,7 @@ test("/drawing legt den Zeichenblock an, „Open as board“ öffnet ihn als vol
   const b = (await block.getByTestId("board").boundingBox())!;
   await block.getByTestId("board").focus();
   await page.keyboard.press("p");
-  await stroke(page, curve(b.x + b.width / 2 - 60, b.y + b.height / 2, 120, 20));
+  await stroke(page, curve(b.x + b.width / 2 - 60, b.y + b.height / 2, 8));
   await expect(block.getByTestId("board")).toHaveAttribute("data-objects", "1");
   await page.mouse.move(0, 0);
   const open = block.getByRole("button", { name: "Open as board" });
