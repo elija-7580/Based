@@ -26,28 +26,50 @@ case "$mode" in
 esac
 corepack enable >/dev/null 2>&1 || true
 pnpm install --frozen-lockfile
-pnpm -r typecheck
-pnpm lint
 # Die Update- und Release-Tests führen Linux-Skripte aus (u. a. stat -c, date -d und flock).
 # Unter macOS die Homebrew-Werkzeuge nur für diese Testphase vorziehen.
 test_path="$PATH"
 if [[ "$OSTYPE" == darwin* ]] && brew_prefix="$(brew --prefix 2>/dev/null)"; then
   test_path="$brew_prefix/opt/coreutils/libexec/gnubin:$brew_prefix/opt/flock/bin:$brew_prefix/opt/curl/bin:$PATH"
 fi
-# BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
-PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs
-node ci/design-guard.mjs --base origin/main
-# Die Pakete laufen parallel. Auf kleinen Maschinen konkurrieren sonst mehrere volle Worker-Pools.
-export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}"
+# Typen und die übrigen schnellen Prüfungen laufen in zwei Spuren nebeneinander. Beide laufen zu Ende: ein Durchgang
+# nennt alle Fehler dieser Stufe, nicht nur den ersten.
+types() { pnpm -r --no-sort --no-bail --workspace-concurrency=4 typecheck; }
+guards() {
+  local failed=0
+  pnpm lint || failed=1
+  # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
+  PATH="$test_path" node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/release.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs || failed=1
+  node ci/design-guard.mjs --base origin/main || failed=1
+  return "$failed"
+}
+types_log="$(mktemp "${TMPDIR:-/tmp}/based-types.XXXXXX")"
+types >"$types_log" 2>&1 & types_pid=$!
+trap 'kill "$types_pid" 2>/dev/null || true; rm -f "$types_log"' EXIT
+static_failed=0
+guards || { echo "FEHLER: Lint, CI-Skripte oder Design-Wächter (siehe oben)" >&2; static_failed=1; }
+types_failed=0
+wait "$types_pid" || types_failed=1
+cat "$types_log"
+(( types_failed == 0 )) || { echo "FEHLER: typecheck (siehe oben)" >&2; static_failed=1; }
+(( static_failed == 0 )) || exit 1
+# Wie in der CI ein gemeinsamer Vorrat an Prozessen für alle Pakete. Die Hälfte der Kerne lässt Platz für parallele
+# Arbeitsordner; VITEST_MAX_WORKERS geht vor.
+if [[ -z "${VITEST_MAX_WORKERS:-}" ]]; then
+  cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+  export VITEST_MAX_WORKERS=$(( cores > 5 ? cores / 2 : 2 ))
+fi
 # Mehr Platz für kurzlebige Objekte in großen Fixtures. Explizite V8-Optionen gehen vor.
 if [[ "${NODE_OPTIONS:-}" != *max-semi-space-size* ]]; then
   export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=64"
 fi
-pnpm -r test
+pnpm test:unit
 # BSD-30: dieselben Tests noch einmal im neuen Format (Spalten als eigene Records).
-BASED_PROPERTY_RECORDS=1 pnpm -r test
+BASED_PROPERTY_RECORDS=1 pnpm test:unit
 # ADR 0017 Stufe B: Kern, Sync, Web-Worker und Server noch einmal mit Laden nach Bedarf (Gerüst im Speicher, Inhalt aus der Datei).
-BASED_LAZY_STORE=1 pnpm --filter @based/core --filter @based/sync --filter @based/web --filter @based/server test
+BASED_LAZY_STORE=1 pnpm test:unit --project @based/core --project @based/sync --project @based/web --project @based/server
+# Desktop, Mobile und Website (node --test) kennen keines der Datenformate: ein Durchgang genügt.
+pnpm test:node
 pw() { CI=1 pnpm --filter @based/web exec playwright test --trace off "$@"; }
 case "$mode" in
   --fast)
