@@ -75,6 +75,27 @@ export function followUpSince(store: WorkspaceStore, nowMs = toMs(store.now())):
   return earliest;
 }
 
+/** A follow-up that still waits for a reply. Contact, purpose, source and draft stay out on purpose. */
+export interface FollowReminder { taskRowID: string; title: string; dueMs: number; /** Due now, outside the quiet hours. */ due: boolean }
+
+const isQuiet = (store: WorkspaceStore, nowMs: number): boolean => {
+  const c = getRecord<ScheduleData>(store, SCHEDULE_TYPE, CHECK_IN_ID)?.data;
+  return !inHours(c?.checkIn ?? CHECK_IN_DEFAULT, nowMs, c?.timeZone);
+};
+
+/** Read from workspace records only, without mail or chat. Undefined for everyone but the owner, who cannot tell what ended. */
+export function followReminders(store: WorkspaceStore, nowMs: number): FollowReminder[] | undefined {
+  if (!ownsWorkspace(store)) return undefined;
+  const quiet = isQuiet(store, nowMs);
+  let received: ReturnType<typeof acknowledgements> | undefined;
+  const reminders = [...savedAgreements(store)].flatMap(({ taskRowID, follow: f }): FollowReminder[] => {
+    const row = f?.state === "waiting" ? openTask(store, taskRowID) : undefined;
+    if (!f || !row || (received ??= acknowledgements(store, nowMs)).answered(taskRowID, f)) return [];
+    return [{ taskRowID, title: row.title, dueMs: f.dueMs, due: f.dueMs <= nowMs && !quiet }];
+  });
+  return reminders.sort((a, b) => a.dueMs - b.dueMs || (a.taskRowID < b.taskRowID ? -1 : 1));
+}
+
 interface Collected { groups: Map<string, BriefingItem[]>; origins: Map<BriefingItem, string>; loose: BriefingItem[] }
 
 /** A message linked to several tasks is checked against each of them and stays marked as ambiguous. */
@@ -185,8 +206,7 @@ const awaiting = (q: DeadlineConflict): DeadlineConflict => ({
  * the workspace owner are deliberately absent. */
 export function commitmentStates(store: WorkspaceStore, sources: readonly BriefingSource[], nowMs: number): CommitmentState[] {
   if (!ownsWorkspace(store)) return [];
-  const c = getRecord<ScheduleData>(store, SCHEDULE_TYPE, CHECK_IN_ID)?.data;
-  const quiet = !inHours(c?.checkIn ?? CHECK_IN_DEFAULT, nowMs, c?.timeZone);
+  const quiet = isQuiet(store, nowMs);
   const channels = sources.filter(isChannel);
   const { groups, origins, loose } = collect(channels, nowMs);
   for (const a of savedAgreements(store)) if (a.follow && !groups.has(a.taskRowID)) groups.set(a.taskRowID, []);
@@ -291,9 +311,15 @@ function followLine(f: FollowUpState): string {
     (f.review ? " Possible replies " + JSON.stringify(f.review.evidence.map(i => i.href)) + ". Ask whether one of them is the reply. Review key " + f.review.key + "." : "");
 }
 
+const linePrefix = (s: { title: string; taskRowID: string }): string => "- " + JSON.stringify(s.title.slice(0, 160)) + " (row id: " + s.taskRowID + ") ";
+
+/** For readers without mail and chat: that a follow-up is due, but nothing about the contact, purpose or draft. */
+export const reminderLines = (reminders: readonly FollowReminder[]): string[] =>
+  reminders.map(r => linePrefix(r) + "Follow-up due. Reply status unknown, because mail and chat were not checked here.");
+
 export function commitmentLines(states: readonly CommitmentState[]): string[] {
   return states.flatMap(s => {
-    const prefix = "- " + JSON.stringify(s.title.slice(0, 160)) + " (row id: " + s.taskRowID + ") ";
+    const prefix = linePrefix(s);
     const q = s.conflict, f = s.followUp;
     return [
       ...(q ? [prefix + conflictLine(q)] : []),

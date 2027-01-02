@@ -624,6 +624,15 @@ Adressen und Kontonamen fremder Nachrichten werden weiterhin nicht gespeichert, 
 Ausgangsnachricht. Ohne diese Felder gilt der bisherige Ablauf. Es gibt keine Migration. Ältere Clients
 behalten die Felder beim Schreiben bei und zeigen den Standardentwurf.
 
+`follow.crm` (`true`, optional) hält fest, dass `contact` beim Anlegen eine Person aus „People“ war. Fehlt diese
+Person später oder ist sie archiviert, bereitet Based nichts mehr vor und nimmt keine Bestätigung an. Ohne das
+Feld gilt das nur, solange die Person archiviert ist oder im Papierkorb liegt.
+
+Ein fälliges Nachfassen legt im Eingang einen `notification`-Record der vorhandenen Art `due` an. Das optionale
+`followUpDueMs` nennt die Fälligkeit in Unix-Millisekunden und steht auch in der abgeleiteten Kennung. Der Record
+enthält den Titel der Aufgabe, aber weder Kontakt noch Deal, Zweck, Entwurf oder Nachricht. Ältere Apps zeigen ihn
+als fällige Aufgabe und können ihn als erledigt ablegen. Es gibt keine Migration.
+
 ### Lesestand des Tagesbriefings · 31.12.2026
 
 Ein erfolgreicher Hauptgesprächs- oder Check-in-Lauf kann im vorhandenen Run-Record ein optionales

@@ -17,7 +17,8 @@ export const commitmentTool: ToolDef = {
     name: "manage_commitment",
     description: "Only in the main conversation, after the user's explicit choice. Resolve a deadline conflict or manage an agreed follow-up. Never sends a message. Use confirm_sent only when the user explicitly confirms having sent the follow-up and agrees to the next waiting period. A draft, app launch or failure is never confirmation. Use discard with the current key to remove the draft without changing the reminder. Pause stops reminders until rescheduled. Undo restores the previous deadline decision. If a question lists several proposed dates, pass the chosen day with accept. " +
       "Before follow, agree on the person, the purpose and the waiting period, and optionally a deal, source message, channel and template. If several people share a name, ask which one. If the deal already has a next step, mention it and change it only after asking. " +
-      "Use edit to keep the user's own draft text, details to change purpose, deal, template or channel, and not_reply once the user says that the listed messages are not the reply.",
+      "Use edit to keep the user's own draft text, details to change purpose, deal, template or channel, and not_reply once the user says that the listed messages are not the reply. " +
+      "After details the key is new, so show the follow-up again before edit, discard or confirm_sent. If the linked person was removed, use done and then follow with another person.",
     inputSchema: obj({
       id: str("Task row ID from Daily Home"),
       op: { type: "string", enum: ["resolve", "follow", "snooze", "discard", "edit", "details", "not_reply", "confirm_sent", "pause", "answered", "done", "undo"] },

@@ -23,6 +23,8 @@ const follow = z.looseObject({
   sinceMs: z.number(), dueMs: z.number(), channels: z.array(z.string()), runID: z.string().optional(),
   discardedAtDueMs: z.number().optional(),
   contact: z.string().optional(), project: z.string().optional(), period: z.string().optional(), thread: z.string().optional(),
+  // The contact was a live CRM person at the start. If that person is missing later, nothing is prepared for them.
+  crm: z.boolean().optional(),
   // Opaque hash of the source message. Its address stays in the source.
   origin: z.string().optional(),
   purpose: z.string().optional(), deal: z.string().optional(), template: z.string().optional(), channel: z.string().optional(),

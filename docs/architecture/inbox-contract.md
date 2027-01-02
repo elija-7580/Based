@@ -12,6 +12,7 @@ Vier Eingänge zeigen dasselbe Ereignis bis zu dreimal:
 | Lauf wartet auf Freigabe | `needsYou` | Regel `run-needs` | Lauf `needsYou` | – |
 | Hauptagent fragt nach | `taskQuestion` | Regel `task` | – | Auftrag `question`/`proposal` |
 | Zeile fällig | `due` | Regel `due` | – | – |
+| Nachfassen fällig | `due` mit `followUpDueMs` | – | – | – |
 | Lauf gescheitert | `runFailed`/`routineFailed` | Regel `run-failed` („Try again“) | – | – |
 
 ## Vertrag
@@ -49,6 +50,9 @@ Nur über echte Quell-IDs, nie über Titel:
 - Regel-Vorschläge zu einer fälligen Zeile gehören zur Fälligkeits-Meldung mit demselben `target.id` (Zeilen-ID).
 - Eine Aufgabe „In review“ mit fertigem Lauf ist ein Eintrag `review:<rowID>`; die „fertig“-Meldungen ihrer Läufe
   gehen darin auf.
+- Ein fälliges Nachfassen trägt denselben `key` (`row:<Zeilen-ID>`) wie die Fälligkeit seiner Aufgabe. „For you“ und
+  Home zeigen dafür eine Zeile. Steht die Aufgabe bereits als fällig im Eingang, entsteht keine zweite Meldung.
+  Wird die Aufgabe erst nach dem Nachfassen fällig, liefert `inboxItems` beide Ereignisse.
 - „Try again“-Vorschläge zu gescheiterten Läufen bleiben eigene Einträge (Gruppe suggestions): sie sind ein Angebot,
   kein Ereignis.
 

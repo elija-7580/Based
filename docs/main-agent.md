@@ -88,6 +88,15 @@ verwerfen. Abwesenheitsnotizen und andere Themen beenden das Warten nicht. Bei e
 bleibt der Status unbekannt, bis der Nutzer sie als Antwort bestätigt oder ausschließt. Trifft eine Antwort
 nach dem Bearbeiten ein, gilt der Entwurf als veraltet. Based versendet dabei nichts.
 
+Bestätigen, Bearbeiten und Verwerfen gelten nur für den Stand, den der Nutzer gesehen hat. Ändern sich Kanal,
+Deal, Kontakt, Ausgangsnachricht, Zweck oder Text, zeigt Based das Nachfassen erneut. Ist die verknüpfte Person
+archiviert oder gelöscht oder gehört der Deal zu jemand anderem, gibt es weder Entwurf noch Bestätigung.
+Pausieren, Beenden und ein anderer Deal bleiben möglich.
+
+Ein fälliges Nachfassen erscheint einmal in „For you“ und einmal im Briefing. Ist die Aufgabe selbst schon
+fällig, bleibt es bei ihrer Zeile. Der Eintrag nennt nur die Aufgabe. Er verschwindet, sobald Based eine Antwort
+gelesen hat oder der Nutzer pausiert, verschiebt, den Versand bestätigt oder beendet.
+
 Unter „Memory“ lassen sich Titel und einfacher Text ändern. „Open“ öffnet formatierte Inhalte.
 „Forget“ verschiebt die Erinnerung in den Papierkorb, „Undo“ stellt sie wieder her. Sobald das
 Leserecht für einen Beleg entfällt, darf die Erinnerung nicht in den automatischen Kontext gelangen.

@@ -41,6 +41,12 @@ describe("For you without a model", () => {
     expect(forYouRows(list)).toHaveLength(2);
     expect(inboxRows(list)[0]?.items).toHaveLength(2);
   });
+
+  it("shows a due follow-up and its due task as one row without raising the number", () => {
+    const list = [note("due", 1, "row:a"), note("due", 2, "row:a"), note("due", 3, "row:b")];
+    expect(forYouRows(list).map(r => r.key)).toEqual(["row:b", "row:a"]);
+    expect(forYouCount(list)).toBe(0);
+  });
 });
 
 it("keeps the same question and approval in Agents and Needs you after newer updates", () => {

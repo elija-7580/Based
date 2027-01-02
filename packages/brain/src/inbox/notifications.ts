@@ -26,9 +26,10 @@ export const NOTIFICATION_TYPE = "notification";
  * Offene Aufzählung (neue Arten kommen dazu, ältere Apps zeigen sie als „Update“):
  * runFinished/runFailed – ein Agent hat eine Aufgabe beendet; needsYou – ein Lauf wartet auf eine Freigabe;
  * taskQuestion – der Hauptagent fragt nach oder schlägt einen Plan vor; routineFinished/routineFailed – Lauf einer
- * Routine; due – eine Zeile ist heute fällig oder überfällig; event – ein Termin beginnt gleich; ping – ein Agent
- * meldet sich von selbst (Werkzeug `notify_user`); mention – ein Agent hat auf eine @Erwähnung an einer Aufgabe
- * geantwortet (12.12.2026); comment – ein Gast oder Mitglied hat eine geteilte Seite kommentiert (22.12.2026).
+ * Routine; due – eine Zeile ist heute fällig oder überfällig, oder ein Nachfassen zu ihr (`followUpDueMs`, 02.01.2027);
+ * event – ein Termin beginnt gleich; ping – ein Agent meldet sich von selbst (Werkzeug `notify_user`); mention – ein
+ * Agent hat auf eine @Erwähnung an einer Aufgabe geantwortet (12.12.2026); comment – ein Gast oder Mitglied hat eine
+ * geteilte Seite kommentiert (22.12.2026).
  */
 export type NotificationKind = "capture" | "runFinished" | "runFailed" | "needsYou" | "taskQuestion" | "routineFinished" | "routineFailed" | "due" | "event" | "ping" | "mention" | "comment";
 /** unseen → seen → done; „done“ räumt die Benachrichtigung aus dem Eingang (Undo stellt den Stand davor her). */
@@ -72,6 +73,8 @@ export interface NotificationData {
   /** Ab wann sie von selbst erledigt ist (Termin vorbei), Swift-Sekunden. */
   until?: number;
   doneAt?: number;
+  /** Nur bei `due`: Nachfassen zur Aufgabe, fällig zu dieser Zeit (ms). Kontakt, Zweck und Entwurf stehen nie im Record. */
+  followUpDueMs?: number;
   /** Stand vor „done“, für Undo. */
   prev?: "unseen" | "seen";
   /** Von selbst erledigt, weil der Anlass weg ist (Zeile abgehakt, Freigabe erteilt). */
@@ -291,6 +294,20 @@ export function dueNotifications(items: readonly DueItem[], nowMs: number): Noti
   }
   return out;
 }
+
+/** Was der Eingang über ein Nachfassen wissen darf (`followReminders`). */
+export interface FollowUpDue { taskRowID: string; title: string; dueMs: number }
+
+/**
+ * Nachfassen: eine Benachrichtigung je Aufgabe und Wartezeit, in derselben Gruppe wie die fällige Zeile. Die ID trägt
+ * den genauen Zeitpunkt, damit ein am selben Tag verschobenes Nachfassen ein neuer Anlass ist.
+ */
+export const followUpNotifications = (items: readonly FollowUpDue[], databaseID: string): NotificationDraft[] => items.map((it) =>
+  draft(["due", it.taskRowID, "follow", String(it.dueMs)], {
+    kind: "due", at: fromMs(it.dueMs), key: `row:${it.taskRowID}`, followUpDueMs: it.dueMs,
+    title: "Follow-up due", subject: clip(it.title, 120), body: "Check for a reply before you write",
+    actor: { kind: "system", name: "Based" }, target: { type: "row", id: it.taskRowID, databaseID },
+  }));
 
 const clock = (ms: number) => dateText(ms, { hour: "2-digit", minute: "2-digit" });
 

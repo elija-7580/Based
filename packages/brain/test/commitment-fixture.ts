@@ -20,10 +20,10 @@ export function commitmentWorkspace(start = WEDNESDAY) {
   const store = open();
   const dbID = ensureWorkspaceTasks(store)!.databaseID;
   const date = store.databases.get(dbID)!.properties.find(p => p.type === "date" && /due/i.test(p.name))!;
-  /** An open task with Friday, Jan 1, 2027 as its deadline. */
-  const task = (title: string): string => {
+  /** An open task, by default with Friday, Jan 1, 2027 as its deadline. */
+  const task = (title: string, dueMs = FRIDAY): string => {
     const id = addRow(store, dbID, { title })!;
-    setValue(store, id, date.id, pv("date", { start: fromMs(FRIDAY), includeTime: false, remind: true }));
+    setValue(store, id, date.id, pv("date", { start: fromMs(dueMs), includeTime: false, remind: true }));
     return id;
   };
   const message = (id: string, title: string, over: Partial<BriefingItem> = {}): BriefingItem =>

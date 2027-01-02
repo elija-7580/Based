@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { derivedID, titleOf, type Block, type WorkspaceStore } from "@based/core";
-import { allPeople, dateMs, isRow, listPipelines, P, related, textOf } from "../crm/customers.js";
+import { allPeople, dateMs, isRow, listPipelines, P, PEOPLE_DB_ID, related, textOf, type PersonItem } from "../crm/customers.js";
 import type { BriefingItem, BriefingSource } from "../home/sourceState.js";
 import { classifyMessage, commitmentEvidence } from "./commitmentEvidence.js";
 import type { Follow, OpenTask } from "./commitmentRecord.js";
@@ -14,6 +14,8 @@ export const REPLY_ARRIVED = "A matching reply arrived. Any earlier draft is out
 const IGNORED_LIMIT = 50;
 const TITLE_LIMIT = 160;
 const MAIL_LINK = "based://mail/";
+/** What a draft or a confirmation refers to, besides its text and the checked channels. */
+const CONTEXT = ["channel", "deal", "contact", "origin", "thread", "project", "period", "purpose"] as const;
 
 /** What the user wants to say, to whom and where. An empty text clears a field. */
 export interface FollowDetails { purpose?: string; dealID?: string; template?: string; channel?: string }
@@ -108,11 +110,12 @@ function draftText(f: Follow, title: string): string {
   return f.template.replace(/\{(task|purpose)\}/g, (_match, name: string) => name === "task" ? title.slice(0, TITLE_LIMIT) : about);
 }
 
-/** Confirming or discarding always refers to the text and channels the user has seen. */
+/** Confirming, editing or discarding always refers to the text, recipient, deal and channels the user has seen. */
 function cycleKey(o: FollowInput, text: string): string {
   const { follow: f, row } = o;
   const own = f.purpose || f.template || editedDraft(f) !== undefined;
-  return derivedID("follow-cycle", row.taskRowID, String(f.sinceMs), String(f.dueMs), row.title,
+  const context = derivedID("follow-context", ...CONTEXT.flatMap(name => [name, f[name] ?? ""]));
+  return derivedID("follow-cycle", row.taskRowID, String(f.sinceMs), String(f.dueMs), row.title, context,
     ...[...new Set(o.channels.map(channelID))].sort(), ...(own ? [derivedID("follow-draft", text)] : []));
 }
 
@@ -121,21 +124,47 @@ function liveDeal(store: WorkspaceStore, dealID: string): Block | undefined {
   return isRow(row) && listPipelines(store).some(p => row.parent === "d:" + p.id) ? row : undefined;
 }
 
-function dealView(store: WorkspaceStore, dealID: string): FollowDeal | undefined {
-  const row = liveDeal(store, dealID);
-  if (!row) return;
+const personOf = (store: WorkspaceStore, contact: string | undefined): PersonItem | undefined =>
+  contact ? allPeople(store).find(p => scopeID(p.id) === contact) : undefined;
+
+/** A deal without a linked record fits everyone. Otherwise it must name the contact or their company. */
+function dealFits(deal: Block, contact: string | undefined, person: PersonItem | undefined): boolean {
+  const records = related(deal, P.record);
+  return !contact || !records.length || records.some(id => id === person?.companyID || scopeID(id) === contact);
+}
+
+/** An older record without `crm` may name a person the CRM never had. It only counts as removed while that person is in the Trash. */
+function personGone(store: WorkspaceStore, f: Follow, person: PersonItem | undefined): boolean {
+  if (person) return person.archived;
+  return !!f.contact && (!!f.crm || store.children("d:" + PEOPLE_DB_ID).some(id => scopeID(id) === f.contact));
+}
+
+interface LinkedRecords { person?: PersonItem; deal?: Block; /** Why nothing may be prepared or confirmed anymore. */ problem?: string }
+
+/** The records this follow-up points to, as they are now. A withdrawn person takes the deal along. */
+function linkedRecords(store: WorkspaceStore, f: Follow): LinkedRecords {
+  const person = personOf(store, f.contact);
+  if (personGone(store, f, person)) {
+    return { problem: "Reply status unknown. The linked person was archived or removed. End this follow-up and start it with another person." };
+  }
+  const found = person ? { person } : {};
+  if (!f.deal) return found;
+  const deal = liveDeal(store, f.deal);
+  if (deal && dealFits(deal, f.contact, person)) return { ...found, deal };
+  return { ...found, problem: "Reply status unknown. The linked deal is gone or belongs to someone else. Choose another deal or clear it." };
+}
+
+function dealView(store: WorkspaceStore, row: Block): FollowDeal {
   const next = textOf(row, P.next), nextMs = dateMs(row, P.nextDate);
   return { id: row.id, title: titleOf(store, row.id), ...(next ? { next } : {}), ...(nextMs === undefined ? {} : { nextMs }) };
 }
 
 /** Names and links come from the live records and readable sources, so a withdrawn source disappears here too. */
-function followView({ store, follow: f, items }: FollowInput): FollowView {
-  const person = f.contact ? allPeople(store).find(p => scopeID(p.id) === f.contact) : undefined;
-  const deal = f.deal ? dealView(store, f.deal) : undefined;
+function followView({ store, follow: f, items }: FollowInput, { person, deal }: LinkedRecords): FollowView {
   const source = f.origin ? items.find(i => threadID(i.href) === f.origin)?.href : undefined;
   return {
     ...(f.purpose ? { purpose: f.purpose } : {}), ...(f.channel ? { channel: f.channel } : {}),
-    ...(person ? { contact: { id: person.id, name: person.name } } : {}), ...(deal ? { deal } : {}), ...(source ? { source } : {}),
+    ...(person ? { contact: { id: person.id, name: person.name } } : {}), ...(deal ? { deal: dealView(store, deal) } : {}), ...(source ? { source } : {}),
   };
 }
 
@@ -161,9 +190,10 @@ export function followUpState(o: FollowInput): FollowUpState {
   const seen = verdicts(o);
   const has = (verdict: Verdict) => seen.some(s => s.verdict === verdict);
   if (has("answer")) return { ...result("answered", REPLY_ARRIVED), ...(editedDraft(f) === undefined ? {} : { outdatedDraft: true as const }) };
-  const view = followView(o);
+  const records = linkedRecords(o.store, f), view = followView(o, records);
   if (f.state === "paused") return { ...result("paused", "Follow-up paused."), ...view };
   if (nowMs < f.dueMs || o.quiet) return { ...result("waiting", "Waiting for the agreed time."), ...view };
+  if (records.problem) return { ...result("unknown", records.problem), ...view };
   const review = reviewOf(o, seen.flatMap(s => s.verdict === "uncertain" ? [s.item] : []));
   if (!isCovered(o)) return { ...result("unknown", "Reply status unknown. A channel or part of the waiting period is unavailable."), ...view, ...review };
   if (review.review || (!f.contact && !f.thread)) return { ...result("unknown", "Reply status unknown. Check the person and topic."), ...view, ...review };
@@ -182,11 +212,7 @@ function checkedText(value: string, limit: number): string {
 function checkedDeal(store: WorkspaceStore, dealID: string, contact: string | undefined): string {
   const row = liveDeal(store, dealID);
   if (!row) throw new Error("Choose a deal from this workspace.");
-  const records = related(row, P.record);
-  if (contact && records.length) {
-    const companyID = allPeople(store).find(p => scopeID(p.id) === contact)?.companyID;
-    if (!records.some(id => id === companyID || scopeID(id) === contact)) throw new Error("This deal belongs to another person or company.");
-  }
+  if (!dealFits(row, contact, personOf(store, contact))) throw new Error("This deal belongs to another person or company.");
   return row.id;
 }
 
@@ -234,6 +260,8 @@ export function startFollow(o: StartInput): Follow {
   const people = common(basis, "contactID");
   if (action.contactID === undefined && people.length > 1) throw new Error("The linked messages name several people. Choose the contact first.");
   const contact = action.contactID ?? people[0];
+  const person = contact ? allPeople(store).find(p => p.id === contact) : undefined;
+  if (person?.archived) throw new Error("Choose a person from this workspace.");
   const only = (key: ScopeKey) => { const ids = common(basis, key); return ids.length === 1 ? ids[0] : undefined; };
   const project = only("projectID"), period = only("periodID");
   const hrefs = [...new Set(basis.map(i => i.href))], threads = hrefs.filter(href => href.startsWith(MAIL_LINK));
@@ -243,7 +271,7 @@ export function startFollow(o: StartInput): Follow {
   return withDetails(store, {
     sinceMs: o.nowMs, dueMs: action.dueMs, state: "waiting", channels: [...new Set(o.sources.filter(isChannel).map(channelID))],
     ...(action.runID ? { runID: action.runID } : {}),
-    ...(!contact && thread ? { thread: threadID(thread) } : {}), ...(contact ? { contact: scopeID(contact) } : {}),
+    ...(!contact && thread ? { thread: threadID(thread) } : {}), ...(contact ? { contact: scopeID(contact) } : {}), ...(person ? { crm: true } : {}),
     ...(project ? { project: scopeID(project) } : {}), ...(period ? { period: scopeID(period) } : {}), ...(origin ? { origin: threadID(origin) } : {}),
     ...(previous?.confirmations ? { confirmations: previous.confirmations } : {}),
   }, action);

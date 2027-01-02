@@ -192,7 +192,7 @@ Entwicklungsbranch · Nachfassen im Hauptgespräch mit Kontakt, Zweck, Wartefris
 
 Konten einrichten, Nachrichten durchsuchen, markieren, beantworten, planen und nachverfolgen. Einladungen verarbeiten und Versand freigeben.
 
-Einstieg und Belege · [mail](../../apps/web/src/mail) · [mail.spec.ts](../../apps/web/e2e/mail.spec.ts) · [mail-delivery.spec.ts](../../apps/web/e2e/mail-delivery.spec.ts) · [mail-marks.spec.ts](../../apps/web/e2e/mail-marks.spec.ts) · [mail-followup.spec.ts](../../apps/web/e2e/mail-followup.spec.ts) · [mail-invite.spec.ts](../../apps/web/e2e/mail-invite.spec.ts) · [mail-approval-everywhere.spec.ts](../../apps/web/e2e/mail-approval-everywhere.spec.ts)
+Einstieg und Belege · [mail](../../apps/web/src/mail) · [mail.spec.ts](../../apps/web/e2e/mail.spec.ts) · [mail-delivery.spec.ts](../../apps/web/e2e/mail-delivery.spec.ts) · [mail-marks.spec.ts](../../apps/web/e2e/mail-marks.spec.ts) · [mail-followup.spec.ts](../../apps/web/e2e/mail-followup.spec.ts) · [mail-invite.spec.ts](../../apps/web/e2e/mail-invite.spec.ts) · [mail-approval-everywhere.spec.ts](../../apps/web/e2e/mail-approval-everywhere.spec.ts) · [follow-up-inbox.test.ts](../../packages/brain/test/follow-up-inbox.test.ts)
 
 Tickets · [#601](https://github.com/elija-7580/Based/issues/601) · [#630](https://github.com/elija-7580/Based/issues/630) · [#787](https://github.com/elija-7580/Based/issues/787) · [#835](https://github.com/elija-7580/Based/issues/835) · [#843](https://github.com/elija-7580/Based/issues/843)
 
