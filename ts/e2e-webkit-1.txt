@@ -1,61 +1,61 @@
-success a759d3e46da2d40f75e6b0cb84afdb907b88b26e
-  ✓  239 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.2s)
-  ✓  241 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.6s)
-  ✓  242 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.5s)
-  ✓  243 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.4s)
-  ✓  244 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.4s)
-  ✓  240 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (19.1s)
-  ✓  245 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.0s)
-  ✓  247 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.3s)
-  ✓  246 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (8.8s)
-  ✓  248 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.3s)
-  ✓  249 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.0s)
-  ✓  250 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.4s)
-  ✓  252 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (6.7s)
-  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  ✓  251 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (8.2s)
-  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+success 191a140c35b160f23cf80f99915568db4ad23547
+  ✓  220 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.6s)
+  ✓  219 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (4.6s)
+  ✓  221 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.1s)
+  ✓  222 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (4.2s)
+  ✓  223 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.6s)
+  ✓  224 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (3.7s)
+  ✓  225 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.6s)
+  ✓  226 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (6.3s)
+  ✓  227 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.2s)
+  ✓  229 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.5s)
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (5.8s)
+  ✓  230 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.9s)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (4.9s)
+  ✓  233 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (5.1s)
+  ✓  232 [webkit] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (10.7s)
+  ✓  234 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (6.2s)
+  ✓  236 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.5s)
+  ✓  237 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.6s)
+  ✓  238 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.8s)
+  ✓  239 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.7s)
+  ✓  235 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (22.4s)
+  ✓  240 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (4.0s)
+  ✓  242 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.6s)
+  ✓  243 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.2s)
+  ✓  241 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (10.2s)
+  ✓  245 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.8s)
+  ✓  244 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (7.2s)
+  ✓  246 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.9s)
+  ✓  247 [webkit] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (11.4s)
 
-  60 skipped
-  235 passed (9.8m)
+
+  1) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - dark 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator: getByLabel('Search options')
+    Expected: focused
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeFocused" getByLabel('Search options') with timeout 5000ms
+      - waiting for getByLabel('Search options')
+
+
+      208 |       await page.getByRole("button", { name: "Edit Tags" }).tap();
+      209 |       const options = page.getByLabel("Search options");
+    > 210 |       await expect(options).toBeFocused();
+          |                             ^
+      211 |       await page.keyboard.type("Morgen");
+      212 |       await page.getByText("Create", { exact: true }).filter({ visible: true }).first().tap();
+      213 |       await page.getByLabel("Row title").tap();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:210:29
+
+    Error Context: test-results/phone-Nachschlagen-Zeile-ä-3c119-ufgabe-abhaken---390---dark-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - dark 
+  2 skipped
+  243 passed (12.0m)
