@@ -39,7 +39,7 @@ val JsonElement?.int: Int? get() = (this as? JsonPrimitive)?.intOrNull
 private const val LEAST_WEBVIEW = 114
 
 /** Whether a web view of this version can show the workspace. One that counts differently gets to try. */
-fun drawsWorkspace(version: String?): Boolean = (version?.substringBefore('.')?.toIntOrNull() ?: return true) >= LEAST_WEBVIEW
+fun drawsWorkspace(version: String?): Boolean = (version?.substringBefore('.')?.toIntOrNull() ?: LEAST_WEBVIEW) >= LEAST_WEBVIEW
 
 /**
  * The only way between the workspace and the app. The web part talks to `window.webkit.messageHandlers`, as it does on the
