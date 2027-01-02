@@ -97,6 +97,7 @@ test("Seitenleiste: Der Sync-Status steht nur da, wenn etwas nicht stimmt, mit P
   await fresh(page);
   const status = page.getByTestId("sync-status");
   const text = status.locator(".nav-row-label");
+  await forceStatus(page, { state: "local", persistent: true }); // WebKit speichert im flüchtigen Testprofil nichts
   await expect(status).toHaveClass("sr-only"); // gespeichert: nur für Screenreader
   await expect(status).toHaveText("On this device");
   const settings = page.getByRole("button", { name: "Settings", exact: true }), before = (await settings.boundingBox())!;

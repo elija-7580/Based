@@ -36,13 +36,15 @@ export function BasedPicker({ label, options, value, onChange, defaultValue, emp
   const text = emptyLabel && value === defaultValue ? emptyLabel : pickerText(label, options, value);
   const chosen = options.find((o) => o.id === value), current = brief ? chosen : undefined, sign = chosen?.icon ?? icon;
   const tight = current?.short ?? short;
+  // The name holds what stands on the button, also in its short form: whoever says "click Ask first" means this button.
+  const name = tight && !text.includes(tight) ? `${text}, ${tight}` : text;
   const shown = tight ? <><span className="based-picker-full">{current?.label ?? text}</span><span className="based-picker-short">{tight}</span></> : current?.label;
   return (
     <span className="based-picker" data-active={active ? "" : undefined} data-testid={testID} title={brief || short || icon ? text : undefined}>
-      {systemUI() ? <SystemMenuButton label={text} variant="secondary" disabled={disabled}
+      {systemUI() ? <SystemMenuButton label={name} variant="secondary" disabled={disabled}
         entries={() => options.map((o) => ({ label: o.label, checked: o.checked ?? o.id === value, run: () => onChange(o.id), ...(o.description ? { hint: o.description } : {}), ...(o.disabled ? { disabled: true } : {}) }))}>{shown}</SystemMenuButton>
       : <DropdownMenu
-        button={{ label: text, variant: "secondary", isDisabled: disabled, ...(sign ? { icon: sign } : {}), ...(shown ? { children: shown } : {}) }}
+        button={{ label: name, variant: "secondary", isDisabled: disabled, ...(sign ? { icon: sign } : {}), ...(shown ? { children: shown } : {}) }}
         items={options.map((o) => ({
           label: o.label,
           ...(o.icon ? { icon: o.icon } : {}),

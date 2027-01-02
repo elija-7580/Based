@@ -3,8 +3,8 @@
 /* Eine Leiste (22.12.2026, elements.md „Leiste“): Kopf, Create, Bereiche mit Unterseiten, Seitenbaum, Fuß.
    Zwei Kanten für alles (01.01.2027): Jedes Zeichen steht mittig in einer Spalte von --space-5, jeder Name beginnt
    --space-2 dahinter. Das gilt für Workspace, Create, Bereiche, Seiten und die Knöpfe am Fuß. */
-.sidebar-view { --row-hover: color-mix(in srgb, var(--selected) 45%, var(--sidebar)); }
-.area-column { --row-hover: color-mix(in srgb, var(--selected) 45%, var(--bg)); }
+.sidebar-view { --row-hover: color-mix(in srgb, var(--selected) 45%, transparent); }
+.area-column { --row-hover: color-mix(in srgb, var(--selected) 45%, transparent); }
 /* Überfahren ist nur ein Hauch, gewählt ist die Fläche (Elijá, 01.01.2027: beides sah gleich aus und wuchs zu einem Klotz
    zusammen). Der durchsichtige Rand lässt zwischen zwei Flächen Luft, die Zeile bleibt zum Klicken lückenlos. */
 .sidebar-view :is(.sidebar-create, .workspace-nav .rail-btn, .tree-row), .area-column .nav-row { border: 0 solid transparent; border-block-width: 1px; background-clip: padding-box; }

@@ -275,7 +275,7 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     await startServer(port);
     for (const p of [a, b]) {
       const dialog = p.getByTestId("server-change");
-      await expect(dialog).toContainText("restored from a backup", { timeout: 60_000 });
+      await expect(dialog).toContainText("restore from a backup", { timeout: 60_000 });
       if (p === a) await looks(p, dialog);
       await dialog.getByRole("button", { name: "Merge and sync" }).click();
       await expect(dialog).toHaveCount(0);

@@ -130,7 +130,7 @@ export function BasedQuickPicker({ label, title, brief, icon, scope, value, opti
   }, [open, index, target?.id, id]);
 
   return <span className="based-quick" data-testid={testID}>
-    <button ref={trigger} type="button" className="based-quick-trigger" aria-label={label + ": " + title + ", " + scope}
+    <button ref={trigger} type="button" className="based-quick-trigger" aria-label={label + ": " + title + (brief && !title.includes(brief) ? ", " + brief : "") + ", " + scope}
       title={[title, scope, shortcut].filter(Boolean).join(" · ")} disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
       aria-controls={open ? id : undefined} onClick={() => open ? close() : show()}
       onKeyDown={e => {

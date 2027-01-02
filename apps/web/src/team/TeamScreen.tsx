@@ -26,7 +26,7 @@ import { BrainClient } from "../brain/client.js";
 import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
 import { EmptyDesk } from "../screens/Desk.js";
 import { BasedButton, BasedToolbar, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedTextArea, BasedListRow } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import "../components/backlinks.css";
@@ -117,7 +117,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   useEffect(() => { if (tab !== "squads") setRecipient((w) => (w?.at === "squads" ? undefined : w)); }, [tab]);
   const readOnly = state.status.state === "readonly";
   // Ausgefüllt wird an der Stelle der Liste, nicht in einem Fenster (Elija 22.12.2026); ein Wechsel des Reiters schließt es.
-  useEffect(() => { setEditing(undefined); }, [tab]);
+  // Noch vor dem Zeichnen: Nach dem Zeichnen schloss es ein Formular wieder, das N auf dem neuen Reiter gerade geöffnet hatte.
+  useLayoutEffect(() => { setEditing(undefined); }, [tab]);
   const form = snap && editing && FORM_TAB[editing.kind] === tab ? editing : undefined;
   const closeForm = () => setEditing(undefined);
   const assign = useCallback((to: Assignee | "auto", at: "agents" | "squads" = "agents") => {

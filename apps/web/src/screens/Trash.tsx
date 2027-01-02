@@ -51,15 +51,21 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const [emptying, setEmptying] = useState<number | undefined>();
   // Kommt eine Seite zurück, rückt eine andere unter den Zeiger: der zweite Klick eines Doppelklicks holte auch sie zurück
   // oder öffnete sie. Bis sie da ist und einen Moment danach zählt an derselben Stelle kein Klick (Tasten haben immer 0, 0).
-  const last = useRef({ x: 0, y: 0 }), calm = useRef({ until: 0, x: 0, y: 0 });
+  const last = useRef({ x: 0, y: 0 }), calm = useRef({ until: 0, x: 0, y: 0 }), turns = useRef(0);
   const again = (e: MouseEvent) => {
     const c = calm.current;
-    if (performance.now() < c.until && Math.hypot(e.clientX - c.x, e.clientY - c.y) < SAME_SPOT) { e.preventDefault(); e.stopPropagation(); }
-    else last.current = { x: e.clientX, y: e.clientY };
+    // Ein Druck auf Enter hat keine Stelle; Safari nennt trotzdem die Mitte des Knopfes.
+    const at = e.detail === 0 ? { x: 0, y: 0 } : { x: e.clientX, y: e.clientY };
+    if (performance.now() >= c.until || Math.hypot(at.x - c.x, at.y - c.y) >= SAME_SPOT) { last.current = at; return; }
+    e.preventDefault();
+    e.stopPropagation();
+    // Eine gehaltene Taste drückt weiter: Die Ruhe endet erst, wenn sie losgelassen ist.
+    calm.current = { ...c, until: Math.max(c.until, performance.now() + ASK_SETTLE_MS) };
   };
   const restoreRow = (id: string) => {
-    const mine = calm.current = { until: Infinity, ...last.current };
-    void restore([id]).finally(() => { mine.until = performance.now() + ASK_SETTLE_MS; });
+    calm.current = { until: Infinity, ...last.current };
+    const turn = ++turns.current;
+    void restore([id]).finally(() => { if (turn === turns.current) calm.current = { ...calm.current, until: performance.now() + ASK_SETTLE_MS }; });
   };
   const batch = useBatchSelection(entries.slice(0, shown).map(e => e.id));
   const restore = async (picked: string[], undo = false) => {

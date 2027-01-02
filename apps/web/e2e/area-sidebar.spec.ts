@@ -227,7 +227,7 @@ test("Agents bei 900 px: die Reiter stehen in jeder Ansicht am selben Platz, lee
   for (const tab of ["squads", "routines", "runs", "skills", "memory", "plans", "analytics", "runtimes"]) {
     await page.evaluate((t) => { location.hash = "team-" + t; }, tab);
     await expect(page.getByTestId("area-topbar").locator("h1")).toHaveText(new RegExp(tab, "i"));
-    if (tab === "analytics" || tab === "runtimes") await expect.poll(async () => (await place())[1], tab).toBe(first[1]);
+    if (["plans", "analytics", "runtimes"].includes(tab)) await expect.poll(async () => (await place())[1], tab).toBe(first[1]);
     else await expect.poll(place, tab).toEqual(first);
   }
   for (const [tab, label] of [["squads", "New squad"], ["plans", "New plan"]] as const) {

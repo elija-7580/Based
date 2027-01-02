@@ -596,7 +596,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const known = at.list === "people" ? data?.people : data?.companies;
   const showTools = listed && (!data || !!known?.length);
   // Solange der leere Bereich das Anlegen selbst anbietet, steht es nicht noch einmal im Kopf. People bietet dort am Rechner „Connect contacts…“.
-  const offered = !!data && (listed ? !known?.length && !narrowed && !archived && !readOnly && (at.list === "companies" || isPhone) : at.list === "pipelines" && !pipeline && !pipelineGone);
+  // Am Telefon stünde der Knopf bis zum Laden in der Leiste und spränge dann in die Mitte: Ein Tipp dazwischen ginge verloren.
+  const offered = !data ? isPhone : listed ? !known?.length && !narrowed && !archived && !readOnly && (at.list === "companies" || isPhone) : at.list === "pipelines" && !pipeline && !pipelineGone;
 
   const emptyList = (count: number) => {
     if (!data || count > 0) return null;
@@ -753,7 +754,9 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           <SelectionBar count={selection.ids.length} archived={archived} onMail={() => void mail()} onArchive={() => void archive()} onMerge={mergeAll} onDelete={removeAll} onClear={selection.clear}
             pipelines={[...fits.map((p) => ({ label: p.name, onSelect: () => addAll(p) })), ...(fits.length ? [{}] : []), { label: "New pipeline…", onSelect: () => setEditing({ kind: "pipeline" }) }]} />
         ) : showTools || !sideShown ? <BasedToolbar label="Contacts tools" className={"based-tools based-tools-filters cust-bar" + (sideShown ? "" : " cust-bar-under")}>
-          {sideShown ? null : <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
+          {/* Zwei Reihen Reiter mit je einem „People“ verwirren: Am Schreibtisch ist die Liste hier ein Menü. */}
+          {sideShown ? null : isPhone ? <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />
+            : <BasedPicker label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} options={LISTS} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (
               <>

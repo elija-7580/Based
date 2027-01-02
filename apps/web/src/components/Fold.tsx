@@ -9,7 +9,7 @@ import "./fold.css";
 export function Fold({ label, open, onToggle, children }: { label: string; open?: boolean; onToggle?: (open: boolean) => void; children: ReactNode }) {
   return (
     <details className="fold" open={open} onToggle={(e) => onToggle?.(e.currentTarget.open)}>
-      <summary className="t-meta"><Icon name="chevron" size={14} />{label}</summary>
+      <summary><Icon name="chevron" size={14} />{label}</summary>
       {children}
     </details>
   );
