@@ -415,3 +415,6 @@ requests. Authorization uses the authenticated device ID. A client cannot grant 
 For restricted clients, `tools/list` shows only the available commands granted to that device. Calling through
 `run_tool` checks the inner name. These clients receive no separate page resources or skill prompts. Use
 `trash_page` to request moving a page to the trash. Permanent deletion requires a separate decision.
+
+The web clipper (`apps/clipper`) is such a restricted client. Its [README](../apps/clipper/README.md) lists the commands
+it needs for each destination.

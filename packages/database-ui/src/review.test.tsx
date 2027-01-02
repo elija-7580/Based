@@ -461,3 +461,22 @@ describe("Fokus beim Öffnen", () => {
     expect(tried[0]).toBe("visible");
   });
 });
+
+describe("Issue 677: Textzelle mit Rich Text", () => {
+  const rich = [{ t: "Has a " }, { t: "map", m: { b: true } }, { t: " by " }, { t: "press", m: { link: "https://example.com/p" } }, { t: " " }, { t: "Atlas", mention: { page: { _0: "Q" } } }, { t: " bad", m: { link: "javascript:alert(1)" } }];
+  it("zeigt Formatierung, Link und Erwähnung und behält sie beim Bearbeiten", () => {
+    const m = make();
+    act(() => setValue(m.store, m.rows[0]!, "a", pv("text", rich)));
+    show(m);
+    const at = cell(m.rows[0]!, 1);
+    expect(at.textContent).toContain("Has a map by press Atlas bad");
+    expect(at.querySelector(".b")?.textContent).toBe("map");
+    // Gekürzt bleibt die Zelle auch mit Link ganz lesbar.
+    expect(at.querySelector("[data-tip]")?.getAttribute("data-tip")).toBe("Has a map by press Atlas bad");
+    expect([...at.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://example.com/p"]);
+    cellEditor(m, "a", { mentions: { href: () => "#x" } as never });
+    type(field()!, field()!.value.replace("Has a", "Had a"));
+    press(field()!, "Enter");
+    expect(text(m, m.rows[0]!, "a")).toEqual([{ t: "Had a " }, ...rich.slice(1)]);
+  });
+});

@@ -6,11 +6,11 @@
 // Der Server nimmt sie deshalb aus allem heraus, was ein Gast bekommt, und behält sie, wenn ein Gast etwas ändert.
 import type { WireRecord } from "../model/records.js";
 import { IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY } from "./importids.js";
-import { HYBRID_EDITED_KEY, HYBRID_PAGE_KEY, HYBRID_PARENT_KEY } from "./notion-hybrid/structure.js";
+import { FORMULA_VALUES_KEY, HYBRID_EDITED_KEY, HYBRID_PAGE_KEY, HYBRID_PARENT_KEY, IMPORT_TEMPLATES_KEY } from "./import-origin.js";
 import { IMPORT_SCHEMA_KEY, IMPORT_VIEWS_KEY } from "./reimport-merge.js";
 
 /** Nicht dabei: `importPending`. Danach sperrt die Oberfläche eine Seite, deren Inhalt noch kommt – auch beim Gast. */
-export const IMPORT_MARK_KEYS: readonly string[] = [IMPORT_SCHEMA_KEY, IMPORT_VIEWS_KEY, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, HYBRID_EDITED_KEY, HYBRID_PARENT_KEY, HYBRID_PAGE_KEY, "notionFormulaValues"];
+export const IMPORT_MARK_KEYS: readonly string[] = [IMPORT_SCHEMA_KEY, IMPORT_TEMPLATES_KEY, IMPORT_VIEWS_KEY, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, HYBRID_EDITED_KEY, HYBRID_PARENT_KEY, HYBRID_PAGE_KEY, FORMULA_VALUES_KEY];
 
 type Fields = Record<string, unknown>;
 

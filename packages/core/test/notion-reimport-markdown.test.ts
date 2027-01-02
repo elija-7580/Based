@@ -4,7 +4,7 @@
 // GitHub #622: „Markdown & CSV“-Export über einen Bestand, den Based vorher anders gelesen hat. Alles erfunden.
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { ImportFiles, importNotionItems, MemoryAssetSink, MemoryPersistence, plainText, WorkspaceStore, type PropertyValue } from "../src/index.js";
+import { addTemplate, duplicateRow, ImportFiles, importNotionItems, MemoryAssetSink, MemoryPersistence, plainText, WorkspaceStore, type PropertyValue } from "../src/index.js";
 import { CHANGES, earlierImport, hex, kids, PAGE, reachable, row, titles, uuid } from "./fixtures/earlier-import.js";
 
 const ROOT = "Export-0a1b2c3d-1111-4222-8333-444455556666";
@@ -205,4 +205,27 @@ it("die Seite der früheren Beschreibung bleibt erreichbar", () => {
   const e = earlierImport("markdown", ROWS);
   load(tree, e.store);
   expect(e.store.blocks.get(PAGE)!.trashedAt).toBeUndefined();
+});
+
+it("eine Kopie in Based gilt nie als die Zeile der Quelle", () => {
+  const { s } = load(described("Name,Bed\nFern,North\nIvy,South\n")), db = [...s.databases.keys()][0]!;
+  const fernID = row(s, db, "Fern").id;
+  setValue(s, fernID, s.databases.get(db)!.properties[1]!.id, "Mine");
+  load(tree, s);
+  expect(row(s, db, "Fern").id).toBe(fernID);
+  const copy = duplicateRow(s, fernID)!;
+  expect(Object.keys(s.blocks.get(copy)!)).not.toContain("importSource");
+  s.transact("t", (tx) => tx.update(fernID, (b) => { b.text = "Big fern"; }));
+  s.transact("t", (tx) => tx.update(copy, (b) => { b.text = "My copy"; }));
+  load(tree, s);
+  expect([fernID, copy].map((id) => plainText(s.blocks.get(id)!.text))).toEqual(["Big fern", "My copy"]);
+  expect(titles(s, "d:" + db).sort()).toEqual(["Big fern", "Ivy", "My copy", "Reed"]);
+});
+
+it("eine Vorlage mit dem Titel einer Zeile bleibt Vorlage", () => {
+  const { s } = load(tree), db = [...s.databases.keys()][0]!, template = addTemplate(s, db, "Moss")!;
+  s.transact("t", (tx) => tx.update(template, (b) => { (b as unknown as Record<string, unknown>).importFingerprint = "earlier"; }));
+  load({ ...tree, ...described("Name,Bed\nFern,North\nIvy,South\nMoss,South\nReed,South\n") }, s);
+  expect(s.blocks.get(template)!.props?.isTemplate).toBe(true);
+  expect(titles(s, "d:" + db).filter((t) => t === "Moss")).toHaveLength(2);
 });
