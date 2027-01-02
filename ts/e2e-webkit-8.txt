@@ -1,61 +1,61 @@
-success 7541762d20967c4eb78ad8fff8b131d23db2e1ad
-  ✓  216 [webkit] › e2e/phone-rows.spec.ts:110:1 › Board on a phone: a held card moves to another column (4.5s)
-  ✓  218 [webkit] › e2e/phone-rows.spec.ts:123:1 › Gestures off: rows no longer swipe, touch and hold still opens the menu (3.8s)
-  ✓  217 [webkit] › e2e/project-views.spec.ts:8:1 › Saved project filters and board moves survive a trip to project details (8.1s)
-  ✓  219 [webkit] › e2e/phone-rows.spec.ts:135:1 › Mail on a phone: left archives with Undo, right marks as read (3.6s)
-  ✓  221 [webkit] › e2e/phone-rows.spec.ts:151:1 › A page with to-dos: progress ring at the title, a held checkbox drags the block, a tap still checks (4.8s)
-  ✓  222 [webkit] › e2e/phone-rows.spec.ts:179:1 › Library on a phone: touch and hold a page opens its menu, the header has none of its own (3.6s)
-  ✓  220 [webkit] › e2e/project-views.spec.ts:53:1 › Pinned projects follow status on Home and saved board filters survive a browser restart (14.2s)
-  ✓  223 [webkit] › e2e/phone-rows.spec.ts:191:1 › Inbox on a phone: touch and hold shows what a notification can do (3.5s)
-  -  225 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
-(node:25135) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  226 [webkit] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da (6.0s)
-  ✓  227 [webkit] › e2e/review-calendar.spec.ts:60:1 › 51: „Share availability“ steht bei 1280 neben den Tagen, nicht darüber (3.2s)
-  ✓  228 [webkit] › e2e/review-calendar.spec.ts:71:1 › 24: eine Sprachnotiz heißt auf ihrer Seite so und führt zu den Sprachnotizen zurück, auch nach dem Neuladen (3.8s)
-  ✓  224 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (11.3s)
-  ✓  229 [webkit] › e2e/review-calendar.spec.ts:92:1 › 22: ein voller Tag klappt im Monat an seinem Platz auf und wieder zu (6.1s)
-  ✓  231 [webkit] › e2e/review-calendar.spec.ts:107:1 › 22: aus der Liste der Aufgaben führt ein Knopf in dieselbe Woche zurück (3.1s)
-  ✓  230 [webkit] › e2e/provider-login.spec.ts:150:1 › Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (light) (9.5s)
-  ✓  232 [webkit] › e2e/review-calendar.spec.ts:119:1 › 27: Escape schließt die Aufgaben und die Kalenderdateien, wo der Fokus auch steht (6.8s)
-  ✓  233 [webkit] › e2e/provider-login.spec.ts:186:1 › OpenRouter: anmelden statt API-Key kopieren (light) (8.3s)
-  ✓  234 [webkit] › e2e/review-calendar.spec.ts:149:1 › 23: die Suche findet, was in den Notizen eines Meetings steht (3.7s)
-  ✓  236 [webkit] › e2e/review-calendar.spec.ts:164:3 › 26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick (light) (5.2s)
-  ✓  237 [webkit] › e2e/review-calendar.spec.ts:164:3 › 26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick (dark) (4.1s)
-  ✓  235 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (12.6s)
-  ✓  238 [webkit] › e2e/review-calendar.spec.ts:189:1 › 55: Calendar, Meetings und Voice notes stehen immer an derselben Stelle, schmal in einem Umschalter (4.0s)
-  ✓  240 [webkit] › e2e/review-calendar.spec.ts:211:1 › 49, 82: bei 1280 gehört dem Lesen der größere Teil, und Anhänge zeigen ihre Art (3.1s)
-  ✓  239 [webkit] › e2e/provider-login.spec.ts:150:1 › Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (dark) (9.1s)
-  ✓  241 [webkit] › e2e/row-contents.spec.ts:20:1 › Zeilentext: im Peek da, im Duplikat vollständig (4.1s)
-(node:26427) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  242 [webkit] › e2e/provider-login.spec.ts:186:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (7.0s)
-  ✓  243 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (4.5s)
-  ✓  244 [webkit] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1280 × 820) (7.2s)
-  ✓  245 [webkit] › e2e/sidebar-nav.spec.ts:18:1 › Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar @smoke (9.4s)
-  ✓  246 [webkit] › e2e/settings-rows.spec.ts:10:3 › Einstellungszeilen: Knopf bleibt rechts neben langem Hinweis (1728 × 1000) (7.3s)
-  ✓  248 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (3.4s)
-  ✓  247 [webkit] › e2e/sidebar-nav.spec.ts:92:1 › Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neuladen @smoke (8.9s)
-  ✓  249 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (4.0s)
-  -  251 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  252 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (3.1s)
-  ✓  250 [webkit] › e2e/sidebar-nav.spec.ts:119:3 › Hülle: Leiste und Calendar in drei Größen (light) (9.7s)
-  ✓  253 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (11.7s)
-  ✓  254 [webkit] › e2e/sidebar-nav.spec.ts:119:3 › Hülle: Leiste und Calendar in drei Größen (dark) (9.6s)
-  ✓  256 [webkit] › e2e/sidebar-nav.spec.ts:158:1 › Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach Neuladen; Reset (8.2s)
-  ✓  255 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (10.3s)
-  ✓  257 [webkit] › e2e/sidebar-nav.spec.ts:206:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (1280 × 820) (4.9s)
-  ✓  258 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (5.9s)
-  ✓  259 [webkit] › e2e/sidebar-nav.spec.ts:206:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (900 × 600) (4.1s)
-  ✓  260 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (9.2s)
-  ✓  261 [webkit] › e2e/sidebar-nav.spec.ts:226:1 › A personalized rail still compacts and can be unpinned across reload (7.4s)
-  ✓  262 [webkit] › e2e/ui-finish-tools.spec.ts:62:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.8s)
-  ✓  263 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (3.1s)
-  ✓  265 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (3.0s)
-  ✓  264 [webkit] › e2e/ui-finish-tools.spec.ts:78:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (6.7s)
-  ✓  266 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.8s)
-  ✓  267 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.7s)
-  ✓  268 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.7s)
+success d150d2d47b12b39bad5bbd434955927057e49ab7
+  ✓  236 [webkit] › e2e/provider-login.spec.ts:150:1 › Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (light) (7.9s)
+  ✓  240 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (5.7s)
+  ✓  241 [webkit] › e2e/provider-login.spec.ts:186:1 › OpenRouter: anmelden statt API-Key kopieren (light) (7.4s)
+  ✓  242 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (4.7s)
+  ✓  244 [webkit] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da (5.5s)
+  ✓  245 [webkit] › e2e/review-calendar.spec.ts:60:1 › 51: „Share availability“ steht bei 1280 neben den Tagen, nicht darüber (2.9s)
+  ✓  243 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (11.4s)
+  ✓  246 [webkit] › e2e/review-calendar.spec.ts:71:1 › 24: eine Sprachnotiz heißt auf ihrer Seite so und führt zu den Sprachnotizen zurück, auch nach dem Neuladen (3.6s)
+  ✓  248 [webkit] › e2e/review-calendar.spec.ts:92:1 › 22: ein voller Tag klappt im Monat an seinem Platz auf und wieder zu (5.1s)
+  ✓  249 [webkit] › e2e/review-calendar.spec.ts:107:1 › 22: aus der Liste der Aufgaben führt ein Knopf in dieselbe Woche zurück (2.3s)
+  ✓  247 [webkit] › e2e/provider-login.spec.ts:150:1 › Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (dark) (8.6s)
+  ✓  250 [webkit] › e2e/review-calendar.spec.ts:119:1 › 27: Escape schließt die Aufgaben und die Kalenderdateien, wo der Fokus auch steht (5.8s)
+  ✓  251 [webkit] › e2e/provider-login.spec.ts:186:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (7.5s)
+  ✓  252 [webkit] › e2e/review-calendar.spec.ts:149:1 › 23: die Suche findet, was in den Notizen eines Meetings steht (3.5s)
+  ✓  253 [webkit] › e2e/row-contents.spec.ts:20:1 › Zeilentext: im Peek da, im Duplikat vollständig (4.8s)
+  ✓  254 [webkit] › e2e/review-calendar.spec.ts:164:3 › 26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick (light) (4.8s)
+  ✓  256 [webkit] › e2e/review-calendar.spec.ts:164:3 › 26: eine Überschneidung steht schon vor dem Speichern da, die nächste freie Zeit ist ein Klick (dark) (4.4s)
+  ✓  255 [webkit] › e2e/sidebar-menu.spec.ts:25:1 › Seitenmenü: neuer Tab, Link kopieren, Export als Markdown (6.1s)
+  ✓  258 [webkit] › e2e/sidebar-menu.spec.ts:49:1 › Mehrfachauswahl: Open in new tabs und Copy links (4.2s)
+  ✓  257 [webkit] › e2e/review-calendar.spec.ts:189:1 › 55: Calendar, Meetings und Voice notes stehen immer an derselben Stelle, schmal in einem Umschalter (4.5s)
+  ✓  260 [webkit] › e2e/review-calendar.spec.ts:211:1 › 49, 82: bei 1280 gehört dem Lesen der größere Teil, und Anhänge zeigen ihre Art (3.2s)
+  ✓  259 [webkit] › e2e/sidebar-menu.spec.ts:68:1 › Seitenmenü bleibt im kleinsten Fenster ganz sichtbar (5.9s)
+  ✓  262 [webkit] › e2e/sidebar-menu.spec.ts:97:1 › Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten von Tasks (3.1s)
+  ✓  261 [webkit] › e2e/sidebar-nav.spec.ts:18:1 › Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar @smoke (9.6s)
+  ✓  263 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (5.0s)
+  ✓  265 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (5.3s)
+  ✓  264 [webkit] › e2e/sidebar-nav.spec.ts:92:1 › Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neuladen @smoke (7.2s)
+  ✓  266 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (8.0s)
+  ✓  267 [webkit] › e2e/sidebar-nav.spec.ts:119:3 › Hülle: Leiste und Calendar in drei Größen (light) (8.1s)
+  ✓  269 [webkit] › e2e/sidebar-nav.spec.ts:119:3 › Hülle: Leiste und Calendar in drei Größen (dark) (7.4s)
+  ✓  268 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (8.3s)
+  ✓  271 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.9s)
+  ✓  270 [webkit] › e2e/sidebar-nav.spec.ts:158:1 › Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach Neuladen; Reset (6.0s)
+  ✓  272 [webkit] › e2e/sidebar-nav.spec.ts:206:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (1280 × 820) (2.6s)
+  ✓  273 [webkit] › e2e/sidebar-nav.spec.ts:206:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (900 × 600) (2.7s)
+  ✓  274 [webkit] › e2e/sidebar-nav.spec.ts:226:1 › A personalized rail still compacts and can be unpinned across reload (4.4s)
 
-  3 skipped
-  265 passed (14.8m)
+
+  1) [webkit] › e2e/database-views.spec.ts:302:1 › Karte: Pins offline, Auswahl zeigt die Zeilenkarte, „No location“, Ort von Hand eingeben 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 120
+    Received: 100
+
+      356 |   await page.mouse.up();
+      357 |   const after = await map.getByRole("button", { name: "Pin: Berlin office" }).boundingBox();
+    > 358 |   expect(Math.round(after!.x - before!.x)).toBe(120);
+          |                                            ^
+      359 |   expect(Math.round(after!.y - before!.y)).toBe(40);
+      360 |
+      361 |   // Ort von Hand: Koordinaten prüfen, dann erscheint der Pin.
+        at /home/runner/work/Based/Based/apps/web/e2e/database-views.spec.ts:358:44
+
+    Error Context: test-results/database-views-Karte-Pins--31ca7-tion“-Ort-von-Hand-eingeben-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/database-views.spec.ts:302:1 › Karte: Pins offline, Auswahl zeigt die Zeilenkarte, „No location“, Ort von Hand eingeben 
+  10 skipped
+  262 passed (13.5m)

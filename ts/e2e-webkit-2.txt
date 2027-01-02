@@ -1,61 +1,61 @@
-success 7541762d20967c4eb78ad8fff8b131d23db2e1ad
-  ✓  287 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (9.2s)
-  ✓  289 [webkit] › e2e/simple-table.spec.ts:401:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (4.6s)
-  ✓  290 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (9.6s)
-  -  292 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  293 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  294 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  295 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  296 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  297 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  298 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  291 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (8.9s)
-  ✓  299 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (6.2s)
+success d150d2d47b12b39bad5bbd434955927057e49ab7
+  ✓  264 [webkit] › e2e/simple-table.spec.ts:380:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (2.4s)
+  ✓  266 [webkit] › e2e/simple-table.spec.ts:401:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (3.2s)
+(node:26480) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  265 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (6.9s)
+  ✓  268 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.3s)
+  ✓  269 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (7.6s)
+  ✓  270 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (5.7s)
+  ✓  267 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (18.8s)
+  ✓  272 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.9s)
+  ✓  271 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.8s)
+  ✓  273 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (7.2s)
+  ✓  275 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (6.8s)
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  274 [webkit] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (14.0s)
 
-
-  1) [webkit] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately 
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.click: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByRole('menuitem', { name: /Send now/ })
-        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x9f619 …>…</div>
-      - attempting click action
-        - waiting for element to be visible, enabled and stable
-        - element is visible, enabled and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing click action
-        - <p class="mail-signature-text" data-testid="mail-composer-signature-text">Ann Lee↵Head of Operations · Northwind↵northwind.…</p> from <div class="mail-sheet">…</div> subtree intercepts pointer events
-      - retrying click action
-        - waiting for element to be visible, enabled and stable
-        - element is not visible
-      - retrying click action
-        - waiting 20ms
-        2 × waiting for element to be visible, enabled and stable
-          - element is not visible
-        - retrying click action
-          - waiting 100ms
-        48 × waiting for element to be visible, enabled and stable
-           - element is not visible
-         - retrying click action
-           - waiting 500ms
-        - waiting for element to be visible, enabled and stable
-
-
-      41 |   await expect(delivery).toContainText("10 s to undo");
-      42 |   await delivery.click();
-    > 43 |   await page.getByRole("menuitem", { name: /Send now/ }).click();
-         |                                                          ^
-      44 |   await expect(delivery).toContainText("Send now");
-      45 |   await draft.getByRole("combobox", { name: "To", exact: true }).fill("ann@example.org");
-      46 |   await draft.getByLabel("Subject").fill("Immediate delivery");
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-delivery.spec.ts:43:58
-
-    Error Context: test-results/mail-delivery-A-server-wit-612eb--signed-message-immediately-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately 
-  10 skipped
-  287 passed (14.5m)
+  46 skipped
+  272 passed (10.4m)

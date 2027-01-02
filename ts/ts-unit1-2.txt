@@ -28,5 +28,8 @@
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss StoreReadOnlyError: read-only: write failed
 [90mstderr[2m | src/screens/settings/uxDemo/UxUpgradeDemo.test.tsx[2m > [22m[2mrenders all seven interactive UX upgrade workbenches without error
-   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1467[2mms[22m[39m
-[2m      Tests [22m [1m[32m6677 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (6688)[39m
+   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1846[2mms[22m[39m
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+[41m[1m FAIL [22m[49m [30m[45m @based/server [49m[39m test/agent-address.test.ts[2m > [22meine eigene Mail wird genau einmal zur Nachricht, mit Betreff, als fremder Text
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m6686 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (6698)[39m
+::error file=/home/runner/work/Based/Based/apps/server/test/mail-helpers.ts,title=[@based/server] test/agent-address.test.ts > eine eigene Mail wird genau einmal zur Nachricht%2C mit Betreff%2C als fremder Text,line=24,column=33::Error: timed out waiting for message%0A ❯ until test/mail-helpers.ts:24:33%0A ❯ test/agent-address.test.ts:56:16%0A%0A

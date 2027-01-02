@@ -28,5 +28,5 @@
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss NotSavedError: collab state not saved
 [22m[39mCaught error during storeDocumentHooks. Document stays in memory to avoid data loss StoreReadOnlyError: read-only: write failed
 [90mstderr[2m | src/screens/settings/uxDemo/UxUpgradeDemo.test.tsx[2m > [22m[2mrenders all seven interactive UX upgrade workbenches without error
-   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1095[2mms[22m[39m
-[2m      Tests [22m [1m[32m6677 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (6688)[39m
+   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 833[2mms[22m[39m
+[2m      Tests [22m [1m[32m6687 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (6698)[39m

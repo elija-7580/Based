@@ -1,61 +1,61 @@
-success 7541762d20967c4eb78ad8fff8b131d23db2e1ad
-  ✓  195 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: „New page“ gewählt, der Lauf hängt ohne Rückfrage an (light) (6.4s)
-  ✓  198 [webkit] › e2e/phone.spec.ts:75:1 › Handy: ein Kopplungs-Link vom Mac füllt Adresse und Token (1.7s)
-  ✓  200 [webkit] › e2e/phone.spec.ts:84:1 › phone tabs, creation, workspace destinations and returning to a wide screen (5.2s)
-  ✓  199 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: „New page“ gewählt, der Lauf hängt ohne Rückfrage an (dark) (6.6s)
-  ✓  201 [webkit] › e2e/phone.spec.ts:127:1 › Handy: Library-Zeilen sind Daumenziele und öffnen die Seite; der gewählte Tab bleibt lesbar (2.8s)
-(node:20508) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  203 [webkit] › e2e/phone.spec.ts:148:1 › phone dialogs have thumb-sized controls and readable inputs before Safari focuses them (2.8s)
-  ✓  202 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (light) (3.9s)
-  ✓  205 [webkit] › e2e/share-gate.spec.ts:44:3 › Share-Panel: Links über das öffentliche Tor (dark) (4.0s)
-  ✓  204 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - light (5.7s)
-  ✓  206 [webkit] › e2e/shell-layout.spec.ts:14:1 › Dokument scrollt nie, die Kopfzeile bleibt beim Scrollen der Seite stehen (2.7s)
-  ✓  208 [webkit] › e2e/shell-layout.spec.ts:33:1 › Seitenleiste: Breite ziehen (gemerkt), ⌘\ blendet aus und ein (3.6s)
-  ✓  207 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 390 - dark (6.2s)
-  ✓  209 [webkit] › e2e/shell-layout.spec.ts:63:1 › „/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite (5.3s)
-  ✓  210 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light (6.4s)
-  ✓  211 [webkit] › e2e/shell-layout.spec.ts:83:1 › Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-367) (1.4s)
-  ✓  213 [webkit] › e2e/shell-layout.spec.ts:99:1 › Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite (4.3s)
-  ✓  212 [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark (6.3s)
-  ✓  214 [webkit] › e2e/shell-layout.spec.ts:119:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (4.6s)
-  ✓  215 [webkit] › e2e/sidebar-inline-db.spec.ts:10:1 › Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich als ganze Seite (4.3s)
-  ✓  216 [webkit] › e2e/steady-answers.spec.ts:23:1 › Papierkorb: Enter zweimal oder gehalten löscht nicht, Cancel hat den Fokus (3.2s)
-  ✓  217 [webkit] › e2e/sub-groups.spec.ts:68:1 › Untergruppen: einstellen, einklappen, Zeile anlegen, neu laden (2.9s)
-  -  219 [webkit] › e2e/sub-groups.spec.ts:104:3 › Untergruppen: Bilder in vier Breiten (light)
-  -  220 [webkit] › e2e/sub-groups.spec.ts:104:3 › Untergruppen: Bilder in vier Breiten (dark)
-  ✓  218 [webkit] › e2e/steady-answers.spec.ts:37:1 › Seite im Papierkorb: Enter zweimal im Hinweis löscht nicht (3.2s)
-  ✓  222 [webkit] › e2e/steady-answers.spec.ts:52:3 › am Telefon › Papierkorb: ein doppelter Tipp auf Restore holt nur diese Seite zurück (4.9s)
-  ✓  223 [webkit] › e2e/steady-answers.spec.ts:75:1 › Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an (2.3s)
-  ✓  221 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (9.1s)
-  ✓  224 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (3.1s)
-  ✓  225 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (9.3s)
-  ✓  226 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (6.9s)
-  ✓  228 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.1s)
-  ✓  227 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (3.8s)
-  ✓  229 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (2.8s)
-  ✓  230 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (3.3s)
-  ✓  231 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.3s)
-  ✓  232 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (3.5s)
-  ✓  233 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.1s)
-  ✓  234 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (5.6s)
-  ✓  235 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (3.7s)
-  ✓  236 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (4.9s)
-  ✓  237 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (4.0s)
-  ✓  238 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (4.3s)
-  ✓  240 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.0s)
-  ✓  239 [webkit] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (9.4s)
-  ✓  241 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.0s)
-  ✓  243 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.6s)
-  ✓  244 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.2s)
-  ✓  245 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.4s)
-  ✓  246 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (4.4s)
-  ✓  242 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (20.0s)
-  ✓  247 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.6s)
-  ✓  249 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.9s)
-  ✓  250 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (2.9s)
-  ✓  248 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (9.2s)
-  ✓  251 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (3.9s)
+success d150d2d47b12b39bad5bbd434955927057e49ab7
+  ✓  216 [webkit] › e2e/steady-answers.spec.ts:99:1 › Galerie: ein doppelter Klick auf New unter den Karten legt eine an (4.0s)
+  ✓  215 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (13.9s)
+  ✓  217 [webkit] › e2e/steady-answers.spec.ts:115:1 › Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt (8.5s)
+  ✓  219 [webkit] › e2e/steady-answers.spec.ts:167:59 › list: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (4.4s)
+  ✓  220 [webkit] › e2e/steady-answers.spec.ts:167:59 › gallery: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (3.1s)
+  ✓  218 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (12.8s)
+  ✓  221 [webkit] › e2e/steady-answers.spec.ts:167:59 › board: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile (4.2s)
+  ✓  222 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (5.5s)
+  ✓  223 [webkit] › e2e/steady-answers.spec.ts:180:96 › list in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (5.7s)
+  ✓  224 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (4.5s)
+  ✓  225 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery in einer Seite: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (6.3s)
+  ✓  226 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (4.6s)
+  ✓  227 [webkit] › e2e/steady-answers.spec.ts:180:96 › gallery: ein doppelter Klick auf New bei vielen Zeilen trifft nur New (5.7s)
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (7.6s)
+  ✓  230 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (7.7s)
+  ✓  229 [webkit] › e2e/typed-text-kept.spec.ts:35:1 › An open table cell keeps its text over a reload and a closed tab (12.7s)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (5.9s)
+  ✓  233 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (6.3s)
+  ✓  234 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (6.7s)
+  ✓  235 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (6.7s)
+  ✓  236 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (3.6s)
+  ✓  232 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (28.7s)
+  ✓  237 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (4.7s)
+  ✓  239 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (6.1s)
+  ✓  238 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (11.2s)
+  ✓  240 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (4.0s)
+  ✓  242 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (6.5s)
+  ✓  243 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (5.4s)
+  ✓  241 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (13.9s)
+  ✓  245 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.9s)
+  ✓  246 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.9s)
+  ✓  244 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (9.1s)
+  ✓  247 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.3s)
+  ✓  248 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.8s)
+  ✓  249 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.6s)
 
-  3 skipped
-  248 passed (10.5m)
+
+  1) [webkit] › e2e/mail.spec.ts:1948:49 › Formatierter Text: Größe, Farbe und Bild im Text; der gespeicherte Entwurf öffnet wieder formatiert (dark) 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.fill: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('mail-composer').getByRole('combobox', { name: 'To', exact: true })
+
+
+      1950 |   await page.keyboard.press("c");
+      1951 |   const composer = page.getByTestId("mail-composer");
+    > 1952 |   await composer.getByRole("combobox", { name: "To", exact: true }).fill("lena@northwind.example,");
+           |                                                                     ^
+      1953 |   await composer.getByLabel("Subject").fill("Colours");
+      1954 |   await composer.getByTestId("mail-format-toggle").click();
+      1955 |   const rich = composer.getByRole("textbox", { name: "Message" });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1952:69
+
+    Error Context: test-results/mail-Formatierter-Text-Grö-008d2-net-wieder-formatiert-dark--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/mail.spec.ts:1948:49 › Formatierter Text: Größe, Farbe und Bild im Text; der gespeicherte Entwurf öffnet wieder formatiert (dark) 
+  247 passed (15.6m)
