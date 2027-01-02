@@ -374,6 +374,8 @@ Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradres
 
 Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
 
+„Reload“ in einem Hinweis und die Umstellung der Spalten klären zuerst offene Entwürfe und warten, bis alles geschrieben ist. Steht der Inhalt nur in diesem Fenster, sagt die Rückfrage das und bietet den Export an. [Code](../../apps/web/src/shell/safeReload.ts) · [Einzelfälle](../../apps/web/src/shell/safeReload.test.ts) · [Browserfälle](../../apps/web/e2e/storage-loss.spec.ts)
+
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)
@@ -423,6 +425,8 @@ Tickets · [#621](https://github.com/elija-7580/Based/issues/621) · [#646](http
 ## Einstellungen und Bedienbarkeit
 
 Einstellungen suchen, Sprache und Darstellung anpassen, Tastatur und reduzierte Bewegung verwenden. Größen und Kontrast je Plattform prüfen.
+
+Die Einstellungen öffnen in der Beta auch offline, ohne dass sie vorher offen waren. Abschnitte mit AI-Code laden getrennt und sagen offline, was fehlt. [Code](../../apps/web/src/screens/settings/OverviewAI.tsx) · [Browserfall in der Beta](../../apps/web/e2e/beta-build.spec.ts)
 
 Einstieg und Belege · [Settings.tsx](../../apps/web/src/screens/Settings.tsx) · [ui](../../packages/ui) · [design-tokens](../../packages/design-tokens) · [settings-search.spec.ts](../../apps/web/e2e/settings-search.spec.ts) · [settings-region.spec.ts](../../apps/web/e2e/settings-region.spec.ts) · [keyboard.spec.ts](../../apps/web/e2e/keyboard.spec.ts) · [a11y.spec.ts](../../apps/web/e2e/a11y.spec.ts) · [motion.spec.ts](../../apps/web/e2e/motion.spec.ts) · [theme.spec.ts](../../apps/web/e2e/theme.spec.ts) · [native-feel.spec.ts](../../apps/web/e2e/native-feel.spec.ts)
 
