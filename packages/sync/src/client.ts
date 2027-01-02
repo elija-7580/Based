@@ -9,6 +9,7 @@ import {
   keyOf,
   listedIDs,
   mergeConcurrentRecord,
+  sharesAdded,
   textDistance,
   breakCycles,
   nestedPages,
@@ -373,6 +374,18 @@ function nearest(theirs: WireRecord, known: BlockBase, later: readonly BlockBase
   // Vielleicht kam nur ein Teil davon an: Der Rest ist weiter eine eigene Änderung, sonst gälte er als dort gelöscht
   const whole = text(best.record), arrived = arrivedText(text(known.record), whole, text(theirs));
   return textDistance(whole, arrived) === 0 ? best : { ...best, record: { ...best.record, data: { ...best.record.data, text: arrived } } };
+}
+
+/**
+ * Liegt der ältere Stand genau zwischen dem bestätigten und dem des Servers? Dann steht dort nichts von dem, was bis zum
+ * bestätigten dazukam, etwa weil die Platte des Servers voll ist und es nur in seinem Speicher steht. Gälte der
+ * bestätigte als gemeinsamer, sähe es dort gelöscht aus. Steht etwas davon dort an anderer Stelle, kam es an und stünde
+ * mit dem älteren doppelt da (#781).
+ */
+function missesSince(theirs: WireRecord, older: BlockBase, confirmed: BlockBase): boolean {
+  if (theirs.kind !== "block" || older.record.kind !== "block" || confirmed.record.kind !== "block") return false;
+  const then = older.record.data.text, sure = confirmed.record.data.text, now = theirs.data.text;
+  return textDistance(sure, now) === textDistance(sure, then) + textDistance(then, now) && !sharesAdded(then, sure, now);
 }
 
 /** Stempel zu diesem Block aus `had` oder `blind` einer Antwort. */
@@ -1866,10 +1879,10 @@ export class SyncClient {
     };
     // Danach kann noch etwas über Yjs angekommen sein; das nennt `had` nicht, nur der Inhalt zeigt es.
     const contained = all.findLastIndex((b) => among(had, b)), unsaved = this.persistence.isUnsaved(theirs.data.id);
-    if (contained >= 0) return nearest(theirs, all[contained]!, all.slice(contained + 1).filter((b) => !b.record.data.stamp && !b.before && (unsaved || !b.older)), all[contained]!);
+    if (contained >= 0) return nearest(theirs, all[contained]!, all.slice(contained + 1).filter((b) => !b.record.data.stamp && !b.before && (unsaved || !b.older || missesSince(theirs, b, all[contained]!))), all[contained]!);
     const bases = all.filter((b) => !b.before), sure = Math.max(0, bases.findLastIndex((b) => !b.open)), last = bases[sure];
     if (!last || (bases.length < all.length && last.open)) return undefined;
-    if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1).filter((b) => unsaved || !b.older), last, unsaved);
+    if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1).filter((b) => unsaved || !b.older || missesSince(theirs, b, last)), last, unsaved);
     // Ein älterer Server oder ein älteres Gerät: der letzte Stand, den es damals haben konnte. Im Zweifel hat es ihn
     // gesehen, sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen. Gehen die Uhren auseinander, zeigt der
     // Inhalt, dass es ein späterer war.

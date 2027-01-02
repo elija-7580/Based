@@ -131,6 +131,7 @@ it.each([
 it.each([
   ["ein Zeichen", ["14milk tea", "14milk !tea"], "milk2 !tea", "14milk !3tea"],
   ["absichtlich zweimal dasselbe", ["145milk tea", "145milk !!tea"], "milk2 !!tea", "145milk !!3tea"],
+  ["dort steht es inzwischen an anderer Stelle", ["milk tea", "milk !tea"], "!2milk tea", "milk !3tea"],
 ])("ein Stand von vor dem bestätigten gilt nicht als späterer: Das Zeichen steht nicht doppelt da (%s)", async (_, sent, record, here) => {
   const app = await startApp();
   cleanup.push(() => app.close());
@@ -150,6 +151,31 @@ it.each([
   await sync.syncOnce();
   await sync.syncOnce();
   const want = record.replace("tea", "3tea");
+  expect([ws.store, store].map((s) => plainText(s.blocks.get("x")?.text))).toEqual([want, want]);
+});
+
+// #781: Ist die Platte des Servers voll, steht Bestätigtes nur in seinem Speicher, und seine Records kennen es nicht.
+it.each([
+  ["genau der Stand davor", ["milk 1tea"], "milk 1tea", "milk !3 1tea"],
+  ["daneben schrieb jemand weiter", ["milk 1tea"], "2milk 1tea", "2milk !3 1tea"],
+  ["ein gelöschtes Wort", ["milk 1tea jam"], "2milk 1tea jam", "2milk !3 1tea"],
+])("fehlt Bestätigtes in den Records des Servers, gilt es nicht als dort gelöscht (%s)", async (_, sent, record, want) => {
+  const app = await startApp();
+  cleanup.push(() => app.close());
+  const store = app.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
+  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk tea", createdAt: now, updatedAt: now } as Block }));
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
+  await sync.syncOnce();
+  for (const text of [...sent, "milk ! 1tea"]) {
+    ws.store.setText("x", text);
+    ws.persistence.sentLive([["x", text]], true);
+  }
+  store.setText("x", record);
+  ws.store.setText("x", "milk !3 1tea");
+  ws.persistence.sentLive(["milk tea", ...sent, "milk ! 1tea"].map((text) => ["x", text] as const), false);
+  await sync.syncOnce();
+  await sync.syncOnce();
   expect([ws.store, store].map((s) => plainText(s.blocks.get("x")?.text))).toEqual([want, want]);
 });
 

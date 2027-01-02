@@ -309,6 +309,15 @@ export function arrivedText(known: RichText | undefined, sent: RichText | undefi
   return toRichText(normalize(x.filter((_, i) => inKnown[i] || inTheirs[i])));
 }
 
+/** Steht etwas, das `next` gegenüber `base` hinzugefügt hat, auch in `other` neu, und sei es an anderer Stelle? */
+export function sharesAdded(base: RichText | undefined, next: RichText | undefined, other: RichText | undefined): boolean {
+  const x = units(next), known = presentIn(x, units(base), false);
+  const before = plainOf(units(base)), now = plainOf(units(other));
+  const added = x.map((r, i) => (known[i] ? " " : r.t)).join("").split(/\s+/).filter(Boolean);
+  const count = (text: string, part: string) => text.split(part).length - 1;
+  return added.some((part) => count(now, part) > count(before, part));
+}
+
 /** Die Stelle im Baum: Elternteil und Sortierschlüssel gehören zusammen. */
 const PLACE = ["parent", "sk"] as const;
 const OWN = new Set(["stamp", "updatedAt", "updatedBy", ...PLACE]);
