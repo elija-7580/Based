@@ -1109,7 +1109,7 @@ export function BlockEditor(props: PageEditorProps) {
       e.preventDefault();
       // Leere erste Zeile: in den Titel (der leere Block bleibt nicht stehen, wenn noch etwas folgt)
       if (len === 0 && store.blocks.get(id)?.type === "text" && ctrl.order()[0] === id && leaveTop()) {
-        if (editable && ctrl.order().length > 1) cmd.deleteBlocks(store, [id]);
+        if (editable && ctrl.order().length > 1) cmd.removeEmptyLine(store, id);
         ctrl.caret = undefined;
         return;
       }

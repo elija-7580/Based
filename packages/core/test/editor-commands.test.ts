@@ -296,6 +296,28 @@ describe.each([false, true])("Block-Editor E1 (propertyRecords=%s)", (pr) => {
     });
   });
 
+  describe("Leere erste Zeile (⌫ in den Titel)", () => {
+    it("nur die Zeile geht, Eingerücktes rückt an ihre Stelle", () => {
+      const s = make(pr, [
+        blk("a", "text", "b:P", "a0"),
+        blk("k1", "bulletedList", "b:a", "a0", { text: "1" }),
+        blk("k1k", "text", "b:k1", "a0", { text: "1k" }),
+        blk("sub", "page", "b:a", "a1", { text: "Subpage" }),
+        blk("b", "text", "b:P", "a1", { text: "after" }),
+      ]);
+      step(s, () => cmd.removeEmptyLine(s, "a"));
+      expect(outline(s)).toEqual(["bulletedList: 1", "  text: 1k", "page: Subpage", "text: after"]);
+      expect(s.blocks.has("a")).toBe(false);
+    });
+
+    it("ohne Eingerücktes geht die Zeile; eine Zeile mit Text bleibt", () => {
+      const s = make(pr, [blk("a", "text", "b:P", "a0"), blk("b", "text", "b:P", "a1", { text: "b" })]);
+      step(s, () => cmd.removeEmptyLine(s, "a"));
+      cmd.removeEmptyLine(s, "b");
+      expect(outline(s)).toEqual(["text: b"]);
+    });
+  });
+
   describe("Einrücken / Ausrücken", () => {
     it("Tab unter den Block davor, zugeklapptes Toggle geht auf; ⇧Tab zurück", () => {
       const s = make(pr, [blk("t", "toggle", "b:P", "a0", { text: "T" }), blk("a", "text", "b:P", "a1", { text: "a" }), blk("b", "text", "b:P", "a2", { text: "b" })]);
