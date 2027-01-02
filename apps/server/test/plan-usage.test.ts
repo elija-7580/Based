@@ -72,7 +72,7 @@ describe("Abo-Verbrauch", () => {
   it("ohne Anmeldung, abgelaufen, abgewiesen, Anbieter stumm", async () => {
     const none = await planUsage({ home: "/h", codexHome: "/h/.codex", readText: files({}), fetch: (async () => json({})) as typeof fetch })();
     expect(none.map((p) => p.state)).toEqual(["signedOut", "signedOut"]);
-    expect(none[0]!.note).toContain("`claude`");
+    expect(none[0]!.note).toContain("Sign in with “claude”");
 
     const expired = await planUsage({
       home: "/h", codexHome: "/h/.codex", now: () => NOW,

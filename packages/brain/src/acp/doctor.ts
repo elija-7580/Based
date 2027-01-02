@@ -60,8 +60,8 @@ export function agentStatus(def: AgentDefinition, tools: readonly DoctorTool[], 
     const c = tool("claude")!;
     if (!ctx.claudeLoggedIn) {
       const key = ctx.unapprovedKeys("claude")[0];
-      if (key) return { ...base, state: "needsLogin", summary: `Claude Code found. ${key} is set but not passed to Claude Code – allow it for this agent, or run \`claude\` once and log in.`, fix: ctx.approveHint("claude", [key]), driver: "ACP adapter" };
-      return { ...base, state: "needsLogin", summary: "Claude Code found, but no login was detected. Run `claude` once in a terminal and log in.", fix: "claude", driver: "ACP adapter" };
+      if (key) return { ...base, state: "needsLogin", summary: `Claude Code found. ${key} is set but not passed to Claude Code – allow it for this agent, or run “claude” once and log in.`, fix: ctx.approveHint("claude", [key]), driver: "ACP adapter" };
+      return { ...base, state: "needsLogin", summary: "Claude Code found, but no login was detected. Run “claude” once in a terminal and log in.", fix: "claude", driver: "ACP adapter" };
     }
     if (!direct && !tool("npx")?.path) return { ...base, state: "missing", summary: "Node.js (npx) is required to start the Claude Code ACP adapter.", fix: tool("npx")?.install, driver: "ACP adapter" };
     return { ...base, state: "ready", summary: `Claude Code${c.version ? ` ${c.version}` : ""} found and logged in.`, fix: undefined, driver: "ACP adapter" };
@@ -77,14 +77,14 @@ export function agentStatus(def: AgentDefinition, tools: readonly DoctorTool[], 
     }
     if (def.id === "codex" && ctx.codexLogin === "none") {
       const key = ctx.unapprovedKeys("codex")[0];
-      if (key) return { ...base, state: "needsLogin", summary: `Codex found. ${key} is set but not passed to Codex – allow it for this agent, or run \`codex login\` and sign in with ChatGPT.`, fix: ctx.approveHint("codex", [key]), driver: "ACP adapter" };
-      return { ...base, state: "needsLogin", summary: "Codex found, but it is not signed in. Run `codex login` in a terminal and choose “Sign in with ChatGPT”.", fix: "codex login", driver: "ACP adapter" };
+      if (key) return { ...base, state: "needsLogin", summary: `Codex found. ${key} is set but not passed to Codex – allow it for this agent, or run “codex login” and sign in with ChatGPT.`, fix: ctx.approveHint("codex", [key]), driver: "ACP adapter" };
+      return { ...base, state: "needsLogin", summary: "Codex found, but it is not signed in. Run “codex login” in a terminal and choose “Sign in with ChatGPT”.", fix: "codex login", driver: "ACP adapter" };
     }
     if (def.id === "codex" && ctx.codexLogin === "chatgpt") return { ...base, state: "ready", summary: `Codex${cli?.version ? ` ${cli.version}` : ""} found and signed in with ChatGPT.`, fix: undefined, driver: "ACP adapter" };
     return { ...base, state: "ready", summary: direct ? "Installed. Test the connection to check the protocol." : "Ready (npx downloads the ACP adapter on first start).", fix: undefined, driver: "ACP adapter" };
   }
   if (ctx.found(def.command)) return { ...base, state: "ready", summary: `${def.command} found.`, fix: undefined, driver: "ACP" };
-  return { ...base, state: "missing", summary: `\`${def.command}\` was not found in PATH.`, fix: tools.find((t) => t.id === cmd)?.install, driver: "ACP" };
+  return { ...base, state: "missing", summary: `“${def.command}” was not found in PATH.`, fix: tools.find((t) => t.id === cmd)?.install, driver: "ACP" };
 }
 
 /** Bekannte Login-Variablen je Agent (zählen nur, wenn freigegeben). */

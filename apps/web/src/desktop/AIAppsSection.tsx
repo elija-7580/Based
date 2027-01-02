@@ -9,7 +9,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { IdeaFiling } from "./IdeaFiling.js";
 import { BasedCheck, BasedButton, BasedConfirm, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { Group, Lines, Note, Row, Snippet } from "../screens/settings/parts.js";
+import { Command, Group, Lines, Note, Row, Snippet } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { settingsPageVisible } from "../shell/beta.js";
 import { relative } from "../shell/format.js";
@@ -139,7 +139,7 @@ function MacTarget() {
           ? <BasedButton label="Turn off" variant="ghost" onClick={() => void ls.setEnabled(false)} />
           : <BasedButton label="Turn on" onClick={() => void ls.setEnabled(true)} />}
       </Row>
-      <Row label="Command line tool" hint={s.cli.installed ? s.cli.target : `Apps start \`${PLACES.cliName} mcp\`. Install it first.`}>
+      <Row label="Command line tool" hint={s.cli.installed ? s.cli.target : <>Apps start <Command>{`${PLACES.cliName} mcp`}</Command>. Install it first.</>}>
         {s.cli.installed ? null : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli()} />}
       </Row>
       {s.cli.message ? <Note>{s.cli.message}</Note> : null}

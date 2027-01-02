@@ -149,7 +149,7 @@ test(`Claude-Abo: auf dem Server anmelden, ohne Terminal (${theme})`, async ({ p
 test(`Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (${theme})`, async ({ page, browserName }) => {
   // Antworten eines Servers mit fertigem Image (Kanal stable); die echte Ablehnung prüft apps/server/test/claude-login.test.ts.
   await page.route(`${serverURL}/coding/claude`, (route) => route.fulfill({ json: { ready: false, installed: true, version: "2.1.355", loggedIn: false,
-    summary: "Claude Code is installed but no login was found. Run `claude` once in a terminal and log in with your Claude account.",
+    summary: "Claude Code is installed but no login was found. Run “claude” once in a terminal and log in with your Claude account.",
     fix: "docker compose exec based claude", agent: "claude", cwd: "/data/agents", signIn: "terminal" } }));
   await page.route(`${serverURL}/coding/accounts`, (route) => route.fulfill({ json: { claudeSignIn: "terminal", accounts: [
     { id: "claude", provider: "claude", name: "Personal", original: true }, { id: "codex", provider: "codex", name: "Personal", original: true }] } }));
