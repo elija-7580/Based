@@ -1,61 +1,61 @@
-success 4124053d0a87d508d059900daac17129d38c44cf
-  ✓  251 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 400 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (14.3s)
-  ✓  255 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (7.6s)
-  ✓  257 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (3.5s)
-  ✓  258 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (2.8s)
-  -  259 [webkit] › e2e/storage-loss.spec.ts:98:1 › Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“
-  ✓  256 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 900 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (11.0s)
-  ✓  260 [webkit] › e2e/storage-loss.spec.ts:112:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (3.1s)
-  ✓  262 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (1.9s)
-  ✓  263 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.5s)
-  ✓  264 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (1.7s)
-  ✓  265 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (2.4s)
-  ✓  266 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (2.8s)
-  ✓  267 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (2.6s)
-  ✓  268 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.2s)
-  ✓  261 [webkit] › e2e/second-tab.spec.ts:134:39 › Der zweite Tab wurde bei 1500 ms Verzögerung geöffnet: der Satz steht vorwärts und vollständig da (19.0s)
-  ✓  270 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.4s)
-  ✓  269 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.1s)
-  ✓  272 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.7s)
-  ✓  271 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.5s)
-  ✓  273 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.7s)
-  ✓  274 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.2s)
-  -  276 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  277 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  278 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  279 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  280 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  281 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  282 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  275 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.2s)
+success 4f4864faa399878dd77ebfbae3305633ff240a84
+  -  256 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  257 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  258 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  259 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  260 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  261 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.4s)
+  ✓  262 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.1s)
+  ✓  252 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (22.4s)
+  ✓  263 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (3.0s)
+  ✓  264 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (3.0s)
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  265 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.1s)
+  ✓  309 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.1s)
 
-
-  1) [webkit] › e2e/home-tasks-acceptance.spec.ts:295:1 › Projektseite: Aufgaben des Projekts, zur Zeitachse im Bereich Tasks 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('tasks-tracker')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('tasks-tracker') with timeout 5000ms
-      - waiting for getByTestId('tasks-tracker')
-
-
-      310 |   // „Open timeline“ (Abschnitt Roadmap) öffnet Tasks, gefiltert auf das Projekt, im Gantt
-      311 |   await page.getByTestId("project-roadmap").getByRole("button", { name: "Open timeline" }).click();
-    > 312 |   await expect(tracker(page)).toBeVisible();
-          |                               ^
-      313 |   await expect(page.getByTestId("tasks-count")).toContainText("Publit launch");
-      314 |   await expect(tracker(page).getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
-      315 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/home-tasks-acceptance.spec.ts:312:31
-
-    Error Context: test-results/home-tasks-acceptance-Proj-6268a--Zeitachse-im-Bereich-Tasks-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/home-tasks-acceptance.spec.ts:295:1 › Projektseite: Aufgaben des Projekts, zur Zeitachse im Bereich Tasks 
-  21 skipped
-  259 passed (10.5m)
+  Slow test file: [webkit] › e2e/board.spec.ts (5.1m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  69 skipped
+  240 passed (13.8m)
