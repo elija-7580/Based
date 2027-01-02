@@ -67,3 +67,18 @@ Ergebnis am 1. Januar 2027 auf ARM64 unter Linux mit age 1.2.1 und SQLite
 alle 33 Records und der Anhang überein. Der jüngere Stand blieb als Rückweg erhalten.
 Die Prüfung verwendet die Sicherungsfunktionen und die Vorbereitungs- und Austauschschritte von
 `restore.sh`. Start und Stopp der Compose-Dienste sowie die Gesundheit des echten Servers sind davon ausgenommen.
+
+### Rechte und Gleichzeitigkeit · fünfte Runde
+
+Zwei weitere Fälle im [automatisierten Pilot](../../apps/server/test/business-pilot.test.ts) bilden Teile der Zeilen
+„Rechte“ sowie „Gleichzeitigkeit und Offlinebetrieb“ nach, mit lokalem HTTP-Server, drei getrennten SQLite-Dateien
+und Testdaten:
+
+- Ein Leser ändert eine Seite zweimal, beim zweiten Mal mit neuem Zugang. Der Serverstand bleibt gleich und der
+  Leser erhält ihn zurück. Ein Bearbeiter verliert die Freigabe, während er offline schreibt. Seine Änderung
+  erreicht den Server danach nicht.
+- Besitzer und Bearbeiter ändern offline verschiedene Seiten und dieselbe Zeile, der Server startet neu. In beiden
+  Reihenfolgen der Rückkehr behalten alle drei Clients beide Beiträge, ein weiterer Abgleich ändert nichts mehr.
+
+Offen bleiben die Freigabe nach Genehmigung, geteilte Verbindungen, Unterbrechungen rund um die Bestätigung,
+Anhänge und der Lauf auf echten Geräten. Die Tabelle oben bleibt deshalb auf „offen“.

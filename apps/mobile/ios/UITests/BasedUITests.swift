@@ -2609,13 +2609,26 @@ final class BasedUITests: XCTestCase {
         let template = app.buttons["start-tasks"].firstMatch
         XCTAssertTrue(template.waitForExistence(timeout: 5), "No templates")
         photo("93-start-choice")
+        // The first task (issue 1048): three goals, and back to the choice without having made anything.
+        let goals = app.buttons["start-goals"].firstMatch, day = app.buttons["start-goal-day"].firstMatch
+        press(goals, "Do a first task")
+        XCTAssertTrue(day.waitForExistence(timeout: 8), "The goals are not drawn by SwiftUI")
+        XCTAssertTrue(app.buttons["start-goal-notes"].firstMatch.exists, "No goal for a note")
+        XCTAssertTrue(app.buttons["start-goal-decision"].firstMatch.exists, "No goal for a decision")
+        photo("93c-start-goals")
+        press(app.buttons["start-back"].firstMatch, "Back")
+        XCTAssertTrue(template.waitForExistence(timeout: 8), "Back does not lead to the choice")
         app.swipeUp()
         pause(0.8)
         photo("93b-start-choice-below")
-        press(template, "the template")
-        XCTAssertTrue(template.waitForNonExistence(timeout: 15), "The start stays after the choice")
-        XCTAssertTrue(find("Move one list from Notion").waitForExistence(timeout: 15), "The template did not make its board")
-        XCTAssertTrue(app.buttons["native-create"].firstMatch.exists, "The workspace has no bars")
+        app.swipeDown()
+        pause(0.8)
+        press(goals, "Do a first task again")
+        press(day, "Plan my day")
+        XCTAssertTrue(day.waitForNonExistence(timeout: 15), "The start stays after the goal")
+        let made = app.textViews["page-title"].firstMatch
+        XCTAssertTrue(made.waitForExistence(timeout: 20), "The goal did not open its page")
+        XCTAssertEqual(made.value as? String, "Plan my day", "Another page is open")
         pause(1)
         photo("94-start-done")
     }

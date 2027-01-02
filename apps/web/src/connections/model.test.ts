@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { calendarConnection, serverLabel, serverPlace, calendarState, grouped, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolAccess, toolState } from "./model.js";
+import { calendarConnection, serverLabel, serverPlace, calendarState, grouped, lastRead, listKey, marketplace, mergeAccounts, offerCategory, moveRow, primaryAction, providerListed, providerState, searchConnections, searchOffers, sortConnections, summary, toolProblem, toolAccess, toolState } from "./model.js";
 import { connectionSources, registerConnectionSource, type ConnectionItem, type ConnectionOffer } from "./sources.js";
 
 const item = (p: Partial<ConnectionItem> & Pick<ConnectionItem, "id" | "name">): ConnectionItem => ({ group: "tools", icon: "link", state: "connected", actions: [], ...p });
@@ -19,6 +19,16 @@ describe("Verbindungen: Zustand je Art", () => {
     expect(calendarState({ fetchedAt: 1, events: 1 }, ago)).toEqual({ state: "connected", stateText: "1 event in the next 7 days · updated 2 min ago" });
     expect(calendarState({ error: "The calendar was not found." }, ago)).toEqual({ state: "reconnect", stateText: "The calendar was not found." });
     expect(calendarState({ fetchedAt: 1, events: 4, error: "offline" }, ago).state).toBe("reconnect");
+  });
+
+  it("ein gestörter Kalender nennt den letzten gelungenen Abruf mit Datum, ohne den jetzigen Zugang zu behaupten (#840)", () => {
+    const fetchedAt = new Date(2026, 11, 24, 9, 30).getTime();
+    const broken = calendarState({ fetchedAt, events: 4, error: "offline" }, ago);
+    expect(broken).toEqual({ state: "reconnect", stateText: "offline", calendarRead: { detail: lastRead(fetchedAt), empty: false } });
+    expect(lastRead(fetchedAt)).toMatch(/^Last successful read .*24.* · Current access unverified$/);
+    // Nie gelesen oder angehalten: kein Nachweis.
+    expect(calendarState({ error: "offline" }, ago).calendarRead).toBeUndefined();
+    expect(calendarState({ paused: true, fetchedAt, error: "offline" }, ago).calendarRead).toBeUndefined();
   });
 
   it("Werkzeuge: aus = angehalten, bereit mit Anzahl, Fehler = neu verbinden, lokaler Befehl geht hier nicht", () => {

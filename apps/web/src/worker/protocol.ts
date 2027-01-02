@@ -11,6 +11,7 @@ import type { DriveAction } from "./drive.js";
 import type { BrainAction } from "./brain.js";
 import type { AgentSnapshot, ChatInfo, domain } from "@based/brain";
 import type { BootWait } from "./bootSteps.js";
+import type { FirstGoalID, TrashedGoal } from "./firstGoalList.js";
 import type { Aside } from "./unsavedEdits.js";
 
 export interface SyncConfig {
@@ -125,6 +126,13 @@ export type Command =
   | { op: "addWelcomeGuides"; parent: string }
   /** BSD-436: Startvorlage (Tasks, Notes, Journal, Wiki) oben unter Private anlegen; Antwort: ID der Seite. */
   | { op: "addStarterTemplate"; template: StarterTemplateID }
+  /**
+   * #1048: Arbeitsseite und Aufgabe zu einem Ziel; gibt es sie schon, dieselbe Seite. Antwort: `GoalAnswer`. Liegt sie im
+   * Papierkorb, geschieht ohne `trashed` nichts.
+   */
+  | { op: "startGoal"; goal: FirstGoalID; trashed?: TrashedGoal }
+  /** #1048: was ein Agent zur Aufgabe eines Ziels bekäme (`GoalOrder`), sonst `undefined`. Nur lesen. */
+  | { op: "goalOrder"; id: string }
   /** Bereich „Templates“ (28.12.2026): eigene Vorlagen, Vorschau, Zeilen in den Datenbanken einer Seite. Nur lesen. */
   | { op: "templates" }
   | { op: "templatePreview"; from: TemplateSource }

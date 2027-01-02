@@ -187,6 +187,27 @@ describe("CalDAV am Server", () => {
     expect((await again.tools.call("calendar_list", {})).text).toContain("Home (icloud.com)");
   });
 
+  it("#840: jedes gelistete Konto steht in den Terminen mit Kalendern oder mit einem Problem, auch wenn sein Passwort nicht mehr aufgeht", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "caldav-"));
+    dirs.push(dir);
+    const file = join(dir, "w.caldav.json"), keyFile = join(dir, "w.caldav.key"), fetch = fake().fetch;
+    const login = (server: string) => ({ server, user: "me@icloud.com", password: "app-pw" });
+    const lost = await new CalDavAccounts({ file, keyFile, fetch }).add(login("https://lost.example/"));
+    // Mit einer neuen Schlüsseldatei geht das alte Passwort nicht mehr auf; ein neu verbundenes Konto schon.
+    rmSync(keyFile);
+    const accounts = new CalDavAccounts({ file, keyFile, fetch });
+    await expect(accounts.events(0, 1000)).resolves.toMatchObject({ calendars: [], problems: [{ account: lost.account.id }] });
+    const live = await accounts.add(login("https://caldav.icloud.com/"));
+    const read = await accounts.events(0, 1000, "UTC", { partial: true });
+    expect(accounts.listed().map((a) => a.id)).toEqual([lost.account.id, live.account.id]);
+    expect(read.calendars.map((c) => c.account)).toEqual([live.account.id]);
+    expect(read.problems).toEqual([{ account: lost.account.id, message: expect.stringContaining("Connect the calendar again") }]);
+    await expect(accounts.events(0, 1000, "UTC", { strict: true })).rejects.toThrow("Connect the calendar again");
+    // Neu verbunden behält es seine Kennung, und das Problem ist weg.
+    expect((await accounts.add(login("https://lost.example/"))).account.id).toBe(lost.account.id);
+    expect((await accounts.events(0, 1000)).problems).toBeUndefined();
+  });
+
   it("C08-5: ein neues Passwort für dieselbe Anmeldung behält die Kennung des Kontos", async () => {
     const dir = mkdtempSync(join(tmpdir(), "caldav-"));
     dirs.push(dir);

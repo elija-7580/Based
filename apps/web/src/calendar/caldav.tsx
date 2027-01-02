@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { routeToHash } from "../shell/router.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
 import { calendarKey } from "./known.js";
-import { serverLabel, serverPlace } from "../connections/model.js";
+import { lastRead, readTime, serverLabel, serverPlace } from "../connections/model.js";
 import { ConnectionForm } from "../connections/builtin.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "../connections/sources.js";
 import { serverAccess } from "../mail/store.js";
@@ -123,20 +123,20 @@ export function caldavConnectionSource(): ConnectionSource {
       // Report only the permissions advertised by this account. Never probe writes.
       const access = (readOnly: boolean | undefined) => readOnly === true ? "Read only" : readOnly === false ? "Editing allowed" : "Editing unverified";
       const permissions = [...new Set(calendars?.map(c => access(c.readOnly)))];
-      const checked = read && new Date(read.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
       const detail = calendars && read ? [
         calendars.length ? permissions.map(label => label + " — " + calendars.filter(c => access(c.readOnly) === label).map(c => c.name).join(", ")).join(" · ") : "Check calendar access.",
         google ? "Agent access is separate in Google Workspace tools" : "Agent access unverified",
         allHidden ? "All calendars hidden" : "",
-        "Last checked " + checked,
-      ].filter(Boolean).join(" · ") : failed && !problems.length && checked && read?.calendars.some(c =>
-        c.account === a.id || (!c.account && accounts.length === 1))
-        ? "Last successful read " + checked + " · Current access unverified" : undefined;
+        "Last checked " + readTime(read.at),
+      ].filter(Boolean).join(" · ") : undefined;
+      // Je Konto, nicht je Runde: antworten die anderen, sagt deren Zeitpunkt nichts über dieses (#840).
+      const reached = broken ? read?.reached[a.id] : undefined;
+      const calendarRead = detail ? { detail, empty: !calendars?.length } : reached !== undefined ? { detail: lastRead(reached), empty: false } : undefined;
       return {
         offerID: caldavOffer(a.server, a.auth),
         id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(server?.url)}`, icon: "calendar",
         state: broken ? "reconnect" : pending ? "connecting" : "configured",
-        ...(detail ? { calendarRead: { detail, empty: !calendars?.length } } : {}),
+        ...(calendarRead ? { calendarRead } : {}),
         stateText: problem?.message ?? (broken ? "Could not refresh calendars" : google ? "Google Calendar" : calendars?.length ? "CalDAV" : "CalDAV · access depends on the calendar"),
         actions: [
           google && problem?.signIn && a.mailbox

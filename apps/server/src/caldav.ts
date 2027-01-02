@@ -61,6 +61,8 @@ const nodeFetch: CalDavFetch = async (url, init) => {
   return { status: res.status, headers: res.headers, text: () => limitedText(res) };
 };
 
+const UNOPENED = "Your server can’t open this sign-in anymore. Connect the calendar again.";
+
 export class CalDavAccounts {
   private rows: Row[] = [];
   private readonly vault: MailVault;
@@ -151,9 +153,16 @@ export class CalDavAccounts {
    * einer Buchung): dann ist jedes fehlende Konto ein Fehler, sonst gälte belegte Zeit als frei, und alles kommt frisch
    * vom Server. `partial`: ein langsames Konto steht nach kurzer Zeit mit `pending` in `problems`; ein zweiter Aufruf
    * bekommt seine Termine, sobald sie da sind (caldav-cache.ts).
+   *
+   * Jedes Konto aus `listed()` steht in der Antwort: mit seinen Kalendern oder mit einem Problem. Lässt sich sein Passwort
+   * hier nicht öffnen (Schlüsseldatei fehlt oder ist eine andere), fragt `window` es gar nicht erst; ohne Hinweis sähe
+   * es in der App aus wie gelesen (#840).
    */
   async events(fromMs: number, toMs: number, zone?: string, opts: { strict?: boolean; partial?: boolean } = {}): Promise<{ calendars: Array<{ id: string; account?: string; name: string; readOnly: boolean }>; events: CalendarEvent[]; problems?: CalDavProblem[] }> {
-    const parts = (await this.api.window(fromMs, toMs, opts)).map((account) => {
+    const listed = this.listed(), read = await this.api.window(fromMs, toMs, opts);
+    const unopened = listed.filter((a) => !read.some((r) => r.info.id === a.id)).map((a): CalDavProblem => ({ account: a.id, message: UNOPENED }));
+    if (opts.strict && unopened.length) throw new CalDavError(UNOPENED, 503);
+    const parts = read.map((account) => {
       const found: CalendarEvent[] = [];
       if (account.pending) {
         const problem: CalDavProblem = { account: account.info.id, message: "This calendar server is slow to answer. Its events appear as soon as they arrive.", pending: true };
@@ -174,7 +183,7 @@ export class CalDavAccounts {
       }
       return { calendars: account.calendars.map(({ calendar: c }) => ({ id: c.url, account: account.info.id, name: c.name, readOnly: c.readOnly })), events: found };
     });
-    const problems = parts.flatMap((p) => (p.problem ? [p.problem] : []));
+    const problems = [...parts.flatMap((p) => (p.problem ? [p.problem] : [])), ...unopened];
     return { calendars: parts.flatMap((p) => p.calendars), events: parts.flatMap((p) => p.events).sort((a, b) => a.startMs - b.startMs), ...(problems.length ? { problems } : {}) };
   }
 

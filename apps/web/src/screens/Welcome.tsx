@@ -6,21 +6,24 @@
 // Vorlage oben unter Private an (dazu die Anleitungsseiten) und öffnet sie.
 // BSD-551: davor der Einstieg in Schritten (WelcomeTour.tsx); die Wahl hier ist dessen letzter Schritt „start“. Die
 // Zeile „Meeting notes“ steht jetzt im Schritt „Meeting notes“.
+// #1048: „Do a first task“ führt auf drei Ziele (WelcomeGoals.tsx) und von dort in eine Arbeitsseite mit echter Aufgabe.
 import { commandVisible } from "../shell/beta.js";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import { BasedButton } from "@based/ui/astryx";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
-import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sidePart } from "../shell/part.js";
-import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { firstDays } from "../home/firstDays.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import type { StoreClient } from "../worker/client.js";
+import type { FirstGoalID, GoalAnswer, TrashedGoal } from "../worker/firstGoalList.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
 import { nativeTour, nativeTourHandlers, TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
 import { useNativeStart, type NativeStartStep } from "../mobile/nativeStart.js";
-import { Desk, Figure, type FigureName, type Tone } from "./Desk.js";
+import { Desk, type FigureName, type Tone } from "./Desk.js";
+import { Choice } from "./WelcomeChoice.js";
+import { goalOf, GOALS_WAY, goalsOffered, goalsStep, goalWay, trashedOf, trashedStep, WelcomeGoals } from "./WelcomeGoals.js";
 import { isSetupStep, stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
 
@@ -43,25 +46,6 @@ type Way = (typeof WAYS)[number] | StarterTemplateID;
 /** Jede Vorlage hat ihren kleinen Tisch: Wer darauf steht, zeigt, was man bekommt. */
 const LOOKS: Record<StarterTemplateID, [Tone, FigureName]> = { tasks: ["sun", "tasks"], notes: ["peach", "wait"], journal: ["sky", "calendar"], wiki: ["mint", "notes"] };
 
-/** Ein Weg hinein: eine Zeile mit Linie wie in den Schritten davor, der Pfeil sagt, dass sie weiterführt. Mit `look`
-    eine Vorlage: ein kleiner Tisch mit Namen und Figur. */
-function Choice({ title, description, look, disabled, onChoose, buttonRef }: {
-  title: string; description?: string; look?: [Tone, FigureName]; disabled: boolean; onChoose: () => void; buttonRef?: Ref<HTMLButtonElement>;
-}) {
-  return (
-    <button ref={buttonRef} type="button" className={look ? "welcome-template" : "welcome-choice"} disabled={disabled} onClick={onChoose}
-      {...(look ? { "data-tone": look[0], "data-theme": "light" } : {})}>
-      {look ? <><strong>{title}</strong><Figure name={look[1]} /></> : <>
-        <span className="welcome-choice-text">
-          <strong>{title}</strong>
-          <span className="t-desc">{description}</span>
-        </span>
-        <span className="welcome-choice-way" aria-hidden="true"><Icon name="chevron" size={20} /></span>
-      </>}
-    </button>
-  );
-}
-
 /** Was auf dem letzten Schritt steht, für das Web und die iPhone-App. */
 const START = {
   title: "How do you want to start?", lead: "Bring the boxes, or start fresh.", templates: "Or start from a template",
@@ -77,7 +61,7 @@ function nativeChoice(place: [number, number] | undefined, back: string | undefi
   const card = setupCard();
   return {
     id: "start", tone: "lilac", figure: "move", title: START.title, lead: START.lead, ...(place ? { place } : {}), ...(back ? { back } : {}),
-    ways: [{ id: "notion", ...START.notion }, { id: "empty", ...START.empty() }],
+    ways: [{ id: "notion", ...START.notion }, { id: "empty", ...START.empty() }, ...(goalsOffered() ? [{ ...GOALS_WAY }] : [])],
     desks: { title: START.templates, choices: STARTER_TEMPLATES.map((t) => ({ id: t.id, title: t.title, tone: LOOKS[t.id][0], figure: LOOKS[t.id][1] })) },
     ...(card ? { cards: [{ id: card.id, title: card.title, text: card.text, button: { id: card.id, label: card.button } }] } : {}),
     buttons: back ? [{ id: "back", label: "Back", quiet: true }] : [], ...(busy ? { busy: true as const } : {}),
@@ -87,6 +71,10 @@ function nativeChoice(place: [number, number] | undefined, back: string | undefi
 export function Welcome(props: Props) {
   const { client, pending, onOpenPage, onNavigate, onImport } = props;
   const [busy, setBusy] = useState(false);
+  /** Die Ziele stehen offen; `back`: gerade von dort zurück, dann liegt der Fokus wieder auf ihrem Weg. */
+  const [goals, setGoals] = useState<"open" | "back" | undefined>();
+  /** Die Seite dieses Ziels liegt im Papierkorb; `open`: Die Frage dazu steht auf dem Schirm. */
+  const [asked, setAsked] = useState<{ goal: FirstGoalID; title: string; open: boolean } | undefined>();
   // Das erste verbundene Modell schaltet AI ein; dann kommt der Schritt „team“ dazu.
   useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const env = tourEnv();
@@ -124,13 +112,51 @@ export function Welcome(props: Props) {
     if (firstDays.start() && how === "empty" && aiSetting.get()) return;
     onOpenPage(made ?? pending.page);
   };
+  /**
+   * #1048: Ziel wählen. Scheitert es, bleibt der Schirm stehen und der Satz sagt, woran es liegt. Liegt die Seite im
+   * Papierkorb, kommt erst die Frage; `trashed` ist die Antwort darauf.
+   */
+  const begin = async (goal: FirstGoalID, trashed?: TrashedGoal) => {
+    if (busy) return;
+    setBusy(true);
+    const made = await client.command<GoalAnswer>({ op: "startGoal", goal, ...(trashed ? { trashed } : {}) }).catch((e: unknown) => {
+      client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t create the example. Try again.");
+      return undefined;
+    });
+    if (!made) { setBusy(false); return; }
+    if ("trashed" in made) { setAsked({ goal, title: made.trashed, open: true }); setBusy(false); return; }
+    await guides();
+    firstRun.done();
+    firstDays.start();
+    onOpenPage(made.page);
+  };
   const setup = (id: string) => onNavigate(id === "connections" ? { name: "connections", setup: "welcome" } : { name: "settings", page: "agents" });
 
   // iPhone-App: Alle Schritte gehen auf einmal hinaus, damit der Finger den nächsten schon sieht. Ohne Tour gibt es nur die Wahl.
   const tour = pending.step ? nativeTour(env) : [];
   const last = nativeChoice(tour.length ? [steps.length, steps.length] : undefined, tour.length ? stepAfter(steps, "start", -1) : undefined, busy);
   const on = nativeTourHandlers(at, env, (s) => { if (!busy) firstRun.setStep(s); });
-  useNativeStart({ at, steps: [...tour, last] }, { ...on, press: (id: string) => {
+  const goalsOpen = at === "start" && goals === "open" && goalsOffered();
+  const question = goalsOpen && asked?.open ? trashedStep(asked.title, busy) : undefined;
+  const goalStep = question ?? goalsStep(busy);
+  const leaveGoals = () => {
+    if (busy) return;
+    if (question) setAsked((a) => a && { ...a, open: false });
+    else { setAsked(undefined); setGoals("back"); }
+  };
+  const pressGoal = (id: string) => {
+    const goal = goalOf(id), trashed = trashedOf(id);
+    if (id === "back") leaveGoals();
+    else if (question && asked && trashed) void begin(asked.goal, trashed);
+    else if (!question && goal) void begin(goal);
+  };
+  const goalSteps = goalsOffered() ? [goalsStep(busy), ...(question ? [question] : [])] : [];
+  useNativeStart({ at: goalsOpen ? goalStep.id : at, steps: [...tour, last, ...goalSteps] }, { ...on, go: (to: string) => {
+    if (!goalsOpen) on.go(to);
+    else if (to === goalStep.back) leaveGoals();
+  }, press: (id: string) => {
+    if (goalsOpen) { pressGoal(id); return; }
+    if (at === "start" && id === GOALS_WAY.id) { if (!busy) setGoals("open"); return; }
     const way = at !== "start" ? undefined : ([...WAYS, ...STARTER_TEMPLATES.map((t) => t.id)] as const).find((x) => x === id);
     if (way) void choose(way);
     else if (at === "start" && id === setupCard()?.id) setup(id);
@@ -148,11 +174,14 @@ export function Welcome(props: Props) {
       </div>
     );
   }
-  return <WelcomeStart busy={busy} choose={choose} setup={setup} back={pending.step ? () => firstRun.setStep(stepAfter(steps, "start", -1)) : undefined} />;
+  if (goalsOpen) return <WelcomeGoals key={goalStep.id} step={goalStep} {...(!question && asked ? { focus: goalWay(asked.goal) } : {})} onPress={pressGoal} />;
+  return <WelcomeStart busy={busy} choose={choose} goals={goalsOffered() ? () => setGoals("open") : undefined} fromGoals={goals === "back"} setup={setup} back={pending.step ? () => { setGoals(undefined); firstRun.setStep(stepAfter(steps, "start", -1)); } : undefined} />;
 }
 
 /** Letzter Schritt: wie möchtest du anfangen? */
-function WelcomeStart({ busy, choose, setup, back }: { busy: boolean; choose: (how: Way) => Promise<void>; setup: (id: string) => void; back: (() => void) | undefined }) {
+function WelcomeStart({ busy, choose, goals, fromGoals, setup, back }: {
+  busy: boolean; choose: (how: Way) => Promise<void>; goals: (() => void) | undefined; fromGoals: boolean; setup: (id: string) => void; back: (() => void) | undefined;
+}) {
   const first = useRef<HTMLButtonElement>(null);
   // BSD-620: Fokus auf der ersten Wahl (Return wählt sie); kam man mit der Maus hierher, ohne Rahmen, bis eine Taste kommt.
   const [quiet, setQuiet] = useState(lastInputWasPointer); // Review 20.11.: ohne kurzen Rahmen beim ersten Rendern
@@ -172,8 +201,9 @@ function WelcomeStart({ busy, choose, setup, back }: { busy: boolean; choose: (h
         </Desk>
 
         <div className="welcome-ways" role="group" aria-label={START.title}>
-          <Choice buttonRef={first} title={START.notion.title} description={START.notion.detail} disabled={busy} onChoose={() => void choose("notion")} />
+          <Choice {...(fromGoals ? {} : { buttonRef: first })} title={START.notion.title} description={START.notion.detail} disabled={busy} onChoose={() => void choose("notion")} />
           <Choice title={empty.title} description={empty.detail} disabled={busy} onChoose={() => void choose("empty")} />
+          {goals ? <Choice {...(fromGoals ? { buttonRef: first } : {})} title={GOALS_WAY.title} description={GOALS_WAY.detail} disabled={busy} onChoose={goals} /> : null}
         </div>
 
         <section className="welcome-templates" aria-labelledby="welcome-templates-title">

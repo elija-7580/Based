@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Der Titel einer Seite kann ein einziges langes Wort sein. */
+.trashed-goal-text { margin: 0; overflow-wrap: anywhere; }

@@ -102,3 +102,109 @@ it("retains offline edits across an address reassignment and resumes only in the
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Ein Server auf der Platte und je Person eine eigene Gerätedatei. Nach `restart` antwortet er unter derselben Adresse. */
+async function team(name: string) {
+  const dir = mkdtempSync(join(tmpdir(), `based-${name}-pilot-`));
+  const start = () => createApp({ db: join(dir, "team.sqlite"), token: TOKEN, scheduleEvery: false, compactEvery: false, log: silentLogger });
+  const files: ReturnType<typeof openNodeDatabase>[] = [];
+  let app = start();
+  const { port } = await app.listen(0, "127.0.0.1");
+  return {
+    get app() { return app; },
+    device(node: string, token: string) {
+      const file = openNodeDatabase(join(dir, node + ".sqlite"));
+      files.push(file);
+      const { store, persistence } = openWorkspace(file, { node });
+      const connect = (as: string) => new SyncClient(store, persistence, { baseURL: "http://127.0.0.1:" + port, token: as });
+      let client = connect(token);
+      return {
+        store,
+        sync: () => client.syncOnce(),
+        signInAgain(next: string) { client = connect(next); },
+        text: (id: string) => plainText(store.blocks.get(id)?.text ?? ""),
+      };
+    },
+    offline: () => app.close(),
+    async restart() {
+      app = start();
+      await app.listen(port, "127.0.0.1");
+    },
+    async end() {
+      await app.close();
+      for (const file of files) file.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+it("refuses a reader twice, also after a new sign-in, and an editor whose access ended while offline", async () => {
+  const pilot = await team("roles");
+  try {
+    const page = pilot.app.pages.create({ title: "Lunora", markdown: "" });
+    const editor = pilot.app.share.createUser("Ari"), reader = pilot.app.share.createUser("Jo");
+    pilot.app.share.setGrant(editor.id, page, "edit", OWNER);
+    pilot.app.share.setGrant(reader.id, page, "view", OWNER);
+    const a = pilot.device("owner", TOKEN);
+    const b = pilot.device("editor", pilot.app.share.issueUserToken(editor.id)!);
+    const c = pilot.device("reader", pilot.app.share.issueUserToken(reader.id)!);
+    for (const d of [a, b, c]) await d.sync();
+    for (const d of [a, b, c]) expect(d.text(page)).toBe("Lunora");
+
+    for (const attempt of ["first", "second"]) {
+      if (attempt === "second") c.signInAgain(pilot.app.share.issueUserToken(reader.id)!);
+      const before = pilot.app.sync.seq;
+      c.store.setText(page, `Reader, ${attempt} attempt`);
+      await c.sync();
+      expect(pilot.app.sync.seq, attempt).toBe(before);
+      expect(c.text(page), attempt).toBe("Lunora");
+    }
+
+    b.store.setText(page, "Written before the access ended");
+    pilot.app.share.setGrant(editor.id, page, null, OWNER);
+    const revoked = pilot.app.sync.seq;
+    await b.sync();
+    expect(pilot.app.sync.seq).toBe(revoked);
+    for (const d of [a, c]) await d.sync();
+    for (const d of [a, c]) expect(d.text(page)).toBe("Lunora");
+  } finally { await pilot.end(); }
+});
+
+it.each(["owner", "editor"] as const)("keeps both offline contributions across a restart when the %s reconnects first", async (first) => {
+  const pilot = await team("offline");
+  try {
+    const shared = pilot.app.pages.create({ title: "Lunora launch", markdown: "Shared plan" });
+    const notes = pilot.app.pages.create({ title: "Lunora notes", markdown: "" });
+    const editor = pilot.app.share.createUser("Ari"), reader = pilot.app.share.createUser("Jo");
+    for (const page of [shared, notes]) {
+      pilot.app.share.setGrant(editor.id, page, "edit", OWNER);
+      pilot.app.share.setGrant(reader.id, page, "view", OWNER);
+    }
+    const a = pilot.device("owner", TOKEN);
+    const b = pilot.device("editor", pilot.app.share.issueUserToken(editor.id)!);
+    const c = pilot.device("reader", pilot.app.share.issueUserToken(reader.id)!);
+    for (const d of [a, b, c]) await d.sync();
+    const line = a.store.children("b:" + shared)[0]!;
+    expect(b.text(line)).toBe("Shared plan");
+
+    await pilot.offline();
+    // Erst verschiedene Seiten, dann dieselbe Zeile. Der Abstand hält die Zeitstempel auseinander.
+    a.store.setText(shared, "Lunora launch in May");
+    b.store.setText(notes, "Lunora interview notes");
+    a.store.setText(line, "Shared plan with budget");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    b.store.setText(line, "Draft: Shared plan");
+    await pilot.restart();
+
+    const order = first === "owner" ? [a, b, c] : [b, a, c];
+    for (let round = 0; round < 3; round++) for (const d of order) await d.sync();
+    for (const d of order) {
+      expect(d.text(shared)).toBe("Lunora launch in May");
+      expect(d.text(notes)).toBe("Lunora interview notes");
+      expect(d.text(line)).toBe("Draft: Shared plan with budget");
+    }
+    const settled = pilot.app.sync.seq;
+    for (const d of order) await d.sync();
+    expect(pilot.app.sync.seq).toBe(settled);
+  } finally { await pilot.end(); }
+});

@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+/* Erste Aufgabe mit einem Agenten (GoalAgent.tsx, Issue 1048): ein Abschnitt wie GitHub an der Aufgabe. */
+.goal-agent{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2);margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line);min-width:0}
+.goal-agent h2,.goal-agent p{margin:0}
+.goal-agent-state{display:flex;align-items:flex-start;gap:var(--space-2);min-width:0}
+.goal-agent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.goal-agent-reason{overflow-wrap:anywhere}
+.goal-agent-dialog{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
+.goal-agent-dialog p{margin:0}
+/* Der Text an den Agenten, genau so wie er ihn bekommt: zum Lesen und Kopieren, rollt für sich. */
+.goal-agent-brief{margin:0;max-height:20rem;overflow:auto;overscroll-behavior:contain;padding:var(--space-3) 0;border:solid var(--line);border-width:1px 0;font-family:var(--font-mono);font-size:var(--type-code-size);line-height:var(--type-code-leading);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-2);user-select:text;-webkit-user-select:text}
