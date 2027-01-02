@@ -6,7 +6,7 @@
 // Datenbank heute anders, gelten trotzdem die Kennungen und der Aufbau, die schon in Based stehen: Werte, Spalten,
 // Ansichten, eigene Zeilen und Absätze bleiben, wo sie sind, und der gewöhnliche Abgleich (`reimport-merge.ts`) greift.
 // Hier wird nur der Import umgeschrieben, nie der Bestand. Zeilen: `reimport-rows.ts`.
-import type { Block, Database, DatabaseView, PropertySchema } from "../model/records.js";
+import type { Block, BlockProps, Database, DatabaseView, PropertySchema } from "../model/records.js";
 import { plainText } from "../richtext.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { ImportBuilder, type ImportBuilderWire } from "./builder.js";
@@ -90,26 +90,26 @@ function homesOfRows(store: WorkspaceStore, rows: readonly Block[]): Map<string,
   return out;
 }
 
+function rowsByDatabase(w: ImportBuilderWire): Map<string, Block[]> {
+  const rows = new Map<string, Block[]>();
+  for (const b of w.blocks) if (b.parent.startsWith("d:")) { const l = rows.get(b.parent.slice(2)); if (l) l.push(b); else rows.set(b.parent.slice(2), [b]); }
+  return rows;
+}
+
 interface Match { next: Database; old: Database; score: number }
 
 /** Datenbank des Imports → die, als die sie schon in Based steht (jede höchstens einmal). */
 function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Map<string, Database> {
-  const rows = new Map<string, Block[]>();
-  for (const b of w.blocks) if (b.parent.startsWith("d:")) { const l = rows.get(b.parent.slice(2)); if (l) l.push(b); else rows.set(b.parent.slice(2), [b]); }
+  const rows = rowsByDatabase(w);
   const mine = new Set(w.databases.map((d) => d.id));
-  const groupOf = new Map((w.sourceGroups ?? []).flatMap((g) => g.map((id) => [id, g] as const)));
   const found: Match[] = [];
   for (const next of w.databases) {
+    if (store.databases.has(next.id)) continue;
     const homes = homesOfRows(store, rows.get(next.id) ?? []), total = [...homes.values()].reduce((a, b) => a + b, 0);
     const offer = (old: Database | undefined, bonus: number) => {
       const columns = old && sharedColumns(next, old);
       if (old && columns !== undefined) found.push({ next, old, score: bonus + (homes.get(old.id) ?? 0) * 1000 + columns });
     };
-    const known = store.databases.get(next.id), group = groupOf.get(next.id) ?? [];
-    if (known && group.length < 2) continue;
-    // Mehrere Quellen: welche davon die Seite zeigt, kann beim nächsten Export eine andere sein.
-    if (group.length > 1) for (const id of group) offer(importedDatabase(store, id)?.db, id === next.id ? 1 : 0);
-    if (known) continue;
     for (const d of databasesOfPage(store, next)) if (!mine.has(d.id)) offer(d, 1e9);
     for (const [id, n] of homes) if (n * 2 > total && !mine.has(id)) offer(importedDatabase(store, id)?.db, 0);
   }
@@ -118,15 +118,6 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Map<string
     if (out.has(next.id) || taken.has(old.id)) continue;
     out.set(next.id, old);
     taken.add(old.id);
-  }
-  // Wessen Kennung eine andere Quelle bekommt, braucht selbst eine: die frei gewordene.
-  for (const group of w.sourceGroups ?? []) {
-    const free = group.filter((id) => !taken.has(id));
-    for (const id of group) {
-      if (out.has(id) || !taken.has(id)) continue;
-      const spare = free.shift(), d = w.databases.find((x) => x.id === spare);
-      if (d) out.set(id, d);
-    }
   }
   return out;
 }
@@ -171,8 +162,6 @@ interface Move { ids: Map<string, string>; /** Block einer Datenbank → sein ne
 /** Schreibt Datenbanken, ihre Blöcke und Ansichten auf den Bestand um. */
 function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
   const matches = matchDatabases(store, w);
-  // Getauschte Quellen behalten ihren Block, sonst zieht der Block mit.
-  const swapped = new Set((w.sourceGroups ?? []).flatMap((g) => g.filter((id) => g.includes(matches.get(id)?.id ?? ""))));
   const move: Move = { ids: new Map(), blocks: new Map() };
   const inPage = new Map<string, { table: string; title: Database["title"] | undefined }>();
   const byID = new Map(w.blocks.map((b) => [b.id, b])), nextDB = new Map(w.databases.map((d) => [d.id, d]));
@@ -183,7 +172,8 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
     if (old && old.id !== next.id) { move.ids.set(next.id, old.id); columnIDs(next, old, move.ids); }
     const page = store.blocks.get(container.id);
     const isPage = page !== undefined && page.type === "page" && page.trashedAt === undefined && container.type !== "page";
-    const home = old && !swapped.has(next.id) ? store.blocks.get(old.blockID) : undefined;
+    // Führt der Import den früheren Block selbst (heute eine verknüpfte Ansicht), zieht die Datenbank an ihren eigenen Block.
+    const home = old && (old.blockID === container.id || !byID.has(old.blockID)) ? store.blocks.get(old.blockID) : undefined;
     if (home && home.id !== container.id && home.parent !== "b:" + container.id) {
       // Der Block behält seine Kennung; die Seite gleichen Namens beschreibt nur die Datenbank und bleibt, wie sie ist.
       move.blocks.set(container.id, home.id);
@@ -194,20 +184,13 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
 
   // Ansichten stehen an ihrem Block: mit ihm bekommen sie die Kennung, die der Import dort schon vergeben hat.
   const tableOf = (block: string) => move.blocks.get(block) ?? inPage.get(block)?.table ?? block;
-  const placed = (d: Database) => (swapped.has(d.id) ? nextDB.get(matches.get(d.id)!.id)!.blockID : tableOf(d.blockID));
   const views: DatabaseView[] = w.views.map((v) => {
-    const db = nextDB.get(v.databaseID), block = db && db.blockID === v.blockID ? placed(db) : tableOf(v.blockID);
+    const block = tableOf(v.blockID);
     const id = block !== v.blockID && v.id === derivedID(v.blockID, "view") ? derivedID(block, "view") : v.id;
-    if (id !== v.id && !swapped.has(v.databaseID)) move.ids.set(v.id, id);
+    if (id !== v.id) move.ids.set(v.id, id);
     return { ...v, id, blockID: block };
   });
-  const titleAt = new Map(w.databases.map((d) => [d.blockID, d.title]));
-  const databases = w.databases.map((d) => {
-    const block = placed(d), kept = inPage.get(d.blockID)?.title;
-    return { ...d, blockID: block, title: swapped.has(d.id) ? titleAt.get(block) ?? d.title : kept ?? d.title };
-  });
-  // Getauschte Quellen: die Blöcke bleiben und zeigen weiter auf ihre Datenbank, nur deren Inhalt zieht um.
-  const fixed = new Map(w.blocks.flatMap((b) => (swapped.has(b.props?.databaseID ?? "") && isDatabaseContainer(b) ? [[b.id, b.props!] as const] : [])));
+  const databases = w.databases.map((d) => ({ ...d, blockID: tableOf(d.blockID), title: inPage.get(d.blockID)?.title ?? d.title }));
   const blocks = w.blocks.flatMap((b): Block[] => {
     const split = inPage.get(b.id);
     if (split) return asPageWithTable(b, nextDB.get(b.props!.databaseID!)?.title ?? "", split.table, store.blocks.get(split.table));
@@ -216,11 +199,42 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
     return [{ ...b, type: home.type, parent: home.parent === "b:" + b.id || byID.has(home.parent.slice(2)) ? home.parent : b.parent }];
   });
   const renamed = renameImport({ ...w, blocks, databases, views }, new Map([...move.ids, ...move.blocks]));
-  return {
-    ...renamed,
-    blocks: renamed.blocks.map((b) => { const props = fixed.get(b.id); return props ? { ...b, props: { ...b.props, databaseID: props.databaseID!, ...(props.viewIDs ? { viewIDs: props.viewIDs } : {}) } } : b; }),
-    present: [...(renamed.present ?? []), ...present],
-  };
+  return { ...renamed, present: [...(renamed.present ?? []), ...present] };
+}
+
+/**
+ * Mehrere Quellen: welche davon die Seite zeigt, kann beim nächsten Export eine andere sein. Die Seite behält die Quelle,
+ * die in Based schon dort steht; die jetzt gezeigte bekommt Block und Kennung, die sie daneben hätte.
+ */
+function keepShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
+  const rows = rowsByDatabase(w);
+  let out = w;
+  for (const { page, sources } of w.sourceGroups ?? []) {
+    const [shown] = sources, old = shown && store.databases.get(shown.database);
+    if (!shown || !old) continue;
+    const fit = (id: string) => { const d = w.databases.find((x) => x.id === id), n = d && sharedColumns(d, old); return n === undefined ? -1 : (homesOfRows(store, rows.get(id) ?? []).get(old.id) ?? 0) * 1000 + n; };
+    const best = sources.reduce((a, b) => (fit(b.database) > fit(a.database) ? b : a), shown);
+    if (best === shown) continue;
+    const beside = derivedID(shown.id, "database"), ids = new Map([[shown.database, beside], [best.database, old.id]]);
+    for (const d of w.databases) {
+      const to = ids.get(d.id);
+      if (to !== undefined) columnIDs(d, store.databases.get(to) ?? { ...d, id: to, properties: [] }, ids);
+    }
+    const pageTitle = w.databases.find((d) => d.id === shown.database)!.title;
+    const viewOf = (block: string) => derivedID(block, "view");
+    const container = (id: string, database: string): BlockProps => ({ databaseID: database, viewIDs: [viewOf(id)] });
+    const place = (database: string) => (database === shown.database ? shown.id : database === best.database ? page : undefined);
+    out = renameImport({
+      ...out,
+      databases: out.databases.map((d) => { const block = place(d.id); return block === undefined ? d : { ...d, blockID: block, title: block === page ? pageTitle : shown.name }; }),
+      views: out.views.map((v) => { const block = [page, best.id].includes(v.blockID) ? place(v.databaseID) : undefined; return block === undefined ? v : { ...v, id: viewOf(block), blockID: block }; }),
+      blocks: out.blocks.map((b) => (b.id === page ? { ...b, props: { ...b.props, ...container(page, best.database) } }
+        : b.id === best.id ? { ...b, id: shown.id, text: shown.name, props: { ...b.props, ...container(shown.id, shown.database) } } : b)),
+      roots: out.roots.map((r) => (r === best.id ? shown.id : r)),
+      complete: out.complete.map((c) => (c === "b:" + best.id ? "b:" + shown.id : c)),
+    }, ids);
+  }
+  return out;
 }
 
 /**
@@ -230,6 +244,6 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
 export function adoptExisting(store: WorkspaceStore, builder: ImportBuilder): ImportBuilder {
   if (builder.databases.length === 0) return builder;
   const wire = builder.toWire();
-  const out = adoptRows(store, adoptDatabases(store, wire));
+  const out = adoptRows(store, adoptDatabases(store, keepShownSource(store, wire)), wire.databases.map((d) => d.id));
   return out === wire ? builder : ImportBuilder.fromWire(out, { now: builder.now });
 }

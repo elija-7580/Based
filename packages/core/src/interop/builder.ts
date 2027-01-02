@@ -7,7 +7,7 @@ import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import { changedSinceImport, IMPORT_FINGERPRINT_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
-import { blockChanged, databaseUntouched, importedBlockFingerprint, isDatabaseContainer, keptText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
+import { blockChanged, databaseUntouched, importedBlockFingerprint, isDatabaseContainer, keptText, joinedCopies, joinedText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
 type FileValue = { name: string; asset?: AssetRef; url?: string };
@@ -193,8 +193,11 @@ export interface ImportBuilderWire {
   createdBy: string | null;
   present?: string[];
   partialRows?: [string, PartialRows][];
-  sourceGroups?: string[][];
+  sourceGroups?: SourceGroup[];
 }
+
+/** Datenbank mit mehreren Quellen: Block der Seite und ihre Quellen (ID, Name, Datenbank), die gezeigte zuerst. */
+export interface SourceGroup { page: string; sources: { id: string; name: string; database: string }[] }
 
 /** Was über die Zeilen einer Datenbank fehlt: die CSV-Datei (Zeilen ohne Seite sind unbekannt) oder irgendwelche Zeilen. */
 export type PartialRows = "csv" | "any";
@@ -222,8 +225,8 @@ export class ImportBuilder {
   readonly present = new Set<string>();
   /** Datenbanken, deren Zeilen dieser Import nicht alle kennt: fehlende bleiben in Based. */
   readonly partialRows = new Map<string, PartialRows>();
-  /** Datenbanken desselben Notion-Containers (mehrere Quellen); welche davon die Seite zeigt, kann wechseln. */
-  readonly sourceGroups: string[][] = [];
+  /** Datenbanken mit mehreren Quellen; welche davon die Seite zeigt, kann wechseln. */
+  readonly sourceGroups: SourceGroup[] = [];
   private readonly lastKey = new Map<string, string>();
   /** Platzhalter-Asset-ID → Datei, die `resolveAssets` in den Asset-Speicher kopiert. */
   readonly pendingAssets = new Map<string, Pending>();
@@ -569,6 +572,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const roots = new Set(builder.roots);
   const importedIDs = new Set(builder.blocks.map((b) => b.id));
   let reimported = 0, keptLocal = 0, keptAdded = 0, keptUnlisted = 0;
+  const joined = joinedCopies(store, builder);
   let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {
     tx.preserveTimestamps = true;
@@ -655,6 +659,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   if (keptChanges && keptTotal(keptChanges) > 0) report.warnings.unshift(`Kept the Based version of ${keptText(keptChanges)} (different from the source).`);
   if (keptAdded > 0) report.warnings.unshift(`Kept ${keptAdded} block${keptAdded === 1 ? "" : "s"} added in Based (not in the source).`);
   if (keptLocal > 0) report.warnings.unshift(`Kept ${keptLocal} block${keptLocal === 1 ? "" : "s"} changed in Based since the last import (not overwritten).`);
+  if (joined.length > 0) report.warnings.unshift(joinedText(joined));
   if (keptUnlisted > 0) report.warnings.unshift(`Kept ${keptUnlisted} row${keptUnlisted === 1 ? "" : "s"} from an earlier import that this export doesn't list completely.`);
   if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal} existing blocks from an earlier import.`);
   return report;
