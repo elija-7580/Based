@@ -544,6 +544,7 @@ const whiteboard = [
   ["highlighter", "Highlighter", "Shift+P"], ["eraser", "Eraser", "E"], ["lasso", "Lasso", "L"],
   ["text", "Text", "T"], ["note", "Sticky note", "N"], ["shape", "Shape", "R"],
   ["connector", "Connector", "A"], ["frame", "Frame", "F"],
+  ["page", "Page", "@"], ["file", "Image or file", "Shift+I"], ["present", "Present the frames as slides", "Mod+Enter"],
   ["next", "Focus the next object", "Tab / Shift+Tab"], ["edit", "Place, edit or open", "Enter"],
   ["clear", "Cancel or return to Select", "Escape"], ["delete", "Delete selection", "Backspace / Delete"],
   ["duplicate", "Duplicate selection", "Mod+D"], ["fit", "Fit to contents", "Mod+0"],

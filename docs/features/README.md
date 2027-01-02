@@ -114,6 +114,8 @@ Einstieg und Belege · [whiteboard](../../packages/core/src/whiteboard) · [grap
 
 Tickets · [#652](https://github.com/elija-7580/Based/issues/652) · [#654](https://github.com/elija-7580/Based/issues/654)
 
+Entwicklungsbranch · `/drawing` legt ein Board mitten in die Seite, „Open as board“ am Kopf des Blocks öffnet es groß. Auf dem Board geht Tab zuerst über die Frames, ⌘↵ zeigt sie als Folien. [Code](../../packages/editor/src/whiteboard/controller.ts) · [Prüfung](../../apps/web/e2e/board.spec.ts)
+
 ## Dateien und Drive
 
 Dateien ablegen, Bilder und PDF ansehen, externe Speicher und freigegebene Rechnerordner durchsuchen. Der ausgewählte Rechner bestimmt die Quelle.

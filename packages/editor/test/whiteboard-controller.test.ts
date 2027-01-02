@@ -8,6 +8,8 @@ import { BoardSession } from "../src/whiteboard/session.js";
 const note = (id: string, x = 0, y = 0, z = "a0", extra: Record<string, unknown> = {}): WBObject =>
   parseWBObject({ id, kind: "note", x, y, w: 100, h: 80, z, ...extra })!;
 
+const frame = (id: string, x: number, y: number, z: string): WBObject => parseWBObject({ id, kind: "frame", x, y, w: 300, h: 200, z })!;
+
 function setup(objs: WBObject[] = [], camera = { x: 0, y: 0, zoom: 1 }) {
   let t = 1000;
   const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "local", now: () => t++ });
@@ -187,6 +189,24 @@ describe("Board-Bedienung", () => {
     expect([...ctl.selection]).toEqual(["below"]);
     ctl.pointerDown({ x: 1, y: 1, button: 0 }); // Zeiger übernimmt: kein Fokusrahmen mehr
     expect(ctl.scene().focused).toBeUndefined();
+  });
+
+  it("Tab geht zuerst über die Frames und sagt die Stelle in derselben Zählung an (BSD-269)", () => {
+    const { ctl } = setup([note("a"), frame("f2", 0, 900, "a1"), frame("f1", 0, 400, "a2")]);
+    const seen: string[] = [];
+    while (ctl.keyDown({ key: "Tab" })) seen.push(`${[...ctl.selection][0]} ${ctl.announcement.match(/\d+ of \d+$/)?.[0]}`);
+    expect(seen).toEqual(["f1 1 of 3", "f2 2 of 3", "a 3 of 3"]);
+  });
+
+  it("⌘↵ zeigt die Folien von vorn, wie der Knopf; ohne Frames bleibt die Taste frei (BSD-269)", () => {
+    const { ctl } = setup([note("a"), frame("f1", 0, 400, "a1"), frame("f2", 0, 900, "a2")]);
+    expect(ctl.keyDown({ key: "Enter", mod: true })).toBe(true);
+    expect(ctl.presenting).toBe(0);
+    ctl.keyDown({ key: "Escape" });
+    expect(ctl.presenting).toBeUndefined();
+    const plain = setup([note("a")]);
+    expect(plain.ctl.keyDown({ key: "Enter", mod: true })).toBe(false);
+    expect(plain.ctl.presenting).toBeUndefined();
   });
 
   it("Kamera: erstes Layout passt den Inhalt ein; Rad verschiebt, mit ⌘ zoomt es um den Zeiger; Hand und Leertaste ziehen", () => {
