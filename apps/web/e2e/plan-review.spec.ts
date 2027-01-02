@@ -17,9 +17,9 @@ const agents = <T,>(page: Page, action: Record<string, unknown>) =>
 function verdicts(report: "met" | "rework"): string {
   const reason = report === "met" ? "All three regions are there." : "The northern region is missing.";
   return JSON.stringify({ criteria: [
-    { id: "c1", verdict: "met", reason: "The counter log is named.", evidence: ["s1"] },
-    { id: "c2", verdict: report, reason, evidence: ["s2"] },
-    { id: "c3", verdict: "met", reason: "The totals match.", evidence: ["s1", "s2"] },
+    { id: "c1", verdict: "met", reason: "The counter log is named.", evidence: ["s1"], basis: "text" },
+    { id: "c2", verdict: report, reason, evidence: ["s2"], basis: "text" },
+    { id: "c3", verdict: "met", reason: "The totals match.", evidence: ["s1", "s2"], basis: "text" },
   ] });
 }
 
@@ -79,11 +79,11 @@ for (const theme of ["light", "dark"] as const) {
     await form.getByRole("button", { name: /^Save steps/ }).click();
     await expect(form).toHaveCount(0);
 
-    // Der Prüfer antwortet nur „Done.“: kein Urteil, kein Folgeschritt
-    await script(page, "Done.");
+    // Der Prüfer antwortet wie die geprüften Schritte mit freiem Text: kein Urteil, kein Folgeschritt
+    await script(page, "North 12, south 9, east 7. Source: counter log of March 3.");
     await page.getByRole("button", { name: /^Start( |$)/ }).click();
     const notice = page.getByTestId("plan-review-notice");
-    await expect(notice).toContainText("The review ended without a verdict per criterion.", { timeout: 30_000 });
+    await expect(notice).toContainText("The reviewer didn't answer in the required form, so there is no verdict.", { timeout: 30_000 });
     await expect(page.getByTestId("team-plan-status")).toContainText("3 of 4 done");
 
     // Neue Prüfung mit einem offenen Kriterium: Grund am Kriterium, Nacharbeit nur für den Bericht

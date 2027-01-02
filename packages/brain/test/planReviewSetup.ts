@@ -3,19 +3,24 @@
 // Gemeinsamer Aufbau für die Tests der unabhängigen Prüfung: zwei Autoren, ein Prüfer, ein Folgeschritt und ein
 // Zweig, den die Prüfung nicht betrifft.
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { AgentStore, fromMs, reviewDecision, runsByID, startableRuns, type PlanNode, type ReviewDecision, type ReviewVerdict, type RunPatch } from "../src/index.js";
+import {
+  AgentStore, fromMs, reviewDecision, RUN_TYPE, runsByID, startableRuns, updateRecord,
+  type PlanNode, type ReviewBasis, type ReviewDecision, type ReviewItem, type ReviewVerdict, type RunData, type RunPatch,
+} from "../src/index.js";
 
 const START = Date.UTC(2026, 11, 11, 8);
 
 export type StepID = "data" | "text" | "side" | "check" | "publish";
 
-export interface GivenVerdict { verdict?: ReviewVerdict; reason?: string; evidence?: string[] }
+/** `basis: null` lässt die Angabe weg, wie ein Prüfer, der die Art des Belegs nicht nennt. */
+export interface GivenVerdict { verdict?: ReviewVerdict; reason?: string; evidence?: string[]; basis?: ReviewBasis | null; commit?: string }
 
 /** Antwort des Prüfers: Kriterium 1 gehört zu den Daten, 2 zum Bericht, 3 zum gemeinsamen Ergebnis. */
 export function answer(given: readonly GivenVerdict[] = [{}, {}, {}]): string {
   const evidence = [["s1"], ["s2"], ["s1", "s2"]];
   return JSON.stringify({ criteria: given.map((g, i) => ({
     id: `c${i + 1}`, verdict: g.verdict ?? "met", reason: g.reason ?? "The cited result shows it.", evidence: g.evidence ?? evidence[i] ?? [],
+    ...(g.basis === null ? {} : { basis: g.basis ?? "text" }), ...(g.commit ? { commit: g.commit } : {}),
   })) });
 }
 
@@ -54,6 +59,18 @@ export function startedPlan(d = team(), budgetEUR?: number) {
   const plan = agents.startPlan(draft.id);
   const run = (id: StepID): string => plan.data.nodes.find((n) => n.id === id)!.runID!;
   return { ...d, planID: plan.id, run, ...actions(agents, run) };
+}
+
+/** Ein Lauf ändert sich am Store vorbei, zum Beispiel durch eine andere App oder ein anderes Gerät. */
+export function changeRun(store: WorkspaceStore, runID: string, change: (data: RunData) => void): void {
+  store.transact("Changed elsewhere", (tx) => updateRecord<RunData>(tx, RUN_TYPE, runID, change));
+}
+
+/** Das gespeicherte Urteil ändert sich, ohne dass ein Prüflauf geantwortet hat. `change` darf auch Unlesbares liefern. */
+export function changeItems(store: WorkspaceStore, reviewID: string, change: (items: readonly ReviewItem[]) => unknown[]): void {
+  changeRun(store, reviewID, (d) => {
+    if (d.review?.outcome) d.review.outcome.items = change(d.review.outcome.items) as ReviewItem[];
+  });
 }
 
 export function actions(agents: AgentStore, run: (id: StepID) => string) {

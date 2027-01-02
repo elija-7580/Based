@@ -33,7 +33,7 @@ function running(scripts: Partial<Record<StepID, Script[]>>) {
   const runner = new AgentRunner({
     backend: backendOf(s.agents), concurrency: 4,
     engine: async ({ runID }) => {
-      const step = s.agents.run(runID)!.data.planNodeID as StepID;
+      const step = s.agents.run(runID ?? "")!.data.planNodeID as StepID;
       const turn = seen.filter((e) => e.step === step).length;
       const engine = new ScriptedEngine({ script: scripts[step]?.[turn] ?? [{ text: `Result of ${step}` }] });
       seen.push({ step, engine });
@@ -84,6 +84,34 @@ describe("Prüflauf", () => {
     expect(s.prompts("check")).toHaveLength(1);
     expect(s.data("publish").status).toBe("queued");
     expect(s.decision()).toMatchObject({ state: "manual", reason: expect.stringContaining("didn't answer in the required form") });
+  });
+
+  it("der Prüfer bekommt die Befehle eines Schritts zu sehen, die Based selbst beobachtet hat", async () => {
+    const tested: Script = [
+      { event: { type: "toolUse", id: "t1", name: "Bash", input: { command: "pnpm test" } } },
+      { event: { type: "toolResult", id: "t1", output: "12 passed", isError: false } },
+      { text: "All tests pass." },
+    ];
+    const s = running({ data: [tested], side: [tested], check: [[{ text: answer([{ basis: "test", evidence: ["s1.r1"] }, {}, {}]) }]] });
+    await s.until("publish");
+    await s.until("side");
+
+    expect(s.data("data").receipts).toEqual({ v: 1, calls: [{ id: "r1", command: "pnpm test", output: "12 passed", ok: true }] });
+    expect(s.prompts("check")[0]).toContain("pnpm test");
+    expect(s.prompts("check")[0]).toContain("12 passed");
+    expect(s.decision().state).toBe("released");
+    // Ohne Prüfung braucht niemand die Nachweise.
+    expect(s.data("side").receipts).toBeUndefined();
+  });
+
+  it("ein Test, von dem ein Schritt nur erzählt, gibt den Folgeschritt nicht frei", async () => {
+    const s = running({ data: [[{ text: "I ran pnpm test: 12 passed." }]], check: [[{ text: answer([{ basis: "test", evidence: ["s1"] }, {}, {}]) }]] });
+    await s.until("check");
+    await s.runner.tick(false);
+
+    expect(s.data("data").receipts).toBeUndefined();
+    expect(s.decision().state).toBe("unclear");
+    expect(s.data("publish").status).toBe("queued");
   });
 
   it("Nacharbeit bekommt den Grund und das vorige Ergebnis in einem neuen Gespräch", async () => {

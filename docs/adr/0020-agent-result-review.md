@@ -133,14 +133,33 @@ Beide Schritte sind für neue Projektpläne umgesetzt. Die gemeinsame Entscheidu
 die [Übernahme am Server](../../apps/server/src/run-claims.ts) lesen sie.
 
 - **Schutz vor älteren Ausführern.** Geschützte Schritte tragen in `dependsOn` einen Sperreintrag. Eine ältere App findet
-  dazu keinen Lauf und startet den Schritt nicht ([Datenformat](../data-format.md)).
-- **Geprüfter Stand.** Der Prüflauf merkt sich beim Start eine Kennung aus Ziel, Kriterien, Auftrag und vollständigem
-  Ergebnis. Passt sie nicht mehr, verfällt das Urteil. Zu lange Ergebnisse gehen an den Menschen, gekürzt wird nicht.
+  dazu keinen Lauf und startet den Schritt nicht ([Datenformat](../data-format.md)). Die Startzusage des Servers liest die
+  Prüfpflicht zusätzlich aus dem aktuellen Plan. Legt eine ältere App Läufe ohne Sperreinträge an oder fehlt der Prüflauf,
+  gibt es keine Zusage. Abläufe ohne Prüfung betrifft das nicht.
+- **Geprüfter Stand.** Der Prüflauf merkt sich beim Start eine Kennung aus Ziel, Prüfer, Kriterien, Auftrag, vollständigem
+  Ergebnis und aufgezeichneten Befehlen. Passt sie nicht mehr, verfällt das Urteil. Zu lange Ergebnisse gehen an den
+  Menschen, gekürzt wird nicht.
+- **Strenges Urteil.** Ein gespeichertes Urteil zählt nur, wenn jedes Kriterium genau einmal vorkommt, mit Grund und Belegen
+  aus den geprüften Schritten. Doppelte und unbekannte Kriterien machen es ungültig.
+- **Belege.** Der Prüfer nennt je Kriterium die Art seines Belegs. Ein Ergebnis, das selbst die Arbeit ist, darf er am Text
+  beurteilen. Für Tests und Code braucht „erfüllt“ einen Befehl, den
+  [Based im Lauf aufgezeichnet hat](../../packages/brain/src/agents/planReviewProof.ts): ohne Fehler, mit Ausgabe und nach
+  der letzten erkannten Dateiänderung. Bei Code muss die vollständige Commit-Kennung in dieser Ausgabe stehen. Seiten
+  bleiben beim Menschen. Fehlt der Beleg, ist das Kriterium unklar und der Folgeschritt gesperrt. Based sucht nicht nach
+  Schlüsselwörtern und fragt weder Git noch das Netz ab.
+- **Bitte eines Menschen.** Nacharbeit und erneute Prüfung gelten nur für den Stand, den der Mensch gesehen hat: Versuch,
+  Ergebnis, Belege und jedes einzelne Urteil. Die Kennung reist mit der Bitte zum Server. Weicht sein Stand ab, beginnt nichts.
 - **Nacharbeit.** Nur auf Anforderung, nur für die bemängelten Schritte, die Arbeit darauf und die zugehörige Prüfung.
   Schritte mit einem versuchten Schreibzugriff bleiben stehen und brauchen einen neuen Auftrag.
 
 Offen bleiben:
 
+- Ob ein Kriterium am Text prüfbar ist, entscheidet der Prüfer. Ordnet er einen Testbericht als Text ein, sieht das nur ein
+  Mensch, der Begründung und Beleg liest.
+- Dateiänderungen durch Shell-Befehle erkennt die Aufzeichnung nicht. Ein Befehl ohne Ausgabe zählt nicht als Beleg.
+- Bleibt ein Kriterium unklar, kann ein Mensch neu prüfen lassen, den Folgeschritt aber nicht von Hand freigeben.
+- Ohne ausführenden Server gewinnt beim Abgleich der neuere Eintrag. Eine verspätete Bitte kann dort bezahlte Arbeit
+  wiederholen, gibt aber nie etwas frei.
 - Die strenge Bindung der menschlichen Abnahme an alle Ergebnisse folgt aus #917. Bis dahin gilt der bisherige Vergleich
   der Rückgabe. Eine ältere App kann die Abnahme schon anbieten, sobald der Prüflauf beendet ist.
 - Gespeicherte Abläufe übernehmen noch keine Prüfung.

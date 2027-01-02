@@ -3,8 +3,9 @@
 //
 // Rückgabe an den Hauptagenten: Nur die Teilaufträge der aktuellen Ausführung zählen.
 // Ein späterer Termin oder eine Nachfrage kann dieselbe taskID haben, gehört aber nicht dazu.
+import { derivedID } from "@based/core";
 import { retryBlock } from "./activity.js";
-import { dependencyEdge, reviewDecision, validReview, type ReviewDecision, type RunLookup } from "./planReview.js";
+import { dependencyEdge, reviewDecision, reviewStamp, validReview, type ReviewDecision, type RunLookup } from "./planReview.js";
 import { affectedRuns, renewalBlock } from "./planReviewStore.js";
 import type { Rec, RunData } from "./records.js";
 import { NOTE_OPTION } from "./runner.js";
@@ -16,8 +17,8 @@ export const REVIEW_AGAIN = "Review again";
 
 type ReturnEvent = Extract<TaskEvent, { type: "returned" }>;
 
-const question = (result: string, text: string, options: string[]): ReturnEvent =>
-  ({ type: "returned", result, question: { text, options: [...options, NOTE_OPTION] } });
+const question = (result: string, text: string, options: string[], seen?: string): ReturnEvent =>
+  ({ type: "returned", result, question: { text, options: [...options, NOTE_OPTION], ...(seen ? { seen } : {}) } });
 
 const clip = (text: string, limit: number) => text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + "…";
 
@@ -30,7 +31,7 @@ export function sameReturn(task: TaskData, event: ReturnEvent): boolean {
     if ("key" in review && (!("key" in prior) || review.key !== prior.key)) return false;
     if (review.state === "complete" && (prior.state !== "complete" || review.text !== prior.text)) return false;
   }
-  return event.result === task.result && event.question?.text === task.question?.text
+  return event.result === task.result && event.question?.text === task.question?.text && event.question?.seen === task.question?.seen
     && JSON.stringify(event.question?.options) === JSON.stringify(task.question?.options);
 }
 
@@ -64,25 +65,29 @@ function reworkText({ run, decision }: HeldReview, steps: readonly Rec<RunData>[
 
 const unconfirmed = ({ decision }: HeldReview): string => `Not independently confirmed · ${clip(decision.reason, 200)}`;
 
-/** Rückfrage, solange eine Prüfung Nacharbeit verlangt oder Folgeschritte aufhält. Sonst gilt der übliche Abschluss. */
-function reviewQuestion(held: readonly HeldReview[], steps: readonly Rec<RunData>[]): ReturnEvent | undefined {
+/**
+ * Rückfrage, solange eine Prüfung Nacharbeit verlangt oder Folgeschritte aufhält. Sonst gilt der übliche Abschluss.
+ * Sie nennt den Stand aller offenen Prüfungen: Der Text ist gekürzt und kann bei einem anderen Urteil gleich lauten.
+ */
+function reviewQuestion(held: readonly HeldReview[], steps: readonly Rec<RunData>[], runs: RunLookup): ReturnEvent | undefined {
+  const seen = derivedID("plan-reviews-seen", JSON.stringify(held.map((h) => reviewStamp(h.run, runs))));
   const rework = held.find((h) => h.decision.state === "rework" && h.decision.steps.length > 0);
   if (rework) {
     const result = reworkText(rework, steps);
     const block = affectedRuns(rework.decision.steps, rework.run.data.planID ?? "", steps).map(renewalBlock).find(Boolean);
-    return block ? question(result, `${result}\n${block}`, [])
-      : question(result, `${result}\nRun these steps and the work that builds on them again?`, [REQUEST_REWORK]);
+    return block ? question(result, `${result}\n${block}`, [], seen)
+      : question(result, `${result}\nRun these steps and the work that builds on them again?`, [REQUEST_REWORK], seen);
   }
   const holding = held.find((h) => affectedRuns([h.run.id], h.run.data.planID ?? "", steps).some((r) => r.id !== h.run.id && r.data.status !== "done"));
   if (!holding) return undefined;
   const result = unconfirmed(holding);
-  return question(result, `${result}\nThe steps after this review stay on hold.`, holding.spent ? [] : [REVIEW_AGAIN]);
+  return question(result, `${result}\nThe steps after this review stay on hold.`, holding.spent ? [] : [REVIEW_AGAIN], seen);
 }
 
 /** Keine Modellausgabe ist eine Freigabe. Der abschließende Abgleich zeigt das Ergebnis neben dem ursprünglichen Ziel. */
 export function delegationReturn(
   taskID: string, task: TaskData, readRun: (id: string) => Rec<RunData> | undefined,
-  activePlan: (id: string) => boolean, spentPlan: (id: string) => boolean = () => false,
+  activePlan: (id: string) => boolean, spentPlan: (id: string) => boolean = () => false, allRuns?: () => Iterable<Rec<RunData>>,
 ): ReturnEvent {
   const ids = task.delegatedRunIDs ?? [];
   const steps = ids.map(readRun).filter((r): r is Rec<RunData> => r?.data.taskID === taskID && r.data.kind === "subagent");
@@ -105,9 +110,9 @@ export function delegationReturn(
   if (steps.some((r) => r.data.planID && !activePlan(r.data.planID))) {
     return question("Plan stopped", "A linked plan was stopped or removed. Review the work in Agents.", []);
   }
-  const lookup: RunLookup = { get: readRun };
+  const lookup: RunLookup = { get: readRun, ...(allRuns ? { values: allRuns } : {}) };
   const held = steps.map((r) => heldReview(r, lookup, spentPlan)).filter((h): h is HeldReview => h !== undefined);
-  const review = reviewQuestion(held, steps);
+  const review = reviewQuestion(held, steps, lookup);
   if (review) return review;
   const heldIDs = new Set(held.map((h) => h.run.id));
   const done = steps.filter((r) => r.data.status === "done");

@@ -20,7 +20,7 @@ export interface GivenVerdict {
 export function reviewAnswer(given: readonly GivenVerdict[] = [{}, {}, {}]): string {
   const evidence = [["s1"], ["s2"], ["s1", "s2"]];
   return JSON.stringify({ criteria: given.map((g, i) => ({
-    id: `c${i + 1}`, verdict: g.verdict ?? "met", reason: g.reason ?? "The cited result shows it.", evidence: evidence[i] ?? [],
+    id: `c${i + 1}`, verdict: g.verdict ?? "met", reason: g.reason ?? "The cited result shows it.", evidence: evidence[i] ?? [], basis: "text",
   })) });
 }
 

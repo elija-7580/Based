@@ -98,7 +98,7 @@ function startedView(node: PlanNode, run: Rec<RunData>, plan: Rec<AgentPlanData>
   const agents = snap.agents ?? [];
   const place = (r: Rec<RunData>): number => plan.data.nodes.findIndex((n) => n.id === r.data.planNodeID);
   const order = validReview(run.data.review);
-  const outcome = validOutcome(order?.outcome);
+  const outcome = order && validOutcome(order.outcome, order);
   const { state, reason, items } = reviewDecision(run, runs);
   const next = plan.data.status === "started" ? reviewNextStep(run, snap.runs) : undefined;
   const judged = state === "stale" ? outcome?.items ?? [] : items;

@@ -154,6 +154,10 @@ export interface RunData {
   reviewed?: true;
   /** Nacharbeit nach einer Prüfung: Kriterien mit Grund und das Ergebnis davor. */
   rework?: import("./planReview.js").RunRework;
+  /** Bitte um Nacharbeit oder erneute Prüfung, aus der dieser Versuch entstand, mit dem Stand, den der Mensch sah. */
+  reopened?: import("./planReview.js").RunReopening;
+  /** Aufgezeichnete Befehle eines geprüften Schritts (planReviewProof.ts). Schreibt nur der Runner. */
+  receipts?: import("./planReviewProof.js").RunReceipts;
   /** Plan (`agentPlan`) und Knoten, aus dem der Lauf entstand. */
   planID?: string;
   planNodeID?: string;

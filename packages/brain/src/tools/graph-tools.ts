@@ -10,7 +10,8 @@ import { briefText, said } from "../agents/brief.js";
 import { AgentStore } from "../agents/store.js";
 import { computeWaves, dependencyState, PLAN_TEMPLATES, planProgress, runsByID, type AgentPlanData, type AgentPlanStatus, type PlanNode } from "../agents/graph.js";
 import { planDependencies, reviewDecision } from "../agents/planReview.js";
-import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData, type RunStatus } from "../agents/records.js";
+import { reviewStartProblem } from "../agents/planReviewStore.js";
+import { getRecord, MAIN_AGENT_ID, PROJECT_TYPE, RUN_TYPE, type ProjectData, type Rec, type RunData, type RunStatus } from "../agents/records.js";
 import { isRunFinished } from "../agents/basics.js";
 import { assignmentTitle, runActorName } from "../agents/squads.js";
 import { startTaskRow, taskClosed, taskRowBrief, taskRowDatabase } from "../agents/taskRows.js";
@@ -136,6 +137,10 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
         const rest = { name: needStr(a, "name"), ...(projectID ? { projectID } : {}), ...(budget !== undefined ? { budgetEUR: budget } : {}) };
         if (template && nodes.length) throw new ToolError("Pass either nodes or template.");
         if (template && !goal) throw new ToolError("A template needs a goal.");
+        // Ein Mensch darf einen unfertigen Entwurf speichern. Ein Agent erfährt sofort, dass der Plan so nie startet.
+        const lead = projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, projectID)?.data.lead?.agentID : undefined;
+        const dependent = reviewStartProblem(nodes, new Set([MAIN_AGENT_ID, ...s.agents().map((agent) => agent.id)]), lead);
+        if (dependent) throw new ToolError(dependent);
         const p = template ? s.createPlanFromTemplate(template, { ...rest, goal: goal! }) : s.createPlan({ ...rest, nodes, ...(goal ? { goal } : {}) });
         return `Created the plan ${p.name} as a draft (id: ${p.id}), ${p.data.nodes.length} steps:\n${wavesText(p.data.nodes)}\nStart it with start_plan.`;
       }),
@@ -334,9 +339,9 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
         const s = new AgentStore(store);
         const r = runOrFail(needStr(a, "id"));
         const name = `“${r.data.title || r.name || "Untitled run"}”`;
-        if (!["failed", "cancelled"].includes(r.data.status)) throw new ToolError(`${name} did not fail and was not stopped: ${RUN_STATUS_LABEL[r.data.status] ?? r.data.status}.`);
         // Eine erneute Prüfung bezahlt ein Mensch bewusst (ADR 0020), nie ein Agent von sich aus.
         if (r.data.review) throw new ToolError(`${name} is an independent review. Only the user can start it again, in the plan.`);
+        if (!["failed", "cancelled"].includes(r.data.status)) throw new ToolError(`${name} did not fail and was not stopped: ${RUN_STATUS_LABEL[r.data.status] ?? r.data.status}.`);
         s.restartRun(r.id);
         return `Started ${name} again. Follow it with get_run.`;
       }),

@@ -24,7 +24,8 @@ import { KEEPS_DECISIONS, readMemories, withChat, type KeptMemory, type OwnMemor
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { REVIEW_RESULT_MAX } from "./planReview.js";
-import { addedOrder, reviewPrompt, reworkPrompt } from "./planReviewVerdict.js";
+import { recordedCalls } from "./planReviewProof.js";
+import { addedOrder, REVIEWED_SYSTEM, reviewPrompt, reworkPrompt } from "./planReviewVerdict.js";
 import { dependencyContext } from "./teamBrief.js";
 import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
@@ -842,7 +843,8 @@ export class AgentRunner {
         && !!project?.data.lead?.squadID && !run.data.taskID && !run.data.squadQuestion && !resume;
       const open = await shownView(run.data, withhold);
       const system = await withoutOthers(runSystem({ run, project, before, pack, open, inquiry, hints: [
-        run.data.squadPart ? constant(PART_SYSTEM) : EMPTY, canAskLead ? constant(ASK_LEAD) : EMPTY, keeps ? constant(KEEPS_DECISIONS) : EMPTY] }), withhold);
+        run.data.squadPart ? constant(PART_SYSTEM) : EMPTY, canAskLead ? constant(ASK_LEAD) : EMPTY, keeps ? constant(KEEPS_DECISIONS) : EMPTY,
+        run.data.reviewed ? constant(REVIEWED_SYSTEM) : EMPTY] }), withhold);
       const overview = !resume && b.briefing && readsOverview(run.data) ? await b.briefing(runID, this.now()) : undefined;
       const daily = overview && { ...overview, text: await withoutOthers(overview.text, withhold) };
       const missing = await b.limits?.(runID);
@@ -1089,8 +1091,10 @@ export class AgentRunner {
         return;
       }
       const quiet = looks && !failed && !abort.signal.aborted && saysNothing(answer);
+      // Für die unabhängige Prüfung: was der Lauf wirklich ausgeführt hat, nicht was er darüber schreibt.
+      const receipts = run.data.reviewed ? recordedCalls(transcript()) : undefined;
       const finished = await update(quiet ? { status: "done", result: "Nothing needed you.", quiet: true, lease: null, ...(daily && { briefing: daily.silent }) } : failed ? { ...this.outcome(stillThere.data, result), lease: null }
-        : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null, ...(daily && { briefing: daily.receipt }), ...(run.data.review && { reviewAnswer: answer }) });
+        : { status: abort.signal.aborted ? "cancelled" : "done", result, lease: null, ...(daily && { briefing: daily.receipt }), ...(run.data.review && { reviewAnswer: answer }), ...(receipts && { receipts }) });
       // Die nächste Nachricht wartet nicht darauf. Hat er schon über Merksätze dieser Antwort entschieden, bleibt es dabei.
       const transcriptID = chat.id;
       if (finished?.data.status === "done" && keeps && !memoriesResume && transcriptID)

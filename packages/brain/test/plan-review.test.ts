@@ -210,6 +210,6 @@ describe("Ältere Apps und ältere Pläne", () => {
     expect(agents.claimRun(run(1), "mac")).toBe(true);
     agents.updateRun(run(1), { status: "done", result: "Fine", lease: null });
     expect(agents.claimRun(run(2), "mac")).toBe(true);
-    for (const r of agents.runs()) for (const field of ["review", "reviewed", "rework"] as const) expect(r.data[field]).toBeUndefined();
+    for (const r of agents.runs()) for (const field of ["review", "reviewed", "rework", "reopened", "receipts"] as const) expect(r.data[field]).toBeUndefined();
   });
 });

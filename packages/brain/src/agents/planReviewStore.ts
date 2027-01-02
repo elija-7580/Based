@@ -3,12 +3,14 @@
 //
 // Was der Agenten-Store für die unabhängige Prüfung (planReview.ts) entscheidet: Wer darf prüfen, und welche Läufe
 // starten bei Nacharbeit neu? Reine Funktionen; geschrieben wird nur in store.ts.
+import { canonicalEqual } from "@based/core";
 import { retryBlock } from "./activity.js";
 import { MAIN_AGENT_ID } from "./basics.js";
+import { planStepRunID } from "./executor.js";
 import type { AgentPlanData, PlanNode } from "./graph.js";
 import {
-  isReviewNode, REVIEW_RESULT_MAX, reviewDecision, reviewedNodes, reviewerProblem, reviewStamp, validReview,
-  type ReviewDecision, type RunReview, type RunRework,
+  dependencyEdge, guardedNodes, isReviewNode, REVIEW_RESULT_MAX, reviewAuthors, reviewDecision, reviewDutyProblem, reviewedNodes, reviewerProblem,
+  reviewStamp, validReview, type ReviewDecision, type RunLookup, type RunReopening, type RunReview, type RunRework,
 } from "./planReview.js";
 import { reviewPrompt } from "./planReviewVerdict.js";
 import type { Rec, RunData } from "./records.js";
@@ -20,11 +22,19 @@ export interface PlanReviewHost {
   plan(id: string): Rec<AgentPlanData> | undefined;
 }
 
-/** Ein Lauf, der neu startet, und was er dafür wissen muss. */
+/** Was die Startzusage des Servers zusätzlich braucht: auch Pläne, deren Läufe sie noch nicht kennt. */
+export interface ReviewClaimHost extends PlanReviewHost {
+  plans(): Rec<AgentPlanData>[];
+}
+
+/** Ein Lauf, der neu startet, auf welche Bitte hin und was er dafür wissen muss. */
 export interface RunRenewal {
   id: string;
+  reopened: RunReopening;
   rework?: RunRework;
 }
+
+const lookupOf = (host: Pick<PlanReviewHost, "run" | "runs">): RunLookup => ({ get: (id) => host.run(id), values: () => host.runs() });
 
 /** Prüfer müssen vor „Los“ feststehen. Kein Ersatz durch den Hauptagenten, keine stille Selbstprüfung. */
 export function reviewStartProblem(nodes: readonly PlanNode[], agents: ReadonlySet<string>, leadID?: string): string | undefined {
@@ -39,34 +49,40 @@ export function reviewStartProblem(nodes: readonly PlanNode[], agents: ReadonlyS
   return undefined;
 }
 
-/** Alle Agenten, die an den geprüften Schritten gearbeitet haben, auch in weitergegebenen Teilaufträgen. */
-export function reviewAuthors(review: RunReview, runs: readonly Rec<RunData>[]): Set<string> {
-  const involved = new Set(review.steps);
-  const children = new Map<string, Rec<RunData>[]>();
-  for (const r of runs) {
-    if (!r.data.parentID) continue;
-    const list = children.get(r.data.parentID);
-    if (list) list.push(r); else children.set(r.data.parentID, [r]);
-  }
-  const open = [...involved];
-  while (open.length) {
-    for (const child of children.get(open.pop()!) ?? []) {
-      if (involved.has(child.id)) continue;
-      involved.add(child.id);
-      open.push(child.id);
-    }
-  }
-  return new Set(runs.filter((r) => involved.has(r.id)).map((r) => r.data.agentID));
-}
-
 /** Letzte Kontrolle vor dem Start eines Prüflaufs. Rückgabe: warum stattdessen ein Mensch prüft. */
 export function reviewClaimProblem(run: Rec<RunData>, host: PlanReviewHost): string | undefined {
   const review = validReview(run.data.review);
   if (!review) return "The review order can't be read. Check the result yourself.";
   const dependent = reviewerProblem(run.data.agentID, reviewAuthors(review, host.runs()));
   if (dependent) return dependent;
-  const prompt = reviewPrompt(run, { get: (id) => host.run(id) });
+  const prompt = reviewPrompt(run, lookupOf(host));
   return "problem" in prompt ? prompt.problem : undefined;
+}
+
+/** Warum ein Plan-Schritt nicht beginnen darf: Ihm fehlt die Prüfpflicht seines Plans, oder der Prüfer ist nicht unabhängig. */
+export function reviewStop(run: Rec<RunData>, host: PlanReviewHost): string | undefined {
+  const plan = run.data.planID ? host.plan(run.data.planID) : undefined;
+  const duty = plan && reviewDutyProblem(plan, run.data, (nodeID) => planStepRunID(plan.id, nodeID));
+  return duty ?? (run.data.review === undefined ? undefined : reviewClaimProblem(run, host));
+}
+
+/**
+ * Verweigert die Prüfpflicht diesem Lauf die Startzusage des Servers? Maßgeblich ist der aktuelle Plan, nicht was die
+ * fragende App am Lauf mitliefert: Ältere Apps schreiben weder Auftrag noch Sperreinträge, und ein Prüflauf kann fehlen.
+ * Schritte ohne Prüfpflicht beurteilt der Server nicht. Ihr Vorgänger ist vielleicht erst auf dem Gerät fertig.
+ */
+export function reviewHoldsClaim(runID: string, host: ReviewClaimHost): boolean {
+  const run = host.run(runID);
+  // Noch nicht abgeglichen: Die Kennung verrät, ob es ein Schritt mit Prüfpflicht ist. Dann erst nach dem Abgleich.
+  if (!run) return host.plans().some((plan) => guardedNodes(plan.data.nodes).some((node) => planStepRunID(plan.id, node.id) === runID));
+  const { planID, planNodeID, review } = run.data;
+  const plan = planID ? host.plan(planID) : undefined;
+  if (planID && !plan) return true;
+  if (reviewStop(run, host)) return true;
+  const deps: unknown[] = Array.isArray(run.data.dependsOn) ? run.data.dependsOn : [];
+  const guarded = review !== undefined || guardedNodes(plan?.data.nodes).some((node) => node.id === planNodeID)
+    || deps.some((id) => typeof id === "string" && host.run(id)?.data.review !== undefined);
+  return guarded && deps.some((id) => dependencyEdge(run.data, id, lookupOf(host)) !== "ready");
 }
 
 /**
@@ -74,11 +90,12 @@ export function reviewClaimProblem(run: Rec<RunData>, host: PlanReviewHost): str
  * Prüfung und ihre Nachfolger. Andere Zweige behalten ihr Ergebnis. Wirft mit dem Grund, wenn es nicht geht.
  */
 export function planReopening(reviewID: string, host: PlanReviewHost, now: number, stamp?: string): RunRenewal[] {
-  const lookup = { get: (id: string) => host.run(id) };
+  const lookup = lookupOf(host);
   const run = host.run(reviewID);
   if (!run || !validReview(run.data.review)) throw new Error("This step is not an independent review.");
   if (!run.data.planID || host.plan(run.data.planID)?.data.status !== "started") throw new Error("The plan is not running anymore.");
-  if (stamp !== undefined && stamp !== reviewStamp(run, lookup)) throw new Error("The review has changed. Check it again.");
+  const seen = reviewStamp(run, lookup);
+  if (stamp !== undefined && stamp !== seen) throw new Error("The review has changed. Check it again.");
   const decision = reviewDecision(run, lookup);
   if (decision.state === "waiting") throw new Error("The independent review is still open.");
   if (decision.state === "released") throw new Error("The independent review already confirmed this work.");
@@ -90,8 +107,19 @@ export function planReopening(reviewID: string, host: PlanReviewHost, now: numbe
   }
   return affected.filter((r) => r.data.status !== "queued").map((r) => {
     const rework = notes.get(r.id);
-    return { id: r.id, ...(rework ? { rework } : {}) };
+    return { id: r.id, reopened: { v: 1, reviewID, seen }, ...(rework ? { rework } : {}) };
   });
+}
+
+/**
+ * Die Bitte, die ein Gerät mit diesem Stand eines Laufs schickt. Der Vermerk einer früheren Bitte zählt nicht: Ältere
+ * Apps tragen ihn nur weiter, wenn sie den Lauf aus einem anderen Grund neu starten.
+ */
+export function reopeningOf(next: RunData, prev: RunData): RunReopening | undefined {
+  const asked: unknown = next.reopened;
+  if (typeof asked !== "object" || asked === null || canonicalEqual(asked, prev.reopened ?? null)) return undefined;
+  const { v, reviewID, seen } = asked as Partial<RunReopening>;
+  return v === 1 && typeof reviewID === "string" && typeof seen === "string" ? { v, reviewID, seen } : undefined;
 }
 
 /** Hinweise je bemängeltem Schritt. Leer, wenn das Urteil keinen Schritt nennt: dann wird nur neu geprüft. */
@@ -147,11 +175,12 @@ export function reviewNextStep(run: Rec<RunData>, runs: readonly Rec<RunData>[])
 }
 
 /** Setzt einen Lauf auf „wartet“ zurück, als wäre er neu. Nur für den Schreibweg in store.ts. */
-export function renewRun(d: RunData, rework?: RunRework): void {
+export function renewRun(d: RunData, { reopened, rework }: Omit<RunRenewal, "id">): void {
   d.status = "queued";
   d.result = "";
   d.retryCount = (d.retryCount ?? 0) + 1;
-  for (const key of ["durationMs", "autoRetries", "retryAt", "endedAt", "lease", "approval", "resume", "grantedCall", "declinedApprovalID", "budgetHold"] as const) delete d[key];
+  for (const key of ["durationMs", "autoRetries", "retryAt", "endedAt", "lease", "approval", "resume", "grantedCall", "declinedApprovalID", "budgetHold", "receipts"] as const) delete d[key];
+  d.reopened = reopened;
   if (rework) d.rework = rework;
   if (d.review) d.review = openReview(d.review);
 }

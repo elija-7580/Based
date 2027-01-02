@@ -3,7 +3,7 @@
 // Gezielte Nacharbeit nach einer unabhängigen Prüfung (ADR 0020): Nur der bemängelte Zweig beginnt neu, und nur auf Bitte.
 import { describe, expect, it } from "vitest";
 import { localBackend, parsePlan, planProgress, reviewNextStep, reviewStamp, runsByID, TaskRunner, type ReviewNextStep } from "../src/index.js";
-import { actions, answer, device, MET, REWORK_TEXT, startedPlan, team, type StepID } from "./planReviewSetup.js";
+import { actions, answer, changeItems, device, MET, REWORK_TEXT, startedPlan, team, type StepID } from "./planReviewSetup.js";
 
 const stampOf = (s: ReturnType<typeof startedPlan>) => reviewStamp(s.agents.run(s.run("check"))!, runsByID(s.agents.runs()));
 
@@ -29,8 +29,9 @@ describe("Nacharbeit", () => {
     const s = reworkNeeded();
     expect(s.decision()).toMatchObject({ state: "rework", steps: [s.run("text")] });
     const before = { data: s.data("data"), side: s.data("side") };
+    const stamp = stampOf(s);
 
-    s.agents.reopenReview(s.run("check"), stampOf(s));
+    s.agents.reopenReview(s.run("check"), stamp);
 
     expect(s.data("data")).toEqual(before.data);
     expect(s.data("side")).toEqual(before.side);
@@ -40,6 +41,8 @@ describe("Nacharbeit", () => {
     expect(s.data("check")).toMatchObject({ status: "queued", retryCount: 1 });
     expect(s.data("check").review).not.toHaveProperty("outcome");
     expect(s.data("check").review).not.toHaveProperty("key");
+    // Der Server folgt der Bitte nur, wenn er denselben Stand vor sich hat.
+    for (const id of ["text", "check"] as const) expect(s.data(id).reopened).toEqual({ v: 1, reviewID: s.run("check"), seen: stamp });
     expect(s.startable()).toEqual(["text"]);
     expect(s.agents.runs()).toHaveLength(5);
   });
@@ -62,6 +65,27 @@ describe("Nacharbeit", () => {
     expect(() => s.agents.reopenReview(s.run("check"), stamp)).toThrow("The review has changed");
     expect(() => s.agents.reopenReview(s.run("check"))).toThrow("still open");
     expect(s.data("text").retryCount).toBe(1);
+  });
+
+  const elsewhere: { name: string; change: (s: ReturnType<typeof startedPlan>) => void }[] = [
+    { name: "ein anderer Schritt bemängelt ist", change: (s) => changeItems(s.store, s.run("check"), ([first, second, ...rest]) =>
+      [{ ...first!, verdict: second!.verdict }, { ...second!, verdict: first!.verdict }, ...rest]) },
+    { name: "der Grund ein anderer ist", change: (s) => changeItems(s.store, s.run("check"), ([first, second, ...rest]) =>
+      [first, { ...second!, reason: "The western region is missing." }, ...rest]) },
+    { name: "sich das geprüfte Ergebnis geändert hat", change: (s) => s.finish("text", "The report names the south only.") },
+  ];
+  it.each(elsewhere)("eine Bitte gilt nicht mehr, wenn im selben Versuch $name", ({ change }) => {
+    const s = reworkNeeded();
+    const stamp = stampOf(s);
+
+    change(s);
+
+    expect(stampOf(s)).not.toBe(stamp);
+    expect(() => s.agents.reopenReview(s.run("check"), stamp)).toThrow("The review has changed");
+    for (const id of ["data", "text", "check"] as const) {
+      expect(s.data(id).status).toBe("done");
+      expect(s.data(id).retryCount).toBeUndefined();
+    }
   });
 
   it("ohne Bitte beginnt nichts von selbst", () => {
@@ -221,6 +245,18 @@ describe("Nacharbeit am ursprünglichen Auftrag", () => {
     expect(s.task().state).toBe("done");
     // Die Prüfung im Plan ersetzt die freiwillige Zielprüfung.
     expect(s.task().goalReview).toBeUndefined();
+  });
+
+  it("eine Antwort auf ein inzwischen geändertes Urteil löst keine Nacharbeit aus", async () => {
+    const s = request();
+    s.work();
+    s.review(REWORK_TEXT);
+    changeItems(s.store, s.run("check"), ([first, ...rest]) => [{ ...first!, reason: "Two figures still lack a source." }, ...rest]);
+
+    await expect(s.runner.answer(s.id, "Request rework")).rejects.toThrow("changed");
+
+    expect(s.data("text").status).toBe("done");
+    expect(s.data("text").retryCount).toBeUndefined();
   });
 
   it("ohne Urteil entscheidet der Mensch und sieht, dass die unabhängige Bestätigung fehlt", () => {

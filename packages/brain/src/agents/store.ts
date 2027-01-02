@@ -45,8 +45,8 @@ import { routineTalk, scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, assignmentTitle, SQUAD_MEMBERS_MAX, squadMembers } from "./squads.js";
 import { agentSystem, squadLeadSystem } from "./teamBrief.js";
 import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planBudgets, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
-import { dependencyEdge, hasReview, isReviewNode, reviewDecision, reviewDutyProblem, reviewedNodes, reviewKey, reviewOrder, withReviewGates, type RunLookup } from "./planReview.js";
-import { openReview, planReopening, renewRun, reviewClaimProblem, reviewStartProblem } from "./planReviewStore.js";
+import { dependencyEdge, hasReview, isReviewNode, reviewDecision, reviewedNodes, reviewKey, reviewOrder, withReviewGates, type RunLookup } from "./planReview.js";
+import { openReview, planReopening, renewRun, reviewStartProblem, reviewStop } from "./planReviewStore.js";
 import { reviewReport, settleReview } from "./planReviewVerdict.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
 import { isFinished } from "./taskState.js";
@@ -292,6 +292,8 @@ export interface RunPatch {
   reviewKey?: string;
   /** Vollständige Antwort eines Prüflaufs. Erst der Store macht daraus ein Urteil und den Bericht. */
   reviewAnswer?: string;
+  /** Aufgezeichnete Befehle eines geprüften Schritts. Nur der Runner gibt sie mit, und nur zum Ende. */
+  receipts?: RunData["receipts"];
   /** Coding-Sitzung hinter dem Lauf und ihr Programm (codingRuns.ts, nach einem Agentenwechsel). */
   coding?: RunData["coding"];
   externalAgent?: string;
@@ -556,7 +558,7 @@ export class AgentStore {
 
   private evaluateReturn(id: string, task: TaskData): { event: Extract<TaskEvent, { type: "returned" }>; prompt?: string } {
     const readRun = (runID: string) => this.run(runID);
-    const event = delegationReturn(id, task, readRun, (planID) => this.plan(planID)?.data.status === "started", (planID) => this.planSpent(planID));
+    const event = delegationReturn(id, task, readRun, (planID) => this.plan(planID)?.data.status === "started", (planID) => this.planSpent(planID), () => this.runs());
     if (!task.goalReview) return { event };
     const project = task.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, task.projectID)?.data : undefined;
     return reviewedReturn(event, id, task, project, this.main(), readRun);
@@ -1196,6 +1198,7 @@ export class AgentStore {
         d.review = verdict.review;
         d.result = verdict.report;
       }
+      if (patch.receipts && patch.status === "done") d.receipts = patch.receipts;
       if (patch.coding) d.coding = patch.coding;
       if (patch.externalAgent) d.externalAgent = patch.externalAgent;
       if (patch.chatID) d.chatID = patch.chatID;
@@ -1218,6 +1221,8 @@ export class AgentStore {
         d.retryCount = (d.retryCount ?? 0) + 1;
         delete d.durationMs;
         delete d.autoRetries;
+        delete d.reopened;
+        delete d.receipts;
       }
       if (patch.status) delete d.retryAt;
       if (patch.autoRetry) {
@@ -1324,14 +1329,7 @@ export class AgentStore {
 
   // MARK: Unabhängige Prüfung (planReview.ts)
 
-  private readonly lookup: RunLookup = { get: (id) => this.run(id) };
-
-  /** Warum ein wartender Plan-Schritt nicht beginnen darf: fehlende Prüfpflicht oder kein unabhängiger Prüfer. */
-  private reviewStop(r: Rec<RunData>): string | undefined {
-    const plan = r.data.planID ? this.plan(r.data.planID) : undefined;
-    const duty = plan && reviewDutyProblem(plan, r.data, (nodeID) => planStepRunID(plan.id, nodeID));
-    return duty ?? (r.data.review === undefined ? undefined : reviewClaimProblem(r, this));
-  }
+  private readonly lookup: RunLookup = { get: (id) => this.run(id), values: () => this.runs() };
 
   /** Urteil und Bericht aus der vollständigen Antwort. Ohne lesbaren Auftrag bleibt beides aus: dann prüft ein Mensch. */
   private reviewVerdict(run: Rec<RunData>, answer: string): { review: NonNullable<RunData["review"]>; report: string } | undefined {
@@ -1359,7 +1357,7 @@ export class AgentStore {
   reopenReview(reviewID: string, stamp?: string): void {
     const renewals = planReopening(reviewID, this, this.store.now(), stamp);
     this.store.transact("Review", (tx) => {
-      for (const { id, rework } of renewals) updateRecord<RunData>(tx, RUN_TYPE, id, (d) => renewRun(d, rework));
+      for (const { id, ...renewal } of renewals) updateRecord<RunData>(tx, RUN_TYPE, id, (d) => renewRun(d, renewal));
     }, { undoable: false });
     for (const taskID of new Set(renewals.map(({ id }) => this.run(id)?.data.taskID))) if (taskID) this.reconcileTask(taskID);
   }
@@ -1372,7 +1370,7 @@ export class AgentStore {
   private startStop(r: Rec<RunData>): { result?: string } | undefined {
     const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
     if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
-    const review = this.reviewStop(r);
+    const review = reviewStop(r, this);
     if (review) return { result: review };
     if (r.data.via === "project-comment" && !this.currentComment(r.data.projectID, r.data.projectComment))
       return { result: "The project discussion changed or is no longer available." };
@@ -1485,6 +1483,11 @@ export class AgentStore {
       if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("The task has changed. Open it again.");
       this.apply(task.id, { type: "retry" });
       return this.run(run.id)!;
+    }
+    if (run.data.review !== undefined) {
+      // Auch der Neustart einer gescheiterten Prüfung trägt den gesehenen Stand, sonst folgt ihm der Server nicht.
+      this.reopenReview(id);
+      return this.run(id)!;
     }
     const result = this.retryRun(id);
     if (!result || result.data.status !== "queued") throw new Error("This run can't be restarted. Check the plan.");

@@ -320,11 +320,22 @@ Alles optional und additiv, keine Migration. Entscheidung und Lesart stehen in `
 - **Lauf.** `agentRun.props.run.review` am Prüflauf enthält `v: 1`, `gate` (sein Sperreintrag), optional `goal`, `steps`
   (geprüfte Läufe), `criteria` (`id`, `runID`, `title`), `key` (Stand beim Start) und `outcome` (`key`, `at`, `items` mit
   `id`, `verdict`, `reason`, `evidence`). Ohne Urteil nennt `problem` den Grund. `verdict` ist `met`, `rework` oder `unclear`.
-  Ein unlesbarer Wert sperrt wie ein fehlender.
+  Ein unlesbarer Wert sperrt wie ein fehlender, ebenso ein doppeltes, unbekanntes oder fehlendes Kriterium.
+- **Beleg je Kriterium.** Ein Eintrag in `items` kann `basis` (`text`, `test`, `code`, `page`, offene Aufzählung), `calls`
+  (`runID`, `id` eines aufgezeichneten Befehls) und `commit` tragen. Ohne bekannte `basis` zählt „met“ als unklar.
 - **Geprüfter Schritt.** `reviewed: true` hält sein Ergebnis länger als eine Vorschau. `rework` enthält `v: 1`, `reviewID`,
   `at`, `notes` (`title`, `reason`) und optional `previous`, das Ergebnis vor der Nacharbeit.
+- **Aufgezeichnete Befehle.** `receipts` am geprüften Schritt enthält `v: 1` und `calls`, höchstens die letzten acht Befehle:
+  `id`, `command` (400 Zeichen), `output` (die letzten 1.200), `ok`, optional `cut` (Anfang der Ausgabe fehlt) und `changed`
+  (danach wurden Dateien geändert). Nur der Runner schreibt sie aus seinem Verlauf. Der Text gehört zum Lauf und wird mit
+  ihm abgeglichen. Code: `packages/brain/src/agents/planReviewProof.ts`.
+- **Bitte eines Menschen.** `reopened` an jedem neu gestarteten Lauf enthält `v: 1`, `reviewID` und `seen`, die Kennung des
+  Stands, den der Mensch sah. Der Server beginnt nur, wenn sein eigener Stand dieselbe Kennung ergibt. An einer Aufgabe
+  nennt `question.seen` den Stand der offenen Prüfungen, auf den sich die Rückfrage bezieht.
 - **Ältere Versionen.** Sie suchen zum Sperreintrag einen Lauf, finden keinen und starten den Schritt nicht. Ein Prüfschritt
-  und alles dahinter bleiben dort stehen, auch wenn der Prüflauf `done` meldet. Der Server prüft vor jeder Übernahme selbst.
+  und alles dahinter bleiben dort stehen, auch wenn der Prüflauf `done` meldet. Der Server prüft vor jeder Übernahme selbst
+  und liest die Prüfpflicht aus dem Plan. Läufe ohne Sperreinträge oder ohne Prüflauf bekommen dort keine Zusage. Eine
+  Wiederholung der Prüfung ohne `reopened` beginnt am Server nichts.
 - **Alte Pläne.** Ohne `review` gilt das bisherige Verhalten. Kein Lauf gilt nachträglich als geprüft.
 
 ### Schreibziele von Agenten (18.12.2026)

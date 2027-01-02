@@ -11,7 +11,7 @@ import { MET, REWORK_TEXT, startedPlan, team } from "./planReviewSetup.js";
 
 const waitingFor = (s: ReturnType<typeof startedPlan>): string | undefined =>
   homeModel({ snapshot: s.agents.snapshot(), approvals: [], nowMs: s.clock.ms, frame: "today" })
-    .queued.find((card) => card.runID === s.run("publish"))?.waitingFor;
+    .queued?.find((card) => card.runID === s.run("publish"))?.waitingFor;
 
 describe("Startseite", () => {
   it("nennt Prüfung und Grund, solange der Folgeschritt gesperrt ist", () => {
@@ -21,7 +21,8 @@ describe("Startseite", () => {
 
     s.review(REWORK_TEXT);
 
-    expect(waitingFor(s)).toContain("Waiting for Final review");
+    // Ab hier geht es ohne den Menschen nicht weiter: gesperrt statt wartend.
+    expect(waitingFor(s)).toContain("Blocked by Final review");
     expect(waitingFor(s)).toContain("needs rework");
   });
 
@@ -81,6 +82,7 @@ describe("Werkzeuge der Agenten", () => {
     const created = s.call("create_plan", { name: "Report", nodes: nodes.map((n) => n.id === "check" ? { ...n, agent: "Researcher" } : n) });
 
     expect(created.isError).toBe(true);
+    expect(created.text).toContain("The reviewer worked on a step");
     expect(s.agents.plans()).toEqual([]);
   });
 

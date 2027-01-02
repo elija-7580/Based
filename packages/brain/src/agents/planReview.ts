@@ -11,6 +11,7 @@
 import { canonicalEqual, derivedID } from "@based/core";
 import { MAIN_AGENT_ID } from "./basics.js";
 import type { AgentPlanData, PlanNode } from "./graph.js";
+import { proofProblem, validReceipts } from "./planReviewProof.js";
 import type { Rec, RunData } from "./records.js";
 
 /** Vorsatz eines Sperreintrags in `PlanNode.dependsOn`. */
@@ -30,6 +31,18 @@ export interface ReviewCriterion {
   title: string;
 }
 
+/**
+ * Womit der Prüfer „erfüllt“ belegt. text: Das Ergebnis selbst zeigt es · test: ein aufgezeichneter Befehl ·
+ * code: ein aufgezeichneter Befehl, dessen Ausgabe den Commit nennt · page: eine Seite (bleibt Sache des Menschen)
+ */
+export type ReviewBasis = "text" | "test" | "code" | "page";
+
+/** Aufgezeichneter Befehl eines geprüften Laufs (planReviewProof.ts). */
+export interface ReviewCall {
+  runID: string;
+  id: string;
+}
+
 export interface ReviewItem {
   /** Kennung des Kriteriums. */
   id: string;
@@ -37,6 +50,10 @@ export interface ReviewItem {
   reason: string;
   /** Geprüfte Läufe, deren Ergebnis das Urteil belegt. */
   evidence: string[];
+  basis?: ReviewBasis;
+  calls?: ReviewCall[];
+  /** Vollständige Commit-Kennung, auf die sich der Beleg bezieht. */
+  commit?: string;
 }
 
 export interface ReviewOutcome {
@@ -75,8 +92,23 @@ export interface RunRework {
   [key: string]: unknown;
 }
 
+/**
+ * Bitte eines Menschen um Nacharbeit oder erneute Prüfung, an jedem Lauf, den sie neu startet. Der Server folgt ihr nur,
+ * wenn sein eigener Stand derselbe ist: Dieselbe Versuchsnummer allein sagt nichts über Beleg und Urteil.
+ */
+export interface RunReopening {
+  v: 1;
+  /** Prüflauf, um den es geht. */
+  reviewID: string;
+  /** Stand, den der Mensch vor sich hatte (`reviewStamp`). */
+  seen: string;
+  [key: string]: unknown;
+}
+
 export interface RunLookup {
   get(id: string): Rec<RunData> | undefined;
+  /** Alle Läufe. Erst damit sieht die Entscheidung auch, wer in Teilaufträgen mitgearbeitet hat. */
+  values?(): Iterable<Rec<RunData>>;
 }
 
 /**
@@ -108,6 +140,17 @@ export const planDependencies = (node: Pick<PlanNode, "dependsOn">): string[] =>
 function gatesOf(node: PlanNode, reviews: ReadonlySet<string>): string[] {
   const gates = planDependencies(node).filter((d) => reviews.has(d)).map(reviewGate);
   return isReviewNode(node) ? [reviewGate(node.id), ...gates] : gates;
+}
+
+/** Lesbare Schritte eines abgeglichenen Plans. */
+const readableNodes = (nodes: unknown): PlanNode[] =>
+  Array.isArray(nodes) ? nodes.filter((n: unknown): n is PlanNode => isObject(n) && isText(n["id"])) : [];
+
+/** Schritte mit Prüfpflicht: die Prüfungen selbst und alles, was direkt auf ihnen aufbaut. */
+export function guardedNodes(nodes: unknown): PlanNode[] {
+  const all = readableNodes(nodes);
+  const reviews = new Set(all.filter(isReviewNode).map((n) => n.id));
+  return all.filter((n) => gatesOf(n, reviews).length > 0);
 }
 
 /** Setzt die Sperreinträge aller Schritte neu. Einträge zu fehlenden Schritten bleiben stehen: `validatePlan` lehnt sie ab. */
@@ -183,7 +226,7 @@ export function reviewOrder(plan: { id: string; data: AgentPlanData }, node: Pla
  * einen Entwurf ohne Sperreinträge gespeichert und gestartet haben. Rückgabe: Grund der Ablehnung.
  */
 export function reviewDutyProblem(plan: { id: string; data: AgentPlanData }, run: RunData, runOf: (nodeID: string) => string): string | undefined {
-  const nodes = Array.isArray(plan.data.nodes) ? plan.data.nodes : [];
+  const nodes = readableNodes(plan.data.nodes);
   const node = nodes.find((n) => n.id === run.planNodeID);
   if (!node) return run.review === undefined ? undefined : "This review is not part of its plan.";
   const reviews = new Set(nodes.filter(isReviewNode).map((n) => n.id));
@@ -215,14 +258,35 @@ export function validReview(value: unknown): RunReview | undefined {
   return value as RunReview;
 }
 
-const isItem = (v: unknown): v is ReviewItem =>
-  isObject(v) && isText(v["id"]) && (v["verdict"] === "met" || v["verdict"] === "rework" || v["verdict"] === "unclear")
-  && typeof v["reason"] === "string" && isTextList(v["evidence"]);
+const isCall = (v: unknown): v is ReviewCall => isObject(v) && isText(v["runID"]) && isText(v["id"]);
 
-/** Gespeichertes Urteil, wenn es lesbar ist. */
-export function validOutcome(value: unknown): ReviewOutcome | undefined {
-  if (!isObject(value) || !isText(value["key"]) || typeof value["at"] !== "number" || !Array.isArray(value["items"])) return undefined;
-  return value["items"].every(isItem) ? value as unknown as ReviewOutcome : undefined;
+/** Aufgezeichnete Befehle, jeder einmal und nur aus Läufen, die auch als Beleg genannt sind. */
+function isCallList(value: unknown, evidence: readonly string[]): boolean {
+  if (!Array.isArray(value)) return false;
+  const calls: unknown[] = value;
+  return calls.every(isCall) && calls.every((c) => evidence.includes(c.runID))
+    && new Set(calls.map((c) => JSON.stringify([c.runID, c.id]))).size === calls.length;
+}
+
+function isItem(value: unknown, review: RunReview): value is ReviewItem {
+  if (!isObject(value) || !isText(value["id"])) return false;
+  const { verdict, reason, evidence, basis, calls, commit } = value;
+  if (verdict !== "met" && verdict !== "rework" && verdict !== "unclear") return false;
+  if (typeof reason !== "string" || !reason.trim() || reason.length > REVIEW_REASON_MAX) return false;
+  if (!isTextList(evidence) || !evidence.every((id) => review.steps.includes(id))) return false;
+  if ((basis !== undefined && !isText(basis)) || (commit !== undefined && !isText(commit))) return false;
+  return calls === undefined || isCallList(calls, evidence);
+}
+
+/**
+ * Gespeichertes Urteil zu diesem Auftrag, so streng gelesen wie die Antwort des Prüfers: jedes Kriterium genau einmal,
+ * mit Grund und mit Belegen aus geprüften Schritten. Doppelte, fehlende oder fremde Kriterien ergeben kein Urteil.
+ */
+export function validOutcome(value: unknown, review: RunReview): ReviewOutcome | undefined {
+  if (!isObject(value) || !isText(value["key"]) || !Number.isFinite(value["at"]) || !Array.isArray(value["items"])) return undefined;
+  const items: unknown[] = value["items"];
+  if (items.length !== review.criteria.length || !items.every((i): i is ReviewItem => isItem(i, review))) return undefined;
+  return review.criteria.every((c) => items.some((i) => i.id === c.id)) ? value as unknown as ReviewOutcome : undefined;
 }
 
 const attempt = (d: RunData): [number, number] => [d.retryCount ?? 0, d.autoRetries ?? 0];
@@ -230,8 +294,8 @@ const noResult = (d: RunData): boolean => typeof d.result !== "string" || !d.res
 export const hasReviewableResult = (d: RunData): boolean => d.status === "done" && !noResult(d);
 
 /**
- * Kennung des geprüften Stands: Auftrag, Plan, Kriterien und je Schritt Versuch, Autor und vollständiges Ergebnis.
- * `undefined`, solange ein Schritt fehlt oder nicht fertig ist.
+ * Kennung des geprüften Stands: Auftrag, Plan, Prüfer, Kriterien und je Schritt Versuch, Autor, vollständiges Ergebnis
+ * und Nachweise. `undefined`, solange ein Schritt fehlt oder nicht fertig ist.
  */
 export function reviewKey(run: RunData, runs: RunLookup): string | undefined {
   const review = validReview(run.review);
@@ -240,15 +304,38 @@ export function reviewKey(run: RunData, runs: RunLookup): string | undefined {
   for (const id of review.steps) {
     const d = runs.get(id)?.data;
     if (!d || d.status !== "done") return undefined;
-    steps.push([id, ...attempt(d), d.agentID, d.title, d.instructions, d.result]);
+    const receipts = validReceipts(d.receipts).map((r) => [r.id, r.command, r.output, r.ok, r.cut === true, r.changed === true]);
+    steps.push([id, ...attempt(d), d.agentID, d.title, d.instructions, d.result, receipts]);
   }
-  return derivedID("plan-review", JSON.stringify([run.projectID, run.taskID, run.planID, review.goal, review.criteria, steps]));
+  const criteria = review.criteria.map((c) => [c.id, c.runID, c.title]);
+  return derivedID("plan-review", JSON.stringify([run.projectID, run.taskID, run.planID, run.agentID, review.goal, criteria, steps]));
 }
 
 /** Warum dieser Agent das gemeinsame Ergebnis nicht prüfen darf. */
 export function reviewerProblem(reviewerID: string, authorIDs: Iterable<string>): string | undefined {
   if (reviewerID === MAIN_AGENT_ID) return "The main agent hands out the work, so it can't review it independently.";
   return new Set(authorIDs).has(reviewerID) ? "The reviewer worked on a step it would have to check." : undefined;
+}
+
+/** Alle Agenten, die an den geprüften Schritten gearbeitet haben, auch in weitergegebenen Teilaufträgen. */
+export function reviewAuthors(review: RunReview, runs: Iterable<Rec<RunData>>): Set<string> {
+  const all = [...runs];
+  const involved = new Set(review.steps);
+  const children = new Map<string, Rec<RunData>[]>();
+  for (const r of all) {
+    if (!r.data.parentID) continue;
+    const list = children.get(r.data.parentID);
+    if (list) list.push(r); else children.set(r.data.parentID, [r]);
+  }
+  const open = [...involved];
+  while (open.length) {
+    for (const child of children.get(open.pop()!) ?? []) {
+      if (involved.has(child.id)) continue;
+      involved.add(child.id);
+      open.push(child.id);
+    }
+  }
+  return new Set(all.filter((r) => involved.has(r.id)).map((r) => r.data.agentID));
 }
 
 const decide = (state: ReviewState, reason: string, items: ReviewItem[] = [], steps: string[] = []): ReviewDecision => ({ state, reason, items, steps });
@@ -262,15 +349,30 @@ function reworkSteps(review: RunReview, items: readonly ReviewItem[]): string[] 
   return review.steps.filter((id) => hit.has(id));
 }
 
-/** Entscheidung über das gespeicherte Urteil. Setzt voraus, dass Stand und Prüfer schon kontrolliert sind. */
-function judge(review: RunReview, items: readonly ReviewItem[]): ReviewDecision {
-  const byID = new Map(items.map((i) => [i.id, i]));
-  const proven = (i: ReviewItem): boolean => i.evidence.length > 0 && i.evidence.every((id) => review.steps.includes(id));
-  const judged = review.criteria.map((c): ReviewItem => {
-    const item = byID.get(c.id);
-    if (!item) return { id: c.id, verdict: "unclear", reason: "The review said nothing about this criterion.", evidence: [] };
-    return item.verdict === "met" && !proven(item) ? { ...item, verdict: "unclear" } : item;
-  });
+/** Was einem Urteil zum Beleg fehlt. „Nacharbeit“ am gemeinsamen Ergebnis braucht einen benannten Schritt. */
+function itemProblem(review: RunReview, item: ReviewItem, runs: RunLookup): string | undefined {
+  const missing = "No usable evidence was cited.";
+  if (item.verdict === "unclear") return undefined;
+  if (item.verdict === "rework") {
+    const owner = review.criteria.find((c) => c.id === item.id)?.runID ?? "";
+    return review.steps.includes(owner) || item.evidence.length > 0 ? undefined : missing;
+  }
+  const shown = (id: string): boolean => {
+    const d = runs.get(id)?.data;
+    return d !== undefined && hasReviewableResult(d);
+  };
+  return item.evidence.length > 0 && item.evidence.every(shown) ? proofProblem(item, runs) : missing;
+}
+
+/** Ein Urteil, dessen Beleg Based nicht bestätigen kann, wird „unklar“. Gilt beim Lesen der Antwort und jeder Entscheidung. */
+export function provenItem(review: RunReview, item: ReviewItem, runs: RunLookup): ReviewItem {
+  const problem = itemProblem(review, item, runs);
+  return problem ? { ...item, verdict: "unclear", reason: `${problem} ${item.reason}`.slice(0, REVIEW_REASON_MAX) } : item;
+}
+
+/** Entscheidung über das gespeicherte Urteil. Setzt voraus, dass Stand, Prüfer und Vollständigkeit schon kontrolliert sind. */
+function judge(review: RunReview, items: readonly ReviewItem[], runs: RunLookup): ReviewDecision {
+  const judged = review.criteria.flatMap((c) => items.filter((i) => i.id === c.id)).map((i) => provenItem(review, i, runs));
   const count = (verdict: ReviewVerdict): number => judged.filter((i) => i.verdict === verdict).length;
   const total = `${count("met")} of ${judged.length} criteria met`;
   if (count("rework")) return decide("rework", `${total}, ${count("rework")} ${count("rework") === 1 ? "needs" : "need"} rework.`, judged, reworkSteps(review, judged));
@@ -285,7 +387,7 @@ export function reviewDecision(run: Rec<RunData>, runs: RunLookup): ReviewDecisi
   if (!review) return decide("manual", "The review order can't be read. Check the result yourself.");
   if (d.status === "queued" || d.status === "running" || d.status === "needsYou") return decide("waiting", "The independent review is still open.");
   if (d.status !== "done") return decide("manual", text(d.result) || "The independent review didn't finish.");
-  const outcome = validOutcome(review.outcome);
+  const outcome = validOutcome(review.outcome, review);
   if (!outcome) return decide("manual", text(review.problem) || "The review ended without a verdict per criterion.");
   const authors: string[] = [];
   for (const id of review.steps) {
@@ -293,10 +395,10 @@ export function reviewDecision(run: Rec<RunData>, runs: RunLookup): ReviewDecisi
     if (!step) return decide("manual", "A reviewed step is missing.");
     authors.push(step.data.agentID);
   }
-  const dependent = reviewerProblem(d.agentID, authors);
+  const dependent = reviewerProblem(d.agentID, runs.values ? reviewAuthors(review, runs.values()) : authors);
   if (dependent) return decide("manual", dependent);
   if (outcome.key !== reviewKey(d, runs)) return decide("stale", "The work changed after the review.");
-  return judge(review, outcome.items);
+  return judge(review, outcome.items, runs);
 }
 
 // MARK: Kanten
@@ -340,12 +442,20 @@ export function reviewHold(run: RunData, runs: RunLookup): string | undefined {
   return undefined;
 }
 
+const itemStamp = (i: ReviewItem): unknown[] =>
+  [i.id, i.verdict, i.reason, i.evidence, i.basis ?? null, (i.calls ?? []).map((c) => [c.runID, c.id]), i.commit ?? null];
+
 /**
- * Kennung der Entscheidung, die ein Mensch vor sich hat. Nacharbeit und neue Prüfung gelten nur für genau diesen Stand:
- * ein zweites Gerät oder ein inzwischen neues Urteil löst nichts ein zweites Mal aus.
+ * Kennung der Entscheidung, die ein Mensch vor sich hat: Versuch, geprüfter und jetziger Stand, jedes einzelne Urteil
+ * mit Grund und Beleg. Nacharbeit und neue Prüfung gelten nur dafür, auch wenn die Bitte von einem anderen Gerät kommt:
+ * ein inzwischen anderes Urteil löst nichts aus, dieselbe Bitte nichts ein zweites Mal.
  */
 export function reviewStamp(run: Rec<RunData>, runs: RunLookup): string {
   const { state } = reviewDecision(run, runs);
-  const outcome = validOutcome(validReview(run.data.review)?.outcome);
-  return derivedID("plan-review-seen", JSON.stringify([run.id, ...attempt(run.data), run.data.status, outcome?.key ?? null, reviewKey(run.data, runs) ?? null, state]));
+  const review = validReview(run.data.review);
+  const outcome = review && validOutcome(review.outcome, review);
+  return derivedID("plan-review-seen", JSON.stringify([
+    run.id, ...attempt(run.data), run.data.status, state, text(review?.problem), reviewKey(run.data, runs) ?? null,
+    outcome ? [outcome.key, outcome.at, outcome.items.map(itemStamp)] : null,
+  ]));
 }

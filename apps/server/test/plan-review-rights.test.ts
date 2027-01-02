@@ -11,8 +11,8 @@ vi.mock("node:crypto", async original => (await import("./scrypt-once.js")).scry
 
 const GUEST = "guest-account";
 const REWORK = JSON.stringify({ criteria: [
-  { id: "c1", verdict: "met", reason: "The counter log is cited.", evidence: ["s1"] },
-  { id: "c2", verdict: "rework", reason: "The north is missing.", evidence: ["s2"] },
+  { id: "c1", verdict: "met", reason: "The counter log is cited.", evidence: ["s1"], basis: "text" },
+  { id: "c2", verdict: "rework", reason: "The north is missing.", evidence: ["s2"], basis: "text" },
 ] });
 
 async function world() {
