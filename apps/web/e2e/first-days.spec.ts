@@ -320,6 +320,20 @@ test("ohne KI: drei Schritte über der Startseite", async ({ playwright, browser
   } finally { await close(); }
 });
 
+// #624: „Tomorrow“ stand mit der Höhe eines Knopfs in der Zeile und damit tiefer als der Titel daneben.
+test("der Tag eines späteren Schritts steht auf der Höhe seines Titels", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    const middle = (selector: string) => step(page, "finish").locator(selector).evaluate((el) => {
+      const range = document.createRange(); range.selectNodeContents(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!);
+      const r = range.getBoundingClientRect();
+      return r.top + r.height / 2;
+    });
+    await expect(step(page, "finish").locator(".first-days-aside")).toHaveText("Tomorrow");
+    expect(Math.abs(await middle(".first-days-aside") - await middle(".first-days-title"))).toBeLessThanOrEqual(1);
+  } finally { await close(); }
+});
+
 test("passt in jede Breite, nichts läuft hinaus", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {

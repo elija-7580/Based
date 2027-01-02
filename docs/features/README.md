@@ -24,6 +24,8 @@ Entwicklungsbranch · Das Workspace-Menü im Web wechselt zwischen drei lokalen 
 
 Beim Start einen Workspace wählen, erste Schritte durchgehen, Seiten anheften und über Verlauf, Tabs, Tastatur oder geteilte Ansicht wieder öffnen.
 
+Entwicklungsbranch · Am Rechner steht nach dem Einstieg eine Checkliste für die ersten Tage auf Home, höchstens 14 Tage und jederzeit ausblendbar. Ohne KI steht sie über dem Titel der Startseite. Sie gilt nur auf dem Gerät, auf dem der Einstieg abgeschlossen wurde: Bestehende Workspaces und gekoppelte Geräte zeigen sie nicht, Telefon und Gäste auch nicht. Die Abnahme in der Mac-App steht aus. [Code](../../apps/web/src/home/firstDays.ts) · [Einzelfälle](../../apps/web/src/home/firstDays.test.ts) · [Browserfälle](../../apps/web/e2e/first-days.spec.ts)
+
 Einstieg und Belege · [shell](../../apps/web/src/shell) · [navigation-work.spec.ts](../../apps/web/e2e/navigation-work.spec.ts) · [sidebar-steady.spec.ts](../../apps/web/e2e/sidebar-steady.spec.ts) · [split.spec.ts](../../apps/web/e2e/split.spec.ts) · [first-days.spec.ts](../../apps/web/e2e/first-days.spec.ts) · [welcome.spec.ts](../../apps/web/e2e/welcome.spec.ts) · [tabs.spec.ts](../../apps/web/e2e/tabs.spec.ts)
 
 Tickets · [#624](https://github.com/elija-7580/Based/issues/624) · [#664](https://github.com/elija-7580/Based/issues/664) · [#688](https://github.com/elija-7580/Based/issues/688) · [#689](https://github.com/elija-7580/Based/issues/689) · [#699](https://github.com/elija-7580/Based/issues/699) · [#700](https://github.com/elija-7580/Based/issues/700) · [#718](https://github.com/elija-7580/Based/issues/718)

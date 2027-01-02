@@ -10,6 +10,6 @@ import type { StoreClient } from "../worker/client.js";
 /** Was der Main Agent zur Aufgabe dazu gesagt bekommt. */
 const PREPARE = "Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done.";
 
-export function prepareTask(client: StoreClient, taskID: string, agents: AgentSnapshot["agents"]): ReturnType<typeof assignWithUndo> {
+export function prepareTask(client: StoreClient, taskID: string, agents: NonNullable<AgentSnapshot["agents"]>): ReturnType<typeof assignWithUndo> {
   return assignWithUndo(client, taskID, { agentID: MAIN_AGENT_ID }, agentName(MAIN_AGENT_ID, agents), PREPARE);
 }
