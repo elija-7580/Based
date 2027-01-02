@@ -86,6 +86,12 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
   const inStore = (p: string) => p === "w" || (p.startsWith("b:") ? live(store.blocks.get(p.slice(2))) : store.databases.has(p.slice(2)));
   const known = (p: string) => inStore(p) || (p.startsWith("b:") ? builder.contains(p.slice(2)) : builder.database(p.slice(2)) !== undefined);
   const unroot = (id: string) => { const i = builder.roots.indexOf(id); if (i >= 0) builder.roots.splice(i, 1); };
+  /** Dieselbe Datenbank, die der ZIP-Import unter eigener Kennung angelegt hat: `commitImport` zieht sie auf Notions Kennung um, die Zeile geht mit. */
+  const renumbered = (from: string, to: string) => {
+    if (from === to || !from.startsWith("d:") || !to.startsWith("d:")) return false;
+    const old = store.databases.get(from.slice(2)), next = builder.database(to.slice(2));
+    return old !== undefined && next !== undefined && old.blockID === next.blockID && builder.database(old.id) === undefined;
+  };
   const roots = new Set(builder.roots);
   const localOnly: string[] = [];
 
@@ -102,7 +108,7 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
         b.sk = end(m.parent);
       } else {
         unroot(b.id);
-        b.parent = existing.parent;
+        b.parent = renumbered(existing.parent, m.parent) ? m.parent : existing.parent;
         b.sk = existing.sk;
       }
       // Format kennt nur der Export (Schrift, volle Breite …) – die API-Fassung darf es nicht löschen.
