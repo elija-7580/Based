@@ -278,6 +278,25 @@ Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was
 | `Name/<32 hex>/` (Teamspace) | eine Seite mit dem Namen des Teamspace, Kennung `derivedID(<uuid>, "teamspace")` |
 | `Untitled (Ordner/Titel%20<id>.md)` in Titeln und Textzellen | Titel der erwähnten Seite |
 
+## Erneuter Export-Import (ZIP, Markdown und HTML)
+
+Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gewöhnliche Abgleich in `interop/reimport-merge.ts`.
+Tests: `packages/core/test/notion-reimport-markdown.test.ts`.
+
+- **Was in Based steht, behält Kennung und Platz.** Frühere Fassungen lasen eine ganzseitige Datenbank als Seite und Datenbank
+  getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an ihren Zeilen oder an Name, Platz und
+  Spalten erkannt, Spalten und Optionen am Namen. Eigene Zeilen, Spalten, Ansichten und Absätze bleiben. Nur ein neuer Workspace
+  bekommt den neuen Aufbau.
+- **Zeilen ohne Seite** erkennt der Import am Titel, bei gleichen Titeln an den Werten, nicht am Platz. Bekommt eine solche Zeile
+  später ihre Seite, bleibt es dieselbe Zeile (`importSource`). Fehlt die Seite einer Zeile in einem Teil-Export, bleiben ihr
+  Inhalt, ihre Relationen und Dateien.
+- **Geändertes verschwindet nicht.** Fehlt eine in Based geänderte Seite oder Zeile in der Quelle, bleibt sie stehen und zählt in
+  `keptLocalChanges`; Unverändertes kommt in den Papierkorb.
+- Wechselt eine Spalte beim neuen Lesen ihren Typ, werden auch die Werte der Zeilen umgewandelt, die bleiben. Passt einer nicht
+  in den neuen Typ, behält die Spalte ihren alten.
+- Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
+  Notion geändert, steht sie danach zweimal da.
+
 ## Bekannte Grenzen
 
 - Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken

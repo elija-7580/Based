@@ -95,11 +95,14 @@ interface Usage {
   views: Set<string>;
   /** Optionen in Zeilen, die dieser Import schreibt. */
   source: Set<string>;
+  /** Ginge ein Wert einer Zeile, die bleibt, in diesem Typ verloren? */
+  loses(was: PropertySchema, type: string): boolean;
 }
 
 const ownFields = new Set(["id", "blockID", "createdAt", "updatedAt", "stamp", "templateIDs", "defaultTemplateID", "nextUniqueID", "properties", "legacyProperties", IMPORT_SCHEMA_KEY]);
 const schemaOf = (d: Database): Schema => ({ ...Object.fromEntries(Object.entries(d).filter(([k]) => !ownFields.has(k))), properties: d.properties });
-function importedSchema(d: Database): Schema | undefined {
+/** Was der letzte Import von dieser Datenbank kannte. */
+export function importedSchema(d: Database): Schema | undefined {
   const s = (d as Fields)[IMPORT_SCHEMA_KEY] as Schema | undefined;
   return typeof s === "object" && s !== null && Array.isArray(s.properties) ? s : undefined;
 }
@@ -175,9 +178,9 @@ function mergeProperty(base: PropertySchema | undefined, local: PropertySchema, 
   const named = mergeFields(base && texts(base), texts(local), texts(source), NONE);
   let whole: PropertySchema | undefined;
   if (local.type !== source.type) {
-    // Zwei Typen: der eigene gewinnt, wenn er in Based gewählt wurde oder etwas daran hängt. Ohne Merkfeld zeigt nur
+    // Zwei Typen: der eigene gewinnt, wenn er in Based gewählt wurde oder ein Wert, der bleibt, nicht in den neuen passt. Ohne Merkfeld zeigt nur
     // eine geänderte Zeile, dass jemand umgestellt haben kann (dabei werden die Werte umgewandelt).
-    const own = base ? local.type !== base.type || !same(rest(local), rest(base)) : use.changedRows || use.props.has(source.id);
+    const own = base ? local.type !== base.type || !same(rest(local), rest(base)) || use.loses(local, source.type) : use.changedRows || use.props.has(source.id);
     whole = own ? local : source;
   }
   if (whole) return { ...structuredClone(whole), ...named };
@@ -204,11 +207,13 @@ interface DatabaseMerge {
   deleted: Set<string>;
   /** Spalten mit anderem Typ als in der Quelle: ID → Spalte der Quelle. */
   retyped: Map<string, PropertySchema>;
+  /** Spalten, deren Typ jetzt der Quelle folgt: ID → Spalte, wie sie in Based war. */
+  followed: Map<string, PropertySchema>;
 }
 
 function mergeDatabase(src: Database, old: Database | undefined, use: () => Usage, changed: KeptCount, added: KeptCount): DatabaseMerge {
   const data = structuredClone(src);
-  const deleted = new Set<string>(), retyped = new Map<string, PropertySchema>();
+  const deleted = new Set<string>(), retyped = new Map<string, PropertySchema>(), followed = new Map<string, PropertySchema>();
   const marks = structuredClone(schemaOf(src));
   if (old) {
     const base = importedSchema(old);
@@ -228,6 +233,7 @@ function mergeDatabase(src: Database, old: Database | undefined, use: () => Usag
       }
       const m = same(own, p) ? structuredClone(p) : mergeProperty(was, own, p, use());
       if (m.type !== p.type) retyped.set(p.id, p);
+      if (m.type !== own.type) followed.set(p.id, structuredClone(own));
       if (!same(own, was) && !same(m, p)) changed.columns += 1;
       out.set(p.id, m);
     }
@@ -256,7 +262,7 @@ function mergeDatabase(src: Database, old: Database | undefined, use: () => Usag
     if (p.type !== "title" && !old!.properties.some((x) => x.id === p.id) && !marks.properties.some((x) => x.id === p.id)) marks.properties.push(structuredClone(p));
   }
   (data as Fields)[IMPORT_SCHEMA_KEY] = marks;
-  return { data, deleted, retyped };
+  return { data, deleted, retyped, followed };
 }
 
 // MARK: Ansichten
@@ -427,7 +433,7 @@ export interface DatabaseReimport {
   prepare(b: Block): void;
   /** Der Block einer Datenbank bleibt, wie er in Based steht – nur die Liste seiner Ansichten wird nachgeführt. */
   keepContainer(id: string): void;
-  /** Nach dem Schreiben: Werte der Zeilen in den Typ umwandeln, den die Spalte in Based hat. */
+  /** Nach dem Schreiben: Werte der Zeilen in den Typ umwandeln, den ihre Spalte jetzt hat. */
   convertRows(written: readonly string[]): void;
   changed: KeptCount;
   added: KeptCount;
@@ -442,12 +448,14 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
   const rows = new Map<string, Block[]>();
   for (const b of builder.blocks) if (b.parent.startsWith("d:")) { const k = b.parent.slice(2), l = rows.get(k); if (l) l.push(b); else rows.set(k, [b]); }
   const usage = (id: string): Usage => {
-    const u: Usage = { props: new Set(), options: new Set(), changedRows: false, views: new Set(), source: new Set() };
+    const u: Usage = { props: new Set(), options: new Set(), changedRows: false, views: new Set(), source: new Set(), loses: (was, type) => kept.some((v) => v[was.id] !== undefined && convertValue(store, v[was.id]!, was, type, structuredClone(was.options ?? []), (name) => name).value === null) };
+    const kept: Record<string, PropertyValue>[] = [];
     const written = new Set<string>();
     for (const rid of store.children("d:" + id)) {
       const b = store.blocks.get(rid);
       if (!b || !stays(b)) continue;
       written.add(rid);
+      if (b.values) kept.push(b.values);
       if (importFingerprint(b) !== undefined) u.changedRows = true;
       for (const [pid, v] of Object.entries(b.values ?? {})) { u.props.add(pid); for (const o of optionsIn(v)) u.options.add(optionKey(pid, o)); }
     }
@@ -515,18 +523,22 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
     convertRows(written) {
       const done = new Set(written);
       for (const [id, m] of merges) {
-        if (m.retyped.size === 0) continue;
+        if (m.retyped.size === 0 && m.followed.size === 0) continue;
         const db = structuredClone(m.data);
-        for (const [pid, was] of m.retyped) {
-          const p = db.properties.find((x) => x.id === pid)!, options = p.options ?? [];
-          for (const { id: rid } of rows.get(id) ?? []) {
-            const v = done.has(rid) ? store.blocks.get(rid)?.values?.[pid] : undefined;
-            if (v === undefined) continue;
-            const { value, added: fresh } = convertValue(store, v, was, p.type, options, (name) => derivedID(id, pid, "converted", name));
-            if (fresh.length > 0) { p.options = options; p.statusGroups?.[0]?.optionIDs.push(...fresh); }
-            tx.update(rid, (b) => { if (value === null) delete b.values![pid]; else b.values![pid] = value; });
-          }
-        }
+        const convert = (rid: string, pid: string, was: PropertySchema) => {
+          const row = store.blocks.get(rid), v = row?.values?.[pid], p = db.properties.find((x) => x.id === pid);
+          if (!row || v === undefined || !p) return;
+          const options = p.options ?? [], untouched = importFingerprint(row) !== undefined && !blockChanged(row);
+          const { value, added: fresh } = convertValue(store, v, was, p.type, options, (name) => derivedID(id, pid, "converted", name));
+          if (fresh.length > 0) { p.options = options; p.statusGroups?.[0]?.optionIDs.push(...fresh); }
+          tx.update(rid, (b) => {
+            if (value === null) delete b.values![pid]; else b.values![pid] = value;
+            if (untouched && !done.has(rid)) (b as Fields)[IMPORT_FINGERPRINT_KEY] = importedBlockFingerprint(b);
+          });
+        };
+        for (const [pid, was] of m.retyped) for (const { id: rid } of rows.get(id) ?? []) if (done.has(rid)) convert(rid, pid, was);
+        // Zeilen, die bleiben, wie sie in Based stehen: ihr Wert muss zum neuen Typ der Spalte passen, sonst wäre er unsichtbar.
+        for (const [pid, was] of m.followed) for (const rid of [...store.children("d:" + id)]) if (!done.has(rid)) convert(rid, pid, was);
         if (!same(db, m.data)) tx.put({ kind: "database", data: db });
       }
     },

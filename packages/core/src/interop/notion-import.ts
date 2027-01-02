@@ -11,6 +11,7 @@ import { parseDate, parseSwiftDouble } from "../query/value.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { ZERO_STAMP } from "../hlc.js";
 import { recordKey, type WorkspaceStore } from "../store/store.js";
+import { adoptExisting } from "./reimport-adopt.js";
 import { AssetRejected, commitImport, importAssetFrom, emptyReport, ImportBuilder, looksLikeLocalFile, makeBlock, makeRecordID, mimeFor, type AssetRef, type AssetSink, type ImportBuilderWire, type ImportReport } from "./builder.js";
 import { basename, comparePaths, dirname, extname, ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
 import { graphemes, trimSpaces } from "./html.js";
@@ -278,7 +279,7 @@ export function commitPreparedImport(store: WorkspaceStore, prepared: PreparedIm
   const b = prepared.builder;
   if (b && !b.isEmpty) {
     b.resolveAssets(opts.assets);
-    r = commitImport(store, b, parent, "Import");
+    r = commitImport(store, adoptExisting(store, b), parent, "Import");
     r.assets = b.storedAssets;
   }
   const m = prepared.markdown;
@@ -292,6 +293,7 @@ export function commitPreparedImport(store: WorkspaceStore, prepared: PreparedIm
     for (let j = 0; j <= m.rootKeys.length; j++) { o = keyBetween(o, undefined); k = keyBetween(k, undefined); real.set(o, k); }
     // BSD-611: Notion-Markdown mit stabilen IDs wie der HTML-Weg über den Reimport-Schutz; der Rest wie bisher.
     let plainRecords = m.records;
+    const renamedRoots = new Map<string, string>();
     if (m.reimport && m.reimport.keys.length > 0) {
       const keys = new Set(m.reimport.keys);
       const part = new ImportBuilder({ createdBy: null, now: opts.now });
@@ -308,7 +310,10 @@ export function commitPreparedImport(store: WorkspaceStore, prepared: PreparedIm
         else if (c.kind === "view") part.addView(c.data);
       }
       for (const c of m.reimport.complete) part.markComplete(c);
-      const pr = commitImport(store, part, parent, "Import", (id) => rootSK.get(id));
+      // Eine Datenbank, die schon unter anderer Kennung in Based steht, behält sie.
+      const adopted = adoptExisting(store, part);
+      part.roots.forEach((id, i) => { const to = adopted.roots[i]; if (to !== undefined && to !== id) renamedRoots.set(id, to); });
+      const pr = commitImport(store, adopted, parent, "Import", (id) => rootSK.get(id));
       // Zahlen stehen schon im Markdown-Bericht; von hier nur „Updated …“/„Kept …“.
       r.warnings.push(...pr.warnings);
       r.keptLocalChanges += pr.keptLocalChanges;
@@ -326,7 +331,7 @@ export function commitPreparedImport(store: WorkspaceStore, prepared: PreparedIm
     });
     r.pages += m.report.pages; r.databases += m.report.databases; r.rows += m.report.rows; r.assets += m.report.assets;
     r.warnings.push(...m.report.warnings);
-    r.rootIDs.push(...m.report.rootIDs);
+    r.rootIDs.push(...m.report.rootIDs.map((id) => renamedRoots.get(id) ?? id));
   }
   r.warnings.unshift(...prepared.notes);
   const seen = new Set<string>();
