@@ -18,8 +18,8 @@
 // mit der ID "crmRecord"; es gibt keine Liste, die zwei Geräte gegeneinander überschreiben könnten.
 // Format: nur vorhandene Record-Formen plus die offene Blockart "crm" (docs/data-format.md).
 import {
-  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, rowsOf, setRelation, trashPages,
-  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Tx, type WorkspaceStore,
+  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, resolveDate, rowsOf, setRelation, trashPages,
+  type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type PropertyValue, type Tx, type WorkspaceStore,
 } from "@based/core";
 import {
   companyNameFromDomain, domainOfEmail, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeEmail, parseDomains, personNameFromEmail,
@@ -196,9 +196,10 @@ export const textOf = (b: Block, prop: string): string => {
   }
   return "";
 };
+/** Ein Datum ohne Uhrzeit meint seinen Kalendertag, auch wenn es in einer anderen Zeitzone geschrieben wurde. */
 export const dateMs = (b: Block, prop: string): number | undefined => {
-  const d = raw(b.values?.[prop], "date") as { start?: number } | undefined;
-  return typeof d?.start === "number" ? toMs(d.start) : undefined;
+  const d = raw(b.values?.[prop], "date") as DateValue | undefined;
+  return typeof d?.start === "number" ? toMs(resolveDate(d).start) : undefined;
 };
 export const checked = (b: Block, prop: string): boolean => raw(b.values?.[prop], "checkbox") === true;
 export const related = (b: Block, prop: string): string[] => (raw(b.values?.[prop], "relation") as string[] | undefined) ?? [];

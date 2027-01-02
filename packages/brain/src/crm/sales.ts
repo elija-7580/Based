@@ -6,7 +6,8 @@
 // - Wahrscheinlichkeit kommt von der Stage (bekannte Namen haben einen Wert, sonst die Lage auf dem Board);
 // - Prognose = Betrag × Wahrscheinlichkeit der offenen Deals;
 // - „braucht Aufmerksamkeit“: nächster Schritt überfällig, Abschlussdatum vorbei oder gar kein nächster Schritt.
-import { dbops, plainText, type Block, type WorkspaceStore } from "@based/core";
+//   Es zählen Kalendertage: Was heute fällig ist, ist erst morgen überfällig (wie die Anzeige „Due today“).
+import { dbops, derivedID, isTrashed, plainText, type Block, type WorkspaceStore } from "@based/core";
 import { P, addEntry, dateMs, dateValue, ensureDealColumns, isRow, listPipelines, liveRows, pv, raw, related, selected, textOf, textValue, type PipelineInfo, type Tracks } from "./customers.js";
 
 const KNOWN: Record<string, number> = {
@@ -46,6 +47,8 @@ export interface DealItem {
   nextMs?: number;
   /** Nur bei offenen Deals: warum er Aufmerksamkeit braucht. */
   attention?: Attention;
+  /** Nur bei gewonnenen Deals in der Liste (`detail`): das schon angelegte Projekt. */
+  projectID?: string;
 }
 
 export interface StageTotal { name: string; count: number; amount: number; weighted: number }
@@ -82,7 +85,12 @@ export interface SalesSummary {
 
 export const ATTENTION_MAX = 25;
 
-function dealOf(store: WorkspaceStore, p: PipelineInfo, row: Block, nowMs: number): DealItem {
+/** Feste Kennung des Projekts zu einem Deal: Zwei Geräte legen ohne Verbindung dasselbe Projekt an. */
+export const dealProjectID = (rowID: string): string => derivedID("crm-deal-project-v1", rowID);
+
+const startOfDay = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0);
+
+function dealOf(store: WorkspaceStore, p: PipelineInfo, row: Block, todayMs: number): DealItem {
   const db = store.databases.get(p.id)!;
   const stageIndex = p.stages.findIndex((s) => s.id === selected(row, P.stage));
   const outcome = db.properties.find((x) => x.id === P.outcome)?.options?.find((o) => o.id === selected(row, P.outcome))?.name.trim().toLowerCase();
@@ -111,8 +119,8 @@ function dealOf(store: WorkspaceStore, p: PipelineInfo, row: Block, nowMs: numbe
   if (next) d.next = next;
   if (nextMs !== undefined) d.nextMs = nextMs;
   if (state === "open") {
-    if (nextMs !== undefined && nextMs < nowMs) d.attention = "overdue";
-    else if (close !== undefined && close < nowMs) d.attention = "close";
+    if (nextMs !== undefined && nextMs < todayMs) d.attention = "overdue";
+    else if (close !== undefined && close < todayMs) d.attention = "close";
     else if (!next && nextMs === undefined) d.attention = "none";
   }
   return d;
@@ -121,11 +129,18 @@ function dealOf(store: WorkspaceStore, p: PipelineInfo, row: Block, nowMs: numbe
 /** Alle Deals einer Pipeline (oder aller), in der Reihenfolge der Datenbank. */
 export function deals(store: WorkspaceStore, nowMs: number, pipelineID?: string): DealItem[] {
   const out: DealItem[] = [];
+  const todayMs = startOfDay(nowMs);
   for (const p of listPipelines(store)) {
     if (pipelineID && p.id !== pipelineID) continue;
-    for (const row of liveRows(store, p.id)) out.push(dealOf(store, p, row, nowMs));
+    for (const row of liveRows(store, p.id)) out.push(dealOf(store, p, row, todayMs));
   }
   return out;
+}
+
+function withProject(store: WorkspaceStore, d: DealItem): DealItem {
+  if (d.state !== "won") return d;
+  const projectID = dealProjectID(d.rowID);
+  return store.blocks.has(projectID) && !isTrashed(store, projectID) ? { ...d, projectID } : d;
 }
 
 const ORDER: Record<Attention, number> = { overdue: 0, close: 1, none: 2 };
@@ -136,6 +151,7 @@ export function salesSummary(store: WorkspaceStore, nowMs: number, filter?: Deal
   const detail = filter ? { ...filter, rows: [] as DealItem[], total: 0 } : undefined;
   const pipelines: PipelineSummary[] = [];
   const attention: DealItem[] = [];
+  const todayMs = startOfDay(nowMs);
   for (const p of listPipelines(store)) {
     const groups = new Map<string, PipelineSummary>();
     const group = (currency?: string): PipelineSummary => ({
@@ -144,7 +160,7 @@ export function salesSummary(store: WorkspaceStore, nowMs: number, filter?: Deal
       open: { count: 0, amount: 0, weighted: 0 }, won: { count: 0, amount: 0 }, lost: { count: 0 }, overdue: 0,
     });
     for (const row of liveRows(store, p.id)) {
-      const d = dealOf(store, p, row, nowMs);
+      const d = dealOf(store, p, row, todayMs);
       if (d.team) teams.add(d.team);
       if (d.owner) owners.add(d.owner);
       if ((scope.team && d.team !== scope.team) || (scope.owner && d.owner !== scope.owner)
@@ -155,7 +171,7 @@ export function salesSummary(store: WorkspaceStore, nowMs: number, filter?: Deal
       if (!s) { s = group(d.currency); groups.set(key, s); }
       if (detail?.pipelineID === p.id && detail.currency === d.currency && (detail.state === "overdue" ? d.attention === "overdue" : d.state === detail.state)) {
         detail.total += 1;
-        if (detail.rows.length < detail.limit) detail.rows.push(d);
+        if (detail.rows.length < detail.limit) detail.rows.push(withProject(store, d));
       }
       const amount = d.amount ?? 0;
       if (d.state === "won") { s.won.count += 1; s.won.amount += amount; continue; }

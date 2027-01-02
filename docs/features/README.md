@@ -218,6 +218,12 @@ Tickets · [#584](https://github.com/elija-7580/Based/issues/584) · [#633](http
 
 Entwicklungsbranch · Deal-CSV unterstützt Feldzuordnung, Konfliktbericht, erneuten Export und Rückgängig. [Code](../../packages/brain/src/crm/dealTransfer.ts) · [Prüfung](../../apps/web/src/customers/roundFour.test.ts)
 
+Entwicklungsbranch · Der Deal-Import belegt dokumentierte Spalten von HubSpot und Attio vor und findet Kunden auch über einen eindeutigen Namen. Andere Anbieter ordnet man von Hand zu. [Anbieter und Grenzen](deal-import.md) · [Code](../../apps/web/src/customers/providerMapping.ts) · [Prüfung](../../apps/web/src/customers/providerMapping.test.ts)
+
+Entwicklungsbranch · Ein gewonnener Deal startet ein Projekt, auf Wunsch mit einer datierten Folgeaufgabe, und führt danach dorthin zurück. Zwei Geräte, die den Deal offline übergeben, erhalten ein gemeinsames Projekt. [Code](../../packages/brain/src/crm/handoff.ts) · [Prüfung](../../packages/brain/test/crm-sales-handoff.test.ts)
+
+Entwicklungsbranch · Vertriebszahlen nach Team, Owner und Close date filtern, auch nach vergangenem und nächstem Zeitraum. Benannte Ansichten liegen auf dem Gerät und gleichen sich zwischen Fenstern ab. Heute fällige Schritte gelten nicht als überfällig. [Code](../../apps/web/src/customers/SalesViews.tsx) · [Prüfung](../../apps/web/src/customers/SalesViews.test.tsx)
+
 Entwicklungsbranch · Aktuelle Mail- und Gesprächsquellen ersetzen veraltete Vorschläge. Gleichnamige Kontakte und private Sprachnotizen werden nicht allein anhand des Namens verknüpft. Die Probe mit 100 Kontakten schützt manuell geänderte Felder bei erneuter Annahme. [Code](../../packages/brain/src/crm/relations.ts) · [Prüfung](../../packages/brain/test/crm-review.test.ts)
 
 Entwicklungsbranch · Vorschläge aus Kalender und ausgewähltem Postfach prüfen, nach Firmenphase gruppieren und eine Aufgabe aus einem Deal erstellen. [Code](../../apps/web/src/customers/MailSuggestions.tsx) · [Prüfung](../../apps/web/e2e/contacts-sales.spec.ts)

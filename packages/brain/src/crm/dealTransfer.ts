@@ -35,10 +35,16 @@ function context(store: WorkspaceStore, pipelineID: string) {
     records.set(key, records.has(key) && records.get(key) !== id ? null : id);
     if (!addresses.has(id)) addresses.set(id, key);
   };
+  // Viele Exporte nennen den Kunden nur beim Namen. Er zählt, wenn es ihn genau einmal gibt; die Adresse geht vor.
+  const names = new Map<string, string | null>();
+  const addName = (name: string, id: string) => {
+    const key = name.trim().toLowerCase();
+    if (key) names.set(key, names.has(key) && names.get(key) !== id ? null : id);
+  };
   if (pipeline.tracks === "company") {
-    for (const c of data.companies) for (const d of c.domains) add(d, c.id);
+    for (const c of data.companies) { addName(c.name, c.id); for (const d of c.domains) add(d, c.id); }
   } else {
-    for (const p of data.people) if (!p.source && p.email) add(p.email, p.id);
+    for (const p of data.people) if (!p.source) { addName(p.name, p.id); if (p.email) add(p.email, p.id); }
   }
   const rows = liveRows(store, pipelineID);
   const existing = new Map<string, typeof rows[number] | null>();
@@ -47,7 +53,7 @@ function context(store: WorkspaceStore, pipelineID: string) {
     existing.set(key, existing.has(key) ? null : row);
   }
   const outcomes = db.properties.find(p => p.id === P.outcome)?.options ?? [];
-  return { pipeline, fields, missing, records, addresses, rows, existing, outcomes };
+  return { pipeline, fields, missing, records, names, addresses, rows, existing, outcomes };
 }
 
 export function exportDeals(store: WorkspaceStore, pipelineID: string): TransferDeal[] {
@@ -68,7 +74,7 @@ export function transferDeals(store: WorkspaceStore, pipelineID: string, rows: T
   if (previewRevision !== undefined && previewRevision !== store.revision) throw new Error("The workspace changed. Refresh the preview before importing.");
   if (store.isReadOnly || store.databases.get(pipelineID)?.locked) throw new Error("Choose an editable pipeline.");
   if (!rows.length || rows.length > 10_000) throw new Error("Choose between 1 and 10,000 deals.");
-  const { pipeline, fields, missing, records, existing, outcomes } = context(store, pipelineID);
+  const { pipeline, fields, missing, records, names, existing, outcomes } = context(store, pipelineID);
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.externalID, (counts.get(row.externalID) ?? 0) + 1);
   const conflicts: string[] = [];
@@ -79,7 +85,8 @@ export function transferDeals(store: WorkspaceStore, pipelineID: string, rows: T
   rows.forEach((value, i) => {
     const reject = (reason: string) => { conflicts.push("Record " + (i + 1) + ": " + reason); };
     const { externalID, title, customer, stage, amount, owner, currency } = value;
-    const recordID = records.get(customer.toLowerCase());
+    const wanted = customer.trim().toLowerCase();
+    const recordID = records.has(wanted) ? records.get(wanted) : names.get(wanted);
     if (!externalID || !title || counts.get(externalID) !== 1) return reject("missing title or missing or repeated external ID");
     if (!recordID || isTrashed(store, recordID)) return reject("missing or ambiguous customer");
     const stages = pipeline.stages.filter(s => s.name.toLowerCase() === stage.toLowerCase());

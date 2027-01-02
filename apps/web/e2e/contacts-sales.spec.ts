@@ -482,3 +482,35 @@ test("A sales next step creates a task linked to the deal", async ({ page }) => 
   await steps.getByRole("button", { name: "Open task" }).click();
   await expect(page).toHaveURL(/#page-/);
 });
+
+test("A won deal becomes one project with a dated follow-up, and the deal leads back to it", async ({ page }) => {
+  await open(page, "customers");
+  await customers(page, { op: "seed", companies: 4 });
+  const sales = await customers<{ attention: { rowID: string; title: string }[] }>(page, { op: "sales" });
+  const deal = sales.attention[0]!;
+  await customers(page, { op: "saveDeal", rowID: deal.rowID, patch: { outcome: "Won" } });
+  await open(page, "customers-sales");
+  const sources = page.getByTestId("sales-source-deals");
+  const showWon = async () => {
+    await page.getByTestId("sales-sources").first().getByRole("button").click();
+    await page.getByRole("menuitem", { name: "Won", exact: true }).click();
+  };
+  await showWon();
+  await sources.getByRole("button", { name: "Start project for " + deal.title, exact: true }).click();
+  await sources.getByRole("button", { name: /^Project template/ }).click();
+  await page.getByRole("menuitem", { name: "Client kickoff" }).click();
+  await sources.getByLabel("Follow-up date").fill("2027-02-30");
+  await expect(sources).toContainText("Enter a valid date (YYYY-MM-DD).");
+  await expect(sources.getByRole("button", { name: "Create project" })).toBeDisabled();
+  await sources.getByLabel("Follow-up date").fill("2027-02-28");
+  await sources.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByTestId("project-detail")).toBeVisible();
+  const project = page.url();
+
+  await open(page, "customers-sales");
+  await showWon();
+  await expect(sources.getByRole("button", { name: "Start project for " + deal.title, exact: true })).toHaveCount(0);
+  await sources.getByRole("button", { name: "Open project for " + deal.title, exact: true }).click();
+  await expect(page.getByTestId("project-detail")).toBeVisible();
+  expect(page.url()).toBe(project);
+});
