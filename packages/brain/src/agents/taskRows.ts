@@ -21,7 +21,7 @@ import { putMarkdownBlocks } from "../tools/base.js";
 import { COMMENT_ASSIGNEE, replyCommentID, replyFromRun } from "./taskComments.js";
 import { parseWorkflowAssignee, readWorkflow, WORKFLOW_ASSIGNEE } from "./taskWorkflow.js";
 import { AssignLookup, assignTask, type AssignTaskCommand } from "./taskAssignment.js";
-import { AGENT_TYPE, onAgentDevice, MAIN_AGENT_ID, SQUAD_TYPE, isPreparation, isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData, type SquadData } from "./records.js";
+import { AGENT_TYPE, onAgentDevice, MAIN_AGENT_ID, SQUAD_TYPE, isRunFinished, RUN_TYPE, dataOf, type Rec, type RunData, type SquadData } from "./records.js";
 import type { AgentStore } from "./store.js";
 import { repeatTask } from "./taskRepeat.js";
 import { runActorName } from "./squads.js";
@@ -414,8 +414,6 @@ export class TaskRowAgents {
     store.transact("Task result", (tx) => {
       putMarkdownBlocks(store, tx, items, "b:" + row.id, sortKeys(store, "b:" + row.id, { kind: "end" }, items.length), first);
     }, { undoable: false });
-    // Eine Vorbereitung ist nur ein Entwurf: Ergebnisfeld und Status gehören der Aufgabe selbst.
-    if (isPreparation(run.data)) return true;
     // Never replace an owner's edit, retype a property, or let model output select the destination.
     if (done && result && resultPropertyID && !row.values?.[resultPropertyID] &&
         db.properties.some(p => p.id === resultPropertyID && p.type === "text")) {
@@ -429,12 +427,12 @@ export class TaskRowAgents {
       const cur = valueCase(store.blocks.get(row.id)!.values?.[status.id])?.[1];
       const working = optionNamed(status, "In progress") ?? status.statusGroups?.[1]?.optionIDs[0];
       const back = status.statusGroups?.[0]?.optionIDs[0];
-      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !isPreparation(r.data));
+      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status));
       if (cur && cur === working && back && !others) setValue(store, row.id, status.id, pv("status", back));
     }
     if (done && status && statusGroup(store.blocks.get(row.id)!, status) !== (status.statusGroups?.length ?? 0) - 1) {
       // Arbeiten noch andere an der Aufgabe, bleibt sie in Arbeit.
-      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !isPreparation(r.data) && !r.data.assignee?.startsWith(COMMENT_ASSIGNEE) && !r.data.assignee?.startsWith(WORKFLOW_ASSIGNEE));
+      const others = this.agents.runs().some((r) => r.id !== runID && r.data.taskRowID === row.id && !isRunFinished(r.data.status) && !r.data.assignee?.startsWith(COMMENT_ASSIGNEE) && !r.data.assignee?.startsWith(WORKFLOW_ASSIGNEE));
       const flow = parseWorkflowAssignee(run.data.assignee);
       const step = flow ? readWorkflow(store, db)?.steps.find((x) => x.statusID === flow.statusID) : undefined;
       const cur = valueCase(store.blocks.get(row.id)!.values?.[status.id])?.[1];

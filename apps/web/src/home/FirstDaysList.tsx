@@ -3,11 +3,12 @@
 //
 // „Your first two days“ auf Home (Regeln und Merker in firstDays.ts, Aussehen in docs/design/elements.md „Checkliste“).
 // Zeilen mit Kreis und Linie; nur ein Schritt, der jetzt geht, trägt eine Bedienung.
-import { dayStart, dayText, isPreparation, isRunFinished, toMs } from "@based/brain/home";
+import { dayStart, dayText } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
 import { BasedButton, BasedCheck, BasedField, BasedLinkRow, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isoDay } from "../calendar/planner.js";
+import { loadChatRuntime } from "../chat/load.js";
 import { AI_OPTION } from "../shell/ai.js";
 import { commandVisible, featureVisible } from "../shell/beta.js";
 import { navRoute } from "../shell/sidebarNav.js";
@@ -37,9 +38,11 @@ interface Props {
 
 /** Der angefangene Text vor „Add“. Er übersteht Ausblenden und Undo, dabei verschwindet die Liste ganz. */
 let draft = "";
-/** So lange darf der Entwurf nach dem Ende seines Laufs brauchen, bis er in der Aufgabe steht (zweites Gerät, Sync). */
-const DRAFT_GRACE_MS = 30_000;
 const NOT_DONE = "Couldn’t mark the task as done. Open it and set its status.";
+/** So lange zählt ein Klick auf „Open task“ noch zum Doppelklick auf „Prepare it“, das eben an derselben Stelle stand. */
+const DOUBLE_CLICK = 500;
+/** Die Frage im Chat. Es gelten seine Rechte und Freigaben. Ohne Titel (noch nicht gelesen) reicht die ID. */
+const prepareText = (id: string, title = ""): string => `Prepare my task ${title && `“${title}” `}for me. It is the row with ID ${id} in the Tasks database. Only prepare it, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft I can finish into the task’s page. Do not contact anyone and do not mark the task as done.`;
 
 export function FirstDays(props: Props) {
   const mark = useSyncExternalStore(firstDays.subscribe, () => firstDays.get());
@@ -64,24 +67,13 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
   const changed = useRef(onChanged);
   changed.current = onChanged;
   useEffect(() => { if (read) changed.current?.(); }, [read]);
-  const current = read && read.id === taskID ? read : undefined;
-  const task = current?.task;
+  const task = read?.id === taskID ? read?.task : undefined;
 
-  // Getan ist der Schritt, sobald der Entwurf in der Aufgabe steht. Ein fertiger Lauf allein zeigt das nicht.
-  const prepared = !!task?.draft || !!mark.preparedAt;
-  const view = firstDaysView({ mark, task, doneAt: current?.doneAt, prepared, ai, now });
+  const prepared = !!mark.preparedAt;
+  const view = firstDaysView({ mark, task, ai, now });
   visible.current = now < view.end;
   const finished = view.steps.at(-1)!.done;
   const planned = view.opensAt !== undefined;
-  const runs = planned ? state.agents?.runs.filter((r) => r.data.taskRowID === taskID) ?? [] : [];
-  const drafts = runs.filter((r) => isPreparation(r.data));
-  const run = drafts.find((r) => !isRunFinished(r.data.status)) ?? drafts.reduce<typeof drafts[number] | undefined>((a, b) => (a && a.data.startedAt > b.data.startedAt ? a : b), undefined);
-  const late = run?.data.status === "done" && now - toMs(run.data.endedAt ?? run.data.startedAt) > DRAFT_GRACE_MS;
-  const failed = late || run?.data.status === "failed";
-  const handed = !!run && !failed && run.data.status !== "cancelled";
-  // Arbeitet schon jemand anderes an ihr, kommt kein zweiter Lauf dazu.
-  const other = handed ? undefined : runs.find((r) => !isPreparation(r.data) && !isRunFinished(r.data.status));
-  useEffect(() => { if (task?.draft && !mark.preparedAt) firstDays.update({ preparedAt: Date.now() }); }, [task?.draft, mark.preparedAt]);
   useEffect(() => firstDays.trim(), [mark, now]);
   useEffect(() => { if (task !== undefined && finished !== !!mark.finishedAt) firstDays.update({ finishedAt: finished ? Date.now() : undefined }); }, [task, finished, mark.finishedAt]);
 
@@ -108,20 +100,28 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     if (!title || busy) return;
     void act("plan", async () => {
       const at = Date.now();
-      const { value } = await runUndoableResult<string | undefined>(client, { op: "newTask", title, due: isoDay(dayStart(at, 1)) }, () => "Task added for tomorrow");
+      const { value } = await runUndoableResult<string | undefined>(client, { op: "newTask", title, due: isoDay(dayStart(at, 1)) }, () => "Task added for tomorrow",
+        // Nach ⇧⌘Z hat die Aufgabe eine neue Kennung; seither neu Geplantes bleibt.
+        (id) => { if (id && firstDays.get()?.task?.at === at) firstDays.update({ task: { id, at, day: isoDay(at) }, preparedAt: undefined }); });
       if (!value) throw new Error("Couldn’t add the task. Close other Based windows and reload.");
       firstDays.update({ task: { id: value, at, day: isoDay(at) }, preparedAt: undefined });
       write("");
     });
   };
-  // Immer ein neuer Entwurf, auch nach einem gescheiterten: So wird nie ein fremder Auftrag wiederholt.
-  const prepare = () => act("prepare", async () => (await import("./prepareTask.js")).prepareTask(client, taskID!));
+  // Getan ist der Schritt, sobald der Chat die Frage angenommen hat; wie es weitergeht, steht dort.
+  const prepare = () => {
+    if (busy) return;
+    void act("prepare", async () => {
+      if (!(await loadChatRuntime()).askBased(prepareText(taskID!, task?.title))) throw new Error("Chat isn’t ready yet. Try again in a moment.");
+      firstDays.update({ preparedAt: Date.now() });
+    });
+  };
   const markDone = () => act("finish", async () => {
     const settled = onDone?.(taskID!);
     if (settled) await settled;
     else await complete();
     // Home fängt einen Fehler selbst ab: Erledigt ist erst, was die Aufgabe sagt. Keine Antwort: das nächste Lesen klärt es.
-    const saved = await refresh().catch(() => undefined);
+    const saved = await refresh();
     if (saved && !saved.done) throw new Error(NOT_DONE);
   });
   const complete = async () => {
@@ -145,19 +145,11 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     },
     prepare: {
       title: "Let Based prepare it",
-      skipped: finished && !prepared && !handed,
-      detail: planned && prepared ? undefined : other ? "An agent is already working on this task."
-        : handed ? (run!.data.status === "needsYou" ? "Waiting for your answer under Needs you" : "Writing a draft into the task…")
-        : failed ? "That did not work." : "Writes a first draft into the task from what is in your workspace.",
+      skipped: finished && !prepared,
+      detail: planned && prepared ? undefined : "Asks for a first draft in the chat.",
       aside: !planned || finished ? undefined
-        : run?.data.status === "needsYou" ? undefined // beantwortet wird die Frage direkt über der Liste (NeedsYouRows)
-        : prepared || handed ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />)
-        : other ? <BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: other.id })} />
-        : failed ? <>
-          <BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: run!.id })} />
-          {ready ? <BasedButton label="Try again" busy={busy === "prepare"} onClick={() => void prepare()} /> : null}
-        </>
-        : ready ? <BasedButton label="Prepare it" busy={busy === "prepare"} onClick={() => void prepare()} />
+        : prepared ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => { if (Date.now() - mark.preparedAt! > DOUBLE_CLICK) onOpenPage(taskID!); }} />)
+        : ready ? <BasedButton label="Prepare it" busy={busy === "prepare"} onClick={prepare} />
         : <BasedButton label="Set up a model" onClick={() => onNavigate({ name: "settings", page: "agents" })} />,
     },
     finish: {

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Checkliste für die ersten zwei Tage (Elijá 27.12.2026): einmal durch den Kern von Based an einer echten Aufgabe.
-// Heute planen und vorbereiten lassen, morgen erledigen. Was erledigt ist, sagt die Aufgabe selbst und ihr Lauf, nicht
-// der Klick in der Liste; so zählt es auch, wenn jemand sie im Bereich Tasks abhakt.
+// Heute planen und vorbereiten lassen, morgen erledigen. Ob sie erledigt ist, sagt die Aufgabe selbst, nicht der Klick
+// in der Liste; so zählt es auch, wenn jemand sie im Bereich Tasks abhakt. Vorbereitet heißt: die Frage ist im Chat gestellt.
 //
 // An, außer der Build schaltet sie aus (BASED_FIRST_DAYS=off, vite.config.ts); ein Test schaltet sie mit
 // `__basedFirstDays = false` ab, einschalten kann die Seite sie nicht. Der Merker entsteht nur am Ende des Einstiegs
@@ -39,7 +39,7 @@ export interface FirstDaysMark {
    * nächsten Tag“ heißt, hängt am Tag: aus dem Zeitpunkt gerechnet verschöbe ihn eine Reise in eine andere Zeitzone.
    */
   task?: { id: string; at: number; day?: string };
-  /** Der Entwurf stand in der geplanten Aufgabe; eine neu geplante beginnt ohne. */
+  /** Der Chat hat die Frage nach einem Entwurf angenommen; eine neu geplante Aufgabe beginnt ohne. */
   preparedAt?: number;
   finishedAt?: number;
   hidden?: boolean;
@@ -74,25 +74,21 @@ interface FirstDaysInput {
   mark: FirstDaysMark;
   /** Stand der geplanten Aufgabe, `null` = gibt es nicht mehr, `undefined` = noch nicht gelesen. */
   task: DueState | null | undefined;
-  /** Seit wann sie erledigt ist, falls die offene Liste es gesehen hat; sonst zählt ihre letzte Änderung. */
-  doneAt?: number | undefined;
-  /** Der Entwurf steht in der Aufgabe. */
-  prepared: boolean;
   ai: boolean;
   now: number;
 }
 
-export function firstDaysView({ mark, task, doneAt, prepared, ai, now }: FirstDaysInput): FirstDaysView {
+export function firstDaysView({ mark, task, ai, now }: FirstDaysInput): FirstDaysView {
   // „Morgen“ zählt ab dem Planen: Wer die Aufgabe noch am selben Tag abhakt, hat keinen zweiten Tag.
   const day = mark.task && (mark.task.day ?? localDay(mark.task.at));
   const nextDay = day === undefined ? undefined : startOf(day, 1);
-  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && (doneAt ?? task.changedMs) < nextDay! ? "early" as const : undefined;
+  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && task.changedMs < nextDay! ? "early" as const : undefined;
   const planned = !!mark.task && !again;
   const finished = planned && !!task?.done;
   const steps = [
     { id: "setup" as const, done: true },
     { id: "plan" as const, done: planned },
-    ...(ai ? [{ id: "prepare" as const, done: planned && (prepared || !!mark.preparedAt) }] : []),
+    ...(ai ? [{ id: "prepare" as const, done: planned && !!mark.preparedAt }] : []),
     { id: "finish" as const, done: finished },
   ];
   const opensAt = planned ? Math.max(nextDay!, task?.dueMs === undefined ? 0 : dayStart(task.dueMs)) : undefined;

@@ -2,7 +2,7 @@
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
 import { companyVerdictIn } from "../agents/companyPolicy.js";
-import { FOREIGN_RUN, startsForeign, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, isPreparation, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { FOREIGN_RUN, startsForeign, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { projectTasks } from "../domain/projects.js";
@@ -62,7 +62,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   }
   if (d.taskID) out.push(`Request: ${d.taskID}`);
   if (d.taskRowID) {
-    const via = d.assignee?.startsWith(COMMENT_ASSIGNEE) ? "comment" : d.assignee?.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : isPreparation(d) ? "preparation" : "assignment";
+    const via = d.assignee?.startsWith(COMMENT_ASSIGNEE) ? "comment" : d.assignee?.startsWith(WORKFLOW_ASSIGNEE) ? "workflow" : "assignment";
     out.push(`Task: ${d.taskRowID}`, `Trigger: ${via} ${d.assignee ?? d.agentID}`);
     const block = taskOutputID(store, r);
     if (via === "comment" && store.blocks.has(block)) out.push(`Result comment: ${block}`);

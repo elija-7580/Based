@@ -10,80 +10,54 @@ import { reuse } from "../worker/reuse.js";
 /** Pause zwischen einer Antwort und der nächsten Frage. */
 const PAUSE_MS = 2000;
 
-export interface PlannedTask {
-  id: string;
-  /** `null` = gibt es nicht mehr. */
-  task: DueState | null;
-  /** Seit wann sie erledigt ist, soweit dieses Fenster es gesehen hat. */
-  doneAt?: number;
-}
-
-/**
- * Wann sie erledigt wurde, steht nicht in der Aufgabe, nur ihre letzte Änderung. Hat sich an der erledigten Aufgabe
- * sichtbar nur etwas anderes geändert, bleibt es beim ersten Zeitpunkt. Sonst kann sie dazwischen offen gewesen sein:
- * dann zählt der spätere, zugunsten der Person.
- */
-function next(was: PlannedTask | undefined, id: string, task: DueState | null): PlannedTask {
-  if (!task?.done) return reuse(was, { id, task });
-  const before = was?.id === id && was.task?.done ? was.task : undefined;
-  const same = before && (before.changedMs === task.changedMs || before.title !== task.title || before.dueMs !== task.dueMs || before.draft !== task.draft);
-  return reuse(was, { id, task, doneAt: (same ? was?.doneAt : undefined) ?? Math.min(Date.now(), task.changedMs) });
-}
+/** `null` = gibt es nicht mehr. `undefined` = nicht zu lesen, oder ein älteres Based-Fenster führt den Store und kennt die Frage nicht. */
+type Answer = DueState | null | undefined;
+const nothing = async (): Promise<Answer> => undefined;
 
 interface Planned {
-  read: PlannedTask | undefined;
-  /** Sofort nachlesen. `undefined`: Ein älteres Based-Fenster führt den Store und kennt die Frage nicht. */
-  refresh: () => Promise<DueState | null | undefined>;
+  /** Zuletzt gelesen, samt der Aufgabe, für die es gilt. */
+  read: { id: string; task: DueState | null } | undefined;
+  /** Jetzt nachlesen: Eine laufende Frage wird abgewartet, denn sie kann den Stand von vorher bringen. */
+  refresh: () => Promise<Answer>;
 }
 
 /** `visible`: Steht die Liste gerade da? Sonst wird nur gelesen, wenn sich im Workspace etwas ändert. */
 export function usePlannedTask(client: StoreClient, taskID: string | undefined, { titles, outline, agents }: ShellState, visible: { readonly current: boolean }): Planned {
-  const [read, setRead] = useState<PlannedTask>();
-  const asked = useRef(0), answered = useRef(0);
-  const refresh = useCallback(async () => {
-    if (!taskID) return undefined;
-    const mine = ++asked.current;
-    const task = await client.agents<DueState | null | undefined>({ op: "taskState", rowID: taskID });
-    // Eine spätere Frage ist schon beantwortet: Diese Antwort ist die ältere.
-    if (task === undefined || mine < answered.current) return task;
-    answered.current = mine;
-    setRead((was) => next(was, taskID, task));
-    return task;
-  }, [client, taskID]);
-
+  const [read, setRead] = useState<Planned["read"]>();
+  const asking = useRef(nothing);
   // Steht vor dem Takt: Beim ersten Mal und für eine neue Aufgabe fragt schon er.
-  const news = useRef<() => void>(undefined);
-  useEffect(() => news.current?.(), [titles, outline, agents]);
+  useEffect(() => void asking.current(), [titles, outline, agents]);
   useEffect(() => {
     if (!taskID) return;
-    let live = true, running = false, stale = false;
+    let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let running: Promise<Answer> | undefined, queued: Promise<Answer> | undefined;
     const wait = () => {
       if (live && !document.hidden) timer = setTimeout(() => { if (visible.current) void ask(); else wait(); }, PAUSE_MS);
     };
-    // Immer nur eine Frage zugleich. Was sich währenddessen ändert, liest sie gleich danach noch einmal.
-    const ask = async () => {
+    // Immer nur eine Frage zugleich; was währenddessen dazukommt, teilt sich die nächste.
+    const ask = (): Promise<Answer> => {
+      if (!live) return nothing();
+      if (running) return queued ??= running.then(() => { queued = undefined; return ask(); });
       clearTimeout(timer);
-      stale = true;
-      if (running) return;
-      running = true;
-      while (live && stale) {
-        stale = false;
-        await refresh().catch(() => undefined); // der nächste Takt versucht es wieder
-      }
-      running = false;
-      wait();
+      // Scheitert eine, versucht es der nächste Takt wieder.
+      return running = client.agents<Answer>({ op: "taskState", rowID: taskID }).catch(() => undefined).then((task) => {
+        running = undefined;
+        if (live && task !== undefined) setRead((was) => reuse(was, { id: taskID, task }));
+        wait();
+        return task;
+      });
     };
     const wake = () => { clearTimeout(timer); if (!document.hidden) void ask(); };
-    news.current = () => void ask();
+    asking.current = ask;
     document.addEventListener("visibilitychange", wake);
     void ask();
     return () => {
       live = false;
       clearTimeout(timer);
-      news.current = undefined;
+      asking.current = nothing;
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [refresh, taskID, visible]);
-  return { read, refresh };
+  }, [client, taskID, visible]);
+  return { read, refresh: useCallback(() => asking.current(), []) };
 }

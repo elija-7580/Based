@@ -16,10 +16,3 @@ export const fromMs = (ms: number) => (ms - SWIFT_EPOCH_MS) / 1000;
 export type RunKind = "chat" | "main" | "subagent" | "schedule" | "request";
 export type RunStatus = "queued" | "running" | "needsYou" | "done" | "failed" | "cancelled";
 export const isRunFinished = (s: RunStatus) => s === "done" || s === "failed" || s === "cancelled";
-
-/**
- * Vorsatz von `assignee` am Lauf einer Vorbereitung (#624): `prepare:agent:<id>`. Sie hängt an der Aufgabe, steht aber in
- * keinem Feld der Zeile; wer sie erkennt, fragt `isPreparation`.
- */
-export const PREPARE_ASSIGNEE = "prepare:";
-export const isPreparation = (run: { assignee?: string }): boolean => run.assignee?.startsWith(PREPARE_ASSIGNEE) === true;

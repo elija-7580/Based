@@ -4,6 +4,7 @@
 import { dayStart, type DueState } from "@based/brain/home";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { later, mount, settle } from "../shell/testDom.js";
+import { redoNext, undoNext } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { firstDays, type FirstDaysMark } from "./firstDays.js";
 import { FirstDays } from "./FirstDaysList.js";
@@ -85,7 +86,7 @@ it("bestätigtes Abhaken schließt die Liste ab", async () => {
   view.unmount();
 });
 
-it("am ersten Tag erledigt und am zweiten nur umbenannt: im offenen Fenster bleibt es beim ersten Tag", async () => {
+it("am ersten Tag erledigt, außerhalb wieder geöffnet und umbenannt, am zweiten erledigt: das offene Fenster zählt den zweiten Tag", async () => {
   const task = { title: "Agenda", done: true, changedMs: 0 };
   const day = nextDay(task);
   task.changedMs = day.before + 60_000;
@@ -95,8 +96,7 @@ it("am ersten Tag erledigt und am zweiten nur umbenannt: im offenen Fenster blei
   Object.assign(task, { title: "Agenda (final)", changedMs: Date.now() });
   view.render(day.node({ titles: {} }));
   await settle();
-  expect(view.text()).toContain("That one is done already. What comes next?");
-  expect(firstDays.get()?.finishedAt).toBeUndefined();
+  expect(title(view)).toBe("All done");
   view.unmount();
 });
 
@@ -194,6 +194,30 @@ it("eine Änderung während einer laufenden Frage wird gleich danach nachgelesen
   view.unmount();
 });
 
+it("„Mark done“ während einer laufenden Frage fragt erst nach ihr, und die spätere Antwort gilt", async () => {
+  const day = nextDay({ title: "Agenda", done: false, changedMs: 1 }, { onDone: async () => undefined });
+  const asked: ReturnType<typeof later<DueState>>[] = [];
+  const client = { agents: () => { const one = later<DueState>(); asked.push(one); return one.promise; } } as unknown as StoreClient;
+  const view = mount(day.node({}, client));
+  await settle();
+  asked[0]!.resolve({ title: "Agenda", done: false, changedMs: 1 });
+  await settle();
+  view.render(day.node({ titles: {} }, client));
+  await settle();
+  expect(asked).toHaveLength(2);
+  view.press("Mark done");
+  await settle();
+  expect(asked).toHaveLength(2);
+  asked[1]!.resolve({ title: "Agenda", done: false, changedMs: 1 }); // gefragt vor dem Abhaken
+  await settle();
+  expect(asked).toHaveLength(3);
+  asked[2]!.resolve({ title: "Agenda", done: true, changedMs: Date.now() });
+  await settle();
+  expect(title(view)).toBe("All done");
+  expect(view.host.querySelector("[role=alert]")).toBeNull();
+  view.unmount();
+});
+
 it("verschwindet an der Datumsgrenze auch im geöffneten Fenster", async () => {
   vi.useFakeTimers({ now: new Date(2027, 0, 15, 23, 59, 58), toFake: ["Date", "setInterval", "clearInterval"] });
   firstDays.set({ startedAt: new Date(2027, 0, 2, 12).getTime() });
@@ -224,6 +248,36 @@ it("der Text vor „Add“ übersteht Ausblenden und Undo, auch wenn die Liste d
   view = open();
   expect(view.field("Task for tomorrow")?.value).toBe("Write the agenda");
   view.type("Task for tomorrow", "");
+  view.unmount();
+});
+
+it("Add, Undo und Redo: die Liste folgt der neu angelegten Aufgabe", async () => {
+  const rows = new Map<string, DueState>();
+  const client = {
+    command: async (c: { op: string; step?: string; command?: { title: string } }) => {
+      if (c.op === "undoStep") return rows.delete(c.step!);
+      const id = "T" + Math.random();
+      rows.set(id, { title: c.command!.title, done: false, changedMs: 1 });
+      return { value: id, step: id };
+    },
+    agents: async (q: { rowID: string }) => rows.get(q.rowID) ?? null,
+  } as unknown as StoreClient;
+  firstDays.start();
+  const node = (news: object = {}) => <FirstDays client={client} ai={false} state={{ ...idle, ...news }} onOpenPage={vi.fn()} onNavigate={vi.fn()} />;
+  const view = mount(node());
+  const show = async () => { await settle(); view.render(node({ titles: {} })); await settle(); };
+  view.type("Task for tomorrow", "Write the agenda");
+  view.press("Add");
+  await show();
+  for (let round = 0; round < 2; round++) {
+    await undoNext(async (step) => !!await client.command(step.undo as never));
+    await show();
+    expect(view.text()).toContain("That task is gone. Plan another one.");
+    await redoNext();
+    await show();
+    expect(view.host.querySelector("[data-step=plan]")?.getAttribute("data-done")).toBe("");
+    expect([...rows.keys()]).toEqual([firstDays.get()?.task?.id]);
+  }
   view.unmount();
 });
 
