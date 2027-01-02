@@ -10,7 +10,7 @@ import { BasedButton, BasedConfirm, BasedField, BasedSwitcher } from "@based/ui/
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { syncText } from "../../shell/syncText.js";
 import { appShellName, appShellPort, isTauri } from "../../desktop.js";
-import { reportSendingHint } from "../../shell/beta.js";
+import { copyReportHint, reportSendingHint } from "../../shell/beta.js";
 import { BUILD, recorder } from "../../shell/bugReport.js";
 import { copyText } from "../../shell/copyText.js";
 import { diagnosticsLog, diagnosticsReport, previousSessionText, stallCount } from "../../shell/diagnostics.js";
@@ -73,7 +73,7 @@ export function OverviewSection({ state }: SettingsSectionProps) {
   return (
     <VStack gap={4}>
       <Group>
-        <Row label={issues ? `${plural(issues, "thing")} to look at` : "Report"} hint="State, hangs and log, never page content.">
+        <Row label={issues ? `${plural(issues, "thing")} to look at` : "Report"} hint={copyReportHint()}>
           <BasedButton label={copied === "ok" ? "Copied" : copied === "failed" ? "Couldn’t copy – try again" : "Copy report"} variant="primary" onClick={copy} />
         </Row>
         {hang ? <Row label="Last session" hint={ongoingHangNotice(hang.marker)}><Value testID="diagnostics-last-session">Ended in a hang</Value></Row>

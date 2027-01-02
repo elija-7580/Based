@@ -118,6 +118,13 @@ export function workspaceNameHint(channel: Channel = CHANNEL): string {
   return featureVisible("sharing", channel) ? "Used for exports and shown to people you share with" : "Used for exports";
 }
 
+/** Feedback 20. 11.: Satz unter „Copy report“ in Diagnostics → Overview; auf beta der Weg zu uns (wie BSD-483).
+ *  BSD-646: zuerst „Send to Based“ (⇧⌘B, BSD-632), Mail als zweiter Weg – wie docs/beta/README.md. */
+export function copyReportHint(channel: Channel = CHANNEL): string {
+  const holds = "State, hangs and log, never page content.";
+  return channel !== "dev" ? `${holds} Report a Problem (⇧⌘B) → Send to Based, or copy it and email hello@basednotes.app.` : holds;
+}
+
 /** BSD-483, BSD-646: Absturzberichte gehen nicht von selbst raus – der Weg zu uns ist „Send to Based“ (⇧⌘B), dann Mail. */
 export function reportSendingHint(channel: Channel = CHANNEL): string {
   return channel !== "dev"

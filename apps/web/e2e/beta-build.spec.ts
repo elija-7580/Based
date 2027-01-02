@@ -154,7 +154,7 @@ for (const theme of ["light", "dark"] as const) {
       await nav.getByRole("button", { name: "About", exact: true }).click();
       await page.getByTestId("settings-open-diagnostics").click();
       // BSD-646: zuerst „Send to Based“ (⇧⌘B), Mail als zweiter Weg – wie docs/beta/README.md
-      const reportHint = settings.getByText(/Send to Based\. Or copy this report and email it to hello@basednotes\.app/);
+      const reportHint = settings.getByText(/never page content\. Report a Problem \(⇧⌘B\) → Send to Based, or copy it and email hello@basednotes\.app/);
       await expect(reportHint).toBeVisible();
       await expect(settings).not.toContainText("pass it on");
       await reportHint.scrollIntoViewIfNeeded();

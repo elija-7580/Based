@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { slashItemsFor } from "@based/editor";
-import { BETA_HIDDEN, BETA_HIDDEN_SETTINGS, CHANNEL, commandVisible, featureVisible, hiddenBlockTypes, productName, reportSendingHint, settingsPageVisible, workspaceNameHint } from "./beta.js";
+import { BETA_HIDDEN, BETA_HIDDEN_SETTINGS, CHANNEL, commandVisible, featureVisible, hiddenBlockTypes, copyReportHint, productName, reportSendingHint, settingsPageVisible, workspaceNameHint } from "./beta.js";
 import { SETTINGS_PAGES } from "./settings.js";
 import { EMPTY_NAV_PREFS, matchCommands, navAvailable, navLayout, NAV_COMMANDS, pinNav } from "./sidebarNav.js";
 
@@ -158,9 +158,12 @@ describe("features.csv passt zum Beta-Gate", () => {
   });
 
   it("Diagnostics auf beta nennt zuerst „Send to Based“, dann die Mail – wie docs/beta/README.md (BSD-646)", () => {
-    const hint = reportSendingHint("beta");
-    expect(hint).toContain("Send to Based");
-    expect(hint.indexOf("Send to Based")).toBeLessThan(hint.indexOf("hello@basednotes.app"));
+    for (const hint of [copyReportHint("beta"), reportSendingHint("beta")]) {
+      expect(hint).toContain("Send to Based");
+      expect(hint).toContain("hello@basednotes.app");
+      expect(hint.indexOf("Send to Based")).toBeLessThan(hint.indexOf("hello@basednotes.app"));
+    }
+    expect(copyReportHint("dev")).not.toContain("hello@basednotes.app");
     for (const channel of ["beta", "dev"] as const) expect(reportSendingHint(channel)).toMatch(/^Never sent on its own/);
   });
 });
