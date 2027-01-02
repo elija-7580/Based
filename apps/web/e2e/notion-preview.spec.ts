@@ -167,6 +167,9 @@ test("Hybrid mit ungültigem Token: der Bericht gehört zu diesem Lauf, erst ohn
   await expect(stopped).toContainText("token", { timeout: 30_000 });
   await expect(update).toBeVisible();
   await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("based:notion-hybrid:v2") ?? "{}") as { phase?: string }).phase)).toBe("done");
+  // Auf dem Handy steht der Knopf unter dem Text, nicht neben einer schmalen Spalte.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect.poll(async () => (await page.getByTestId("hybrid-update").locator("p").boundingBox())?.width ?? 0).toBeGreaterThan(200);
 });
 
 /** Abgelegte Dateien (OPFS) aller Importe auf diesem Gerät. */
