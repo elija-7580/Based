@@ -3,6 +3,7 @@
 // Läufe auf dem Server mit Abo-Anmeldung (Claude über Claude Code, ChatGPT über Codex) und mit API-Keys vieler
 // Anbieter. Die CLIs sind hier Attrappen (Fake-ACP-Agent, Fake-`claude`/`codex`): geprüft ist der Weg durch Based,
 // nicht die echte Anmeldung.
+import { said } from "@based/brain";
 import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -200,7 +201,7 @@ describe("Agenten auf dem Server mit Abo", () => {
     const agents = new AgentStore(app.sync.store, () => now);
     const agentID = agents.createAgent({ name: "Meetings", model: "claude/auto" }).id;
     const run = async (text: string) => {
-      const run = agents.assign({ agentID }, text);
+      const run = agents.assign({ agentID }, said(text));
       await app.scheduler.cycle();
       await waitFor(() => agents.run(run.id)?.data.endedAt !== undefined, 4000);
       expect(agents.run(run.id)?.data).toMatchObject({ status: "done", modelRef: "claude/auto" });

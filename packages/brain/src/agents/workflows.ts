@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { briefText, fixed, from, joined, type Brief } from "./brief.js";
 import { canonicalEqual, canonicalStringify, derivedID } from "@based/core";
 import { AgentBrain } from "../agentbrain/store.js";
 import { computeWaves, isAgentRole, isReadOnlyRole, planProgress, validatePlan, type AgentPlanData, type AgentRole, type PlanNode } from "./graph.js";
@@ -109,7 +110,7 @@ export function validateWorkflowStart(store: AgentStore, plan: AgentPlanData) {
 
 /** One scheduled execution keeps the routine's single budget, trigger and write target.
  * Never merge different per-step skill grants into one execution. */
-export function routineWorkflow(store: AgentStore, schedule: ScheduleData, ref: ProjectWorkflowRef) {
+export function routineWorkflow(store: AgentStore, scheduleID: string, schedule: ScheduleData, ref: ProjectWorkflowRef): { prompt: Brief; grant: string[]; readOnly: boolean } {
   if (!schedule.projectID || schedule.checkIn || schedule.conversation) throw new Error("Choose a project routine outside the main conversation.");
   const { nodes, skills } = materialize(store, ref, schedule.projectID, schedule.agentID, schedule.prompt);
   const grant = skills.get(nodes[0]!.id)!;
@@ -118,8 +119,8 @@ export function routineWorkflow(store: AgentStore, schedule: ScheduleData, ref: 
   const steps = nodes.sort((a, b) => waves.get(a.id)! - waves.get(b.id)!).map(n =>
     [n.id + " (" + n.role + "): " + n.title, ...(n.dependsOn ? ["After: " + n.dependsOn.join(", ")] : []),
       ...(n.acceptance ?? []).map(item => "Acceptance criterion: " + item)].join("\n"));
-  const prompt = [schedule.prompt, "Complete these workflow steps in order:", ...steps].join("\n\n");
-  if (prompt.length > 8000) throw new Error("This workflow is too long for one routine. Use a plan instead.");
+  const prompt = joined([from(scheduleID, schedule.prompt), fixed`Complete these workflow steps in order:`, from(ref.sourceID, steps.join("\n\n"))], "\n\n");
+  if (briefText(prompt).length > 8000) throw new Error("This workflow is too long for one routine. Use a plan instead.");
   return { prompt, grant, readOnly: nodes.some(n => isReadOnlyRole(n.role)) };
 }
 
@@ -129,7 +130,7 @@ export function changeProjectWorkflow(store: AgentStore, action: ProjectWorkflow
     const schedule = getRecord<ScheduleData>(store.store, SCHEDULE_TYPE, action.scheduleID);
     if (!schedule || !canonicalEqual(schedule.data, action.expected)) throw new Error("The routine changed. Review it again.");
     const ref = action.ref;
-    if (ref) routineWorkflow(store, schedule.data, ref);
+    if (ref) routineWorkflow(store, schedule.id, schedule.data, ref);
     store.store.transact("Set routine workflow", tx => updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, schedule.id, data => {
       if (ref) data.workflow = ref;
       else delete data.workflow;

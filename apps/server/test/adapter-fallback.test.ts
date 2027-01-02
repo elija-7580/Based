@@ -19,7 +19,7 @@ it.each([
   const fake = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
   const mark = join(home, "launch");
   const install = (name: string) => writeFileSync(join(home, name),
-    '#!/bin/sh\necho "' + name + ' $*" > launch\nexec "' + process.execPath + '" "' + fake + '"\n', { mode: 0o700 });
+    '#!/bin/sh\n' + (name === "npx" ? "" : "export FAKE_AGENT_INFO='" + JSON.stringify({ name: "@agentclientprotocol/" + name, version: "0.120.1" }) + "'\n") + 'echo "' + name + ' $*" > launch\nexec "' + process.execPath + '" "' + fake + '"\n', { mode: 0o700 });
   try {
     install("npx");
     const pinned = await serverAgentDefinitions(env, [{ id, command, args: [] }]);
@@ -37,6 +37,7 @@ it.each([
       try {
         expect((await coding.create({ agentId: id, cwd: home })).state).toBe("idle");
         expect(readFileSync(mark, "utf8").trim()).toBe(direct ? command : "npx -y " + pkg);
+        if (id === "claude") expect(await coding.create({ agentId: id, cwd: home, contained: true })).toMatchObject(direct ? { state: "idle" } : { state: "failed", error: expect.stringContaining("npm install -g @agentclientprotocol/claude-agent-acp") });
       } finally { coding.closeAll(); }
       rmSync(mark);
     }
