@@ -11,7 +11,7 @@ import {
 } from "../src/index.js";
 import { shownText } from "../src/interop/shown-value.js";
 import { parseDate } from "../src/query/value.js";
-import { FORMATS, inTrash, liveRows, type WorldRow } from "./fixtures/notion-world.js";
+import { FORMATS, idOf, inTrash, liveRows, textInside, type World } from "./fixtures/notion-world.js";
 
 const C = "10000000-0000-4000-8000-000000000001", D = "20000000-0000-4000-8000-000000000001", V = "30000000-0000-4000-8000-000000000001";
 const R = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -50,7 +50,7 @@ const records = (s: WorkspaceStore) => [...s.blocks.values(), ...s.databases.val
   const { stamp: _stamp, updatedAt: _updatedAt, ...rest } = r as unknown as Record<string, unknown>;
   return rest;
 });
-const LEFT_OUT = /^Left out /, DROPPED = /^Dropped the number or date format /, KEPT = /^Kept the Based version of /, RESTORED = /^Restored from the Trash /;
+const LEFT_OUT = /^Left out /, DROPPED = /^Dropped the number or date format /, KEPT = /^Kept the Based version of /, RESTORED = /^Restored from the Trash /, MOVED = /^Moved /;
 const lines = (r: { warnings: string[] }, what: RegExp) => r.warnings.filter((w) => what.test(w));
 
 describe.each([false, true])("erneuter Import nach eigenem Format (Spalten als Records: %s)", (propertyRecords) => {
@@ -231,38 +231,68 @@ describe.each([false, true])("erneuter Import nach eigenem Format (Spalten als R
   });
 });
 
-// Nur Markdown mit CSV: Wie HTML Zahlen schreibt, prüfen die Tests des HTML-Imports.
-describe("Notion-Export als Markdown nach eigenem Zahlenformat", () => {
-  const [, tree, load] = FORMATS[0];
-  const row = (k: number, title: string, info: string): WorldRow => ({ k, title, info, page: false });
-  const world = (...rows: WorldRow[]) => tree({ home: "Hello", tables: [{ n: 10, title: "Tasks", rows, inline: true, column: "Info" }] });
-  const find = (s: WorkspaceStore, title: string): Block => liveRows(s).find((b) => plainText(b.text) === title)!;
-  const info = (s: WorkspaceStore, title: string) => { const b = find(s, title); return { b, p: s.databases.get(b.parent.slice(2))!.properties.find((x) => x.name === "Info")! }; };
-  const shown = (s: WorkspaceStore, title: string) => {
-    const { b, p } = info(s, title), v = b.values?.[p.id];
-    return v && shownText(v, p);
+// Ein ganzer Export über den Import selbst. „Fern“ steht nur in der CSV und bleibt gleich. Bei „Oak“ ändert sich ein Wert. Ob
+// sie dieselbe Zeile bleibt, hängt an ihrer Notion-ID: Mit eigener Seite nennt der Export sie, ohne Seite nicht.
+describe("ganzer Notion-Export nach eigenem Zahlenformat", () => {
+  const oak = (info: string, page: boolean): World => ({ home: "Hello", tables: [{
+    n: 10, title: "Tasks", inline: true, column: "Info", rows: [{ k: 1, title: "Fern", info: "5", page: false }, { k: 2, title: "Oak", info, page }],
+  }] });
+  const infoOf = (s: WorkspaceStore, b: Block) => s.databases.get(b.parent.slice(2))!.properties.find((p) => p.name === "Info")!;
+  /** Der Wert einer Zeile, wie er dasteht, auch im Papierkorb. */
+  const shown = (s: WorkspaceStore, id: string) => { const b = s.blocks.get(id)!, p = infoOf(s, b), v = b.values?.[p.id]; return v && shownText(v, p); };
+  const rowIDs = (s: WorkspaceStore) => liveRows(s).map((b) => b.id).sort();
+  /** Kennung der einzigen lebenden Zeile dieses Titels. */
+  const only = (s: WorkspaceStore, title: string) => {
+    const ids = liveRows(s).filter((b) => plainText(b.text) === title).map((b) => b.id);
+    expect(ids).toHaveLength(1);
+    return ids[0]!;
   };
-  const inDollars = () => {
-    const { s } = load(world(row(1, "Fern", "5"), row(2, "Oak", "7")));
-    const { b, p } = info(s, "Fern");
-    updateProperty(s, b.parent.slice(2), p.id, (x) => { Object.assign(x, { numberFormat: "dollar" }); });
-    return s;
+  const inDollars = (s: WorkspaceStore) => {
+    const b = s.blocks.get(only(s, "Fern"))!;
+    updateProperty(s, b.parent.slice(2), infoOf(s, b).id, (p) => { Object.assign(p, { numberFormat: "dollar" }); });
   };
 
-  it("Zahl und Text gemischt: beide Werte kommen an, auch beim zweiten Mal", () => {
-    const s = inDollars(), ids = liveRows(s).map((b) => b.id).sort();
+  // Nur Markdown: Im HTML-Export nennt die Seite einer Zeile den Typ ihrer Spalten, in dieser Vorlage immer Text.
+  it.each([
+    ["Zahl und Text gemischt", "siehe a/b", ["5", "siehe a/b"]],
+    ["weiter nur Zahlen", "8", ["$5", "$8"]],
+  ] as const)("Markdown, Oak hat eine Seite, %s: jede Zeile bleibt dieselbe, neue Werte kommen an, auch beim zweiten Mal", (_name, next, values) => {
+    const [, tree, load] = FORMATS[0], { s } = load(tree(oak("7", true)));
+    inDollars(s);
+    const ids = rowIDs(s), fern = only(s, "Fern");
+    expect([only(s, "Oak"), shown(s, fern), shown(s, idOf(1002))]).toEqual([idOf(1002), "$5", "$7"]);
     for (let n = 0; n < 2; n++) {
-      load(world(row(1, "Fern", "5"), row(2, "Oak", "siehe a/b")), s);
-      expect([shown(s, "Fern"), shown(s, "Oak"), inTrash(s)]).toEqual(["5", "siehe a/b", []]);
-      expect(liveRows(s).map((b) => b.id).sort()).toEqual(ids);
+      const { r } = load(tree(oak(next, true)), s);
+      expect([shown(s, fern), shown(s, idOf(1002))]).toEqual(values);
+      expect([rowIDs(s), inTrash(s), lines(r, MOVED)]).toEqual([ids, [], []]);
+      expect(textInside(s, idOf(1002))).toContain("body2x");
     }
   });
 
-  it("weiter nur Zahlen: neue Werte stehen im eigenen Format da", () => {
-    const s = inDollars();
-    for (let n = 0; n < 2; n++) {
-      load(world(row(1, "Fern", "5"), row(2, "Oak", "8")), s);
-      expect([shown(s, "Fern"), shown(s, "Oak"), inTrash(s)]).toEqual(["$5", "$8", []]);
-    }
+  // Ohne Notion-ID beweist nur ein Titel ohne widersprechenden Wert dieselbe Zeile (docs/notion-import.md). Hier widerspricht
+  // einer: Oak kommt als neue Zeile an. Die alte fehlt damit in der vollständigen Liste und liegt im Papierkorb, mit ihrem
+  // Wert. Das eigene Format ändert daran nichts.
+  describe.each(FORMATS)("%s, Oak hat keine Seite und einen anderen Wert", (_format, tree, load) => {
+    it.each([
+      ["Zahl und Text gemischt, eigenes Format", true, "siehe a/b", ["5", "siehe a/b", "$7"]],
+      ["Zahl und Text gemischt, ohne eigenes Format", false, "siehe a/b", ["5", "siehe a/b", "7"]],
+      ["weiter nur Zahlen, eigenes Format", true, "8", ["$5", "$8", "$7"]],
+      ["weiter nur Zahlen, ohne eigenes Format", false, "8", ["5", "8", "7"]],
+    ] as const)("%s: der neue Wert steht in einer neuen Zeile, der alte im Papierkorb, der Bericht nennt sie einmal", (_name, own, next, values) => {
+      const { s } = load(tree(oak("7", false)));
+      if (own) inDollars(s);
+      const fern = only(s, "Fern"), old = only(s, "Oak");
+      const reports = [0, 1].map(() => {
+        const { r } = load(tree(oak(next, false)), s), now = only(s, "Oak");
+        expect(now).not.toBe(old);
+        expect([shown(s, fern), shown(s, now), shown(s, old)]).toEqual(values);
+        expect(rowIDs(s)).toEqual([fern, now].sort());
+        expect([inTrash(s), s.blocks.get(old)!.trashedAt !== undefined]).toEqual([["Oak"], true]);
+        return { now, moved: lines(r, MOVED), restored: lines(r, RESTORED) };
+      });
+      expect(reports.map((x) => x.now)).toEqual([reports[0]!.now, reports[0]!.now]);
+      expect(reports.map((x) => x.moved)).toEqual([["Moved 1 unchanged row to the Trash because all rows in the complete list of its database are there without it: “Oak”."], []]);
+      expect(reports.map((x) => x.restored)).toEqual([[], []]);
+    });
   });
 });

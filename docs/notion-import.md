@@ -57,6 +57,8 @@ Seiten über die API.
   wenn sie gleich geschrieben sind oder nach dem Spaltentyp dasselbe ergeben: Zahl, Datum, Kästchen, Datei (Adresse oder Pfad),
   Link (Ziel). Zeichen lässt der Vergleich nie weg: „1,5“ ist nicht „15“, „@Ada“ nicht „Ada“ (`interop/same-value.ts`).
   Eine Kennung in Based vergibt ein Import höchstens einmal (`onlyOnce`).
+- **Verknüpfte Ansicht ohne Zeilen** (HTML): Sie zeigt eine andere Datenbank nur, wenn jede Zeile ihrer CSV dort mit gleichen
+  Werten steht. Jede Spalte zählt, auch im Markdown-Export. Sonst wird sie eine eigene Tabelle mit den Zeilen aus der CSV.
 - In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
   Notion einen Block, zieht er um, außer er wurde in Based geändert.
 - Seiten werden nicht gelöscht, weil sie in Notion fehlen; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
@@ -276,7 +278,8 @@ Nichts kürzen, umbenennen oder „aufräumen“. Eine Zeile je Datenbank oder S
   Kennungen. Eine kaputte Zeile lehnt den Lauf ab, bevor etwas entsteht. Eine Datenbank ohne Zeile in der Beschreibung
   kommt trotzdem, mit Typen aus dem Export und einer schlichten Tabelle.
 - **Zeilen.** Eine Zeile ohne eigene Datei bleibt eine Zeile mit den Werten aus der Tabelle. Eine Zeile, die nur in der
-  CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Bei gleichen Titeln entscheiden die Werte, welche fehlt;
+  CSV-Datei steht, wird angelegt, auch wenn CSV und Tabelle nicht ganz zusammenpassen. Bei gleichen Titeln entscheiden die
+  Werte, welche fehlt;
   unterscheidet sie nichts, sagt es der Bericht. Vorlagenseiten bleiben weg, eine Datenbank mit Zeilen darin nicht: sie steht
   oben und unter „Databases without a place of their own“. Teilen sich mehrere Quellen eine Datenbank, sagen die Spalten einer
   Zeilenseite, zu welcher sie gehört.
@@ -309,6 +312,32 @@ Unterschiede zum Import mit Token:
   Untergruppen, Titelbild und Kartengröße, Zeilenumbruch und feste Spalten: sie stehen als unbekannter Schlüssel im Bericht und
   werden nicht geraten. Das Symbol einer Ansicht hat in Based keinen Platz.
 
+## HTML-Export (gewöhnlicher ZIP-Import)
+
+Geprüft am 02.01.2027 mit einem echten Export (GitHub #622). Code: `interop/notion-html.ts`, `interop/csv-rows.ts`, Tests mit
+erfundenen Daten: `packages/core/test/notion-html-layout.test.ts`. Neuere Exporte sind so aufgebaut:
+
+| Im Export | In Based |
+| --- | --- |
+| `X <id>.html` mit `collection-content-wrapper`, daneben `X <id>.csv` und `X/` ohne Kennung | eine ganzseitige Datenbank mit dem Titel der Seite und den Zeilen aus dem Ordner |
+| Zeilen, die nur die CSV nennt (die exportierte Ansicht war gefiltert) | Zeilen mit den Werten aus der CSV. Ist offen, ob eine davon schon da ist, steht sie lieber doppelt, und der Bericht nennt sie. Kennung: `derivedID(<Datenbank>, "row", Titel, Nummer)` |
+| `X <id>_Quelle <id>.csv` (Datenbank mit mehreren Quellen; die Seite zeigt nur eine) | je weitere Quelle eine eigene Datenbank daneben, mit Werten und geratenen Spaltentypen aus der CSV |
+| dieselbe Datenbank als Ansicht auf einer anderen Seite | verknüpfte Ansicht; die Zeilen bleiben bei der Datenbank |
+| angehängte `.md`, `.csv`, `.html` im Ordner der Seite | Anhang der Seite, nie eine eigene Seite oder Datenbank |
+| Seite, auf deren Ordner nichts zeigt | unter der nächsten Seite darüber statt ganz oben |
+| „@Yesterday“ als Titel einer Zeile | das Datum aus der Zeilenseite |
+| „#“ im Titel, auch unkodiert im Link | Seite an ihrer Stelle; sie behält die Kennung, unter der sie schon bisher ankam |
+
+Der Weg ohne Token (`--describe`) liest denselben Aufbau: eine ganzseitige Datenbank bekommt den Ordner neben ihr, auch wenn ihre
+Ansicht keine Zeile zeigt, und geht jeder Ansicht auf einer Seite darüber vor.
+
+Zeilenseiten mehrerer Quellen liegen in einem gemeinsamen Ordner. Zu welcher Quelle eine Seite gehört, entscheiden ihre Spalten, dann
+ihr Titel und ihre Werte in der CSV. Zeigt ein späterer Export zuerst eine andere Quelle, behält jede Quelle ihre Datenbank.
+
+Ein Workspace, in den ein solcher Export schon mit einer früheren Fassung kam, behält Seiten, Zeilen und Datenbanken unter ihren
+Kennungen, auch den alten Aufbau „Seite mit Tabelle darin“ (siehe „Erneuter Export-Import“). Die Beschreibung, die früher als
+Absatz in der Seite stand, steht danach an der Datenbank.
+
 ## „Markdown & CSV“ (gewöhnlicher ZIP-Import)
 
 Geprüft am 01.01.2027 mit einem echten Export (GitHub #622). Code: `interop/notion-import.ts`, Aufbau der Dateien in
@@ -329,7 +358,7 @@ Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was
 ## Erneuter Export-Import (ZIP, Markdown und HTML)
 
 Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gewöhnliche Abgleich in `interop/reimport-merge.ts`.
-Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identity.test.ts`; zufällige Abfolgen:
+Tests: `packages/core/test/notion-reimport-markdown.test.ts`, `notion-reimport-html.test.ts` und `notion-identity.test.ts`; zufällige Abfolgen:
 `notion-identity-random.test.ts`. Unvollständige Exporte: `notion-proof.test.ts`, `notion-partial-values.test.ts`,
 `notion-partial-sources.test.ts` (API, Hybrid) und zufällig `notion-partial-random.test.ts`. Fremde Datenbanken gleichen Namens:
 `notion-foreign-database.test.ts`. Umgezogene und umbenannte Zeilen ohne Seite, fehlende CSV: `notion-moved-rows.test.ts`.
@@ -340,7 +369,9 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identit
   bekommt den neuen Aufbau.
 - **Zeilen ohne Seite** erkennt der Import nach der Regel oben, nicht am Platz. Bekommt eine solche Zeile
   später ihre Seite, bleibt es dieselbe Zeile (`importSource`). Fehlt die Seite einer Zeile in einem Teil-Export, bleiben ihr
-  Inhalt, ihre Relationen und Dateien.
+  Inhalt, ihre Relationen und Dateien. Ändert sich in der Quelle ein Wert einer Zeile ohne Seite, beweist
+  nichts mehr, dass es dieselbe ist: Der neue Stand kommt als neue Zeile, die in Based unveränderte alte kommt bei vollständiger
+  Liste in den Papierkorb.
 - **Geändertes verschwindet nicht.** Fehlt eine in Based geänderte Seite oder Zeile in der Quelle, bleibt sie stehen und zählt in
   `keptLocalChanges`.
 - **Weggeräumt wird nur, was sicher weg ist** (`interop/reimport-clear.ts`, die eine Stelle dafür). Seiten und Datenbanken, die im
@@ -377,6 +408,13 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identit
   nennt das aufgegebene Format. Einen in Based gewählten Typ lässt der Import stehen und nennt jeden Wert, der nicht ganz
   hineinpasst (`reimport-number-format.test.ts`, GitHub #1066).
 - **Dateien** bekommen bei jedem Import eine neue Kennung. Beim Wiedererkennen einer Zeile zählen deshalb Name, Art und Größe.
+- **Grenze, angehängte CSV-Dateien:** Frühere Fassungen lasen sie im HTML-Export zusätzlich als lose Datenbanken. Diese bleiben stehen,
+  die Datei kommt als Anhang dazu. Wer dort nichts geändert hat, kann die alten Datenbanken löschen.
+- **Grenze, Hybrid-Import:** Der alte Aufbau wird dort noch nicht erkannt (GitHub #988).
+- **Grenze, ZIP nach Hybrid oder API:** Der HTML-Export enthält je Datenbank nur die gezeigte Ansicht. Kommt er über einen Bestand
+  aus der API, entfallen dort die übrigen, in Based unveränderten Ansichten; der nächste volle Hybrid- oder API-Lauf holt sie zurück.
+  Eigene Ansichten, Vorlagen samt Standard und Kommentare bleiben. Test: `packages/brain/test/notion-import-mix.test.ts`.
+- **Der Bericht führt hin.** Hinweise zu behaltenen Blöcken, Zeilen und Tabellen haben Sprungziele, höchstens 50 je Hinweis.
 - Nicht zu unterscheiden sind Zeilen mit gleichem Titel und gleichen Werten. Wird eine Zeile ohne Seite in Based umbenannt und in
   Notion geändert, steht sie danach zweimal da.
 - **Grenze, alte Doppelungen:** Frühere Fassungen fanden zu manchen CSV-Zeilen die Seite nicht und legten beides an. Der Import

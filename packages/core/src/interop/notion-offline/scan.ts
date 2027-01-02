@@ -68,7 +68,19 @@ export async function scanExport(index: NotionExportIndex, o: ScanOptions = {}):
       return files.isDirectory(bare) ? bare : withID;
     },
   };
-  const local = (href: string, file: string) => { const p = joinPath(dirname(file), removingPercentEncoding(href.split(/[?#]/)[0]!) ?? href); return files.match(p) ?? p; };
+  const local = (href: string, file: string) => {
+    // „C# Guide <ID>.html“: Notion schreibt das „#“ des Titels unkodiert in den Link.
+    const whole = joinPath(dirname(file), removingPercentEncoding(href) ?? href), at = files.match(whole) ?? whole;
+    if (files.isFile(at)) return at;
+    const p = joinPath(dirname(file), removingPercentEncoding(href.split(/[?#]/)[0]!) ?? href);
+    return files.match(p) ?? p;
+  };
+  /** Ordner neben einer ganzseitigen Datenbank, wenn ihn sich keine zweite Seite gleichen Namens teilt. */
+  const rowFolder = (file: string): string | undefined => {
+    const folder = out.ownFolder(file);
+    if (!files.isDirectory(folder)) return undefined;
+    return files.list(dirname(file)).filter((f) => files.isFile(f) && /^html?$/i.test(extname(f)) && out.ownFolder(f) === folder).length === 1 ? folder : undefined;
+  };
   const media = (src: string | undefined, file: string): JSONValue => {
     if (src === undefined || src === "") return null;
     if (src.startsWith("data:")) { out.skipped.push(`An icon or cover embedded in ${file}`); return null; }
@@ -92,6 +104,8 @@ export async function scanExport(index: NotionExportIndex, o: ScanOptions = {}):
     let ti = columns.findIndex((c) => c.type === "title");
     if (ti < 0) ti = Math.max(0, trs[0]?.elements.filter((e) => e.tag === "td").findIndex((td) => td.has("cell-title")) ?? 0);
     const rec: ScannedTable = { container, page, inline, title, columns: columns.map((c, i) => (i === ti ? { ...c, type: "title" } : c)), folder: undefined, rows: [] };
+    // Zeigt die exportierte Ansicht keine Zeile, liegen die Zeilenseiten trotzdem im Ordner daneben.
+    if (!inline && !trs.some((tr) => tr.first((n) => n.tag === "a" && /\.html$/i.test(n.attr("href") ?? "")))) rec.folder = rowFolder(file);
     for (const tr of trs) {
       const tds = tr.elements.filter((e) => e.tag === "td");
       const cell = tds[ti] ?? tds[0]!;

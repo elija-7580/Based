@@ -116,6 +116,13 @@ const swiftNow = () => (Date.now() - 978_307_200_000) / 1000;
 const isDir = (files: ImportFiles, p: string) => files.isDirectory(p) && !files.isFile(p);
 const containsExt = (files: ImportFiles, dir: string, exts: string[]) => files.walk(dir).some((f) => exts.includes(extname(f).toLowerCase()));
 
+/** Derselbe Dateibaum ohne einige Dateien; gelesen wird weiter erst bei Bedarf. */
+function withoutFiles(files: ImportFiles, drop: ReadonlySet<string>): ImportFiles {
+  const out = new ImportFiles();
+  for (const f of files.walk("")) if (!drop.has(f)) out.addLazy(f, { size: files.size(f) ?? 0, load: () => files.read(f) });
+  return out;
+}
+
 /** Zerlegt Quellen: ZIPs auspacken, HTML-Exporte lesen, Markdown/CSV vormerken (Swift `NotionImporter.prepare`). */
 export function prepareImport(sources: ImportSource[], opts: NotionImportOptions = {}): PreparedImport {
   const progress = opts.progress ?? (() => {});
@@ -242,6 +249,8 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
     progress((i + 1) / sources.length * 0.5);
   });
   for (const t of trees) classifyTree(t.files, t.name);
+  /** Dateien, die der HTML-Import schon als Anhang einer Seite übernommen hat. */
+  const attached = new Map<ImportFiles, ReadonlySet<string>>();
   if (html.length > 0) {
     const builder = new ImportBuilder({ createdBy: null, now: opts.now });
     html.forEach((src, i) => {
@@ -251,6 +260,7 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
         warnMissingFiles: opts.warnMissingFiles,
       });
       imp.importExport(src.path);
+      attached.set(src.files, new Set([...(attached.get(src.files) ?? []), ...imp.attached]));
     });
     if (opts.assets) builder.resolveAssets(opts.assets);
     out.builder = builder;
@@ -261,7 +271,10 @@ export function prepareImport(sources: ImportSource[], opts: NotionImportOptions
     const all = t.files.walk(t.path);
     const notionHTML = all.some((f) => ["html", "htm"].includes(extname(f).toLowerCase()) && notionIDInName(basename(stripExtension(f))) !== undefined);
     if (notionHTML) for (const f of all) if (extname(f).toLowerCase() === "csv" && notionIDInName(cleanTitleSource(f)) !== undefined) t.files.remove(f);
-    if (containsExt(t.files, t.path, ["md", "csv"])) md.push(t);
+    // Hochgeladene .md- und .csv-Dateien hängen schon an ihrer Seite; eigene Seiten würden daraus bei jedem Import neue.
+    const used = notionHTML ? attached.get(t.files) : undefined;
+    const rest = used && used.size > 0 ? { ...t, files: withoutFiles(t.files, used) } : t;
+    if (containsExt(rest.files, rest.path, ["md", "csv"])) md.push(rest);
   }
   if (md.length > 0) out.markdown = new MarkdownNotionImporter(opts, boards).run(md);
   const extra: (() => { records: WireRecord[]; rootKeys: string[]; report: ImportReport })[] = [];
