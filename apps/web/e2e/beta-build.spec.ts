@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { overflows, overlaps } from "./layout-checks.js";
 import { routeReports, startReportServer } from "./report-server.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
+import { fullShell } from "./full-shell.js";
 
 // BSD-305 Teil 5 (Beta-Umfang): Durchgang im echten Beta-Build. Läuft nur, wenn der Build mit BASED_CHANNEL=beta
 // entsteht – Playwright baut den Server mit der Umgebung des Aufrufs:
@@ -311,6 +312,33 @@ test("Beta-Build: Start, Seite und Datenbank laden keinen Chat- oder Agenten-Cod
       if (text.includes("-59.57,-80.04,-59.87,-80.55")) offenders.push(`${url.split("/").pop()}: LAND_RINGS`);
     }
     expect(offenders).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+// Die Beta legt AI-Teile erst bei Gebrauch ab (scripts/web-app-shell.ts). Was sichtbare Ansichten fest brauchen, muss trotzdem
+// gleich dabei sein, auch wenn der Build Teile zusammenlegt. Ausgenommen sind die Einstellungen: Sie binden Modelle und
+// Werkzeuge ein, und die holt die Beta nie ungefragt (BSD-595, Test oben).
+test("Beta-Build: nach dem ersten Besuch offline neu geladen, öffnen sich Seite, Library und Papierkorb", async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "Playwright lädt WebKit offline nicht neu");
+  const { page, close } = await fresh(playwright, browserName, baseURL!, "light");
+  try {
+    await fullShell(page.context());
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 }).toBe(true);
+    const missing: string[] = [];
+    page.on("requestfailed", (r) => { if (/\/assets\/.*\.js$/.test(r.url())) missing.push(r.url().split("/").pop()!); });
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    for (const route of ["library", "trash", "home"]) {
+      await page.evaluate((r) => { location.hash = r; }, route);
+      await page.waitForTimeout(600);
+      await expect(page.getByText(/Something went wrong|couldn.t load/)).toHaveCount(0);
+    }
+    expect([...new Set(missing)]).toEqual([]);
   } finally {
     await close();
   }

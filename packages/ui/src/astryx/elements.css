@@ -6,6 +6,9 @@
 .based-picker[data-active] .astryx-button { background: var(--selected); }
 .based-picker-short { display: none; }
 
+/* Zeitmarken und Zahlen: Mono mit Tabellenziffern (Checkliste 4); Klasse von BasedToken mono */
+.based-token-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
 /* Liste am Feld (BasedFieldList): „/“ und „@“ direkt über einem Textfeld. Fläche und Zeilen wie das Menü, so breit wie das
    Feld, höchstens acht Zeilen; steht im Elternteil mit `position: relative`. Tasten erst beim Halten von ⌘. */
 .based-field-list {

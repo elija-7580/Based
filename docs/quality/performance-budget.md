@@ -28,7 +28,7 @@ gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
 | Kennzahl | Ziel | Stand | Wächter |
 | --- | --- | --- | --- |
 | Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
-| Store-Worker (store.worker-*.js, gzip) | Grenze 243 KiB | 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
+| Store-Worker (store.worker-*.js, gzip) | Grenze 228 KiB | 219,3 KiB (02.01.2027) · 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
 | Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
 | Erststart-CSS (gzip) | Grenze 97 KiB | 94 KiB (27.12.) | `bundle-budget.mjs` |
 | Web-Bundle gesamt (dist) | so klein wie möglich | 27,0 MB, davon 11,0 MB `ort-wasm-simd-threaded.wasm` | – |
@@ -169,7 +169,7 @@ mit ihm: Start-CSS 96,4 → 95,5 KiB, Grenze weiter 97 KiB. Zeit bis zur Bedienb
 denen gleich starke Regeln anderer Dateien mitreden (etwa `pairing.css` und `.settings-group > *`): Dort entscheidet die
 Reihenfolge.
 
-**02.01.2027, Store-Worker:** 241,3 → 219,3 KiB, Grenze jetzt 242 KiB. Rollup teilt nur ganze Dateien auf: Braucht der Start
+**02.01.2027, Store-Worker:** 241,3 → 219,3 KiB, Grenze jetzt 228 KiB (mit den offenen PRs 1001, 972, 1005 und 1006: 224,1 KiB). Rollup teilt nur ganze Dateien auf: Braucht der Start
 eine Funktion, kommt alles mit, was nachgeladene Teile aus derselben Datei benutzen. Darum stehen Titel und Zeilen
 (`query/rows.ts`), Seitenlinks (`interop/page-link.ts`), Ansichten (`store/database-views.ts`) und Aufgaben-Tracker
 (`store/database-tasks.ts`) für sich. Nachgeladen wird dadurch nichts Neues. Der Versionsverlauf bleibt fest im Start: Er sichert
