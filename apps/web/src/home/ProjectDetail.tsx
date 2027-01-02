@@ -164,14 +164,14 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   // Eine Eigenschaft steht da, sobald sie etwas sagt; die übrigen stehen unter „Add property“.
   const choosingNow = choosing?.id === p.id ? choosing.what : undefined;
   const leadShown = !!lead || choosingNow === "lead", budgetShown = !!budget || edit === "budget";
-  const choose = (what: "lead" | "priority") => {
+  const chooseProperty = (what: "lead" | "priority") => {
     setChoosing({ id: p.id, what });
     // Nach dem Menü, das hierher führte: das gibt seinen Fokus erst im nächsten Bild zurück
     requestAnimationFrame(() => requestAnimationFrame(() => props.current?.querySelector<HTMLElement>(`[data-testid=project-${what}] button`)?.click()));
   };
   const unset = !writable ? [] : [
-    ...(leadShown ? [] : [{ label: "Project agent", onSelect: () => choose("lead") }]),
-    ...(knownPriority(p.data.priority) || choosingNow === "priority" ? [] : [{ label: "Priority", onSelect: () => choose("priority") }]),
+    ...(leadShown ? [] : [{ label: "Project agent", onSelect: () => chooseProperty("lead") }]),
+    ...(knownPriority(p.data.priority) || choosingNow === "priority" ? [] : [{ label: "Priority", onSelect: () => chooseProperty("priority") }]),
     ...(p.data.targetDay || edit === "target" ? [] : [{ label: "Target date", onSelect: () => setEdit("target") }]),
     ...(budgetShown ? [] : [{ label: "Monthly budget", onSelect: () => setEdit("budget") }]),
     ...(p.data.autoReview ? [] : [{ label: "Automatic review", description: "Based checks results first; uses the budget", onSelect: () => void update({ autoReview: true }).catch(say) }]),
