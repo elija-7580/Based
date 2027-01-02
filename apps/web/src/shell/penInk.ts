@@ -31,7 +31,7 @@ const pack = (b: PenBatch): Packed => ({
   ...(b.target === undefined ? {} : { t: b.target }), ...(b.origin ? { o: [Math.round(b.origin.x), Math.round(b.origin.y)] as [number, number] } : {}), ...(b.read ? { r: b.read } : {}),
   s: b.strokes.map((s) => ({ w: s.width, m: s.sim ? 1 : 0, p: s.points.flatMap((q) => [Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.p * 100)]) })),
 });
-/** Die Kennung gilt nur, solange der Stapel offen ist. Kein Import aus core: Diese Datei lädt schon beim Start. */
+/** Die Kennung gilt nur, solange der Stapel offen ist. */
 function unpack(v: unknown): PenBatch | undefined {
   const b = v as Partial<Packed> | null;
   if (!b || typeof b !== "object" || !Array.isArray(b.s)) return undefined;
@@ -183,16 +183,20 @@ export function clearPenInk(pages?: ReadonlySet<string>): void {
   for (const l of [...live]) if (!pages || pages.has(l.page)) { l.slots.clear(); l.cleared(); }
 }
 
-/** Beim Start: Altes wegräumen und mitgehen, wenn jemand trennt oder eine Seite endgültig löscht. */
+/**
+ * Altes wegräumen und mitgehen, wenn jemand trennt oder eine Seite endgültig löscht. Lädt mit dem Editor nach dem ersten
+ * Bild (pageParts.tsx): Der Workspace kann dann schon offen sein, der Server aber auch noch nicht gelesen.
+ */
 export function connectPenInk(client: Pick<StoreClient, "command" | "getState" | "subscribe">): () => void {
+  if (isGuest()) return () => undefined;
   const device = deviceNode.get();
   for (const e of entries()) {
     const at = readEntry((() => { try { return localStorage.getItem(e.key); } catch { return null; } })())?.at;
     if ((device && e.device !== device) || at === undefined || Date.now() - at > KEEP_MS) drop(e.key);
   }
-  let server = syncConfig.get()?.url;
+  let server = syncConfig.saved();
   const offSync = syncConfig.subscribe(() => {
-    const now = syncConfig.get()?.url;
+    const now = syncConfig.saved();
     if (server && !now) clearPenInk();
     server = now;
   });
@@ -203,12 +207,14 @@ export function connectPenInk(client: Pick<StoreClient, "command" | "getState" |
     const gone = new Set(pages.filter((_, i) => deleted[i] === true));
     if (gone.size) clearPenInk(gone);
   };
-  const offState = client.subscribe(() => {
+  const look = () => {
     const state = client.getState();
     if (!state.ready || state.titles === titles) return;
     titles = state.titles;
     clearTimeout(timer);
     timer = setTimeout(() => void sweep(), SWEEP_MS);
-  });
+  };
+  const offState = client.subscribe(look);
+  look();
   return () => { clearTimeout(timer); offSync(); offState(); };
 }
