@@ -4,7 +4,7 @@
 // Änderungen, die beim Schließen noch unterwegs waren (Journal in localStorage, client.ts). Gesichert wird je
 // zusammenhängende Bearbeitung der Ausgangsstand, das Ergebnis und die Löschungen. Beim nächsten Start gilt sie nur dort,
 // wo inzwischen nichts anderes geschehen ist; was sich widerspricht, kommt als Kopie auf eine eigene Seite.
-import { compareStamps, derivedID, insertPage, keysBetween, mergeBlockEdit, plainText, recordKey, WorkspaceStore, type Block, type RecordKeyString, type Stamp, type WireRecord } from "@based/core";
+import { compareStamps, derivedID, insertPage, keysBetween, mergeBlockEdit, plainText, recordKey, singleRelations, WorkspaceStore, type Block, type RecordKeyString, type Stamp, type WireRecord } from "@based/core";
 import { sameText, withEdit } from "./apart.js";
 import { stampKey, stampOf, versionKey, type UnsavedEdit } from "./unsavedEdits.js";
 
@@ -25,15 +25,15 @@ export function stillValid(store: WorkspaceStore, edit: UnsavedEdit): { upserts:
       if (own(now) && stampOf(r) && compareStamps(stampOf(now)!, stampOf(r)!) > 0) continue;
       if (untouched(now, before)) { upserts.push(r); continue; }
       if (r.kind === "block" && now.kind === "block" && before?.kind === "block") {
-        const old = before.data.text;
+        const old = before.data.text, single = singleRelations(store, r.data.id);
         // Steht das Getippte schon darin, war es angekommen, und danach ging es weiter.
         if (typed && !sameText(withEdit({ before: old, after: r.data.text }, now.data.text), now.data.text)) {
-          const both = mergeBlockEdit(before, r, now);
+          const both = mergeBlockEdit(before, r, now, single);
           if (both) upserts.push({ ...both, data: { ...both.data, stamp: store.clock.now() } } as WireRecord);
           else lost.push(r.data);
           continue;
         }
-        const both = mergeBlockEdit({ kind: "block", data: { ...before.data, text: now.data.text } } as WireRecord, { kind: "block", data: { ...r.data, text: now.data.text } } as WireRecord, now);
+        const both = mergeBlockEdit({ kind: "block", data: { ...before.data, text: now.data.text } } as WireRecord, { kind: "block", data: { ...r.data, text: now.data.text } } as WireRecord, now, single);
         if (both) { if (!WorkspaceStore.sameContent(both, now)) upserts.push({ ...both, data: { ...both.data, stamp: store.clock.now() } } as WireRecord); continue; }
       }
       if (newer(r, stampOf(now))) upserts.push(r);

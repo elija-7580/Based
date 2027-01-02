@@ -3,7 +3,7 @@
 // Zwei Fenster schreiben fast gleichzeitig im selben Block: der zweite Stand beruht dann auf einem, den es nicht mehr
 // gibt. Statt ihn abzulehnen (alles Weitere in diesem Fenster bliebe ungespeichert), werden beide Änderungen gegen den
 // gemeinsamen Ausgangsstand gelegt: je Feld, der Text je Stelle. Haben beide wirklich dieselbe Stelle geändert, gibt es
-// kein Ergebnis – dann entscheidet ein Mensch. Rein, ohne Store.
+// kein Ergebnis – dann entscheidet ein Mensch. Werte einer Zeile gelten je Spalte, Relationen je Verweis. Rein, ohne Store.
 import { isAtomic, normalize, runsOf, sameMarks, toRichText, type Run } from "../interop/runs.js";
 import type { RichText, WireRecord } from "../model/records.js";
 
@@ -41,7 +41,30 @@ export function mergeText(base: RichText | undefined, ours: RichText | undefined
 /** Verwaltungsfelder: der Schreibende bestimmt sie, sie machen keinen Widerspruch. */
 const OWN = new Set(["stamp", "updatedAt", "updatedBy"]);
 
-function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, top: boolean): Record<string, unknown> | undefined {
+/** Ziele einer Relation; eine leere Zelle hat keine, jeder andere Wert ist `undefined`. */
+const targets = (v: unknown): string[] | undefined => {
+  const ids = v === undefined ? [] : (v as { relation?: { _0?: unknown } }).relation?._0;
+  return Array.isArray(ids) ? (ids as string[]) : undefined;
+};
+
+/** Die Werte einer Datenbankzeile. `single`: Relationen, die nur auf eine Seite zeigen dürfen. */
+function mergeValues(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, single?: (propertyID: string) => boolean): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
+    let v = equal(theirs[k], base[k]) ? ours[k] : theirs[k];
+    if (!equal(ours[k], v) && !equal(ours[k], base[k])) {
+      const b = targets(base[k]), o = targets(ours[k]), t = targets(theirs[k]);
+      if (!b || !o || !t) return undefined;
+      const ids = [...t.filter((id) => o.includes(id) || !b.includes(id)), ...o.filter((id) => !t.includes(id) && !b.includes(id))];
+      if (ids.length > 1 && single?.(k)) return undefined;
+      v = ids.length ? { relation: { _0: ids } } : undefined;
+    }
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown>, theirs: Record<string, unknown>, top: boolean, single?: (propertyID: string) => boolean): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = {};
   for (const k of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
     const b = base[k], o = ours[k], t = theirs[k];
@@ -49,6 +72,12 @@ function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown
     if ((top ? OWN.has(k) : k === "isOpen") || equal(o, t) || equal(t, b)) v = o;
     else if (equal(o, b)) v = t;
     else if (top && k === "text") v = mergeText(b as RichText | undefined, o as RichText | undefined, t as RichText | undefined);
+    else if (top && k === "values") {
+      const values = mergeValues((b ?? {}) as Record<string, unknown>, (o ?? {}) as Record<string, unknown>, (t ?? {}) as Record<string, unknown>, single);
+      if (!values) return undefined;
+      if (Object.keys(values).length) out[k] = values;
+      continue;
+    }
     else if (top && k === "props") v = mergeFields((b ?? {}) as Record<string, unknown>, (o ?? {}) as Record<string, unknown>, (t ?? {}) as Record<string, unknown>, false);
     if (v === undefined) {
       // Ein weggefallenes Feld ist ein Ergebnis, ein echter Widerspruch keins
@@ -61,9 +90,9 @@ function mergeFields(base: Record<string, unknown>, ours: Record<string, unknown
   return out;
 }
 
-/** Ein Block, den `ours` und `theirs` beide von `base` aus geändert haben. Der Stempel ist der von `ours`. */
-export function mergeBlockEdit(base: WireRecord, ours: WireRecord, theirs: WireRecord): WireRecord | undefined {
+/** Ein Block, den `ours` und `theirs` beide von `base` aus geändert haben. Der Stempel ist der von `ours`. `single` wie bei `mergeConcurrentBlock`. */
+export function mergeBlockEdit(base: WireRecord, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean): WireRecord | undefined {
   if (base.kind !== "block" || ours.kind !== "block" || theirs.kind !== "block") return undefined;
-  const data = mergeFields(base.data, ours.data, theirs.data, true);
+  const data = mergeFields(base.data, ours.data, theirs.data, true, single);
   return data ? ({ kind: "block", data } as WireRecord) : undefined;
 }

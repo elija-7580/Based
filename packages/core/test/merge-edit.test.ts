@@ -39,4 +39,31 @@ describe("Zwei Änderungen am selben Block", () => {
   it("zwei Orte zugleich sind ein Widerspruch", () => {
     expect(mergeBlockEdit(block({}), block({ sk: "b" }), block({ sk: "c" }))).toBeUndefined();
   });
+  const values = (base: object | undefined, ours: object | undefined, theirs: object | undefined, single?: (id: string) => boolean) => {
+    const r = mergeBlockEdit(block({ values: base }), block({ values: ours }), block({ values: theirs }), single);
+    return r && ((r.data as { values?: object }).values ?? "keine");
+  };
+  const num = (n: number) => ({ number: { _0: n } }), rel = (...ids: string[]) => ({ relation: { _0: ids } });
+  it("Werte einer Zeile gelten je Spalte", () => {
+    expect(values({ a: num(1) }, { a: num(2) }, { a: num(1), b: num(3) })).toEqual({ a: num(2), b: num(3) });
+    expect(values(undefined, { a: num(1) }, { b: num(2) })).toEqual({ a: num(1), b: num(2) });
+    expect(values({ a: num(1), b: num(1) }, { b: num(1) }, { a: num(1) })).toBe("keine");
+  });
+  it("dieselbe Zelle zweimal verschieden bleibt ein Widerspruch, auch gelöscht gegen geändert", () => {
+    expect(values({ a: num(1) }, { a: num(2) }, { a: num(3) })).toBeUndefined();
+    expect(values({ a: num(1) }, {}, { a: num(3) })).toBeUndefined();
+    expect(values({ a: num(1) }, { a: rel("x") }, { a: num(3) })).toBeUndefined();
+  });
+  it("Relationen gelten je Verweis", () => {
+    expect(values({ r: rel("t") }, { r: rel("t", "u") }, {})).toEqual({ r: rel("u") });
+    expect(values({}, { r: rel("u") }, { r: rel("t") })).toEqual({ r: rel("t", "u") });
+    expect(values({ r: rel("a", "b") }, { r: rel("a") }, { r: rel("b") })).toBe("keine");
+    expect(values({ r: rel("a", "b") }, { r: rel("b", "c") }, { r: rel("a", "b", "d") })).toEqual({ r: rel("b", "d", "c") });
+  });
+  it("darf eine Relation nur auf eine Seite zeigen, sind zwei verschiedene Ziele ein Widerspruch", () => {
+    const single = (id: string) => id === "r";
+    expect(values({ r: rel("a") }, { r: rel("b") }, { r: rel("c") }, single)).toBeUndefined();
+    expect(values({ r: rel("a") }, { r: rel("b") }, { r: rel("a"), n: num(1) }, single)).toEqual({ r: rel("b"), n: num(1) });
+    expect(values({ r: rel("a") }, { r: rel("b") }, {}, single)).toEqual({ r: rel("b") });
+  });
 });
