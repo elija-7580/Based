@@ -1025,7 +1025,7 @@ interface RowProps {
 const sameFields = (a: object, b: object) => a === b || (Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => Object.is(v, (b as Record<string, unknown>)[k])));
 const sameRow = (a: RowProps, b: RowProps) => (Object.keys(b) as (keyof RowProps)[]).every((k) => (k === "row" || k === "style" ? sameFields(a[k], b[k]) : Object.is(a[k], b[k])));
 
-/** Ungelesenes im Eingang als Zahl: gezählt wird nur, wenn sich die Meldungen geändert haben. */
+/** Was im Eingang auf eine Antwort wartet, als Zahl: gezählt wird nur, wenn sich die Meldungen geändert haben. */
 function usePersonalCount(client: StoreClient): number {
   const seen = useRef<{ list: unknown; count: number }>({ list: undefined, count: 0 });
   return useShell(client, (s) => {

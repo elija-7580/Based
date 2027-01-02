@@ -262,3 +262,11 @@ it("asks for the calendar again while the form waits for it, one question at a t
     expect(mocks.refreshEvents).toHaveBeenCalledTimes(2);
   } finally { vi.useRealTimers(); }
 });
+
+it("still opens the linked task when the task list cannot be loaded", async () => {
+  agents.mockRejectedValueOnce(new Error("offline"));
+  flushSync(() => root.render(<EventDialog {...props} event={{ ...event, seriesID: undefined, seriesFields: undefined, recurrence: undefined, taskID: "task-id" } as unknown as CalendarEvent} />));
+  await vi.waitFor(() => expect(element.querySelector("[role=alert]")).not.toBeNull());
+  const open = [...element.querySelectorAll("button")].find((b) => b.textContent?.includes("Open task"));
+  expect(open?.disabled).toBe(false);
+});

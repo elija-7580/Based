@@ -632,7 +632,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
       {pending && !request ? <InboxApproval key={"approval-" + h.id} client={client} state={state} pending={pending} onNavigate={onNavigate} /> : null}
       <VoiceStatus withProgress data={capture} />
       <div className="inbox-detail-actions">
-        {group ? writable ? <RetryAll items={group} client={client} state={state} /> : null : request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
+        {group ? writable ? <RetryAll items={group} client={client} state={state} onNavigate={onNavigate} /> : null : request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
         {page ? <BasedButton label="Move to…" onClick={() => setFiling(page)} /> : null}

@@ -32,6 +32,20 @@ it("a failed run says so with its reason and starts again from its row", () => {
   expect(select).toHaveBeenCalledWith("Read the plan");
 });
 
+it("a run that failed without a model leads to the setup until there is one", () => {
+  const retry = vi.fn(), setup = vi.fn(), select = vi.fn();
+  const failed = item("Compare prices", { kind: "finished", group: "finished", runID: "r", context: "No model is set up.", card: { state: "failed" } });
+  show([failed], { retryOf: () => retry, setupOf: () => setup, onSelect: select });
+  expect(view!.button("Retry: Compare prices")).toBeUndefined();
+  view!.press("Set up a model: Compare prices");
+  expect(setup).toHaveBeenCalledOnce();
+  expect(select).not.toHaveBeenCalled();
+  view!.unmount();
+  show([failed], { retryOf: () => retry, setupOf: () => undefined });
+  view!.press("Retry: Compare prices");
+  expect(retry).toHaveBeenCalledOnce();
+});
+
 it("mail drafts open their review", () => {
   const open = vi.fn(), mail = item(MAIL_REVIEW, { kind: "notification", group: "review", title: "2 replies ready", context: "Mail" });
   show([mail], { onOpen: open, agentName: () => undefined });

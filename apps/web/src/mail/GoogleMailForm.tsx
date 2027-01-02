@@ -14,6 +14,7 @@ import { googlePermissions, googleServices } from "../connections/googleWorkspac
 import { connectionSources } from "../connections/sources.js";
 import { serverLabel } from "../connections/model.js";
 import { googleClientProblem } from "../connections/oauth.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { copyText } from "../shell/copyText.js";
 import { gmailRequest, type GoogleMailServer } from "./gmail.js";
 import { googleRedirect, googleServerSignIn } from "./googleSignIn.js";
@@ -151,6 +152,7 @@ export function useGoogleMailForm({ accountID, email, target, calendar: wantCale
 
 export function GoogleMailForm({ onBack, ...props }: Props) {
   const f = useGoogleMailForm(props);
+  const phone = useIsPhone(); // dort öffnet sich die Tastatur nicht von selbst
   const { server, contacts, calendar, workspace, manual, clientID, secret, busy, failure, problem, redirect, signIn, words } = f;
   const [copied, setCopied] = useState(false);
   return <div className="mail-form" data-testid="mail-google-form">
@@ -182,7 +184,7 @@ export function GoogleMailForm({ onBack, ...props }: Props) {
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
             <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect URI"} onClick={() => void copyText(redirect).then(setCopied)} />
           </div>
-          <BasedField label="Web client ID" value={clientID} onChange={f.setClientID} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+          <BasedField label="Web client ID" value={clientID} onChange={f.setClientID} autoFocus={!phone} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
           <BasedField label="Client secret" type="password" value={secret} onChange={f.setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
         </> : null}
       </> : !failure ? <p className="t-desc" role="status">Checking your Based server…</p> : null}

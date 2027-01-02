@@ -37,7 +37,7 @@ describe("Verbindungen: Zustand je Art", () => {
     expect(providerState(base)).toEqual({ state: "configured", stateText: "2 models · in use" });
     expect(providerState({ ...base, hasKey: false }).state).toBe("reconnect");
     expect(providerState({ ...base, models: [] }).stateText).toBe("No models are listed yet.");
-    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "configured", stateText: "Check sign-in" });
+    expect(providerState({ ...base, needsKey: false, viaServer: true, hasKey: false, baseURL: "", models: ["auto"], active: false })).toEqual({ state: "configured", stateText: "Check sign-in", notice: "Check sign-in" });
   });
 });
 

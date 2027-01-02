@@ -7,7 +7,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { redoNext, takeStep, undoNext } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { mount } from "../shell/testDom.js";
+import type { InboxEntry } from "@based/brain";
 import { CaptureDialog } from "./CaptureDialog.js";
+import { RetryAll } from "./FailedTasks.js";
 import { NotificationsScreen } from "./NotificationsScreen.js";
 import { rowLine, SuggestionQueue } from "./ForYouScreen.js";
 
@@ -175,6 +178,20 @@ it("v13, Punkt 15: gleicher Grund steht einmal, „Retry all“ trifft jede Aufg
   expect([...detail.querySelectorAll("nav button")].map((b) => b.textContent)).toEqual(["Bed 0", "Bed 1"]);
   await act(async () => { [...detail.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Retry all"))!.click(); });
   expect(asked.filter((q) => q.op === "retryRun").map((q) => q.id)).toEqual(["r0", "r1"]);
+});
+
+it("failed for want of a model: the setup stands where „Retry all“ would only fail again", async () => {
+  const result = "No model is set up. Settings → Models: sign in to a plan or add a key.";
+  const items = [0, 1].map((i) => ({ id: "n" + i, kind: "runFailed", title: "Bed " + i, target: { type: "run", id: "r" + i } })) as unknown as InboxEntry[];
+  const runs = [0, 1].map((i) => ({ id: "r" + i, createdAt: nowS, updatedAt: nowS, data: { kind: "subagent", status: "failed", agentID: "a", title: "Bed " + i, result } }));
+  const s = state([], { runs }), go = vi.fn();
+  const view = mount(<RetryAll items={items} client={client(async () => [], s)} state={s} onNavigate={go} />);
+  try {
+    await vi.waitFor(() => expect(view.button("Set up a model")).toBeDefined());
+    expect(view.button("Retry all")).toBeUndefined();
+    view.press("Set up a model");
+    expect(go).toHaveBeenCalledWith({ name: "settings", page: "agents" });
+  } finally { view.unmount(); }
 });
 
 it("v13, Punkt 15: eine vorgeschlagene Routine nennt ihre Zeit in der Zeile nur einmal", () => {

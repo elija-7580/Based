@@ -3,9 +3,11 @@
 // @vitest-environment jsdom
 
 import { expect, test, vi } from "vitest";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { aiSetting } from "../shell/ai.js";
+import { mount } from "../shell/testDom.js";
 import type { StoreClient } from "../worker/client.js";
 import { ConnectionsScreen } from "./ConnectionsScreen.js";
 import { registerConnectionSource, type ConnectionItem } from "./sources.js";
@@ -129,7 +131,8 @@ test("a list that could not be loaded is not an empty one", () => {
   proto.scrollIntoView ??= () => {};
   const refresh = vi.fn();
   let problem: string | undefined = "Your Based server could not be reached.", version = 1, changed = () => {};
-  const dispose = registerConnectionSource({ id: "away", subscribe: (fn) => { changed = fn; return () => {}; }, getVersion: () => version, items: () => [], offers: () => [], problem: () => problem, refresh });
+  const dispose = registerConnectionSource({ id: "away", subscribe: (fn) => { changed = fn; return () => {}; }, getVersion: () => version, items: () => [],
+    offers: () => [{ id: "account:away", group: "accounts", icon: "mail", purpose: "", name: "Away", Form: () => null }], problem: () => problem, refresh });
   const status = { state: "local" };
   const client = { subscribe: () => () => {}, getState: () => ({ status }) } as unknown as StoreClient;
   const host = document.createElement("main");
@@ -139,6 +142,7 @@ test("a list that could not be loaded is not an empty one", () => {
     flushSync(() => root.render(<ConnectionsScreen client={client} embedded />));
     expect(host.textContent).toContain("Your connections could not be loaded. Your Based server could not be reached.");
     expect(host.querySelector("[data-testid=connections-count]")?.textContent).toBe("Could not be loaded");
+    expect(host.textContent).not.toContain("Connect your apps");
     refresh.mockClear();
     flushSync(() => [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Try again")!.click());
     expect(refresh).toHaveBeenCalledOnce();
@@ -146,6 +150,7 @@ test("a list that could not be loaded is not an empty one", () => {
     flushSync(() => changed());
     expect(host.querySelector("[data-testid=connections-count]")).toBeNull();
     expect(host.textContent).not.toContain("could not be");
+    expect(host.textContent).toContain("Connect your apps");
   } finally { root.unmount(); host.remove(); dispose(); }
 });
 
@@ -220,4 +225,35 @@ test("no MCP servers: one sentence and the way to add one, once", () => {
     dispose();
     aiSetting.set(prev);
   }
+});
+
+test("the focus waits for a form that checks first, and never takes it back from someone who moved on", async () => {
+  let ready = () => {};
+  const Checking = () => {
+    const [done, setDone] = useState(false);
+    ready = () => flushSync(() => setDone(true));
+    return done ? <input aria-label="Client ID" /> : <p>Checking…</p>;
+  };
+  const dispose = registerConnectionSource({ id: "slow", subscribe: () => () => {}, getVersion: () => 1, items: () => [],
+    offers: () => ["Slow", "Next"].map((name) => ({ id: "account:" + name, group: "accounts" as const, icon: "mail" as const, purpose: "", name, Form: Checking })) });
+  const status = { state: "local" };
+  const client = { subscribe: () => () => {}, getState: () => ({ status }) } as unknown as StoreClient;
+  const view = mount(<ConnectionsScreen client={client} embedded />);
+  const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  const focused = () => document.activeElement?.getAttribute("aria-label");
+  try {
+    view.press("Connect Slow");
+    await frame();
+    expect(focused()).toBe("Connect Slow");
+    expect(document.activeElement?.getAttribute("role")).toBe("group");
+    ready();
+    await vi.waitFor(() => expect(focused()).toBe("Client ID"));
+
+    view.press("Connect Next");
+    await frame();
+    view.button("Connect Slow")!.focus();
+    ready();
+    await frame();
+    expect(focused()).toBe("Connect Slow");
+  } finally { view.unmount(); dispose(); }
 });

@@ -2,6 +2,9 @@
 .conn { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .conn-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .conn-search { flex: 1 1 calc(var(--space-8) * 3); min-width: 0; }
+/* Suche und Kategorie gehören zusammen: reicht der Platz neben den Knöpfen nicht, gehen beide in die nächste Zeile. */
+.conn-find { flex: 1 1 calc(var(--space-8) * 3); min-width: 0; display: flex; align-items: center; gap: var(--space-3); }
+.conn-find[data-category] { flex-basis: calc(var(--space-8) * 6); }
 .conn-count { flex: none; user-select: none; font-variant-numeric: tabular-nums; }
 .conn-tail { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; margin-inline-start: auto; }
 /* In den Einstellungen ist die Spalte schmaler: die Suche gibt nach, damit Zahl und „More“ in der Zeile bleiben. */
@@ -48,6 +51,8 @@ html[data-agent-button]:not([data-phone]) .conn-screen { margin-bottom: calc(var
 
 .setup-options { max-height: 36vh; overflow-y: auto; }
 .setup-description { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+/* „nearest“ rollt bis an die Kante der Fläche; dort klebt die Titelleiste. */
+.conn-row, .conn-card { scroll-margin-block-start: calc(var(--topbar-height) + var(--space-1)); }
 .conn-row { cursor: pointer; min-width: 0; }
 .conn-row:hover { background: var(--surface-raised); }
 .conn-row .conn-side { flex-wrap: wrap; max-width: 100%; justify-content: flex-end; }

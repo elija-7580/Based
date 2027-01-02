@@ -360,7 +360,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const onFormKey = (e: FieldKey<HTMLDivElement>) => { if (e.key === "Escape" && !e.defaultPrevented) { e.stopPropagation(); closeForm(); } };
   const mine = open;
   const addForm = mine?.kind === "add" ? (
-    <div className="conn-inline" role="group" aria-label={`Connect ${mine.offer.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
+    <div className="conn-inline" role="group" tabIndex={-1} aria-label={`Connect ${mine.offer.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
       {/* Nach dem Hinzufügen steht die neue Verbindung oben; die alte Auswahl (das Angebot) wird gelöst, damit j sie wählt. */}
       <mine.offer.Form onDone={(text, id) => {
         if (openNow.current === mine) {
@@ -373,7 +373,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     </div>
   ) : null;
   const editForm = mine?.kind === "edit" ? (
-    <div className="conn-inline" role="group" aria-label={`Edit ${mine.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
+    <div className="conn-inline" role="group" tabIndex={-1} aria-label={`Edit ${mine.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
       <mine.Edit key={mine.id} onDone={(text) => { leave(mine); if (text) setNote(text); }} />
       <span className="conn-form-actions"><BasedButton label="Close" ariaLabel={`Close ${mine.name}`} variant="ghost" onClick={closeForm} /></span>
     </div>
@@ -390,6 +390,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   // Der Fokus geht ins geöffnete Formular und beim Schließen zurück zum Knopf, der es öffnete. Manche Formulare holen
   // ihn sich selbst; bei Google Workspace und OpenAI blieb er liegen, wo eben noch der Knopf stand, und Tab lief beim
   // nächsten Anbieter weiter. Am Telefon nicht: dort schöbe sich die Tastatur über das, was man erst lesen soll.
+  // Prüft ein Formular erst („Checking Google sign-in…“), hält es den Fokus selbst (sonst holt ihn arrowNav.ts zur nächsten
+  // Karte) und gibt ihn weiter, sobald die Felder da sind, außer jemand hat ihn inzwischen bewegt.
   const formKey = open?.kind === "add" ? "add:" + open.offer.id : open?.kind === "edit" ? open.id : undefined;
   const lastForm = useRef<string | undefined>(undefined);
   const isPhone = useIsPhone();
@@ -397,15 +399,27 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     const from = lastForm.current;
     lastForm.current = formKey;
     if (isPhone) return;
+    let late: MutationObserver | undefined;
     const t = requestAnimationFrame(() => {
       const root = listRef.current;
       if (formKey) {
         const form = root?.querySelector<HTMLElement>(".conn-inline");
         if (!form || form.contains(document.activeElement)) return;
-        (form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+        const enter = () => {
+          const field = form.querySelector<HTMLElement>("input:not([type=hidden], :disabled, [aria-disabled=true], [readonly]), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)");
+          field?.focus();
+          return !!field;
+        };
+        if (enter()) return;
+        form.focus({ preventScroll: true });
+        late = new MutationObserver(() => {
+          const now = document.activeElement;
+          if ((now !== form && !idleFocus(now)) || enter()) late?.disconnect();
+        });
+        late.observe(form, { childList: true, subtree: true });
       } else if (from && idleFocus(document.activeElement)) root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(from)}"] button`)?.focus({ preventScroll: true });
     });
-    return () => cancelAnimationFrame(t);
+    return () => { cancelAnimationFrame(t); late?.disconnect(); };
   }, [formKey, isPhone]);
   // Leer: „Add MCP server“ steht dann dort statt in der Leiste. „Connect your apps“ über den Karten ist selbst schon der Leerzustand.
   const noServers = mcp && !visible.length && !showOffers;
@@ -417,7 +431,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
           items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
         {calendarActions.length && !open ? <BasedMenu label="Add calendar" items={calendarActions} align="end" /> : null}
-        {search}{showOffers ? categoryPicker : null}
+        <span className="conn-find" data-category={showOffers ? "" : undefined}>{search}{showOffers ? categoryPicker : null}</span>
         {custom && mcp && !noServers ? <BasedButton label="Add MCP server" icon={<Icon name="plus" />} onClick={() => setOpen({ kind: "add", offer: custom })} /> : null}
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}
           onClick={() => { setBrowse(!browse); setCategory("all"); setCurrent(undefined); }} /> : null}
@@ -490,7 +504,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {available.length ? (
         <section className="conn-group" aria-label="Marketplace" data-testid="connections-available">
           {/* Am iPhone stünde sonst eine Überschrift gleich auf der nächsten („Google“). */}
-          <h2 className="t-heading conn-add-title" data-native-skip={visible.length ? undefined : ""}>{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
+          <h2 className="t-heading conn-add-title" data-native-skip={visible.length ? undefined : ""}>{mcp ? "Available MCP integrations" : visible.length || unread ? "Add a connection" : "Connect your apps"}</h2>
           {available.map((g) => (
             <div key={g.id} className="conn-group" {...(g.provider ? { "data-provider": g.provider.id, "data-testid": "connections-provider" } : {})}>
               <h3 className="t-meta conn-title">{g.title}</h3>

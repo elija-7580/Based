@@ -143,6 +143,11 @@ for (const theme of ["light", "dark"] as const) {
     const row = list.getByRole("listitem", { name: "Summarise new pages" });
     await expect(row).toContainText("When a page is created with “Idea” in the title");
 
+    // Ohne Maus: Wer mit der Tastatur auf der Zeile ist, sieht ihre Knöpfe ebenso.
+    await page.mouse.move(0, 0);
+    await row.getByRole("button", { name: "Edit Summarise new pages" }).focus();
+    await expect(row.locator(".based-row-actions")).toHaveCSS("opacity", "1");
+
     // Verlauf ist leer; „Run now“ legt einen Lauf an, der von selbst startet
     await press(row.getByRole("button", { name: "Edit Summarise new pages" }));
     await tab(page, "Recent runs").click();

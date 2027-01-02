@@ -93,7 +93,7 @@ function CompareDialogContent({ config, controller, close, settings }: {
       {error && <p role="alert">{error}</p>}
     </> : <>
       {models.map(m => <BasedCheck key={m.ref} label={m.ref} {...(billed(m) ? { description: modelText(config, m).detail + ". Billed separately." } : {})} checked={picked.includes(m.ref)} onChange={on => setPicked(p => on ? [...p, m.ref] : p.filter(r => r !== m.ref))} />)}
-      <BasedTextArea label="Comparison prompt" hint="The models don’t see this chat." value={draft} onChange={setDraft} rows={4} autoFocus />
+      <BasedTextArea label="Comparison prompt" hint="The models don’t see this chat. The answer you pick also sets the model for what follows." value={draft} onChange={setDraft} rows={4} autoFocus />
     </>}
   </BasedDialog>;
 }

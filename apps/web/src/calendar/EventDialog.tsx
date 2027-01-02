@@ -379,9 +379,11 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null;
   if (native) return ask;
   // Beim Einplanen ist die Aufgabe die erste Frage, sonst eine Angabe am Rand.
-  const linked = canPickTask || (local && taskLabel && !loadError) ? <div className="event-strip">
+  // „Open task“ braucht die Liste der Aufgaben nicht.
+  const openTask = local && !!event && !!fields.taskID && task === fields.taskID;
+  const linked = canPickTask || openTask || (local && taskLabel && !loadError) ? <div className="event-strip">
     {canPickTask ? <EventChoice label="Task" selected={task} items={taskChoices} pick={pickTask} none={schedule ? undefined : "Link a task"} /> : null}
-    {local && event && fields.taskID && task === fields.taskID ? <BasedButton label="Open task" variant="ghost" disabled={changed || busy}
+    {openTask ? <BasedButton label="Open task" variant="ghost" disabled={changed || busy}
       onClick={() => { window.location.hash = routeToHash({ name: "page", id: task }); }} /> : null}
     {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
   </div> : null;

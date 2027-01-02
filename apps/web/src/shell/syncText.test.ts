@@ -33,6 +33,10 @@ test("am Fuß der Leiste steht nur, was nicht stimmt oder Arbeit kosten kann", (
   // Beim Gast liegt nie etwas auf dem Gerät: das ist kein Fehler. Kein Netz schon.
   expect(syncConcern({ state: "memory" }, true)).toBeUndefined();
   expect(syncConcern({ state: "offline" }, true)).toBe("Offline");
+  // Ohne Leitung wartet Geschriebenes nur in diesem Fenster. Während es unterwegs ist, bleibt es still.
+  expect(syncConcern({ state: "memory", sync: "offline", unsent: true }, true)).toBe("Not sent yet");
+  expect(syncConcern({ state: "memory", sync: "syncing", unsent: true }, true)).toBeUndefined();
+  expect(syncConcern({ state: "memory", sync: "offline" }, true)).toBeUndefined();
 });
 
 test("nur eine klare Ablehnung verhindert das Verbinden, ein Server ohne Antwort nicht", async () => {

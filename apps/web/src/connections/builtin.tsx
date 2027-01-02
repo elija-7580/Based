@@ -16,6 +16,7 @@ import { ProviderEditor } from "../chat/ProviderEditor.js";
 import { aiConfig, PROVIDERS, providerInfo, type AiConfig, type ProviderKind } from "../chat/aiConfig.js";
 import { mcpRuntime, type McpRuntime } from "../chat/mcp.js";
 import { connectGoogleServices, googlePermissions, googleServices, googleToolStatus, trustedGoogleService } from "./googleWorkspace.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { secretVault } from "../shell/storage.js";
 import { relative } from "../shell/format.js";
 import type { IconName } from "../icons.js";
@@ -149,6 +150,7 @@ const GOOGLE_SETUP = "https://developers.google.com/workspace/guides/configure-m
  */
 function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: CatalogEntry; onDone(message?: string): void; onCancel(): void }) {
   const google = entry.oauthClient === "google";
+  const phone = useIsPhone(); // dort öffnet sich die Tastatur nicht von selbst
   const [hasClient, setHasClient] = useState<boolean>();
   const [clientID, setClientID] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -314,7 +316,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         </p>
         <SetupPrompt disabled={busy} text={appSetupPrompt({ provider: entry.name, kind: app.kind, url: app.url, redirect, settings: app.settings })} />
         {redirect ? <BasedField label="Redirect address" value={redirect} readOnly hint={`For your ${entry.name} app.`} /> : null}
-        <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoComplete="off" required disabled={busy} />
+        <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoFocus={!phone} autoComplete="off" required disabled={busy} />
         <BasedField label="Client secret" type="password" value={clientSecret} onChange={(v) => { setClientSecret(v); setError(undefined); }} autoComplete="off" required disabled={busy} hint={`Stored encrypted and only sent to ${entry.name}.`} />
       </> : null}
       {google && setup && !legacyClient ? <p className="t-desc" role="status">{sharedState.unreachable ? "Could not reach your Based server. Check your connection and reopen this form."
@@ -333,7 +335,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
             mcpHosts: googleServices.filter(g => selected.includes(g.id)).map(g => new URL(g.url!).host),
             apis: googleServices.filter(g => selected.includes(g.id)).flatMap(g => GOOGLE_API_FOR_HOST[new URL(g.url!).host] ?? []),
           })} />
-          <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} placeholder="….apps.googleusercontent.com" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+          <BasedField label="Client ID" value={clientID} onChange={(v) => { setClientID(v); setError(undefined); }} autoFocus={!phone} placeholder="….apps.googleusercontent.com" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}

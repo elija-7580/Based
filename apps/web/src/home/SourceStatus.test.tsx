@@ -72,6 +72,14 @@ it("reflects live changes, hides raw errors and routes to the relevant connectio
     gates.guest = true;
     view.render(<MailStatus now={now} onNavigate={go} />);
     expect(view.host.innerHTML).toBe("");
+    // Im Beta-Build ohne diese Bereiche: kein Hinweis auf Mail und kein Knopf, der nirgends hinführt.
+    gates.guest = false;
+    gates.beta = true;
+    view.render(<MailStatus now={now} onNavigate={go} />);
+    expect(view.host.innerHTML).toBe("");
+    view.render(<CalendarStatus cal={links} accounts={dav} now={now} onNavigate={go} empty />);
+    expect(view.text()).toContain("No calendar connected");
+    expect(view.host.querySelector("button")).toBeNull();
   } finally { view.unmount(); }
 });
 

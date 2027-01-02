@@ -14,13 +14,13 @@ const test = base.extend({
 const sizes = [[900, 600], [1280, 820]] as const;
 type Hooks = { __basedTasks: { useRules(): void }; __based: { client: { agents<T>(action: unknown): Promise<T> } } };
 
-async function check(page: Page, field: Locator, destination = "") {
+async function check(page: Page, field: Locator, destination?: string) {
   await expect(field).toBeEnabled();
   await field.fill("Review the launch plan");
   const composer = field.locator("xpath=ancestor::form[contains(@class,'composer-field')]");
   const controls = composer.getByRole("group", { name: "Message context", exact: true });
   await expect(controls).toBeVisible();
-  await expect(controls).toContainText(destination);
+  if (destination) await expect(controls).toContainText(destination);
   // Only choices stand here. What already holds by default is not written out (1. 1. 2027).
   expect(await controls.evaluate(el => (el as HTMLElement).innerText)).not.toMatch(/Main agent|General chat|will wait/);
   const send = composer.getByRole("button", { name: "Send", exact: true });
@@ -61,7 +61,9 @@ for (const [width, height] of sizes) for (const theme of ["light", "dark"] as co
     await check(page, page.locator("#home-ask"), "Project");
     await shots("home");
     await page.goto("/#chat/main");
-    await check(page, page.getByRole("textbox", { name: "Message the main agent", exact: true }));
+    const mainComposer = await check(page, page.getByRole("textbox", { name: "Message the main agent", exact: true }));
+    // Alles Übliche: kein Satz dazu, aber die Knöpfe stehen da.
+    for (const name of [/^Attach$/, /^Planner: No model/]) await expect(mainComposer.getByRole("button", { name })).toBeVisible();
     await shots("main");
     await page.goto("/#chat");
     const general = page.getByTestId("chat-page").locator("textarea.composer-input");

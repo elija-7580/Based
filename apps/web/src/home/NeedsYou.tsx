@@ -33,6 +33,8 @@ export interface NeedsYouProps {
   onAnswer: (item: HomeItem, allow: boolean) => Promise<unknown>;
   /** Ein gescheiterter Lauf startet gleich in der Zeile neu; ohne Rückgabe geht das nicht, und „Open“ zeigt warum. */
   retryOf?: ((item: HomeItem) => (() => void) | undefined) | undefined;
+  /** Fehlt noch immer das Modell, an dem der Lauf scheiterte, steht statt „Retry“ der Weg zur Einrichtung. */
+  setupOf?: ((item: HomeItem) => (() => void) | undefined) | undefined;
   /** Lauf, der gerade neu startet. */
   retrying?: string | undefined;
   /** Eine Freigabe zeigt ihre Angaben gleich in der Zeile, mit Deny und Allow am Ende; „Review“ holt eine andere an ihre Stelle. */
@@ -64,7 +66,7 @@ export function bundleRequests(items: readonly HomeItem[], bundles: (item: HomeI
   });
 }
 
-export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, onDismiss, first, retryOf, retrying }: NeedsYouProps) {
+export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, onDismiss, first, retryOf, setupOf, retrying }: NeedsYouProps) {
   const [all, setAll] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const openRow = useRef<HTMLLIElement>(null);
@@ -102,7 +104,7 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
         : <BasedApprovalText title={title} detail={detail} onOpen={show} />;
       const answers = item.needs?.kind === "approval" && writable && !request && !opened && !MAIL_TOOLS.has(item.needs.tool);
       const dismiss = onDismiss && questionKey(item) ? () => onDismiss(item) : undefined;
-      const retry = hasFailed(item) ? retryOf?.(item) : undefined;
+      const retry = hasFailed(item) ? retryOf?.(item) : undefined, setup = retry && setupOf?.(item);
       return <li key={item.key} data-testid={mail ? "home-review-replies" : "home-row"} data-kind={item.kind} data-key={item.key}
         // Ein Knopf allein steht auch in der schmalen Mitte neben seiner Zeile (overview.css).
         data-one={answers || dismiss ? undefined : ""}
@@ -114,7 +116,9 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
         {hasFailed(item) ? <div className="based-approval" role="group" aria-label="Failed">
           <span className="based-approval-dot" aria-hidden="true"><StatusCircle state="failed" /></span>
           <span className="based-approval-text"><BasedApprovalText title={title} detail={[who, "Failed", item.context !== "Failed" && item.context].filter(Boolean).join(" · ")} onOpen={show} /></span>
-          <span className="based-approval-actions">{retry
+          <span className="based-approval-actions">{setup
+            ? <BasedButton label="Set up a model" ariaLabel={`Set up a model: ${title}`} onClick={setup} />
+            : retry
             ? <BasedButton label="Retry" ariaLabel={`Retry: ${title}`} busy={retrying === item.runID} onClick={retry} />
             : <BasedButton label="Open" ariaLabel={`Open: ${title}`} onClick={show} />}</span>
         </div>

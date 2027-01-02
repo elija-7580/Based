@@ -17,7 +17,7 @@ vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], 
 vi.mock("../home/HomePreview.js", async (load) => ({ ...(await load<object>()), HomePreview: (p: unknown) => { seen.preview = p; return null; } }));
 vi.mock("../components/Composer.js", () => ({ Composer: (p: { onSubmit: unknown; placeholder: string }) => { seen.submit = p.onSubmit; return <textarea id="home-ask" placeholder={p.placeholder} />; } }));
 vi.mock("../home/PlannerControls.js", () => ({ PlannerControls: () => null }));
-vi.mock("../components/ModelState.js", () => ({ ModelState: () => null }));
+vi.mock("../components/ModelState.js", async (load) => ({ ...(await load<object>()), ModelState: () => null }));
 vi.mock("../home/WorkStage.js", async (load) => ({ ...(await load<object>()), WorkStage: () => null }));
 vi.mock("../home/HomeAgenda.js", () => ({ HomeAgenda: () => null }));
 vi.mock("../home/HomeBriefExport.js", () => ({ HomeBriefExport: () => null }));

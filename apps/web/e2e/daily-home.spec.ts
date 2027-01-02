@@ -96,6 +96,23 @@ const run = (page: Page, title: string, end: object) => page.evaluate(async ([ag
 }, [MAIN, title, end] as const);
 const needs = (page: Page) => page.getByTestId("home").locator("[data-group=needs]");
 
+test("runs that failed without a model lead to the setup, on Home and in Inbox", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page);
+  for (const title of ["Compare prices", "Plan the trip"]) await run(page, title, { status: "failed", result: "No model is set up. Settings → Models: sign in to a plan or add a key." });
+  const row = needs(page).getByTestId("home-row").filter({ hasText: "Compare prices" });
+  await expect(row.getByRole("button", { name: "Set up a model: Compare prices" })).toBeVisible();
+  await expect(needs(page).getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  await row.getByText("Compare prices").click();
+  const preview = page.getByTestId("home-preview");
+  await expect(preview.getByRole("button", { name: "Set up a model" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  await page.goto("/#notifications");
+  await page.getByTestId("notifications-list").locator('[data-kind="runFailed"]').click();
+  await page.getByTestId("notifications-detail").getByRole("button", { name: "Set up a model" }).click();
+  await expect(page).toHaveURL(/#prefs-agents/);
+});
+
 test("mail drafts and a failed run wait under Needs you with their action; finished work is one click away", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.addInitScript(installMailFake, { accounts: 1 as const, replyReview: true });

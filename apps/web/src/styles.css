@@ -286,6 +286,9 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
    erzeugen – so hat die Fläche nichts, wohin sie seitlich rollen könnte. Nur die Seite: andere Bildschirme (Library)
    haben eigene Leisten, die nicht abgeschnitten werden dürfen. */
 .panel > .page { overflow-x: clip; }
+/* Safari 27 hält beim Öffnen eines Menüs die Rollstelle falsch fest: Die Seite sprang unter dem Zeiger weg, und das Menü ging
+   beim Loslassen wieder zu (marktplatz-abnahme, WebKit). Ältere Safari-Versionen halten ohnehin nichts fest. */
+@supports (font: -apple-system-body) { .panel { overflow-anchor: none; } }
 /* Tastenleiste des Bereichs (shell/AreaFootKeys.tsx, 15.12.2026): fest am Fuß der Fläche, in jedem Bereich an derselben
    Stelle und auf der Titelkante. Bei langem Inhalt bleibt sie stehen (sticky), der Inhalt rollt darunter weg. */
 .panel > .area-keys { position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }

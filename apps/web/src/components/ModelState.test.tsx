@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import { AiConfig } from "../chat/aiConfig.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
-import { ModelNotice, ModelSetupButton, ModelState } from "./ModelState.js";
+import { ModelNotice, ModelSetupButton, ModelState, useStillNoModel } from "./ModelState.js";
 
 test("model status distinguishes loading, missing configuration, runtime failure and a scripted engine", async () => {
   const host = document.createElement("div");
@@ -53,6 +53,22 @@ test("Ist der Server nicht erreichbar, führt „Sync & server…“ zu Sync und
   reachable = true;
   press();
   expect(onSetup).toHaveBeenLastCalledWith({ name: "settings", page: "agents" });
+  root.unmount();
+});
+
+test("a run that failed without a model asks for the setup only while there is none", async () => {
+  const host = document.createElement("div"), root = createRoot(host);
+  const config = new AiConfig({ storage: { getItem: () => null, setItem: vi.fn() }, secrets: () => new SecretStore(memoryKV()) });
+  const Probe = ({ failed }: { failed: boolean }) => <>{useStillNoModel(failed, config) ? "Set up" : "Retry"}</>;
+  const show = (failed: boolean) => { flushSync(() => root.render(<Probe failed={failed} />)); return host.textContent; };
+  expect(show(false)).toBe("Retry");
+  expect(config.getState().loaded).toBe(false);
+  expect(show(true)).toBe("Retry");
+  await vi.waitFor(() => expect(host.textContent).toBe("Set up"));
+  expect(show(false)).toBe("Retry");
+  show(true);
+  flushSync(() => config.setProvider("ollama", { models: ["local"] }));
+  expect(host.textContent).toBe("Retry");
   root.unmount();
 });
 

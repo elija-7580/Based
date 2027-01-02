@@ -437,6 +437,40 @@ test("Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offen
   await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
 });
 
+test("Suche und Kategorie stehen in einer Zeile, und die gewählte Zeile endet unter der Titelleiste", async ({ page }) => {
+  await open(page, "#connections");
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    const [search, category] = await Promise.all([page.getByTestId("connections-search").boundingBox(), page.getByTestId("connections-category").boundingBox()]);
+    expect(Math.abs(search!.y + search!.height / 2 - category!.y - category!.height / 2), `${size.width} px`).toBeLessThanOrEqual(1);
+    expect(search!.width, `${size.width} px`).toBeGreaterThan(category!.width);
+  }
+  await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
+  await page.setViewportSize({ width: 900, height: 400 });
+  await expect(page.getByTestId("connection")).toHaveCount(1);
+  const current = page.locator("[data-row][aria-current=true]");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
+  await expect(page.getByTestId("connection")).toHaveAttribute("aria-current", "true");
+  const bar = (await page.locator(".topbar").last().boundingBox())!;
+  await expect.poll(async () => (await current.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+});
+
+test("Tastatur: Enter auf „Connect“ führt ins Formular, auch nach der Prüfung, und die manuelle Einrichtung in „Client ID“", async ({ page }) => {
+  await open(page, "#connections");
+  for (const [name, first] of [["Google Workspace tools", "Google Drive"], ["Asana", undefined]] as const) {
+    await page.getByRole("button", { name: `Connect ${name}`, exact: true }).press("Enter");
+    const form = page.getByTestId("connection-dialog");
+    await expect(form.getByRole("button", { name: /manually$/ })).toBeVisible();
+    await expect(form.locator(":focus")).toHaveCount(1);
+    if (first) await expect(form.getByRole("checkbox", { name: first })).toBeFocused();
+    await form.getByRole("button", { name: /manually$/ }).press("Enter");
+    await expect(form.getByLabel("Client ID")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+  }
+});
+
 // Elijá, 22.12.2026: „für sowas wäre es gut einen prompt für die ai zu bekommen die die einrichtung übernehmen kann“,
 // „in der app“. Wo die Einrichtung beim Anbieter umständlich ist, steht neben den Feldern „Copy setup prompt“.
 test("Einrichtung beim Anbieter: „Copy setup prompt“ steht bei den Feldern für den Google-Client und bleibt in der Karte", async ({ page }) => {

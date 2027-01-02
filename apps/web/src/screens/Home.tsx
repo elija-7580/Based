@@ -27,7 +27,7 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, homeDuePage, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou, type PersonalPriorities,
 } from "@based/brain/home";
-import { agentName, githubIssueRowID, inboxRows, isConversationTurn, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
+import { agentName, failedWithoutModel, githubIssueRowID, inboxRows, isConversationTurn, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { openApprovals } from "../home/openApprovals.js";
 import { sameHome } from "../home/sameHome.js";
@@ -50,7 +50,7 @@ import { requestContext } from "../chat/requestContext.js";
 import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
-import { ModelState } from "../components/ModelState.js";
+import { ModelState, useStillNoModel } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
@@ -748,7 +748,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       finally { setRetrying(undefined); }
     });
   } : undefined;
-  const retry = retryOf(runReview);
+  const lacksModel = (runID: string | undefined) => failedWithoutModel(reviewRun(snap, runID)?.reason);
+  const stillNoModel = useStillNoModel(!ui.ready && (lacksModel(selected?.runID) || needsItems.some((it) => lacksModel(it.runID))));
+  const setupOf = (runID: string | undefined) => stillNoModel && lacksModel(runID) ? () => onNavigate({ name: "settings", page: "agents" }) : undefined;
+  const retryRun = retryOf(runReview), setUpModel = retryRun && setupOf(selected?.runID);
+  const retry = setUpModel ? undefined : retryRun;
   // BSD-678: ein GitHub-Issue steht auch als Aufgabe im Tracker (abgeleitete Kennung); die Vorschau öffnet sie.
   const gh = sourceTask?.data.githubIssue;
   const issueRowID = gh && sourceTask?.data.projectID ? githubIssueRowID(sourceTask.data.projectID, gh.repo, gh.number) : undefined;
@@ -1243,7 +1247,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
   // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
   const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
-  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onDismiss={phone ? undefined : dismissQuestion} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} onSetUpModel={setUpModel} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onMeetingNotes={meetingNotes} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onDismiss={phone ? undefined : dismissQuestion} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
@@ -1267,7 +1271,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <section className="home-idle" aria-label="Your day">
             {writing}
             <NeedsYouRows items={needsItems} onDismiss={phone ? undefined : dismissQuestion} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
-              retryOf={(it) => retryOf(reviewRun(snap, it.runID))} retrying={retrying}
+              retryOf={(it) => retryOf(reviewRun(snap, it.runID))} setupOf={(it) => setupOf(it.runID)} retrying={retrying}
               first={(it) => {
                 // Nur, was hier auch beantwortet werden kann: der Lauf wartet noch, und seine Angaben sind da.
                 // Eine Mail geht nach außen: sie wird ganz gelesen, mit allen Empfängern, bevor Allow dasteht (Review).

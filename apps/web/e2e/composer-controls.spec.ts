@@ -47,6 +47,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(context.getByTestId("chat-permission")).toBeVisible();
     await expect(context).not.toContainText("General chat");
     await expect(page.getByRole("button", { name: "Dictation settings" })).toHaveCount(0);
+    // Am Rechner liegt der Weg zu Sprache, Ziel und „Forget choice“ auf dem Mikrofon selbst, auch ohne Maus.
+    await page.getByTestId("dictate").press("Shift+Enter");
+    await expect(page.getByTestId("dictation-status")).toBeVisible();
+    await page.getByTestId("dictation-status").getByRole("button", { name: /^(Cancel|Dismiss)$/ }).click();
+    await expect(page.getByTestId("dictation-status")).toHaveCount(0);
     await page.locator("textarea.composer-input").fill(draft);
     for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
       await page.setViewportSize({ width, height });

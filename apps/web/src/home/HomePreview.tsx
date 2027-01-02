@@ -97,6 +97,8 @@ export interface PreviewHandlers {
   /** Den Termin im Kalender zeigen; Enter und Doppelklick öffnen dagegen seine Notizen. */
   onMeetingNotes: (item: HomeItem) => void;
   onRetry?: (() => void) | undefined;
+  /** Statt „Retry“, solange das Modell fehlt, an dem der Lauf scheiterte. */
+  onSetUpModel?: (() => void) | undefined;
   retrying?: boolean;
   blocked?: string | undefined;
   sourceTask?: AgentSnapshot["tasks"][number] | undefined;
@@ -161,9 +163,10 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   </div>;
   return (
     <section className="home-preview" data-inline={h.inline ? "" : undefined} data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
-      <header className="home-preview-head" data-retry={h.onRetry ? "" : undefined}>
+      <header className="home-preview-head" data-retry={h.onRetry || h.onSetUpModel ? "" : undefined}>
         {h.inline ? title : <span className="home-preview-kind t-meta">{mail ? "Mail" : item.card?.state === "failed" && h.onSnooze ? "Failed" : KIND_LABEL[item.kind]}</span>}
         <span className="home-preview-tools">
+          {h.onSetUpModel && <BasedButton label="Set up a model" onClick={h.onSetUpModel} />}
           {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (
             <span className="home-preview-done">

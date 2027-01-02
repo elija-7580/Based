@@ -46,9 +46,11 @@ export function syncText(status: Pick<StatusInfo, "state" | "detail">): string {
 }
 
 /** Was am Fuß der Leiste steht, weil etwas nicht stimmt oder Arbeit verloren gehen kann. Leer, solange alles normal läuft. */
-export function syncConcern(status: Pick<StatusInfo, "state" | "detail" | "clockSkew" | "storageWarnings">, guest = false): string | undefined {
+export function syncConcern(status: Pick<StatusInfo, "state" | "sync" | "unsent" | "detail" | "clockSkew" | "storageWarnings">, guest = false): string | undefined {
   const { state } = status;
-  // Beim Gast liegt nie etwas auf dem Gerät; was noch nicht beim Server ist, hält die Rückfrage beim Schließen.
+  // Beim Gast liegt nie etwas auf dem Gerät. Ohne Leitung wäre Geschriebenes mit dem Fenster weg, und iOS fragt beim
+  // Schließen nicht nach: dann steht es hier.
+  if (guest && status.unsent && (status.sync === "offline" || status.sync === "error")) return "Not sent yet";
   if (state === "offline" || state === "error" || state === "readonly" || (state === "memory" && !guest)) return SYNC_LABEL[state];
   if (guest) return undefined;
   if (state === "synced" && syncProblem(status)) return "Sync incomplete";

@@ -34,6 +34,14 @@ export function useModelMissing(config: AiConfig = aiConfig()) {
   return config.getState().loaded && !model.ready && !model.checking && config.serverModel() === undefined;
 }
 
+/** `failed`: a run failed for want of a model (`failedWithoutModel`). While there is still none, a retry fails again and the setup comes first. */
+export function useStillNoModel(failed: boolean, config: AiConfig = aiConfig()) {
+  const missing = useModelMissing(config);
+  const { loaded } = config.getState();
+  useEffect(() => { if (failed && !loaded) void config.load(); }, [config, failed, loaded]);
+  return failed && missing;
+}
+
 /** Stands where the model is chosen as long as there is none to choose. */
 export function ModelSetupButton({ onSetup }: { onSetup: () => void }) {
   return <BasedButton label="Set up a model" variant="ghost" testID="model-setup" onClick={onSetup} />;

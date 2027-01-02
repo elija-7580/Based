@@ -251,17 +251,27 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 // ADR 0017 A3: im Browser sagt Einstellungen → Sync & server, ob der Browser den Workspace behält.
-test("Sync & server zeigt, ob der Browser-Speicher geschützt ist", async ({ page, browserName }) => {
+/** Was der Browser zum Behalten sagt, entscheidet er je Maschine selbst. Der Test legt es fest. */
+const browserKeeps = (page: Page, kept: boolean) => page.addInitScript((answer) => {
+  Object.defineProperty(StorageManager.prototype, "persisted", { value: async () => answer });
+  Object.defineProperty(StorageManager.prototype, "persist", { value: async () => answer });
+}, kept);
+
+for (const kept of [false, true]) test(`Sync & server: Browser-Speicher ${kept ? "geschützt: keine Zeile" : "ungeschützt: die Zeile warnt"}`, async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "WebKit hat im flüchtigen Testprofil kein OPFS (kein Workspace im Browser)");
+  await browserKeeps(page, kept);
   await page.goto("/#prefs-sync");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByTestId("sync-settings-status").click(); // erste Eingabe: jetzt wird angefragt
   // Normal ist still: die Zeile steht nur da, wenn der Browser den Workspace verwerfen darf.
-  const kept = await page.evaluate(() => navigator.storage.persisted());
-  const row = page.getByTestId("sync-browser-keep");
-  if (kept) return expect(row).toHaveCount(0);
-  await expect(row).toHaveText("Not protected");
-  await expect(page.getByText(/Browsers may clear unused data/)).toBeVisible();
+  const row = page.getByTestId("sync-browser-keep"), hint = page.getByText(/Browsers may clear unused data/);
+  if (kept) {
+    await expect(row).toHaveCount(0);
+    await expect(hint).toHaveCount(0);
+  } else {
+    await expect(row).toHaveText("Not protected");
+    await expect(hint).toBeVisible();
+  }
 });
 
 // ADR 0017 A3, Checkliste: die Zeile „Browser storage“ in drei Fenstergrößen, hell und dunkel – nichts gekürzt,
@@ -272,11 +282,11 @@ for (const theme of ["light", "dark"] as const) {
       test.skip(browserName === "webkit", "WebKit hat im flüchtigen Testprofil kein OPFS (kein Workspace im Browser)");
       await page.setViewportSize({ width: w, height: h });
       await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+      await browserKeeps(page, false);
       await page.goto("/#prefs-sync");
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await page.getByTestId("sync-settings-status").click();
       const row = page.getByTestId("sync-browser-keep");
-      test.skip(await page.evaluate(() => navigator.storage.persisted()), "Der Browser behält den Workspace: dann steht hier keine Zeile");
       await expect(row).toHaveText("Not protected");
       await row.scrollIntoViewIfNeeded();
       const hint = page.getByText(/Browsers may clear unused data/);

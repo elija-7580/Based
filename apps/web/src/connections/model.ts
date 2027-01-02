@@ -21,7 +21,7 @@ export const STATE_LABEL: Record<ConnectionState, string> = {
   unavailable: "Not available here",
 };
 
-type StateOf = Pick<ConnectionItem, "state" | "stateText">;
+type StateOf = Pick<ConnectionItem, "state" | "stateText" | "notice">;
 
 const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -90,7 +90,7 @@ export interface ProviderLike { needsKey: boolean; viaServer?: boolean | undefin
 export const providerListed = (p: ProviderLike): boolean => p.hasKey || p.models.length > 0;
 
 export function providerState(p: ProviderLike): StateOf {
-  if (p.viaServer) return { state: "configured", stateText: p.active ? "Selected for chat" : "Check sign-in" };
+  if (p.viaServer) return { state: "configured", ...(p.active ? { stateText: "Selected for chat" } : { stateText: "Check sign-in", notice: "Check sign-in" }) };
   if (p.needsKey && !p.hasKey) return { state: "reconnect", stateText: "The API key is missing." };
   if (!p.baseURL.trim()) return { state: "reconnect", stateText: "The server address is missing." };
   if (p.models.length === 0) return { state: "reconnect", stateText: "No models are listed yet." };
