@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Was ein Lauf nebenbei liest, nimmt ihm nichts; was zu seinem Auftrag gehört, nur die persönlichen Verbindungen
-// (docs/architecture/workspace-scope.md, „Two rights“).
+// (docs/architecture/workspace-scope.md, „Zwei Rechte“).
 import { createHmac } from "node:crypto";
-import { AgentStore, ChatStore, CONNECTIONS_OFF, fixed, from, MAIN_AGENT_ID, said, type Brief, putRecord, TASK_TYPE } from "@based/brain";
+import { AgentStore, ChatStore, CONNECTIONS_OFF, fixed, from, MAIN_AGENT_ID, resultLine, said, type Brief, putRecord, TASK_TYPE } from "@based/brain";
 import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
 import { pv, setValue, type Block } from "@based/core";
 import { expect, it, vi } from "vitest";
@@ -77,6 +77,8 @@ it("tells at the run why an older app does not get it", async () => {
   const run = server.createRun({ ...RUN, taskRowID: row }).id, own = server.createRun({ ...RUN }).id;
   expect(await claim(app, run)).toEqual({ granted: false, reason: APP_TOO_OLD });
   expect(server.run(run)!.data).toMatchObject({ status: "queued", result: APP_TOO_OLD });
+  // A list shows one line of it: the way out must fit.
+  expect(resultLine(APP_TOO_OLD)).toBe(APP_TOO_OLD);
   expect(await claim(app, own)).toMatchObject({ granted: true });
   expect(await claim(app, run, { limits: true })).toMatchObject({ granted: true, personal: false });
 });

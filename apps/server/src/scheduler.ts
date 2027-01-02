@@ -113,7 +113,7 @@ const EVENTS_PER_TURN = 10;
 const PROJECT_STOP_MS = 2_000;
 
 /** Shown at a run that only an older app is there to execute. */
-export const APP_TOO_OLD = "Not started yet. The task or what it reads contains text from someone else, and the Based app that tried to run it is too old to keep your mail and calendar out of it. Update that app, or let your server run it.";
+export const APP_TOO_OLD = "Not started: this contains text from someone else, and the Based app that tried is too old to keep your mail and calendar out. Update that app, or let your server run it.";
 /** Why a run ended before it began. Names nobody: everyone who sees the run can read it. */
 export const RUN_NOT_ALLOWED = "Not started. The account that asked for this cannot run agents here. The owner can ask for it in a new run.";
 
