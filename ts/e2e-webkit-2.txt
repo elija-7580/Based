@@ -1,17 +1,17 @@
-success 97973e9299aa15e777ef25cc802be42a456b6175
-  ✓  264 [webkit] › e2e/simple-table.spec.ts:338:3 › Blockmenü: „Turn into database“ behält jeden Inhalt, ein ⌘Z holt die Tabelle zurück (dark) (5.2s)
-  ✓  265 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.1s)
-  ✓  266 [webkit] › e2e/simple-table.spec.ts:380:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (2.0s)
-(node:26479) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 4124053d0a87d508d059900daac17129d38c44cf
+  ✓  265 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.7s)
+  ✓  264 [webkit] › e2e/simple-table.spec.ts:338:3 › Blockmenü: „Turn into database“ behält jeden Inhalt, ein ⌘Z holt die Tabelle zurück (dark) (6.0s)
+  ✓  267 [webkit] › e2e/simple-table.spec.ts:380:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (2.3s)
+(node:26542) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  268 [webkit] › e2e/simple-table.spec.ts:401:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (2.9s)
-  ✓  269 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (7.7s)
-  ✓  270 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.6s)
-  ✓  267 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (18.8s)
-  ✓  271 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.4s)
-  ✓  272 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.0s)
-  ✓  273 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (7.2s)
-  ✓  275 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (6.6s)
+  ✓  268 [webkit] › e2e/simple-table.spec.ts:401:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (3.5s)
+  ✓  269 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (9.1s)
+  ✓  270 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (7.9s)
+  ✓  266 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (22.9s)
+  ✓  271 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.5s)
+  ✓  272 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.3s)
+  ✓  273 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (8.8s)
+  ✓  275 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (7.5s)
   -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
   -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
   -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
@@ -22,40 +22,40 @@ success 97973e9299aa15e777ef25cc802be42a456b6175
   -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
   -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
   -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  ✓  274 [webkit] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (16.8s)
   -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
-  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
-  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  274 [webkit] › e2e/workspace-slots.spec.ts:7:1 › local workspaces keep same-titled pages separate through a full round trip (14.3s)
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
 
   46 skipped
-  272 passed (10.2m)
+  272 passed (12.1m)

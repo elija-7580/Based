@@ -34,5 +34,5 @@ React will try to recreate this component tree from scratch using the error boun
 The above error occurred in one of your React components.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
 [90mstderr[2m | src/screens/settings/uxDemo/UxUpgradeDemo.test.tsx[2m > [22m[2mrenders all seven interactive UX upgrade workbenches without error
-   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 2187[2mms[22m[39m
-[2m      Tests [22m [1m[32m6701 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (6712)[39m
+   [33m[2m✓[22m[39m renders all seven interactive UX upgrade workbenches without error [33m 1796[2mms[22m[39m
+[2m      Tests [22m [1m[32m6720 passed[39m[22m[2m | [22m[33m11 skipped[39m[90m (6731)[39m

@@ -1,61 +1,61 @@
-success 97973e9299aa15e777ef25cc802be42a456b6175
-  ✓  266 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.2s)
-  ✓  267 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (4.5s)
-  ✓  264 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (14.7s)
-  ✓  268 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (6.9s)
-  ✓  270 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (6.5s)
-  ✓  269 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.0s)
-  ✓  271 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.4s)
-  ✓  273 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (5.7s)
-  ✓  272 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (14.8s)
-  -  274 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
+success 4124053d0a87d508d059900daac17129d38c44cf
+  ✓  218 [webkit] › e2e/phone-sheets.spec.ts:320:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.5s)
+  ✓  219 [webkit] › e2e/project-views.spec.ts:8:1 › Saved project filters and board moves survive a trip to project details (7.2s)
+  ✓  220 [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen (11.6s)
+  ✓  221 [webkit] › e2e/project-views.spec.ts:53:1 › Pinned projects follow status on Home and saved board filters survive a browser restart (11.6s)
+  ✓  222 [webkit] › e2e/property-records.spec.ts:98:1 › neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übersteht Neuladen (6.6s)
+  ✓  223 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis, Firmen finden den Kontakt (2.7s)
+  ✓  225 [webkit] › e2e/settings-billing.spec.ts:21:1 › App auf dem Telefon: keine Spenden und keine Hinweise auf Käufe außerhalb (App-Store-Regel) (1.8s)
+  ✓  224 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (3.8s)
+  ✓  226 [webkit] › e2e/settings-billing.spec.ts:29:1 › Billing: Suche in den Einstellungen findet „Donate“ (1.8s)
+  -  228 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (light)
+  -  229 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (dark)
+  -  230 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (light)
+  -  231 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (dark)
+  -  232 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (light)
+  -  233 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  227 [webkit] › e2e/sub-groups.spec.ts:68:1 › Untergruppen: einstellen, einklappen, Zeile anlegen, neu laden (4.2s)
+  -  235 [webkit] › e2e/sub-groups.spec.ts:104:3 › Untergruppen: Bilder in vier Breiten (light)
+  -  236 [webkit] › e2e/sub-groups.spec.ts:104:3 › Untergruppen: Bilder in vier Breiten (dark)
+  ✓  234 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (4.4s)
+  ✓  238 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (3.7s)
+  ✓  239 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.4s)
+  ✓  237 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.8s)
+  ✓  241 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (4.5s)
+  ✓  240 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (5.9s)
+  ✓  242 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.6s)
+(node:23489) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  243 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (7.1s)
+{"t":"2027-01-02T10:44:14.730Z","level":"warning","category":"server","message":"access denied","client":"device 46eadfa2-ee27-44c1-91ee-d3801f56e340","path":"/two-factor/v1/start","attempts":1}
+  ✓  244 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.9s)
+  ✓  245 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (12.5s)
+{"t":"2027-01-02T10:45:36.233Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  246 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.4s)
+{"t":"2027-01-02T10:46:08.110Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  248 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.2s)
+  ✓  247 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (13.9s)
+  ✓  249 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (477ms)
+  ✓  250 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (15.4s)
+  ✓  251 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (18.7s)
+  ✓  253 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (4.7s)
+  ✓  254 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.2s)
+  ✓  252 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (15.8s)
+  ✓  255 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.3s)
+  ✓  257 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.7s)
+  ✓  258 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.3s)
+  ✓  256 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (13.7s)
+  ✓  259 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.2s)
+  ✓  261 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (7.7s)
+  ✓  260 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (13.9s)
+  ✓  262 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (8.0s)
+  ✓  263 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (14.1s)
+  ✓  264 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (9.1s)
+  ✓  266 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.2s)
+  ✓  265 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (14.5s)
+  ✓  267 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.2s)
+  ✓  268 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (13.4s)
+  -  269 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
 
-
-  1) [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes 
-
-    TimeoutError: locator.click: Timeout 15000ms exceeded.
-    Call log:
-      - waiting for getByRole('menuitem', { name: 'Sign out' })
-        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" data-variant="destructive" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137…>…</div>
-      - attempting click action
-        2 × waiting for element to be visible, enabled and stable
-          - element is not stable
-        - retrying click action
-        - waiting 20ms
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying click action
-        - waiting 100ms
-        - waiting for element to be visible, enabled and stable
-        - element is visible, enabled and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing click action
-        - <div role="tree" class="tree" aria-label="Pages">…</div> intercepts pointer events
-      - retrying click action
-        - waiting 100ms
-        28 × waiting for element to be visible, enabled and stable
-           - element is not visible
-         - retrying click action
-           - waiting 500ms
-
-
-      272 |     await shots(page, "member-page", browserName);
-      273 |     await page.getByTestId("member-account").getByRole("button").click();
-    > 274 |     await page.getByRole("menuitem", { name: "Sign out" }).click();
-          |                                                            ^
-      275 |     await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
-      276 |     await expect(page.getByRole("button", { name: "Open an existing workspace" })).toBeVisible({ timeout: 30_000 });
-      277 |   });
-        at /home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:274:60
-        at fresh (/home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:98:5)
-        at /home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:223:3
-
-    Error Context: test-results/two-factor-company-Frische-f9406-und-sieht-nur-Freigegebenes-webkit/error-context.md
-
-    Error Context: test-results/two-factor-company-Frische-f9406-und-sieht-nur-Freigegebenes-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes 
   20 skipped
-  248 passed (11.1m)
+  249 passed (12.7m)
