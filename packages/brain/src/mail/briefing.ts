@@ -5,6 +5,8 @@ import { isTrashed, objectLink, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { briefingFrom, type BriefingCursor, type BriefingItem, type BriefingSource } from "../home/sourceState.js";
 import { commitmentEvidence, followUpSince } from "../memory/commitments.js";
+import { withIDs } from "../memory/commitmentScope.js";
+import { senderIdentity, senderKey } from "./identity.js";
 import { mailSourceID } from "./source.js";
 import type { MailApi, MailFolder, MailThreadSummary } from "./types.js";
 
@@ -24,6 +26,8 @@ export function mergeFolderThreads(threads: readonly FolderThread[]) {
   return [...found.values()].sort((a, b) => mailOrder(b) - mailOrder(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+const LINKED_TYPES = [["person", "contactID"], ["task", "taskRowID"], ["project", "projectID"]] as const;
+
 function related(store: WorkspaceStore | undefined) {
   const links = new Map<string, { type: string; id: string }[]>();
   if (store) for (const { data: { a, b } } of objectLinks(store)) {
@@ -33,14 +37,15 @@ function related(store: WorkspaceStore | undefined) {
     entries.push(ref);
     links.set(mail.id, entries);
   }
-  return (key: string) => {
-    const refs = links.get(key) ?? [];
-    const one = (type: string) => {
-      const ids = refs.filter(ref => ref.type === type);
-      return ids.length === 1 ? ids[0]!.id : undefined;
-    };
-    const contactID = one("person"), taskRowID = one("task"), projectID = one("project");
-    return { ...(contactID ? { contactID } : {}), ...(taskRowID ? { taskRowID } : {}), ...(projectID ? { projectID } : {}) };
+  return (item: BriefingItem): BriefingItem => {
+    const refs = links.get(item.id) ?? [];
+    let linked = item;
+    for (const [type, key] of LINKED_TYPES) {
+      const ids = [...new Set(refs.flatMap(ref => ref.type === type ? [ref.id] : []))].sort();
+      // Keep an ID from the message itself when no link of this type exists.
+      if (ids.length) linked = withIDs(linked, key, ids);
+    }
+    return linked;
   };
 }
 
@@ -51,9 +56,9 @@ type Reader = Pick<MailApi, "accounts" | "folders" | "threads"> & {
 
 /** Rejoin by the opaque account + thread ID inside the owner workspace, even when the host read mail outside the worker. */
 export function linkMailSources(store: WorkspaceStore, sources: readonly BriefingSource[]): BriefingSource[] {
-  const links = related(store);
+  const links = related(store), identify = senderIdentity(store);
   return sources.map(s => s.source !== "mail" ? s : { ...s, items: s.items.map(item => {
-    const linked = { ...item, ...links(item.id) };
+    const linked = identify(links(item));
     return linked.direction ? commitmentEvidence(linked) : linked;
   }) });
 }
@@ -67,6 +72,8 @@ export async function mailBriefingSources(api: Reader, nowMs: number, previous: 
   if (!accounts?.length) return [{ source: "mail", account: "unavailable", fromMs: start("unavailable"), toMs: nowMs, items: [],
     gap: accounts ? "No mail account connected." : "Mail accounts unavailable." }];
   const out: BriefingSource[] = [];
+  // A mail between two of the user's own accounts is never a reply from somebody else.
+  const own = new Set(accounts.map(a => a.email.trim().toLowerCase()));
   for (const account of accounts) {
     const accountId = account.id;
     const fromMs = start(accountId);
@@ -134,9 +141,10 @@ export async function mailBriefingSources(api: Reader, nowMs: number, previous: 
       const item: BriefingItem = { id, title: t.subject || "(no subject)", atMs: t.date, href: objectLink({ type: "mail", id: t.id }),
         detail: t.snippet, folder: t.origin };
       const sender = t.participants.length === 1 ? t.participants[0]!.address.toLowerCase() : undefined;
-      if (t.origin === "sent" || sender === account.email.toLowerCase()) item.direction = "out";
+      if (t.origin === "sent" || (sender && own.has(sender))) item.direction = "out";
       else if (sender) {
         item.direction = "in";
+        item.senderID = senderKey(sender);
         const prior = sent.get(t.id);
         const recipients = prior?.recipients?.map(r => r.address.toLowerCase());
         if (!prior || prior.date >= t.date || recipients?.length !== 1 || recipients[0] !== sender) item.reply = "ambiguous";

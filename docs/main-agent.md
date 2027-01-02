@@ -74,6 +74,20 @@ gilt jeweils für eine Aufgabe. Bei unvollständigem Zugriff bleibt der Antworts
 Ein passender Eingang beendet das Warten. Wer nur um eine vorbereitete Antwort bittet, erhält
 einen Entwurf. Der freiwillige Check-in selbst darf weder speichern noch versenden.
 
+Nennen mehrere Nachrichten verschiedene Tage, stehen alle Vorschläge nebeneinander. Die neueste
+Nachricht entscheidet nicht, die Übernahme braucht den gewählten Tag. Lässt sich eine Nachricht mehreren
+Personen, Projekten oder Aufgaben zuordnen, markiert die Rückfrage die Frist als unbestätigt.
+Je mehrdeutiger Nachricht erscheint eine Rückfrage. Hinweise aus nicht mehr lesbaren Quellen entfallen.
+Widersprechen sich zwei gespeicherte Entscheidungen unter derselben Überschrift, tragen Gespräch,
+`recall`, `about_me` und `recall_memories` denselben Hinweis, auch über MCP.
+
+Beim Nachfassen legt das Gespräch Kontakt, Zweck und Wartefrist fest, auf Wunsch auch Deal,
+Ausgangsnachricht, Kanal und Vorlage. Bei gleichnamigen Personen fragt Based nach. Ein vorhandener
+nächster Schritt des Deals wird genannt und bleibt unverändert. Der Entwurf lässt sich bearbeiten oder
+verwerfen. Abwesenheitsnotizen und andere Themen beenden das Warten nicht. Bei einer unklaren Nachricht
+bleibt der Status unbekannt, bis der Nutzer sie als Antwort bestätigt oder ausschließt. Trifft eine Antwort
+nach dem Bearbeiten ein, gilt der Entwurf als veraltet. Based versendet dabei nichts.
+
 Unter „Memory“ lassen sich Titel und einfacher Text ändern. „Open“ öffnet formatierte Inhalte.
 „Forget“ verschiebt die Erinnerung in den Papierkorb, „Undo“ stellt sie wieder her. Sobald das
 Leserecht für einen Beleg entfällt, darf die Erinnerung nicht in den automatischen Kontext gelangen.

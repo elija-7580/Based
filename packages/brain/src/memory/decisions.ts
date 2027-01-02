@@ -17,6 +17,32 @@ export function isStanding(m: MemoryRecord): boolean {
     && normalizedWords(m.title) !== normalizedWords(STYLE_TITLE) && !looksSensitive(m.title + " " + m.body);
 }
 
+/**
+ * A shared heading is not a shared scope. For every own decision or preference with a competing fact under the same
+ * heading, the other entries. Pass only memories the caller may read: a withdrawn source must not appear as a rival.
+ */
+export function competingMemories(memories: readonly MemoryRecord[]): Map<string, MemoryRecord[]> {
+  const topics = new Map<string, MemoryRecord[]>();
+  for (const m of memories.filter(isStanding)) {
+    const key = normalizedWords(m.title);
+    topics.set(key, [...(topics.get(key) ?? []), m]);
+  }
+  const rivals = new Map<string, MemoryRecord[]>();
+  for (const group of topics.values()) {
+    if (new Set(group.map(m => factText(m.body))).size < 2) continue;
+    for (const m of group) rivals.set(m.id, group.filter(other => other.id !== m.id));
+  }
+  return rivals;
+}
+
+const MAX_RIVALS = 3;
+/** One line for a memory hit, the same warning in the app, in recall and over MCP. Empty without a competing entry. */
+export function scopeWarning(rivals: readonly MemoryRecord[] | undefined): string {
+  if (!rivals?.length) return "";
+  const others = rivals.slice(0, MAX_RIVALS).map(m => `${day(m.createdAt)}${oneLine(factText(m.body) || m.title, 160)} (id: ${m.id})`);
+  return "Check the scope before acting. Saved differently under the same heading: " + others.join("; ") + ". The newer date alone does not settle it.";
+}
+
 export const STANDING_CONTEXT_CHARS = 2800;
 const MAX_PREFERENCES = 10, MAX_DECISIONS = 8, NEWEST_DECISIONS = 3, MAX_TITLES = 20;
 
@@ -34,23 +60,14 @@ const day = (at: number | undefined) => (at !== undefined && Number.isFinite(at)
 export function standingContext(input: { memories: readonly MemoryRecord[]; query: string; ranked?: readonly string[]; agent?: boolean }): string {
   const active = input.memories.filter(isStanding).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   if (!active.length) return "";
-  // A shared heading is not a shared scope. Keep competing facts out of the list of instructions,
-  // including when ranking or truncation would otherwise leave just the newest one.
-  const topics = new Map<string, MemoryRecord[]>();
-  for (const m of active) {
-    const key = normalizedWords(m.title);
-    const group = topics.get(key) ?? [];
-    group.push(m);
-    topics.set(key, group);
-  }
-  const uncertain = new Set<MemoryRecord>();
-  for (const group of topics.values()) {
-    if (new Set(group.map(m => factText(m.body))).size > 1) for (const m of group) uncertain.add(m);
-  }
+  // Keep competing facts out of the list of instructions, including when ranking or truncation
+  // would otherwise leave just the newest one.
+  const rivals = competingMemories(active);
+  const uncertain = new Set(active.filter(m => rivals.has(m.id)));
   const own = active.filter(m => !uncertain.has(m));
   const ranked = new Set(input.ranked);
   const match = relevantMemories([...uncertain], input.query, 1)[0] ?? active.find(m => uncertain.has(m) && ranked.has(m.id));
-  const cases = match ? topics.get(normalizedWords(match.title))! : [];
+  const cases = match ? active.filter(m => m === match || rivals.get(match.id)!.includes(m)) : [];
   const clarification = match ? [
     "# Check the scope before acting",
     "These entries may refer to different people, projects or periods. Do not act on them or use them for approval. If still unclear, ask one question: keep the previous decision, accept the change, treat as separate cases, or decide later?",

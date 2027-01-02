@@ -56,9 +56,10 @@ export function approvalText(tool: string, args?: unknown, page?: string): strin
     if (action === "press") return "Wants to press a button once in the front window";
   }
   if (words === "manage commitment") {
-    const input = args as { op?: unknown; choice?: unknown; due?: unknown; sent?: unknown } | undefined;
+    const input = args as { op?: unknown; choice?: unknown; day?: unknown; due?: unknown; sent?: unknown } | undefined;
     if (input?.op === "resolve") {
-      if (input.choice === "accept") return "Wants to move the task to the proposed deadline";
+      if (input.choice === "accept") return "Wants to move the task to the proposed deadline" +
+        (typeof input.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? " " + input.day : "");
       if (input.choice === "keep") return "Wants to keep the current deadline";
       if (input.choice === "separate") return "Wants to keep the two commitments separate";
       if (input.choice === "later") return "Wants to ask about the deadline again tomorrow";
@@ -75,6 +76,9 @@ export function approvalText(tool: string, args?: unknown, page?: string): strin
       return "Wants to " + verb + (Number.isFinite(at) ? (input.op === "follow" ? " for " : " until ") + new Date(at).toLocaleString() : "");
     }
     if (input?.op === "discard") return "Wants to discard the draft and keep the reminder";
+    if (input?.op === "edit") return "Wants to save your draft without sending it";
+    if (input?.op === "details") return "Wants to change the details of the follow-up";
+    if (input?.op === "not_reply") return "Wants to note that these messages are not the reply";
     if (input?.op === "pause") return "Wants to pause the follow-up";
     if (input?.op === "undo") return "Wants to undo the last deadline decision";
     if (input?.op === "answered") return "Wants to mark the follow-up as answered";

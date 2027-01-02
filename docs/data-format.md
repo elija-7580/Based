@@ -607,12 +607,22 @@ Seit 01.01.2027 kann `follow.confirmations` frühere Wartefristen enthalten. Jed
 Beginn und Fälligkeit der bisherigen Frist (`sinceMs`, `dueMs`), den manuell bestätigten Versandzeitpunkt
 (`sentMs`, jeweils Unix-Millisekunden) und optional die `runID` der Bestätigung fest. Erst die Bestätigung
 schreibt den Eintrag und setzt die nächste Frist auf derselben Aufgabe. Ohne Feld gibt es keine erfasste
-Versandbestätigung. Entwürfe und Nachrichtentexte werden hier nicht gespeichert.
+Versandbestätigung. Der Eintrag selbst enthält weder Entwurf noch Nachrichtentext.
 
 Das optionale Feld `follow.discardedAtDueMs` merkt die Fälligkeit der Erinnerung, deren Entwurf ausdrücklich
 verworfen wurde. Ein Zeitwert in Unix-Millisekunden unterdrückt nur den Vorschlag dieser Frist. Die Erinnerung
 bleibt aktiv. Verschieben oder bestätigter Versand entfernt die Markierung. Ohne Feld gilt der bisherige
 Ablauf. Ältere Clients können den Entwurf erneut vorschlagen, aber keinen Versand dadurch bestätigen.
+
+Seit 02.01.2027 kann `follow` weitere optionale Angaben tragen. `purpose` (bis 200 Zeichen), `template`
+(bis 2000 Zeichen) und `channel` (`mail`, `chat`, `other`, offen für weitere Werte) hat der Nutzer selbst
+festgelegt. `deal` ist die ID der Deal-Zeile. `draft` enthält mit `text` (bis 4000 Zeichen) den vom Nutzer
+bearbeiteten Entwurf und mit `sinceMs` den Beginn der Wartefrist, zu der er gehört. In einer späteren Frist
+gilt er nicht mehr. `origin` ist die abgeleitete Kennung der Ausgangsnachricht. `ignored` enthält bis zu
+50 abgeleitete Kennungen von Nachrichten, die laut Nutzer keine Antwort sind. Texte, Betreffzeilen, Absender,
+Adressen und Kontonamen fremder Nachrichten werden weiterhin nicht gespeichert, auch keine Adresse der
+Ausgangsnachricht. Ohne diese Felder gilt der bisherige Ablauf. Es gibt keine Migration. Ältere Clients
+behalten die Felder beim Schreiben bei und zeigen den Standardentwurf.
 
 ### Lesestand des Tagesbriefings · 31.12.2026
 
