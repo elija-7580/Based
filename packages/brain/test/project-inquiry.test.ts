@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { said } from "../src/index.js";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { expect, it } from "vitest";
 import { AgentStore, WorkspaceTools } from "../src/index.js";
@@ -15,12 +16,12 @@ it.each(["Was ist der Stand?", "What did both find?", "Wie weit sind die beiden"
     const team = agents.createSquad({ name: "Studio", leaderID: p.data.lead!.agentID, memberIDs: [member.id] });
     const target = { ...p.data.lead!, squadID: team.id };
     agents.updateProject(p.id, { lead: target });
-    const main = agents.say(text);
+    const main = agents.say(said(text));
     expect(agents.claimRun(main.id, "local")).toBe(true);
     const request = { task: "Prepare report", project_id: p.id };
     expect(await tools.callForRun(main.id, "start_background_task", request)).toMatchObject({ isError: true });
-    expect(() => agents.startBackground(main.id, { squadID: team.id }, request.task, "Report", p.id)).toThrow();
-    const direct = agents.messageProject(p.id, text, target);
+    expect(() => agents.startBackground(main.id, { squadID: team.id }, said(request.task), "Report", p.id)).toThrow();
+    const direct = agents.messageProject(p.id, said(text), target);
     expect(agents.claimRun(direct.id, "local")).toBe(true);
     expect(await tools.callForRun(direct.id, "delegate_task", { agent: member.id, task: "Prepare report" })).toMatchObject({ isError: true });
     expect(agents.runs()).toHaveLength(2);

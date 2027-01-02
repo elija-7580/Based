@@ -8,8 +8,9 @@
 // eines Abos meldet die CLI selbst (`planModels`); bis die Liste da ist, gelten die Stufen Low/Auto/High (BSD-242).
 import { workspaceKey } from "../shell/localWorkspace.js";
 import {
-  AnthropicProvider, CHATGPT_MODELS, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
+  AnthropicProvider, CHATGPT_MODELS, checkRunModel, CLAUDE_PLAN_MODELS, claudePlanAgent, CodexChatEngine, CodingClient, isComputeLevel, ModelEngine, OLLAMA_BASE_URL, OpenAIProvider, RedactingEngine, RedactingProvider, parsePlanModel, planModelBase, planModelValue, planSessionChoice, routeModel,
   type AIProvider, type ChatEngine, type ComputeLevel, type PermissionMode, type PlanEffort, type PlanModel, type PlanModels, type Redactor, type RouteDecision, type RouteTask, type ToolHost, type ToolPolicy,
+  type SessionRun,
 } from "@based/brain";
 import { ProgramSessions, programChoices, type ProgramHost } from "./cliPrograms.js";
 import { serverProvider } from "../ai/serverProvider.js";
@@ -17,6 +18,7 @@ import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import { privacyMask } from "../brain/mask.js";
 import type { SecretStore } from "../shell/secrets.js";
 import { KEY_NEEDS_HTTPS, keyNeedsHttps, loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
+import { sessionRunAt } from "../tasks/runClaims.js";
 import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
@@ -239,6 +241,8 @@ export interface EngineOptions {
   key?: string | undefined;
   /** Chat des Menschen: eine Sitzung über das Abo bekommt die Verbindungen, die am Server liegen. */
   connections?: boolean | undefined;
+  /** Lauf, für den diese App arbeitet: eine Sitzung über das Abo bekommt danach ihre Werkzeuge vom Server. */
+  run?: SessionRun | undefined;
   fetch?: typeof globalThis.fetch | undefined;
   /** Der Server ist mitten in der Antwort weg (`true`) oder wieder da (`false`). */
   onReconnect?: ((waiting: boolean) => void) | undefined;
@@ -1031,7 +1035,13 @@ export class AiConfig {
     return mask ? new RedactingEngine(engine, mask) : engine;
   }
 
+  /** Anbieter und Modelle aus den Regeln für alle gelten auch im Chat und mit eigenem Schlüssel. Wirft `ModelPolicyError`. */
+  private checkRules(choice: ModelChoice) {
+    checkRunModel(undefined, choice.kind === "acp" ? `${choice.model}/auto` : `${choice.kind}/${choice.model}`);
+  }
+
   private async bareEngine(choice: ModelChoice, o: EngineOptions): Promise<ChatEngine> {
+    this.checkRules(choice);
     if (choice.kind === "acp") {
       this.rememberPlan(o.key, choice.ref);
       return this.programSessions.engine(this.programHosts(), choice.ref, o, this.state.settings.disabledPlans);
@@ -1040,13 +1050,13 @@ export class AiConfig {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
       this.rememberPlan(o.key, JSON.stringify([choice.ref, choice.account]));
-      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}) });
+      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}), ...(o.run ? { run: sessionRunAt(o.run, backend.opts.url, syncConfig.get()?.url) } : {}) });
     }
     if (choice.kind === "claude") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
       this.rememberPlan(o.key, JSON.stringify([choice.ref, choice.account]));
-      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
+      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}), ...(o.run ? { run: sessionRunAt(o.run, backend.opts.url, syncConfig.get()?.url) } : {}) });
     }
     let provider = await this.provider(choice, { fetch: o.fetch, onReconnect: o.onReconnect, ownMask: o.ownMask });
     if (o.wrapProvider) provider = o.wrapProvider(provider);
@@ -1068,6 +1078,7 @@ export class AiConfig {
   }
 
   private async bareProvider(choice: ModelChoice, fetch?: typeof globalThis.fetch, onReconnect?: (waiting: boolean) => void): Promise<AIProvider> {
+    this.checkRules(choice);
     if (choice.kind === "acp") throw new Error("Agent programs require a chat session.");
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");

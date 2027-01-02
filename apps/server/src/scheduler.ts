@@ -5,17 +5,19 @@
 // Teil 2: Ist auf dem Server ein Modell eingerichtet (`engine`), führt er wartende Läufe selbst aus – derselbe
 // AgentRunner wie in der App, Lease über den Run-Record (läuft die App zugleich, übernimmt nur einer). Fragen
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
+import { CONNECTIONS_OFF, from, PROJECT_OFF, type Brief } from "@based/brain";
 import { watchRunAccess } from "./run-access.js";
 import { ProjectPlacement, type DeviceProbe } from "./device-placement.js";
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
 import { isToolRequest, readBriefing, AGENT_TYPE, PLAN_TYPE, PROJECT_TYPE, AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
-import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
+import { derivedID, isTaskTracker, parseKey, type StoreChange, type WorkspaceStore } from "@based/core";
 import { RoutineQuota, type RoutineUsage } from "./routine-quota.js";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
 import { adoptHomeTasks, HomeWatch } from "./home-tasks.js";
 import type { EffectLedger } from "./effect-ledger.js";
+import type { ToolRead } from "./tool-reads.js";
 import type { Logger } from "./log.js";
 
 export interface SchedulerOptions {
@@ -34,7 +36,16 @@ export interface SchedulerOptions {
   /** Aktuell aufgelöstes Ziel und aktuelle Berechtigung der zustimmenden Person. */
   effectInput?: (name: string, input: unknown) => unknown;
   runAllowed?: (id: string) => boolean;
-  approverValid?: (runID: string) => boolean;
+  /** Runs what the server does on its own after a change, so that it does not count as a request by whoever made it. */
+  unasked?: (work: () => void) => void;
+  /** Runs what the server writes because of a run in the name of whoever asked for that run. */
+  onBehalf?: <T>(runID: string, work: () => T) => T;
+  /** May the one who agreed allow this tool for this run? */
+  approverValid?: (runID: string, tool: string) => boolean;
+  /** Nobody but the owner had a say in this run or routine. Others never see mail that arrives. */
+  personalRun?: (id: string) => boolean;
+  /** Routines that lost the owner's connections with an update, for a reason nobody can tell any more. Named once. */
+  unclearRoutines?: (ids: readonly string[]) => string[];
   journal?: RoutineJournal;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   /** Teil 2: Engine für Läufe auf dem Server (ohne: Läufe warten auf die App). */
@@ -49,6 +60,7 @@ export interface SchedulerOptions {
   routineUsage?: RoutineUsage;
   /** Can a provider run something right now? Without a yes, requests from Home stay with the app. */
   modelReady?: (() => Promise<boolean>) | undefined;
+  runSources?: RunSources | undefined;
 }
 
 // Keine Rohdaten im Journal. Eine alte Freigabe darf weder für einen anderen Lauf noch geänderte Eingaben gelten.
@@ -62,14 +74,17 @@ function approvalGate(ledger: EffectLedger, { effectInput, approverValid }: Sche
       ledger.record(id, undefined, question.name, scope(run, question));
       return id;
     },
-    claim: (r, q) => !!q.server && approverValid?.(r.id) !== false && ledger.claim(q.server, q.name, scope(r, q)),
+    claim: (r, q) => !!q.server && approverValid?.(r.id, q.name) !== false && ledger.claim(q.server, q.name, scope(r, q)),
     cancel: id => ledger.cancel(id),
     finish: (id, outcome) => ledger.finish(id, outcome),
   };
 }
 
+/** Whose text a run reads, kept by the server (run-access.ts). */
+export interface RunSources { note(runID: string, brief: Brief): void; withhold(runID: string, brief: Brief): boolean[]; personal(runID: string): boolean; computes(runID: string): boolean; readsOthers(read: ToolRead): boolean }
+
 /** Run-Backend direkt über den Server-Store (gleiche Records wie über Sync v2). */
-export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts): AgentRunBackend {
+export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts, sources?: RunSources): AgentRunBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
   const brain = new AgentBrain(agents.store);
   return {
@@ -80,6 +95,11 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
     chatLoad: (id) => a(() => chats.load(id)),
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
+    ...(sources ? {
+      noteSources: (id, brief) => a(() => sources.note(id, brief)), withhold: (id, brief) => a(() => sources.withhold(id, brief)),
+      readsOthers: (_id, input, output) => a(() => sources.readsOthers({ input, output })),
+      limits: id => a(() => sources.personal(id) ? undefined : sources.computes(id) ? CONNECTIONS_OFF : PROJECT_OFF),
+    } : {}),
     briefing: (id, now) => readBriefing(agents.store, id, now),
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
@@ -93,6 +113,16 @@ const EVENTS_PER_TURN = 10;
 
 /** So lange wartet das Beenden auf Projektaufträge; ein Modell, das den Abbruch nicht beachtet, hält es nicht auf. */
 const PROJECT_STOP_MS = 2_000;
+
+/** Shown at a run that only an older app is there to execute. */
+export const APP_TOO_OLD = "Not started: this contains text from someone else, and the Based app that tried is too old to keep your mail and calendar out. Update that app, or let your server run it.";
+/** Why a run ended before it began. Names nobody: everyone who sees the run can read it. */
+export const RUN_NOT_ALLOWED = "Not started. The account that asked for this cannot run agents here. The owner can ask for it in a new run.";
+
+/** Shown for a routine that waits for mail but may not see any. */
+export const ROUTINE_NOT_ALONE = "Not started for new mail. Another account changed this routine, so it runs without your mail. If it should react to mail, create it again.";
+/** Written once into the history of such a routine, where its owner looks when something is missing. */
+export const ROUTINE_UNCLEAR = "Another account created or changed this routine before the last update, so it runs without your personal connections, such as mail and calendar. If it should use them, create it again.";
 
 export class Scheduler {
   private readonly owner: string;
@@ -138,7 +168,7 @@ export class Scheduler {
     this.runRows = new RunRows(store, this.agents, { onError: () => opts.log?.warning("scheduler: run row failed") });
     this.projects = !opts.pinnedOnly && opts.projectModel && opts.ledger ? new BackgroundProjects(this.agents, opts.projectModel, opts.ledger, this.now, opts.log) : undefined;
     this.tasks = opts.engine ? new TaskRowAgents(store, this.agents, {
-      server: true, wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
+      server: true, ...(opts.onBehalf ? { onBehalf: opts.onBehalf } : {}), wake: () => this.wakeRunner(), onError: () => opts.log?.warning("scheduler: task assignment failed"),
     }) : undefined;
     const quota = opts.routineUsage && new RoutineQuota(this.agents, opts.routineUsage, this.now,
       () => this.wakeRunner("quota"), at => this.recheckQuotaAt(at));
@@ -147,7 +177,7 @@ export class Scheduler {
       ? new AgentRunner({
         onChange: () => { if (this.runner) checkAccess(this.runner); },
         replays: opts.replays ?? configuredReplays(opts.log), takePictures: opts.takePictures,
-        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
+        deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts, opts.runSources), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => opts.runAllowed?.(run.id) !== false && (!run.data.placement || this.placement?.ready(run) === true) && this.tasks!.ready(run)
           && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)) && (!quota || quota.ready(run)),
         approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), pathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger, opts) } : {}),
@@ -176,6 +206,34 @@ export class Scheduler {
         this.agents.updateRun(id, { requireOpen: true, status: "cancelled", lease: null, approval: null, resume: null });
       } catch { this.opts.log?.warning("scheduler: could not save revoked run"); }
     }
+  }
+
+  /** A run nobody may start would wait forever without a word. */
+  private closeBlockedRuns() {
+    if (!this.opts.runAllowed || this.store.isReadOnly) return;
+    for (const { id, data } of this.agents.runs()) {
+      if (data.status !== "queued" || data.external || isToolRequest(data) || this.opts.runAllowed(id)) continue;
+      try {
+        this.agents.updateRun(id, { requireOpen: true, status: "cancelled", result: RUN_NOT_ALLOWED, lease: null, approval: null, resume: null });
+      } catch { this.opts.log?.warning("scheduler: could not close a blocked run"); }
+    }
+  }
+
+  private nameUnclearRoutines() {
+    if (!this.opts.unclearRoutines || this.opts.pinnedOnly || this.store.isReadOnly) return;
+    const schedules = new Map(this.agents.schedules().map(s => [s.id, s]));
+    for (const id of this.opts.unclearRoutines([...schedules.keys()])) {
+      this.noteRoutine(schedules.get(id)!, ROUTINE_UNCLEAR, derivedID("routine-unclear", id));
+    }
+  }
+
+  /** An entry in the history of a routine, without a run behind it. */
+  private noteRoutine(s: ReturnType<AgentStore["schedules"]>[number], result: string, entry: string) {
+    try {
+      if (this.store.isReadOnly || this.agents.run(entry)) return;
+      this.agents.createRun({ kind: "schedule", scheduleID: s.id, agentID: s.data.agentID, title: s.name, instructions: from(s.id, s.data.prompt), status: "failed", loopGuard: true, result,
+        ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), ...(s.data.projectID ? { projectID: s.data.projectID } : {}) }, entry);
+    } catch { this.opts.log?.warning("scheduler: could not note a changed routine"); }
   }
 
   private ownedSchedules() {
@@ -209,10 +267,11 @@ export class Scheduler {
     if (this.timer || this.shutdown.signal.aborted) return;
     if (!this.opts.pinnedOnly && !this.store.isReadOnly) this.agents.reconcileDelegations();
     if (this.executes) this.agents.announceDevice();
+    this.nameUnclearRoutines();
     this.routines.prime();
     this.watchCalendars(true);
     const tasks = this.tasks;
-    this.unobserve = this.store.observe((c) => {
+    const react = (c: StoreChange) => {
       if (c.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) {
         this.routines.prime();
         this.watchCalendars();
@@ -235,7 +294,9 @@ export class Scheduler {
         const run = this.agents.run(id);
         if (run && run.data.status !== "running" && !run.data.external && run.data.kind !== "main") this.wakeRunner();
       }
-    });
+    };
+    const unasked = this.opts.unasked ?? ((work: () => void) => work());
+    this.unobserve = this.store.observe(c => unasked(() => react(c)));
     if (tasks && !this.store.isReadOnly) {
       // Replay only the assignment and delivery gaps once, including a crash between the two commits.
       const grants = new Set([this.agents.main(), ...this.agents.agents().map(a => a.data)].flatMap(a =>
@@ -297,6 +358,7 @@ export class Scheduler {
       this.wake = undefined;
       if (!this.shutdown.signal.aborted && !this.store.isReadOnly) {
         this.placement?.refresh();
+        this.closeBlockedRuns();
         void this.runner?.tick(false).catch(() => this.opts.log?.warning("scheduler: queue failed"));
       }
     });
@@ -390,6 +452,7 @@ export class Scheduler {
   async cycle(): Promise<number> {
     if (this.shutdown.signal.aborted) return 0;
     const fired = this.tick();
+    this.closeBlockedRuns();
     const projects = this.cycleProjects();
     if (this.runner && !this.store.isReadOnly) {
       await this.adoptHome();
@@ -415,7 +478,16 @@ export class Scheduler {
   }
 
   mailRules(event: RoutineMailEvent) {
-    return mailFires(this.ownedSchedules(), event);
+    const owned = this.ownedSchedules(), alone = owned.filter(s => this.opts.personalRun?.(s.id) !== false);
+    if (alone.length < owned.length) this.noteKeptFromMail(owned.filter(s => !alone.includes(s)), event);
+    return mailFires(alone, event);
+  }
+
+  /** Once a day for each, and nothing about the message: others can read the history. */
+  private noteKeptFromMail(routines: ReturnType<AgentStore["schedules"]>, event: RoutineMailEvent) {
+    const day = new Date(this.now()).toISOString().slice(0, 10), kept = new Set(mailFires(routines, event).map(fire => fire.routineID));
+    // The message is still being saved in the same database.
+    queueMicrotask(() => { for (const s of routines) if (kept.has(s.id)) this.noteRoutine(s, ROUTINE_NOT_ALONE, derivedID("routine-mail", s.id, day)); });
   }
 
   deliverMail(fire: RoutineFire, attempts = 0) {
