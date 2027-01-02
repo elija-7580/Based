@@ -492,6 +492,7 @@ function start(guest: GuestBoot | undefined) {
   if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => {
     m.setPreUpdateArchive(() => client.exportWorkspace("pre-update"));
     m.setUpdateNotice((text) => client.showNotice(text));
+    m.setSyncAgain(() => client.syncNow());
     m.setRestartCheck(async () => {
       if (meetingHost()?.getState().recording) return "A meeting is being recorded. Stop the recording first.";
       // Jede Ansicht, auch die in der anderen Hälfte und in Tabs im Hintergrund.

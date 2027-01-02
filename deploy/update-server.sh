@@ -38,6 +38,18 @@ LOG="$DIR/update.log"
 # Ein Protokoll, das sich nicht schreiben lässt (Platte voll), darf den Rückweg nicht aufhalten.
 log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2 || true; }
 die() { log "FEHLER: $*"; exit 1; }
+
+# Fortschritt für die Mac-App (apps/desktop/sidecar/server-update/job.sh liest ihn, docs/server-update.md), eine Zeile:
+#   running|done|failed  Schritt  Ausgang  von  nach  Zeit  Grund
+# Ausgang: unchanged (der alte Server lief durch), updated, returned (wieder der alte Stand), down (bitte nachsehen).
+STEP=start OUTCOME=- REASON=- FROM=-
+write_progress() {
+  local file="$DIR/.update-progress"
+  # Volle Platte: das Update zählt, nicht die Anzeige.
+  { echo "$1 $STEP $2 $FROM $COMMIT $(date +%s) $REASON" > "$file.new" && mv -f "$file.new" "$file"; } 2>/dev/null || true
+}
+step() { STEP=$1; write_progress running -; }
+finish_progress() { if [ "$OUTCOME" = updated ]; then write_progress "done" updated; else write_progress failed "$OUTCOME"; fi; }
 dc() { docker compose --project-directory "$DIR" -f "$DIR/docker-compose.yml" "$@"; }
 
 [ "$(id -u)" = 0 ] || die "bitte als root ausführen"
@@ -155,7 +167,7 @@ check_env() {
   [ -f "$tpl" ] || return 0
   for v in $(grep -oE '\$\{[A-Z0-9_]+:\?' "$tpl" | tr -d '${:?' | sort -u); do
     [ "$v" = BASED_DOMAIN ] && continue   # gehört zum mitgelieferten Caddy, nicht zum Dienst
-    grep -q "^$v=." "$DIR/.env" || die "die neue Version braucht $v in $DIR/.env"
+    grep -q "^$v=." "$DIR/.env" || { REASON=settings; die "die neue Version braucht $v in $DIR/.env"; }
   done
   for v in $(sed -n '/^  based:/,/^  [a-z]/p' "$tpl" | grep -oE '^ +[A-Z][A-Z0-9_]+:' | tr -d ' :' | sort -u); do
     grep -qE "^ +$v:" "$DIR/docker-compose.yml" \
@@ -296,7 +308,7 @@ ensure_space() {
   free_gb >/dev/null || die "freier Platz nicht bestimmbar"
   log "nur $(free_gb) GB frei – leere den Docker-Build-Cache"
   docker builder prune -af >/dev/null
-  [ "$(free_gb)" -ge "$MIN_FREE_GB" ] || die "zu wenig Platz: $(free_gb) GB frei, mindestens $MIN_FREE_GB GB nötig"
+  [ "$(free_gb)" -ge "$MIN_FREE_GB" ] || { REASON=space; die "zu wenig Platz: $(free_gb) GB frei, mindestens $MIN_FREE_GB GB nötig"; }
 }
 
 build_and_start() {
@@ -322,32 +334,46 @@ build_and_start() {
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
     docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:before-update" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
     rm -f "$DIR/.update-running"
+    REASON=space
     die "nach dem Build zu wenig oder unbekannter freier Platz (${left:-?} MB) – neues Image verworfen, der alte Server läuft unverändert weiter"
   fi
+  OUTCOME=down
+  step restart
   if ! dc up -d --no-build based backup || ! verify_running || ! install_web; then
     log "Prüfung fehlgeschlagen – gehe zurück auf $old"
     restore_previous "$repo" "$old" before-update
+    OUTCOME=returned
     log "Keine Daten zurückgespielt. Falls nötig, liegt die Sicherung in $BK"
     exit 1
   fi
+  OUTCOME=updated
 }
 
 cmd_update() {
   [[ "$COMMIT" =~ ^[a-f0-9]{40}$ ]] && [ -f "$SOURCE" ] || die "update braucht --commit (volle Git-ID) und --source"
   lock_dir
   local old repo prev_id
+  trap finish_progress EXIT
+  OUTCOME=down
+  step start
   recover_interrupted || true
+  OUTCOME=unchanged
   old=$(deployed_commit)
+  if [[ "$old" =~ ^[a-f0-9]{40}$ ]]; then FROM=$old; fi
+  step start
   log "Update $old → $COMMIT"
   if [ "$old" = "$COMMIT" ] && [ $FORCE = 0 ]; then
     log "Server ist schon auf $COMMIT"
     wait_healthy || die "Server antwortet nicht"
+    OUTCOME=updated
     return 0
   fi
   [ -n "$(dc ps -q based 2>/dev/null)" ] || die "Dienst based läuft nicht – erst von Hand starten (docker compose up -d)"
   repo=$(image_repo) || die "kein unterstütztes Image für based"
   ensure_space
+  step backup
   backup_data
+  step prepare
   ensure_space
 
   rm -rf "$DIR/src.new" && mkdir "$DIR/src.new"
@@ -368,9 +394,11 @@ cmd_update() {
     rm -f "$DIR/.update-running"
     die "neue Quelle konnte nicht installiert werden"
   fi
+  step build
   build_and_start "$repo" "$old"
   rm -f "$DIR/.update-running"
 
+  step clean
   adopt_scripts "$DIR/src.old-$old" "$DIR/src"
 
   docker tag "$repo:before-update" "$repo:prev"
@@ -395,6 +423,7 @@ cmd_update() {
 
 cmd_rollback() {
   lock_dir
+  rm -f "$DIR/.update-progress"
   local old cur repo
   if recover_interrupted; then log "der Stand von vor dem unterbrochenen Update läuft: $(deployed_commit)"; return 0; fi
   old=$(find "$DIR" -maxdepth 1 -name 'src.old-*' -printf '%f\n' | sed 's/^src.old-//' | head -n1)

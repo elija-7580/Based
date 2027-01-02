@@ -44,6 +44,7 @@ import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { BackupStatusRow } from "./BackupStatusRow.js";
+import { ServerUpdateRow } from "./ServerUpdateRow.js";
 import { AccountGroup } from "./AccountGroup.js";
 import { useTwoFactorSetup } from "./TwoFactorSetup.js";
 import { sessionKey } from "./SignInSecurity.js";
@@ -416,6 +417,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       {/* Stand der Sicherungen (26.12.2026): gleich unter der Verbindung, damit ein Fehlschlag auffällt. Der eigene lokale
           Server zeigt seine Sicherungen unter „This computer“. */}
       {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
+      {saved && !ownLocal && !isMemberSession(saved) && isTauri() ? <ServerUpdateRow /> : null}
       {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => { setKnown({ session: sessionKey(from), info }); setAccountRevision((n) => n + 1); }} denied={denied}
         onSession={async (token) => {
           // Die Antwort gilt der Anmeldung, aus der heraus gefragt wurde: nicht zu einem getrennten Server zurückkehren und
@@ -753,6 +755,7 @@ function UpdatesSection() {
         <BasedButton label="Check for updates…" busy={busy} onClick={() => { setBusy(true); void checkForUpdates({ interactive: true }).finally(() => setBusy(false)); }} />
       </Row>
       <Switch label="Check automatically" description="At startup and every few hours." value={auto} onChange={(on) => autoUpdatePref.set(on)} labelPosition="start" labelSpacing="spread" width="100%" />
+      <ServerUpdateRow />
     </Group>
   );
 }

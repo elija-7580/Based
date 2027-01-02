@@ -24,7 +24,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { isGuest } from "../shell/guest.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
-import { SYNC_LABEL } from "../shell/syncText.js";
+import { syncLabel } from "../shell/syncText.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
 const UxUpgradeDemo = sidePart("UX demo", () => import("./settings/uxDemo/UxUpgradeDemo.js").then((m) => m.UxUpgradeDemo));
 import { LinkRows } from "./settings/parts.js";
@@ -216,7 +216,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   );
 
   const phoneHints: Record<string, string> = narrow ? {
-    sync: isGuest() ? "Shared link" : SYNC_LABEL[state.status.state],
+    sync: isGuest() ? "Shared link" : syncLabel(state.status),
     connections: "Mail & calendar",
   } : {};
   // Wer von einem anderen Schirm hierher geführt wurde („Set up a model“ im Chat), kommt in der iPhone-App dorthin zurück.

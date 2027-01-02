@@ -23,7 +23,7 @@ import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } fro
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { clockSkewText } from "../screens/settings/clockSkew.js";
-import { SYNC_LABEL, syncText } from "../shell/syncText.js";
+import { serverRestarting, SYNC_LABEL, syncLabel, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
@@ -696,7 +696,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Wer mit eigenem Zugang da ist, hat keinen Link geöffnet.
   const guestLabel = memberServer ? "Shared with you" : "Shared link";
   const waitingForServer = status.unsent && status.sync === "syncing";
-  const statusLabel = guest && status.state === "memory" ? (waitingForServer ? SYNC_LABEL.syncing : guestLabel) : SYNC_LABEL[status.state];
+  const statusLabel = guest && status.state === "memory" ? (waitingForServer ? SYNC_LABEL.syncing : guestLabel) : syncLabel(status);
   const syncLines = syncDetails(status, syncConfig.get()?.url, isGuest());
   const syncStatus = (
     <div className="synced t-meta" data-testid="sync-status" data-state={status.state} data-sync={status.sync ?? status.state} data-assets={assetsLabel(status.assets) || undefined}
@@ -704,7 +704,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
       onClick={guest ? undefined : () => onNavigate({ name: "settings", page: "sync" })}
       onKeyDown={guest ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
-      <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
+      <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" && !serverRestarting(status) || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
       <span className="synced-text">
         {statusLabel}
         {status.assets ? <span data-testid="sync-assets"> · {assetsLabel(status.assets)}</span> : null}

@@ -23,6 +23,12 @@ let tell: ((message: string) => void) | undefined;
 export function setUpdateNotice(show: ((message: string) => void) | undefined): void {
   tell = show;
 }
+/** Nach einem Server-Update gleich wieder abgleichen, statt auf den nächsten Versuch zu warten (main.tsx: `client.syncNow`). */
+let sync: (() => unknown) | undefined;
+export function setSyncAgain(now: (() => unknown) | undefined): void {
+  sync = now;
+}
+export const syncAgain = () => void sync?.();
 export const updateNotice = (message: string) => tell?.(message);
 export const readyToRestart = async (): Promise<string | true> => (await restartCheck?.()) ?? true;
 
