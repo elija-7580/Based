@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -62,6 +63,9 @@ import kotlinx.coroutines.launch
 @Stable
 class Dictation(private val context: Context, private val scope: CoroutineScope) {
     var on by mutableStateOf(false)
+        private set
+    /** Words may still come: from the start until the last one is there, also after the button ended it. */
+    var open by mutableStateOf(false)
         private set
     /** Why it does not listen. `locked`: only the settings of Android help. */
     var fault by mutableStateOf<String?>(null)
@@ -93,6 +97,7 @@ class Dictation(private val context: Context, private val scope: CoroutineScope)
         wrote = text
         this.put = put
         on = true
+        open = true
         heard = SystemClock.uptimeMillis()
         failures = 0
         rehearsed(context)?.let { rehearse(it); return }
@@ -110,6 +115,7 @@ class Dictation(private val context: Context, private val scope: CoroutineScope)
     fun stop() {
         turn++
         on = false
+        open = false
         wrote = null
         put = null
         clock?.cancel()
@@ -275,7 +281,7 @@ fun DictateButton(shell: Shell, dictation: Dictation, now: () -> Pair<String, In
         shell.haptics.play(if (dictation.on) Haptics.Kind.Soft else Haptics.Kind.Medium)
         val may = Dictation.rehearsed(context) != null || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (dictation.on || may) go() else allowed.launch(Manifest.permission.RECORD_AUDIO)
-    }.semantics { contentDescription = if (dictation.on) "Stop dictating" else "Dictate"; testTag = "dictate" }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) {
+    }.semantics { contentDescription = if (dictation.on) "Stop dictating" else "Dictate"; if (dictation.open && !dictation.on) stateDescription = "Finishing"; testTag = "dictate" }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) {
         Box(Modifier.size(36.dp).background(if (dictation.on) palette.danger else Color.Transparent, CircleShape), Alignment.Center) {
             SignView("mic", size = 21.dp, color = if (dictation.on) palette.ground else palette.text)
         }

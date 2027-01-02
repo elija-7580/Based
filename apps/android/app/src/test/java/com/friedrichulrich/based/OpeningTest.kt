@@ -43,6 +43,18 @@ class OpeningTest {
         assertNotEquals(note, opened("quick-note"))
     }
 
+    /** With a session behind its name, a note is the same one for as long as that lasts, and no longer. */
+    @Test fun aNoteIsBoundToItsSession() {
+        val first = opened("quick-note:a")
+        assertEquals(first, opened("quick-note:a", "New note"))
+        val second = opened("quick-note:b")
+        assertNotEquals(first, second)
+        val handover = opened("quick-note-handover:b")
+        assertNotEquals(second, handover)
+        // Back in the note: what was on its way before doesn't count there any more.
+        assertNotEquals(second, opened("quick-note:b"))
+    }
+
     @Test fun aDialogStaysItselfOnItsNextPageAndUnderACover() {
         val first = opened("m12")
         assertEquals(first, opened("m12:1"))

@@ -28,6 +28,10 @@ class ScanTest {
         return ScanPage(folder.newFile(name).apply { writeBytes(bytes) }, width, height)
     }
 
+    /** The whole picture a page was cut out of. */
+    private fun whole(name: String) = ScanWhole(folder.newFile(name).apply { writeBytes(ByteArray(9)) }, 3000, 4000)
+    private fun page(name: String, whole: ScanWhole) = page(name).let { ScanPage(it.file, it.width, it.height, whole) }
+
     private fun pdf(vararg pages: ScanPage) = ByteArrayOutputStream().also { ScanPdf.write(pages.toList(), it) }.toByteArray()
     /** One letter for each byte. */
     private fun ByteArray.plain() = toString(Charsets.ISO_8859_1)
@@ -167,6 +171,39 @@ class ScanTest {
         scan.done(scan.begin(Scan.Work.Pdf)!!)
         assertFalse(scan.open); assertNull(scan.work)
         assertEquals(emptyList<File>(), listOf(one, two).map { it.file }.filter { it.exists() })
+    }
+
+    // Its corners
+
+    @Test fun aPageCutAgainKeepsItsWholePicture() {
+        val picture = whole("whole.jpg"); val one = page("one.jpg", picture); val two = page("two.jpg")
+        val scan = scan(one, two)
+        scan.aim(0)
+        val better = page("better.jpg", picture)
+        assertTrue(scan.add(scan.begin(Scan.Work.Page)!!, better))
+        assertEquals(listOf(better, two), scan.pages); assertFalse(one.file.exists()); assertTrue(picture.file.exists())
+        scan.remove(0)
+        assertFalse(better.file.exists()); assertFalse(picture.file.exists()); assertTrue(two.file.exists())
+    }
+
+    @Test fun aPageTakenOnceMoreTakesItsOldPictureAway() {
+        val before = whole("before.jpg"); val after = whole("after.jpg")
+        val scan = scan(page("one.jpg", before))
+        scan.aim(0)
+        assertTrue(scan.add(scan.begin(Scan.Work.Page)!!, page("two.jpg", after)))
+        assertFalse(before.file.exists()); assertTrue(after.file.exists())
+        scan.done(scan.begin(Scan.Work.Pdf)!!)
+        assertFalse(after.file.exists())
+    }
+
+    @Test fun aLateCutComesToNoOtherScan() {
+        val picture = whole("whole.jpg"); val scan = scan(page("one.jpg", picture))
+        scan.aim(0)
+        val mine = scan.begin(Scan.Work.Page)!!
+        scan.drop()
+        assertFalse(picture.file.exists())
+        val late = page("late.jpg", picture)
+        assertFalse(scan.add(mine, late)); assertFalse(late.file.exists()); assertTrue(scan.pages.isEmpty())
     }
 
     @Test fun withoutAPageThereIsNoScan() {

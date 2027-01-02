@@ -4,8 +4,12 @@ package com.friedrichulrich.based.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +44,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.ScanCorners
 import com.friedrichulrich.based.ScanPage
 import com.friedrichulrich.based.ScanPdf
+import com.friedrichulrich.based.ScanWhole
 import com.friedrichulrich.based.Shell
 import java.io.File
 import java.io.IOException
@@ -91,14 +97,21 @@ class Scan {
 
     /** False for a page nobody waits for any more. Its picture is gone then. */
     fun add(mine: Int, page: ScanPage): Boolean {
-        if (mine != turn) { page.file.delete(); return false }
+        if (mine != turn) { clear(page); return false }
         val at = again
         val old = at?.let(pages::getOrNull)
         pages = if (old == null) pages + page else pages.mapIndexed { index, one -> if (index == at) page else one }
-        old?.file?.delete()
+        old?.let(::clear)
         again = null
         work = null
         return true
+    }
+
+    /** A page that is not among the others any more. Its whole picture stays as long as another cut of it is there. */
+    private fun clear(page: ScanPage) {
+        page.file.delete()
+        val whole = page.whole?.file ?: return
+        if (pages.none { it.whole?.file == whole }) whole.delete()
     }
 
     /** The work ended without a result. The pages stay. */
@@ -119,7 +132,7 @@ class Scan {
         val page = pages.getOrNull(at)
         if (work != null || page == null) return
         pages = pages - page
-        page.file.delete()
+        clear(page)
         say(null)
         if (pages.isEmpty()) drop()
     }
@@ -132,8 +145,9 @@ class Scan {
         turn++
         job?.cancel()
         job = null
-        pages.forEach { it.file.delete() }
+        val gone = pages
         pages = emptyList()
+        gone.forEach(::clear)
         again = null
         work = null
         open = false
@@ -143,20 +157,41 @@ class Scan {
 
 /** What is scanned waits here. MainActivity empties it at the start, when no form is open yet. */
 internal fun scanFolder(context: Context) = File(context.cacheDir, "scan")
+private fun fresh(shell: Shell, kind: String) = File(scanFolder(shell.context), UUID.randomUUID().toString() + kind)
 
 /** A picture of the camera becomes a page. The picture itself goes in any case, and with it what the camera wrote about the place. */
 internal fun Scan.read(shell: Shell, shot: File) {
     val mine = begin(Scan.Work.Page) ?: run { shot.delete(); return }
     job = shell.scope.launch {
-        val file = File(scanFolder(shell.context), UUID.randomUUID().toString() + ".jpg")
+        val file = fresh(shell, ".jpg")
+        val whole = fresh(shell, ".jpg")
         var kept = false
         try {
-            val (width, height) = withContext(Dispatchers.IO) { page(shot, file) }
-            kept = add(mine, ScanPage(file, width, height))
+            kept = add(mine, withContext(Dispatchers.IO) { page(shot, whole, file) })
             if (kept) shell.haptics.play(Haptics.Kind.Success)
         } catch (stop: CancellationException) { throw stop }
         catch (_: Exception) { if (fail(mine, "Page $next could not be read. Scan again.")) shell.haptics.play(Haptics.Kind.Error) }
-        finally { shot.delete(); if (!kept) file.delete() }
+        finally { shot.delete(); if (!kept) { file.delete(); whole.delete() } }
+    }
+}
+
+/** Cuts a page out of its whole picture once more, where the corners are now. If that fails, the page stays as it was. */
+internal fun Scan.adjust(shell: Shell, page: ScanPage, corners: ScanCorners) {
+    val whole = page.whole ?: return
+    val at = pages.indexOf(page)
+    if (at < 0 || work != null || corners == page.corners) return
+    aim(at)
+    val mine = begin(Scan.Work.Page) ?: return
+    job = shell.scope.launch {
+        val file = fresh(shell, ".jpg")
+        var kept = false
+        try {
+            val (width, height) = withContext(Dispatchers.IO) { val image = upright(whole.file); try { cut(image, corners, file) } finally { image.recycle() } }
+            kept = add(mine, ScanPage(file, width, height, whole, corners))
+            if (kept) shell.haptics.play(Haptics.Kind.Success)
+        } catch (stop: CancellationException) { throw stop }
+        catch (_: Exception) { if (fail(mine, "Page ${at + 1} could not be adjusted. Try again.")) shell.haptics.play(Haptics.Kind.Error) }
+        finally { if (!kept) file.delete() }
     }
 }
 
@@ -165,7 +200,7 @@ internal fun Scan.send(shell: Shell, way: Upload) {
     val all = pages
     val mine = (if (all.isEmpty()) null else begin(Scan.Work.Pdf)) ?: return
     job = shell.scope.launch {
-        val file = File(scanFolder(shell.context), UUID.randomUUID().toString() + ".pdf")
+        val file = fresh(shell, ".pdf")
         try {
             try { withContext(Dispatchers.IO) { file.outputStream().buffered().use { ScanPdf.write(all, it) } } }
             catch (_: IOException) { throw Fault("The scan could not be saved as a PDF. Try again.") }
@@ -178,29 +213,53 @@ internal fun Scan.send(shell: Shell, way: Upload) {
     }
 }
 
-/** Upright, no larger than it needs to be, and its size. */
-private fun page(shot: File, to: File): Pair<Int, Int> {
-    val image = try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(shot)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            // The PDF doesn't know the colours of a single camera.
-            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-            val (width, height) = ScanPdf.fit(info.size.width, info.size.height)
-            decoder.setTargetSize(width, height)
-        }
-    } catch (_: OutOfMemoryError) { throw IOException("No memory for this page.") }
+/** The whole picture of the camera and the page in it, which is all of it at first. */
+private fun page(shot: File, whole: File, to: File): ScanPage {
+    val image = upright(shot)
     try {
-        to.parentFile?.mkdirs()
-        if (!to.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 65, it) }) throw IOException("No room for this page.")
-        return image.width to image.height
+        keep(image, whole, 90)
+        val (width, height) = cut(image, ScanCorners.Full, to)
+        return ScanPage(to, width, height, ScanWhole(whole, image.width, image.height))
     } finally { image.recycle() }
 }
 
-/** The pages as they will be in the PDF, large enough to see whether they can be read. Nothing is cut off and nothing is sent from
- *  here: "Add PDF" puts it into the form. `take` opens the camera, for one of the pages or for a new one. */
+/** A picture as one holds it, no larger than it needs to be. */
+private fun upright(from: File): Bitmap = try {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(from)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        // The PDF doesn't know the colours of a single camera.
+        decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+        val (width, height) = ScanWhole.fit(info.size.width, info.size.height)
+        decoder.setTargetSize(width, height)
+    }
+} catch (_: OutOfMemoryError) { throw IOException("No memory for this page.") }
+
+/** The page between four corners, drawn flat, and its size. */
+internal fun cut(image: Bitmap, corners: ScanCorners, to: File): Pair<Int, Int> {
+    val (width, height) = corners.size(image.width, image.height)
+    val (wide, high) = width.toFloat() to height.toFloat()
+    val flat = Matrix()
+    if (!flat.setPolyToPoly(corners.points(image.width, image.height), 0, floatArrayOf(0f, 0f, wide, 0f, wide, high, 0f, high), 0, 4)) throw IOException("These corners are no page.")
+    val page = try { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) } catch (_: OutOfMemoryError) { throw IOException("No memory for this page.") }
+    try {
+        Canvas(page).apply { drawColor(Color.WHITE); drawBitmap(image, flat, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)) }
+        keep(page, to, 65)
+        return width to height
+    } finally { page.recycle() }
+}
+
+private fun keep(image: Bitmap, to: File, quality: Int) {
+    to.parentFile?.mkdirs()
+    if (!to.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, quality, it) }) throw IOException("No room for this page.")
+}
+
+/** The pages as they will be in the PDF, large enough to see whether they can be read. Only corners set by hand cut anything off, and nothing is
+ *  sent from here: "Add PDF" puts it into the form. `take` opens the camera, for one of the pages or for a new one. */
 @Composable
 internal fun ScanSheet(shell: Shell, scan: Scan, take: (Int?) -> Unit, add: () -> Unit) {
     var leaves by remember { mutableStateOf(false) }
+    /** The page whose corners are being moved. */
+    var trims by remember { mutableStateOf<ScanPage?>(null) }
     val pages = scan.pages
     val idle = scan.work == null
     val list = rememberLazyListState()
@@ -209,7 +268,7 @@ internal fun ScanSheet(shell: Shell, scan: Scan, take: (Int?) -> Unit, add: () -
     LaunchedEffect(pages.size) { if (pages.size > before[0]) list.animateScrollToItem(pages.lastIndex); before[0] = pages.size }
     Choose("Scan", scan::drop, { if (scan.pages.isEmpty()) scan.drop() else leaves = true }) {
         LazyColumn(Modifier.weight(1f, false).fillMaxWidth().semantics { testTag = "scan" }, list, PaddingValues(horizontal = Margin, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            itemsIndexed(pages, { _, page -> page.file.name }) { index, page -> PageView(page, index, pages.size, idle, { take(index) }) { shell.haptics.play(Haptics.Kind.Light); scan.remove(index) } }
+            itemsIndexed(pages, { _, page -> page.file.name }) { index, page -> PageView(page, index, pages.size, idle, { take(index) }, { trims = page }) { shell.haptics.play(Haptics.Kind.Light); scan.remove(index) } }
             if (pages.isNotEmpty()) item("note") { Words("The pages are saved as pictures, so their text can’t be searched or copied.", Modifier.padding(horizontal = 4.dp), Type.foot, palette.quiet) }
         }
         Column(Modifier.padding(horizontal = Margin).padding(top = 10.dp, bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
@@ -222,22 +281,23 @@ internal fun ScanSheet(shell: Shell, scan: Scan, take: (Int?) -> Unit, add: () -
             }
         }
     }
+    trims?.let { page -> page.whole?.let { whole -> ScanCornerSheet(page, whole, { trims = null }) { corners -> trims = null; scan.adjust(shell, page, corners) } } }
     if (leaves) Question("Discard scan?", "The pages you scanned will be deleted.", "Discard", true, "Keep") { leaves = false; if (it) scan.drop() }
 }
 
 /** Two buttons next to each other, with large text one above the other. */
 @Composable
-private fun Buttons(content: @Composable (Modifier) -> Unit) =
+internal fun Buttons(content: @Composable (Modifier) -> Unit) =
     if (largeText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.fillMaxWidth()) }
     else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier.weight(1f)) }
 
 @Composable
-private fun PageView(page: ScanPage, index: Int, count: Int, enabled: Boolean, again: () -> Unit, remove: () -> Unit) {
+private fun PageView(page: ScanPage, index: Int, count: Int, enabled: Boolean, again: () -> Unit, adjust: () -> Unit, remove: () -> Unit) {
     val picture by produceState<ImageBitmap?>(null, page.file) { value = withContext(Dispatchers.IO) { runCatching { page.file.readBytes() }.getOrNull()?.let { small(it, 2400) } } }
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Words("Page ${index + 1} of $count", Modifier.weight(1f).semantics { heading() }, Type.sub.semi())
-            MenuBox({ listOf(Entry("Scan again", "camera", pick = again), Entry("Remove page", "trash", danger = true, pick = remove)) }) { open -> SignButton("ellipsis", "Options for page ${index + 1}", color = palette.quiet, enabled = enabled, act = open) }
+            MenuBox({ listOfNotNull(Entry("Scan again", "camera", pick = again), if (page.whole != null) Entry("Adjust corners", "crop", pick = adjust) else null, Entry("Remove page", "trash", danger = true, pick = remove)) }) { open -> SignButton("ellipsis", "Options for page ${index + 1}", color = palette.quiet, enabled = enabled, act = open) }
         }
         // What is on it has no words, and its name stands above.
         Box(Modifier.fillMaxWidth().aspectRatio(page.width.toFloat() / page.height).clip(RoundedCornerShape(14.dp)).background(palette.well), Alignment.Center) {

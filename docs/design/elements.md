@@ -758,10 +758,15 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
 - Beim Diktieren endet Android nach jedem Satz und fängt für Based gleich wieder an; nach zehn Sekunden Stille hört es auf, am iPhone nach dreißig.
 - An einem Feld in einem Blatt (`dictate`) steht dasselbe Mikrofon wie im Chat rechts unter dem Feld, der Fehler links daneben. Es holt keine Tastatur. Beim Zuhören sagt ein leeres Feld „Listening…“.
-  „Save“, „Send“ und Schließen beenden es. Was danach noch käme, gilt nicht mehr, auch wenn dasselbe Blatt neu geöffnet wird.
+  „Save“, „Send“ und Knöpfe mit `waits` („Give to main agent…“) sind grau, bis nach dem Stopp das letzte Wort da ist, TalkBack sagt dazu am Mikrofon „Finishing“. Grau sind sie auch,
+  während eine Datei unterwegs ist. Schließen beendet das Diktat. Was danach noch käme, gilt nicht mehr, auch wenn dasselbe Blatt neu geöffnet wird.
 - „Scan document“ (Art `attach` mit `scan`, `ui/FormScan.kt`) öffnet die Kamera-App für eine Seite und danach das Blatt „Scan“: die Seiten untereinander in voller Breite, „Page 1 of 2“ mit Menü
-  („Scan again“, „Remove page“), unten „Add page“ (`SoftButton`) und „Add PDF“ (`MainButton`), bei großer Schrift untereinander. Zurück und Wegwischen fragen „Discard scan?“.
-  Based schneidet nichts ab und sagt, dass der Text im PDF nicht durchsuchbar ist. Nach einem Fehler bleiben die Seiten.
+  („Scan again“, „Adjust corners“, „Remove page“), unten „Add page“ (`SoftButton`) und „Add PDF“ (`MainButton`), bei großer Schrift untereinander. Zurück und Wegwischen fragen „Discard scan?“.
+  Based schneidet von selbst nichts ab und sagt, dass der Text im PDF nicht durchsuchbar ist. Nach einem Fehler bleiben die Seiten.
+- „Adjust corners“ (`ui/ScanCornerSheet.kt`) zeigt das ganze Bild der Seite mit vier blauen Griffen (22 dp, Ziel 48 dp), außerhalb der Ecken abgedunkelt, darunter „Reset“ (`SoftButton`) und „Done“ (`MainButton`).
+  Ein Zug nimmt die nächste Ecke, TalkBack verschiebt sie mit „Move left/right/up/down“. Die Seite im Scan-Blatt ist die Vorschau. Das ganze Bild bleibt, bis das PDF hinzugefügt oder der Scan verworfen ist.
+- Ein Foto, das nicht in der Notiz ankam, steht in der nächsten Schnellnotiz desselben Workspaces unter „Add a photo or file“: Vorschau (56 dp), „A photo you took wasn’t added. Is it for this note?“,
+  „Delete photo“ und „Add photo“ (beide `SoftButton`, „Save“ bleibt der einzige Hauptknopf). Ohne Antwort wird nichts angehängt.
 - Anmeldungen bei Google und anderen öffnen den Browser. Sobald man zurück ist, fragt Based nach, ob es geklappt hat.
 - Geprüft: `apps/android/app/src/androidTest`; was das Web beschreibt, prüfen dieselben Specs wie fürs iPhone. Farben: `Look.kt`, geprüft gegen `tokens.json`.
 

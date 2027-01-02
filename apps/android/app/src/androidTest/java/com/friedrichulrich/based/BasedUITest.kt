@@ -7,9 +7,11 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
@@ -31,6 +33,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import com.friedrichulrich.based.model.Reader
+import com.friedrichulrich.based.ui.cut
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.regex.Pattern
@@ -44,6 +47,8 @@ import org.junit.runner.RunWith
 /** A sheet of paper in the pictures of the camera that stands in for a real one. */
 private const val WIDE = 900
 private const val HIGH = 1273
+/** So many points at the edge of a page don't count: they are half paper and half table. */
+private const val RIM = 8
 
 /**
  * Taps through the installed app like a person: the same walks as on the iPhone (apps/mobile/ios/UITests), over the same
@@ -1320,12 +1325,14 @@ class BasedUITest {
         inside { it.note() }
         press("dictate", "the microphone")
         check(find("Check the invoice and file it under Atlas", 10) != null, "The words are not in the note")
+        check(enabled("form-save") == false && enabled("form-give") == false, "The note can be saved or given away while it is listening")
         photo("126a-note-listening")
         press("dictate", "the microphone")
         check(wait(By.desc("Dictate")) != null, "It goes on listening")
+        check(enabled("form-save") == true && enabled("form-give") == true, "The note stays locked after the last word")
 
         val hands = InstrumentationRegistry.getInstrumentation()
-        val camera = Camera("Invoice 7319", "Delivery 4817", "Too late")
+        val camera = Camera("Invoice 7319", "Delivery 4817", "Too late", "Too late", "Too late")
         hands.addMonitor(camera)
         try {
             press("form-attach", "Add a photo or file")
@@ -1337,6 +1344,28 @@ class BasedUITest {
             check(find("Page 2 of 2", 10) != null, "The second page is missing")
             pause(1.0)
             photo("126c-note-scan")
+
+            // One corner is moved by hand. The page is cut anew, and the whole picture is there to do it again.
+            tap(find("Options for page 2"), "the menu of the second page")
+            row("Adjust corners")
+            check(wait(id("corner-0")) != null, "No corners to move")
+            check(enabled("corners-reset") == false, "There is something to reset before anything was moved")
+            wait(id("corner-0"))?.visibleCenter?.let { device.drag(it.x, it.y, it.x + 160, it.y + 160, 40) }
+            pause(1.0)
+            check(enabled("corners-reset") == true, "The corner did not move")
+            photo("126g-note-scan-corners")
+            press("corners-done", "Done")
+            check(gone(id("corner-0")) && find("Page 2 of 2", 10) != null, "The page is gone with its corners")
+            pause(1.0)
+            photo("126h-note-scan-cut")
+            tap(find("Options for page 2"), "the menu of the second page")
+            row("Adjust corners")
+            check(wait(id("corners-reset")) != null && enabled("corners-reset") == true, "The corners are forgotten")
+            press("corners-reset", "Reset")
+            press("corners-done", "Done")
+            check(find("Page 2 of 2", 10) != null, "The page does not come back whole")
+            pause(1.0)
+
             press("scan-add", "Add PDF")
             check(find("couldn’t be added", 10) != null, "Nobody says that the PDF did not arrive")
             check(find("Page 2 of 2") != null, "The pages are gone with the failure")
@@ -1351,15 +1380,107 @@ class BasedUITest {
             check(gone(id("scan-add")), "The scan stays open")
             check(find("Check the invoice and file it under Atlas") != null, "The note is gone with the scan")
 
-            // The same note is closed and opened once more while the camera is still open.
-            camera.meanwhile = { shell().let { it.store.take("form", null); it.note() } }
-            press("form-attach", "Add a photo or file")
-            row("Scan document")
-            pause(3.0)
-            check(seen(id("scan-page")) == null, "A page reached a note it was not taken for")
-            check(wait(id("form-text")) != null && seen(By.textContains("Atlas")) == null, "The note opened once more still has the old words")
+            // While the camera is still open the same note is closed and opened once more, or another session or sheet takes its place.
+            for (next in listOf("quick-note:a", "quick-note:b", "quick-note-handover:a")) {
+                inside { it.store.take("form", null); it.note() }
+                pause(1.0)
+                camera.meanwhile = { shell().let { if (next == "quick-note:a") it.store.take("form", null); it.note(next) } }
+                press("form-attach", "Add a photo or file")
+                row("Scan document")
+                pause(3.0)
+                check(seen(id("scan-page")) == null, "A page reached $next, which it was not taken for")
+                check(wait(id("form-text")) != null && seen(By.textContains("Atlas")) == null, "$next still has the old words")
+                check(enabled("form-save") == true, "$next waits for a page of another sheet")
+            }
             photo("126f-note-again")
         } finally { hands.removeMonitor(camera) }
+
+        // The sheet changes while one still speaks. The rest is not for the new one.
+        inside { it.store.take("form", null); it.note() }
+        pause(1.0)
+        wait(id("dictate"))?.visibleCenter?.let { device.click(it.x, it.y) }
+        inside { it.note("quick-note-handover:a") }
+        pause(2.0)
+        check(wait(id("form-text")) != null && seen(By.textContains("Atlas")) == null, "Words reached a sheet they were not spoken for")
+        check(wait(By.desc("Dictate")) != null && enabled("form-save") == true, "The new sheet waits for words of the old one")
+    }
+
+    /**
+     * A photo that never arrived is offered where it may belong, and put nowhere by itself. The workspace doesn't know this note, so
+     * no photo arrives here. That Android ends Based while the camera is open is not tried: ShotsTest reads the folder anew instead.
+     */
+    @Test fun notePhoto() {
+        device.executeShellCommand("pm grant ${context.packageName} android.permission.CAMERA")
+        launch()
+        check(shell().bars?.room != null, "The workspace has no sign, so no photo can wait for it")
+        val folder = File(context.cacheDir, "shots")
+        fun left() = folder.list().orEmpty().size
+        fun offered() = wait(id("form-shot-add")) != null
+        fun hidden(): Boolean { pause(1.5); return seen(id("form-shot-add")) == null }
+        // One of another workspace.
+        inside { it.shots.begin("another", "quick-note:a", "attach").outputStream().use { to -> paper("Not yours").compress(Bitmap.CompressFormat.JPEG, 80, to) } }
+        inside { it.note() }
+        check(wait(id("form-attach")) != null && hidden(), "A photo of another workspace is offered")
+
+        val hands = InstrumentationRegistry.getInstrumentation()
+        val camera = Camera("Whiteboard 2201", "Receipt 5530")
+        hands.addMonitor(camera)
+        try {
+            press("form-attach", "Add a photo or file")
+            row("Take photo")
+            check(find("couldn’t be added", 10) != null, "Nobody says that the photo did not arrive")
+            check(offered(), "The photo is gone with the failure")
+            check(enabled("form-save") == true && enabled("form-give") == true, "The note stays locked after the failure")
+            photo("126i-note-photo-left")
+
+            inside { it.note("quick-note-handover:a") }
+            check(hidden(), "The handover offers a photo of the note")
+
+            // Another note opens while the camera is still open. It gets the question and not the photo.
+            inside { it.note("quick-note:b") }
+            check(offered(), "The next note does not offer the photo")
+            camera.meanwhile = { shell().note("quick-note:c") }
+            press("form-attach", "Add a photo or file")
+            row("Take photo")
+            check(offered(), "The photo is lost with the note it was taken for")
+            check(seen(By.textContains("couldn’t be added")) == null, "The photo was put into another note by itself")
+            check(left() == 3, "${left()} photos are kept instead of 3")
+            press("form-shot-add", "Add photo")
+            check(find("couldn’t be added", 10) != null && offered(), "The photo is gone with the second failure")
+            photo("126j-note-photo-again")
+        } finally { hands.removeMonitor(camera) }
+
+        press("form-shot-delete", "Delete photo")
+        check(offered(), "The older photo went with the newer one")
+        press("form-shot-delete", "Delete photo")
+        check(hidden(), "A deleted photo is still offered")
+        check(left() == 1, "${left()} photos are kept instead of the one of the other workspace")
+        inside { it.shots.only(it.bars?.room.orEmpty()) }
+        check(left() == 0, "The photo of the other workspace stays on the phone")
+    }
+
+    /** What lies crooked on a dark table is a white page when it is cut out at its corners. */
+    @Test fun scanCut() {
+        val table = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888)
+        val corners = ScanCorners(listOf(ScanSpot(0.2f, 0.1f), ScanSpot(0.8f, 0.2f), ScanSpot(0.9f, 0.9f), ScanSpot(0.1f, 0.8f)))
+        Canvas(table).run {
+            drawColor(Color.BLACK)
+            val sheet = Path().apply { corners.at.forEachIndexed { at, spot -> if (at == 0) moveTo(spot.x * WIDE, spot.y * HIGH) else lineTo(spot.x * WIDE, spot.y * HIGH) }; close() }
+            drawPath(sheet, Paint().apply { color = Color.WHITE })
+        }
+        val file = File(context.cacheDir, "cut.jpg")
+        /** How many of the points are dark, without the outermost ones. */
+        fun dark(at: ScanCorners): Double {
+            val (width, height) = cut(table, at, file)
+            val page = BitmapFactory.decodeFile(file.path)
+            check(page.width == width && page.height == height, "The page is ${page.width} x ${page.height} and not $width x $height")
+            val points = (RIM until width - RIM).sumOf { x -> (RIM until height - RIM).count { y -> Color.red(page.getPixel(x, y)) < 128 } }
+            return points.toDouble() / ((width - 2 * RIM) * (height - 2 * RIM))
+        }
+        val (whole, page) = dark(ScanCorners.Full) to dark(corners)
+        check(whole > 0.3, "The whole picture shows no table: $whole")
+        check(page < 0.001, "The table is still on the page: $page")
+        file.delete()
     }
 
     /** Android itself reads the PDF of a scan, every page with what was on it. */
@@ -1389,12 +1510,15 @@ class BasedUITest {
         val app = ActivityLifecycleMonitorRegistry.getInstance().run { getActivitiesInStage(Stage.RESUMED) + getActivitiesInStage(Stage.PAUSED) }.filterIsInstance<MainActivity>().first()
         return MainActivity::class.java.getDeclaredField("shell").apply { isAccessible = true }.get(app) as Shell
     }
-    /** The quick note as the workspace describes it, with a microphone and a scan. */
-    private fun Shell.note() {
+    /** Whether a button takes a finger, `null` when there is none. */
+    private fun enabled(name: String): Boolean? = try { wait(id(name))?.isEnabled } catch (_: StaleObjectException) { null }
+    /** The quick note as the workspace describes it, with a microphone, a scan and a button that waits for both. */
+    private fun Shell.note(id: String = "quick-note:a") {
         store.take("form", Reader.parseToJsonElement("""
-            {"id":"quick-note","title":"New note","seat":"test","save":{"label":"Save"},"sections":[{"id":"note","items":[
+            {"id":"$id","title":"New note","seat":"test","save":{"label":"Save"},"sections":[{"id":"note","items":[
               {"id":"text","kind":"text","label":"Note","placeholder":"Type an idea","long":true,"value":"Check the invoice","dictate":true},
-              {"id":"attach","kind":"attach","label":"Add a photo or file","symbol":"paperclip","scan":"scan"}]}]}
+              {"id":"attach","kind":"attach","label":"Add a photo or file","symbol":"paperclip","scan":"scan"},
+              {"id":"give","kind":"button","label":"Give to main agent…","symbol":"paperplane","waits":true}]}]}
         """))
     }
     private fun paper(words: String): Bitmap = Bitmap.createBitmap(WIDE, HIGH, Bitmap.Config.ARGB_8888).apply {

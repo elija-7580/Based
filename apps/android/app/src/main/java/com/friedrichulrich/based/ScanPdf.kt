@@ -9,8 +9,23 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** One page of a scan: a JPEG in three colours, upright, and its size in points of the picture. */
-class ScanPage(val file: File, val width: Int, val height: Int)
+/** One page of a scan: a JPEG in three colours, upright, and its size in points of the picture. `whole` is what the camera saw, and
+ *  `corners` is where in it this page was cut out. Only the page itself goes into the PDF. */
+class ScanPage(val file: File, val width: Int, val height: Int, val whole: ScanWhole? = null, val corners: ScanCorners = ScanCorners.Full)
+
+/** The picture a page is cut out of: upright, without what the camera wrote about the place, and never changed. */
+class ScanWhole(val file: File, val width: Int, val height: Int) {
+    companion object {
+        /** So much is left to read when only a part of the picture is the page. */
+        private const val EDGE = 3200
+
+        /** How large the picture is kept. It never grows. */
+        fun fit(width: Int, height: Int): Pair<Int, Int> {
+            val by = EDGE.toDouble() / maxOf(width, height)
+            return if (by >= 1) width to height else maxOf(1, (width * by).roundToInt()) to maxOf(1, (height * by).roundToInt())
+        }
+    }
+}
 
 /** Pages as one PDF, written by hand: the PdfDocument of Android keeps every picture without loss, which makes a receipt ten times
  *  as large. Each page is its JPEG as it is. There is no layer of text and nothing about the phone or the place in it. */

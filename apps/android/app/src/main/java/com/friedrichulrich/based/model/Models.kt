@@ -326,6 +326,8 @@ object TickReader : KSerializer<Tick> {
         val dictate: Boolean? = null,
         /** Pages from the camera are wanted here as one PDF, and under this name they arrive. */
         val scan: String? = null,
+        /** It takes along what stands in the form, so it waits for words and files still on their way. */
+        val waits: Boolean? = null,
     )
 }
 

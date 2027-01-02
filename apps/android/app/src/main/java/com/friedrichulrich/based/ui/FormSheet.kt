@@ -142,8 +142,8 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
     fun stands() = store.form?.id == form.id && store.formTurn == spots.turn
     /** An address that was typed and not finished is meant as well. If it is none, the form stays with it. */
     fun save() {
-        if (checks) return
-        // What is saved is what stands there. No word comes after it.
+        // What is saved is what stands there. Words and files still on their way are waited for, and a second tap says nothing new.
+        if (checks || spots.busy || !spots.once()) return
         spots.hush()
         // The button that stood there, not one that takes its place meanwhile.
         val told = listOfNotNull(form.save?.id).toTypedArray()
@@ -165,7 +165,7 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
                     spots.type(item.id, leftOf(spots.typed[item.id].orEmpty(), words)) { store.act(Part.form, "typed", item.id, it, seat = seat) }
                 }
                 // Who has gone on writing meanwhile isn't done yet.
-                if (!stands() || people.any { !spots.typed[it.id].isNullOrBlank() }) return@launch
+                if (!stands() || spots.busy || people.any { !spots.typed[it.id].isNullOrBlank() }) return@launch
                 manager.clearFocus()
                 store.act(Part.form, "save", *told, seat = seat)
             } finally { checks = false }
@@ -175,9 +175,11 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
         val save = form.save
         if (save == null) { if (label == "Done") TextButton(label, style = Type.body.semi(), act = close) else if (back != null) SignButton("xmark", label, act = close) }
         else if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() }
-        else TextButton(shortLabel(save.label), Modifier.semantics { testTag = "form-save"; contentDescription = save.label }, palette.accent, Type.body.semi(), save.disabled != true) { save() }
+        else TextButton(shortLabel(save.label), Modifier.semantics { testTag = "form-save"; contentDescription = save.label }, palette.accent, Type.body.semi(), save.disabled != true && !spots.busy) { save() }
     }, back != null, back == null || !busy, leave)
     fun press(item: FormModel.Item) {
+        // It takes the text along, as saving does, so it waits like that one.
+        if (item.waits == true && (spots.busy || !spots.once())) return
         store.haptics.play(if (item.role == "danger") Haptics.Kind.Light else Haptics.Kind.Soft)
         spots.hush()
         manager.clearFocus()
@@ -226,14 +228,24 @@ class Spots(val turn: Int = 0) {
     /** The workspace has all that was written with formatting. */
     suspend fun settled() = pens.values.toList().all { it.settled() }
     /** A file on its way into a field. */
-    private val files = HashMap<String, Carried>()
+    private val files = mutableStateMapOf<String, Carried>()
     fun carried(id: String) = files.getOrPut(id) { Carried(turn) }
     /** The field that is being spoken into. There is one microphone, so the one before it ends. */
-    private var ear: Dictation? = null
+    private var ear by mutableStateOf<Dictation?>(null)
     fun hear(next: Dictation) { if (ear !== next) ear?.stop(); ear = next }
     fun hush() { ear?.stop(); ear = null }
     /** The form is gone. What was scanned for it and not taken over goes from the phone. */
     fun drop() { hush(); files.values.forEach { it.scan.drop() } }
+    /** Words or a file for this form are still on their way. Nobody takes the form along before they are there. */
+    val busy: Boolean get() = ear?.open == true || files.values.any { it.busy }
+    private var tapped: Long? = null
+    /** False for the second of two quick taps, which would save or hand over the same thing twice. `now` in milliseconds. */
+    fun once(now: Long = System.nanoTime() / 1_000_000): Boolean {
+        val last = tapped
+        if (last != null && now - last < TWICE) return false
+        tapped = now
+        return true
+    }
     private val secrets = HashMap<String, Draft>()
     fun secret(id: String) = secrets.getOrPut(id) { Draft() }
     /** What stands in a line of people and is no address yet, and the order in which it becomes one. */
@@ -242,6 +254,11 @@ class Spots(val turn: Int = 0) {
     fun type(id: String, text: String, tell: (String) -> Unit) { val old = typed[id].orEmpty(); if (old != text) { typed[id] = text; if (old.trim(*Apart) != text.trim(*Apart)) tell(text) } }
     private val gates = HashMap<String, PeopleGate>()
     fun gate(id: String) = gates.getOrPut(id) { PeopleGate() }
+
+    private companion object {
+        /** Two taps within this many milliseconds are one, as on the iPhone. */
+        const val TWICE = 600L
+    }
 }
 
 /** Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the area holds
@@ -334,7 +351,7 @@ private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, 
     val all = model.items.distinctBy { it.id }
     items(all.size, { model.id + "/" + all[it].id }, { all[it].kind }) { index ->
         val item = all[index]
-        val off = item.disabled == true || busy
+        val off = item.disabled == true || busy || item.waits == true && spots.busy
         val row = @Composable { Box(Modifier.alpha(if (off) 0.45f else 1f)) { FormRow(shell, part, item, spots, !off, leads, seat, press) } }
         // Fields are well coloured cards on the white of a sheet, and white cards on the ground of a screen.
         if (bare(item)) Box(Modifier.padding(horizontal = Margin, vertical = 4.dp)) { row() }
