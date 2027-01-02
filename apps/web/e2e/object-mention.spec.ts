@@ -85,3 +85,95 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
   });
 }
+
+/** Eine Seite „Lighthouse“ und eine leere Seite, in deren Zeile die Schreibmarke steht. Die Seitensuche scheitert, bis `mend` läuft. */
+async function brokenSearch(page: Page) {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await based<string>(page, "command", { op: "createPage", title: "Lighthouse" });
+  const pageID = await based<string>(page, "command", { op: "createPage", title: "Trip" });
+  await page.goto(`/#page-${pageID}`);
+  await editor(page).getByTestId("block-editor-tail").click();
+  await expect(fields(page).first()).toBeFocused();
+  await page.evaluate(() => {
+    const lab = globalThis as unknown as { broken: boolean; searches: number; __based: { client: { findPages: (q: string, n?: number) => Promise<unknown> } } };
+    const { client } = lab.__based, find = client.findPages.bind(client);
+    lab.broken = true;
+    lab.searches = 0;
+    client.findPages = (q, n) => { lab.searches++; return lab.broken ? Promise.reject(new Error("Part of Based couldn't load.")) : find(q, n); };
+  });
+  const menu = page.getByTestId("mention-menu");
+  return {
+    menu,
+    list: menu.getByRole("listbox", { name: "Mention a page" }),
+    status: menu.getByRole("status"),
+    retry: menu.getByRole("option", { name: "Retry" }),
+    searches: () => page.evaluate(() => (globalThis as unknown as { searches: number }).searches),
+    mend: () => page.evaluate(() => { (globalThis as unknown as { broken: boolean }).broken = false; }),
+  };
+}
+const ADVICE = "Save any open work, then reload Based.";
+
+test("@ bei gescheiterter Seitensuche: der Hinweis steht neben der Liste, kein „New page“, und Retry geht mit der Maus", async ({ page }) => {
+  const { menu, list, status, retry, mend } = await brokenSearch(page);
+  await page.keyboard.type("@Light");
+  await expect(status).toHaveText("Couldn’t search pages.");
+  await expect(list.getByRole("status")).toHaveCount(0); // eine Liste enthält nur Einträge
+  await expect(menu.getByText(/New page/)).toHaveCount(0);
+  // Enter gilt dem Text, der Hinweis geht
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(fields(page)).toHaveCount(2);
+  await page.keyboard.type("@Light");
+  await expect(status).toBeVisible();
+  await mend();
+  await retry.click();
+  await menu.getByRole("option", { name: /^Lighthouse/ }).click();
+  await expect(fields(page).nth(1).locator(".bx2-mention")).toContainText("Lighthouse");
+  await expect(fields(page).first()).toHaveText("@Light");
+});
+
+test("@ bei gescheiterter Seitensuche: Tippen zählt nicht als neuer Versuch, Retry geht mit den Pfeiltasten", async ({ page }) => {
+  const { menu, status, retry, searches, mend } = await brokenSearch(page);
+  await page.keyboard.type("@Light", { delay: 60 });
+  await expect.poll(searches).toBeGreaterThan(3);
+  await expect(status).toHaveText("Couldn’t search pages.");
+  await expect(retry).toHaveAttribute("aria-selected", "false");
+  const before = await searches();
+  await page.keyboard.press("ArrowDown");
+  await expect(retry).toHaveAttribute("aria-selected", "true");
+  await expect(fields(page).first()).toHaveAttribute("aria-activedescendant", (await retry.getAttribute("id"))!);
+  await page.keyboard.press("Enter");
+  await expect.poll(searches).toBe(before + 1);
+  await expect(status).toContainText(ADVICE);
+  await mend();
+  await page.keyboard.press("ArrowDown");
+  await expect(retry).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(menu.getByRole("option", { name: /^Lighthouse/ })).toBeVisible();
+  await expect(status).toHaveText("");
+  await page.keyboard.press("Enter");
+  await expect(fields(page).first().locator(".bx2-mention")).toContainText("Lighthouse");
+});
+
+test("@ bei gescheiterter Seitensuche: Datum und Person lassen sich trotzdem sofort einsetzen", async ({ page }) => {
+  const { menu, retry } = await brokenSearch(page);
+  await based(page, "customers", { op: "createContact", name: "Lena Haddad", email: "lena@example.com" });
+  // Enter kommt vor den Treffern
+  await page.keyboard.type("@tomorrow");
+  await page.keyboard.press("Enter");
+  await expect(fields(page).first().locator(".bx2-mention[data-date]")).toHaveCount(1);
+  await expect(fields(page)).toHaveCount(1);
+  await page.keyboard.type("with @lena");
+  const lena = menu.getByRole("option", { name: /Lena Haddad/ });
+  await expect(lena).toHaveAttribute("aria-selected", "true");
+  // Über dem ersten Treffer steht „Retry“. Kommt die Antwort auf den letzten Buchstaben erst jetzt, steht die Wahl wieder oben
+  const step = (key: string, row: typeof lena) => expect(async () => {
+    await page.keyboard.press(key);
+    await expect(row).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass({ timeout: 5_000 });
+  await step("ArrowUp", retry);
+  await step("ArrowDown", lena);
+  await page.keyboard.press("Enter");
+  await expect(fields(page).first().locator(".bx2-mention[data-object]")).toContainText("Lena Haddad");
+});
