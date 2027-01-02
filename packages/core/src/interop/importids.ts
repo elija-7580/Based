@@ -135,6 +135,11 @@ export const ImportIDs = { notion: notionUUID, notionID: notionIDInName, derived
 export const IMPORT_FINGERPRINT_KEY = "importFingerprint";
 /** An einer Zeile mit abgeleiteter Kennung: Notion-ID ihrer Seite, die erst ein späterer Export mitbrachte (#622). */
 export const IMPORT_SOURCE_KEY = "importSource";
+/**
+ * An einer Datenbank statt `importSource`, wenn nur Titel, Spalten und Zeilen sagen, dass es diese ist. Der nächste Import
+ * erkennt sie daran wieder, aber es beweist nichts: geräumt wird dort nie (#622).
+ */
+export const IMPORT_GUESS_KEY = "importSourceGuess";
 
 const KNOWN_BLOCK_KEYS = new Set(["id", "type", "parent", "sk", "text", "props", "values", "createdAt", "updatedAt", "createdBy", "updatedBy", "trashedAt", "stamp"]);
 const BLOCK_TYPES = new Set<string>(ENUMS.BlockType);

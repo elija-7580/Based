@@ -5,11 +5,11 @@
 //
 // 1. Haben beide eine Notion-ID, entscheidet nur sie. Verschieden heißt verschieden, auch bei gleichem Titel und Inhalt.
 // 2. Fehlt sie auf einer Seite, muss der genaue Titel auf beiden Seiten genau einmal vorkommen, und kein Wert darf
-//    widersprechen. Leer gegen gefüllt ist kein Widerspruch.
+//    widersprechen. Leer gegen gefüllt ist kein Widerspruch. Kein Titel („Untitled“, „Ohne Titel“) beweist nie etwas.
 // 3. Gleichnamige sind nur dann dieselben, wenn alle Werte gleich sind: dann gibt es nichts, was vermischt werden könnte.
 //    Ohne diesen Fall verdoppelte jeder erneute Import derselben Datei ihre gleichnamigen Zeilen.
 // Alles andere bleibt getrennt: lieber einmal doppelt als einmal vermischt. Wann zwei Werte gleich sind: `same-value.ts`.
-import { exactTitle, groupBy, plainTitle } from "./row-titles.js";
+import { exactTitle, groupBy, isNameless, plainTitle } from "./row-titles.js";
 
 export interface Identity<A, B> {
   /** Notion-ID; `undefined`, wenn es keine gibt oder nicht feststeht, dass es eine ist. */
@@ -53,7 +53,7 @@ export function identify<A, B>(listA: readonly A[], listB: readonly B[], rule: I
   for (const [title, allA] of groupBy(listA, (a) => exactTitle(rule.titleA(a)))) {
     const allB = inB.get(title) ?? [], a = allA.filter((x) => openA.has(x)), b = allB.filter((x) => openB.has(x));
     if (a.length === 0 || b.length === 0) continue;
-    if (allA.length === 1 && allB.length === 1) { if (possible(a[0]!, b[0]!) && !rule.contradicts(a[0]!, b[0]!)) take(a[0]!, b[0]!, "title"); continue; }
+    if (allA.length === 1 && allB.length === 1 && !isNameless(title)) { if (possible(a[0]!, b[0]!) && !rule.contradicts(a[0]!, b[0]!)) take(a[0]!, b[0]!, "title"); continue; }
     if (rule.values) {
       const same = groupBy(b.filter((x) => rule.values!.b(x) !== undefined), (x) => rule.values!.b(x)!);
       for (const x of a) {
@@ -68,7 +68,7 @@ export function identify<A, B>(listA: readonly A[], listB: readonly B[], rule: I
     const plainB = groupBy(listB, (b) => plainTitle(rule.titleB(b)));
     for (const [title, [a, more]] of groupBy(listA, (x) => plainTitle(rule.titleA(x)))) {
       const [b, moreB] = plainB.get(title) ?? [];
-      if (title === "" || more !== undefined || moreB !== undefined || a === undefined || b === undefined || !openA.has(a) || !openB.has(b)) continue;
+      if (a === undefined || isNameless(rule.titleA(a)) || more !== undefined || moreB !== undefined || b === undefined || !openA.has(a) || !openB.has(b)) continue;
       if (rule.simplified(a, b) && possible(a, b) && !rule.contradicts(a, b)) take(a, b, "simplified");
     }
   }

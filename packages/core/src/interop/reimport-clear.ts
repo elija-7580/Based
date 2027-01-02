@@ -5,15 +5,16 @@
 // jeden Weg: Markdown, HTML, API. Eine fehlende Zeile kommt nur in den Papierkorb, wenn
 //
 // 1. der Import jede Zeile ihrer Datenbank kennt (`provenLists`: „X_all.csv“ ohne offene Zuordnung, oder die API),
-// 2. die Zeile seit dem letzten Import unverändert ist, mit allem darin, und keine Seiten enthält,
-// 3. nichts Eigenes auf sie zeigt: Erwähnung, Kommentar, Beziehung, Ansicht, Favorit, Startseite.
+// 2. die Datenbank über ihre Notion-ID feststeht (`provenByID`). Gleicher Titel, gleiche Spalten oder Zeilen genügen nie,
+// 3. die Zeile seit dem letzten Import unverändert ist, mit allem darin, und keine Seiten enthält,
+// 4. nichts Eigenes auf sie zeigt: Erwähnung, Kommentar, Beziehung, Ansicht, Favorit, Startseite.
 //
 // Alles andere bleibt und steht im Bericht. Ebenso Werte: was die Quelle nicht nennt, bleibt, wie es in Based steht.
-import type { Block, PropertyValue } from "../model/records.js";
+import type { Block, Database, PropertyValue } from "../model/records.js";
 import { plainText } from "../richtext.js";
 import type { WorkspaceStore } from "../store/store.js";
 import type { ImportBuilder } from "./builder.js";
-import { changedSinceImport, importFingerprint } from "./importids.js";
+import { changedSinceImport, IMPORT_GUESS_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
 import { blockChanged, databaseUntouched, isDatabaseContainer } from "./reimport-merge.js";
 import { convertShown } from "./shown-value.js";
 
@@ -83,12 +84,34 @@ export function ownReferences(store: WorkspaceStore, ids: ReadonlySet<string>): 
   return out;
 }
 
+const markOf = (d: Database | undefined, key: string): string | undefined => { const v = (d as Record<string, unknown> | undefined)?.[key]; return typeof v === "string" ? v : undefined; };
+/** Kennung, unter der ein Export diese Datenbank führt, über eine Notion-ID zugeordnet. */
+export const databaseSource = (d: Database | undefined) => markOf(d, IMPORT_SOURCE_KEY);
+/** Ebenso, aber nur über Titel, Spalten und Zeilen zugeordnet. */
+export const databaseGuess = (d: Database | undefined) => markOf(d, IMPORT_GUESS_KEY);
+
+/**
+ * Ist die Datenbank in Based über ihre Notion-ID (oder die daraus abgeleitete Kennung) sicher die des Imports? Wurde sie je
+ * nur an Titel oder Zeilen erkannt, nie. Ebenso wenig, wenn Based sie zuletzt unter einer anderen Kennung der Quelle sah:
+ * dann zeigt dieselbe Seite vielleicht eine andere ihrer Datenquellen.
+ */
+export function provenByID(store: WorkspaceStore, builder: ImportBuilder, databaseID: string): boolean {
+  const next = builder.database(databaseID), old = store.databases.get(databaseID), was = databaseSource(old);
+  if (next === undefined || databaseGuess(next) !== undefined || databaseGuess(old) !== undefined) return false;
+  return was === undefined || was === databaseID || was === databaseSource(next) || !isDerivedID(databaseID);
+}
+
+/** Nennt der Import beweisbar jede Zeile genau dieser Datenbank? */
+export const provesRows = (store: WorkspaceStore, builder: ImportBuilder, databaseID: string): boolean => builder.provenLists.has(databaseID) && provenByID(store, builder, databaseID);
+/** Ebenso jede Spalte. */
+export const provesColumns = (store: WorkspaceStore, builder: ImportBuilder, databaseID: string): boolean => builder.provenColumns.has(databaseID) && provenByID(store, builder, databaseID);
+
 /** Zeilen, die dieser Import wegräumen darf. Vor dem Schreiben gefragt: danach zeigt der Bestand schon die neue Fassung. */
 export function rowsToClear(store: WorkspaceStore, builder: ImportBuilder): Set<string> {
-  const found = builder.databases.filter((d) => builder.provenLists.has(d.id)).flatMap((d) => {
+  const found = builder.databases.filter((d) => provesRows(store, builder, d.id)).flatMap((d) => {
     // Steht dieselbe Datenbank noch unter einer anderen Kennung in Based, ziehen ihre Zeilen beim Schreiben um.
-    const before = store.blocks.get(d.blockID)?.props?.databaseID;
-    const same = before !== undefined && before !== d.id && store.databases.get(before)?.blockID === d.blockID && builder.database(before) === undefined ? [before] : [];
+    const before = store.blocks.get(d.blockID)?.props?.databaseID, was = before === undefined ? undefined : store.databases.get(before);
+    const same = before !== undefined && before !== d.id && was?.blockID === d.blockID && databaseGuess(was) === undefined && [undefined, d.id].includes(databaseSource(was)) && builder.database(before) === undefined ? [before] : [];
     return [d.id, ...same].flatMap((id) => store.children("d:" + id));
   }).filter((id) => {
     const b = store.blocks.get(id);
@@ -117,7 +140,7 @@ function isShown(store: WorkspaceStore, builder: ImportBuilder, databaseID: stri
  */
 export function staysInDatabase(store: WorkspaceStore, builder: ImportBuilder, b: Block, existing: Block): boolean {
   if (!existing.parent.startsWith("d:") || b.parent === existing.parent || b.type !== "page") return false;
-  return !(b.parent.startsWith("d:") && builder.provenLists.has(b.parent.slice(2))) && isShown(store, builder, existing.parent.slice(2));
+  return !(b.parent.startsWith("d:") && provesRows(store, builder, b.parent.slice(2))) && isShown(store, builder, existing.parent.slice(2));
 }
 
 /** Was unter „Name: Wert“ im Text einer Seite steht: so liest der Import eine Spalte, die dem Export fehlt. */

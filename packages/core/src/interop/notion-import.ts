@@ -1273,7 +1273,7 @@ class MarkdownNotionImporter {
     }
     // Nur „X_all.csv“ nennt jede Zeile, und nur, wenn jede Seite daneben zu einer davon gehört (`reimport-clear.ts`).
     if (stableDB !== undefined && isWhole && extra === 0 && unsure === 0) this.provenLists.push(db.id);
-    if (extra > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${extra} row page${extra === 1 ? " wasn't" : "s weren't"} listed in the CSV of the exported view and ${extra === 1 ? "was" : "were"} added as row${extra === 1 ? "" : "s"}`);
+    if (extra > 0) this.warn(`${db.title === "" ? "A database" : db.title}: ${extra} row page${extra === 1 ? " isn't" : "s aren't"} listed in the CSV of the exported view; ${extra === 1 ? "it is a row" : "they are rows"} all the same`);
     return blockID;
   }
 

@@ -93,9 +93,9 @@ export function readableNotionFormula(expr: string, names: ReadonlyMap<string, s
   return replacePlaceholders(expr, (id) => `prop("${names.get(pct(id)) ?? names.get(id) ?? id}")`);
 }
 
-/** Spalten, deren Wert Notion selbst bestimmt. */
 /** Merkmal einer Datenquelle, die nicht von Notion kommt, sondern aus einem Export, der vielleicht nicht jede Spalte nennt. */
 export const SOME_COLUMNS = "based_some_columns";
+/** Spalten, deren Wert Notion selbst bestimmt. */
 const COMPUTED_TYPES: ReadonlySet<string> = new Set(["formula", "rollup", "unique_id", "created_time", "last_edited_time", "created_by", "last_edited_by", "last_visited_time", "button", "verification"]);
 const isBlankValue = (v: JSONValue | undefined) => v === undefined || v === null || v === "" || (Array.isArray(v) ? v.length === 0 : typeof v === "object" && Object.keys(v).length === 0);
 

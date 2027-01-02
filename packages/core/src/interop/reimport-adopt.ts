@@ -10,10 +10,11 @@ import type { Block, BlockProps, Database, DatabaseView, PropertySchema } from "
 import { plainText } from "../richtext.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { ImportBuilder, type ImportBuilderWire } from "./builder.js";
-import { derivedID, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
+import { derivedID, IMPORT_GUESS_KEY, IMPORT_SOURCE_KEY, importFingerprint, isDerivedID } from "./importids.js";
+import { databaseGuess, databaseSource } from "./reimport-clear.js";
 import { blockChanged, importedSchema, isDatabaseContainer } from "./reimport-merge.js";
-import { adoptRows, adoptShownPages, importedRows, rowsBySource, rowsByDatabase } from "./reimport-rows.js";
-import { exactTitle, groupBy } from "./row-titles.js";
+import { adoptRows, adoptShownPages, importedRows, notionIDOf, rowsBySource, rowsByDatabase } from "./reimport-rows.js";
+import { exactTitle, groupBy, isNameless } from "./row-titles.js";
 import { identify } from "./identity.js";
 import { differs, sameValue, written } from "./same-value.js";
 import { shownText } from "./shown-value.js";
@@ -116,8 +117,8 @@ function tableOfPage(store: WorkspaceStore, next: Database): Database | undefine
 
 const importedTitle = (d: Database): string => plainText((importedSchema(d)?.title as Database["title"] | undefined) ?? d.title);
 
-/** Die früheren Kennungen einer Datenbank, an denen der nächste Import sie ohne Vergleich erkennt. */
-const sourceOf = (d: Database): string | undefined => { const v = (d as unknown as Record<string, unknown>)[IMPORT_SOURCE_KEY]; return typeof v === "string" ? v : undefined; };
+/** Die gemerkte Kennung einer Datenbank, an der der nächste Import sie ohne Vergleich erkennt, ob bewiesen oder nicht. */
+const sourceOf = (d: Database): string | undefined => databaseSource(d) ?? databaseGuess(d);
 
 /** Notion-ID einer Datenbank in Based, soweit sie feststeht. Der Markdown-Weg gab früher zufällige Kennungen: unbekannt. */
 function knownID(d: Database, block: Block): string | undefined {
@@ -140,17 +141,22 @@ type RowProof = "same" | "different" | "none";
 /**
  * Stehen in beiden dieselben Zeilen? Verglichen werden Titel, die auf beiden Seiten genau einmal vorkommen; ein
  * widersprechender Wert genügt, und es ist eine andere. Notion-IDs der Zeilen sind nur ein Gegenbeweis: Zeilen ziehen in
- * Notion um, dieselben Zeilen machen also nicht dieselbe Datenbank. Stehen aber alle bekannten woanders, ist sie es nicht.
+ * Notion um, dieselben Zeilen machen also nicht dieselbe Datenbank. Stehen aber alle bekannten woanders, ist sie es nicht,
+ * und ebenso wenig, wenn eine Zeile hier und dort gleich heißt, aber eine andere Seite ist. Zeilen ohne Titel zählen nicht.
  */
-function compareRows(store: WorkspaceStore, next: Database, rows: readonly Block[], old: Database): RowProof {
+function compareRows(store: WorkspaceStore, w: ImportBuilderWire, next: Database, rows: readonly Block[], old: Database): RowProof {
   const homes = new Set(rows.flatMap((r) => { const p = isDerivedID(r.id) ? undefined : store.blocks.get(r.id)?.parent; return p?.startsWith("d:") ? [p.slice(2)] : []; }));
   if (homes.size > 0 && !homes.has(old.id)) return "different";
-  const title = (b: Block) => exactTitle(plainText(b.text));
+  const title = (b: Block) => exactTitle(plainText(b.text)), complete = new Set(w.complete);
+  /** Ohne eigene Notion-ID bekommen Datenbank und Zeile zufällige Kennungen; eine mit Seite hat ihre ID aus deren Datei. */
+  const pageOf = (row: Block) => (isDerivedID(row.id) || !(isDerivedID(next.id) || complete.has("b:" + row.id)) ? undefined : row.id);
   const had = importedRows(store, old.id), before = groupBy(had, title), was = { ...old, properties: importedSchema(old)?.properties ?? old.properties };
   let common = 0;
   for (const [t, [row, more]] of groupBy(rows, title)) {
     const [known, moreKnown] = before.get(t) ?? [];
-    if (row === undefined || more !== undefined || known === undefined || moreKnown !== undefined) continue;
+    if (row === undefined || more !== undefined || known === undefined || moreKnown !== undefined || isNameless(t)) continue;
+    const page = pageOf(row), knownPage = notionIDOf(store, known, old.id);
+    if (page !== undefined && knownPage !== undefined && page !== knownPage) return "different";
     common += 1;
     // Dieselbe Zeile nach ihrer Notion-ID: ein anderer Wert ist eine Änderung in Notion. Ist die Zeile in Based geändert,
     // steht hier nicht mehr, was die Quelle damals nannte.
@@ -163,7 +169,7 @@ function compareRows(store: WorkspaceStore, next: Database, rows: readonly Block
   return common > 0 || had.length === 0 ? "same" : "none";
 }
 
-interface Matches { old: Map<string, Database>; /** ohne Notion-ID erkannt */ byContent: number; /** gleichnamige da, aber nichts beweist, dass es dieselbe ist */ unsure: string[] }
+interface Matches { old: Map<string, Database>; /** davon die, für die keine Notion-ID spricht */ guessed: Set<string>; /** ohne Notion-ID erkannt */ byContent: number; /** gleichnamige da, aber nichts beweist, dass es dieselbe ist */ unsure: string[] }
 
 /** Datenbank des Imports → die, als die sie schon in Based steht, nach der Regel in `identity.ts`. */
 function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
@@ -183,13 +189,13 @@ function matchDatabases(store: WorkspaceStore, w: ImportBuilderWire): Matches {
     idA: (next) => sure.get(next.id)?.id ?? (isDerivedID(next.blockID) ? undefined : next.id),
     idB: (old) => (taken.has(old.id) ? old.id : ids.get(old.id)),
     titleA: (next) => plainText(next.title), titleB: importedTitle,
-    contradicts: (next, old) => compareRows(store, next, rowsOf(next), old) !== "same",
+    contradicts: (next, old) => compareRows(store, w, next, rowsOf(next), old) !== "same",
     allowed: (next, old) => !sure.has(next.id) && !taken.has(old.id) && !mine.has(old.id),
   });
   const old = new Map(pairs.flatMap(({ a, b }) => (a.id === b.id ? [] : [[a.id, b] as const])));
-  const byContent = pairs.filter((p) => p.by !== "id").length;
+  const byContent = pairs.filter((p) => p.by !== "id").length, guessed = new Set(pairs.flatMap((p) => (p.by !== "id" || databaseGuess(p.b) !== undefined ? [p.a.id] : [])));
   const found = new Set(pairs.map(({ b }) => b.id)), left = new Set(stored.filter((x) => !found.has(x.db.id) && ids.get(x.db.id) === undefined).map((x) => exactTitle(importedTitle(x.db))));
-  return { old, byContent, unsure: [...openA].filter((d) => left.has(exactTitle(plainText(d.title)))).map((d) => d.id) };
+  return { old, guessed, byContent, unsure: [...openA].filter((d) => !isNameless(plainText(d.title)) && left.has(exactTitle(plainText(d.title)))).map((d) => d.id) };
 }
 
 // MARK: Kennungen der Spalten, Optionen und Ansichten
@@ -235,6 +241,12 @@ const matchLines = ({ byContent, unsure }: Matches): string[] => [
   ...(unsure.length > 0 ? [`${counted(unsure.length)} ${unsure.length === 1 ? "was" : "were"} added as new: Based already has one with the same name from an earlier import, but nothing proves it is the same one. Both are there.`] : []),
 ];
 
+/** Merkt an einer Datenbank, unter welcher Kennung die Quelle sie führt, und ob das feststeht (`provenByID`). */
+function withSource(d: Database, source: string, guessed: boolean): Database {
+  const { [IMPORT_SOURCE_KEY]: _s, [IMPORT_GUESS_KEY]: guess, ...rest } = d as Database & Record<string, unknown>;
+  return { ...rest, [guessed || guess !== undefined ? IMPORT_GUESS_KEY : IMPORT_SOURCE_KEY]: source } as Database;
+}
+
 /** Schreibt Datenbanken, ihre Blöcke und Ansichten auf den Bestand um. */
 function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
   const matches = matchDatabases(store, w);
@@ -278,7 +290,7 @@ function adoptDatabases(store: WorkspaceStore, w: ImportBuilderWire): ImportBuil
   });
   const renamed = renameImport({ ...w, blocks, databases, views }, new Map([...move.ids, ...move.blocks]));
   // Der nächste Import erkennt die Datenbank an dieser Kennung, auch wenn ihr Inhalt dann ein anderer ist.
-  const known = renamed.databases.map((d) => (sources.has(d.id) ? { ...d, [IMPORT_SOURCE_KEY]: sources.get(d.id) } : d));
+  const known = renamed.databases.map((d) => { const s = sources.get(d.id); return s === undefined ? d : withSource(d, s, matches.guessed.has(s)); });
   return { ...renamed, warnings, databases: known, present: [...(renamed.present ?? []), ...present] };
 }
 
@@ -294,12 +306,12 @@ function keepShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBui
     if (!shown || !old) continue;
     // Welche Quelle dort steht, hat sich der letzte Import gemerkt. Ältere taten das nicht: dann müssen Spalten und Zeilen passen.
     const mark = sourceOf(old);
-    const fits = (s: { id: string; database: string }) => { const d = w.databases.find((x) => x.id === s.database); return d !== undefined && (mark !== undefined ? mark === derivedID(s.id, "database") : sameColumns(d, old) && compareRows(store, d, rows.get(d.id) ?? [], old) === "same"); };
+    const fits = (s: { id: string; database: string }) => { const d = w.databases.find((x) => x.id === s.database); return d !== undefined && (mark !== undefined ? mark === derivedID(s.id, "database") : sameColumns(d, old) && compareRows(store, w, d, rows.get(d.id) ?? [], old) === "same"); };
     if (fits(shown)) continue;
     const [best, more] = sources.filter((s) => s !== shown && fits(s));
     if (best === undefined || more !== undefined) {
       // Keine ist es sicher: dann beweist auch keine Liste, dass hier eine Zeile fehlt.
-      if (mark !== undefined || compareRows(store, w.databases.find((d) => d.id === shown.database)!, rows.get(shown.database) ?? [], old) !== "same") {
+      if (mark !== undefined || compareRows(store, w, w.databases.find((d) => d.id === shown.database)!, rows.get(shown.database) ?? [], old) !== "same") {
         out = { ...out, provenLists: (out.provenLists ?? []).filter((d) => d !== shown.database), provenColumns: (out.provenColumns ?? []).filter((d) => d !== shown.database), sourceGroups: (out.sourceGroups ?? []).filter((g) => g.page !== page) };
       }
       continue;
@@ -327,10 +339,13 @@ function keepShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBui
   return out;
 }
 
-/** Merkt sich an der Datenbank einer Seite, welche ihrer Quellen sie zeigt (`keepShownSource`). */
-function markShownSource(w: ImportBuilderWire): ImportBuilderWire {
+/**
+ * Merkt sich an der Datenbank einer Seite, welche ihrer Quellen sie zeigt (`keepShownSource`). Stand sie schon in Based, ohne
+ * dass ein Import sich das gemerkt hat, sagen es nur Spalten und Zeilen.
+ */
+function markShownSource(store: WorkspaceStore, w: ImportBuilderWire): ImportBuilderWire {
   const shown = new Map((w.sourceGroups ?? []).flatMap(({ page, sources }) => { const d = w.databases.find((x) => x.blockID === page), s = sources.find((x) => x.database === d?.id); return d && s ? [[d.id, derivedID(s.id, "database")] as const] : []; }));
-  return shown.size === 0 ? w : { ...w, databases: w.databases.map((d) => { const s = shown.get(d.id); return s === undefined ? d : { ...d, [IMPORT_SOURCE_KEY]: s }; }) };
+  return shown.size === 0 ? w : { ...w, databases: w.databases.map((d) => { const s = shown.get(d.id); return s === undefined ? d : withSource(d, s, store.databases.has(d.id) && databaseSource(store.databases.get(d.id)) === undefined); }) };
 }
 
 /**
@@ -384,7 +399,7 @@ export function adoptExisting(store: WorkspaceStore, builder: ImportBuilder): Im
     const pages = adoptShownPages(store, wire);
     return pages === given ? builder : ImportBuilder.fromWire(pages, { now: builder.now });
   }
-  const placed = keepOwnTables(store, adoptDatabases(store, markShownSource(keepShownSource(store, wire))));
+  const placed = keepOwnTables(store, adoptDatabases(store, markShownSource(store, keepShownSource(store, wire))));
   const out = adoptShownPages(store, adoptRows(store, placed, wire.databases.map((d) => d.id)));
   return out === given ? builder : ImportBuilder.fromWire(out, { now: builder.now });
 }

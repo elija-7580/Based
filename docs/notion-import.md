@@ -49,6 +49,8 @@ Seiten über die API.
      Leer gegen gefüllt ist kein Widerspruch. Umlaute, Emojis und Satzzeichen unterscheiden Titel. Datenbanken brauchen dazu
      gleiche Spalten und keine widersprechende Zeile unter den gemeinsamen. Gleiche Zeilen allein belegen keine Datenbank: Sie
      können in Notion umgezogen sein.
+     Tragen gleichnamige Zeilen verschiedene Notion-IDs, sind es zwei Datenbanken. Kein Titel, „Untitled“ und „Ohne Titel“ belegen nichts,
+     weder für Datenbanken noch für Zeilen.
   3. Gleichnamige Zeilen sind nur dann dieselben, wenn alle Werte gleich sind. Sonst verdoppelte jeder Import derselben Datei sie.
 
   Alles andere kommt neu dazu, und der Bericht nennt es („… nothing proves it is the same one …“). Zwei Werte sind gleich,
@@ -329,7 +331,8 @@ Für einen Umzug ist der HTML-Export mit dem Hybrid-Import der richtige Weg; was
 Code: `interop/reimport-adopt.ts` und `interop/reimport-rows.ts`, danach der gewöhnliche Abgleich in `interop/reimport-merge.ts`.
 Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identity.test.ts`; zufällige Abfolgen:
 `notion-identity-random.test.ts`. Unvollständige Exporte: `notion-proof.test.ts`, `notion-partial-values.test.ts`,
-`notion-partial-sources.test.ts` (API, Hybrid) und zufällig `notion-partial-random.test.ts`.
+`notion-partial-sources.test.ts` (API, Hybrid) und zufällig `notion-partial-random.test.ts`. Fremde Datenbanken gleichen Namens:
+`notion-foreign-database.test.ts`.
 
 - **Was in Based steht, behält Kennung und Platz.** Frühere Fassungen lasen eine ganzseitige Datenbank als Seite und Datenbank
   getrennt. Kommt derselbe Export noch einmal, bleibt dieser Aufbau: Die Datenbank wird an ihrer Notion-ID oder nach der
@@ -342,11 +345,16 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts` und `notion-identit
   `keptLocalChanges`.
 - **Weggeräumt wird nur, was sicher weg ist** (`interop/reimport-clear.ts`, die eine Stelle dafür). Seiten und Datenbanken, die im
   Export fehlen, bleiben stehen, auch unverändert („Not in this export, kept: …“). Eine Zeile kommt nur in den Papierkorb, wenn
-  der Export ihre vollständige Liste beweist und sie dort fehlt. Diesen Beweis liefert nur `X <id>_all.csv`, wenn jede Zeile der
+  ihre Datenbank über die Notion-ID feststeht, der Export deren vollständige Liste beweist und die Zeile dort fehlt. Wurde die
+  Datenbank je nur an Titel, Spalten oder Zeilen erkannt, räumt auch kein späterer Import dort etwas (`importSourceGuess`). Die vollständige
+  Liste liefert nur `X <id>_all.csv`, wenn jede Zeile der
   Datenbank darin steht, oder eine vollständige API-Abfrage. `X.csv` ist gefiltert, eine HTML-Tabelle auch. Der Hybridimport
   räumt keine Zeilen. Die Zeile muss außerdem unverändert sein, und nichts Eigenes darf auf sie zeigen. Entfernt werden
   unveränderte Blöcke einer Seite, deren Datei im Export ist; Seiten darin ziehen vorher auf die Seite um. Der Bericht nennt
   Zahl und Grund, bei Zeilen und Seiten auch Titel (höchstens 20).
+- **Tabelle an der Stelle einer anderen.** Zeigt der Export dort eine andere Datenbank (etwa weil eine frühere Fassung eine
+  verknüpfte Ansicht als eigene Datenbank las), tritt diese nur an ihre Stelle, wenn der Import jede Zeile der alten Tabelle über
+  deren Kennung führt und daran nichts Eigenes ist. Sonst bleibt die alte Tabelle mit ihren Zeilen stehen, und der Bericht sagt es.
 - **Was der Export nicht nennt, bleibt.** Eine einzeln exportierte Zeilenseite lässt Ort und Werte der Zeile stehen, ebenso eine
   Spalte, die in der Ansicht ausgeblendet ist. Steht eine Zeile im Export in einer anderen Datenbank, zieht sie nur um, wenn
   deren Liste vollständig ist. Sonst bleibt sie samt Werten, wo sie in Based steht.
