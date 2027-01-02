@@ -81,7 +81,7 @@ function Body({ p }: { p: Props }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const a = document.activeElement;
-    if (a && a !== document.body && a.getAttribute("role") !== "grid") return;
+    if (a && a !== document.body && !a.matches("[role$=grid]")) return;
     // Ohne Titel der Titel (`data-autofocus` dort), sonst der Peek selbst.
     const el = bodyRef.current;
     (el?.hasAttribute("data-autofocus") ? el : el?.querySelector<HTMLElement>("[data-autofocus]"))?.focus({ preventScroll: true });
@@ -150,7 +150,7 @@ function usePeekEscape(close: () => void) {
         // Was die Ansicht dahinter noch aufzuheben hat, geht vor: markierte Zellen, gewählte Zeilen, die Karte an einem Pin.
         if (t?.closest(".dbui-table-wrap, .dbui-list-wrap, .dbui-board-wrap, .dbui-map-canvas, .dbui-chart")?.querySelector("[data-range], [data-testid=selection-bar], .dbui-map-card, .dbui-chart-rows")) { behind = e; return; }
         // Fokus dahinter: Felder und die Tabelle (Esc hebt dort erst Auswahl/Bearbeitung auf) haben Vorrang.
-        if (e.defaultPrevented || (t && t.closest("input, textarea, select, [contenteditable=true], [role=grid] .dbui-cell.active"))) return;
+        if (e.defaultPrevented || (t && t.closest("input, textarea, select, [contenteditable=true], [role$=grid] .dbui-cell.active"))) return;
       }
       e.preventDefault();
       e.stopPropagation();
@@ -206,7 +206,7 @@ function usePeekReturn() {
       requestAnimationFrame(() => {
         const a = document.activeElement;
         if (a && a !== document.body && a.isConnected) return;
-        const to = origin?.isConnected ? origin : view?.isConnected ? view.querySelector<HTMLElement>("[role=grid], [data-row-id][tabindex]") : null;
+        const to = origin?.isConnected ? origin : view?.isConnected ? view.querySelector<HTMLElement>("[role$=grid], [data-row-id][tabindex]") : null;
         to?.focus({ preventScroll: true });
       });
     };
