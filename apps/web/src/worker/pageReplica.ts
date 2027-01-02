@@ -38,6 +38,8 @@ export class PageReplica {
   private inflight = new Map<RecordKeyString, number>();
   /** Zu dem, was unterwegs ist: der letzte Stand, den der Worker wirklich hat (`undefined`: noch keiner). */
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
+  /** Hier gelöscht: der Ausgangsstand davor. Kommt es zurück, kann der Worker es noch oder wieder haben, mit fremden Änderungen. */
+  private removed = new Map<RecordKeyString, WireRecord>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
@@ -72,6 +74,9 @@ export class PageReplica {
         }
       };
       const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
+      const restored = upserts.flatMap((r) => { const key = recordKey(r); return this.baseline.has(key) ? [] : this.removed.get(key) ?? []; });
+      for (const key of deletions) { const before = this.baseline.get(key); if (before) this.removed.set(key, before); }
+      for (const r of upserts) this.removed.delete(recordKey(r));
       const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
       for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
@@ -80,6 +85,7 @@ export class PageReplica {
       if (discards) req.discards = discards;
       if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
+      if (restored.length && c.origin !== "derived") req.restored = restored;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
         const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));

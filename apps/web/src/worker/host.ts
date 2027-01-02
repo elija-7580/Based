@@ -229,6 +229,9 @@ const FILES_CHECK_MS = 3_000;
 /** Kommt diese Zeile einer offenen Datenbank ohne ihren Inhalt? Vorlagen nicht: Eine neue Zeile kopiert sie. */
 const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.props?.isTemplate && !row.props?.databaseID;
 
+/** So viele gelöschte Records merkt sich der Worker, falls ein Fenster sie zurückholt. */
+const DELETED_KEPT = 2000;
+
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
   private device: string | undefined;
@@ -2169,12 +2172,18 @@ export class StoreHost {
     }
   }
 
+  /** In Fenstern gelöscht: der letzte Stand davor. Ein Fenster, das ihn nicht kennt, holt sonst einen älteren zurück. */
+  private deleted = new Map<RecordKeyString, WireRecord>();
+  private lastKnown(key: RecordKeyString) { return this.store.record(key) ?? this.deleted.get(key); }
+
   private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
+    const back = new Set(msg.restored?.map(recordKey));
+    if (msg.restored) msg = { ...msg, expected: [...(msg.expected ?? []), ...msg.restored.filter((r) => this.lastKnown(recordKey(r)))] };
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
     const conflict = msg.expected?.some(before => {
-      const key = recordKey(before), now = this.store.record(key);
+      const key = recordKey(before), now = back.has(key) ? this.lastKnown(key) : this.store.record(key);
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
@@ -2189,17 +2198,32 @@ export class StoreHost {
     }
     if (!msg.lww && !msg.derived) {
       // Neuer als der Stand hier, sonst nähme kein Fenster (und beim Abgleich kein Gerät) das Ergebnis an: Zusammengeführtes
-      // immer, und was vor einer schon gespeicherten Änderung geschrieben wurde, aber erst nach ihr ankommt. Ohne
-      // Ausgangsstand (nach dem Löschen zurückgeholt) ist nichts verglichen: Dann gilt wie beim Abgleich der neuere Stempel.
+      // immer, und was vor einer schon gespeicherten Änderung geschrieben wurde, aber erst nach ihr ankommt.
       const based = new Set(msg.expected?.map(recordKey));
       for (const r of msg.upserts) if (r.data.stamp) this.store.clock.observe(r.data.stamp as never);
-      const upserts = msg.upserts.map(r => {
+      const upserts = msg.upserts.flatMap((r): WireRecord[] => {
         const key = recordKey(r), both = merged.get(key), now = this.store.record(key)?.data.stamp as Stamp | undefined;
-        const late = now && r.data.stamp && based.has(key) && compareStamps(now, r.data.stamp as Stamp) > 0;
-        return both || late ? { ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord : r;
+        // Zurückgeholtes muss nach dem Löschen liegen (weitergegeben zählt es ab dem Server) und nach dem letzten Stand
+        // davor: Den kennt das Fenster vielleicht schon und nähme sonst nichts Späteres mehr an.
+        const gone = !now && back.has(key) ? [this.store.persistence?.tombstone(key), this.deleted.get(key)?.data.stamp as Stamp | undefined] : [now];
+        for (const s of gone) if (s) this.store.clock.observe(s);
+        const late = gone.some((s) => s && r.data.stamp && compareStamps(s, r.data.stamp as Stamp) > 0);
+        if (!both && !late) return [r];
+        // Ohne Ausgangsstand ist nichts verglichen: Dann bleibt der neuere Stand hier, und das Fenster bekommt ihn.
+        if (!both && now && !based.has(key)) {
+          if (this.openPages.has(msg.pageID)) this.notePageChange(msg.pageID, key, true);
+          this.scheduleFlush();
+          return [];
+        }
+        return [{ ...(both ?? r), data: { ...(both ?? r).data, stamp: this.store.clock.now() } } as WireRecord];
       });
+      const last = msg.deletions.flatMap((key) => this.store.record(key) ?? []);
       this.applyLocal(upserts, msg.deletions, false, msg.live);
-      return !this.store.isReadOnly;
+      if (this.store.isReadOnly) return false;
+      for (const r of upserts) this.deleted.delete(recordKey(r));
+      for (const r of last) this.deleted.set(recordKey(r), r);
+      for (const key of this.deleted.keys()) { if (this.deleted.size <= DELETED_KEPT) break; this.deleted.delete(key); }
+      return true;
     }
     this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));

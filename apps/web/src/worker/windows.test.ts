@@ -24,7 +24,9 @@ const idsIn = (v: PropertyValue | undefined): string[] => (v as { relation?: { _
 async function setup(count: number) {
   const windows = Array.from({ length: count }, () => ({ up: [] as RequestMessage[], down: [] as Event[], hear: new Set<(e: { data: Event }) => void>() }));
   const sent = new Map<number, string[]>();
-  /** Mit Hinweis abgelehnt: `Fenster/Record`. */
+  /** Abgelehntes Löschen: In diesem Fenster fehlt die Zeile, sonst steht sie überall. */
+  const kept = new Set<string>(), dropping = new Map<number, string[]>();
+  /** Mit Hinweis abgelehnt: `Fenster/Record`, nur Geschriebenes. Ein abgelehntes Löschen nimmt niemandem etwas weg. */
   const refused = new Set<string>();
   const workspace = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAAAAAA" });
   const host = new StoreHost({
@@ -32,6 +34,7 @@ async function setup(count: number) {
       const c = structuredClone(e);
       if (c.type !== "reply") { for (const w of windows) w.down.push(c); return; }
       const from = Math.floor(c.id / APART);
+      if (!c.ok) for (const key of dropping.get(c.id) ?? []) kept.add(`${from}/${key}`);
       if (!c.ok) for (const key of sent.get(c.id) ?? []) refused.add(`${from}/${key}`);
       windows[from]?.down.push({ ...c, id: c.id % APART });
     },
@@ -47,7 +50,7 @@ async function setup(count: number) {
   const wait = async <T>(p: Promise<T>): Promise<T> => { let over = false; void p.finally(() => { over = true; }); while (!over) { await settle(); await turn(); } return p; };
   const clients = windows.map((w, i) => new StoreClient({
     postMessage: (m) => {
-      if (m.type === "applyLocal") sent.set(m.id + i * APART, [...m.upserts.map(recordKey), ...m.deletions]);
+      if (m.type === "applyLocal") { sent.set(m.id + i * APART, m.upserts.map(recordKey)); dropping.set(m.id + i * APART, m.deletions); }
       w.up.push(structuredClone({ ...m, id: m.id + i * APART }));
     },
     addEventListener: (_t, f) => { w.hear.add(f); },
@@ -61,7 +64,7 @@ async function setup(count: number) {
   const page = worker.databases.get(databaseID)!.blockID, stores: WorkspaceStore[] = [];
   for (const c of clients) stores.push((await wait(c.openPage(page))).store);
   await settle();
-  return { worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, up, down, settle };
+  return { worker, persistence: workspace.persistence, stores, parents, tasks, databaseID, parent: properties.parent, refused, kept, up, down, settle };
 }
 
 const put = (s: WorkspaceStore, id: string, column: string, n: number) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, values: { ...b.values, [column]: num(n) } } as Block }); });
@@ -104,24 +107,111 @@ it("abgelehnt, und eine etwas ältere Änderung eines anderen Fensters kommt dan
   expect([t.worker, f0].map((s) => cells(s, row, "A", "S"))).toEqual([[2, 5], [2, 5]]);
 });
 
+/** Ein zweites Gerät am selben Server wie der Worker. `sync` gleicht erst das andere Gerät ab, dann dieses. */
+async function devices(t: Awaited<ReturnType<typeof setup>>) {
+  const server = new FakeServer({ propertyRecords: t.worker.propertyRecords });
+  const client = (store: WorkspaceStore, persistence: typeof t.persistence) => new SyncClient(store, persistence, { baseURL: "https://based.test/", token: server.token, fetch: server.fetch });
+  const here = client(t.worker, t.persistence), b = openWorkspace(openNodeDatabase(":memory:"), { node: "BBBBBBBB", propertyRecords: t.worker.propertyRecords }), there = client(b.store, b.persistence);
+  const sync = async (rounds: number) => { for (let n = 0; n < rounds; n++) { await there.syncOnce(); await here.syncOnce(); } };
+  await here.syncOnce();
+  await sync(1);
+  return { server: server.store, b: b.store, sync };
+}
+
 it("gelöscht und zurückgeholt, während ein anderes Gerät die Zeile ändert: dessen Wert bleibt auf allen Geräten", async () => {
   const t = await setup(1), f = t.stores[0]!, row = t.tasks[0]!;
-  const server = new FakeServer({ propertyRecords: t.worker.propertyRecords });
-  const sync = (store: WorkspaceStore, persistence: typeof t.persistence) => new SyncClient(store, persistence, { baseURL: "https://based.test/", token: server.token, fetch: server.fetch });
-  const here = sync(t.worker, t.persistence), b = openWorkspace(openNodeDatabase(":memory:"), { node: "BBBBBBBB", propertyRecords: t.worker.propertyRecords }), there = sync(b.store, b.persistence);
-  await here.syncOnce();
-  await there.syncOnce();
+  const d = await devices(t);
   f.transact("Delete", (tx) => tx.remove(`block:${row}`));
   f.undo();
   await new Promise((done) => setTimeout(done, 3));
-  put(b.store, row, "D", 9);
-  await there.syncOnce();
-  await here.syncOnce();
+  put(d.b, row, "D", 9);
+  await d.sync(1);
   expect(cells(t.worker, row, "D")).toEqual([9]);
   await t.settle();
-  for (let n = 0; n < 2; n++) { await here.syncOnce(); await there.syncOnce(); }
+  expect(cells(t.worker, row, "D")).toEqual([9]);
+  await d.sync(2);
+  expect([t.worker, d.server, d.b].map((s) => cells(s, row, "D"))).toEqual([[9], [9], [9]]);
+});
+
+const everywhere = (t: Awaited<ReturnType<typeof setup>>, row: string, ...columns: string[]) => [t.worker, ...t.stores].map((s) => cells(s, row, ...columns));
+const later = () => new Promise((done) => setTimeout(done, 3));
+
+it.each([["vor dem Löschen", true], ["nach dem Löschen", false]])("zwei Fenster, eins löscht und holt zurück, das andere ändert die Zeile %s: dessen Wert bleibt, auch nach einer weiteren Änderung", async (_, before) => {
+  for (const next of [0, 1]) {
+    const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.tasks[0]!;
+    if (before) { put(f1, row, "D", 9); await later(); }
+    f0.transact("Delete", (tx) => tx.remove(`block:${row}`));
+    f0.undo();
+    if (!before) { await later(); put(f1, row, "D", 9); }
+    await t.up(1);
+    await t.settle();
+    expect(everywhere(t, row, "D")).toEqual([[9], [9], [9]]);
+    put(t.stores[next]!, row, "C", 1);
+    await t.settle();
+    expect(everywhere(t, row, "D", "C")).toEqual([[9, 1], [9, 1], [9, 1]]);
+  }
+});
+
+it.each([[0], [1]])("ein anderes Gerät ändert die Zeile, während sie gelöscht und zurückgeholt wird: dessen Wert bleibt, auch wenn Fenster %i gleich weiterschreibt", async (next) => {
+  const t = await setup(2), f0 = t.stores[0]!, row = t.tasks[0]!, d = await devices(t);
+  f0.transact("Delete", (tx) => tx.remove(`block:${row}`));
+  f0.undo();
+  await later();
+  put(d.b, row, "D", 9);
+  await d.sync(1);
   await t.settle();
-  expect([t.worker, server.store, b.store].map((s) => cells(s, row, "D"))).toEqual([[9], [9], [9]]);
+  expect(everywhere(t, row, "D")).toEqual([[9], [9], [9]]);
+  put(t.stores[next]!, row, "C", 1);
+  await t.settle();
+  expect(everywhere(t, row, "D", "C")).toEqual([[9, 1], [9, 1], [9, 1]]);
+  await d.sync(2);
+  await t.settle();
+  expect([...everywhere(t, row, "D", "C"), ...[d.server, d.b].map((s) => cells(s, row, "D", "C"))]).toEqual(Array.from({ length: 5 }, () => [9, 1]));
+});
+
+it.each([["ohne fremde Änderung", false], ["und ein anderes Gerät ändert sie dazwischen", true]])("das Löschen ist schon abgeglichen, dann kommt die Zeile zurück (%s): sie bleibt auf allen Geräten", async (_, changed) => {
+  const t = await setup(2), f0 = t.stores[0]!, row = t.tasks[0]!, d = await devices(t);
+  f0.transact("Delete", (tx) => tx.remove(`block:${row}`));
+  f0.undo();
+  await t.up(0);
+  if (changed) { await later(); put(d.b, row, "D", 9); }
+  await later();
+  await d.sync(1);
+  await t.settle();
+  await d.sync(3);
+  await t.settle();
+  expect([t.worker, ...t.stores, d.server, d.b].map((s) => s.blocks.has(row))).toEqual([true, true, true, true, true]);
+});
+
+it("zwei Fenster löschen dieselbe Zeile und holen sie zurück, das eine kennt den letzten Wert nicht: er bleibt", async () => {
+  const t = await setup(3), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.tasks[0]!;
+  put(f1, row, "D", 7);
+  f0.transact("Delete", (tx) => tx.remove(`block:${row}`));
+  f1.transact("Delete", (tx) => tx.remove(`block:${row}`));
+  await t.up(1);
+  await t.up(0);
+  await t.up(1);
+  f0.undo();
+  await t.up(0);
+  f1.undo();
+  await t.settle();
+  expect(everywhere(t, row, "D")).toEqual([[7], [7], [7], [7]]);
+});
+
+it("gelöscht und zurückgeholt, während ein inhaltsgleicher, neuerer Stand ankam: Das Fenster nimmt danach weiter alles an", async () => {
+  const t = await setup(3), [f0, f1, f2] = t.stores as [WorkspaceStore, WorkspaceStore, WorkspaceStore], row = t.tasks[0]!;
+  f1.transact("Delete", (tx) => tx.remove(`block:${row}`));
+  f1.undo();
+  await later();
+  put(f2, row, "D", 7);
+  await later();
+  put(f0, row, "C", 1);
+  f0.undo();
+  for (let n = 0; n < 2; n++) await t.up(0);
+  for (let n = 0; n < 10; n++) await t.down(1);
+  for (let n = 0; n < 2; n++) await t.up(1);
+  await t.settle();
+  expect(everywhere(t, row, "D")).toEqual([[7], [7], [7], [7]]);
 });
 
 /** Immer dieselbe Folge zu einem Startwert (mulberry32). */
@@ -134,26 +224,41 @@ const random = (seed: number) => () => {
 const sorted = (v: object | undefined) => Object.entries(v ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, idsIn(x as PropertyValue).length ? [...idsIn(x as PropertyValue)].sort() : x]);
 const RUNS = Number(process.env.BASED_WINDOW_RUNS ?? 40), STEPS = 40;
 
-it.each([["Felder und Relationen", false, false], ["dazu Rückgängig und Wiederholen", true, false], ["dazu dieselbe Zelle in allen Fenstern", true, true]])("drei Fenster durcheinander, %s: Nichts geht still verloren, und alle zeigen dasselbe", async (_, undoing, sameCell) => {
+it.each([["Felder und Relationen", false, false], ["dazu Rückgängig und Wiederholen", true, false], ["dazu dieselbe Zelle in allen Fenstern", true, true], ["dazu Löschen und gleich zurückholen", true, false, "gleich"], ["dazu Löschen und später zurückholen", false, false, "später"]] as [string, boolean, boolean, string?][])("drei Fenster durcheinander, %s: Nichts geht still verloren, und alle zeigen dasselbe", async (_, undoing, sameCell, restoring) => {
   const bad: string[] = [];
   let refusedRuns = 0, oneSided = 0;
   for (let seed = 1; seed <= RUNS; seed++) {
     const t = await setup(3), next = random(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!;
     const rows = [...t.parents, ...t.tasks];
+    const gone: (() => void)[] = [], shown = new Map<string, unknown>(), has = (s: WorkspaceStore) => rows.filter((r) => s.blocks.has(r));
     for (let n = 1; n <= STEPS; n++) {
       const i = Math.floor(next() * 3), s = t.stores[i]!, what = next();
-      if (what < 0.25) put(s, pick(rows), sameCell && what < 0.05 ? "S" : `W${i}`, n);
-      else if (what < 0.4) setRelation(s, pick(t.tasks), t.parent, next() < 0.25 ? [] : [pick(t.parents)]);
+      for (const r of has(s)) shown.set(`${i}/${r}`, cells(s, r, `W${i}`)[0]);
+      if (restoring && what > 0.94) {
+        const row = pick(rows);
+        if (!s.blocks.has(row)) continue;
+        s.transact("Delete", (tx) => tx.remove(`block:${row}`));
+        const step = s.lastUndoStep!;
+        if (restoring === "gleich") s.undoStep(step);
+        else gone.push(() => s.undoStep(step));
+      } else if (restoring === "später" && gone.length && what > 0.9) gone.shift()!();
+      else if (restoring && !(t.parents.some((r) => s.blocks.has(r)) && t.tasks.some((r) => s.blocks.has(r)))) await t.down(i);
+      else if (what < 0.25) put(s, pick(restoring ? has(s) : rows), sameCell && what < 0.05 ? "S" : `W${i}`, n);
+      else if (what < 0.4) setRelation(s, pick(restoring ? t.tasks.filter((r) => s.blocks.has(r)) : t.tasks), t.parent, next() < 0.25 ? [] : [pick(restoring ? t.parents.filter((r) => s.blocks.has(r)) : t.parents)]);
       else if (what < 0.5 && undoing) { if (next() < 0.7) s.undo(); else s.redo(); }
       else if (what < 0.75) await t.up(i);
       else await t.down(i);
     }
+    gone.forEach((back) => back());
     // Jede Spalte W0 bis W2 schreibt nur ein Fenster: Was es selbst zuletzt zeigt, muss bleiben.
-    const own = t.stores.map((s, i) => rows.map((r) => cells(s, r, `W${i}`)[0]));
+    const there = t.stores.map((s) => new Set(has(s)));
+    const last = t.stores.map((s, i) => rows.map((r) => (there[i]!.has(r) ? cells(s, r, `W${i}`)[0] : shown.get(`${i}/${r}`))));
     await t.settle();
+    // Hatte das Fenster die Zeile gerade gelöscht und sie steht am Ende doch (abgelehnt oder woanders zurückgeholt), gilt der Wert davor.
+    const own = last.map((xs, i) => xs.map((x, at) => (there[i]!.has(rows[at]!) || t.worker.blocks.has(rows[at]!) ? x : undefined)));
     const all = [t.worker, ...t.stores];
     // Mit Hinweis abgelehnt: Diese Zeile steht nur in diesem Fenster anders. Alles Übrige muss trotzdem stimmen.
-    const told = (i: number, r: string) => t.refused.has(`${i}/block:${r}`);
+    const told = (i: number, r: string) => t.refused.has(`${i}/block:${r}`) || (!t.stores[i]!.blocks.has(r) && t.kept.has(`${i}/block:${r}`));
     const lost = t.stores.some((_s, i) => all.some((x, n) => rows.some((r, at) => !told(i, r) && !(n > 0 && told(n - 1, r)) && cells(x, r, `W${i}`)[0] !== own[i]![at])));
     const apart = t.stores.some((s, i) => rows.some((r) => !told(i, r) && JSON.stringify(sorted(s.blocks.get(r)?.values)) !== JSON.stringify(sorted(t.worker.blocks.get(r)?.values))));
     if (t.refused.size) refusedRuns++;
@@ -163,6 +268,6 @@ it.each([["Felder und Relationen", false, false], ["dazu Rückgängig und Wieder
     if (rows.some((r) => links(r).some((to) => !links(to).includes(r)))) oneSided++;
     hosts.splice(0).forEach((h) => h.stop());
   }
-  if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ undoing, sameCell, runs: RUNS, refusedRuns, oneSided, bad: bad.length, first: bad.slice(0, 15) })}\n`);
+  if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ undoing, sameCell, restoring, runs: RUNS, refusedRuns, oneSided, bad: bad.length, first: bad.slice(0, 15) })}\n`);
   expect(bad).toEqual([]);
 }, 120_000);
