@@ -59,6 +59,14 @@
 .welcome-choice-text strong { font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .welcome-choice-text .t-desc { overflow-wrap: anywhere; }
 
+/* Mit „Do a first task“ sind es drei Wege (#1048). Im niedrigen, breiten Fenster stehen sie nebeneinander, damit auch die
+   Vorlagen und die Konten darunter ohne Scrollen zu sehen bleiben. */
+@media (max-height: 44em) and (min-width: 48rem) {
+  [data-step="start"] .welcome-ways:has(> :nth-child(3)) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-step="start"] .welcome-ways:has(> :nth-child(3)) > .welcome-choice { align-items: start; gap: var(--space-2); }
+  [data-step="start"] .welcome-ways:has(> :nth-child(3)) > .welcome-choice + .welcome-choice::before { inset: var(--space-3) auto var(--space-3) 0; border-top: 0; border-left: 1px solid var(--line); }
+}
+
 .welcome-ai {
   display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap;
   padding: var(--space-4); border-radius: var(--radius-xl); border: 1px solid var(--line);

@@ -236,6 +236,8 @@ Entwicklungsbranch · In der Web-App können Eigentümer auf einem für Google e
 
 Entwicklungsbranch · Der Webclient bricht laufende Anfragen an gemeinsam verwaltete Verbindungen beim Wechsel der Serveradresse oder des Zugangs ab. Selbst nach einem Wechsel zurück verwirft er verspätete Antworten. Geprüft wurden Kalender, Drive, kDrive und Notion-Vorschläge mit simulierten Antworten. [Code](../../apps/web/src/connections/shared.ts) · [Prüfung](../../apps/web/src/connections/account-switch.test.ts)
 
+Entwicklungsbranch · Antwortet ein Kalender nicht, nennt seine Zeile in **Connections** den letzten gelungenen Abruf dieses Kontos mit Datum und weist den jetzigen Zugang als ungeprüft aus. Andere Konten behalten ihren eigenen Zeitpunkt. Eine zurückgenommene Anmeldung und ein Kontowechsel verwerfen die Angabe. Das gilt auch für Kalender-Links. Geprüft mit simulierten Antworten, nicht mit echten Anbietern oder Geräten. [Code](../../apps/web/src/calendar/caldavStore.ts) · [Prüfung](../../apps/web/src/calendar/caldavStore.test.ts)
+
 Dienste verbinden, Berechtigungen prüfen, eigene Anbieter einrichten und freigegebene Konten verwenden. Verfügbarkeit hängt vom Dienst ab.
 
 Entwicklungsbranch · Im Web bleiben **Connect Google** und **Add calendar** stehen, während ein Formular oder eine Rückfrage offen ist. Die Liste darunter verschiebt sich beim Öffnen und Schließen nicht. Der Fokus geht ins geöffnete Formular, auch wenn dessen Felder erst nach einer Prüfung der Anmeldung erscheinen. Belege: [connections.spec.ts](../../apps/web/e2e/connections.spec.ts) und [review-library.spec.ts](../../apps/web/e2e/review-library.spec.ts) in Chromium und WebKit, [secondReview.test.tsx](../../apps/web/src/connections/secondReview.test.tsx), native Apps nicht geprüft.
@@ -348,9 +350,11 @@ Tickets · [#640](https://github.com/elija-7580/Based/issues/640) · [#831](http
 
 Mitglieder einladen, Rollen, Firmenanmeldung und Zwei-Faktor-Vorgaben verwalten. Die organisationsweite Abnahme ist separat geplant.
 
+Entwicklungsbranch · Der Einstieg endet auf Wunsch mit einer ersten Aufgabe. „Do a first task“ legt zu einem von drei Zielen eine gekennzeichnete Beispielseite und eine verlinkte Aufgabe für heute an, ohne Modell, Konto oder Netz. In der Suche stehen dieselben Ziele mit dem Zusatz „(example)“. Ein schon begonnenes Ziel öffnet die vorhandene Seite. iPhone und Android zeigen die Auswahl mit ihren eigenen Bedienelementen, in der Beta fehlt sie mit dem Bereich Tasks. [Code](../../apps/web/src/worker/firstGoals.ts) · [Prüfung](../../apps/web/src/worker/firstGoals.test.ts) · [Browserfall](../../apps/web/e2e/first-goal.spec.ts) · [Messprotokoll](../../docs/quality/first-task.md)
+
 Einstieg und Belege · [members.ts](../../apps/server/src/members.ts) · [members.spec.ts](../../apps/web/e2e/members.spec.ts) · [company-rules.spec.ts](../../apps/web/e2e/company-rules.spec.ts) · [two-factor-company.spec.ts](../../apps/web/e2e/two-factor-company.spec.ts) · [account-login.spec.ts](../../apps/web/e2e/account-login.spec.ts) · [admin.spec.ts](../../apps/web/e2e/admin.spec.ts)
 
-Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](https://github.com/elija-7580/Based/issues/599) · [#726](https://github.com/elija-7580/Based/issues/726) · [#728](https://github.com/elija-7580/Based/issues/728) · [#729](https://github.com/elija-7580/Based/issues/729) · [#733](https://github.com/elija-7580/Based/issues/733) · [#736](https://github.com/elija-7580/Based/issues/736) · [#737](https://github.com/elija-7580/Based/issues/737)
+Tickets · [#598](https://github.com/elija-7580/Based/issues/598) · [#599](https://github.com/elija-7580/Based/issues/599) · [#726](https://github.com/elija-7580/Based/issues/726) · [#728](https://github.com/elija-7580/Based/issues/728) · [#729](https://github.com/elija-7580/Based/issues/729) · [#733](https://github.com/elija-7580/Based/issues/733) · [#736](https://github.com/elija-7580/Based/issues/736) · [#737](https://github.com/elija-7580/Based/issues/737) · [#1048](https://github.com/elija-7580/Based/issues/1048)
 
 ## Kontoschutz
 

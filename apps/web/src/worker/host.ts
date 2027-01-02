@@ -848,6 +848,7 @@ export class StoreHost {
       case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
+      case "startGoal": return this.f.startGoal(store, c.goal);
       case "templates": return this.f.savedTemplates(store);
       case "templatePreview": return this.f.previewSnapshot(this.templateSnapshot(c.from));
       case "templateEntries": return this.f.templateEntryCount(store, c.pageID);

@@ -50,5 +50,6 @@ export { customersRequest, LINKS_DB_ID } from "./customers.js";
 export { DriveHost } from "./drive.js";
 export { localEmbedderLoader } from "./embedder.js";
 export { placeOf, quickFindHits, SearchIndexes } from "./searchIndexes.js";
+export { startGoal } from "./firstGoals.js";
 export { addWelcomeGuides } from "./welcomeGuides.js";
 export { dropWelcomeWhenJoining } from "./welcomePage.js";
