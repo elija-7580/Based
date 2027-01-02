@@ -6,7 +6,7 @@ import { dbops, pv, derivedID, isTrashed, type WorkspaceStore } from "@based/cor
 import { AgentStore } from "../agents/store.js";
 import { linkObjects } from "../domain/links.js";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID, isRow } from "./customers.js";
-import { deals } from "./sales.js";
+import { dealProjectID, deals } from "./sales.js";
 
 /** Only link existing context. Notes and attachments retain the permissions of their source. */
 export function handoffDeal(store: WorkspaceStore, rowID: string, name: string, kickoffDay?: string) {
@@ -18,7 +18,7 @@ export function handoffDeal(store: WorkspaceStore, rowID: string, name: string, 
   const customer = store.blocks.get(deal.recordID ?? "");
   if (!isRow(customer) || isTrashed(store, customer.id) ||
       ![COMPANIES_DB_ID, PEOPLE_DB_ID].some(id => customer.parent === "d:" + id)) throw new Error("The customer is unavailable.");
-  const id = derivedID("crm-deal-project-v1", rowID);
+  const id = dealProjectID(rowID);
   const projects = new AgentStore(store);
   if (store.blocks.has(id)) {
     if (!projects.projects().some(p => p.id === id)) throw new Error("Restore the linked project first.");

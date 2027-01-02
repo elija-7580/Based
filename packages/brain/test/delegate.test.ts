@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // „Assign task“ legt immer eine Aufgabe an (Elijá 13.12.2026, Codex-Review F16/F23).
-import { createBoardPage, createDatabase, createPage, addRow, ensureWorkspaceTasks, MemoryPersistence, plainText, WorkspaceStore, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
+import { createBoardPage, createDatabase, createPage, addRow, dbops, ensureWorkspaceTasks, MemoryPersistence, plainText, WorkspaceStore, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { createContact } from "../src/crm/customers.js";
 import { domain, AgentStore, delegateTask, fromMs, splitTaskText, taskAssignees, unassignTask, undoAssign } from "../src/index.js";
@@ -128,6 +128,28 @@ describe("delegateTask", () => {
     // zweites Mal an denselben Agenten: kein zweiter Lauf
     const again = delegateTask(s.store, s.agents, { to: { agentID: a.id }, text: "", rowID: r.rowID });
     expect(again.status).toBe("duplicate");
+  });
+
+  it("gleichnamige Projekte behalten je eine eigene Option; ohne sichere Option wird nichts zugewiesen", () => {
+    const s = open();
+    const a = s.agents.createAgent({ name: "Researcher" });
+    const field = () => s.store.databases.get(WORKSPACE_TASKS_DATABASE_ID)!.properties.find((x) => x.type === "select" && x.name === "Project")!;
+    const assign = (text: string, projectID: string) => delegateTask(s.store, s.agents, { to: { agentID: a.id }, text, projectID });
+    const titles = (projectID: string) => domain.projectTasks(s.store, projectID)!.tasks.map((t) => t.title);
+    const first = s.agents.createProject("Launch").id;
+    expect(assign("Write copy", first).status).toBe("assigned");
+    const second = s.agents.createProject("LAUNCH").id;
+    expect(assign("Book venue", second).status).toBe("assigned");
+    expect(field().options!.map((o) => o.name)).toEqual(["Launch", "LAUNCH 2"]);
+    expect([titles(first), titles(second)]).toEqual([["Write copy"], ["Book venue"]]);
+
+    const third = s.agents.createProject("Launch").id;
+    dbops.updateProperty(s.store, WORKSPACE_TASKS_DATABASE_ID, field().id, (p) => {
+      p.options = [...p.options!, ...Array.from({ length: 97 }, (_, i) => ({ id: crypto.randomUUID(), name: `Launch ${i + 3}`, color: "default" }))];
+    });
+    const before = structuredClone(s.store.allRecords());
+    expect(assign("Print flyers", third)).toMatchObject({ status: "rejected", reason: "project-option", message: expect.stringContaining("Choose a different project name") });
+    expect(s.store.allRecords()).toEqual(before);
   });
 
   it("bestehende Aufgabe: Zuständiger kommt dazu, Zusatz geht in den Auftrag", () => {

@@ -187,6 +187,13 @@ export const peopleCSV = (items: readonly PersonItem[]): string => {
 };
 
 export const dealHeaders = ["External ID", "Deal", "Customer", "Stage", "Amount", "Owner", "Currency", "Outcome"];
+/** Feste Kennung des Kunden, die nur ein Export von Based mitbringt (docs/features/deal-import.md). */
+export const customerIDHeader = "Based customer ID";
+
+const isCustomerID = (name: string): boolean => name.trim().toLowerCase() === customerIDHeader.toLowerCase();
+
+/** Felder der Zuordnung: Die Kennung steht nur zur Wahl, wenn die Datei sie hat. */
+export const dealFields = (header: readonly string[]): string[] => (header.some(isCustomerID) ? [...dealHeaders, customerIDHeader] : dealHeaders);
 
 export function dealsFromCSV(text: string) {
   const all = table(text);
@@ -194,13 +201,16 @@ export function dealsFromCSV(text: string) {
   const [header = [], ...body] = all;
   const indexes = dealHeaders.map(name => columns(header, [name.toLowerCase()]));
   if (indexes.some((cols, i) => cols.length > 1 || (i < 4 && !cols.length))) throw new Error("Map External ID, Deal, Customer and Stage once each.");
+  const ids = columns(header, [customerIDHeader.toLowerCase()]);
+  if (ids.length > 1) throw new Error("Keep only one " + customerIDHeader + " column.");
   return body.map(row => {
     const [externalID = "", title = "", customer = "", stage = "", amount = "", owner = "", currency = "", outcome = ""] =
       indexes.map(cols => firstFilled(row, cols));
-    return { externalID, title, customer, stage, amount, owner, currency, outcome };
+    const customerID = firstFilled(row, ids);
+    return { externalID, title, customer, stage, amount, owner, currency, outcome, ...(customerID ? { customerID } : {}) };
   });
 }
 
 export function dealsCSV(rows: readonly import("../worker/customers.js").TransferDeal[]) {
-  return toCSV(dealHeaders, rows.map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.owner, r.currency, r.outcome ?? ""]));
+  return toCSV([...dealHeaders, customerIDHeader], rows.map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.owner, r.currency, r.outcome ?? "", r.customerID ?? ""]));
 }

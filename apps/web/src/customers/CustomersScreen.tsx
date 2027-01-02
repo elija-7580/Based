@@ -25,7 +25,7 @@ import { PeopleDatabaseDialog } from "./PeopleDatabaseDialog.js";
 import { PhoneDirectoryDialog } from "./PhoneDirectoryDialog.js";
 import { connectIntent } from "../connections/intent.js";
 import type { BulkResult, CompanyItem, ReviewAction, TransferDeal, ContactSuggestion, CustomersOverview, Encounter, CustomersQuery, DealFilter, DealItem, ImportResult, PersonItem, PipelineInfo, SalesOverview } from "../worker/customers.js";
-import { toCSV, dealHeaders, dealsFromCSV, dealsCSV, contactConflicts, salesCSV, companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV } from "./csv.js";
+import { toCSV, dealFields, dealsFromCSV, dealsCSV, contactConflicts, salesCSV, companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV } from "./csv.js";
 import { COMPANIES_BLOCK_ID, COMPANIES_DB_ID, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
@@ -33,6 +33,9 @@ import { CONTACTED, DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies,
 import { LinkedTask } from "../components/LinkedTask.js";
 import { workspaceKey } from "../shell/localWorkspace.js";
 import { SalesViews } from "./SalesViews.js";
+import { DealProject } from "./DealProject.js";
+import { SALES_PERIODS, isSalesPeriod, periodRange } from "./salesPeriod.js";
+import { suggestDealMapping } from "./providerMapping.js";
 import { MailSuggestions } from "./MailSuggestions.js";
 import { companyGroups } from "./companyGroups.js";
 import { MergeForm } from "./MergeForm.js";
@@ -91,37 +94,6 @@ function PipelineBoard({ client, pipeline, onOpenPage }: { client: StoreClient; 
 const dealNeeds = (d: DealItem, now: number): string =>
   d.attention === "overdue" && d.nextMs !== undefined ? dueLabel(d.nextMs, now).replace(/^due today$/, "Due today").replace(/^(\d+ days? overdue)$/, "$1") : d.attention === "close" ? "Close date passed" : "No next step";
 
-function DealProject({ client, deal, onNavigate }: { client: StoreClient; deal: DealItem; onNavigate: (r: Route) => void }) {
-  const [name, setName] = useState(deal.title);
-  const [kickoff, setKickoff] = useState("");
-  const [day, setDay] = useState("");
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const create = async () => {
-    if (busy || !name.trim() || (kickoff && !day)) return;
-    setBusy(true);
-    try {
-      const id = await client.customers<string>({ op: "handoffDeal", rowID: deal.rowID, name, ...(kickoff ? { kickoffDay: day } : {}) });
-      onNavigate({ name: "project", id });
-    } catch (e) { setError(message(e)); setBusy(false); }
-  };
-  if (!open) return <BasedButton label="Start project" variant="ghost" ariaLabel={`Start project for ${deal.title}`} onClick={() => setOpen(true)} />;
-  return <BasedInlineForm title="Start project"
-    busy={busy} onClose={() => setOpen(false)} onSubmit={() => void create()} actions={<>
-      <BasedButton label="Cancel" disabled={busy} onClick={() => setOpen(false)} />
-      <BasedButton label="Create or open project" variant="primary" busy={busy} disabled={!name.trim() || (!!kickoff && !day)} onClick={() => void create()} />
-    </>}>
-    <BasedField label="Project name" value={name} onChange={setName} autoFocus />
-    <BasedPicker label="Project template" value={kickoff} options={[{ id: "", label: "Blank" }, { id: "kickoff", label: "Client kickoff" }]} onChange={setKickoff} />
-    {kickoff ? <>
-      <BasedField label="Follow-up date (YYYY-MM-DD)" value={day} onChange={setDay} />
-      <p className="t-desc">Adds one follow-up for you in Tasks. No message is sent.</p>
-    </> : null}
-    {error ? <p className="t-desc" role="alert">{error}</p> : null}
-  </BasedInlineForm>;
-}
-
 const dealCount = (p: SalesOverview["pipelines"][number]) => p.open.count + p.won.count + p.lost.count;
 
 /** „Sales“: Zahlen je Pipeline, dann was als Nächstes dran ist. */
@@ -138,11 +110,10 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
   const [filter, setFilter] = useState<DealFilter>();
   const [team, setTeam] = useListPreference(workspaceKey("sales.team"));
   const [owner, setOwner] = useListPreference(workspaceKey("sales.owner"));
-  const [period, setPeriod] = useListPreference(workspaceKey("sales.close"));
-  const month = new Date(now);
-  const fromMs = new Date(month.getFullYear(), month.getMonth(), 1).getTime();
-  const untilMs = new Date(month.getFullYear(), month.getMonth() + 1, 1).getTime();
-  const scope = JSON.stringify([team, owner, period, period ? fromMs : 0]);
+  const [storedPeriod, setPeriod] = useListPreference(workspaceKey("sales.close"));
+  const period = isSalesPeriod(storedPeriod) ? storedPeriod : "";
+  const { fromMs, untilMs } = periodRange(period, now) ?? {};
+  const scope = JSON.stringify([team, owner, period, fromMs ?? 0]);
   const data = report?.scope === scope ? report.data : undefined;
   const [task, setTask] = useState<string>();
   const [callID, setCallID] = useState("");
@@ -163,7 +134,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
     if (!state.ready) return;
     let live = true;
     setFailed(false);
-    client.customers<SalesOverview>({ op: "sales", scope: { team, owner, ...(period === "month" ? { fromMs, untilMs } : {}) }, ...(filter ? { filter } : {}) }).then((d) => { if (live) { setReport({ scope, data: d }); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) { setFailed(true); onCount(undefined); } });
+    client.customers<SalesOverview>({ op: "sales", scope: { team, owner, ...(fromMs !== undefined && untilMs !== undefined ? { fromMs, untilMs } : {}) }, ...(filter ? { filter } : {}) }).then((d) => { if (live) { setReport({ scope, data: d }); onCount(d.attentionTotal + d.reconnects.length); } }, () => { if (live) { setFailed(true); onCount(undefined); } });
     return () => { live = false; };
   }, [client, state.ready, state.titles, revision, onCount, tick, filter, now, owner, team, period, fromMs, untilMs, scope]);
   useEffect(() => () => onCount(undefined), [onCount]);
@@ -186,7 +157,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
       }}>
         {data.teams?.length || team ? <BasedPicker label="Team" value={team} defaultValue="" emptyLabel="Team" options={[{ id: "", label: "All teams" }, ...(data.teams ?? []).map(id => ({ id, label: id }))]} onChange={setTeam} /> : null}
         {data.owners?.length || owner ? <BasedPicker label="Owner" value={owner} defaultValue="" emptyLabel="Owner" options={[{ id: "", label: "All owners" }, ...(data.owners ?? []).map(id => ({ id, label: id }))]} onChange={setOwner} /> : null}
-        <BasedPicker label="Close date" value={period} defaultValue="" emptyLabel="Close date" options={[{ id: "", label: "All dates" }, { id: "month", label: "This month" }]} onChange={setPeriod} />
+        <BasedPicker label="Close date" value={period} defaultValue="" emptyLabel="Close date" options={SALES_PERIODS} onChange={setPeriod} />
         <BasedButton label="Export totals" variant="ghost" onClick={() => saveFile("sales.csv", salesCSV(data.pipelines))} />
       </SalesViews> : null}
       {data.pipelines.map((p) => (
@@ -218,7 +189,7 @@ function SalesView({ client, state, now, onNavigate, onNewPipeline, onCount, ove
                     <span className="grow cust-text"><strong>{d.title}</strong><span className="t-desc">{[d.stage, d.owner, d.team, d.next, d.nextMs !== undefined ? fullDate(d.nextMs) : undefined].filter(Boolean).join(" · ")}</span></span>
                     {d.amount !== undefined ? <span className="cust-num">{amount(d.amount)}</span> : null}
                   </RowLink>
-                  {!readOnly && d.state === "won" ? <DealProject client={client} deal={d} onNavigate={onNavigate} /> : null}
+                  {d.state === "won" ? <DealProject client={client} deal={d} readOnly={readOnly} onNavigate={onNavigate} /> : null}
                 </li>
               ))}</ul> : <p className="t-desc">No matching deals.</p>}
               {detail.total > detail.rows.length ? <BasedButton label="Show more deals" onClick={() => setFilter({ ...filter, limit: filter.limit + 50 })} /> : null}
@@ -477,6 +448,10 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               reload();
             } });
         } catch (e) {
+          // Bekannter Export eines Anbieters: Spalten vorbelegen. Fehlt ein Pflichtfeld, bleibt die Zuordnung offen stehen.
+          const suggested = map ? undefined : suggestDealMapping(columns ?? []);
+          if (suggested?.complete) { await prepareImport(file, kind, original, suggested.fields); return; }
+          if (suggested) setMapping(suggested.fields);
           setPreview({ deals: true, file: label, columns, remap, invalid: message(e), count: 0, skipped: 0, sample: [], apply: async () => {} });
         }
         return;
@@ -733,7 +708,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           {preview.columns?.length ? <>
             <BasedButton label={Object.keys(mapping).length ? "Cancel mapping" : "Map columns"} disabled={saving} onClick={() => setMapping(Object.keys(mapping).length ? {} : { Name: "" })} />
             {Object.keys(mapping).length ? <>
-              {(preview.deals ? dealHeaders : importing.current === "companies" ? ["Name", "Domain", "Description"] : ["Name", "Email", "Phone", "Company", "Job title", "External ID"]).map(field =>
+              {(preview.deals ? dealFields(preview.columns) : importing.current === "companies" ? ["Name", "Domain", "Description"] : ["Name", "Email", "Phone", "Company", "Job title", "External ID"]).map(field =>
                 <BasedPicker key={field} label={field} value={mapping[field] ?? ""} options={[{ id: "", label: "Skip" }, ...preview.columns!.map((label, i) => ({ id: String(i), label: (i + 1) + " · " + label }))]}
                   onChange={id => setMapping({ ...mapping, [field]: id })} />)}
               <BasedButton label="Update preview" onClick={() => preview.remap?.(mapping)} />
@@ -743,7 +718,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           {preview.conflicts?.length ? <BasedButton label="Export error report" variant="ghost" onClick={() => saveFile("conflicts.csv", toCSV(["Conflict"], preview.conflicts!.map(c => [c])))} /> : null}
           {preview.invalid ? <p role="alert" className="t-desc">{preview.invalid}</p> : null}
           <p className="t-desc">{countLabel(preview.count, "row", "rows")} recognized{preview.skipped ? ` · ${preview.skipped} skipped` : ""}{preview.count > preview.sample.length && preview.sample.length ? ` · first ${preview.sample.length} shown` : ""}</p>
-          {preview.invalid ? null : <p className="t-desc">{preview.deals ? "Customer needs a company domain or contact email. Matching IDs only fill empty fields; different values are skipped."
+          {preview.invalid ? null : <p className="t-desc">{preview.deals ? "Customer needs a company domain, a contact email or a name you have only once. Files exported from Based also carry a customer ID. Matching IDs only fill empty fields; different values are skipped."
             : importing.current === "companies" ? "Companies whose domain you already have are skipped." : "People you already have only get missing phone numbers, job titles and LinkedIn profiles."}{preview.count >= IMPORT_LIMIT ? ` Only the first ${IMPORT_LIMIT.toLocaleString("en-US")} rows are imported.` : ""}</p>}
           <ul className="group">{preview.sample.map((line, i) => <li key={i} className="row cust-static"><span className="grow cust-text"><strong title={line}>{line}</strong></span></li>)}</ul>
         </BasedInlineForm> : null}
