@@ -328,6 +328,11 @@ final class BasedUITests: XCTestCase {
         otherMonth()
         photo("125-long-month")
         XCTAssertTrue(month.label.hasPrefix("December 2"), "The month is not named in full for VoiceOver: \(month.label)")
+        // What is drawn must fit, at most a fifth smaller: cut off it would be narrower than its words.
+        let words = month.identifier == "name-short" ? month.label.replacingOccurrences(of: "December", with: "Dec") : month.label
+        let style = UIFont.preferredFont(forTextStyle: .title1)
+        let whole = (words as NSString).size(withAttributes: [.font: UIFont.boldSystemFont(ofSize: style.pointSize)]).width
+        XCTAssertGreaterThanOrEqual(month.frame.width, whole * 0.79, "The month is cut off")
     }
 
     /// Holds the finger on a text and chooses "Paste" there, as a person does.
@@ -365,20 +370,20 @@ final class BasedUITests: XCTestCase {
     func testPadPaste() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
         try launch(pad: true)
-        press(app.buttons["Create new"].firstMatch.exists ? app.buttons["Create new"].firstMatch : app.buttons["New"].firstMatch, "the button for something new")
+        press(app.webViews.buttons["Create"].firstMatch, "the button for something new")
         pause(1)
         photo("124-pad-new")
-        print("OUT: buttons", app.buttons.allElementsBoundByIndex.map(\.label))
-        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'New page' OR label == 'Page'")).firstMatch, "New page")
-        pause(2)
-        photo("124-pad-page")
-        print("OUT: texts", app.webViews.textViews.allElementsBoundByIndex.map { "\($0.label)|\($0.value ?? "")|\($0.frame)" })
+        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'New page'")).firstMatch, "New page")
         let title = app.webViews.textViews["Page title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "The page does not open")
+        pause(1.5)
         paste("Trip to\r\nthe sea", into: title)
         photo("124-pad-title")
+        // Inside a heading WebKit gives its level as the value. The words stand in the text.
+        XCTAssertTrue(title.staticTexts["Trip to the sea"].firstMatch.waitForExistence(timeout: 5), "The title keeps its breaks")
         app.typeText("\n")
         pause(1)
-        let body = app.webViews.textViews.allElementsBoundByIndex.last!
+        let body = app.webViews.textViews.matching(NSPredicate(format: "label != 'Page title'")).firstMatch
         paste("Pack the tent\nBook the ferry", into: body)
         photo("124-pad-pasted")
         XCTAssertTrue(app.webViews.staticTexts["Pack the tent"].exists && app.webViews.staticTexts["Book the ferry"].exists, "The text did not arrive")

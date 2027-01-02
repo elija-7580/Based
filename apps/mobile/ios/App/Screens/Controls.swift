@@ -26,14 +26,14 @@ struct ScreenControls<Extra: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if above, let name { title(name).fixedSize(horizontal: false, vertical: true) }
+            if above, let name { title(name, 0.5).fixedSize(horizontal: false, vertical: true) }
             signs
         }
         .buttonStyle(.borderless).tint(.primary)
     }
 
-    private func title(_ name: String) -> some View {
-        Text(name).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader).padding(.leading, 4)
+    private func title(_ name: String, _ least: CGFloat = 0.8) -> some View {
+        Text(name).font(.title.bold()).lineLimit(1).minimumScaleFactor(least).accessibilityAddTraits(.isHeader).padding(.leading, 4)
     }
 
     private var signs: some View {
@@ -43,7 +43,7 @@ struct ScreenControls<Extra: View>: View {
                     // "December 2026" beside "Today" and three signs: then "Dec 2026", never "December 2…".
                     ViewThatFits(in: .horizontal) {
                         title(name)
-                        if let short { title(short).accessibilityLabel(name) }
+                        if let short { title(short).accessibilityLabel(name).accessibilityIdentifier("name-short") }
                     }
                 }
             } else if let note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 4) }
