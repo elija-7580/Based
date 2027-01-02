@@ -2,7 +2,7 @@
 // WorkspaceStore auf einer SqlitePersistence mit Change-Log (dasselbe Dateiformat wie Swift `based-server`),
 // eingehende Änderungen werden als „remote“ geloggt, `pull` liest das Change-Log nach `seq`.
 import { randomUUID } from "node:crypto";
-import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
+import { AgentStore, isRunFinished, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, reopeningOf, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
   canonicalEqual,
   isPageLike,
@@ -504,7 +504,7 @@ export class SyncService {
       // An offline copy of the queue can arrive after this worker has already started or finished.
       const queued = (prev.kind === "subagent" || prev.kind === "chat") &&
         (prev.squadQuestion || prev.queueRevision || next?.status === "queued" || next?.status === "cancelled" ||
-          prev.projectID);
+          prev.projectID || prev.review || prev.reviewed);
       if (!prev.deviceID && !prev.captureIdea && (prev.external || (!prev.taskRowID && !prev.scheduleID && !serverReply && !queued))) return false;
       protectedIDs.add(id);
       return true;
@@ -551,7 +551,18 @@ export class SyncService {
           if (prev.kind !== next.kind || prev.projectID !== next.projectID || prev.agentID !== next.agentID
             || prev.account !== next.account || prev.parentID !== next.parentID || prev.squadID !== next.squadID) continue;
           if (next.retryCount === (prev.retryCount ?? 0) + 1) {
-            if ((prev.status === "failed" || prev.status === "cancelled") && !next.approval && !next.resume
+            const asked = reopeningOf(next, prev);
+            if (asked || prev.review) {
+              // Nacharbeit oder erneute Prüfung: Der Server rechnet aus seinem eigenen Stand, welche Schritte neu
+              // beginnen. Vom Gerät zählt nur die Bitte am Prüflauf, und nur für genau den Stand, den der Mensch dort
+              // gesehen hat. Ohne diese Angabe (ältere App) beginnt nichts, mitgeschickte Schritte nie von selbst.
+              try {
+                if (asked && prev.review && asked.reviewID === id && isRunFinished(prev.status) && !next.approval && !next.resume) agents.reopenReview(id, asked.seen);
+              } catch (error) {
+                // Plan beendet, Stand geändert oder ein Schritt ist nicht wiederholbar: Der Stand des Servers gilt.
+                if (error instanceof StoreReadOnlyError) throw error;
+              }
+            } else if ((prev.status === "failed" || prev.status === "cancelled") && !next.approval && !next.resume
               && canonicalEqual(prev.squadQuestion ?? null, next.squadQuestion ?? null)) agents.retryRun(id);
             else if (prev.status === "needsYou" && prev.squadQuestion && prev.projectID && prev.parentID && !prev.approval
               && next.squadQuestion?.id === prev.squadQuestion.id && next.squadQuestion?.text === prev.squadQuestion.text

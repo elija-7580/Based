@@ -25,9 +25,12 @@ export function squadLeadSystem(o: { squadID: string; squad: string; instruction
   ], "\n\n");
 }
 
-/** Ergebnisse der Abhängigkeiten als Text für den Lauf (leer, wenn er keine hat). */
+/**
+ * Ergebnisse der Abhängigkeiten als Text für den Lauf (leer, wenn er keine hat). Eine Prüfung bekommt sie nicht hier,
+ * sondern vollständig im Auftrag: als Belege, nicht als Anweisung (planReviewVerdict.ts).
+ */
 export function dependencyContext(run: RunData, byID: ReadonlyMap<string, Rec<RunData>>): Brief {
-  const deps = Array.isArray(run.dependsOn) ? run.dependsOn : [];
+  const deps = Array.isArray(run.dependsOn) && !run.review ? run.dependsOn : [];
   const lines = deps.map((d) => byID.get(d)).filter((r): r is Rec<RunData> => !!r).map((r) => from(r.id, `- ${r.data.title || r.name}: ${(r.data.result ?? "").trim() || "(no result)"}`));
   const role = typeof run.role === "string" && run.role && run.role !== "watcher" ? fixed`Your role in this plan: ${said(run.role)}.${ROLE_HINT[run.role] ? fixed` ${ROLE_HINT[run.role]!}` : EMPTY}` : EMPTY;
   return joined([role, lines.length ? fixed`Steps this one builds on are finished. Their results:\n${joined(lines, "\n")}` : EMPTY], "\n");

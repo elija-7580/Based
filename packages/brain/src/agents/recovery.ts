@@ -77,6 +77,8 @@ export interface AutoRetry {
 /** Nächster Versuch für einen gescheiterten Lauf, oder `undefined`, wenn ein Mensch entscheiden muss. */
 export function autoRetry(run: RunData, message: string, nowMs: number): AutoRetry | undefined {
   if (run.kind !== "schedule" && run.kind !== "subagent" && !isConversationTurn(run)) return undefined;
+  // Je Stand höchstens eine bezahlte unabhängige Prüfung. Nach einem Abbruch entscheidet ein Mensch.
+  if (run.review) return undefined;
   // Eine erteilte Freigabe gilt genau einmal; ein neuer Versuch bräuchte eine neue.
   if (retryBlock(run) || run.resume || run.approval || run.pendingEffect || run.grantedCall || run.squadQuestion && !run.squadQuestion.answer) return undefined;
   if (fromMs(nowMs) - run.startedAt > MAX_AGE_SECONDS) return undefined;

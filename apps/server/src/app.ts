@@ -882,7 +882,7 @@ export function createApp(opts: AppOptions): App {
     return json({ executes: scheduler.executes || !!opts.agentPinnedOnly, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
-  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db);
+  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes || !!opts.agentPinnedOnly, db, requests);
   // The app puts project, earlier results and conversation around the request itself and asks here what to leave out
   // (`/runs/reads`). An older app cannot: then the server looks at its own records.
   const showsOthers = async (run: string, mine: string | undefined) => !runAccess.untouched && !!requests.run(run)

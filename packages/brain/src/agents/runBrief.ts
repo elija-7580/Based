@@ -9,6 +9,7 @@ import { asksForBriefing, overviewBrief } from "./briefing.js";
 import { isCheckIn } from "./checkIn.js";
 import { CONVERSATION_SYSTEM, conversationHistory, isConversationTurn } from "./conversation.js";
 import { runsByID } from "./graph.js";
+import { addedOrder } from "./planReviewVerdict.js";
 import { dependencyContext } from "./teamBrief.js";
 import { openView } from "./openView.js";
 import type { ProjectData, Rec, RunData } from "./records.js";
@@ -57,9 +58,10 @@ export const readsOverview = (run: RunData): boolean =>
 export async function surroundingsOf(agents: AgentStore, runID: string, nowMs: number): Promise<Brief> {
   const run = agents.run(runID);
   if (!run) return EMPTY;
-  const before = (Array.isArray(run.data.dependsOn) ? run.data.dependsOn : []).flatMap(id => agents.run(id) ?? []);
+  const reads: unknown = run.data.review ? run.data.review.steps : run.data.dependsOn;
+  const before = (Array.isArray(reads) ? reads as string[] : []).flatMap(id => agents.run(id) ?? []);
   const project = run.data.projectID ? agents.projects().find(p => p.id === run.data.projectID) : undefined;
   const talk = readsConversation(run.data) ? await conversationHistory(agents.conversation(), runID) : undefined;
-  return joined([runSystem({ run, project, before, pack: agents.contextPack(runID, true) }), talk?.brief,
+  return joined([runSystem({ run, project, before, pack: agents.contextPack(runID, true) }), addedOrder(run, runsByID(before)), talk?.brief,
     readsOverview(run.data) ? overviewBrief(agents.store, nowMs) : EMPTY], "\n");
 }

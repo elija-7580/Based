@@ -22,6 +22,7 @@ import { type ObjectLinkRef, isTrashed, databaseOfRow, isTaskTracker, plainText,
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, PROJECT_TYPE, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, type ProjectData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { TASK_TYPE, type TaskData } from "../agents/task.js";
 import { PLAN_TYPE, type AgentPlanData } from "../agents/graph.js";
+import { runDependencies } from "../agents/planReview.js";
 import { COMMENT_TYPE, replyCommentID, type CommentData } from "../agents/taskComments.js";
 import { taskResultBlockID } from "../agents/taskRows.js";
 import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
@@ -209,7 +210,8 @@ export class RelationIndex {
       this.add("reference", "linked", b, a);
     }
     const run = (id: string): ObjectRef => ({ type: "run", id });
-    for (const x of r[RUN_TYPE] as Rec<RunData>[]) {
+    const runs = new Map((r[RUN_TYPE] as Rec<RunData>[]).map((x) => [x.id, x]));
+    for (const x of runs.values()) {
       const d = x.data, me = run(x.id);
       if (d.kind !== "chat" && d.chatID) this.runChats.add(d.chatID);
       if (typeof d.taskRowID === "string") {
@@ -233,7 +235,8 @@ export class RelationIndex {
       if (typeof d.parentID === "string") this.add("trigger", "follow-up", run(d.parentID), me);
       if (typeof d.scheduleID === "string") this.add("trigger", "routine", { type: "routine", id: d.scheduleID }, me);
       if (typeof d.planID === "string") this.add("trigger", "plan", { type: "plan", id: d.planID }, me);
-      for (const dep of Array.isArray(d.dependsOn) ? d.dependsOn : []) if (typeof dep === "string") this.add("reference", "depends on", me, run(dep));
+      // Ein Sperreintrag der unabhängigen Prüfung (planReview.ts) ist kein Lauf und damit keine Beziehung.
+      for (const dep of runDependencies(d, runs)) this.add("reference", "depends on", me, run(dep));
       if (typeof d.projectID === "string") this.add("reference", "project", me, { type: "project", id: d.projectID });
       if (typeof d.agentID === "string") this.add("reference", "agent", me, { type: "agent", id: d.agentID });
       if (typeof d.squadID === "string") this.add("reference", "squad", me, { type: "squad", id: d.squadID });

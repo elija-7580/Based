@@ -6,7 +6,7 @@
 // den Schritt, für so lange, wie eine Lease gilt (Regel: packages/brain/src/agents/recovery.ts, `RUN_NEW`).
 // Bis die Lease am Lauf selbst steht, muss auch ein neuer Serverprozess die vorherige Zusage beachten.
 import { createHash } from "node:crypto";
-import { BUDGET_BUSY, isRunFinished, retryWaits, RUN_NEW, runStep, toMs, type RunData } from "@based/brain";
+import { BUDGET_BUSY, isRunFinished, retryWaits, reviewHoldsClaim, RUN_NEW, runStep, toMs, type ReviewClaimHost, type RunData } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
 import { BadRequest } from "./sync.js";
 
@@ -25,9 +25,13 @@ function newer(step: string, known: string): number {
 export class RunClaims {
   private readonly claims = new Map<string, { owner: string; until: number }>();
 
-  /** `executes`: Der Server führt Läufe selbst aus. Dann legen Geräte sie nur an (Termine fremder Kalender). */
+  /**
+   * `executes`: Der Server führt Läufe selbst aus. Dann legen Geräte sie nur an (Termine fremder Kalender).
+   * `plans`: Woran eine unabhängige Prüfung (ADR 0020) einen Schritt zurückhält. Ältere Apps kennen die Pflicht nicht,
+   * hier gilt sie trotzdem, mit derselben Entscheidung wie in `AgentStore.claimRun`. Ohne Angabe prüft hier niemand.
+   */
   constructor(private readonly run: (id: string) => RunData | undefined, private readonly now: () => number = Date.now,
-    private readonly executes: () => boolean = () => false, private readonly db?: SqlDatabase) {}
+    private readonly executes: () => boolean = () => false, private readonly db?: SqlDatabase, private readonly plans?: ReviewClaimHost) {}
 
   /** `true`: Dieses Gerät (`owner`) darf den Schritt beginnen. Dieselbe Kennung darf wieder fragen. */
   claim(input: unknown): boolean | "uncertain" {
@@ -46,6 +50,7 @@ export class RunClaims {
       const age = newer(attempt, step);
       if (age < 0 || (age === 0 && (isRunFinished(status) || attempt !== step))) return false;
     }
+    if (this.plans && reviewHoldsClaim(run, this.plans)) return false;
     const key = JSON.stringify([run, attempt]);
     const approved = attempt.includes(" ");
     const uncertain = approved && known?.result !== BUDGET_BUSY;

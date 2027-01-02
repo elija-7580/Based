@@ -1341,6 +1341,10 @@ darüber). Im leeren Gespräch stehen unten zwei Fragen zu dem, was offen ist; e
 - **Squads** gibt es einmal, als Karte. Leere Gruppen, „Ready“ und „Not started“ schweigen; sie bleiben für Vorlesehilfen.
 - **Analytics** bietet nur Messwerte an, zu denen es Werte gibt. „Runs“ und das Gewählte bleiben.
 - **Ein Lauf** heißt im Pfad wie seine Aufgabe, nie „Run“.
+- **Unabhängige Prüfung** (`PlanReviews` in `team/PlanReviews.tsx`, 2. 1. 2027): eine aufklappbare Zeile mit Prüfer und Stand, darunter
+  je Kriterium eine Zeile mit „Met“, „Needs rework“ oder „Unclear“. Grund und geprüfter Lauf stehen im Dialog des Kriteriums.
+  Braucht es den Menschen, steht darüber ein Hinweis (`.plan-notice`) mit dem Grund, den betroffenen Schritten und höchstens
+  einem Knopf („Request rework“ oder „Review again“). Plan, Lauf und Projektchat zeigen denselben Baustein.
 
 ### Rückfragen im Chat (26.12.2026)
 

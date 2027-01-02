@@ -60,7 +60,8 @@ export interface TaskData {
   decisions?: Record<string, Decision>;
   /** Neue Record-IDs je Aktion, vor dem Ausführen vergeben (Idempotenz: existiert die ID, lief die Aktion schon). */
   targets?: Record<string, string>;
-  question?: { actionID?: string; text: string; options: string[] };
+  /** `seen`: Stand der unabhängigen Prüfungen, auf den sich eine Nachfrage bezieht. Ältere Apps lassen ihn weg. */
+  question?: { actionID?: string; text: string; options: string[]; seen?: string };
   /** Antworten auf Rückfragen (für den nächsten Planversuch). */
   answers?: string[];
   /** Warum ein Vorschlag (über Budget, Regel, Modus). */

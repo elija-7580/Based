@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { AgentRunner, AgentStore, APPROVED_UNCONFIRMED, BUDGET_BUSY, ChatStore, fromMs, MAIN_AGENT_ID, RUN_NEW, runStep, type AgentRunnerOptions, type RunData } from "@based/brain";
+import { AgentRunner, AgentStore, APPROVED_UNCONFIRMED, BUDGET_BUSY, ChatStore, fromMs, MAIN_AGENT_ID, RUN_NEW, RUN_TYPE, runStep, updateRecord, type AgentRunnerOptions, type RunData } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, expect, it } from "vitest";
 import type { App } from "../src/app.js";
@@ -41,6 +41,33 @@ it("was am Lauf steht, zählt: fertig oder woanders in Arbeit wird nicht vergebe
   expect(await ask(run("running", { lease }), "a")).toBe(true);
   expect(await ask(run("running", { lease: { ...lease, until: 1 } }))).toBe(true);
   expect(await ask(run("queued"))).toBe(true);
+});
+
+it("die Prüfpflicht des Plans gilt auch für Läufe, die eine ältere App ohne Sperreinträge angelegt hat", async () => {
+  app = await startApp({ db: ":memory:", scheduleEvery: false });
+  const agents = new AgentStore(app.sync.store);
+  const ask = async (id: string) => (await post(app!.url + "/agents/v1/runs/claim", { run: id, attempt: "0.0", owner: "old-app" })).body?.granted;
+  const author = agents.createAgent({ name: "Author" }).id;
+  const reviewer = agents.createAgent({ name: "Reviewer" }).id;
+  const plan = agents.startPlan(agents.createPlan({ name: "Report", nodes: [
+    { id: "data", title: "Collect figures", agentID: author, acceptance: ["Every figure names its source"] },
+    { id: "check", title: "Final review", agentID: reviewer, review: true, dependsOn: ["data"] },
+    { id: "publish", title: "Prepare the handout", agentID: author, dependsOn: ["check"] },
+  ] }).id);
+  const run = (step: string): string => plan.data.nodes.find((n) => n.id === step)!.runID!;
+  const known = new Set(agents.runs().map((r) => r.id));
+  app.sync.store.transact("Old app", (tx) => {
+    for (const id of known) updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
+      delete d.review;
+      delete d.reviewed;
+      if (d.dependsOn) d.dependsOn = d.dependsOn.filter((dep) => known.has(dep));
+    });
+  });
+
+  expect(await ask(run("data"))).toBe(true);
+  for (const step of ["data", "check"]) agents.updateRun(run(step), { status: "done", lease: null, result: "41 visitors. Source: counter log." });
+
+  expect(await ask(run("publish"))).toBe(false);
 });
 
 const later = 300_001;

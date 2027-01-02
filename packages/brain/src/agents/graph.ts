@@ -4,6 +4,7 @@
 // Agenten-Graph (11.12.2026): Läufe hängen voneinander ab (`dependsOn`), stehen in Wellen (`wave`) und haben eine
 // Rolle (`role`). Ein Plan (`agentPlan`) beschreibt Knoten und Kanten, bevor Läufe entstehen; „Los“ legt je Knoten
 // einen Lauf an. Hier steht nur reine Rechnung (keine Records schreiben): Wellen, Prüfung, Bereitschaft, Kontext.
+import { dependencyEdge, isReviewGate, reviewDecision, reviewErrors, type DependencyState } from "./planReview.js";
 import type { Rec, RunData, RunStatus } from "./records.js";
 
 /** Neue Record-Art: ein Plan aus Knoten und Abhängigkeiten (Format wie `docs/lld/<thema>.plan.json`). */
@@ -30,6 +31,11 @@ export interface PlanNode {
   files?: string[];
   /** Woran man sieht, dass der Knoten fertig ist (Tests, Checkliste). */
   acceptance?: string[];
+  /**
+   * Unabhängige Prüfung (planReview.ts): Ein Agent, der keinen der Vorgänger bearbeitet hat, urteilt je Kriterium.
+   * `dependsOn` trägt dazu Sperreinträge (`review:<Knoten>`); für Anzeigen `planDependencies` nehmen.
+   */
+  review?: true;
   /** Was der Lauf sehen soll (Seiten-IDs, Links); Welle 3 wertet es aus. */
   contextPack?: string[];
   /** Lauf, der für diesen Knoten angelegt wurde (nach „Los“). */
@@ -78,9 +84,11 @@ export function validatePlan(nodes: readonly PlanNode[]): string[] {
   for (const n of nodes) {
     for (const d of n.dependsOn ?? []) {
       if (d === n.id) errors.push(`Step “${n.id}” depends on itself.`);
+      else if (isReviewGate(d)) continue;
       else if (!ids.has(d)) errors.push(`Step “${n.id}” depends on “${d}”, which is not in the plan.`);
     }
   }
+  errors.push(...reviewErrors(nodes));
   if (errors.length === 0 && cycleIn(nodes.map((n) => ({ id: n.id, deps: n.dependsOn ?? [] })))) errors.push("The steps depend on each other in a circle.");
   return errors;
 }
@@ -126,32 +134,28 @@ export function computeWaves(items: readonly { id: string; dependsOn?: readonly 
 
 // MARK: Läufe mit Abhängigkeiten
 
-export type DependencyState = "ready" | "waiting" | "blocked";
-
-const failedLike = (s: RunStatus) => s === "failed" || s === "cancelled";
+export type { DependencyState } from "./planReview.js";
 
 /**
  * Darf ein wartender Lauf starten? `ready`: alle Abhängigkeiten sind fertig (oder es gibt keine). `waiting`: eine
  * läuft noch. `blocked`: eine ist fehlgeschlagen, abgebrochen oder gelöscht – der Lauf wartet dann auf einen Menschen.
+ * Ein Prüflauf gibt erst frei, wenn sein Urteil für den aktuellen Stand jedes Kriterium bestätigt (planReview.ts).
  */
 export function dependencyState(run: RunData, byID: ReadonlyMap<string, Rec<RunData>>): DependencyState {
   const deps = run.dependsOn;
   if (!Array.isArray(deps) || deps.length === 0) return "ready";
   let waiting = false;
   for (const d of deps) {
-    const r = typeof d === "string" ? byID.get(d) : undefined;
-    if (!r || failedLike(r.data.status)) return "blocked";
-    if (r.data.status !== "done") waiting = true;
+    const edge = dependencyEdge(run, d, byID);
+    if (edge === "blocked") return "blocked";
+    if (edge === "waiting") waiting = true;
   }
   return waiting ? "waiting" : "ready";
 }
 
-/** Abhängigkeiten, die einen Lauf blockieren (fehlgeschlagen, abgebrochen, gelöscht). */
+/** Abhängigkeiten, die einen Lauf blockieren (fehlgeschlagen, abgebrochen, gelöscht, von der Prüfung nicht freigegeben). */
 export function blockingRuns(run: RunData, byID: ReadonlyMap<string, Rec<RunData>>): string[] {
-  return (Array.isArray(run.dependsOn) ? run.dependsOn : []).filter((d) => {
-    const r = byID.get(d);
-    return !r || failedLike(r.data.status);
-  });
+  return (Array.isArray(run.dependsOn) ? run.dependsOn : []).filter((d) => dependencyEdge(run, d, byID) === "blocked");
 }
 
 export const runsByID = (runs: readonly Rec<RunData>[]) => new Map(runs.map((r) => [r.id, r]));
@@ -303,6 +307,8 @@ export interface PlanProgress {
   budgetStop?: boolean;
 }
 
+const failedLike = (s: RunStatus) => s === "failed" || s === "cancelled";
+
 /** Fortschritt aus den Läufen der Knoten. Fehlgeschlagen heißt: ein Lauf ist fehlgeschlagen und nichts läuft mehr. */
 export function planProgress(plan: AgentPlanData, runs: readonly Rec<RunData>[]): PlanProgress {
   const byID = runsByID(runs);
@@ -310,14 +316,17 @@ export function planProgress(plan: AgentPlanData, runs: readonly Rec<RunData>[])
   const total = plan.nodes.length;
   const done = nodeRuns.filter((x) => x.r?.data.status === "done").length;
   const costEUR = nodeRuns.reduce((s, x) => s + (x.r?.data.costEUR ?? 0), 0);
-  const needsYou = nodeRuns.filter((x) => x.r && (x.r.data.status === "needsYou" || (x.r.data.status === "queued" && dependencyState(x.r.data, byID) === "blocked"))).map((x) => x.n.id);
+  // Ein fertiger Prüflauf ohne Freigabe ist kein fertiger Plan: Nacharbeit oder eigene Prüfung stehen aus.
+  const unconfirmed = new Set(nodeRuns.filter(({ r }) => r?.data.status === "done" && r.data.review !== undefined && reviewDecision(r, byID).state !== "released").map(({ n }) => n.id));
+  const needsYou = nodeRuns.filter((x) => x.r && (unconfirmed.has(x.n.id) || x.r.data.status === "needsYou" || (x.r.data.status === "queued" && dependencyState(x.r.data, byID) === "blocked"))).map((x) => x.n.id);
   const base = { total, done, costEUR, needsYou };
   if (plan.status === "draft") return { ...base, status: "draft" };
   if (plan.status === "cancelled") return { ...base, status: "cancelled" };
-  if (done === total) return { ...base, status: "done" };
+  if (done === total) return { ...base, status: unconfirmed.size ? "needsYou" : "done" };
   // A queued grandchild of a blocked step is waiting, but cannot make progress on its own.
   const running = nodeRuns.some(({ r }) => r?.data.status === "running");
   const ready = nodeRuns.some(({ r }) => r?.data.status === "queued" && dependencyState(r.data, byID) === "ready");
+  if (!running && !ready && unconfirmed.size) return { ...base, status: "needsYou" };
   if (!running && ready && plan.budgetEUR !== undefined && plan.budgetEUR > 0 && costEUR >= plan.budgetEUR) {
     return { ...base, status: "needsYou", budgetStop: true };
   }

@@ -5,12 +5,13 @@
 // eingebauten Vorlage an (brain graph.ts `PLAN_TEMPLATES`): Vorlage, Ziel (Pflicht), Name (sonst aus dem Ziel),
 // Budget und Projekt. „Set budget“ (B) ändert das Budget eines Plans, auch während er läuft. Beide schicken mit ⌘↵ ab.
 import { guarded } from "../shell/ViewBoundary.js";
-import { PLAN_TEMPLATES, type AgentPlanData, type AgentSnapshot, type PlanNode, type Rec } from "@based/brain";
+import { isReviewNode, PLAN_TEMPLATES, planDependencies, type AgentPlanData, type AgentSnapshot, type PlanNode, type Rec } from "@based/brain";
 import { BasedButton, BasedCheck, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useRef, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
 import { useClash } from "./edits.js";
 import { parseEuro, planNameFromGoal } from "./planGraph.js";
+import { reviewProblem } from "./planReviewModel.js";
 
 const NONE = "none";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -114,29 +115,52 @@ function BudgetFormContent({ client, planID, spentEUR, initialEUR, started, onCl
 // MARK: Schritte frei bauen (Codex-Review F17, 13.12.2026)
 
 /** Ein Schritt, wie das Formular ihn bearbeitet. */
-export interface StepDraft { id: string; title: string; instructions: string; agentID: string; dependsOn: string[] }
+export interface StepDraft {
+  id: string;
+  title: string;
+  instructions: string;
+  agentID: string;
+  dependsOn: string[];
+  /** Abnahmekriterien, eines je Zeile. */
+  acceptance?: string;
+  /** Unabhängige Prüfung der Schritte, auf die er wartet (ADR 0020). */
+  review?: boolean;
+}
 
 const MAIN = "main";
 
 /** Knoten → Entwürfe (Agent leer = Hauptagent). */
 export function stepsFromNodes(nodes: readonly PlanNode[]): StepDraft[] {
-  return nodes.map((n) => ({ id: n.id, title: n.title, instructions: n.instructions ?? "", agentID: n.agentID ?? MAIN, dependsOn: [...(n.dependsOn ?? [])] }));
+  return nodes.map((n) => ({
+    id: n.id, title: n.title, instructions: n.instructions ?? "", agentID: n.agentID ?? MAIN, dependsOn: planDependencies(n),
+    ...(n.acceptance?.length ? { acceptance: n.acceptance.join("\n") } : {}), ...(isReviewNode(n) ? { review: true } : {}),
+  }));
 }
 
-/** Entwürfe → Knoten: leere Schritte fallen weg, Abhängigkeiten auf entfernte Schritte auch; Rolle und Welle bleiben. */
+const criteriaOf = (s: StepDraft): string[] => [...new Set((s.acceptance ?? "").split("\n").map((line) => line.trim()).filter(Boolean))];
+
+/**
+ * Entwürfe → Knoten: leere Schritte fallen weg, Abhängigkeiten auf entfernte Schritte auch; Rolle und Welle bleiben.
+ * Die Sperreinträge der Prüfschritte setzt der Store beim Speichern neu. Wer die Prüfung abwählt, gibt auch ihre Rolle ab.
+ */
 export function nodesFromSteps(steps: readonly StepDraft[], before: readonly PlanNode[] = []): PlanNode[] {
   const kept = steps.filter((s) => s.title.trim());
   const ids = new Set(kept.map((s) => s.id));
   return kept.map((s) => {
     const old = before.find((n) => n.id === s.id);
     const deps = s.dependsOn.filter((d) => d !== s.id && ids.has(d));
-    const { dependsOn: _d, agentID: _a, instructions: _i, ...rest } = old ?? ({} as PlanNode);
-    return { ...rest, id: s.id, title: s.title.trim(), ...(s.instructions.trim() ? { instructions: s.instructions.trim() } : {}), ...(s.agentID !== MAIN ? { agentID: s.agentID } : {}), ...(deps.length ? { dependsOn: deps } : {}) };
+    const { dependsOn: _d, agentID: _a, instructions: _i, acceptance: _c, review: reviewed, role, ...rest } = old ?? ({} as PlanNode);
+    const acceptance = criteriaOf(s);
+    return {
+      ...rest, id: s.id, title: s.title.trim(), ...(role && (s.review || !reviewed) ? { role } : {}),
+      ...(s.instructions.trim() ? { instructions: s.instructions.trim() } : {}), ...(s.agentID !== MAIN ? { agentID: s.agentID } : {}), ...(deps.length ? { dependsOn: deps } : {}),
+      ...(acceptance.length ? { acceptance } : {}), ...(s.review ? { review: true as const } : {}),
+    };
   });
 }
 
-/** Anweisungen ohne Titel: kein leerer Schritt, er fiele sonst beim Speichern still weg (Prüfung 26.12.2026, C05-5). */
-export const isUnnamed = (s: StepDraft) => !s.title.trim() && !!s.instructions.trim();
+/** Angaben ohne Titel: kein leerer Schritt, er fiele sonst beim Speichern still weg (Prüfung 26.12.2026, C05-5). */
+export const isUnnamed = (s: StepDraft) => !s.title.trim() && (!!s.instructions.trim() || !!s.acceptance?.trim() || !!s.review);
 
 /** Neue Kennung „step-N“, frei im Plan und nicht unter `used`: Die eines entfernten Schritts trüge dessen Rolle und Welle weiter. */
 export function nextStepID(steps: readonly StepDraft[], used: ReadonlySet<string> = new Set()): string {
@@ -176,7 +200,11 @@ export function mergeSteps(start: readonly StepDraft[], latest: readonly StepDra
       if (!same(now[k], old[k]) && !same(now[k], s[k])) clashes.push(`Step ${i + 1}`);
       return s[k];
     };
-    steps.push({ id: s.id, title: pick("title"), instructions: pick("instructions"), agentID: pick("agentID"), dependsOn: pick("dependsOn") });
+    const acceptance = pick("acceptance"), review = pick("review");
+    steps.push({
+      id: s.id, title: pick("title"), instructions: pick("instructions"), agentID: pick("agentID"), dependsOn: pick("dependsOn"),
+      ...(acceptance ? { acceptance } : {}), ...(review ? { review } : {}),
+    });
   });
   for (const now of latest) {
     const old = by(start, now.id);
@@ -215,6 +243,8 @@ function PlanStepsFormContent({ client, snap, plan, onClose }: { client: StoreCl
     const both = clash(merged.clashes, latest);
     if (both) return setError(both);
     const nodes = nodesFromSteps(merged.steps, plan.data.nodes);
+    const review = reviewProblem(nodes, snap, plan.data.projectID);
+    if (review) return setError(review);
     setBusy(true);
     client.agents({ op: "updatePlan", id: plan.id, patch: { nodes } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
@@ -233,6 +263,11 @@ function PlanStepsFormContent({ client, snap, plan, onClose }: { client: StoreCl
             <BasedField label="Title" value={s.title} onChange={(v) => change(i, { title: v })} placeholder="Write the outline" {...(i === 0 ? { autoFocus: true } : {})} />
             <BasedPicker label="Agent" options={agents} value={s.agentID} onChange={(v) => change(i, { agentID: v })} defaultValue={MAIN} />
             <BasedTextArea label="Instructions" value={s.instructions} onChange={(v) => change(i, { instructions: v })} rows={2} placeholder="What this step should do and hand on" />
+            <BasedTextArea label="Acceptance criteria" value={s.acceptance ?? ""} onChange={(v) => change(i, { acceptance: v })} rows={2} placeholder="One per line, like: Every total matches its invoice" />
+            {others.length || s.review ? (
+              <BasedCheck label="Independent review" description="Checks the steps it waits for. Later steps wait until every criterion is met."
+                checked={!!s.review} onChange={(on) => change(i, { review: on })} />
+            ) : null}
             {others.length ? (
               <span className="plan-step-deps" role="group" aria-label={`Step ${i + 1} waits for`}>
                 <span className="t-meta">Waits for</span>

@@ -6,6 +6,7 @@ import { canonicalEqual, canonicalStringify, derivedID } from "@based/core";
 import { AgentBrain } from "../agentbrain/store.js";
 import { computeWaves, isAgentRole, isReadOnlyRole, planProgress, validatePlan, type AgentPlanData, type AgentRole, type PlanNode } from "./graph.js";
 import { getRecord, MAIN_AGENT_ID, SCHEDULE_TYPE, type ScheduleData, PROJECT_TYPE, updateRecord, type AgentData, type ProjectData, type Rec } from "./records.js";
+import { hasReview, planDependencies } from "./planReview.js";
 import type { AgentStore } from "./store.js";
 
 export interface ProjectWorkflowStep {
@@ -49,6 +50,8 @@ export function previewProjectWorkflow(source: Rec<ProjectData>, plan: AgentPlan
   projects: readonly Rec<ProjectData>[] = [source]): ProjectWorkflow {
   if (source.id !== plan.projectID || source.data.status !== "active" || plan.foreign) throw new Error("Choose a completed plan in an active project without foreign content.");
   checkGraph(plan.nodes);
+  // A workflow has no field for the review duty. Dropping it silently would turn the check into an ordinary step.
+  if (hasReview(plan.nodes)) throw new Error("A plan with an independent review can't be saved as a workflow yet.");
   // A replay sends every step to the destination lead, but each step uses only its original skills.
   const ref = plan.workflow;
   const prior = ref && available(projects.find(project => project.id === ref.sourceID), ref);
@@ -61,7 +64,7 @@ export function previewProjectWorkflow(source: Rec<ProjectData>, plan: AgentPlan
     if (!Array.isArray(skills)) throw new Error("The original workflow step is unavailable. Review it again.");
     return {
       id: ids.get(node.id)!, title: node.title, role: isAgentRole(node.role) ? node.role : "implementer",
-      dependsOn: (node.dependsOn ?? []).map(dep => ids.get(dep)!),
+      dependsOn: planDependencies(node).map(dep => ids.get(dep)!),
       acceptance: [...(node.acceptance ?? [])], skills: [...skills],
       ...(node.wave ? { wave: node.wave } : {}),
     };

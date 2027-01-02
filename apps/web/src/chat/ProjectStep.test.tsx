@@ -6,6 +6,7 @@ import { AgentStore, INCOMPLETE_ANSWER, type Rec, type RunData } from "@based/br
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { expect, it } from "vitest";
 import { mount } from "../shell/testDom.js";
+import { NORTH_MISSING, reviewedPlan } from "../test/reviewedPlan.js";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
 import type { StoreClient } from "../worker/client.js";
 import { ProjectStep } from "./ProjectStep.js";
@@ -60,4 +61,32 @@ it("pauses and resumes just one step, submits its clarification and keeps its ID
     expect(store.run(first.id)?.data.result).toBe("37 seats");
     expect(store.runs()).toHaveLength(3);
   } finally { view.unmount(); host.dispose(); }
+});
+
+it("nennt beim wartenden Folgeschritt, warum die Prüfung ihn noch nicht freigibt", () => {
+  const p = reviewedPlan();
+  p.start();
+  const step = () => <ProjectStep run={p.store.run(p.run("publish"))!} client={p.client} act={() => {}} writable disabled={false} />;
+  const view = mount(step());
+  const status = () => view.host.querySelector("[role=status]")?.textContent;
+  try {
+    expect(status()).toBe("Waiting for Final review.");
+    p.work();
+    p.review(NORTH_MISSING);
+    view.render(step());
+    expect(status()).toBe("Waiting for Final review. 2 of 3 criteria met, 1 needs rework.");
+    expect(p.store.claimRun(p.run("publish"), "local")).toBe(false);
+  } finally { view.unmount(); p.dispose(); }
+});
+
+it("wartet nach erfüllter Prüfung nicht weiter", () => {
+  const p = reviewedPlan();
+  p.start();
+  p.work();
+  p.review();
+  const view = mount(<ProjectStep run={p.store.run(p.run("publish"))!} client={p.client} act={() => {}} writable disabled={false} />);
+  try {
+    expect(view.text()).not.toContain("Waiting for Final review");
+    expect(p.store.claimRun(p.run("publish"), "local")).toBe(true);
+  } finally { view.unmount(); p.dispose(); }
 });

@@ -30,7 +30,7 @@ import type { InboxPrefs } from "../inbox/store.js";
 import type { SuggestionData } from "../inbox/suggestions.js";
 import { BUDGET_BUSY, bookCost, formatEUR, projectSpentThisMonth, runAllowance, scheduleBudgetStop, spentThisMonth, usdToEUR } from "./budget.js";
 import { assignTargets, executePlan, fileAsNote, planStepRunID, undoChanges } from "./executor.js";
-import { delegationReturn, RETRY_STEPS, sameReturn } from "./delegation.js";
+import { delegationReturn, REQUEST_REWORK, RETRY_STEPS, REVIEW_AGAIN, sameReturn } from "./delegation.js";
 import { reviewedReturn } from "./goalReview.js";
 import type { PlannerExample } from "./planner.js";
 import { deleteTrashedProject, moveProjectToTrash, projectContents, restoreTrashedProject, trashedProjects, trashLines, unfinishedRuns, type ProjectContents, type TrashedProject } from "./projectTrash.js";
@@ -44,7 +44,10 @@ import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften }
 import { routineTalk, scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, assignmentTitle, SQUAD_MEMBERS_MAX, squadMembers } from "./squads.js";
 import { agentSystem, squadLeadSystem } from "./teamBrief.js";
-import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
+import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planBudgets, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
+import { dependencyEdge, hasReview, isReviewNode, reviewDecision, reviewedNodes, reviewKey, reviewOrder, withReviewGates, type RunLookup } from "./planReview.js";
+import { openReview, planReopening, renewRun, reviewStartProblem, reviewStop } from "./planReviewStore.js";
+import { reviewReport, settleReview } from "./planReviewVerdict.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
 import { isFinished } from "./taskState.js";
 
@@ -147,6 +150,9 @@ export interface AssignOptions {
   role?: string;
   planID?: string;
   planNodeID?: string;
+  /** Unabhängige Prüfung (planReview.ts): Auftrag des Prüflaufs bzw. Vermerk, dass eine Prüfung dieses Ergebnis liest. */
+  review?: RunData["review"];
+  reviewed?: true;
   workflow?: ProjectWorkflowRef;
   workflowSkills?: string[];
   /** Auftrag des Hauptagenten, aus dem der Lauf entstand (plan_graph → Karte zeigt ihn als übergeben). */
@@ -165,6 +171,7 @@ function graphFields(o: AssignOptions): Partial<Omit<Named<RunData>, "instructio
     ...(o.wave !== undefined && Number.isInteger(o.wave) && o.wave >= 1 ? { wave: o.wave } : {}),
     ...(o.role?.trim() ? { role: o.role.trim().toLowerCase() } : {}),
     ...(o.planID ? { planID: o.planID } : {}), ...(o.planNodeID ? { planNodeID: o.planNodeID } : {}),
+    ...(o.review ? { review: o.review } : {}), ...(o.reviewed ? { reviewed: true as const } : {}),
     ...(o.taskID ? { taskID: o.taskID } : {}),
     ...(o.workflow ? { workflow: o.workflow } : {}),
   };
@@ -190,7 +197,7 @@ const CONTEXT_PACK_CHARS = 12000;
 /** Knoten säubern: Texte kürzen, leere Listen weglassen, unbekannte Felder behalten (ADR 0002). */
 function cleanNodes(nodes: readonly PlanNode[]): PlanNode[] {
   const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()))] : []);
-  return nodes.slice(0, PLAN_NODES_MAX + 1).map((n) => {
+  return withReviewGates(nodes.slice(0, PLAN_NODES_MAX + 1).map((n) => {
     const out: PlanNode = { ...n, id: String(n.id ?? "").trim(), title: String(n.title ?? "").trim().slice(0, 200) };
     if (typeof n.instructions === "string" && n.instructions.trim()) out.instructions = n.instructions.trim().slice(0, PLAN_TEXT_MAX); else delete out.instructions;
     if (typeof n.role === "string" && n.role.trim()) out.role = n.role.trim().toLowerCase(); else delete out.role;
@@ -200,9 +207,10 @@ function cleanNodes(nodes: readonly PlanNode[]): PlanNode[] {
       const l = list(n[k]);
       if (l.length) out[k] = l; else delete out[k];
     }
+    if (out.review === true) out.role = "reviewer"; else delete out.review;
     delete out.runID;
     return out;
-  });
+  }));
 }
 
 /** Wem eine Aufgabe gegeben wird. */
@@ -280,6 +288,12 @@ export interface RunPatch {
   reserveUSD?: number | "remaining" | null;
   status?: RunData["status"];
   result?: string;
+  /** Stand, den ein Prüflauf beim Start sieht (planReview.ts). Ein früheres Urteil entfällt damit. */
+  reviewKey?: string;
+  /** Vollständige Antwort eines Prüflaufs. Erst der Store macht daraus ein Urteil und den Bericht. */
+  reviewAnswer?: string;
+  /** Aufgezeichnete Befehle eines geprüften Schritts. Nur der Runner gibt sie mit, und nur zum Ende. */
+  receipts?: RunData["receipts"];
   /** Coding-Sitzung hinter dem Lauf und ihr Programm (codingRuns.ts, nach einem Agentenwechsel). */
   coding?: RunData["coding"];
   externalAgent?: string;
@@ -490,8 +504,13 @@ export class AgentStore {
       if (!check.question?.options.includes(event.option) || !sameReturn(t.data, check)) throw new Error("The result changed. Review the updated request.");
       if (event.option === RETRY_STEPS) {
         for (const runID of t.data.delegatedRunIDs) {
-          if (this.run(runID)?.data.status === "failed") this.retryRun(runID);
+          const run = this.run(runID);
+          if (run?.data.status === "failed" && !run.data.review) this.retryRun(runID);
         }
+        return this.task(id);
+      }
+      if (event.option === REQUEST_REWORK || event.option === REVIEW_AGAIN) {
+        for (const runID of t.data.delegatedRunIDs) if (this.reviewHeld(runID, event.option === REQUEST_REWORK)) this.reopenReview(runID);
         return this.task(id);
       }
     }
@@ -503,7 +522,9 @@ export class AgentStore {
     if (event.type === "retry" && next.serverRequest) next.serverRequest = makeRecordID();
     // Nur bei der Delegation aktivieren. Bereits fertige Aufträge lösen beim Einschalten keine Kosten aus.
     if (event.type === "executed" && next.state === "delegated" && t.data.projectID && next.projectID === t.data.projectID
-      && getRecord<ProjectData>(this.store, PROJECT_TYPE, t.data.projectID)?.data.autoReview === true) {
+      && getRecord<ProjectData>(this.store, PROJECT_TYPE, t.data.projectID)?.data.autoReview === true
+      // Die unabhängige Prüfung des Plans ersetzt die freiwillige Zielprüfung: nie zwei Modellprüfungen desselben Stands.
+      && !next.delegatedRunIDs?.some((runID) => this.run(runID)?.data.review)) {
       next.goalReview = { state: "waiting" };
     }
     if (event.type === "understand" && !next.runID) {
@@ -537,7 +558,7 @@ export class AgentStore {
 
   private evaluateReturn(id: string, task: TaskData): { event: Extract<TaskEvent, { type: "returned" }>; prompt?: string } {
     const readRun = (runID: string) => this.run(runID);
-    const event = delegationReturn(id, task, readRun, (planID) => this.plan(planID)?.data.status === "started");
+    const event = delegationReturn(id, task, readRun, (planID) => this.plan(planID)?.data.status === "started", (planID) => this.planSpent(planID), () => this.runs());
     if (!task.goalReview) return { event };
     const project = task.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, task.projectID)?.data : undefined;
     return reviewedReturn(event, id, task, project, this.main(), readRun);
@@ -1161,6 +1182,7 @@ export class AgentStore {
       } else if (Object.keys(patch).every(k => ["reserveUSD", "reserveModel", "requireOwner"].includes(k))) return current;
     }
     if (patch.reserveUSD === null && !current.data.budgetHold && Object.keys(patch).length === (patch.requireOwner === undefined ? 1 : 2)) return current;
+    const verdict = patch.status === "done" && patch.reviewAnswer !== undefined ? this.reviewVerdict(current, patch.reviewAnswer) : undefined;
     this.store.transact("Run", (tx) => updateRecord<RunData>(tx, RUN_TYPE, id, (d) => {
       if (hold) d.budgetHold = hold;
       if (patch.reserveUSD === null || (patch.status && isRunFinished(patch.status))) delete d.budgetHold;
@@ -1171,6 +1193,12 @@ export class AgentStore {
         else delete d.endedAt;
       }
       if (patch.result !== undefined) d.result = patch.result;
+      if (d.review && (patch.retry || patch.reviewKey)) d.review = { ...openReview(d.review), ...(patch.reviewKey ? { key: patch.reviewKey } : {}) };
+      if (verdict) {
+        d.review = verdict.review;
+        d.result = verdict.report;
+      }
+      if (patch.receipts && patch.status === "done") d.receipts = patch.receipts;
       if (patch.coding) d.coding = patch.coding;
       if (patch.externalAgent) d.externalAgent = patch.externalAgent;
       if (patch.chatID) d.chatID = patch.chatID;
@@ -1193,6 +1221,8 @@ export class AgentStore {
         d.retryCount = (d.retryCount ?? 0) + 1;
         delete d.durationMs;
         delete d.autoRetries;
+        delete d.reopened;
+        delete d.receipts;
       }
       if (patch.status) delete d.retryAt;
       if (patch.autoRetry) {
@@ -1263,13 +1293,16 @@ export class AgentStore {
       if (!Array.isArray(r.data.dependsOn)) return false;
       const lead = r.data.squadPart && r.data.parentID ? this.run(r.data.parentID) : undefined;
       for (const id of r.data.dependsOn) {
-        const dep = typeof id === "string" && this.run(id);
-        if (!dep || dep.data.status !== "done") return false;
-        if (r.data.squadPart && (!lead || !isSquadPartOf(lead, dep) || !hasPartResult(dep.data))) return false;
+        // Dieselbe Kante wie in Ansicht und Startliste: Eine Prüfung gibt erst mit vollständigem Urteil frei.
+        if (dependencyEdge(r.data, id, this.lookup) !== "ready") return false;
+        const dep = this.run(id);
+        if (r.data.squadPart && (!lead || !dep || !isSquadPartOf(lead, dep) || !hasPartResult(dep.data))) return false;
       }
     }
     if (r.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, r.data.projectID)?.data.status !== "active") return false;
     if (r.data.planID && this.plan(r.data.planID)?.data.status !== "started") return false;
+    // Ein Prüflauf startet je Freigabe genau einmal. Nach einem Abbruch prüft ein Mensch.
+    if (r.data.review !== undefined && r.data.status !== "queued") return false;
     // Erst die Wiederanlaufprüfung darf einen verlassenen Schreibschritt abschließen.
     if (r.data.status === "running" && (r.data.writeAttempt || r.data.resume || r.data.grantedCall || r.data.chatID)) return false;
     const now = fromMs(this.nowMs());
@@ -1288,8 +1321,45 @@ export class AgentStore {
         return false;
       }
     }
-    this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds } });
+    // Nach einer Rückfrage läuft dasselbe Gespräch weiter: Es bleibt an den Stand gebunden, den es gelesen hat.
+    const seen = r.data.review && !(r.data.resume && r.data.review.key) ? reviewKey(r.data, this.lookup) : undefined;
+    this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds }, ...(seen ? { reviewKey: seen } : {}) });
     return true;
+  }
+
+  // MARK: Unabhängige Prüfung (planReview.ts)
+
+  private readonly lookup: RunLookup = { get: (id) => this.run(id), values: () => this.runs() };
+
+  /** Urteil und Bericht aus der vollständigen Antwort. Ohne lesbaren Auftrag bleibt beides aus: dann prüft ein Mensch. */
+  private reviewVerdict(run: Rec<RunData>, answer: string): { review: NonNullable<RunData["review"]>; report: string } | undefined {
+    const review = settleReview(run.data, answer, this.lookup, this.store.now());
+    return review && { review, report: reviewReport({ ...run, data: { ...run.data, status: "done", review } }, this.lookup) };
+  }
+
+  private planSpent(planID: string): boolean {
+    const plan = this.plan(planID);
+    return !!plan && planBudgets([plan], this.runs()).get(planID)?.level === "stop";
+  }
+
+  /** Hält diese Prüfung den Auftrag auf? `rework`: nur, wenn sie Schritte zur Nacharbeit nennt. */
+  private reviewHeld(runID: string, rework: boolean): boolean {
+    const run = this.run(runID);
+    if (!run?.data.review) return false;
+    const { state, steps } = reviewDecision(run, this.lookup);
+    return rework ? state === "rework" && steps.length > 0 : state !== "released" && state !== "waiting";
+  }
+
+  /**
+   * Nacharbeit oder erneute Prüfung, nur auf ausdrückliche Bitte eines Menschen. Alle betroffenen Läufe warten nach
+   * einem einzigen Schreibschritt wieder: Kein Gerät sieht die Prüfung schon offen und den alten Schritt noch fertig.
+   */
+  reopenReview(reviewID: string, stamp?: string): void {
+    const renewals = planReopening(reviewID, this, this.store.now(), stamp);
+    this.store.transact("Review", (tx) => {
+      for (const { id, ...renewal } of renewals) updateRecord<RunData>(tx, RUN_TYPE, id, (d) => renewRun(d, renewal));
+    }, { undoable: false });
+    for (const taskID of new Set(renewals.map(({ id }) => this.run(id)?.data.taskID))) if (taskID) this.reconcileTask(taskID);
   }
 
   /**
@@ -1300,6 +1370,8 @@ export class AgentStore {
   private startStop(r: Rec<RunData>): { result?: string } | undefined {
     const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
     if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
+    const review = reviewStop(r, this);
+    if (review) return { result: review };
     if (r.data.via === "project-comment" && !this.currentComment(r.data.projectID, r.data.projectComment))
       return { result: "The project discussion changed or is no longer available." };
     if (r.data.via === "project-reply") {
@@ -1412,6 +1484,11 @@ export class AgentStore {
       this.apply(task.id, { type: "retry" });
       return this.run(run.id)!;
     }
+    if (run.data.review !== undefined) {
+      // Auch der Neustart einer gescheiterten Prüfung trägt den gesehenen Stand, sonst folgt ihm der Server nicht.
+      this.reopenReview(id);
+      return this.run(id)!;
+    }
     const result = this.retryRun(id);
     if (!result || result.data.status !== "queued") throw new Error("This run can't be restarted. Check the plan.");
     return result;
@@ -1458,6 +1535,8 @@ export class AgentStore {
     if (p.data.workflow && (patch.nodes || patch.goal !== undefined)) throw new Error("Create a new workflow draft to change the goal or steps.");
     const nodes = patch.nodes ? cleanNodes(patch.nodes) : undefined;
     if (nodes && p.data.status !== "draft") throw new Error("The plan already started; its steps can no longer change.");
+    if (patch.goal !== undefined && p.data.status === "started" && patch.goal.trim() !== (p.data.goal ?? "") && hasReview(p.data.nodes))
+      throw new Error("The plan is being reviewed against its goal. Create a new plan to change it.");
     if (nodes) {
       const errors = validatePlan(nodes);
       if (errors.length) throw new Error(errors.join(" "));
@@ -1486,12 +1565,18 @@ export class AgentStore {
     if (p.data.status === "cancelled") throw new Error("This plan was cancelled.");
     if (p.data.status === "started") return p;
     const workflowSkills = validateWorkflowStart(this, p.data);
-    const errors = validatePlan(p.data.nodes);
+    // Eine ältere App kann den Entwurf ohne Sperreinträge gespeichert haben: vor dem Start stehen sie wieder da.
+    const nodes = hasReview(p.data.nodes) ? withReviewGates(p.data.nodes) : p.data.nodes;
+    const errors = validatePlan(nodes);
     if (errors.length) throw new Error(errors.join(" "));
-    const waves = computeWaves(p.data.nodes);
+    const waves = computeWaves(nodes);
     const runOf = (nodeID: string) => planStepRunID(id, nodeID);
     const agentIDs = new Set([MAIN_AGENT_ID, ...this.agents().map((a) => a.id)]);
-    for (const n of p.data.nodes) {
+    const project = p.data.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, p.data.projectID) : undefined;
+    const reviewProblem = reviewStartProblem(nodes, agentIDs, project?.data.lead?.agentID);
+    if (reviewProblem) throw new Error(reviewProblem);
+    const covered = new Set(nodes.filter(isReviewNode).flatMap((n) => reviewedNodes(nodes, n.id).map((s) => s.id)));
+    for (const n of nodes) {
       const runID = runOf(n.id);
       if (this.run(runID)) continue;
       const agentID = n.agentID && agentIDs.has(n.agentID) ? n.agentID : MAIN_AGENT_ID;
@@ -1499,7 +1584,9 @@ export class AgentStore {
         id: runID, title: n.title, planID: id, planNodeID: n.id, wave: waves.get(n.id) ?? 1,
         ...(p.data.workflow ? { workflow: p.data.workflow, workflowSkills: workflowSkills?.get(n.id) ?? [] } : {}),
         dependsOn: (n.dependsOn ?? []).map(runOf), ...(n.role ? { role: n.role } : {}),
-        ...(p.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, p.data.projectID) ? { projectID: p.data.projectID } : {}),
+        ...(isReviewNode(n) ? { role: "reviewer", review: reviewOrder({ id, data: { ...p.data, nodes } }, n, runOf) } : {}),
+        ...(covered.has(n.id) ? { reviewed: true as const } : {}),
+        ...(p.data.projectID && project ? { projectID: p.data.projectID } : {}),
         ...(p.data.foreign ? { foreign: true } : {}),
         ...(p.data.runID ? { parentID: p.data.runID } : {}), ...(p.data.taskID ? { taskID: p.data.taskID } : {}),
       });
@@ -1507,7 +1594,7 @@ export class AgentStore {
     this.store.transact("Start plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => {
       d.status = "started";
       d.startedAt = this.store.now();
-      d.nodes = d.nodes.map((n) => ({ ...n, runID: runOf(n.id) }));
+      d.nodes = nodes.map((n) => ({ ...n, runID: runOf(n.id) }));
     }), { undoable: false });
     return this.plan(id)!;
   }

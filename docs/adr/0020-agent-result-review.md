@@ -4,7 +4,7 @@
 # ADR 0020 · Unabhängige Prüfung von Agentenergebnissen
 
 **Vorgeschlagen am 1. Januar 2027.** Gilt zunächst für ausdrücklich ausgewählte Projektpläne.
-Dieser Vorschlag ändert weder bestehende Aufträge noch das Datenformat.
+Die [Umsetzung](#stand-der-umsetzung-2-januar-2027) ergänzt optionale Felder und lässt bestehende Aufträge unverändert.
 
 Ein Agent vergleicht drei Angebote. Der Prüfer stellt fest, dass bei einem Angebot die Versandkosten fehlen.
 Beide Läufe sind technisch erfolgreich beendet. Der Vergleich bleibt fachlich offen. Based soll den fehlenden
@@ -125,6 +125,47 @@ Testorte sind [Plangraph](../../packages/brain/test/agent-graph.test.ts),
 [Rückgabe](../../packages/brain/test/agents-delegation.test.ts),
 [Projektabläufe](../../packages/brain/test/workflows.test.ts) und
 [Wiederanlauf](../../apps/server/test/project-team-restart.test.ts). Die Tabelle beschreibt neue Sollfälle.
+
+## Stand der Umsetzung (2. Januar 2027)
+
+Beide Schritte sind für neue Projektpläne umgesetzt. Die gemeinsame Entscheidung trifft
+[`reviewDecision`](../../packages/brain/src/agents/planReview.ts). Planansicht, Scheduler, `claimRun`, Wiederaufnahme und
+die [Übernahme am Server](../../apps/server/src/run-claims.ts) lesen sie.
+
+- **Schutz vor älteren Ausführern.** Geschützte Schritte tragen in `dependsOn` einen Sperreintrag. Eine ältere App findet
+  dazu keinen Lauf und startet den Schritt nicht ([Datenformat](../data-format.md)). Die Startzusage des Servers liest die
+  Prüfpflicht zusätzlich aus dem aktuellen Plan. Legt eine ältere App Läufe ohne Sperreinträge an oder fehlt der Prüflauf,
+  gibt es keine Zusage. Abläufe ohne Prüfung betrifft das nicht.
+- **Geprüfter Stand.** Der Prüflauf merkt sich beim Start eine Kennung aus Ziel, Prüfer, Kriterien, Auftrag, vollständigem
+  Ergebnis und aufgezeichneten Befehlen. Passt sie nicht mehr, verfällt das Urteil. Zu lange Ergebnisse gehen an den
+  Menschen, gekürzt wird nicht.
+- **Strenges Urteil.** Ein gespeichertes Urteil zählt nur, wenn jedes Kriterium genau einmal vorkommt, mit Grund und Belegen
+  aus den geprüften Schritten. Doppelte und unbekannte Kriterien machen es ungültig.
+- **Belege.** Der Prüfer nennt je Kriterium die Art seines Belegs. Ein Ergebnis, das selbst die Arbeit ist, darf er am Text
+  beurteilen. Für Tests und Code braucht „erfüllt“ einen Befehl, den
+  [Based im Lauf aufgezeichnet hat](../../packages/brain/src/agents/planReviewProof.ts): ohne Fehler, mit Ausgabe und nach
+  der letzten erkannten Dateiänderung. Bei Code muss die vollständige Commit-Kennung in dieser Ausgabe stehen. Seiten
+  bleiben beim Menschen. Fehlt der Beleg, ist das Kriterium unklar und der Folgeschritt gesperrt. Based sucht nicht nach
+  Schlüsselwörtern und fragt weder Git noch das Netz ab.
+- **Bitte eines Menschen.** Nacharbeit und erneute Prüfung gelten nur für den Stand, den der Mensch gesehen hat: Versuch,
+  Ergebnis, Belege und jedes einzelne Urteil. Die Kennung reist mit der Bitte zum Server. Weicht sein Stand ab, beginnt nichts.
+- **Nacharbeit.** Nur auf Anforderung, nur für die bemängelten Schritte, die Arbeit darauf und die zugehörige Prüfung.
+  Schritte mit einem versuchten Schreibzugriff bleiben stehen und brauchen einen neuen Auftrag.
+
+Offen bleiben:
+
+- Ob ein Kriterium am Text prüfbar ist, entscheidet der Prüfer. Ordnet er einen Testbericht als Text ein, sieht das nur ein
+  Mensch, der Begründung und Beleg liest.
+- Dateiänderungen durch Shell-Befehle erkennt die Aufzeichnung nicht. Ein Befehl ohne Ausgabe zählt nicht als Beleg.
+- Bleibt ein Kriterium unklar, kann ein Mensch neu prüfen lassen, den Folgeschritt aber nicht von Hand freigeben.
+- Ohne ausführenden Server gewinnt beim Abgleich der neuere Eintrag. Eine verspätete Bitte kann dort bezahlte Arbeit
+  wiederholen, gibt aber nie etwas frei.
+- Die strenge Bindung der menschlichen Abnahme an alle Ergebnisse folgt aus #917. Bis dahin gilt der bisherige Vergleich
+  der Rückgabe. Eine ältere App kann die Abnahme schon anbieten, sobald der Prüflauf beendet ist.
+- Gespeicherte Abläufe übernehmen noch keine Prüfung.
+- Workspace-Seiten, die der Prüfer zusätzlich liest, sind nicht an eine Fassung gebunden.
+- Bearbeitet eine ältere App einen Entwurf, können die Sperreinträge fehlen. Aktuelle Ausführer und der Server lehnen
+  solche Läufe ab. Ein älterer Ausführer ohne aktuellen Server erkennt das nicht.
 
 ## Herkunft und Abwägung
 
