@@ -4,7 +4,7 @@ import { personVCard } from "@based/brain/crm";
 import { describe, expect, it } from "vitest";
 import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
-import { companiesCSV, companiesFromCSV, contactsFromCSV, decodeText, parseCSV, peopleCSV, toCSV } from "./csv.js";
+import { companiesCSV, companiesFromCSV, contactsFromCSV, dealsCSV, dealsFromCSV, decodeText, mappedCSV, parseCSV, peopleCSV, toCSV } from "./csv.js";
 import { companyNameFromDomain, isCompanyDomain, isPersonalDomain, isRoleAddress, normalizeDomain, normalizeEmail, parseDomains, personNameFromEmail } from "./domains.js";
 import { DEFAULT_SORT, bestToKeep, durationLabel, filterCompanies, filterPeople, initial, matchCalls, mergedFields, parseView, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, webAddress } from "./model.js";
 
@@ -141,6 +141,48 @@ describe("CSV", () => {
     expect(parseCSV(csv)).toEqual([["Company", "Domains", "Last interaction", "Description", "Archived"], ["Acme, Inc.", "acme.com; acme.io", "2026-01-02T00:00:00.000Z", "", ""]]);
     expect(companiesFromCSV(csv.replace("Company,Domains", "Company,Domains"))).toMatchObject({ rows: [{ name: "Acme, Inc.", domains: ["acme.com", "acme.io"] }] });
     expect(parseCSV(peopleCSV([pe("a", "Jane", "jane@example.org", "Acme")]))[1]).toEqual(["Jane", "jane@example.org", "", "Acme", "", "", "", ""]);
+  });
+
+  it("Export: jede Textzelle bleibt in Excel Text, und nach dem Import steht wieder der alte Wert da", () => {
+    const risky = ["=1+1", "+1+1", "-1+1", "@SUM(1)", "  =1+1"];
+    for (const v of risky) {
+      const company = companiesCSV([{ id: "1", name: v, domains: ["acme.com"], description: v, archived: false, people: 0 }]);
+      const person = peopleCSV([{ ...pe("a", v, "jane@example.org", v), title: v, externalID: v }]);
+      const deal = dealsCSV([{ externalID: v, title: v, customer: v, stage: v, amount: "-5", owner: v, currency: "EUR" }]);
+      for (const csv of [company, person, deal]) expect(parseCSV(csv)[1]!.filter((c) => /^\s*[=+@-]/.test(c) && c !== "-5")).toEqual([]);
+      const t = v.trim();
+      expect(companiesFromCSV(company)).toMatchObject({ rows: [{ name: t, description: t }] });
+      expect(contactsFromCSV(person)).toMatchObject({ rows: [{ name: t, company: t, title: t, externalID: t }] });
+      expect(dealsFromCSV(deal)[0]).toMatchObject({ externalID: t, title: t, customer: t, stage: t, amount: "-5", owner: t });
+    }
+  });
+
+  it("Export: auch nach einem Trennzeichen im Wert beginnt nichts mit einem Formelzeichen, und der Import stellt ihn her", () => {
+    for (const v of ["x;=1+1", "x; =1+1", "x\t@A", "x\n-1+1", "x\r\n+A1", 'x;"=1+1;y', "＝1+1", "x;＝1+1", "'=1+1", "x;'=1+1", "''-5", "Ziele:\n- Wien\n- Graz"]) {
+      const company = companiesCSV([{ id: "1", name: v, domains: ["acme.com"], description: v, archived: false, people: 0 }]);
+      for (const cell of parseCSV(company)[1]!) expect(cell.split(/[;\t\r\n]/).filter((part) => /^[\s"]*[=+@＝＋－＠-]/.test(part)), v).toEqual([]);
+      expect(companiesFromCSV(company), v).toMatchObject({ rows: [{ name: v, description: v }] });
+    }
+  });
+
+  it("Export: eine Nummer verschmilzt nicht mit der Zelle dahinter, wenn nur am Strichpunkt getrennt wird", () => {
+    const line = (deal: Partial<Parameters<typeof dealsCSV>[0][number]>) => dealsCSV([{ externalID: "", title: "", customer: "", stage: "", amount: "", owner: "", currency: "EUR", ...deal }]).split("\r\n")[1]!;
+    expect(line({ title: "x;+1", customer: "5+A1" })).toContain('"x;+1",5+A1');
+    expect(line({ externalID: "+1", title: "5+A1" })).toMatch(/^'\+1,5\+A1/);
+  });
+
+  it("Zuordnen und danach Einlesen verändert keinen Wert", () => {
+    const person = peopleCSV([{ ...pe("a", "'=1+1", "jane@example.org"), title: "=2+2" }]);
+    expect(contactsFromCSV(mappedCSV(person, { Name: "0", Email: "1", "Job title": "7" }))).toMatchObject({ rows: [{ name: "'=1+1", title: "=2+2" }] });
+  });
+
+  it("Export: eine Telefonnummer bleibt für andere Programme lesbar, anderes im Telefonfeld wird Text", () => {
+    const phone = (v: string) => parseCSV(peopleCSV([{ ...pe("a", "Jane", "jane@example.org"), phone: v }]))[1]![2];
+    expect(phone("+43 (660) 123-45")).toBe("+43 (660) 123-45");
+    expect(phone(" +43 660 123")).toBe(" +43 660 123");
+    expect(phone("+43 660 123; +43 1 234")).toBe("+43 660 123; +43 1 234");
+    expect(phone("+1+A1")).toBe("'+1+A1");
+    expect(contactsFromCSV("Name,Phone\nJane,'+43 660 123")).toMatchObject({ rows: [{ phone: "+43 660 123" }] });
   });
 });
 

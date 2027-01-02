@@ -2055,6 +2055,19 @@ export class AgentStore {
     }, { undoable: false });
   }
 
+  /** Was jeder Lauf einer Routine mitbekommt, auch ein übersprungener oder nicht zugestellter. */
+  private routineRunBase(s: Rec<ScheduleData>, cause: RunCause) {
+    return {
+      kind: "schedule" as const, scheduleID: s.id, agentID: s.data.agentID, title: s.name || "Routine",
+      budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5,
+      ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}),
+      ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
+      // Die Zeile kam über den öffentlichen Link eines Formulars: ihr Titel steht schon im Auftrag.
+      ...(cause.subjectID && isFormAnswer(this.store.blocks.get(cause.subjectID)) ? { foreign: true as const } : {}),
+      ...routineTalk(s.data),
+    };
+  }
+
   /**
    * Routine jetzt starten: „Run now“ (`manual`, immer) oder ein Ereignis. Für ein Ereignis entsteht je `key` höchstens
    * ein Lauf, eine pausierte Routine feuert nicht, und der Schleifenschutz lässt höchstens
@@ -2075,9 +2088,7 @@ export class AgentStore {
     if (!stillTriggers(s.data, cause)) return undefined;
     if (key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`))) return undefined;
     const runs = this.runs();
-    const base = { kind: "schedule" as const, ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
-      // Die Zeile kam über den öffentlichen Link eines Formulars: ihr Titel steht schon im Auftrag.
-      ...(cause.subjectID && isFormAnswer(this.store.blocks.get(cause.subjectID)) ? { foreign: true as const } : {}), ...routineTalk(s.data) };
+    const base = this.routineRunBase(s, cause);
     if (cause.kind !== "manual") {
       // Older devices could assign a random run ID.
       if (key && runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === key)) return undefined;
@@ -2113,8 +2124,7 @@ export class AgentStore {
     const runID = routineRunID(id, cause.key);
     if (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) return;
     this.createRun({
-      kind: "schedule", ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), scheduleID: id, agentID: s.data.agentID, title: s.name, trigger: cause,
-      budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
+      ...this.routineRunBase(s, cause), trigger: cause,
       instructions: this.routineBrief(s.id, s.data, cause),
       status: "failed", result: "This event could not be queued after three attempts. Check the routine and retry.",
     }, runID);

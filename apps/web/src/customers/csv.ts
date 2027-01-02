@@ -52,7 +52,8 @@ export function mappedCSV(text: string, mapping: Record<string, string>): string
   const fields = Object.entries(mapping).filter(([, index]) => index !== "");
   if (!fields.length) throw new Error("Choose at least one column.");
   if (new Set(fields.map(([, i]) => i)).size !== fields.length) throw new Error("Choose each column only once.");
-  return toCSV(fields.map(([name]) => name), rows.slice(1).map(row => fields.map(([, index]) => row[Number(index)] ?? "")));
+  // Wie ein Export: das Ergebnis wird noch einmal eingelesen.
+  return exportCSV(fields.map(([name]) => name), rows.slice(1).map(row => fields.map(([, index]) => row[Number(index)] ?? "")));
 }
 
 function columns(header: readonly string[], names: readonly string[]): number[] {
@@ -69,7 +70,7 @@ function table(text: string): string[][] | { error: string } {
   let open: number | undefined;
   const rows = parseCSV(text, (line) => { open = line; });
   if (open !== undefined) return { error: `Line ${open} has a quotation mark that is never closed. Fix that line, then import again.` };
-  return rows.length ? rows : { error: "This file is empty." };
+  return rows.length ? rows.map((r) => r.map(textIn)) : { error: "This file is empty." };
 }
 const yes = (v: string | undefined) => v !== undefined && /^(yes|true|1|ja|x)$/i.test(v);
 const LINKEDIN = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)*linkedin\.com(?:\/|$)/i;
@@ -143,17 +144,30 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
   return { rows, skipped };
 }
 
-const cellOut = (s: string) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+const cellOut = (s: string) => (/[",;\t\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
 
 export function toCSV(header: readonly string[], rows: readonly (readonly string[])[]): string {
   return [header, ...rows].map((r) => r.map(cellOut).join(",")).join("\r\n") + "\r\n";
 }
 
+/** „+43 (660) 123-45“ oder „-5“: nur Ziffern und Trennzeichen, bleibt für andere Programme eine Nummer. */
+const PLAIN_NUMBER = /^\s*(?:\+[\d\s()./-]+|[+-][\d.,]+)$/;
+/** Formelzeichen am Anfang, auch hinter Leerraum, Anführungszeichen oder einem `'`; die breiten Formen liest Excel in japanischer Einstellung genauso. */
+const FORMULA_START = /^([\s"']*)(?=[=+@＝＋－＠-])/;
+const GUARDED_START = /^([\s"']*)'(?=[=+@＝＋－＠-])/;
+/** Jeden Teil für sich: Excel trennt je nach Ländereinstellung auch an Strichpunkt, Tab und Zeilenumbruch in der Zelle. */
+const eachPart = (s: string, change: (part: string) => string) => s.split(/([;\t\r\n])/).map(change).join("");
+/** Text für eine Tabelle: was Excel als Formel läse, bekommt ein `'` davor; `textIn` nimmt es beim Import wieder weg.
+ *  In der ersten Spalte auch Nummern: wo nur der Strichpunkt trennt, gehört die nächste Zelle mit zur ersten. */
+const textOut = (s: string, column: number) => eachPart(s, (part) => (column > 0 && PLAIN_NUMBER.test(part) ? part : part.replace(FORMULA_START, "$1'")));
+const textIn = (s: string) => eachPart(s, (part) => part.replace(GUARDED_START, "$1"));
+/** Export für andere Programme, jede Zelle als Text. */
+const exportCSV = (header: readonly string[], rows: readonly (readonly string[])[]): string => toCSV(header, rows.map((r) => r.map(textOut)));
+
 /** Use the same totals the user can see, with one line per currency. */
 export function salesCSV(items: readonly PipelineSummary[]) {
-  const label = (value: string) => /^\s*[=+@-]/.test(value) ? "'" + value : value;
-  return toCSV(["Pipeline", "Currency", "Open deals", "Open value", "Forecast", "Won deals", "Won value", "Lost deals", "Overdue steps"],
-    items.map(p => [label(p.name), label(p.currency ?? ""), ...[p.open.count, p.open.amount, p.open.weighted, p.won.count, p.won.amount, p.lost.count, p.overdue].map(String)]));
+  return exportCSV(["Pipeline", "Currency", "Open deals", "Open value", "Forecast", "Won deals", "Won value", "Lost deals", "Overdue steps"],
+    items.map(p => [p.name, p.currency ?? "", ...[p.open.count, p.open.amount, p.open.weighted, p.won.count, p.won.amount, p.lost.count, p.overdue].map(String)]));
 }
 
 /** Describe conflicts without exposing details of an existing private contact. */
@@ -179,11 +193,11 @@ export function contactConflicts(rows: readonly ImportContact[], existing: reado
 const iso = (ms: number | undefined) => (ms === undefined ? "" : new Date(ms).toISOString());
 
 export const companiesCSV = (items: readonly CompanyItem[]): string =>
-  toCSV(["Company", "Domains", "Last interaction", "Description", "Archived"], items.map((c) => [c.name, c.domains.join("; "), iso(c.lastMs), c.description ?? "", c.archived ? "yes" : ""]));
+  exportCSV(["Company", "Domains", "Last interaction", "Description", "Archived"], items.map((c) => [c.name, c.domains.join("; "), iso(c.lastMs), c.description ?? "", c.archived ? "yes" : ""]));
 
 export const peopleCSV = (items: readonly PersonItem[]): string => {
   const withID = items.some(p => p.externalID);
-  return toCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived", "Job title", ...(withID ? ["External ID"] : [])], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : "", p.title ?? "", ...(withID ? [p.externalID ?? ""] : [])]));
+  return exportCSV(["Name", "Email", "Phone", "Company", "LinkedIn", "Last contacted", "Archived", "Job title", ...(withID ? ["External ID"] : [])], items.map((p) => [p.name, p.email ?? "", p.phone ?? "", p.companyName ?? "", p.linkedin ?? "", iso(p.lastMs), p.archived ? "yes" : "", p.title ?? "", ...(withID ? [p.externalID ?? ""] : [])]));
 };
 
 export const dealHeaders = ["External ID", "Deal", "Customer", "Stage", "Amount", "Owner", "Currency", "Outcome"];
@@ -202,5 +216,5 @@ export function dealsFromCSV(text: string) {
 }
 
 export function dealsCSV(rows: readonly import("../worker/customers.js").TransferDeal[]) {
-  return toCSV(dealHeaders, rows.map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.owner, r.currency, r.outcome ?? ""]));
+  return exportCSV(dealHeaders, rows.map(r => [r.externalID, r.title, r.customer, r.stage, r.amount, r.owner, r.currency, r.outcome ?? ""]));
 }
