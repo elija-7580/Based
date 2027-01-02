@@ -54,7 +54,7 @@ describe.each(FORMATS)("%s", (format, tree, load) => {
         const { s } = load(tree(world(tasks(inline, fern, oak, birch))));
         const { r } = load(tree(world(tasks(inline, fern, birch)), { csv }), s);
         expect([tablesShown(s), inTrash(s)]).toEqual([["Tasks: Birch[tok5x|body5x] Fern[tok1x|body1x]"], ["Oak"]]);
-        expect(moved(r)).toEqual(["Moved 1 unchanged row to the Trash because the complete list of its database no longer has it: “Oak”."]);
+        expect(moved(r)).toEqual(["Moved 1 unchanged row to the Trash because all rows in the complete list of its database are there without it: “Oak”."]);
       }
     });
 

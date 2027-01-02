@@ -98,7 +98,7 @@ describe.each(FORMATS)("%s", (_, tree, load) => {
       const { s } = load(tree(world(table(10, "Tasks", [row(1, "Fern", RED, true), row(2, "Oak", RED, true)]))));
       const { r } = load(tree(world(table(10, "Tasks", [row(1, "Fern", RED, true)]))), s);
       expect(inTrash(s)).toEqual(["Oak"]);
-      expect(reports(r, "Moved")).toEqual(["Moved 1 unchanged row to the Trash because the complete list of its database no longer has it: “Oak”."]);
+      expect(reports(r, "Moved")).toEqual(["Moved 1 unchanged row to the Trash because all rows in the complete list of its database are there without it: “Oak”."]);
     });
   });
 
