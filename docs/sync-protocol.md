@@ -71,10 +71,11 @@ applies in both directions:
   the server then has neither. The client that deleted keeps that edit for 24 hours (`meta sync.deleted.<id>`, see
   `docs/data-format.md`). For this it pulls before it pushes a deletion, as it does for a waiting edit, but not when the
   record may never have reached the server: a device that connects for the first time would otherwise load the whole
-  workspace before it shows a page. When the record comes back, by undo here or from another device, the edit is merged into it like any other edit of two devices. The
-  merged version gets a stamp just above the restored one, not a fresh one, so a later deletion by another device still
-  counts. Nothing is sent before the record is back. It works for blocks, rows, databases and, with property records,
-  columns; in the older format columns live in the database record. Older clients keep nothing and restore what they had.
+  workspace before it shows a page. When the record comes back, by undo here or from another device, the edit is
+  merged into it like any other edit of two devices. The merged version gets a stamp just above the restored one, not
+  a fresh one, so a later deletion by another device still counts. Nothing is sent before the record is back. It works
+  for blocks, rows, databases and, with property records, columns; in the older format columns live in the database
+  record. Older clients keep nothing and restore what they had.
 - **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
   the server takes no part. A client from before keeps taking the later cell or event as a whole.
   - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed
