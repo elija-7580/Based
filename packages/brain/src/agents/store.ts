@@ -43,6 +43,7 @@ import { busyRoutines, cleanTrigger, causeOf, isAutomaticRun, loopGuardNoted, RO
 import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften } from "./schedule.js";
 import { routineTalk, scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, assignmentTitle, SQUAD_MEMBERS_MAX, squadMembers } from "./squads.js";
+import { checkSelection, confirmedSelection, type ConfirmedSelection, type ModelSelection } from "./selection.js";
 import { agentSystem, squadLeadSystem } from "./teamBrief.js";
 import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
@@ -128,7 +129,7 @@ export interface AssignOptions {
   /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
   foreign?: boolean;
   /** An explicit choice for just this assignment. Never change the agent or its routines. */
-  selection?: { model: string; account?: string };
+  selection?: ModelSelection;
   deviceID?: string;
   projectID?: string;
   parentID?: string;
@@ -874,12 +875,7 @@ export class AgentStore {
       const choice = opts.selection ?? data;
       if (!choice?.model) return {};
       const { model, account } = choice;
-      if (opts.selection) {
-        if (typeof model !== "string" || model.length > 200 || !model.includes("/") || /[\p{C}]/u.test(model) || model.includes("#account="))
-          throw new Error("Choose a model for this task.");
-        if (account !== undefined && (!/^(chatgpt|claude)\//.test(model) || typeof account !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(account)))
-          throw new Error("Choose an account for this subscription.");
-      }
+      if (opts.selection) checkSelection(opts.selection);
       if (opts.projectID && model.startsWith("opencode/") && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)?.data.codeFolder?.trim())
         throw new Error("Set a code folder in project settings before using OpenCode.");
       return { model, ...(account && { account }) };
@@ -1052,15 +1048,16 @@ export class AgentStore {
    * Eine Nachricht im Gespräch mit dem Hauptagenten (conversation.ts): ein wartender Lauf, den der AgentRunner (Server
    * oder App) mit dem bisherigen Gespräch ausführt. `context`: was der Nutzer gerade offen hat, für das Modell.
    * `keepDecisions`: danach merken, was der Nutzer entschieden hat. `id` vergibt der Aufrufer, wenn ein Wiederholen nichts verdoppeln darf.
+   * `selection`: Modell und Konto, denen der Nutzer zugestimmt hat. Gilt die Zusage nicht mehr, entsteht kein Lauf.
    */
-  say<S extends string>(text: BriefInput<S>, opts: { pictures?: { count: number; model: string }; id?: string; context?: Brief; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
+  say<S extends string>(text: BriefInput<S>, opts: { pictures?: { count: number; model: string }; id?: string; context?: Brief; keepDecisions?: boolean; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string; selection?: ConfirmedSelection } = {}): Rec<RunData> {
     const message = trimmed(asBrief(text)), said = briefText(message);
     if (!said) throw new Error("Write a message first.");
     const known = opts.id && this.run(opts.id);
     if (known) return known;
     const context = opts.context && clipped(trimmed(opts.context), 4000);
     // Auf einem anderen Gerät oder nach einem Neustart gilt die Auswahl beim Senden.
-    const { model, account } = this.main();
+    const main = this.main(), { model, account } = opts.selection ? confirmedSelection(opts.selection, main) : main;
     return this.createRun({ kind: "chat", ...(opts.pictures ? { pictureCount: opts.pictures.count, model: opts.pictures.model } : {}), status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: message, conversation: MAIN_CONVERSATION,
       ...(model ? { model, ...(account && { account }) } : {}), ...(opts.keepDecisions ? { keepDecisions: true } : {}), ...(context?.pieces.length ? { system: context } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
   }

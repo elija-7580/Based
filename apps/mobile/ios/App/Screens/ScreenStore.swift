@@ -36,6 +36,8 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let link: String?
     /// Only to read, so no button (a step of a plan in Ask Based).
     let plain: Bool?
+    /// A question under “Needs you”: the project it belongs to.
+    let project: String?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -221,8 +223,8 @@ final class ScreenStore {
     var dating: Dating?
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
-    /// Forms that still wait for a file from this iPhone, and for how many.
-    var loading: [String: Int] = [:]
+    /// Forms that still wait for a file or for dictated words from this iPhone, and for how many. “Save” would leave them out.
+    private(set) var loading: [String: Int] = [:]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
     /// Each belongs to the list it left: another one that doesn't have it says nothing about it.
     private(set) var gone: [String: (list: String, turn: Int)] = [:]
@@ -395,6 +397,10 @@ final class ScreenStore {
     }
 
     func act(_ part: Part, seat: String? = nil, _ name: String, _ values: Any...) { bridge(part.rawValue, seat, name, values, nil) }
+
+    /// Something is on its way into this form. Every `wait` ends with one `arrived`, also when it failed.
+    func wait(in form: String) { loading[form, default: 0] += 1 }
+    func arrived(in form: String) { loading[form] = loading[form].flatMap { $0 > 1 ? $0 - 1 : nil } }
 
     func tap(_ part: Part, _ row: RowModel, seat: String? = nil) {
         Haptics.shared.play(.soft)

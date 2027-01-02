@@ -22,7 +22,7 @@ const leadOf = (row: InboxRow): NativeLead => {
 /** Wartet auf ein Ja: Das sagt ein Wort, das Blau des Kreises trägt auch, was nur ungelesen ist (Astra, 25.12.2026). */
 const asks = (row: InboxRow) => row.head.kind === "needsYou" && !!row.head.body?.startsWith("Wants to ");
 
-export function inboxSections(lines: readonly InboxLine[], now: number, captures: ReadonlyMap<string, { data: NotificationData }>) {
+export function inboxSections(lines: readonly InboxLine[], now: number, captures: ReadonlyMap<string, { data: NotificationData }>, projects?: ReadonlyMap<string, string>) {
   const out: { id: string; title: string; rows: (NativeRow & { of: InboxRow })[] }[] = [];
   for (const line of lines) {
     if (line.kind === "divider") { out.push({ id: line.label, title: line.label, rows: [] }); continue; }
@@ -30,7 +30,8 @@ export function inboxSections(lines: readonly InboxLine[], now: number, captures
     const stage = capture && ideaLabel(capture);
     const more = failedTasks(row) ? 0 : row.items.length - 1;
     const detail = [stage, asks(row) ? "Needs approval" : undefined, text.detail, more > 0 ? `${more} earlier` : undefined].filter(Boolean).join(" · ");
-    out.at(-1)?.rows.push({ of: row, id: row.key, title: text.title, ...(detail ? { detail } : {}), end: shortAge(row.atMs, now), lead: leadOf(row), ...(row.unseen ? { unread: true as const } : {}) });
+    const project = projects?.get(row.key);
+    out.at(-1)?.rows.push({ of: row, id: row.key, title: text.title, ...(detail ? { detail } : {}), ...(project ? { project } : {}), end: shortAge(row.atMs, now), lead: leadOf(row), ...(row.unseen ? { unread: true as const } : {}) });
   }
   return out;
 }

@@ -11,6 +11,10 @@ xcrun swiftc -module-cache-path "$scratch/Cache" Shared/*.swift App/WatchCapture
 xcrun swiftc -module-cache-path "$scratch/Cache" App/Screens/InboxScreen.swift \
   Tests/InboxReviewTests.swift -o "$scratch/review"
 "$scratch/review"
+# A made-up receipt is scanned on the Mac, and the same reader as in the app says what arrives of its PDF.
+xcrun swiftc -module-cache-path "$scratch/Cache" App/ScanPdf.swift Tests/ScanTests.swift -o "$scratch/scan"
+"$scratch/scan" "$scratch/scan.pdf"
+BASED_SCAN_PDF="$scratch/scan.pdf" node --test Tests/ScanText.test.mjs
 mkdir "$scratch/dist"
 printf '%s' Based >"$scratch/dist/index.html"
 xcrun swiftc -module-cache-path "$scratch/Cache" Shared/AppRoutes.swift App/BundleHost.swift \

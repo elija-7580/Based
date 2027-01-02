@@ -49,6 +49,8 @@ export interface NativeRow {
   /** Tabelle: was in den Spalten nach dem Namen steht. */
   cells?: SystemCell[];
   /** Nur zu lesen (Schritt eines Plans in „Ask Based“): Text statt Taste. */ plain?: true;
+  /** Eine Frage unter „Needs you“: zu welchem Projekt sie gehört. Einzeln gezeigt steht es über ihr. */
+  project?: string;
   /** Adresse draußen: iOS öffnet sie selbst, das Web hätte dafür keinen Klick. */
   link?: string;
   /** Dritte Zeile (Anfang einer Mail) und kleine Zeichen von iOS hinter dem Titel. */

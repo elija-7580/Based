@@ -45,6 +45,10 @@ export function decisionDeck(snap: AgentSnapshot, project: string, rows = decisi
 
 export type Decision = ReturnType<typeof decisionDeck>["cards"][number];
 
+/** Zeile → Name ihres Projekts. Was zu keinem gehört, fehlt hier. */
+export const projectNames = (cards: readonly Decision[]): ReadonlyMap<string, string> =>
+  new Map(cards.filter(c => c.scope !== "none").map(c => [c.row.key, c.name]));
+
 /** Keep the current group in view, even when a new high-priority decision arrives. */
 export function decisionPosition(cards: readonly Decision[], cursor: { key: string; successors?: readonly string[] }) {
   const index = cards.findIndex(c => c.row.key === cursor.key);

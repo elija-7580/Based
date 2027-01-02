@@ -13,7 +13,7 @@ import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   commentPage, commentPages, writeNotionComments, briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectData, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
+  type ConfirmedSelection, type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectData, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
 export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
@@ -99,7 +99,7 @@ export type AgentAction =
   | { op: "saveTeam"; input: TeamInput }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
   /** Eine Nachricht im Gespräch mit dem Hauptagenten (brain agents/conversation.ts). */
-  | { op: "say"; text: string; foreign?: boolean; id?: string; context?: string; keepDecisions?: boolean; via?: string }
+  | { op: "say"; text: string; foreign?: boolean; id?: string; context?: string; keepDecisions?: boolean; via?: string; selection?: ConfirmedSelection }
   | { op: "conversation" }
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "projectWorkflow"; action: ProjectWorkflowAction }
@@ -434,7 +434,7 @@ export class AgentHost {
       case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
-      case "say": return this.checked(() => s.say(said(a.text), { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: fromOpen(this.store, a.context) } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}) }));
+      case "say": return this.checked(() => s.say(said(a.text), { ...(a.foreign ? { foreign: true } : {}), ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: fromOpen(this.store, a.context) } : {}), ...(a.keepDecisions ? { keepDecisions: true } : {}), ...(a.via ? { via: a.via } : {}), ...(a.selection ? { selection: a.selection } : {}) }));
       case "conversation": return s.conversation();
       case "assign": return this.checked(() => s.assign(a.to, said(a.task), a.projectID ? { projectID: a.projectID } : {}));
       case "projectWorkflow": return this.checked(() => changeProjectWorkflow(s, a.action));

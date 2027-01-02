@@ -50,3 +50,84 @@ it("warnt, solange das Angefangene nicht auf dem Gerät liegt", () => {
   expect(ids({ text: "Milk" })).not.toContain("unkept");
   expect(items({ text: "Milk", unkept: true }).find((i) => i.id === "unkept")).toMatchObject({ kind: "words", tone: "danger" });
 });
+
+const pdf = new File(["%PDF"], "2026-12-20 Scan.pdf", { type: "application/pdf" });
+const read = { state: "read" as const, pages: ["Rechnung 7319", "Lieferung 4817"], empty: [] };
+const handover = { name: "Beleg.pdf", size: 2_048, message: "", edited: false, text: "Rechnung 7319", model: "anthropic/one", place: "This device", reading: false, sending: false, ready: true };
+
+it("bietet das Scannen nur an, solange keine Datei dazugehört", () => {
+  expect(items({}).find((i) => i.id === "attach")).toMatchObject({ kind: "attach", scan: "scan" });
+  expect(ids({ file: pdf })).not.toContain("attach");
+});
+
+it("zeigt zu einem PDF Namen, Textprüfung und nur mit Text den Weg zum Main Agent", () => {
+  expect(ids({ file: pdf, check: read, gives: true })).toEqual(["text", "name", "check", "give", "remove", "record"]);
+  expect(items({ file: pdf, check: read }).find((i) => i.id === "name")).toMatchObject({ value: "2026-12-20 Scan" });
+  expect(ids({ file: pdf, check: read }), "ohne Main Agent").not.toContain("give");
+  expect(ids({ file: pdf, check: { state: "reading" }, gives: true })).not.toContain("give");
+  expect(ids({ file: pdf, check: { ...read, pages: ["", ""], empty: [1, 2] }, gives: true })).not.toContain("give");
+  expect(form({ file: pdf, check: { state: "reading" } }).save, "das Sichern wartet nicht auf die Prüfung").toEqual({ label: "Save" });
+});
+
+it("lässt diktieren, solange keine Aufnahme läuft", () => {
+  expect(items({}).find((i) => i.id === "text")).toMatchObject({ dictate: true });
+  expect(items({ busyVoice: true }).find((i) => i.id === "text")).not.toHaveProperty("dictate");
+});
+
+it("sendet erst, wenn der Text dasteht, und nennt, was nicht gezeigt wird", () => {
+  expect(form({ panel: "handover", handover: { ...handover, text: undefined, reading: true, ready: false } }).save).toEqual({ label: "Send", disabled: true });
+  expect(form({ panel: "handover", handover })).toMatchObject({ id: "quick-note-handover", save: { label: "Send" } });
+  expect(form({ panel: "handover", handover }).dirty).toBeUndefined();
+  expect(form({ panel: "handover", handover: { ...handover, edited: true } }).dirty).toBe(true);
+  const long = items({ panel: "handover", handover: { ...handover, text: "x".repeat(5_200) } });
+  expect(long.find((i) => i.id === "text")?.label).toHaveLength(4_001);
+  expect(long.find((i) => i.id === "rest")?.label).toBe("1,200 more characters are sent as well.");
+});
+
+it("jedes Öffnen hat seine eigene Kennung, und beim Tippen bleibt sie gleich", () => {
+  expect(form({ session: "a", text: "M" }).id).toBe("quick-note:a");
+  expect(form({ session: "a", text: "Milk", file: pdf, check: read }).id).toBe("quick-note:a");
+  expect(form({ session: "a", panel: "saving", text: "Milk" }).id, "auch beim Sichern").toBe("quick-note:a");
+  expect(form({ session: "b" }).id).toBe("quick-note:b");
+  for (const panel of ["retry", "discard", "error", "saved", "queue"] as const) expect(form({ session: "a", panel }).id).toBe("quick-note-" + panel + ":a");
+  expect(form({ session: "a", panel: "handover", handover }).id).toBe("quick-note-handover:a");
+});
+
+const photo = new File(["x"], "Tafel.jpg", { type: "image/jpeg" });
+const shown = { ...handover, name: "Tafel.jpg", photo: true, text: undefined };
+
+it("ein Foto lässt sich wie ein PDF mit Text übergeben, und der Knopf wartet auf ein laufendes Diktat", () => {
+  expect(ids({ file: photo, photo: true, gives: true })).toEqual(["text", "file", "give", "remove", "record"]);
+  expect(items({ file: photo, photo: true, gives: true }).find((i) => i.id === "give")).toMatchObject({ label: "Give to main agent…", waits: true });
+  expect(items({ file: pdf, check: read, gives: true }).find((i) => i.id === "give")).toMatchObject({ waits: true });
+  expect(ids({ file: photo, photo: true }), "ohne Main Agent").not.toContain("give");
+  expect(ids({ file: photo, photo: true, gives: true, given: true })).toEqual(["text", "file", "given", "remove", "record"]);
+  expect(ids({ panel: "retry", photo: true, gives: true, given: true })[0], "gesendet, aber noch nicht gesichert").toBe("given");
+});
+
+it("zeigt Foto und Nachricht als einen Entwurf und sagt, was davon ankommt", () => {
+  const both = { panel: "handover" as const, handover: { ...shown, message: "Whiteboard from Atlas" } };
+  expect(items(both).find((i) => i.id === "message")).toMatchObject({ value: "Whiteboard from Atlas", dictate: true });
+  expect(items(both).find((i) => i.id === "document")).toMatchObject({ label: "Tafel.jpg", symbol: "photo" });
+  expect(form(both).sections.find((x) => x.id === "gets")?.note).toBe("A copy of the photo is sent with your message, without its location or other hidden details. The original stays in your note.");
+  expect(ids(both)).not.toContain("smaller");
+  expect(items({ ...both, handover: { ...shown, smaller: true } }).find((i) => i.id === "smaller")?.label).toBe("A smaller copy is sent.");
+  expect(items({ ...both, handover: { ...shown, reading: true, ready: false } }).find((i) => i.id === "reading")?.label).toBe("Preparing the photo…");
+});
+
+it("nennt vor dem Senden Ort, Modell und Konto, und ein neues Ziel verlangt eine Zusage", () => {
+  const where = (more: object) => form({ panel: "handover", handover: { ...handover, ...more } }).sections.find((x) => x.id === "to")!;
+  expect(where({}).title).toBe("Where it goes");
+  expect(where({}).items.map((i) => [i.id, "value" in i ? i.value : undefined])).toEqual([["agent", "This device"], ["model", "anthropic/one"]]);
+  expect(where({ account: "Work" }).items.find((i) => i.id === "account")).toMatchObject({ value: "Work" });
+  expect(where({ model: undefined }).items.find((i) => i.id === "model")).toMatchObject({ value: "Agent default" });
+  expect(where({ confirm: "two", ready: false }).items.at(-1)).toMatchObject({ kind: "button", id: "confirm:two", label: "Use this destination", waits: true });
+  expect(form({ panel: "handover", handover: { ...handover, confirm: "two", ready: false } }).save).toEqual({ label: "Send", disabled: true });
+});
+
+it("sagt, warum gerade nichts hinausgeht", () => {
+  const notice = "Finish dictating first. Your words are still being added.";
+  expect(form({ text: "Milk", notice }).error).toBe(notice);
+  expect(form({ panel: "handover", handover, notice }).error).toBe(notice);
+  expect(form({ panel: "handover", handover: { ...handover, error: "Offline." }, notice }).error, "der Fehler beim Senden geht vor").toBe("Offline.");
+});

@@ -30,6 +30,8 @@ const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; bas
 const say = (name: string, ...values: unknown[]) => shell.basedScreens.act("form", name, ...values);
 let root: Root | undefined, sent: NativeForm | undefined;
 const items = () => sent?.sections.flatMap((s) => s.items) ?? [], text = () => (items().find((i) => i.id === "text") as { value?: string } | undefined)?.value, file = () => items().find((i) => i.id === "file")?.label;
+/** Welches Blatt dasteht, ohne die Kennung dieses Öffnens. */
+const sheet = () => sent?.id.split(":")[0];
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const draw = (writable = true) => flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable={writable} notifications={[]} openPage={() => {}} openInbox={() => {}} />));
 let app = fakeDrafts();
@@ -42,7 +44,7 @@ async function start() {
   draw();
   await settle();
   window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note"));
 }
 const attach = async (name: string) => { await say("take", "attach", name, "text/plain", 2, 0, ""); expect(await say("take", "attach", name, "text/plain", 2, 0, btoa("hi"))).toEqual({ done: true }); };
 
@@ -73,7 +75,7 @@ it("sichert erst, wenn die Datei der Notiz wieder da ist", async () => {
   await vi.waitFor(() => expect(sent!.save).toEqual({ label: "Save" }));
   expect(file()).toBe("a.txt");
   await say("save");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-saved"));
   expect(saveCapture.mock.calls[0]![1]).toMatchObject({ text: "Receipt", file: expect.any(File) });
 });
 
@@ -97,11 +99,11 @@ it("eine Datei ohne Text behält nach einem Neustart ihre Kennung: kein zweiter 
   await vi.waitFor(() => expect(file()).toBe("a.txt"));
   saveCapture.mockRejectedValueOnce(new Error("Offline"));
   await say("save");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-retry"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-retry"));
   await start();
   await vi.waitFor(() => expect(file()).toBe("a.txt"));
   await say("save");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-saved"));
   const [first, second] = saveCapture.mock.calls.map((c) => (c[1] as { id: string }).id);
   expect(second).toBe(first);
   await start();
@@ -116,10 +118,10 @@ it("scheitert das Zwischenlegen, endet das Blatt nicht in „Saving…“", asyn
   disk.keep = () => Promise.reject(new Error("quota"));
   saveCapture.mockRejectedValueOnce(new Error("Offline."));
   await say("save");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-retry"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-retry"));
   expect(sent!.error).toBe("Offline. Only in memory. Download before leaving.");
   await say("press", "retry");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-saved"));
 });
 
 it("eine leere Aufnahme sagt es, sobald das offene Blatt zu ist", async () => {
@@ -128,12 +130,12 @@ it("eine leere Aufnahme sagt es, sobald das offene Blatt zu ist", async () => {
   await vi.waitFor(() => expect(record.finished).toBeDefined());
   await vi.waitFor(() => expect(sent).toBeUndefined());
   window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note"));
   record.finished!(new File([], "voice.m4a"), 0, crypto.randomUUID());
   await settle();
-  expect(sent?.id).toBe("quick-note");
+  expect(sheet()).toBe("quick-note");
   await say("close");
-  await vi.waitFor(() => expect(sent).toMatchObject({ id: "quick-note-error", error: "No audio recorded. Check your microphone." }));
+  await vi.waitFor(() => expect({ id: sheet(), error: sent?.error }).toEqual({ id: "quick-note-error", error: "No audio recorded. Check your microphone." }));
 });
 
 it("bietet zu einer nicht gesicherten Notiz mit Datei auch ihren Text an", async () => {
@@ -143,7 +145,7 @@ it("bietet zu einer nicht gesicherten Notiz mit Datei auch ihren Text an", async
   await vi.waitFor(() => expect(file()).toBe("a.txt"));
   saveCapture.mockRejectedValueOnce(new Error("Offline."));
   await say("save");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-retry"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-retry"));
   expect(items().map((i) => i.id)).toEqual(expect.arrayContaining(["copy", "copy-text"]));
   const made: File[] = [], names: string[] = [];
   Object.assign(URL, { createObjectURL: (f: File) => { made.push(f); return "blob:x"; }, revokeObjectURL: () => {} });
@@ -160,11 +162,11 @@ it("darf der Workspace inzwischen nur gelesen werden, bleibt die Notiz liegen un
   await say("set", "text", "Beleg 17");
   draw(false);
   await say("save");
-  await vi.waitFor(() => expect(sent).toMatchObject({ id: "quick-note-retry", error: "This workspace is read-only right now. Your note stays on this device." }));
+  await vi.waitFor(() => expect({ id: sheet(), error: sent?.error }).toEqual({ id: "quick-note-retry", error: "This workspace is read-only right now. Your note stays on this device." }));
   expect(saveCapture).not.toHaveBeenCalled();
   draw();
   await say("press", "retry");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-saved"));
   expect(saveCapture.mock.calls[0]![1]).toMatchObject({ text: "Beleg 17" });
 });
 
@@ -173,6 +175,6 @@ it("eine gesicherte Datei heißt danach nicht Sprachnotiz (R4-014)", async () =>
   await attach("a.txt");
   await vi.waitFor(() => expect(file()).toBe("a.txt"));
   await say("save");
-  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  await vi.waitFor(() => expect(sheet()).toBe("quick-note-saved"));
   expect(JSON.stringify(sent)).not.toMatch(/recording|voice/i);
 });

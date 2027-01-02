@@ -7,6 +7,8 @@ import SwiftUI
 struct InboxScreen: View {
     let store: ScreenStore
     @State private var review: InboxReviewPosition?
+    /// The list the review was started from.
+    @State private var begun: InboxReviewList?
 
     var body: some View {
         List {
@@ -23,7 +25,10 @@ struct InboxScreen: View {
                     let cards = inbox.sections.filter { $0.id != "filing" }.flatMap { store.rows($0.rows) }
                     if let first = cards.first {
                         Section {
-                            Button("Review one by one") { self.review = InboxReviewPosition(cards.map(\.id), first.id) }
+                            Button("Review one by one") {
+                                begun = list
+                                review = InboxReviewPosition(cards.map(\.id), first.id)
+                            }
                         }
                     }
                 }
@@ -38,20 +43,20 @@ struct InboxScreen: View {
         .allowsHitTesting(review == nil)
         .accessibilityHidden(review != nil)
         .overlay {
-            if let review, let inbox = store.inbox, inbox.view == "needsYou" {
+            if let review, let inbox = store.inbox, inbox.view == "needsYou", list == begun {
                 let cards = inbox.sections.filter { $0.id != "filing" }.flatMap { store.rows($0.rows) }
                 List { decision(inbox, cards, review) }
                     .screenList()
                     .refreshable { await store.refresh(.inbox) }
             }
         }
-        .onChange(of: store.inbox?.view) { _, value in
-            if let value, value != "needsYou" { review = nil }
-        }
-        .onChange(of: store.inbox?.filter) { _, value in
-            if value != nil { review = nil }
+        // Another view or filter shows other decisions: back to the list. Without an inbox (on its way) nothing is known yet.
+        .onChange(of: list) { _, now in
+            if let now, now != begun { review = nil }
         }
     }
+
+    private var list: InboxReviewList? { store.inbox.map { InboxReviewList(view: $0.view, filter: $0.filter) } }
 
     @ViewBuilder private func rows(_ inbox: InboxModel) -> some View {
         if let empty = inbox.empty { Section { EmptyScreen(model: empty, symbol: "tray", figure: ("crew", "sun")) } }
@@ -70,21 +75,20 @@ struct InboxScreen: View {
             Button("Back to list") { review = nil }
             if let index = cursor.index(in: ids) {
                 let row = cards[index]
+                let read = InboxReviewCard(id: row.id, project: row.project, title: row.title, detail: row.detail)
                 VStack(alignment: .leading, spacing: 8) {
-                    if let project = inbox.filters?.first(where: { $0.id == inbox.filter }) {
-                        Text(project.label).font(.subheadline).foregroundStyle(Palette.quiet)
-                    }
+                    if let project = row.project { Text(project).font(.subheadline).foregroundStyle(Palette.quiet) }
                     Text(row.title).font(.headline)
                     if let detail = row.detail { Text(detail) }
                     Text("\(index + 1) of \(cards.count)").font(.footnote).foregroundStyle(Palette.quiet)
                 }
                 .accessibilityElement(children: .combine)
                 Button("Review details") {
-                    guard self.review?.id == row.id, store.inbox?.view == "needsYou", store.inbox?.filter == inbox.filter,
+                    guard self.review?.id == row.id, inbox.view == "needsYou", list == begun,
                           store.inbox?.sections.contains(where: { store.rows($0.rows).contains(row) }) == true else { return }
                     store.tap(.inbox, row)
                 }
-                .id(row.id)
+                .id(InboxReviewButton(place: .details, read: read))
                 if cards.count > 1 {
                     HStack {
                         Button("Previous") { review = InboxReviewPosition(ids, ids[(index + ids.count - 1) % ids.count]) }
@@ -92,7 +96,7 @@ struct InboxScreen: View {
                         Button("Skip") { review = InboxReviewPosition(ids, ids[(index + 1) % ids.count]) }
                     }
                     .buttonStyle(.borderless)
-                    .id(row.id + "-navigation")
+                    .id(InboxReviewButton(place: .navigation, read: read))
                 }
             } else {
                 Text("No more decisions in this list.")
@@ -124,6 +128,30 @@ struct InboxScreen: View {
 }
 
 #endif
+
+/// Which decisions a list holds. The workspace names no filter while nothing waits and every project is shown
+/// (NotificationsScreen.tsx), so none and “all” are the same list, and losing a project's filter is a change.
+struct InboxReviewList: Equatable {
+    static let everything = "all"
+    let view: String
+    let filter: String
+
+    init(view: String, filter: String?) {
+        self.view = view
+        self.filter = filter ?? Self.everything
+    }
+}
+
+/// What one reads before deciding.
+struct InboxReviewCard: Hashable { let id: String; let project: String?; let title: String; let detail: String? }
+
+/// A button belongs to the words above it. When they change, also under the same id, it is a new button: a finger still held on
+/// the old one has lost it and decides nothing.
+struct InboxReviewButton: Hashable {
+    enum Place { case details, navigation }
+    let place: Place
+    let read: InboxReviewCard
+}
 
 /// Keep the question under the finger when a higher-priority one arrives. After a reply prefer
 /// the original successor, even if several other devices finished their questions in between.

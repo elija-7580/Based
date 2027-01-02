@@ -75,7 +75,7 @@ targets:
         # Die laufende Aufnahme steht mit Zeit und Stop am Sperrbildschirm und in der Dynamic Island (BasedActivity).
         NSSupportsLiveActivities: true
         NSSpeechRecognitionUsageDescription: Dictate a message when you tap the microphone in Based.
-        NSCameraUsageDescription: Scan the pairing code on your Mac or take a photo to attach.
+        NSCameraUsageDescription: Scan the pairing code on your Mac, take a photo or scan a document to attach.
         NSPhotoLibraryUsageDescription: Attach a photo you select to your workspace.
         NSLocalNetworkUsageDescription: Connect to the Based server you choose on your local network.
         NSAppTransportSecurity:

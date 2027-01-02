@@ -48,7 +48,7 @@ import { ApprovalDialog } from "./ApprovalDialog.js";
 import { useFilingQueue } from "../phone/filingQueue.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
 import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
-import { ALL_PROJECTS, decisionDeck } from "./decisionDeck.js";
+import { ALL_PROJECTS, decisionDeck, projectNames } from "./decisionDeck.js";
 import { DecisionReview } from "./DecisionReview.js";
 import { decisionRows, failedTasks, forYouRows, groupFailures, hasDecision } from "./forYouRows.js";
 import { FailedTaskList, RetryAll } from "./FailedTasks.js";
@@ -434,7 +434,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter }
       : deck && (waiting || project !== ALL_PROJECTS) ? { filters: deck.options, filter: project } : {}),
     sections: [...(messages.length ? [{ id: "beeper", title: "Beeper", rows: messages.map(({ thread, message, reason }, i) =>
-      nativeList.row({ id: "beeper-" + i, title: label(thread.chat), detail: [reason, byline(message), message.text?.slice(0, 120)].filter(Boolean).join(" · "), lead: symbolLead("chat") }, () => showMessage(message))) }] : []), ...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
+      nativeList.row({ id: "beeper-" + i, title: label(thread.chat), detail: [reason, byline(message), message.text?.slice(0, 120)].filter(Boolean).join(" · "), lead: symbolLead("chat") }, () => showMessage(message))) }] : []), ...inboxSections(lines, now, captures, deck && projectNames(deck.cards)).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })), ...filed],
