@@ -85,7 +85,6 @@ import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
 import { openCells, restoreCells } from "./shell/cellDrafts.js";
-import { connectPenInk } from "./shell/penInk.js";
 import { draftsKept, noRoom, takeDrafts } from "./shell/draftsOnDevice.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
@@ -439,7 +438,6 @@ function start(guest: GuestBoot | undefined) {
   installSelectAll(window);
   connectEditor(client);
   connectSlotParts(client);
-  if (!guest) connectPenInk(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);

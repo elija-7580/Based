@@ -54,6 +54,14 @@ const answer = async (page: Page, script: unknown) => {
   await page.evaluate((s) => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number, images: boolean): void } }).__basedChat.useScript(s, 0, true), script);
 };
 
+test("Liegen gebliebene Tinte räumt der Start weg, auch wenn niemand eine Seite öffnet", async ({ page }) => {
+  const key = "based.pen.ink:one:p1:x.1";
+  await page.addInitScript((k) => localStorage.setItem(k, JSON.stringify({ at: 0, b: [{ s: [{ w: 2, m: 0, p: [0, 0, 50] }] }] })), key);
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+});
+
 test("Ausgeschaltet schreibt der Stift keine Tinte und sendet nichts", async ({ page }) => {
   const { x, y } = await notes(page, false);
   await write(page, x, y);
