@@ -86,7 +86,9 @@ test("Library am Handy: der gewählte Reiter steht im Blick", async ({ page }) =
     await page.goto(`/#${route}`);
     const tab = page.getByRole("radiogroup", { name: "Library view" }).getByRole("radio", { name });
     await expect(tab).toBeChecked();
-    await expect(tab).toBeInViewport({ ratio: 1 });
+    // Gerollt wird in ganzen Pixeln, die Reiter sind Bruchteile breit: Am Ende der Leiste fehlt je nach Schrift bis zu ein Pixel.
+    const { width } = (await tab.boundingBox())!;
+    await expect(tab).toBeInViewport({ ratio: 1 - 1 / width });
   }
 });
 
