@@ -442,6 +442,28 @@ describe("Zahlen in Diagrammen", () => {
     expect(labels("euro", -0.001, 0, 2.5)).toEqual(expect.arrayContaining(["-€0.001", "€0.00", "€2.50"]));
     expect(labels("percent", 0.00001, 0.00002)).toEqual(["0.001%", "0.002%"]);
     expect(labels("numberWithCommas", 1.231, 1.234, 7)).toEqual(["1.231", "1.234", "7"]);
+    // Auch was erst nach der zwölften Stelle abweicht, zu klein für 20 Nachkommastellen oder mal hundert unendlich ist.
+    expect(labels("percent", 0.1234567890123, 0.1234567890124)).toEqual(["12.34567890123%", "12.34567890124%"]);
+    expect(labels("percent", 0.07, 0.0700001)).toEqual(["7%", "7.00001%"]);
+    expect(labels("euro", -1e-21, 0, 1e-21).sort()).toEqual(["-€1E-21", "€0.00", "€1E-21"]);
+    expect(labels("percent", 1e307, 1e308).sort()).toEqual(["1E309%", "1E310%"]);
+  });
+
+  it("nennt den genauen Wert ohne Komma, wo das Format keins hat", () => {
+    const labels = (numberFormat: string | undefined, ...ns: number[]) =>
+      make(chart, { ...db, properties: db.properties.map(p => p.id === "n" && numberFormat ? { ...p, numberFormat } : p) }, numbers(...ns)).points.map(p => p.label);
+    expect(labels("number", 1234, 1234.00000000001, 1235).sort()).toEqual(["1234", "1234.00000000001", "1235"]);
+    expect(labels(undefined, 2026, 2026.00000000001, 2027).sort()).toEqual(["2026", "2026.00000000001", "2027"]);
+    expect(labels(undefined, 1234, 1234.00000000001, 1235).sort()).toEqual(["1,234", "1,234.00000000001", "1,235"]);
+  });
+
+  it("nennt eine Zahl nicht so, wie ein Text daneben schon heißt", () => {
+    const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, numberFormat: "yen", formula: 'if(prop("Points") == 5, "¥1.1", prop("Points"))' } : p) };
+    const rows = [1.1, 1.2, 5].map((n, i) => row(String(i), { n: pv("number", n) }));
+    const labels = make({ ...chart, xPropertyID: "f" }, source, rows).points.map(p => p.label);
+    expect(labels).toContain("¥1.1");
+    expect(labels).toContain("¥1.2");
+    expect(new Set(labels).size).toBe(3);
   });
 
   it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {

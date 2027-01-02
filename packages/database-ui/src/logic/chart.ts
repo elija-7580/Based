@@ -3,7 +3,7 @@
 //
 // Was ein Diagramm zeigt: Werte, Farben und Beschriftung. Der Browser (layouts/Chart.tsx) und die iPhone-App
 // (layouts/SystemViews.tsx) zeichnen dieselben Punkte.
-import { chartNumber, chartPoints, formatNumber, percentShown, propertyOf, type Block, type ChartPoint, type Database, type DatabaseView, type PropertySchema, type QueryEngine } from "@based/core";
+import { chartNumber, chartPoints, formatNumber, propertyOf, type Block, type ChartPoint, type Database, type DatabaseView, type PropertySchema, type QueryEngine } from "@based/core";
 import { optionTone } from "./values.js";
 
 export type ChartConfig = NonNullable<DatabaseView["chart"]>;
@@ -44,18 +44,42 @@ function groupedLabels(points: ChartPoint[]): ChartPoint[] {
 /** Was gerundet null ergibt, steht ohne Minus da, auch mit Einheit („-€0.00“). */
 const withoutNegativeZero = (text: string) => (/^-\D*0(\.0+)?\D*$/.test(text) ? text.slice(1) : text);
 
-/** Hießen zwei Gruppen gerundet gleich, nennen beide ihren genauen Wert in derselben Einheit: „-¥0.4“ und „¥0“, nicht zweimal „¥0“. */
+const numberOf = (p: ChartPoint) => Number(p.key.slice(2));
+
+/** Ab hier schreibt auch JavaScript eine Zahl mit Exponent statt mit allen Nullen. */
+const EXPONENT_FROM = 1e21;
+
+/** Der ungerundete Wert einer Gruppe in der Einheit ihres Formats. */
+function exactLabel(n: number, format: string | undefined, grouped: boolean, exponent: boolean): string {
+  const [, unit = "", zero = "0"] = /^(\D*)([\d.]+)/.exec(formatNumber(0, format)) ?? [];
+  const short = exponent || Math.abs(n) >= EXPONENT_FROM;
+  // Hundertfach rechnet erst die Formatierung: Selbst malgenommen verlöre eine lange Zahl Stellen oder würde unendlich.
+  return withoutNegativeZero((n < 0 ? "-" : "") + unit + Math.abs(n).toLocaleString("en-US", {
+    style: format === "percent" ? "percent" : "decimal", useGrouping: grouped, maximumFractionDigits: 20,
+    ...(short ? { notation: "scientific" as const } : { minimumFractionDigits: zero.split(".")[1]?.length ?? 0 }),
+  }));
+}
+
+/** Was mehr als einmal dasteht. */
+function repeated(points: readonly ChartPoint[]): Set<string> {
+  const seen = new Set<string>(), twice = new Set<string>();
+  for (const { label } of points) (seen.has(label) ? twice : seen).add(label);
+  return twice;
+}
+
+/**
+ * Hießen zwei Gruppen gerundet gleich, nennen beide ihren genauen Wert in derselben Einheit: „-¥0.4“ und „¥0“, nicht zweimal
+ * „¥0“. Reichen die Nachkommastellen nicht oder heißt ein Text daneben schon so, steht der Wert mit Exponent da.
+ */
 function distinctLabels(points: ChartPoint[], format: string | undefined): ChartPoint[] {
-  const seen = new Map<string, number>();
-  for (const p of points) if (isNumber(p)) seen.set(p.label, (seen.get(p.label) ?? 0) + 1);
-  if (![...seen.values()].some((n) => n > 1)) return points;
-  const [, unit = "", zero = "0", end = ""] = /^(\D*)([\d.]+)(\D*)$/.exec(formatNumber(0, format)) ?? [];
-  const digits = { minimumFractionDigits: zero.split(".")[1]?.length ?? 0, maximumFractionDigits: 20 };
-  return points.map((p) => {
-    if (!isNumber(p) || seen.get(p.label) === 1) return p;
-    const n = Number(p.key.slice(2)), shown = format === "percent" ? percentShown(n) : n;
-    return { ...p, label: withoutNegativeZero((n < 0 ? "-" : "") + unit + Math.abs(shown).toLocaleString("en-US", digits) + end) };
-  });
+  const rounded = repeated(points.filter(isNumber));
+  if (!rounded.size) return points;
+  const grouped = format ? format !== "number" : points.some((p) => isNumber(p) && !YEAR.test(p.label));
+  const unclear = (p: ChartPoint) => isNumber(p) && rounded.has(p.label);
+  const exact = points.map((p) => (unclear(p) ? { ...p, label: exactLabel(numberOf(p), format, grouped, false) } : p));
+  const still = repeated(exact);
+  // Null ist schon genau und bleibt, wie sie ist.
+  return exact.map((p, i) => (unclear(points[i]!) && still.has(p.label) && numberOf(p) !== 0 ? { ...p, label: exactLabel(numberOf(p), format, grouped, true) } : p));
 }
 
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
