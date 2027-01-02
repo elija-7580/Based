@@ -40,7 +40,7 @@ export function useDatabaseName({ may, ...sheet }: Omit<DatabaseNameProps, "onCl
   };
 }
 
-interface DatabaseNameProps { client: Pick<StoreClient, "command">; pageID: string; title: string; may: boolean; onClose: () => void }
+interface DatabaseNameProps { client: Pick<StoreClient, "command" | "pageInfo">; pageID: string; title: string; may: boolean; onClose: () => void }
 
 const AGAIN = "Copy your text, then open Rename again.";
 
@@ -51,7 +51,13 @@ function NativeDatabaseName({ client, pageID, title, may, onClose }: DatabaseNam
   latest.current = title;
   return <NativeName id="database-name" heading="Rename database" title={title === "Untitled" ? "" : title} placeholder="Untitled" onClose={onClose} onSave={async (name, was) => {
     if (may && await client.command<boolean>({ op: "rename", id: pageID, title: name, expectedTitle: was })) return;
-    const now = latest.current || "Untitled";
-    throw new Error(now !== (was || "Untitled") ? `Name not saved. It was changed to “${now}” in the meantime. ${AGAIN}` : `Name not saved. This database can’t be edited now. ${AGAIN}`);
+    // Der Host kann schon ablehnen, während seine Titelmeldung noch unterwegs ist.
+    const before = was || "Untitled";
+    const read = may && (latest.current || "Untitled") === before;
+    const pages = read ? await client.pageInfo([pageID]).catch(() => undefined) : undefined;
+    const now = (pages?.[pageID]?.title ?? latest.current) || "Untitled";
+    if (now !== before) throw new Error(`Name not saved. It was changed to “${now}” in the meantime. ${AGAIN}`);
+    if (read && !pages) throw new Error(`Name not saved. ${AGAIN}`);
+    throw new Error(`Name not saved. This database can’t be edited now. ${AGAIN}`);
   }} />;
 }

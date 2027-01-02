@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based
 
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.ui.text.TextRange
 import com.friedrichulrich.based.model.AskedPart
 import com.friedrichulrich.based.model.FrameModel
@@ -94,10 +96,77 @@ class ChatGraphTest {
         assertEquals("On its way: moving the hand must not bring it back as a draft", 3, places.size)
     }
 
+    @Test fun anOldKeyboardCannotCorrectTheNextChatsDraft() {
+        val line = ChatLine("teh")
+        val keyboard = line.state
+        line.other("Tea", "a", "b", typed)
+        // The last correction from the old input connection arrives after the switch.
+        keyboard.edit { replace(0, length, "the") }
+        assertEquals("Tea", line.text)
+        line.other("teh", "b", "a", typed)
+        assertEquals("the", line.text)
+    }
+
+    @Test fun theLastWordReachesItsOwnChatWhenTheWorkspaceHasAlreadySwitched() {
+        val line = ChatLine("tea")
+        // The last edit hasn't reached the previous seat when the other chat arrives.
+        line.state.edit { append(" tomorrow") }
+        line.other("coffee", "a", "b") { _, _ -> /* The old chat already left. */ }
+        assertEquals("coffee", line.text)
+        line.other("tea", "b", "a", typed)
+        assertEquals("tea tomorrow", line.text)
+        line.tell(typed)
+        assertEquals(listOf("tea tomorrow"), told)
+        // Never replace a different draft.
+        line.state.edit { append(" at noon") }
+        line.other("coffee", "a", "b") { _, _ -> /* The old chat already left. */ }
+        line.other("a new plan", "b", "a", typed)
+        assertEquals("a new plan", line.text)
+    }
+
+    @Test fun aClearWithoutOverKeepsAnAutocorrectionInsteadOfTheSentText() {
+        val line = ChatLine("teh")
+        line.send(5000)
+        line.write("the next")
+        line.follow("", null, typed)
+        assertEquals("the next", line.text)
+    }
+
+    @Test fun aLateClearLeavesTheComposingWordToTheKeyboard() {
+        val line = ChatLine("A")
+        line.send(5000)
+        // The IME sets a composition in a user edit. Compose keeps this entry point internal.
+        val way = TextFieldState::class.java.methods.single { it.name.startsWith("editAsUser") && it.parameterCount == 4 }
+        val merges = way.parameterTypes[2].enumConstants!!.first { "$it" == "MergeIfPossible" }
+        val compose: TextFieldBuffer.() -> Unit = {
+            append("とう")
+            selection = TextRange(length)
+            javaClass.methods.single { it.name.startsWith("setComposition") && it.parameterCount == 3 }.invoke(this, 1, length, emptyList<Any>())
+        }
+        way.invoke(line.state, null, true, merges, compose)
+        assertEquals(TextRange(1, 3), line.state.composition)
+        line.follow("", listOf("A"), typed)
+        assertEquals(TextRange(1, 3), line.state.composition)
+        assertEquals("Aとう", line.state.text.toString())
+        assertEquals("とう", line.text)
+        assertEquals(2, line.hand)
+        assertEquals(listOf("とう"), told)
+        val commit: TextFieldBuffer.() -> Unit = {
+            replace(1, length, "東京")
+            selection = TextRange(length)
+            javaClass.methods.single { it.name.startsWith("commitComposition") }.invoke(this)
+        }
+        way.invoke(line.state, null, true, merges, commit)
+        line.tell(typed)
+        assertEquals("東京", line.state.text.toString())
+        assertEquals(2, line.hand)
+        assertEquals(listOf("とう", "東京"), told)
+    }
+
     @Test fun stopWorksAtOnceInAnotherChat() {
         val line = ChatLine("Hello")
         line.send(5000)
-        line.other("")
+        line.other("", "a", "b", typed)
         assertFalse(line.justSent(5200))
         line.write("Hello")
         assertTrue("The same words in another chat are another message", line.send(5300))

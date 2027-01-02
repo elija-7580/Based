@@ -390,6 +390,8 @@ object TickReader : KSerializer<Tick> {
     @Serializable data class Field(
         val placeholder: String, val draft: Draft, val suggest: List<RowModel>, val chips: List<Choice>, val menu: List<Choice>,
         val model: String? = null, val logo: String? = null, val running: Boolean? = null, val send: Boolean, val write: Boolean,
+        /** Added by the Android bridge while this answer is running. */
+        val run: Int? = null,
     )
 }
 

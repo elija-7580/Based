@@ -412,9 +412,9 @@ private fun Composer(shell: Shell, field: ChatModel.Field, hush: () -> Unit, sen
         if (from.id == next.id) { from = next; line.follow(next.text, next.over, typed); return@LaunchedEffect }
         // Another chat: what is said now was not meant for it, and the last letters belong to the one before.
         dictation.stop()
-        line.tell(typed)
+        line.other(next.text, from.id, next.id, typed)
         from = next
-        line.other(next.text)
+        line.tell(typed)
     }
     // A letter typed just before leaving is told as well.
     DisposableEffect(Unit) { onDispose { line.tell(typed) } }
@@ -438,8 +438,19 @@ private fun Composer(shell: Shell, field: ChatModel.Field, hush: () -> Unit, sen
                 } }
                 DictateButton(shell, dictation, line, field.write, hush, typed)
                 // While Based answers and nothing is written, it stops the answer.
-                if (field.running == true && line.empty) Box(Modifier.size(Finger).press { if (!line.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
-                    Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
+                if (field.running == true && line.empty) {
+                    val turn = store.turns.all.lastOrNull()?.id
+                    // A change under a finger cancels the gesture. The bridge checks again on arrival.
+                    key(field.draft.id, field.run, turn) {
+                        Box(Modifier.size(Finger).press {
+                            if (!line.justSent()) {
+                                store.haptics.play(Haptics.Kind.Medium)
+                                store.act(Part.chat, "stop", field.run, turn, seat = field.draft.id)
+                            }
+                        }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
+                            Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
+                        }
+                    }
                 } else Box(Modifier.semantics { testTag = "chat-send" }) {
                     SendButton(!line.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {
                         line.tell(typed)

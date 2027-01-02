@@ -14,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -27,11 +29,22 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
  *  The keyboard writes into `state` itself. What is changed here stands there at once and not with the next picture, so no letter gets lost. */
 @Stable
 class ChatLine(start: String = "") {
-    val state = TextFieldState(start)
-    val text: String get() = state.text.toString()
+    var state by mutableStateOf(TextFieldState(start))
+        private set
+    // A programmatic edit commits the IME's composition. Hide the sent prefix until the keyboard
+    // finishes the next word. Neither the draft nor a second Send may include that prefix.
+    private var hidden by mutableStateOf("")
+    internal val skip: Int get() = if (state.text.startsWith(hidden)) hidden.length else 0
+    val text: String get() = state.text.toString().drop(skip)
     /** Where the hand is, counted as JavaScript counts. */
-    val hand: Int get() = state.selection.end
-    val empty: Boolean get() = state.text.isBlank()
+    val hand: Int get() = (state.selection.end - skip).coerceAtLeast(0)
+    val empty: Boolean get() = text.isBlank()
+
+    private fun trimSent() {
+        val n = skip
+        hidden = ""
+        if (n > 0) state.edit { replace(0, n, "") }
+    }
 
     /** What the workspace has heard last, or put here itself. */
     private var known = start
@@ -43,6 +56,7 @@ class ChatLine(start: String = "") {
     /** Tells the workspace the text and the hand, if it doesn't know them yet. A hand that only moved in a text that is on its way
      *  says nothing: that would bring the text back as a draft. */
     fun tell(typed: (String, Int) -> Unit) {
+        if (hidden.isNotEmpty() && state.composition == null) trimSent()
         val now = text
         val at = hand
         if (now == known && (at == knownAt || now == sent)) return
@@ -62,14 +76,23 @@ class ChatLine(start: String = "") {
     /** A text went a moment ago. "Stop" then stands where "Send" was, and the second tap of a double one must not end the answer. */
     fun justSent(now: Long = SystemClock.uptimeMillis()) = now - sentAt < 600
 
+    // A final IME edit can arrive after the web view has changed conversations. Keep the old
+    // input connection apart and only apply its correction over the very draft it belonged to.
+    private class Leaving(val id: String, val known: String, val field: TextFieldState, val prefix: String)
+    private var previous: Leaving? = null
+
     /** Another conversation, with a text of its own. What was sent in the one before says nothing about this one. */
-    fun other(next: String) {
+    fun other(next: String, leaving: String, entering: String, typed: (String, Int) -> Unit) {
+        val back = previous?.takeIf { it.id == entering && it.known == next }
+        previous = if (sent == null) Leaving(leaving, known, state, hidden) else null
+        tell(typed)
         sent = null
         sentAt = 0
         once = Once()
         known = next
         knownAt = next.length
-        state.setTextAndPlaceCursorAtEnd(next)
+        hidden = ""
+        state = TextFieldState(back?.field?.text?.toString()?.removePrefix(back.prefix) ?: next)
     }
 
     /** The workspace puts `next` here, or empties the field after sending. What the hand has written since stays, wherever the hand
@@ -77,20 +100,26 @@ class ChatLine(start: String = "") {
     fun follow(next: String, over: List<String>?, typed: (String, Int) -> Unit) {
         val old = sent
         val was = text
-        val left = if (over != null) merged(was, next, over) else if (next.isEmpty() && old != null) was.removePrefix(old).takeIf { was.startsWith(old) }.orEmpty() else next
+        val left = if (over != null) merged(was, next, over) else if (next.isEmpty() && old != null) was.removePrefix(old) else next
         sent = null
         once = Once()
         known = next
         knownAt = next.length
         if (left != was) {
             // Only the beginning goes: the hand stays at its letter.
-            if (left.isNotEmpty() && was.endsWith(left)) state.edit { replace(0, length - left.length, "") } else state.setTextAndPlaceCursorAtEnd(left)
+            if (left.isNotEmpty() && was.endsWith(left)) {
+                hidden = state.text.dropLast(left.length).toString()
+            } else {
+                hidden = ""
+                state.setTextAndPlaceCursorAtEnd(left)
+            }
         }
         tell(typed)
     }
 
     /** Puts `more` where the hand is, with a space before it if there is none. */
     fun insert(more: String, typed: (String, Int) -> Unit) {
+        trimSent()
         state.edit {
             val from = selection.min
             val gap = if (from == 0 || asCharSequence()[from - 1].isWhitespace()) "" else " "
@@ -102,6 +131,7 @@ class ChatLine(start: String = "") {
 
     /** Words that were spoken. They count as typed. */
     fun dictate(next: String, hand: Int, typed: (String, Int) -> Unit) {
+        hidden = ""
         state.edit { replace(0, length, next); selection = TextRange(hand.coerceIn(0, next.length)) }
         tell(typed)
     }
@@ -116,8 +146,9 @@ internal fun merged(text: String, put: String, over: List<String>): String =
 @Composable
 fun ChatLineField(line: ChatLine, prompt: String, modifier: Modifier, enabled: Boolean, lines: Int, focus: FocusRequester, typed: (String, Int) -> Unit) {
     val tell by rememberUpdatedState(typed)
-    LaunchedEffect(line) { snapshotFlow { line.text to line.hand }.collect { line.tell(tell) } }
+    LaunchedEffect(line.state) { snapshotFlow { Triple(line.text, line.hand, line.state.composition) }.collect { line.tell(tell) } }
     BasicTextField(line.state, modifier.fillMaxWidth().focusRequester(focus), enabled = enabled, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
+        outputTransformation = { val n = line.skip; if (n > 0) replace(0, n, "") },
         lineLimits = TextFieldLineLimits.MultiLine(1, lines), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
-        decorator = { inner -> Box { if (line.state.text.isEmpty()) Words(prompt, style = Type.body, color = palette.quiet, lines = 1); inner() } })
+        decorator = { inner -> Box { if (line.text.isEmpty()) Words(prompt, style = Type.body, color = palette.quiet, lines = 1); inner() } })
 }

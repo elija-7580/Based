@@ -18,7 +18,8 @@ const command = vi.fn(async (c: Command) => {
   saved = c.title;
   return true;
 });
-const client = { command } as unknown as Parameters<typeof useDatabaseName>[0]["client"];
+const pageInfo = vi.fn(async () => ({ db: { title: saved || "Untitled" } }));
+const client = { command, pageInfo } as unknown as Parameters<typeof useDatabaseName>[0]["client"];
 let may: boolean, pageID: string, rename: (() => void) | undefined;
 function Page() {
   const name = useDatabaseName({ client, pageID, title: saved || "Untitled", may });
@@ -31,7 +32,7 @@ const field = () => sent!.sections[0]!.items[0] as { value: string; placeholder?
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); localStorage.setItem("based.device", JSON.stringify("one"));
-  command.mockClear(); may = true; pageID = "db"; sent = undefined;
+  command.mockClear(); pageInfo.mockClear(); may = true; pageID = "db"; sent = undefined;
   shell.basedShell = { screens: true };
   shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeForm | null }) => { if (m.part === "form") sent = m.model; return Promise.resolve(); } } } };
   root = createRoot(document.createElement("div"));
@@ -52,6 +53,38 @@ it("überschreibt keinen Namen, der inzwischen woanders geändert wurde, und beh
   act("save");
   await vi.waitFor(() => expect(command).toHaveBeenCalledTimes(2));
   expect(saved).toBe("From the Mac");
+});
+
+it("nennt den fremden Namen auch dann, wenn die Ablehnung vor der Titeländerung ankommt", async () => {
+  await open("Plan");
+  act("set", "name", "Plan 2027");
+  saved = "From the Mac"; // Nur der Host weiß es schon. Kein draw() vor der Antwort.
+  act("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("changed to “From the Mac”"));
+  expect(pageInfo).toHaveBeenCalledWith(["db"]);
+  expect(field().value).toBe("Plan 2027");
+  expect(sent?.busy).toBeUndefined();
+  expect(saved).toBe("From the Mac");
+});
+
+it("bei einer Sperre mit unverändertem Titel meldet auch die Ablehnung des Hosts keine Umbenennung", async () => {
+  await open("Plan");
+  command.mockResolvedValueOnce(false);
+  act("set", "name", "Plan 2027");
+  act("save");
+  await vi.waitFor(() => expect(sent?.error).toContain("can’t be edited now"));
+  expect(field().value).toBe("Plan 2027");
+  expect(saved).toBe("Plan");
+});
+
+it("behält den Entwurf bei einem Lesefehler, ohne eine Sperre zu behaupten", async () => {
+  await open("Plan");
+  command.mockResolvedValueOnce(false);
+  pageInfo.mockRejectedValueOnce(new Error("offline"));
+  act("set", "name", "Plan 2027");
+  act("save");
+  await vi.waitFor(() => expect(sent?.error).toBe("Name not saved. Copy your text, then open Rename again."));
+  expect(field().value).toBe("Plan 2027");
 });
 
 it("„Save“ ohne Änderung schreibt nichts, auch nicht über einen neuen Namen", async () => {

@@ -209,10 +209,10 @@ class BasedUITest {
         launch(seed = false)
         val version = webViewAgent(context)
         val asks = By.textStartsWith("Based needs a newer Android System WebView")
-        if (drawsWorkspace(version)) {
+        if (version != null && drawsWorkspace(version)) {
             check(wait(id("start-begin"), 90) != null, "The workspace does not appear with web view $version")
             check(seen(asks) == null, "A web view that is new enough ($version) is turned away")
-        } else check(wait(asks, 30) != null, "Nobody says that web view $version is too old")
+        } else check(wait(asks, 30) != null, "No notice for a missing or old web view ($version)")
         photo("00-web-view")
     }
 
