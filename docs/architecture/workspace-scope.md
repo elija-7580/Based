@@ -46,6 +46,11 @@ Der Server hält lokal zwei Dinge auseinander. Nichts davon steht im Workspace, 
   Namen und Anweisungen des Trackers, soweit der Lauf sie liest. Die Auswahl vorhandener Optionen, Haken, Zahlen und
   Daten zählt nicht: Darin steht kein eigener Text.
 
+Der Server vermerkt fremden Text an jedem Record, auch außerhalb von Aufgaben. Zieht jemand ihn später in eine Aufgabe,
+bleibt er fremd. Zieht ein anderes Konto etwas hinein, gilt es ganz als dessen Beitrag. Welche Eigenschaften und
+verknüpften Titel zählen, sagt dieselbe Funktion, die den Auftrag schreibt (`taskRowFacts`). Ob ein Text neu ist,
+entscheidet jedes Zeichen. Vermerke endgültig gelöschter Records entfernt der Server beim nächsten Start.
+
 Was ein Lauf selbst anlegt, erbt beides, ebenso die nächste Aufgabe einer Wiederholung. Die Herkunft eines Textes endet, wenn der Besitzer ihn ganz ersetzt hat. Nach
 einer Teiländerung bleibt sie. Dafür speichert der Server Prüfsummen von Wörtern und kurzen Wortfolgen, keinen Text
 (`server_work_source`). Gleiche Wortfolgen im neuen Text zählen vorsichtshalber weiter als fremd.
@@ -64,11 +69,12 @@ Server einen Lauf noch nicht, fragt die App nach dem Abgleich erneut, sobald wei
 GitHub und Based Calendar gehören dem Workspace und bleiben. Ohne weitere Konten, Gäste und Links ändert sich nichts.
 [Verbindungen](../../apps/server/test/run-connections.test.ts) · [Auslöser](../../apps/server/test/run-trigger.test.ts) ·
 [Herkunft](../../apps/server/test/run-provenance.test.ts) · [Schutzstellen](../../apps/server/test/run-guards.test.ts) ·
-[alle Startwege](../../apps/server/test/run-matrix.test.ts)
+[Text](../../apps/server/test/run-text.test.ts) · [alle Startwege](../../apps/server/test/run-matrix.test.ts)
 
 Hat ein anderes Konto eine Routine des Besitzers geändert, behält sie diese Grenze. Für den vollen Zugriff legt der
 Besitzer sie neu an. Ältere Versionen hielten nicht fest, was geändert wurde; solche Routinen nennt der Server nach dem
-Update einmal im Verlauf. Eine ausdrückliche Delegation einzelner Verbindungen gibt es noch nicht.
+Update einmal im Verlauf. Startet eine Routine bei neuer Mail deshalb nicht, steht das höchstens einmal am Tag im Verlauf.
+Eine ausdrückliche Delegation einzelner Verbindungen gibt es noch nicht.
 
 ## Lokaler Wechsel im Web
 

@@ -124,19 +124,29 @@ function pageText(store: WorkspaceStore, pageID: string, max: number): string {
   return text.length > max ? text.slice(0, max) + "…" : text;
 }
 
-/** Der Auftrag an den Agenten: Titel, Eigenschaften, Text der Aufgabe. `closing`: was er am Ende tun soll. */
-export function taskRowBrief(store: WorkspaceStore, row: Block, db: Database, closing = "Do the work, then answer with the result: Based adds your answer to the task."): string {
+/** Eine Eigenschaft, wie sie im Auftrag steht, mit den Seiten, deren Titel sie zeigt. */
+export interface TaskRowFact { propertyID: string; name: string; text: string; pages: readonly string[] }
+
+/** Was der Auftrag aus den Eigenschaften der Aufgabe zeigt. Auch der Server fragt hier, wessen Text darin steht. */
+export function taskRowFacts(store: WorkspaceStore, row: Block, db: Database): TaskRowFact[] {
   const engine = new QueryEngine(store);
-  const facts: string[] = [];
+  const out: TaskRowFact[] = [];
   for (const p of db.properties) {
     if (p.type === "title") continue;
     const value = engine.value(row, p, db);
-    const t = value.t === "list" && p.type === "relation"
+    const text = value.t === "list" && p.type === "relation"
       ? value.v.filter(v => v.t !== "page" || (store.blocks.has(v.v) && !isTrashed(store, v.v)))
         .map(v => cellText(store, v) + (v.t === "page" ? " (" + v.v + ")" : "")).join(", ")
       : cellText(store, value).trim();
-    if (t) facts.push(`${p.name}: ${t}`);
+    const pages = (value.t === "list" ? value.v : [value]).flatMap(v => v.t === "page" ? [v.v] : []);
+    if (text) out.push({ propertyID: p.id, name: p.name, text, pages });
   }
+  return out;
+}
+
+/** Der Auftrag an den Agenten: Titel, Eigenschaften, Text der Aufgabe. `closing`: was er am Ende tun soll. */
+export function taskRowBrief(store: WorkspaceStore, row: Block, db: Database, closing = "Do the work, then answer with the result: Based adds your answer to the task."): string {
+  const facts = taskRowFacts(store, row, db).map(({ name, text }) => `${name}: ${text}`);
   const body = pageText(store, row.id, TASK_ROW_TEXT_MAX);
   return [
     plainText(row.text).trim(),

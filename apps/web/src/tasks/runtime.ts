@@ -25,7 +25,7 @@ import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { syncConfig } from "../shell/storage.js";
-import { claimOnServer } from "./runClaims.js";
+import { claimOnServer, RUN_UNSEEN } from "./runClaims.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -148,11 +148,12 @@ export class TasksRuntime {
   private readonly claimAt: AgentRunnerOptions["reserve"] & {};
   /** Läufe, an deren Auftrag ein anderes Konto mitgeschrieben hat: ohne Mail, Kalender, Dienste und Geräte dieses Kontos. */
   private readonly limited = new Set<string>();
+  private readonly unseen = new Set<string>();
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
   constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime(), claimAt?: AgentRunnerOptions["reserve"]) {
-    this.claimAt = claimAt ?? claimOnServer(syncConfig.get, undefined, (run, limited) => this.limitRun(run, limited));
+    this.claimAt = claimAt ?? claimOnServer(syncConfig.get, undefined, (run, limited) => this.limitRun(run, limited), undefined, (run, step) => this.noteUnseen(run, step));
     maskPeople(() => new BrainClient(client).personNames());
     const online = () => this.onlineOverride ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
     const owner = tabOwner();
@@ -313,6 +314,13 @@ export class TasksRuntime {
   private limitRun(runID: string, limited: boolean) {
     if (limited) this.limited.add(runID);
     else this.limited.delete(runID);
+  }
+
+  /** Sagt am Lauf, worauf er wartet. Nur einmal, und nur solange er noch in dieser Stufe wartet. */
+  private noteUnseen(runID: string, step: string) {
+    const noted = this.unseen.has(runID);
+    this.unseen.add(runID);
+    if (!noted) void this.client.agents({ op: "updateRun", id: runID, patch: { expectedQueuedStep: step, result: RUN_UNSEEN } }).catch(() => this.unseen.delete(runID));
   }
 
   private async reserve(runID: string, step: string, owner: string): Promise<boolean | "uncertain"> {

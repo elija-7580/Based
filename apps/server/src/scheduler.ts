@@ -106,6 +106,8 @@ const PROJECT_STOP_MS = 2_000;
 /** Why a run ended before it began. Names nobody: everyone who sees the run can read it. */
 export const RUN_NOT_ALLOWED = "Not started. The account that asked for this cannot run agents here. The owner can ask for it in a new run.";
 
+/** Shown for a routine that waits for mail but may not see any. */
+export const ROUTINE_NOT_ALONE = "Not started for new mail. Another account changed this routine, so it runs without your mail. If it should react to mail, create it again.";
 /** Written once into the history of such a routine, where its owner looks when something is missing. */
 export const ROUTINE_UNCLEAR = "Another account created or changed this routine before the last update, so it runs without your personal connections, such as mail and calendar. If it should use them, create it again.";
 
@@ -208,12 +210,17 @@ export class Scheduler {
     if (!this.opts.unclearRoutines || this.opts.pinnedOnly || this.store.isReadOnly) return;
     const schedules = new Map(this.agents.schedules().map(s => [s.id, s]));
     for (const id of this.opts.unclearRoutines([...schedules.keys()])) {
-      const s = schedules.get(id)!;
-      try {
-        this.agents.createRun({ kind: "schedule", scheduleID: id, agentID: s.data.agentID, title: s.name, instructions: s.data.prompt, status: "failed", loopGuard: true, result: ROUTINE_UNCLEAR,
-          ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), ...(s.data.projectID ? { projectID: s.data.projectID } : {}) }, derivedID("routine-unclear", id));
-      } catch { this.opts.log?.warning("scheduler: could not note a changed routine"); }
+      this.noteRoutine(schedules.get(id)!, ROUTINE_UNCLEAR, derivedID("routine-unclear", id));
     }
+  }
+
+  /** An entry in the history of a routine, without a run behind it. */
+  private noteRoutine(s: ReturnType<AgentStore["schedules"]>[number], result: string, entry: string) {
+    try {
+      if (this.store.isReadOnly || this.agents.run(entry)) return;
+      this.agents.createRun({ kind: "schedule", scheduleID: s.id, agentID: s.data.agentID, title: s.name, instructions: s.data.prompt, status: "failed", loopGuard: true, result,
+        ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), ...(s.data.projectID ? { projectID: s.data.projectID } : {}) }, entry);
+    } catch { this.opts.log?.warning("scheduler: could not note a changed routine"); }
   }
 
   private ownedSchedules() {
@@ -458,7 +465,16 @@ export class Scheduler {
   }
 
   mailRules(event: RoutineMailEvent) {
-    return mailFires(this.ownedSchedules().filter(s => this.opts.personalRun?.(s.id) !== false), event);
+    const owned = this.ownedSchedules(), alone = owned.filter(s => this.opts.personalRun?.(s.id) !== false);
+    if (alone.length < owned.length) this.noteKeptFromMail(owned.filter(s => !alone.includes(s)), event);
+    return mailFires(alone, event);
+  }
+
+  /** Once a day for each, and nothing about the message: others can read the history. */
+  private noteKeptFromMail(routines: ReturnType<AgentStore["schedules"]>, event: RoutineMailEvent) {
+    const day = new Date(this.now()).toISOString().slice(0, 10), kept = new Set(mailFires(routines, event).map(fire => fire.routineID));
+    // The message is still being saved in the same database.
+    queueMicrotask(() => { for (const s of routines) if (kept.has(s.id)) this.noteRoutine(s, ROUTINE_NOT_ALONE, derivedID("routine-mail", s.id, day)); });
   }
 
   deliverMail(fire: RoutineFire, attempts = 0) {

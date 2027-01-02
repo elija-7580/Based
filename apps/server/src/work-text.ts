@@ -4,11 +4,12 @@
 // What counts as text in a task, a request, a plan or a tracker, and whether somebody's text still stands in it. Text is
 // kept as fingerprints only, so that a rewrite by the owner can be told from an edit that leaves foreign words standing.
 import { createHash } from "node:crypto";
-import { dataOf, MAIN_AGENT_ID, parseWorkflowAssignee, PLAN_TYPE, TASK_TYPE } from "@based/brain";
+import { dataOf, MAIN_AGENT_ID, parseWorkflowAssignee, PLAN_TYPE, TASK_TYPE, type TaskRowFact } from "@based/brain";
 import { personRef, plainText, valueCase, type Block, type Database, type PropertySchema, type WireRecord } from "@based/core";
 
 type Fields = Readonly<Record<string, unknown>>;
-export type Words = readonly string[];
+/** One text as it stands in the record, and its words to compare it with a later version. */
+export interface Words { readonly text: string; readonly words: readonly string[] }
 /** One foreign text: its phrases, and the words that came with it. */
 export interface Mark { readonly p: readonly string[]; readonly w: readonly string[] }
 
@@ -20,30 +21,42 @@ const TASK_NEUTRAL = new Set(["v", "id", "state", "source", "createdAt", "update
 /** Structure of a tracker. Names, descriptions, formulas and instructions are text. */
 const SCHEMA_NEUTRAL = new Set(["id", "databaseID", "blockID", "sk", "stamp", "type", "color", "statusGroups", "templateIDs", "defaultTemplateID", "nextUniqueID",
   "locked", "createdAt", "updatedAt", "numberFormat", "dateFormat", "relation", "rollup", "since", "auto"]);
-/** Shown in every task, also without a value of its own. */
-const COMPUTED: ReadonlySet<string> = new Set(["formula", "rollup"]);
-
 /** Words in a row that count as the same text. Shorter texts count as a whole. */
 const PHRASE = 3;
 /** A text still counts as somebody's while more than this share of their words is in it. */
 const KEPT = 1 / 3;
-const WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[\p{L}\p{N}\p{M}]+/gu;
+/** Every character counts except plain white space: a sign, an invisible one and an unusual space are words of their own. */
+const WORDS = /[\p{L}\p{N}\p{M}]+|[^ \t\r\n]/gu;
+/** Written without spaces between words: every character counts. So does any longer run of letters. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}]/u;
+const LONGEST_WORD = 24;
+const BLANK = /^[ \t\r\n]*$/;
+/** A change with more phrases than this is not kept in parts: it stays foreign while the record has any text. */
+const PHRASES_MAX = 1500;
+const ANY_TEXT = "*";
+/** Somebody put a record without text of its own where it is now, such as a toggle with notes in it. */
+const PLACED: Mark = { p: ["+"], w: [] };
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const AGENT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const isRow = (block: Block): boolean => block.parent.startsWith("d:");
+
+const splitWords = (text: string): string[] => (text.normalize("NFKC").toLowerCase().match(WORDS) ?? [text])
+  .flatMap(word => word.length > LONGEST_WORD || UNSPACED.test(word) ? [...word] : [word]);
 
 /** Every text in `value` as its words; a number or a switch counts together with its field. */
 function wordsOf(value: unknown, neutral: ReadonlySet<string> = new Set()): Words[] {
   const out: Words[] = [];
   const walk = (x: unknown, field: string) => {
     if (typeof x === "string") {
-      const text = x.trim();
-      if (text && text !== MAIN_AGENT_ID) out.push(text.toLowerCase().match(WORDS) ?? [text]);
+      if (!BLANK.test(x) && x !== MAIN_AGENT_ID) out.push({ text: x, words: splitWords(x) });
     } else if (Array.isArray(x)) for (const item of x) walk(item, field);
     else if (x && typeof x === "object") {
       for (const [key, item] of Object.entries(x)) if (!neutral.has(key)) walk(item, key);
-    } else if (x !== undefined && x !== null) out.push([`${field}=${String(x)}`]);
+    } else if (x !== undefined && x !== null) {
+      const text = `${field}=${String(x)}`;
+      out.push({ text, words: [text] });
+    }
   };
   walk(value, "");
   return out;
@@ -72,7 +85,7 @@ export function textsOf(block: Block | undefined, db?: Database): Words[] {
   if (!block) return [];
   if (block.type === TASK_TYPE) return wordsOf(dataOf<Fields>(block, TASK_TYPE), TASK_NEUTRAL);
   if (block.type === PLAN_TYPE) return wordsOf([plainText(block.text), dataOf<Fields>(block, PLAN_TYPE)], PLAN_NEUTRAL);
-  if (!isRow(block)) return wordsOf(plainText(block.text));
+  // Values of a page outside a database count as well: they show again once it is a task.
   const typed = Object.entries(block.values ?? {}).filter(([id, value]) => !picked(value, db?.properties.find(p => p.id === id)));
   return wordsOf([plainText(block.text), ...typed.map(([, value]) => valueCase(value)?.[1] ?? value)]);
 }
@@ -89,39 +102,47 @@ const workflowSteps = (block: Block | undefined): readonly Fields[] => {
 };
 export const workflowTexts = (block: Block | undefined): Words[] => wordsOf(workflowSteps(block).map(step => step.instructions));
 
-/** What a run reads from the tracker of its task: names in use there, and the instructions of its own step. */
-export function trackerTexts(row: Block, db: Database, holder: Block | undefined, assignee: string | undefined): Words[] {
+/** What a run reads from the tracker of its task: `facts` of its request, names in use there, and the instructions of its own step. */
+export function trackerTexts(row: Block, db: Database, facts: readonly TaskRowFact[], holder: Block | undefined, assignee: string | undefined): Words[] {
   const step = workflowSteps(holder).find(s => s.statusID === parseWorkflowAssignee(assignee)?.statusID);
-  const named = db.properties.filter(p => row.values?.[p.id] !== undefined || COMPUTED.has(p.type)).map(({ options, ...property }) => {
+  const shown = new Set(facts.map(fact => fact.propertyID));
+  const named = db.properties.filter(p => row.values?.[p.id] !== undefined || shown.has(p.id)).map(({ options, ...property }) => {
     const value = [valueCase(row.values?.[property.id])?.[1]].flat();
     return [property, (options ?? []).filter(o => value.includes(o.id) || o.id === step?.nextStatusID).map(o => o.name)];
   });
-  return [...wordsOf(plainText(db.title)), ...wordsOf(named, SCHEMA_NEUTRAL), ...wordsOf(step?.instructions)];
+  return [...wordsOf(plainText(db.title)), ...wordsOf(named, SCHEMA_NEUTRAL), ...wordsOf(facts.map(fact => fact.text)), ...wordsOf(step?.instructions)];
 }
 
-const fingerprint = (words: Words) => createHash("sha256").update(words.join(" ")).digest("base64url").slice(0, 16);
-const phrasesOf = (words: Words, length = Math.min(PHRASE, words.length)) =>
+const fingerprint = (words: readonly string[]) => createHash("sha256").update(words.join(" ")).digest("base64url").slice(0, 8);
+const phrasesOf = (words: readonly string[], length = Math.min(PHRASE, words.length)) =>
   Array.from({ length: Math.max(0, words.length - length + 1) }, (_, i) => words.slice(i, i + length));
 
-/** What a change puts into a record. Leaving something out changes the meaning of what remains, so that counts too. */
-export function marksOf(now: readonly Words[], before: readonly Words[]): Mark[] {
-  const whole = new Set(before.map(fingerprint)), old = new Set(before.flatMap(words => phrasesOf(words)).map(fingerprint));
-  const known = new Set(before.flat());
-  const mark = (words: Words): Mark => {
+/**
+ * What a change puts into a record. Whether a text is new is told by its characters, not by its words: a change the words
+ * do not show makes the whole text theirs. Leaving something out changes the meaning of what remains, so that counts too.
+ * `placed`: they put the record into the task, so all of it is their choice.
+ */
+export function marksOf(now: readonly Words[], before: readonly Words[], placed = false): Mark[] {
+  if (placed) return now.length ? marksOf(now, []) : [PLACED];
+  const whole = new Set(before.map(({ text }) => text)), old = new Set(before.flatMap(({ words }) => phrasesOf(words)).map(fingerprint));
+  const known = new Set(before.flatMap(({ words }) => words));
+  const mark = ({ words }: Words): Mark => {
     const all = phrasesOf(words), fresh = all.filter(part => !old.has(fingerprint(part))), parts = fresh.length ? fresh : all;
+    if (parts.length > PHRASES_MAX) return { p: [ANY_TEXT], w: [] };
     const own = [...new Set(parts.flat())], added = own.filter(word => !known.has(word));
     return { p: [...new Set(parts.map(fingerprint))], w: (added.length ? added : own).map(word => fingerprint([word])) };
   };
-  const changed = now.filter(words => !whole.has(fingerprint(words)));
+  const changed = now.filter(({ text }) => !whole.has(text));
   if (changed.length) return changed.map(mark);
-  const left = new Set(now.map(fingerprint));
+  const left = new Set(now.map(({ text }) => text));
   return [...whole].some(text => !left.has(text)) ? now.map(mark) : [];
 }
 
 /** Does any of these texts still stand, also inside a longer sentence or with some of its words exchanged? */
 export function stands(marks: readonly Mark[], texts: readonly Words[]): boolean {
   if (!marks.length) return false;
-  const here = texts.map(words => ({
+  if (marks.some(({ p }) => p.includes(PLACED.p[0]!) || (texts.length > 0 && p.includes(ANY_TEXT)))) return true;
+  const here = texts.map(({ words }) => ({
     phrases: new Set(Array.from({ length: PHRASE }, (_, i) => phrasesOf(words, i + 1)).flat().map(fingerprint)),
     words: new Set(words.map(word => fingerprint([word]))),
   }));
