@@ -9,15 +9,19 @@ import { importPage, threadKey, type Account, type Chat, type Message, type Thre
 /** Set on a device once the owner keeps or loads chats from the host here. Holds no content. */
 export const KEPT_HERE = workspaceKey("based.beeper.kept");
 
-export interface Gap { chat: Chat; at: number; kept?: boolean }
+export interface Gap { chat: Chat; at: number; kept?: boolean; userID?: string }
+/** `fromHost`: only known from the host's kept chats, not read from Beeper by this tab. */
+interface KnownAccount extends Account { fromHost?: boolean }
 interface Session {
   epoch: number;
   device: string;
-  accounts: Account[];
+  accounts: KnownAccount[];
   threads: Thread[];
   target?: Message;
   gaps?: Gap[];
   problem?: string;
+  /** Kept chats with changes the host does not have yet, and why. */
+  unsaved?: ReadonlyMap<string, string>;
 }
 const empty = (epoch: number): Session => ({ epoch, device: "", accounts: [], threads: [] });
 let state = empty(0);
@@ -36,6 +40,8 @@ export function snapshot() {
 export function useBeeper() {
   return useSyncExternalStore(subscribe, snapshot);
 }
+/** Goes up with every disconnect. Work that started before must not touch the session after it. */
+export const sessionEpoch = (): number => state.epoch;
 let resumed = false;
 /** Chats kept on the host come back without a click, but only where the owner chose that before. */
 function resume() {
@@ -60,7 +66,7 @@ export function disconnect(problem?: string) {
 let unsubscribe: (() => void) | undefined;
 export function beginRead(controller: AbortController) {
   if (!unsubscribe) {
-    unsubscribe = syncConfig.subscribe(disconnect);
+    unsubscribe = syncConfig.subscribe(() => disconnect());
     window.addEventListener("pagehide", () => disconnect());
   }
   const config = syncConfig.get();
@@ -114,7 +120,7 @@ export function pauseThread(chat: Chat) {
 export function refreshWindow(chat: Chat) {
   if (!snapshot()) return;
   const previous = state.threads.find(t => matchChat(t.chat, chat)) ?? interrupted.get(threadKey(chat));
-  if (previous) return { chat, cursor: previous.cursor, messages: previous.messages.slice(-1).map(({ id, timestamp }) => ({ id, timestamp })) };
+  if (previous) return { chat, cursor: previous.cursor, trimmed: previous.trimmed, messages: previous.messages.slice(-1).map(({ id, timestamp }) => ({ id, timestamp })) };
 }
 export function removeThread(key: string) {
   interrupted.delete(key);
@@ -132,29 +138,42 @@ export interface HostChats {
   gaps: Gap[];
   problem?: string | undefined;
 }
+const userOf = (accounts: readonly Account[], accountID: string): string | undefined => accounts.find(a => a.accountID === accountID)?.user.id;
+
+/** An account this tab read itself counts. Otherwise the host's newest chat says who uses it now. */
+function knownAccounts(accounts: readonly KnownAccount[], threads: HostChats["threads"]): KnownAccount[] {
+  const own = new Set(accounts.filter(a => !a.fromHost).map(a => a.accountID));
+  const listed = new Map<string, KnownAccount>();
+  for (const { thread: { chat }, userID } of [...threads].sort((a, b) => a.thread.at - b.thread.at)) {
+    if (!own.has(chat.accountID)) listed.set(chat.accountID, { accountID: chat.accountID, network: chat.network, user: { id: userID }, fromHost: true });
+  }
+  const held = new Set(accounts.map(a => a.accountID));
+  return [...accounts.map(a => listed.get(a.accountID) ?? a), ...[...listed.values()].filter(a => !held.has(a.accountID))];
+}
+
 /** Takes over what the host keeps. Chats that live only in this tab stay as they are. */
-export function adopt({ device, threads, gaps, problem }: HostChats, complete = true) {
+export function adopt({ device, threads, gaps, problem }: HostChats, complete = true): void {
   if (!snapshot()) return;
   if (!state.device && !threads.length && !gaps.length) {
     if (problem !== state.problem) publish({ ...state, problem });
     return;
   }
-  const accounts = [...state.accounts];
-  for (const { thread: { chat }, userID } of threads) {
-    if (!accounts.some(a => a.accountID === chat.accountID)) accounts.push({ accountID: chat.accountID, network: chat.network, user: { id: userID } });
-  }
-  // Someone else uses this account in Beeper now. The host removes those chats with its next refresh.
-  const own = threads.filter(({ thread, userID }) => accounts.some(a => a.accountID === thread.chat.accountID && a.user.id === userID));
-  const next = new Map(own.map(({ thread }) => [threadKey(thread.chat), thread]));
+  const accounts = knownAccounts(state.accounts, threads);
+  // Someone else uses this account in Beeper now. What the previous person read here goes, and the host
+  // removes the chats it still holds for them with its next refresh.
+  const same = ({ accountID }: Chat) => [undefined, userOf(accounts, accountID)].includes(userOf(state.accounts, accountID));
+  const mine = (accountID: string, userID?: string) => !userID || [undefined, userID].includes(userOf(accounts, accountID));
+  const next = new Map(threads.filter(t => mine(t.thread.chat.accountID, t.userID)).map(({ thread }) => [threadKey(thread.chat), thread]));
+  const waiting = gaps.filter(g => mine(g.chat.accountID, g.userID));
   const off = new Set(gaps.map(g => threadKey(g.chat)));
-  for (const key of [...next.keys(), ...off]) interrupted.delete(key);
-  const current = state.threads.filter(t => !off.has(threadKey(t.chat)) && (next.has(threadKey(t.chat)) || !t.kept || !complete));
+  for (const [key, { chat }] of interrupted) if (next.has(key) || off.has(key) || !same(chat)) interrupted.delete(key);
+  const current = state.threads.filter(t => same(t.chat) && !off.has(threadKey(t.chat)) && (next.has(threadKey(t.chat)) || !t.kept || !complete));
   const held = new Set(current.map(t => threadKey(t.chat)));
   const merged = [...[...next].filter(([key]) => !held.has(key)).map(([, thread]) => thread),
     ...current.map(t => reuse(t, next.get(threadKey(t.chat)) ?? t))];
   const target = state.target && merged.some(t => t.messages.includes(state.target!)) ? state.target : undefined;
-  publish({ ...state, device: state.device || device, accounts, threads: merged, target, problem,
-    gaps: [...(state.gaps ?? []).filter(g => !off.has(threadKey(g.chat)) && !next.has(threadKey(g.chat)) && (!g.kept || !complete)), ...gaps] });
+  publish({ ...state, device: state.device || device, accounts, threads: merged, target, problem, gaps: [...(state.gaps ?? [])
+    .filter(g => same(g.chat) && !off.has(threadKey(g.chat)) && !next.has(threadKey(g.chat)) && (!g.kept || !complete)), ...waiting] });
 }
 /** Unchanged messages keep their identity, so an opened one stays open after a refresh. */
 function reuse(before: Thread, after: Thread): Thread {
@@ -172,4 +191,21 @@ export function keepInTab(key: string) {
 }
 export function warn(problem: string) {
   if (snapshot() && problem !== state.problem) publish({ ...state, problem });
+}
+/** The host's chats may no longer be shown on this device. What this tab read by itself stays. */
+export function dropKept(): void {
+  const stale = state.threads.some(t => t.kept) || !!state.gaps?.some(g => g.kept) || state.accounts.some(a => a.fromHost);
+  if (!stale || !snapshot()) return;
+  for (const [key, thread] of interrupted) if (thread.kept) interrupted.delete(key);
+  const threads = state.threads.filter(t => !t.kept), gaps = state.gaps?.filter(g => !g.kept);
+  const held = new Set([...threads, ...gaps ?? []].map(({ chat }) => chat.accountID));
+  const accounts = state.accounts.filter(a => !a.fromHost || held.has(a.accountID));
+  if (!accounts.length) return disconnect();
+  const target = state.target && threads.some(t => t.messages.includes(state.target!)) ? state.target : undefined;
+  publish({ ...state, accounts, threads, gaps, target, problem: undefined, unsaved: undefined });
+}
+export function markUnsaved(unsaved: ReadonlyMap<string, string>): void {
+  const before = state.unsaved;
+  const unchanged = (before?.size ?? 0) === unsaved.size && [...unsaved].every(([key, reason]) => before?.get(key) === reason);
+  if (!unchanged && snapshot()) publish({ ...state, unsaved });
 }

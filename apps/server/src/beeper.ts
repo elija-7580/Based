@@ -2,17 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { hostname } from "node:os";
 import { z } from "zod";
-import { annotation, BeeperKept, decision, draft, keepRequest, NotKept, removeKept } from "./beeper-kept.js";
+import { annotation, decision, draft, removeKept } from "./beeper-file.js";
+import { BeeperKept, keepRequest, NotKept } from "./beeper-kept.js";
 import { BeeperError, chatID, credential, id, query, readBeeper, Unavailable } from "./beeper-read.js";
 import type { Logger } from "./log.js";
 import { error, type Caller, type Router } from "./router.js";
 
 export { readBeeper } from "./beeper-read.js";
-export { beeperFile } from "./beeper-kept.js";
+export { beeperFile } from "./beeper-file.js";
 
-const source = { accountID: id, chatID };
+const source = { accountID: id, chatID, userID: id };
 const command = z.discriminatedUnion("do", [
   z.object({ do: z.literal("list") }).strict(),
+  z.object({ do: z.literal("inventory") }).strict(),
   keepRequest.extend({ do: z.literal("keep") }).strict(),
   z.object({ do: z.literal("refresh"), ...source }).strict(),
   z.object({ do: z.literal("older"), ...source }).strict(),
@@ -21,8 +23,8 @@ const command = z.discriminatedUnion("do", [
     notes: z.array(z.tuple([id, annotation.nullable()])).max(2000).optional(),
     decisions: z.array(z.tuple([id, decision.nullable()])).max(2000).optional(),
   }).strict(),
-  z.object({ do: z.literal("drop"), accountID: id.optional(), chatID: chatID.optional() }).strict()
-    .refine(v => !v.chatID || !!v.accountID),
+  z.object({ do: z.literal("drop"), ...source }).strict(),
+  z.object({ do: z.literal("dropAll") }).strict(),
 ]);
 
 const PRIVATE = { "Cache-Control": "private, no-store" };
@@ -34,32 +36,36 @@ function failure(e: unknown) {
 }
 
 async function run(kept: BeeperKept, input: z.infer<typeof command>): Promise<object> {
-  if (input.do === "list") return kept.list();
-  if (input.do === "keep") return { thread: await kept.keep(input) };
-  if (input.do === "drop") {
-    kept.drop(input);
-    return { kept: kept.size };
+  switch (input.do) {
+    case "list": return kept.list();
+    case "inventory": return kept.inventory();
+    case "drop": kept.drop(input); break;
+    case "dropAll": kept.drop(); break;
+    case "save": kept.patch(input, input); break;
+    // A chat can be current and still not be saved. The answer says so.
+    case "keep": return { thread: await kept.keep(input), problem: kept.problem };
+    case "refresh": return { thread: await kept.refresh(input), problem: kept.problem };
+    case "older": return { thread: await kept.older(input), problem: kept.problem };
   }
-  const chat = { accountID: input.accountID, id: input.chatID };
-  if (input.do === "save") {
-    kept.patch(chat, input);
-    return { kept: kept.size };
-  }
-  return { thread: await (input.do === "refresh" ? kept.refresh(chat) : kept.older(chat)) };
+  return { kept: kept.size, problem: kept.problem };
 }
 
-export interface BeeperRouteOptions { keepFile?: string | undefined; log?: Logger | undefined }
+export interface BeeperRouteOptions { keepFile?: string | undefined; log?: Logger | undefined; now?: (() => number) | undefined }
 
 export function registerBeeper(
   router: Router, isOwner: (caller: Caller<unknown> | undefined) => boolean, file: string | undefined, request = fetch, options: BeeperRouteOptions = {},
 ): BeeperKept | undefined {
-  const { keepFile, log } = options;
+  const { keepFile, log, now } = options;
   if (!file) {
     // The operator took the connection away. Nothing read through it may stay behind.
-    if (keepFile) removeKept(keepFile);
+    try {
+      if (keepFile) removeKept(keepFile);
+    } catch {
+      log?.error("Kept Beeper chats could not be deleted. Delete the .beeper files beside the database by hand");
+    }
     return undefined;
   }
-  const kept = new BeeperKept({ file: keepFile, log, read: async (input, signal) => readBeeper(input, await credential(file), signal, request) });
+  const kept = new BeeperKept({ file: keepFile, log, now, read: async (input, signal) => readBeeper(input, await credential(file), signal, request) });
   // Read query in the body keeps private IDs and cursors out of request URLs.
   router.add("POST", "/beeper/v1/read", async ({ caller, body, signal }) => {
     if (!isOwner(caller)) return error("Sign in as the owner to read Beeper.", 403);

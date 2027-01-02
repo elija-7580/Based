@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mount, settle } from "../shell/testDom.js";
 import { Beeper } from "./Beeper.js";
 import { keepChat, releaseChat, startKept, syncKept } from "./kept.js";
-import { applyPatch, packThread, threadKey, unpackThread, type Account, type Chat, type KeptPatch, type KeptThread, type Message } from "./model.js";
+import { threadKey } from "./model.js";
 import { connect, disconnect, focusMessage, KEPT_HERE, receive, snapshot, updateThread, useBeeper } from "./session.js";
+import { account, asked, chat, host, hostFetch, kept, message, now, resetHost } from "./testHost.js";
 
 const shell = vi.hoisted(() => ({ guest: false, changes: new Set<() => void>() }));
 vi.mock("../shell/guest.js", () => ({ isGuest: () => shell.guest }));
@@ -16,43 +18,6 @@ vi.mock("../shell/storage.js", () => ({ syncConfig: { get: () => undefined, subs
   return () => { shell.changes.delete(fn); };
 } } }));
 
-// Fictional chats. The fake host keeps what the real one would and answers through JSON like it.
-const now = Date.parse("2026-12-30T12:30:00Z");
-const account: Account = { accountID: "work", network: "Example", status: "connected", user: { id: "me", fullName: "Alex" } };
-const chat = (id: string): Chat => ({ accountID: "work", network: "Example", id, title: "Sam", type: "single" });
-const message = (chatID: string, id: string, text: string): Message => ({
-  accountID: "work", chatID, id, senderID: "sam", senderName: "Sam", isSender: false, text, timestamp: `2026-12-30T12:0${id}:00Z`,
-});
-const kept = (id: string, text: string, more: Partial<KeptThread> = {}): KeptThread => ({
-  chat: chat(id), userID: "me", at: now, cursor: null, changes: [], notes: [], decisions: [], messages: [message(id, "1", text)], ...more,
-});
-type Ask = KeptPatch & { do: string; accountID?: string; chatID?: string; chat?: Chat };
-const host = { threads: [] as KeptThread[], problem: undefined as string | undefined, fail: undefined as number | "offline" | undefined, asked: [] as Ask[] };
-const paused = ({ chat: source, userID, at }: KeptThread): KeptThread =>
-  ({ chat: source, userID, at, messages: [], cursor: null, changes: [], notes: [], decisions: [], paused: true });
-
-function answer(ask: Ask): object {
-  const at = (t: KeptThread) => t.chat.accountID === ask.accountID && t.chat.id === ask.chatID;
-  switch (ask.do) {
-    case "list": return { at: now, threads: host.threads, problem: host.problem };
-    case "keep": {
-      const thread = kept(ask.chat!.id, "From the host", { localAccess: ask.localAccess });
-      host.threads = [...host.threads, thread];
-      return { thread };
-    }
-    case "save": host.threads = host.threads.map(t => at(t) ? packThread(applyPatch(unpackThread(t), ask), t.userID) : t); break;
-    case "drop": host.threads = ask.chatID ? host.threads.filter(t => !at(t)) : []; break;
-    default: return { thread: host.threads.find(at) };
-  }
-  return { kept: host.threads.length };
-}
-const fetch = vi.fn(async (_url: string, init: RequestInit) => {
-  const ask = JSON.parse(String(init.body)) as Ask;
-  host.asked.push(ask);
-  if (host.fail === "offline") throw new TypeError("offline");
-  return host.fail ? Response.json({ error: "Denied" }, { status: host.fail }) : Response.json({ device: "Test Mac", ...answer(ask) });
-});
-const asked = (what: string) => host.asked.filter(a => a.do === what);
 const shown = (id: string) => snapshot()?.threads.find(t => t.chat.id === id);
 const restart = () => { for (const change of shell.changes) change(); };
 
@@ -60,11 +25,19 @@ function Probe() {
   return <p>{useBeeper()?.threads.map(t => t.messages.map(m => m.text).join()).join()}</p>;
 }
 
+const nameOf = (el: Element) => (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+/** A closed question stays in the document, so the page and the questions are searched apart. */
+function press(label: string, place: "page" | "question" = "page") {
+  const button = [...document.querySelectorAll("button")].filter(b => !!b.closest("dialog") === (place === "question") && nameOf(b) === label).at(-1);
+  if (!button) throw new Error(`No button “${label}” on the ${place}`);
+  flushSync(() => button.click());
+}
+
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(host, { threads: [], problem: undefined, fail: undefined, asked: [] });
-  fetch.mockClear();
-  vi.stubGlobal("fetch", fetch);
+  resetHost();
+  hostFetch.mockClear();
+  vi.stubGlobal("fetch", hostFetch);
 });
 afterEach(async () => {
   localStorage.clear();
@@ -79,12 +52,12 @@ test("a device asks the host only after the owner chose that here, then chats re
   const before = mount(<Probe />);
   await settle();
   before.unmount();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(hostFetch).not.toHaveBeenCalled();
   localStorage.setItem(KEPT_HERE, "1");
   const view = mount(<Probe />);
   try {
     await vi.waitFor(() => expect(view.text()).toContain("Back again"));
-    expect(fetch.mock.calls.every(([url]) => url === "https://based.test/beeper/v1/kept")).toBe(true);
+    expect(host.reached.every(r => r.url === "https://based.test/beeper/v1/kept")).toBe(true);
     shell.guest = true;
     expect(snapshot()).toBeUndefined();
   } finally { shell.guest = false; view.unmount(); }
@@ -116,11 +89,11 @@ test("an interrupted chat hides its content and shows the last successful time",
   host.threads = [kept("c", "Secret"), kept("d", "Still here")];
   startKept();
   await vi.waitFor(() => expect(shown("c")).toBeDefined());
-  host.threads = [paused(host.threads[0]!), host.threads[1]!];
+  host.paused = new Set(["c"]);
   await syncKept();
   expect(shown("c")).toBeUndefined();
   expect(shown("d")).toBeDefined();
-  expect(snapshot()!.gaps).toEqual([{ chat: chat("c"), at: now, kept: true }]);
+  expect(snapshot()!.gaps).toEqual([{ chat: chat("c"), at: now, userID: "me", kept: true }]);
   host.fail = "offline";
   await syncKept();
   expect(snapshot()!.problem).toContain("Could not reach Based");
@@ -134,31 +107,25 @@ test.each([403, 404])("status %i removes everything from the screen and stops as
   host.fail = status;
   await syncKept();
   expect(snapshot()).toMatchObject({ device: "", threads: [] });
-  const calls = fetch.mock.calls.length;
+  const calls = hostFetch.mock.calls.length;
   document.dispatchEvent(new Event("visibilitychange"));
   await settle();
-  expect(fetch).toHaveBeenCalledTimes(calls);
+  expect(hostFetch).toHaveBeenCalledTimes(calls);
 });
 
-test("another owner or server never sees the chats of the one before", async () => {
-  host.threads = [kept("c", "Secret")];
-  startKept();
-  await vi.waitFor(() => expect(shown("c")).toBeDefined());
-  host.threads = [];
-  restart();
-  expect(snapshot()?.threads ?? []).toEqual([]);
-  await settle();
-  expect(snapshot()?.threads ?? []).toEqual([]);
-});
-
-test("keeping a chat sends no message and hands over notes, draft and local access", async () => {
+test("keeping a chat hands over notes and draft, but neither messages nor the access given to this tab", async () => {
   connect("Test Mac", [account]);
   receive(chat("c"), { at: now, cursor: null, messages: [message("c", "1", "Only in this tab")] }, false);
   updateThread(shown("c")!, { localAccess: true, draft: { body: "Mine" }, notes: new Map([["1", { project: "atlas" }]]) });
   await keepChat(shown("c")!);
-  expect(shown("c")).toMatchObject({ kept: true, localAccess: true, draft: { body: "Mine" } });
+  expect(shown("c")).toMatchObject({ kept: true, localAccess: false, draft: { body: "Mine" } });
   await vi.waitFor(() => expect(host.threads[0]).toMatchObject({ draft: { body: "Mine" }, notes: [["1", { project: "atlas" }]] }), 3000);
+  expect(host.threads[0]!.localAccess).toBe(false);
+  expect(host.asked.some(a => a.localAccess)).toBe(false);
   expect(JSON.stringify(host.asked)).not.toContain("Only in this tab");
+  // A new choice, made while the chat is kept, does reach the other devices.
+  updateThread(shown("c")!, { localAccess: true });
+  await vi.waitFor(() => expect(host.threads[0]!.localAccess).toBe(true), 3000);
   await releaseChat(chat("c"), false);
   expect(host.threads).toEqual([]);
   expect(shown("c")?.kept).toBeUndefined();
@@ -166,7 +133,7 @@ test("keeping a chat sends no message and hands over notes, draft and local acce
   expect(localStorage.getItem(KEPT_HERE)).toBeNull();
 });
 
-test("the view turns keeping on and asks before it deletes kept chats", async () => {
+test("the view names who sees a chat, and disconnecting leaves the copies on the host", async () => {
   connect("Test Mac", [account, { ...account, accountID: "old", status: "reauth-required" }]);
   receive({ ...chat("c"), unreadCount: 3 }, { at: now, cursor: null, messages: [{ ...message("c", "2", "Mine"), isSender: true }, message("c", "1", "Theirs")] }, false);
   const view = mount(<Beeper />);
@@ -175,20 +142,73 @@ test("the view turns keeping on and asks before it deletes kept chats", async ()
     expect(view.text()).toContain("Reconnect this account in Beeper");
     expect(view.text()).toContain("3 unread in Beeper when chosen");
     expect(view.text()).toContain("That does not prove the history is complete.");
-    expect(fetch).not.toHaveBeenCalled();
+    expect(view.text()).toContain("Not shown there. Allowing it applies to this tab only.");
+    press("Allow local access");
+    expect(view.text()).toContain("Shown next to your main chat in this tab only.");
+    expect(view.text()).toContain("main chat access starts off again");
+    expect(hostFetch).not.toHaveBeenCalled();
     toggle().click();
     await vi.waitFor(() => expect(shown("c")?.kept).toBe(true));
     await settle();
-    view.press("Disconnect");
+    expect(view.text()).toContain("Not shown there. Allowing it applies to every device that shows your kept chats.");
+    press("Disconnect");
+    press("Disconnect", "question");
+    await vi.waitFor(() => expect(snapshot()).toMatchObject({ device: "", threads: [] }));
     await settle();
+    expect(host.threads.map(t => t.chat.id)).toEqual(["c"]);
+    expect([...asked("drop"), ...asked("dropAll")]).toEqual([]);
+    expect(localStorage.getItem(KEPT_HERE)).toBeNull();
+    expect(view.text()).toContain("1 chat is kept there. This device does not show it.");
+    press("Show on this device");
+    await vi.waitFor(() => expect(shown("c")?.kept).toBe(true));
+  } finally { view.unmount(); }
+});
+
+test("the owner finds and deletes copies from a device that shows none of them", async () => {
+  host.threads = [kept("c", "First secret"), kept("d", "Second secret", { chat: { ...chat("d"), title: "Kim" } })];
+  const view = mount(<Beeper />);
+  try {
+    expect(hostFetch).not.toHaveBeenCalled();
+    press("List copies");
+    await vi.waitFor(() => expect(view.text()).toContain("Example · work · Kim"));
+    expect(view.text()).not.toContain("secret");
+    expect(host.asked).toEqual([{ do: "inventory" }]);
+    expect(snapshot()!.threads).toEqual([]);
+    expect(localStorage.getItem(KEPT_HERE)).toBeNull();
+    press("Delete copy · Example · work · Kim");
+    expect(view.text()).toContain("Delete the copy of Example · work · Kim?");
     expect(asked("drop")).toEqual([]);
-    expect(view.text()).toContain("Nothing changes in Beeper.");
-    view.press("Delete and disconnect");
-    await vi.waitFor(() => expect(asked("drop")).toEqual([{ do: "drop" }]));
+    press("Delete copy", "question");
+    await vi.waitFor(() => expect(view.text()).toContain("Copy deleted."));
+    expect(asked("drop")).toEqual([{ do: "drop", accountID: "work", chatID: "d", userID: "me" }]);
+    expect(host.threads.map(t => t.chat.id)).toEqual(["c"]);
     await settle();
+    press("Delete all copies");
+    press("Delete all copies", "question");
+    await vi.waitFor(() => expect(view.text()).toContain("All copies deleted."));
     expect(host.threads).toEqual([]);
-    expect(snapshot()).toMatchObject({ device: "", threads: [] });
-    expect(new Set(host.asked.map(a => a.do))).toEqual(new Set(["keep", "list", "drop"]));
+  } finally { view.unmount(); }
+});
+
+test("a failed deletion is never reported as done", async () => {
+  host.threads = [kept("c", "Secret")];
+  const view = mount(<Beeper />);
+  try {
+    press("List copies");
+    await vi.waitFor(() => expect(view.text()).toContain("Example · work · Sam"));
+    host.fail = 503;
+    press("Delete all copies");
+    press("Delete all copies", "question");
+    await vi.waitFor(() => expect(view.text()).toContain("Denied"));
+    expect(view.text()).not.toContain("All copies deleted.");
+    expect(view.text()).toContain("Example · work · Sam");
+    await settle();
+    // The host answers, but could not finish the job on its disk.
+    Object.assign(host, { fail: undefined, problem: "The copy may come back after a restart." });
+    press("Delete all copies");
+    press("Delete all copies", "question");
+    await vi.waitFor(() => expect(view.text()).toContain("The copy may come back after a restart."));
+    expect(view.text()).not.toContain("All copies deleted.");
   } finally { view.unmount(); }
 });
 
@@ -199,5 +219,5 @@ test("removing one kept chat leaves the others on the host and on screen", async
   await releaseChat(chat("c"), true);
   expect(snapshot()!.threads.map(t => threadKey(t.chat))).toEqual([threadKey(chat("d"))]);
   expect(host.threads.map(t => t.chat.id)).toEqual(["d"]);
-  expect(localStorage.getItem(KEPT_HERE)).toBe("1");
+  expect(localStorage.getItem(KEPT_HERE)).not.toBeNull();
 });

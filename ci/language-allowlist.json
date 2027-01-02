@@ -122,6 +122,25 @@
         "gesundheit"
       ]
     },
+    "packages/brain/src/messenger/answer.ts": {
+      "reason": "Füllwörter einer deutschen Frage an die lokale Chatsuche",
+      "texts": [
+        "wann was wer wie wo warum welche welcher welches hat haben hatte ist sind war wird kommt soll sollte muss",
+        "ich du er sie es wir ihr mir mich uns der die das den dem ein eine einen und oder mit von zu zum zur im in am an auf für über bis"
+      ]
+    },
+    "packages/brain/src/messenger/dates.ts": {
+      "reason": "Deutsche Zusagen, Absagen und Floskeln in Chats erkennen",
+      "texts": [
+        "\\b(?:doch nicht|(?:klappt|geht|passt|schaffe|kann|können)\\b[^.!?]*\\bnicht|nein|cannot|cancel\\w*|abgesagt|absage\\w*",
+        "confirmed yes ja bestätigt bestätige passt agreed einverstanden",
+        "das that mir uns me us für for ich i we wir es it is ist so dann then am on der den the works geht auch statt instead of",
+        "passt geht klappt ok okay einverstanden recht ordnung das dir ihnen euch so für dich in ist es auch am auf statt",
+        "können wir verschieben is that fine agreed does do you work works for can we move it to on instead of",
+        "hallo hi hey guten morgen tag abend leider sorry bitte please viele liebe beste grüße gruß danke thanks thank you",
+        "kurz kannst du can um bestätigen bestätigung confirm let me know gib mir bescheid"
+      ]
+    },
     "packages/brain/src/redact/rules.ts": {
       "reason": "Muster für deutsche Adressen",
       "texts": [

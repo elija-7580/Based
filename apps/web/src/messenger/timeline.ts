@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState } from "react";
 import type { Conversation, ConversationAdapter, Who } from "../customers/conversations.js";
-import { byline, label, type Message } from "./model.js";
+import { byline, hasGap, label, type Message } from "./model.js";
 import { snapshot, useBeeper } from "./session.js";
 
 export interface PrivateConversation extends Conversation { source: Message }
@@ -20,7 +20,7 @@ export const messengerAdapter = {
       for (const m of t.messages) {
         const note = t.notes?.get(m.id);
         if (!m.isSender && note?.confirmed && note.email && emails.has(note.email)) {
-          if (t.cursor) gap?.();
+          if (hasGap(t)) gap?.();
           items.push({ channel: "Beeper", atMs: Date.parse(m.timestamp), title: label(t.chat),
             detail: byline(m) + " · " + (m.text ?? "No text"), source: m });
         }

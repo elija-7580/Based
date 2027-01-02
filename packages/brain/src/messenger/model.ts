@@ -49,6 +49,8 @@ export interface Thread {
   messages: Message[];
   at: number;
   cursor: string | null;
+  /** Older messages exist, but only the newest ones are held. There is no way to load them from here. */
+  trimmed?: boolean | undefined;
   changes: string[];
   draft?: Draft | undefined;
   notes?: Map<string, Annotation> | undefined;
@@ -58,7 +60,7 @@ export interface Thread {
 export interface LinkedTask { id: string; title?: string | undefined; data: { state: string; source?: string | undefined } }
 export interface Suggestion { message: Message; reason: Reason }
 export interface Entry { thread: Thread; message: Message; reason?: Reason | undefined }
-export interface Page { at: number; messages: Message[]; cursor: string | null }
+export interface Page { at: number; messages: Message[]; cursor: string | null; trimmed?: boolean | undefined }
 
 /** Last valid time. Unlike Infinity it survives JSON, so a dismissal stays a dismissal on the host. */
 export const DISMISSED = 8.64e15;
@@ -66,32 +68,40 @@ export const DISMISSED = 8.64e15;
 export const threadKey = (chat: Pick<Chat, "accountID" | "id">): string => JSON.stringify([chat.accountID, chat.id]);
 export const participantKey = (chat: Chat, message: Message): string => JSON.stringify([chat.network, chat.accountID, message.senderID]);
 
-export function importPage(chat: Chat, page: Page, previous?: Thread, older = false): Thread {
+/** Newest first and never more than `limit`. Behind a cut the cursor would skip messages, so it goes too. */
+export function newest<T extends { messages: Message[]; cursor: string | null; trimmed?: boolean | undefined }>(range: T, limit = Infinity): T {
+  const messages = [...range.messages].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  return messages.length > limit ? { ...range, messages: messages.slice(0, limit), cursor: null, trimmed: true } : { ...range, messages };
+}
+
+export function importPage(chat: Chat, page: Page, previous?: Thread, older = false, limit = Infinity): Thread {
   const prior = previous && chat.network === previous.chat.network && threadKey(chat) === threadKey(previous.chat) ? previous : undefined;
   const incoming = page.messages.filter(m => m.accountID === chat.accountID && m.chatID === chat.id);
   const known = new Map(prior?.messages.map(m => [m.id, m]));
   // A refresh replaces the visible window. Messages removed at the source must disappear.
-  const visible = older ? new Map(known) : new Map<string, Message>();
+  const range = older ? [...known.values(), ...incoming.filter(m => !known.has(m.id))] : incoming;
+  const held = newest({ cursor: page.cursor, trimmed: page.trimmed || undefined, messages: [...new Map(range.map(m => [m.id, m])).values()] }, limit);
+  const visible = new Map(held.messages.map(m => [m.id, m]));
   const changes = new Set<string>();
   // Pages shift with every new message, so a refresh may reach further back than before. What lies behind a
-  // known cursor is history that was never loaded, not news. Without a cursor a late message is news.
-  const oldest = prior?.cursor ? prior.messages.at(-1) : undefined;
+  // known cursor or a cut is history that was never loaded, not news. In a complete history a late message is news.
+  const oldest = prior?.cursor || prior?.trimmed ? prior.messages.at(-1) : undefined;
   const behind = (message: Message) => !!oldest && Date.parse(message.timestamp) < Date.parse(oldest.timestamp);
-  for (const message of incoming) {
-    if (older && known.has(message.id)) continue;
-    if (!older && (!known.has(message.id) && !behind(message) || known.has(message.id) && known.get(message.id)?.text !== message.text)) changes.add(message.id);
-    visible.set(message.id, message);
+  for (const message of older ? [] : held.messages) {
+    const old = known.get(message.id);
+    if (old ? old.text !== message.text : !behind(message)) changes.add(message.id);
   }
-  const messages = [...visible.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
   const unchanged = (id: string) => {
     const m = visible.get(id), old = known.get(id);
     return !!m && !!old && m.senderID === old.senderID && m.text === old.text && m.timestamp === old.timestamp && m.isSender === old.isSender;
   };
   const draft = prior?.draft;
-  return { chat, messages, localAccess: prior?.localAccess, kept: prior?.kept,
-    draft: draft?.original && !unchanged(draft.original) ? undefined : draft,
+  return { chat, messages: held.messages, localAccess: prior?.localAccess, kept: prior?.kept,
+    // The own text stays. Only its reference goes when the message it answers is gone or reads differently.
+    draft: draft?.original && !unchanged(draft.original) ? { body: draft.body } : draft,
     notes: new Map([...prior?.notes ?? []].filter(([id]) => unchanged(id))),
-    decisions: new Map([...prior?.decisions ?? []].filter(([id]) => unchanged(id))), at: older && prior ? prior.at : page.at, cursor: page.cursor, changes: older && prior ? prior.changes : [...changes] };
+    decisions: new Map([...prior?.decisions ?? []].filter(([id]) => unchanged(id))), at: older && prior ? prior.at : page.at,
+    cursor: held.cursor, trimmed: held.trimmed, changes: older && prior ? prior.changes.filter(id => visible.has(id)) : [...changes] };
 }
 
 /** The live task decides. The copy made when linking only counts while the task is not loaded here. */
@@ -187,21 +197,25 @@ export function taskLink(task?: LinkedTask): Pick<Annotation, "task" | "complete
 }
 
 // Revalidate the previously loaded range before publishing anything. Never retain a disappeared
-// message by unioning an old page into the refreshed one. With a limit the oldest part may leave the window.
-export async function refreshRange<T extends { messages: Message[]; cursor: string | null }>(
-  previous: { chat: Chat; cursor: string | null; messages: Pick<Message, "id" | "timestamp">[] }, first: T, load: (cursor: string) => Promise<T>, limit = Infinity,
+// message by unioning an old page into the refreshed one. With a limit only the newest messages stay.
+export async function refreshRange<T extends { messages: Message[]; cursor: string | null; trimmed?: boolean | undefined }>(
+  previous: { chat: Chat; cursor: string | null; trimmed?: boolean | undefined; messages: Pick<Message, "id" | "timestamp">[] },
+  first: T, load: (cursor: string) => Promise<T>, limit = Infinity,
 ): Promise<T> {
   const oldest = previous.messages.at(-1);
+  const partial = !!previous.cursor || !!previous.trimmed;
+  const ours = (m: Message) => m.accountID === previous.chat.accountID && m.chatID === previous.chat.id;
   const seen = new Set<string>();
   const messages = new Map<string, Message>();
   let page = first;
   for (;;) {
-    for (const m of page.messages) if (m.accountID === previous.chat.accountID && m.chatID === previous.chat.id && !messages.has(m.id)) messages.set(m.id, m);
-    if (!page.cursor || !oldest || messages.size >= limit || (previous.cursor && (messages.has(oldest.id) || page.messages.some(m =>
-      m.accountID === previous.chat.accountID && m.chatID === previous.chat.id && Date.parse(m.timestamp) < Date.parse(oldest.timestamp))))) break;
+    const own = page.messages.filter(ours);
+    for (const m of own) if (!messages.has(m.id)) messages.set(m.id, m);
+    if (!page.cursor || !oldest || messages.size >= limit) break;
+    if (partial && (messages.has(oldest.id) || own.some(m => Date.parse(m.timestamp) < Date.parse(oldest.timestamp)))) break;
     if (seen.has(page.cursor) || seen.size >= 100) throw new Error("History incomplete. Reconnect and load a shorter range.");
     seen.add(page.cursor);
     page = await load(page.cursor);
   }
-  return { ...first, messages: [...messages.values()], cursor: page.cursor };
+  return newest({ ...first, messages: [...messages.values()], cursor: page.cursor }, limit);
 }

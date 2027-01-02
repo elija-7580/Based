@@ -103,3 +103,26 @@ it("shows a late message once, opens the local source and drops withdrawn previe
     expect(view.text()).not.toContain("Moved to Tuesday");
   } finally { view.unmount(); disconnect(); }
 });
+
+it("bundles the moved date of a linked task and still opens every single message behind it", async () => {
+  const { connect, disconnect, receive, snapshot, updateThread } = await import("../messenger/session.js");
+  const chat = { id: "c", accountID: "work", title: "Sam", type: "single" };
+  const message = (id: string, minutes: number, isSender: boolean, text: string) => ({ id, chatID: "c", accountID: "work", text, isSender,
+    senderID: isSender ? "me" : "sam", timestamp: new Date(nowMs - minutes * 60_000).toISOString() });
+  connect("Test Mac", [{ accountID: "work", user: { id: "me" } }]);
+  receive(chat, { at: nowMs, cursor: null, messages: [message("b", 10, true, "Ja, passt"), message("a", 20, false, "Die Lieferung kommt Montag statt Freitag.")] }, false);
+  updateThread(snapshot()!.threads[0]!, { notes: new Map([["a", { task: "t" }]]) });
+  const task = { id: "t", title: "Lieferung bis Freitag prüfen", data: { state: "open" } } as AgentSnapshot["tasks"][number];
+  const go = vi.fn();
+  const view = mount(<DailyBriefLink runs={[]} tasks={[task]} nowMs={nowMs} onNavigate={go} />);
+  try {
+    expect(view.text()).toContain("Freitag → Montag, you confirmed");
+    expect(view.text()).not.toContain("Ja, passt");
+    view.press("Show 2 sources · " + task.title);
+    const answer = [...view.host.querySelectorAll("button")].filter(b => b.textContent?.includes("Ja, passt"));
+    expect(answer).toHaveLength(1);
+    answer[0]!.click();
+    expect(snapshot()?.target?.id).toBe("b");
+    expect(go).toHaveBeenCalledExactlyOnceWith({ name: "notifications" });
+  } finally { view.unmount(); disconnect(); }
+});

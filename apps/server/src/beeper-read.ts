@@ -10,6 +10,8 @@ const account = z.object({
   user: z.object({ id, fullName: z.string().optional(), username: z.string().optional() }),
 });
 export const chatShape = z.object({ id, accountID: id, title: z.string(), network: z.string().optional(), type: z.string(), unreadCount: z.number().optional() });
+/** Beeper lists accounts that are signed out, too. Only a connected one is read. */
+export const connected = (a: z.infer<typeof account>): boolean => !a.status || ["connected", "backfilling"].includes(a.status);
 export const timestamp = z.string().refine(t => Number.isFinite(Date.parse(t)));
 export const messageShape = z.object({
   id, accountID: id, chatID: id, senderID: id, senderName: z.string().optional(), timestamp, isSender: z.boolean().optional(),
@@ -32,6 +34,8 @@ export class Denied extends BeeperError {}
 export class Gone extends BeeperError {
   constructor(message: string, readonly replaced: boolean) { super(message); }
 }
+/** Beeper still lists the account, but it is not connected. */
+export class SignedOut extends BeeperError {}
 export class Unavailable extends Error {}
 
 export async function credential(file: string): Promise<string> {
@@ -68,7 +72,7 @@ export async function readBeeper(input: Query, token: string, signal: AbortSigna
   const reconnect = "Reconnect this account in Beeper and choose it again.";
   const replaced = !!selected && !!input.userID && selected.user.id !== input.userID;
   if (!selected || replaced) throw new Gone(reconnect, replaced);
-  if (selected.status && !["connected", "backfilling"].includes(selected.status)) throw new BeeperError(reconnect);
+  if (!connected(selected)) throw new SignedOut(reconnect);
   const params = new URLSearchParams();
   if (input.cursor) { params.set("cursor", input.cursor); params.set("direction", "before"); }
   const page = z.object({ hasMore: z.boolean(), oldestCursor: z.string().nullish() });

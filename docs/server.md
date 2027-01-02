@@ -426,7 +426,17 @@ Nur mit `BASED_BEEPER_TOKEN_FILE` und nur für Chats, bei denen der Besitzer „
 sind dem Besitzer vorbehalten, Mitglieder erhalten 403. Stand in `<db>.beeper` (AES-256-GCM), Schlüssel in
 `<db>.beeper.key`, beide Modus 600 und nicht im Sync-Protokoll. `deploy/backup.sh`, `deploy/update-server.sh` und
 `deploy/restore.sh` nehmen beide Dateien nicht mit: Nach einer Wiederherstellung die Chats neu auswählen.
-Code: `apps/server/src/beeper-kept.ts`, Test: `apps/server/test/beeper-kept.test.ts`.
+
+- Daneben kann `<db>.beeper.removed` liegen (gelöscht, aber noch nicht von der Platte entfernt; der Dienst versucht es
+  weiter) und `<db>.beeper.unreadable` (beschädigt oder Schlüssel fehlt; bleibt bis „Delete all copies“).
+- Die Dateirechte trennen nur Benutzer voneinander. Prozesse unter der Kennung des Diensts können Bestand, Schlüssel
+  und Token lesen. Wer das nicht möchte, startet Agenten und andere Programme unter einem eigenen Benutzer.
+- `inventory` nennt nur Namen und Zeiten und fragt Beeper nicht. `list` gibt nach einem Start erst dann Nachrichten
+  heraus, wenn Beeper Token und Person bestätigt hat. `dropAll` löscht alle Dateien samt Schlüssel.
+- Ohne `BASED_BEEPER_TOKEN_FILE` löscht der Dienst alles beim Start. Scheitert das, steht es nur im Protokoll: Dateien
+  dann von Hand entfernen.
+
+Code: `apps/server/src/beeper-kept.ts`, `apps/server/src/beeper-file.ts`, Test: `apps/server/test/beeper-kept.test.ts`.
 
 ## Based-Konto: Anmelden mit E-Mail und Passwort (21.12.2026)
 

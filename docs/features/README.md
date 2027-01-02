@@ -334,13 +334,13 @@ Tickets · [#594](https://github.com/elija-7580/Based/issues/594) · [#595](http
 
 ## Messenger
 
-Entwicklungsbranch · Nach ausdrücklicher Freigabe durchsucht der Hauptchat lokal Nachrichten nach Datum, Person, Projekt und Inhalt. [Code](../../apps/web/src/messenger/LocalBrief.tsx) · [Prüfung](../../apps/web/src/messenger/private.test.tsx)
+Entwicklungsbranch · Nach ausdrücklicher Freigabe durchsucht der Hauptchat lokal Nachrichten nach Datum, Person, Projekt und Inhalt. Treffer nennen Kanal und Zeitpunkt, öffnen das Original und weisen auf Lücken oder verschiedene Termine hin. Ohne Modell. [Code](../../apps/web/src/messenger/LocalBrief.tsx) · [Prüfung](../../apps/web/src/messenger/private.test.tsx)
 
 Entwicklungsbranch · Optional lokale Beeper-Nachrichten als Besitzer im Eingang, in der Suche und auf Home lesen, privat zuordnen und Antworten vorformulieren. [Grenzen der Sitzung](../beeper.md) Kein Versand und kein Agentenzugriff. [Code](../../apps/server/src/beeper.ts) · [Prüfung](../../apps/server/test/beeper.test.ts)
 
-Entwicklungsbranch · Mit „Keep up to date“ einen einzelnen Beeper-Chat auf dem Based-Host aktuell halten und mit Zuordnungen und Entwurf auf anderen eigenen Geräten öffnen. Standardmäßig aus, verschlüsselt außerhalb des Workspace, höchstens 20 Chats mit je 500 Nachrichten. Ausschalten, Trennen oder ein Widerruf löscht den Bestand. Keine Sicherung und keine Push-Mitteilung. [Code](../../apps/server/src/beeper-kept.ts) · [Prüfung](../../apps/server/test/beeper-kept.test.ts)
+Entwicklungsbranch · Mit „Keep up to date“ einen einzelnen Beeper-Chat auf dem Based-Host aktuell halten und mit Zuordnungen und Entwurf auf anderen eigenen Geräten öffnen. Standardmäßig aus, verschlüsselt außerhalb des Workspace, höchstens 20 Chats mit je 500 Nachrichten. Ausschalten, Löschen unter „Copies on the Based host“ oder ein Widerruf entfernt die Kopie, „Disconnect“ gilt nur für das Gerät. Keine Sicherung und keine Push-Mitteilung. [Code](../../apps/server/src/beeper-kept.ts) · [Prüfung](../../apps/server/test/beeper-kept.test.ts)
 
-Entwicklungsbranch · Das lokale Briefing fasst Nachrichten zu derselben verknüpften Aufgabe in einer Zeile zusammen und nennt Terminänderung, Bestätigung und nächsten Schritt. Die Aufgabe ändert nur der Nutzer. [Code](../../packages/brain/src/messenger/brief.ts) · [Prüfung](../../packages/brain/test/messenger.test.ts)
+Entwicklungsbranch · Das lokale Briefing fasst Nachrichten zu derselben verknüpften Aufgabe in einer Zeile zusammen und nennt Terminänderung, Bestätigung und nächsten Schritt. Jede Nachricht dahinter lässt sich einzeln öffnen. Unklare Termine gelten als unbestätigt. Die Aufgabe ändert nur der Nutzer. [Code](../../packages/brain/src/messenger/brief.ts) · [Prüfung](../../packages/brain/test/messenger-dates.test.ts)
 
 Der Eingang und die Freigabe von Mailentwürfen sind vorhanden. Eine vollständige Beeper-Anbindung ist hier nicht belegt.
 

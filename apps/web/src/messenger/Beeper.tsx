@@ -5,10 +5,12 @@ import { BasedButton, BasedConfirm, BasedField, BasedPicker, BasedSwitch, BasedS
 import type { SettingsSectionProps } from "../screens/settings/registry.js";
 import { useNow } from "../home/hooks.js";
 import { serverAccess } from "../mail/store.js";
-import { beginRead, pauseThread, refreshAccounts, refreshWindow, connect, disconnect, focusMessage, receive, removeThread, updateThread, useBeeper, type Gap } from "./session.js";
-import { keepChat, readKept, releaseAll, releaseChat, startKept, syncKept } from "./kept.js";
+import { HostCopies } from "./HostCopies.js";
+import { isGone } from "./host.js";
+import { beginRead, pauseThread, refreshAccounts, refreshWindow, connect, disconnect, focusMessage, receive, removeThread, snapshot, updateThread, useBeeper, type Gap } from "./session.js";
+import { holdChanges, keepChat, leaveHere, readKept, releaseChat, remembered, syncKept } from "./kept.js";
 import { Group, Lines, Note, Row } from "../screens/settings/parts.js";
-import { byline, dateConflict, DISMISSED, dueDay, taskLink, participantMatches, refreshRange, label, searchText, suggestions, participantKey, threadKey, type Reason, type Account, type Chat, type Message, type Thread } from "./model.js";
+import { byline, dateConflict, DISMISSED, DRAFT_LIMIT, dueDay, hasGap, taskLink, participantMatches, refreshRange, label, searchText, suggestions, participantKey, threadKey, type Reason, type Account, type Chat, type Message, type Thread } from "./model.js";
 
 interface Page { device: string; at: number; kept?: number; accounts: Account[]; chats: Chat[]; messages: Message[]; cursor: string | null }
 const date = (value: string | number) => new Date(value).toLocaleString();
@@ -24,8 +26,13 @@ type LocalLinks = Partial<Pick<SettingsSectionProps, "state" | "navigate">>;
 const Links = createContext<LocalLinks>({});
 export function Beeper(props: LocalLinks) {
   const session = useBeeper();
+  // How many chats the host keeps. It survives the reader, which starts anew with every connection.
+  const [kept, setKept] = useState(0);
   if (!session) return <BasedButton label="Disconnect" onClick={() => disconnect()} />;
-  return <Links.Provider value={props}><Reader key={session.epoch} session={session} /></Links.Provider>;
+  return <Links.Provider value={props}><Lines gap={3}>
+    <Reader key={session.epoch} session={session} onKept={setKept} />
+    <HostCopies kept={kept} onKept={setKept} />
+  </Lines></Links.Provider>;
 }
 
 interface ThreadActions {
@@ -33,17 +40,23 @@ interface ThreadActions {
   keep: (thread: Thread, on: boolean) => void;
   remove: (chat: Chat, kept?: boolean) => void;
 }
+/** The chats to choose from belong to one account and the person who uses it. */
+interface Listed { accountID: string; userID: string; chats: Chat[]; cursor: string | null }
+const NOTHING: Listed = { accountID: "", userID: "", chats: [], cursor: null };
 
-function Reader({ session }: { session: NonNullable<ReturnType<typeof useBeeper>> }) {
+function Reader({ session, onKept }: { session: NonNullable<ReturnType<typeof useBeeper>>; onKept: (count: number) => void }) {
   const { accounts, device, threads } = session;
-  const [account, setAccount] = useState("");
-  const [chats, setChats] = useState<Chat[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const personOf = (accountID: string) => accounts.find(a => a.accountID === accountID)?.user.id;
+  const [listed, setListed] = useState<Listed>();
+  // The account left Beeper or someone else uses it now. Their chats are nothing to choose from.
+  if (listed && personOf(listed.accountID) !== listed.userID) setListed(undefined);
+  const { accountID: account, chats, cursor } = listed && personOf(listed.accountID) === listed.userID ? listed : NOTHING;
+  const [removing, setRemoving] = useState<Chat>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(session.problem ?? "");
   const [leaving, setLeaving] = useState(false);
   const pending = useRef<AbortController | null>(null);
-  const kept = threads.some(t => t.kept) || !!session.gaps?.some(g => g.kept);
+  const keptHere = [...threads, ...session.gaps ?? []].filter(t => t.kept).length, kept = keptHere > 0;
   const shown = problem || session.problem;
 
   useEffect(() => () => pending.current?.abort(), []);
@@ -72,7 +85,7 @@ function Reader({ session }: { session: NonNullable<ReturnType<typeof useBeeper>
         if (!response.ok || !page?.device) throw new Error(response.status === 404
           ? "Set BASED_BEEPER_TOKEN_FILE on the Based host and restart Based."
           : response.status === 502 && typeof page?.error === "string" ? page.error : "Check your Based connection and sign in as the owner.");
-        if (!request.accepts(server) || (device && device !== page.device)) throw new Error("The connection changed. Choose your chats again.");
+        if (!request.accepts(server) || (snapshot()?.device && snapshot()?.device !== page.device)) throw new Error("The connection changed. Choose your chats again.");
         return page;
       };
       const previous = source && refreshWindow(source);
@@ -87,54 +100,66 @@ function Reader({ session }: { session: NonNullable<ReturnType<typeof useBeeper>
         setProblem("Refresh interrupted. Check Based and Beeper on the host, then retry.");
         return;
       }
+      holdChanges();
       disconnect(e instanceof Error && !(e instanceof TypeError) ? e.message : "Could not reach Based. Check your connection.");
       // Kept chats do not depend on this tab's reading. The host says whether they may still be shown.
       void syncKept();
     } finally { request.finish(); pending.current = null; setBusy(false); }
   }
   /** Changes at the host. It answers with the chat as it is now. */
-  async function atHost(action: () => Promise<void>) {
+  async function atHost(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
     setProblem("");
     try {
       await action();
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "Could not reach Based. Check your connection.");
+      if (!isGone(e)) setProblem(e instanceof Error ? e.message : "Could not reach Based. Check your connection.");
     } finally { setBusy(false); }
   }
   const findAccounts = () => void load({ read: "accounts" }, page => {
-    if (device) refreshAccounts(page.accounts); else connect(page.device, page.accounts);
-    if (page.kept) startKept();
+    // Kept chats may have arrived since this was asked. They stay.
+    holdChanges();
+    if (snapshot()?.device) refreshAccounts(page.accounts); else connect(page.device, page.accounts);
+    onKept(page.kept ?? 0);
+    void syncKept();
   });
   const list = (accountID: string, before?: string) => {
-    void load({ read: "chats", accountID, userID: accounts.find(a => a.accountID === accountID)?.user.id, cursor: before }, page => {
-      setAccount(accountID);
-      setCursor(page.cursor);
-      setChats([...new Map([...(before ? chats : []), ...page.chats].map(c => [threadKey(c), c])).values()]);
-    });
+    const userID = personOf(accountID);
+    if (!userID) return;
+    void load({ read: "chats", accountID, userID, cursor: before }, page => setListed({ accountID, userID, cursor: page.cursor,
+      chats: [...new Map([...(before ? chats : []), ...page.chats].map(c => [threadKey(c), c])).values()] }));
   };
   const read = (chat: Chat, before?: string) => {
     if (threads.some(t => t.kept && threadKey(t.chat) === threadKey(chat))) return void atHost(() => readKept(chat, !!before));
-    void load({ read: "messages", userID: accounts.find(a => a.accountID === chat.accountID)?.user.id, accountID: chat.accountID, chatID: chat.id, cursor: before }, page => {
+    void load({ read: "messages", userID: personOf(chat.accountID), accountID: chat.accountID, chatID: chat.id, cursor: before }, page => {
       const network = chat.network ?? accounts.find(a => a.accountID === chat.accountID)?.network;
       receive({ ...chat, network }, page, !!before);
     }, chat, !!before);
   };
+  const release = async (chat: Chat, remove: boolean) => {
+    await releaseChat(chat, remove);
+    // That was the last one.
+    if (!remembered()) onKept(0);
+  };
   const actions: ThreadActions = {
     read,
-    keep: (thread, on) => void atHost(() => on ? keepChat(thread) : releaseChat(thread.chat, false)),
-    remove: (chat, onHost) => onHost ? void atHost(() => releaseChat(chat, true)) : removeThread(threadKey(chat)),
+    keep: (thread, on) => void atHost(() => on ? keepChat(thread) : release(thread.chat, false)),
+    remove: (chat, onHost) => onHost ? setRemoving(chat) : removeThread(threadKey(chat)),
   };
   return <Lines gap={3}>
-    <Row label={device || "Beeper"} {...(device ? { hint: kept ? "Reloading clears only chats that are not kept up to date." : "Disconnecting or reloading clears these messages and drafts." } : {})}>
+    <Row label={device || "Beeper"} {...(device ? { hint: kept ? "Kept chats are stored on the Based host. Reloading clears all others." : "Disconnecting or reloading clears these messages and drafts." } : {})}>
       {device && <BasedButton label="Refresh accounts" variant="ghost" disabled={busy} onClick={findAccounts} />}
       {device || busy ? <BasedButton label="Disconnect" onClick={() => kept ? setLeaving(true) : disconnect()} /> :
         <BasedButton label="Find accounts" onClick={findAccounts} />}
-      <BasedConfirm open={leaving} title="Disconnect Beeper?" actionLabel="Delete and disconnect" busy={busy}
-        description="This deletes the kept chats with their notes and drafts from Based on all your devices. Nothing changes in Beeper."
-        onClose={() => setLeaving(false)} onConfirm={() => atHost(releaseAll)} />
+      <BasedConfirm open={leaving} title="Disconnect Beeper on this device?" actionLabel="Disconnect" danger={false}
+        description={"The kept chats stay on the Based host and on your other devices. Chats read only in this tab are cleared"
+          + (session.unsaved?.size ? ", and so are the changes that are not saved yet." : ".") + " To delete the copies, use Copies on the Based host."}
+        onClose={() => setLeaving(false)} onConfirm={() => { onKept(keptHere); leaveHere(); }} />
     </Row>
+    <BasedConfirm open={!!removing} title={`Remove ${removing ? label(removing) : "this chat"}?`} actionLabel="Remove and delete copy" busy={busy}
+      description="This deletes the copy on the Based host with your notes and draft, for all your devices. Nothing changes in Beeper."
+      onClose={() => setRemoving(undefined)} onConfirm={() => atHost(async () => { if (removing) await release(removing, true); })} />
     <Note>Based only reads accounts, chats and messages. It never sends, edits or marks anything as read in Beeper. Use a read-only token from Beeper Desktop. A Beeper Server session could do more.</Note>
     {busy && <p role="status" className="t-desc">Reading Beeper…</p>}
     {shown && <p role="alert" className="t-desc">{shown}</p>}
@@ -146,7 +171,8 @@ function Reader({ session }: { session: NonNullable<ReturnType<typeof useBeeper>
     {chats.length > 0 && <BasedPicker label={"Import chat · " + account} value="" disabled={busy} options={[{ id: "", label: "Choose a chat" }, ...chats.map(c => ({ id: c.id, label: c.title + " · " + c.id }))]}
       onChange={id => { const chat = chats.find(c => c.id === id); if (chat) read(chat); }} />}
     {cursor && <BasedButton label="Load more chats" disabled={busy} onClick={() => list(account, cursor)} />}
-    {session.gaps?.map(({ chat, at, kept: onHost }: Gap) => <Row key={threadKey(chat)} label={label(chat)} hint={"Offline · Last successful refresh " + date(at)}>
+    {session.gaps?.map(({ chat, at, kept: onHost }: Gap) => <Row key={threadKey(chat)} label={label(chat)} hint={["Offline", "Last successful refresh " + date(at),
+      session.unsaved?.has(threadKey(chat)) && "Your latest changes are not saved yet"].filter(Boolean).join(" · ")}>
       <BasedButton label="Retry" disabled={busy} onClick={() => onHost ? void atHost(() => readKept(chat, false)) : read(chat)} />
       <BasedButton label="Remove" variant="ghost" disabled={busy} onClick={() => actions.remove(chat, onHost)} />
     </Row>)}
@@ -177,6 +203,17 @@ function Messages({ threads, actions, busy }: { threads: Thread[]; actions: Thre
 }
 
 const ME = "me";
+const count = (n: number) => n.toLocaleString("en");
+/** Who sees the chat next to the main chat, as it really is for a kept chat and for one that only this tab holds. */
+function mainChatHint({ localAccess, kept }: Thread): string {
+  if (localAccess) return (kept ? "Shown next to your main chat on every device that shows your kept chats." : "Shown next to your main chat in this tab only.") + " Nothing goes to a model.";
+  return (kept ? "Not shown there. Allowing it applies to every device that shows your kept chats." : "Not shown there. Allowing it applies to this tab only.") + " Nothing goes to a model.";
+}
+function keepHint({ localAccess, kept }: Thread, device = "the Based host"): string {
+  if (kept) return `Stored encrypted on ${device} with your notes and draft, and refreshed every few minutes. Turning this off deletes that copy and leaves the chat in this tab.`;
+  return `Off. This chat is only in this tab's memory. Turn on to store it encrypted on ${device} and refresh it every few minutes.`
+    + (localAccess ? " Your other devices can then show it, so main chat access starts off again." : "");
+}
 /** When it was read and how far back. Beeper never confirms that a history is complete. */
 function coverage({ chat, messages, at }: Thread): string {
   const first = messages.at(-1);
@@ -190,6 +227,8 @@ function Conversation({ thread, query, view, busy, actions }: { thread: Thread; 
   const target = session?.target;
   const links = useContext(Links);
   const draft = thread.draft;
+  const original = draft?.original ? messages.find(m => m.id === draft.original) : undefined;
+  const unsaved = session?.unsaved?.get(threadKey(chat));
   const account = session?.accounts.find(a => a.accountID === chat.accountID);
   const [editing, edit] = useState<string>();
   const decide = (id: string, until: number) => updateThread(thread, { decisions: new Map(thread.decisions).set(id, until) });
@@ -205,12 +244,11 @@ function Conversation({ thread, query, view, busy, actions }: { thread: Thread; 
       <BasedButton label="Refresh" disabled={busy} onClick={() => actions.read(chat)} />
       <BasedButton label="Remove" variant="ghost" disabled={busy} onClick={() => actions.remove(chat, thread.kept)} />
     </Row>
-    <Row label="Keep up to date" hint={thread.kept
-      ? `Refreshed every few minutes and stored encrypted on ${session?.device}, with your notes and draft. Turning this off deletes that copy.`
-      : `Off. This chat is only in this tab. Turn on to store it encrypted on ${session?.device} and refresh it every few minutes.`}>
+    {unsaved && <p role="status" className="t-desc">Not saved on {session?.device} yet. {unsaved}</p>}
+    <Row label="Keep up to date" hint={keepHint(thread, session?.device)}>
       <BasedSwitch label={"Keep up to date · " + label(chat)} on={!!thread.kept} disabled={busy} onChange={on => actions.keep(thread, on)} />
     </Row>
-    <Row label="Main chat" hint={(thread.kept ? "Shown next to your main chat." : "Only in this tab.") + " Nothing goes to a model."}>
+    <Row label="Main chat" hint={mainChatHint(thread)}>
       <BasedButton label={thread.localAccess ? "Revoke local access" : "Allow local access"} onClick={() => updateThread(thread, { localAccess: !thread.localAccess })} />
     </Row>
     {!target && participants.size > 1 && <BasedPicker label="Sender" value={selected} onChange={setPerson}
@@ -229,11 +267,13 @@ function Conversation({ thread, query, view, busy, actions }: { thread: Thread; 
     {cursor ? <>
       <Note>Older messages may be missing.</Note>
       <BasedButton label="Load older messages" disabled={busy} onClick={() => actions.read(chat, cursor)} />
-    </> : !target && <Note>Beeper reports no older messages. That does not prove the history is complete.</Note>}
+    </> : hasGap(thread) ? <Note>Based holds the latest {count(messages.length)} messages of this chat. Older ones are only in Beeper.</Note>
+      : !target && <Note>Beeper reports no older messages. That does not prove the history is complete.</Note>}
     {draft === undefined ? <BasedButton label="Draft a reply" onClick={() => updateThread(thread, { draft: { body: "", original: target?.id } })} /> : <>
-      <Note>From {account?.user.fullName || account?.user.username || account?.user.id} · {chat.accountID} · To {chat.title} · {chat.id}</Note>
-      {draft.original && <Note>Reply to {byline(messages.find(m => m.id === draft.original)!)}</Note>}
+      <Note>{chat.network ? chat.network + " · " : ""}From {account?.user.fullName || account?.user.username || account?.user.id} · {chat.accountID} · To {chat.title} · {chat.id}</Note>
+      {draft.original && <Note>{original ? "Reply to " + byline(original) : "The message this replies to is not loaded."}</Note>}
       <BasedTextArea label={"Local draft · " + label(chat)} rows={3} value={draft.body} onChange={body => updateThread(thread, { draft: { ...draft, body } })} />
+      {draft.body.length > DRAFT_LIMIT && <Note>{count(draft.body.length)} of {count(DRAFT_LIMIT)} characters. A draft this long stays only in this tab. Shorten it to store it on the Based host.</Note>}
       <BasedButton label="Discard draft" variant="ghost" onClick={() => updateThread(thread, { draft: undefined })} />
     </>}
   </Lines>;

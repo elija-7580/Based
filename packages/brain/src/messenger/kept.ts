@@ -12,6 +12,8 @@ export interface KeptThread {
   messages: Message[];
   at: number;
   cursor: string | null;
+  /** The host holds only the newest messages of this chat. Older ones exist in Beeper. */
+  trimmed?: boolean | undefined;
   changes: string[];
   localAccess?: boolean | undefined;
   draft?: Draft | undefined;
@@ -20,7 +22,17 @@ export interface KeptThread {
   /** The last refresh failed. Nothing but the chat and the last successful time is handed out. */
   paused?: boolean | undefined;
 }
-export interface KeptList { device: string; at: number; threads: KeptThread[]; problem?: string | undefined }
+export interface KeptList {
+  device: string;
+  at: number;
+  threads: KeptThread[];
+  problem?: string | undefined;
+  /** A stored copy exists that the host cannot open. Only deleting everything removes it. */
+  unreadable?: boolean | undefined;
+}
+
+/** Longer drafts stay on the device and are marked as not saved. Nothing is cut off silently. */
+export const DRAFT_LIMIT = 20_000;
 
 /** Single entries, so two devices do not overwrite each other. `null` removes an entry. */
 export interface KeptPatch {
@@ -31,13 +43,13 @@ export interface KeptPatch {
 }
 
 export function unpackThread(kept: KeptThread): Thread {
-  const { chat, messages, at, cursor, changes, localAccess, draft } = kept;
-  return { chat, messages, at, cursor, changes, localAccess, draft, kept: true, notes: new Map(kept.notes), decisions: new Map(kept.decisions) };
+  const { chat, messages, at, cursor, trimmed, changes, localAccess, draft } = kept;
+  return { chat, messages, at, cursor, trimmed, changes, localAccess, draft, kept: true, notes: new Map(kept.notes), decisions: new Map(kept.decisions) };
 }
 
 export function packThread(thread: Thread, userID: string): KeptThread {
-  const { chat, messages, at, cursor, changes, localAccess, draft } = thread;
-  return { chat, userID, messages, at, cursor, changes, localAccess, draft, notes: [...thread.notes ?? []], decisions: [...thread.decisions ?? []] };
+  const { chat, messages, at, cursor, trimmed, changes, localAccess, draft } = thread;
+  return { chat, userID, messages, at, cursor, trimmed, changes, localAccess, draft, notes: [...thread.notes ?? []], decisions: [...thread.decisions ?? []] };
 }
 
 /** Same content, whatever the order of the fields and without empty ones. */

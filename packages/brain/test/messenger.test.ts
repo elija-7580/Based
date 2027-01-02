@@ -100,6 +100,61 @@ describe("history", () => {
   });
 });
 
+describe("the newest 500 messages", () => {
+  const LIMIT = 500;
+  const nth = (n: number): Message => ({ ...message(0, "Nachricht " + n), id: String(n), timestamp: new Date(Date.parse("2026-12-01T00:00:00Z") + n * 60_000).toISOString() });
+  /** Newest first, like Beeper sends them. */
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => nth(to - i));
+  const ids = (thread: { messages: Message[] }) => thread.messages.map(m => Number(m.id));
+  const held = (messages: Message[], cursor: string | null = null) => importPage(chat, page(messages, cursor), undefined, false, LIMIT);
+
+  test("499 kept and 10 new ones leave exactly the newest 500, with the gap marked", async () => {
+    const before = held(range(1, 499));
+    const older = async () => page(range(1, 499));
+    const first = page(range(500, 509), "a");
+    const next = importPage(chat, await refreshRange(before, first, older, LIMIT), before, false, LIMIT);
+    expect(ids(next)).toEqual(range(10, 509).map(m => Number(m.id)));
+    expect(next).toMatchObject({ trimmed: true, cursor: null });
+    expect(next.changes).toHaveLength(10);
+    // What fell out is no news when the same range is read again.
+    const again = importPage(chat, await refreshRange(next, first, older, LIMIT), next, false, LIMIT);
+    expect(ids(again)).toEqual(ids(next));
+    expect(again).toMatchObject({ trimmed: true, changes: [] });
+  });
+
+  test("a first page that is too large and older pages are cut the same way", () => {
+    const large = held(range(1, 600), "more");
+    expect(ids(large)).toEqual(range(101, 600).map(m => Number(m.id)));
+    expect(large).toMatchObject({ trimmed: true, cursor: null });
+    const older = importPage(chat, page(range(1, 10), "more"), held(range(11, 509), "older"), true, LIMIT);
+    expect(ids(older)).toEqual(range(10, 509).map(m => Number(m.id)));
+    expect(older).toMatchObject({ trimmed: true, cursor: null });
+  });
+
+  test("repeated messages count once, and exactly 500 are no gap by themselves", () => {
+    const exact = held([...range(1, 500), ...range(481, 500)], "more");
+    expect(exact.messages).toHaveLength(LIMIT);
+    expect(exact.cursor).toBe("more");
+    expect(exact.trimmed).toBeUndefined();
+  });
+
+  test("the gap survives storage on the host", () => {
+    const stored = JSON.parse(JSON.stringify(packThread(held(range(1, 501)), "me"))) as KeptThread;
+    expect(unpackThread(stored)).toMatchObject({ trimmed: true, cursor: null });
+  });
+});
+
+test("the own text stays when the message it answers is gone or reads differently", () => {
+  const [first, second] = [message(1, "Passt Montag?"), message(2, "Zwei")];
+  const thread: Thread = { ...importPage(chat, page([second, first])), draft: { body: "Ja, gern", original: "1" }, notes: new Map([["1", { person: "Sam" }]]) };
+  for (const messages of [[second], [second, { ...first, text: "Passt Dienstag?" }]]) {
+    const next = importPage(chat, page(messages), thread);
+    expect(next.draft).toEqual({ body: "Ja, gern" });
+    expect(next.notes?.size).toBe(0);
+  }
+  expect(importPage(chat, page([second, first]), thread).draft).toEqual(thread.draft);
+});
+
 describe("two devices", () => {
   const base = importPage(chat, page([message(2, "Zwei"), message(1, "Eins")]));
 
