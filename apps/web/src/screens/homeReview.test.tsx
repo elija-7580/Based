@@ -5,6 +5,7 @@
 import type { AgentSnapshot } from "@based/brain";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ANSWER_LIMIT_MS } from "../components/answering.js";
 import type { HomePreview } from "../home/HomePreview.js";
 import { chooseHome } from "../home/dailyHome.js";
 import { doneItems } from "../home/doneItems.js";
@@ -261,6 +262,31 @@ it.each(["classic", "daily"] as const)("sagt auf Home (%s), warum „Mark comple
     expect(view.text().split("The result changed. Review the updated request.")).toHaveLength(2);
     await vi.waitFor(() => expect(view.button("Mark complete")?.disabled).toBe(false), 3_000);
   } finally { flushSync(() => chooseHome("classic")); }
+});
+
+it.each(["classic", "daily"] as const)("bleibt eine Antwort auf Home (%s) ganz aus, geht „Mark complete“ wieder, und ihr später Fehler stört nicht mehr", async (kind) => {
+  const snapshot = { ...snap, tasks: [{ id: "verloren-" + kind, data: { input: "Website", state: "question", runID: "main", delegatedRunIDs: ["main"],
+    createdAt: Date.now() - 300_000, updatedAt: Date.now() - 60_000, question: { text: "First draft", options: ["Mark complete", "File as note"], resultKey: "first" } } }] } as unknown as AgentSnapshot;
+  const lost = later<void>();
+  seen.realPreview = true;
+  seen.answer.mockReturnValueOnce(lost.promise).mockResolvedValueOnce(undefined);
+  try {
+    chooseHome(kind);
+    await show(snapshot);
+    if (!view.button("Mark complete")) view.press("First draft");
+    await settle();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    view.press("Mark complete");
+    vi.advanceTimersByTime(ANSWER_LIMIT_MS);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(view.button("Mark complete")?.disabled).toBe(false));
+    view.press("Mark complete");
+    await settle();
+    expect(seen.answer).toHaveBeenCalledTimes(2);
+    lost.reject(new Error("The result changed. Review the updated request."));
+    await settle();
+    expect(view.text()).not.toContain("The result changed.");
+  } finally { vi.useRealTimers(); flushSync(() => chooseHome("classic")); }
 });
 
 it("zeigt nach einer gescheiterten Freigabe kein „Allowed“ und lässt noch einmal antworten", async () => {

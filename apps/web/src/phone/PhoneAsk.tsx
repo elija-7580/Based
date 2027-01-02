@@ -13,7 +13,7 @@ import { jumpToBlock } from "../brain/jump.js";
 import { feel } from "@based/ui/native";
 import { BasedChip, BasedDialog, BasedPhoneRow } from "@based/ui/astryx";
 import { AnswerMarkdown } from "../chat/ChatMessages.js";
-import { answerOnce, isAnswering, useAnswering } from "../components/answering.js";
+import { answerOnce, answerTurn, isAnswering, useAnswering } from "../components/answering.js";
 import { Composer } from "../components/Composer.js";
 import { ModelState } from "../components/ModelState.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
@@ -81,9 +81,9 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
   }, [asked, snap]);
   const writable = state.ready && state.status.state !== "readonly";
   /** Sagt, ob es gelang. */
-  const act = (f: () => Promise<unknown> | unknown): Promise<boolean> => {
+  const act = (f: () => Promise<unknown> | unknown, current: () => boolean = () => true): Promise<boolean> => {
     setError(undefined);
-    return Promise.resolve().then(f).then(() => true, (e: unknown) => { setError(e instanceof Error ? e.message : String(e)); return false; });
+    return Promise.resolve().then(f).then(() => true, (e: unknown) => { if (current()) setError(e instanceof Error ? e.message : String(e)); return false; });
   };
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   useEffect(() => {
@@ -119,7 +119,7 @@ export function PhoneAsk(props: PhoneAskProps) {
   const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, withPage, setWithPage, error, save, chat } = usePhoneAsk(props);
   return <BasedDialog open title={card ? card.input : "Ask Based"} onClose={onClose} testID="phone-ask-sheet">
     {card ? <TaskCard card={card} projectName={projectName} answerView={card.answer === undefined ? undefined : <AnswerMarkdown text={card.answer} streaming={false} />}
-      projects={client.getState().agents?.projects} onAnswer={(o, context) => act(() => context ? rt.runner.answer(card.id, o, context) : rt.runner.answer(card.id, o))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
+      projects={client.getState().agents?.projects} onAnswer={(o, context) => act(() => context ? rt.runner.answer(card.id, o, context) : rt.runner.answer(card.id, o), answerTurn(card.id))} onConfirm={() => act(() => rt.runner.confirm(card.id))} onFile={() => act(() => rt.runner.dismiss(card.id))}
       onUndo={() => act(() => rt.runner.undo(card.id))} onRetry={() => act(() => rt.runner.retry(card.id))}
       onClose={() => { dismissedCards.add(card.id); onClose(); }} onOpenPage={(id) => leave({ name: "page", id })}
       onSaveAsPage={save}
@@ -213,8 +213,11 @@ export function NativeAsk(props: PhoneAskProps) {
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
     // Je Stand zählt ein Tipp, bis er scheitert: Doppelt getippt legte „Save as page“ sonst zwei Seiten an.
     press: async (id: string, of: string) => {
-      const run = id.startsWith("option:") ? () => answerOnce(card!.id, () => act(() => rt.runner.answer(card!.id, id.slice(7), card!.question?.acceptance))) : press[id];
+      const option = id.startsWith("option:");
+      const run = option ? () => answerOnce(card!.id, () => act(() => rt.runner.answer(card!.id, id.slice(7), card!.question?.acceptance), answerTurn(card!.id))) : press[id];
       if (!card || !run || of !== key || isAnswering(card.id) || pressed.current === key || !writable && WRITES.test(id)) return;
+      // Für Antworten sperrt schon `answerOnce`, und zwar mit Obergrenze, falls eine nie ankommt.
+      if (option) return void await run();
       pressed.current = key;
       setPressing(key);
       if (await run() === false && pressed.current === key) { pressed.current = ""; setPressing(""); }

@@ -37,16 +37,17 @@ export function QuestionChoices({ taskID = "", question, projects, disabled, onA
   const matches = available.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase()));
   const target = (o: string) => ask?.allowProject && (projectOption.test(o.trim()) ||
     (projectQuestion.test(question.text) && available.some(p => p.name === o)));
+  // Für einen Auftrag sperrt `answerOnce`, und zwar mit Obergrenze: Eine eigene Sperre bliebe zu, wenn die Antwort nie ankommt.
+  const hold = (on: boolean) => { if (!taskID) { sendingNow.current = on; setSending(on); } };
   const send = async (text: string, projectID?: string) => {
     if (busy || sendingNow.current || !text.trim()) return;
-    sendingNow.current = true;
-    setSending(true);
+    hold(true);
     setError(undefined);
     const answer = () => ask ? onAnswer(text.trim(), { questionAt: ask.questionAt, ...(projectID ? { projectID } : {}) })
       : question.acceptance ? onAnswer(text, question.acceptance) : onAnswer(text);
     try { await (taskID ? answerOnce(taskID, answer) : answer()); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not send. Try again."); }
-    finally { sendingNow.current = false; setSending(false); }
+    finally { hold(false); }
   };
   const choose = (o: string) => {
     if (!target(o)) return void send(o);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ANSWER_LIMIT_MS, ANSWER_PAUSE_MS, answerOnce, isAnswering } from "./answering.js";
+import { ANSWER_LIMIT_MS, ANSWER_PAUSE_MS, answerOnce, answerTurn, isAnswering } from "./answering.js";
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.runAllTimers(); vi.useRealTimers(); });
@@ -51,4 +51,17 @@ it("eine späte erste Antwort gibt die zweite nicht vorzeitig frei", async () =>
   end();
   await vi.advanceTimersByTimeAsync(ANSWER_PAUSE_MS);
   expect(isAnswering("a")).toBe(true);
+});
+
+it.each(["läuft noch", "ist schon durch"])("scheitert eine alte Antwort erst, wenn die nächste unterwegs war (%s), meldet sie nichts mehr", async (state) => {
+  let fail = (_: Error) => {};
+  const old = answerOnce("a", () => new Promise<void>((_, reject) => { fail = reject; }));
+  const told = answerTurn("a");
+  await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS);
+  expect(told()).toBe(true);
+  const next = answerOnce("a", () => state === "läuft noch" ? new Promise<void>(() => {}) : undefined);
+  if (state !== "läuft noch") await next;
+  expect(told()).toBe(false);
+  fail(new Error("The result changed."));
+  await expect(old).resolves.toBeUndefined();
 });

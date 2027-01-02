@@ -9,6 +9,7 @@ import { createTaskTracker, MemoryPersistence, titleOf, WorkspaceStore } from "@
 import { ShellDatabaseView } from "../databaseSlot.js";
 import { slots } from "../slots.js";
 import { mountView } from "../test/dom.js";
+import { ANSWER_LIMIT_MS } from "../components/answering.js";
 import { aiSetting } from "../shell/ai.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { requestCreate } from "../shell/createIntent.js";
@@ -154,26 +155,46 @@ test("a visible new task accepts input without waiting for an animation frame", 
   });
 });
 
-test("the second click of a double click never accepts a result that arrived in between", async () => {
-  const delegated = (resultKey: string, result: string) => ({ ready: true, status: { state: "ready" }, agents: { runs: [], projects: [], main: {}, spentEUR: 0,
-    tasks: [{ id: "x", data: { input: "Website", state: "question", runID: "main", delegatedRunIDs: ["main"], createdAt: 1, updatedAt: 2,
-      question: { text: result, options: ["Mark complete", "File as note"], resultKey } } }] } }) as unknown as ShellState;
+const delegated = (id: string, resultKey: string, result: string) => ({ ready: true, status: { state: "ready" }, agents: { runs: [], projects: [], main: {}, spentEUR: 0,
+  tasks: [{ id, data: { input: "Website", state: "question", runID: "main", delegatedRunIDs: ["main"], createdAt: 1, updatedAt: 2,
+    question: { text: result, options: ["Mark complete", "File as note"], resultKey } } }] } }) as unknown as ShellState;
+
+async function withRequest(id: string, run: (view: ReturnType<typeof mountView>, show: (resultKey: string, result: string) => void, complete: () => HTMLButtonElement) => Promise<void>) {
   const previousAI = aiSetting.get(), client = { command: async () => undefined } as unknown as StoreClient;
   aiSetting.set(true);
+  seen.answer.mockReset();
   const scroll = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = vi.fn();
-  const screen = (state: ShellState) => <TasksScreen request="x" client={client} state={state} onReview={vi.fn()} />;
-  const view = mountView(screen(delegated("first", "First draft")));
-  const complete = () => view.maybeButton("Mark complete")!;
-  try {
-    seen.answer.mockRejectedValueOnce(new Error("The result changed."));
-    flushSync(() => complete().click());
-    expect(seen.answer).toHaveBeenCalledExactlyOnceWith("x", "Mark complete", expect.objectContaining({ resultKey: "first" }));
-    view.render(screen(delegated("second", "Second draft")));
-    await vi.waitFor(() => expect(view.host.textContent).toContain("The result changed."));
-    expect(view.host.textContent).toContain("Second draft");
-    flushSync(() => complete().click());
-    expect(seen.answer).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(complete().disabled).toBe(false), 3_000);
-  } finally { view.close(); aiSetting.set(previousAI); HTMLElement.prototype.scrollIntoView = scroll; }
-});
+  const screen = (resultKey: string, result: string) => <TasksScreen request={id} client={client} state={delegated(id, resultKey, result)} onReview={vi.fn()} />;
+  const view = mountView(screen("first", "First draft"));
+  try { await run(view, (resultKey, result) => view.render(screen(resultKey, result)), () => view.maybeButton("Mark complete")!); }
+  finally { vi.useRealTimers(); view.close(); aiSetting.set(previousAI); HTMLElement.prototype.scrollIntoView = scroll; }
+}
+
+test("the second click of a double click never accepts a result that arrived in between", () => withRequest("x", async (view, show, complete) => {
+  seen.answer.mockRejectedValueOnce(new Error("The result changed."));
+  flushSync(() => complete().click());
+  expect(seen.answer).toHaveBeenCalledExactlyOnceWith("x", "Mark complete", expect.objectContaining({ resultKey: "first" }));
+  show("second", "Second draft");
+  await vi.waitFor(() => expect(view.host.textContent).toContain("The result changed."));
+  expect(view.host.textContent).toContain("Second draft");
+  flushSync(() => complete().click());
+  expect(seen.answer).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(complete().disabled).toBe(false), 3_000);
+}));
+
+test("an answer that fails after the next one was given says nothing any more", () => withRequest("late", async (view, show, complete) => {
+  let fail = (_: Error) => {};
+  seen.answer.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; })).mockResolvedValueOnce(undefined);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => complete().click());
+  vi.advanceTimersByTime(ANSWER_LIMIT_MS);
+  vi.useRealTimers();
+  show("second", "Second draft");
+  await vi.waitFor(() => expect(complete().disabled).toBe(false));
+  flushSync(() => complete().click());
+  expect(seen.answer).toHaveBeenLastCalledWith("late", "Mark complete", expect.objectContaining({ resultKey: "second" }));
+  fail(new Error("The result changed."));
+  await new Promise((done) => setTimeout(done, 20));
+  expect(view.host.textContent).not.toContain("The result changed.");
+}));

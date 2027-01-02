@@ -51,6 +51,7 @@ import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState, useStillNoModel } from "../components/ModelState.js";
+import { answerTurn } from "../components/answering.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
 import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
@@ -367,11 +368,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return () => clearTimeout(t);
   }, [composer.until]);
 
-  const act = useCallback((f: () => Promise<unknown> | unknown) => {
+  const act = useCallback((f: () => Promise<unknown> | unknown, current: () => boolean = () => true) => {
     setError(undefined);
     return Promise.resolve()
       .then(f)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => { if (current()) setError(e instanceof Error ? e.message : String(e)); });
   }, []);
 
   // F26: der Entwurf bleibt im Feld, bis die Karte geschrieben ist; scheitert es, sagt das Feld warum
@@ -461,7 +462,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onAnswer: (o, context) => {
         const answer = () => rt.runner.answer(taskID, o, context);
         // Eine abgewiesene Abnahme bringt ein neues Ergebnis mit: Die Karte entsteht neu, ihre eigene Meldung wäre weg.
-        return context && !("resultKey" in context) ? answer() : act(answer);
+        return context && !("resultKey" in context) ? answer() : act(answer, answerTurn(taskID));
       },
       onConfirm: () => act(() => rt.runner.confirm(taskID)),
       onFile: () => act(() => rt.runner.dismiss(taskID)), onUndo: () => act(() => rt.runner.undo(taskID)),
