@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { createPage, MemoryPersistence, WorkspaceStore, type Block, type PropertyValue } from "../src/index.js";
+import { addRow, createPage, createTaskTracker, MemoryPersistence, setRelation, WorkspaceStore, type Block, type PropertyValue } from "../src/index.js";
 
 const num = (n: number) => ({ number: { _0: n } }) as PropertyValue;
 
@@ -101,5 +101,42 @@ describe("Rückgängig, während ein anderes Fenster denselben Block ändert", (
     store.transact("Move", (tx) => tx.update("t", (b) => { b.parent = "b:x"; }), { undoable: false });
     expect(store.undoStep(step)).toMatchObject({ applied: 1, skipped: 1 });
     expect(["x", "t", "y"].map((id) => store.blocks.get(id)?.parent)).toEqual([page, "b:x", "b:t"]);
+  });
+});
+
+describe("Rückgängig an der übergeordneten Aufgabe", () => {
+  const ids = (s: WorkspaceStore, row: string, p: string) => (s.blocks.get(row)?.values?.[p] as { relation?: { _0: string[] } } | undefined)?.relation?._0 ?? [];
+  function tracker() {
+    let now = 1000;
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "HERE", now: () => (now += 5) });
+    const { databaseID, properties: { parent } } = createTaskTracker(store, { parent: "w", title: "Tasks", undoable: false });
+    const mirror = store.databases.get(databaseID)!.properties.find((c) => c.id === parent)!.relation!.syncedPropertyID!;
+    const [x, p, q, r] = ["X", "P", "Q", "R"].map((title) => addRow(store, databaseID, { title })!) as [string, string, string, string];
+    setRelation(store, x, parent, [p]);
+    setRelation(store, x, parent, [q]);
+    const step = store.lastUndoStep!;
+    /** Ein anderes Fenster wählt: dieselben Zeilen, aber kein eigener Schritt hier. */
+    const elsewhere = (targets: string[]) => {
+      const other = new WorkspaceStore({ persistence: new MemoryPersistence([...store.allRecords()]), node: "OTHER", now: () => (now += 5), propertyRecords: store.propertyRecords });
+      other.clock.observe(store.clock.now());
+      setRelation(other, x, parent, targets);
+      store.applyRemote([x, p, q, r].map((id) => other.record(`block:${id}`)!));
+    };
+    const shown = () => ({ x: ids(store, x, parent), p: ids(store, p, mirror), q: ids(store, q, mirror), r: ids(store, r, mirror) });
+    return { store, step, elsewhere, shown, x, p, q, r };
+  }
+
+  it("anderswo inzwischen eine andere gewählt: deren Wahl bleibt, auf beiden Seiten", () => {
+    const t = tracker();
+    t.elsewhere([t.r]);
+    expect(t.store.undoStep(t.step)).toMatchObject({ applied: 0 });
+    expect(t.shown()).toEqual({ x: [t.r], p: [], q: [], r: [t.x] });
+  });
+
+  it("anderswo nur eine ergänzt: die eigene Wahl geht zurück, die ergänzte bleibt", () => {
+    const t = tracker();
+    t.elsewhere([t.q, t.r]);
+    expect(t.store.undoStep(t.step).applied).toBeGreaterThan(0);
+    expect(t.shown()).toEqual({ x: [t.r, t.p], p: [t.x], q: [], r: [t.x] });
   });
 });
