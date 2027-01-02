@@ -305,6 +305,43 @@ it("keeps the last successful read with the account that fails while an account 
   expect(asked.every(path => path.startsWith("GET "))).toBe(true);
 });
 
+it.each<{ says: string; calendars: { account?: string }[]; proven: string[] }>([
+  // What the server answered without naming a problem → which accounts it proved.
+  { says: "no calendar at all", calendars: [], proven: [] },
+  { says: "calendars of one account only", calendars: [{ account: "a" }], proven: ["a"] },
+  { says: "a calendar of an account nobody listed", calendars: [{ account: "gone" }], proven: [] },
+  { says: "calendars without their account (older server)", calendars: [{}], proven: [] },
+  { says: "calendars of both accounts", calendars: [{ account: "a" }, { account: "b" }], proven: ["a", "b"] },
+])("counts an account as read only by its own calendar: $says", async ({ calendars, proven }) => {
+  const store = caldavStore(), rows = () => caldavConnectionSource().items();
+  vi.mocked(fetch).mockImplementationOnce(async () => Response.json({ accounts: [ACCOUNT, { ...ACCOUNT, id: "b", user: "ben" }] }));
+  answer = () => ({ calendars: calendars.map((c, i) => ({ id: String(i), name: "Team", readOnly: false, ...c })), events: [] });
+  await store.load(true);
+  const at = store.getState().read!.at;
+  expect(store.getState().read!.reached).toEqual(Object.fromEntries(proven.map(id => [id, at])));
+
+  // After an outage only a proven account may name a last successful read.
+  vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+  await store.loadEvents();
+  expect(rows().map(row => row.calendarRead?.detail)).toEqual(["a", "b"].map(id => proven.includes(id) ? lastRead(at) : undefined));
+});
+
+it("a single account is read once a calendar arrives, and an empty answer later leaves that time alone", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const first = new Date(2026, 11, 24, 9, 30).getTime(), store = caldavStore();
+  vi.setSystemTime(first);
+  answer = () => ({ calendars: [], events: [] });
+  await store.load(true);
+  expect(store.getState().read?.reached).toEqual({});
+  answer = () => ({ calendars: [{ id: "c", name: "Team", readOnly: false }], events: [] });
+  await store.loadEvents();
+  expect(store.getState().read?.reached).toEqual({ a: first });
+  vi.setSystemTime(first + 3_600_000);
+  answer = () => ({ calendars: [], events: [] });
+  await store.loadEvents();
+  expect(store.getState().read).toMatchObject({ at: first + 3_600_000, reached: { a: first } });
+});
+
 it.each(["accounts", "events"])("drops cached calendars and late range results when %s access is revoked", async endpoint => {
   const store = caldavStore();
   answer = () => ({ calendars: [{ id: "1", name: "Team", readOnly: false }], events: [{ id: "old" }] });

@@ -35,12 +35,18 @@ type Reached = Readonly<Record<string, number>>;
 const stillProven = (reached: Reached | undefined, problems: readonly CalDavProblem[]): Reached =>
   Object.fromEntries(Object.entries(reached ?? {}).filter(([id]) => !problems.some(p => p.account === id && p.signIn)));
 /**
- * Ein gestörtes Konto behält seinen letzten Zeitpunkt. Wechselt die Liste der Konten, fällt `read` als Ganzes weg.
- * Nennt ein älterer Server bei mehreren Konten nicht, wem ein Kalender gehört, ist auch nicht belegt, wer geantwortet hat.
+ * Gelesen ist ein Konto erst, wenn die Antwort einen Kalender nennt, der ihm gehört, und kein Problem dazu. Mehr gibt der
+ * Vertrag nicht her (`events()` in apps/server/src/caldav.ts): Kalender stehen dort nur aus einem gelungenen Abruf oder
+ * aus einem Speicher, den der Anbieter eben bestätigt hat. Kein Problem allein belegt nichts: ältere Server lassen ein
+ * Konto, dessen Passwort sie nicht öffnen können, ohne jeden Hinweis weg, und ein Konto ohne Kalender sieht genauso aus.
+ * Fehlt am Kalender das Konto (ältere Server), gilt er nur, wenn es ein einziges gibt.
+ *
+ * Wer diesmal nichts belegt, behält seinen letzten Zeitpunkt. Wechselt die Liste der Konten, fällt `read` als Ganzes weg.
  */
 function reachedNow(state: State, calendars: readonly RemoteCalendar[], problems: readonly CalDavProblem[], at: number): Reached {
-  const named = state.accounts.length === 1 || calendars.every(c => c.account);
-  const answered = named ? state.accounts.filter(a => !problems.some(p => p.account === a.id)) : [];
+  const only = state.accounts.length === 1;
+  const answered = state.accounts.filter(a => !problems.some(p => p.account === a.id)
+    && calendars.some(c => c.account ? c.account === a.id : only));
   return { ...stillProven(state.read?.reached, problems), ...Object.fromEntries(answered.map(a => [a.id, at])) };
 }
 /** So bald wird nach einem Konto, das nur langsam antwortet, noch einmal gefragt – und höchstens so oft nacheinander. */
