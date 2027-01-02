@@ -980,7 +980,7 @@ class BasedUITest {
         for (round in 1..8) {
             val pair = listOf("mia$round@example.com", "jonas$round@example.com")
             quick(pair.joinToString("") { "$it," })
-            for (one in pair) check(find(one, 5) != null, "Round $round: $one is not there")
+            for (one in pair) check(wait(By.text(one), 5) != null, "Round $round: $one is not there")
             if (round == 8) photo("66f-addresses")
             for (one in pair.reversed()) { device.pressDelete(); check(gone(By.text(one), 5), "Round $round: $one stays") }
         }
