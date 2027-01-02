@@ -102,6 +102,84 @@ describe("Rückgängig, während ein anderes Fenster denselben Block ändert", (
     expect(store.undoStep(step)).toMatchObject({ applied: 1, skipped: 1 });
     expect(["x", "t", "y"].map((id) => store.blocks.get(id)?.parent)).toEqual([page, "b:x", "b:t"]);
   });
+
+  it.each(["undo", "redo"] as const)("%s über eine wieder angelegte Spalte: x bleibt erreichbar, die Spalte kommt trotzdem zurück", (direction) => {
+    const { store, block } = setup();
+    const page = block()!.parent, at = store.now();
+    store.transact("Parent", (tx) => tx.put({ kind: "block", data: { id: "p", type: "toggle", parent: page, sk: "a1", createdAt: at, updatedAt: at } as Block }), { undoable: false });
+    store.transact("Wrap", (tx) => {
+      tx.put({ kind: "block", data: { id: "col", type: "column", parent: "b:p", sk: "a0", createdAt: at, updatedAt: at } as Block });
+      tx.update("x", (b) => { b.parent = "b:col"; });
+    });
+    if (direction === "redo") store.undo();
+    else store.transact("Unwrap", (tx) => {
+      tx.update("x", (b) => { b.parent = page; });
+      tx.remove("block:col");
+    });
+    store.transact("Elsewhere", (tx) => tx.update("p", (b) => { b.parent = "b:x"; }), { undoable: false });
+    expect(store[direction]()).toMatchObject({ applied: 1, skipped: 1 });
+    expect(["x", "p", "col"].map((id) => store.blocks.get(id)?.parent)).toEqual([page, "b:x", "b:p"]);
+    expect(store.descendants(page.slice(2))).toEqual(["x", "p", "col"]);
+  });
+
+  it("Wiederholen lässt den Rahmen stehen, wenn ein anderes Fenster inzwischen etwas hineingelegt hat", () => {
+    const { store, block } = setup();
+    const page = block()!.parent, at = store.now();
+    store.transact("Insert", (tx) => tx.put({ kind: "block", data: { id: "col", type: "column", parent: page, sk: "a1", createdAt: at, updatedAt: at } as Block }), { undoable: false });
+    store.deleteBlocks(["col"]);
+    store.undo();
+    store.transact("Move", (tx) => tx.update("x", (b) => { b.parent = "b:col"; }), { undoable: false });
+    expect(store.redo()).toMatchObject({ applied: 0, skipped: 1 });
+    expect(store.descendants(page.slice(2))).toEqual(["col", "x"]);
+  });
+});
+
+it("Verschieben, Löschen, ⌘Z und ⇧⌘Z: keine Kreise oder unerreichbaren Blöcke", () => {
+  let cycles = 0, unreachable = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    let state = seed;
+    const pick = <T>(a: T[]) => a[((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) * a.length / 2 ** 32) | 0]!;
+    const store = new WorkspaceStore({ node: "HERE" });
+    const page = createPage(store, { title: "Test" }), root = "b:" + page, at = store.now();
+    const ids = Array.from({ length: 12 }, (_, i) => String(i));
+    store.transact("Tree", (tx) => ids.forEach((id, i) => {
+      const parent = pick([root, ...ids.slice(0, i).map((x) => "b:" + x)]);
+      tx.put({ kind: "block", data: { id, type: "toggle", parent, sk: "a" + i, createdAt: at, updatedAt: at } as Block });
+    }));
+    store.clearUndoHistory();
+    for (let n = 0; n < 60; n++) {
+      const live = ids.filter((id) => store.blocks.has(id)), op = pick(["move", "other", "other", "delete", "undo", "redo"]);
+      if (op === "undo" || op === "redo") store[op]();
+      else if (live.length) {
+        const id = pick(live);
+        if (op === "delete") store.transact("Unwrap", (tx) => {
+          for (const child of [...store.children("b:" + id)]) tx.update(child, (b) => { b.parent = root; });
+          tx.remove(`block:${id}`);
+        });
+        else {
+          const inside = new Set([id, ...store.descendants(id)]);
+          const parent = pick([root, ...live.filter((x) => !inside.has(x)).map((x) => "b:" + x)]);
+          store.transact("Move", (tx) => tx.update(id, (b) => { b.parent = parent; }), { undoable: op === "move" });
+        }
+      }
+      const reached = new Set(store.descendants(page)), checked = new Set<string>();
+      for (const id of ids) {
+        if (!store.blocks.has(id) || reached.has(id)) continue;
+        unreachable++;
+        if (checked.has(id)) continue;
+        const seen = new Set<string>();
+        let b = store.blocks.get(id);
+        while (b && !checked.has(b.id)) {
+          if (seen.has(b.id)) { cycles++; break; }
+          seen.add(b.id);
+          b = store.blocks.get(b.parent.slice(2));
+        }
+        for (const x of seen) checked.add(x);
+      }
+      if (checked.size) break; // Den ersten Fehler pro Folge zählen, keine Folgefehler.
+    }
+  }
+  expect({ cycles, unreachable }).toEqual({ cycles: 0, unreachable: 0 });
 });
 
 describe("Rückgängig an der übergeordneten Aufgabe", () => {

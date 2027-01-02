@@ -37,7 +37,7 @@ function contents(blocks: Iterable<Block>): Map<string, string> {
 /** So steht ein Inhalt aus `contents` auf einer Seite: Zahlen und Texte einer Spalte hinter deren Namen. */
 const shownOn = (lines: string[], value: string) => { const n = (/^\{"number":\{"_0":(.*)\}\}$/.exec(value) ?? [])[1]; return lines.some((l) => (n === undefined ? l === value : l.endsWith(`: ${n}`))); };
 
-async function setup(count: number) {
+async function setup(count: number, options: { propertyRecords?: boolean } = {}) {
   const windows = Array.from({ length: count }, () => ({ up: [] as RequestMessage[], down: [] as Event[], hear: new Set<(e: { data: Event }) => void>() }));
   const sent = new Map<number, string[]>();
   /** Wann ein Inhalt zuletzt im Worker stand, und wann ein Fenster ihn zuletzt selbst eingegeben oder zurückgeholt hat. */
@@ -56,7 +56,7 @@ async function setup(count: number) {
   /** Ablehnungen, zu denen das Fenster noch nichts gesagt hat. */
   const untold = new Set<number>();
   const db = openNodeDatabase(":memory:");
-  const workspace = openWorkspace(db, { node: "AAAAAAAA" });
+  const workspace = openWorkspace(db, { node: "AAAAAAAA", ...(options.propertyRecords === undefined ? {} : { propertyRecords: options.propertyRecords }) });
   const host = new StoreHost({
     post: (e) => {
       const c = structuredClone(e);
@@ -135,6 +135,31 @@ async function setup(count: number) {
 
 const put = (s: WorkspaceStore, id: string, column: string, n: number) => s.transact("t", (tx) => { const b = s.blocks.get(id)!; tx.put({ kind: "block", data: { ...b, values: { ...b.values, [column]: num(n) } } as Block }); });
 const cells = (s: WorkspaceStore, id: string, ...columns: string[]) => columns.map((c) => (s.blocks.get(id)?.values?.[c] as { number?: { _0: number } } | undefined)?.number?._0);
+
+describe.each([false, true])("Zwei Fenster, Property-Records %s", (propertyRecords) => {
+  it.each(["undo", "redo"] as const)("%s über eine wieder angelegte Spalte lässt alle Blöcke erreichbar", async (direction) => {
+    const t = await setup(2, { propertyRecords }), [a, b] = t.stores as [WorkspaceStore, WorkspaceStore];
+    const root = t.worker.databases.get(t.databaseID)!.blockID, at = a.now();
+    a.transact("Blocks", (tx) => ["p", "x"].forEach((id, i) => tx.put({ kind: "block", data: { id, type: "toggle", parent: "b:" + root, sk: "a" + i, createdAt: at, updatedAt: at } as Block })));
+    a.transact("Wrap", (tx) => {
+      tx.put({ kind: "block", data: { id: "col", type: "column", parent: "b:p", sk: "a0", createdAt: at, updatedAt: at } as Block });
+      tx.update("x", (x) => { x.parent = "b:col"; });
+    });
+    if (direction === "redo") a.undo();
+    else a.transact("Unwrap", (tx) => {
+      tx.update("x", (x) => { x.parent = "b:" + root; });
+      tx.remove("block:col");
+    });
+    await t.settle();
+    b.transact("Move", (tx) => tx.update("p", (p) => { p.parent = "b:x"; }));
+    await t.settle();
+    expect(a.blocks.get("p")?.parent).toBe("b:x");
+    a[direction]();
+    await t.settle();
+    for (const s of [t.worker, a, b]) expect(s.descendants(root)).toEqual(["x", "p", "col"]);
+    expect(t.notices).toEqual([]);
+  });
+});
 
 it("kommt eine ältere Änderung nach einer neueren an, zeigt jedes Fenster sie, und die nächste nimmt sie nicht zurück", async () => {
   const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.parents[0]!;

@@ -1539,10 +1539,10 @@ export class WorkspaceStore {
         skipped += keys.length - changing.length;
         keys = changing;
       }
-      const cyclic = this.cyclicMoves(keys, (key) => merged.get(key) ?? restore.get(key));
-      if (cyclic.size > 0) {
-        skipped += cyclic.size;
-        keys = keys.filter((key) => !cyclic.has(key));
+      const unsafe = this.cyclicMoves(keys, (key) => merged.get(key) ?? restore.get(key));
+      if (unsafe.size > 0) {
+        skipped += unsafe.size;
+        keys = keys.filter((key) => !unsafe.has(key));
       }
       // Mit einer Datenbank gingen alle ihre Spalten, auch solche, die ein anderes Gerät seither angelegt oder geändert
       // hat. Dann bleibt der ganze Schritt stehen: eine Datenbank ohne ihren Block wäre nirgends mehr zu sehen.
@@ -1599,13 +1599,20 @@ export class WorkspaceStore {
 
   /**
    * Blöcke, die an ihren alten Ort zurück sollen, obwohl der inzwischen in ihnen selbst liegt: Beide hingen danach nur noch
-   * aneinander und wären von oben nicht mehr erreichbar. Sie bleiben, wo sie sind.
+   * aneinander und wären von oben nicht mehr erreichbar. Sie bleiben, wo sie sind, samt nötigen Eltern.
    */
   private cyclicMoves(keys: readonly RecordKeyString[], target: (key: RecordKeyString) => Snapshot): Set<RecordKeyString> {
-    const moves = new Map<string, string>(), cyclic = new Set<RecordKeyString>(), reachesTop = new Set<string>();
+    const moves = new Map<string, string>(), unsafe = new Set<RecordKeyString>(), reachesTop = new Set<string>();
+    const restored = new Map<string, string>(), owners = new Map<string, string>(), removing = new Set<string>();
     for (const key of keys) {
-      const now = this.record(key), next = target(key);
-      if (now?.kind === "block" && next?.kind === "block" && now.data.parent !== next.data.parent) moves.set(next.data.id, next.data.parent);
+      const next = target(key);
+      if (next?.kind === "block") {
+        const { id, parent } = next.data, now = this.blocks.get(id);
+        // Durch wieder angelegte Blöcke hindurchgehen, aber nur echte Verschiebungen zurücknehmen.
+        if (!now) restored.set(id, parent);
+        else if (now.parent !== parent) moves.set(id, parent);
+      } else if (next?.kind === "database") owners.set(next.data.id, next.data.blockID);
+      else if (!next && key.startsWith("block:")) removing.add(key.slice(6));
     }
     for (const start of [...moves.keys()]) {
       const path = new Set<string>();
@@ -1615,18 +1622,39 @@ export class WorkspaceStore {
           const all: string[] = [...path], moved = all.slice(all.indexOf(id)).find((x) => moves.has(x));
           if (moved === undefined) break;
           moves.delete(moved);
-          cyclic.add(keyOf("block", moved));
+          unsafe.add(keyOf("block", moved));
           path.clear();
           id = start;
           continue;
         }
         path.add(id);
-        const parent: string | undefined = moves.get(id) ?? this.blocks.get(id)?.parent;
-        id = parent?.startsWith("d:") ? this.databases.get(parent.slice(2))?.blockID : parent?.startsWith("b:") ? parent.slice(2) : undefined;
+        const parent: string | undefined = moves.get(id) ?? restored.get(id) ?? this.blocks.get(id)?.parent;
+        id = parent?.startsWith("d:") ? owners.get(parent.slice(2)) ?? this.databases.get(parent.slice(2))?.blockID : parent?.startsWith("b:") ? parent.slice(2) : undefined;
       }
       for (const id of path) reachesTop.add(id);
     }
-    return cyclic;
+    // Beim umgekehrten Schritt kann inzwischen etwas in der Spalte stehen, das der Schritt nicht mitnimmt.
+    // Die Spalte und ihre mitgelöschten äußeren Rahmen müssen dann ebenfalls bleiben.
+    if (this.lazySource && removing.size > 1) {
+      const groups: string[] = [];
+      for (const id of removing) {
+        const b = this.blocks.get(id);
+        if (b && !this.isTrashable(b)) groups.push("b:" + id);
+      }
+      this.loadGroups(groups);
+    }
+    for (const start of removing) {
+      const block = this.blocks.get(start);
+      if (!block || this.isTrashable(block)) continue;
+      if (!this.children("b:" + start).some((child) => !removing.has(child) && !moves.has(child))) continue;
+      for (let id = start; removing.delete(id);) {
+        unsafe.add(keyOf("block", id));
+        const parent = this.blocks.get(id)?.parent;
+        if (!parent?.startsWith("b:")) break;
+        id = parent.slice(2);
+      }
+    }
+    return unsafe;
   }
 
   /** Hat ein anderes Gerät eine Spalte dieser Datenbank angelegt oder geändert, seit der Schritt sie hinterließ? */
