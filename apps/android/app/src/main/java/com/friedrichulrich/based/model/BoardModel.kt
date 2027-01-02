@@ -36,7 +36,10 @@ import kotlinx.serialization.Serializable
     @Serializable data class Row(val id: String, val label: String, val colors: List<Ink>)
     /** Another `key`: something else is chosen. */
     @Serializable data class Chosen(val key: Int = 0, val title: String, val rows: List<Row>, val actions: List<RowAction>)
-    @Serializable data class Slide(val at: Int, val of: Int, val title: String)
+    /** `box`: where the frame lies on the board, x, y, width and height. */
+    @Serializable data class Slide(val at: Int, val of: Int, val title: String, val box: List<Double>? = null) {
+        val frame: BoardRect? get() = box?.let(BoardRect::of)?.takeIf { it.w > 0 && it.h > 0 }
+    }
     /** The text being written. `at` is x, y, width and height on the board, all sizes are those at zoom 1. */
     @Serializable data class Edit(
         val key: Int, val kind: String, val at: List<Double>, val text: String, val size: Double, val weight: Int, val leading: Double, val pad: Double, val ink: String,

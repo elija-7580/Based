@@ -92,6 +92,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val decide: Boolean, val always: Boolean? = null, val open: String? = null,
     /** Another decision of the same answer is on its way. */
     val hold: Boolean? = null,
+    /** What it allows cannot be taken back. Then the button says so and is not the blue one. */
+    val forever: Boolean? = null,
 )
 
 /** What agents asked for in their answers (apps/web/src/mobile/NativeChatRequests.tsx). */

@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -70,6 +71,9 @@ import com.friedrichulrich.based.model.AskModel
 import com.friedrichulrich.based.model.Fact
 import com.friedrichulrich.based.model.RowModel
 import kotlinx.coroutines.delay
+
+/** So many letters, at the usual size, have room on one of two buttons beside each other. */
+private const val BESIDE = 14f
 
 /** Who wants to do what, and the decision. What is allowed decides the workspace: it gets the key of the request that was read
  *  here, so a tap can never count for the next one. */
@@ -103,9 +107,14 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
         if (model.details.isNotEmpty() || (model.body?.length ?: 0) > 160 || cut) TextButton(if (full) "Show less" else "Show all", Modifier.offset((-8).dp), color = palette.quiet, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Soft); full = !full }
         model.note?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.sub) }
         model.error?.takeIf { it.isNotEmpty() }?.let { Trouble(it) }
-        if (model.decide) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SoftButton("Deny", Modifier.weight(1f), free) { answer(false) }
-            MainButton("Allow", Modifier.weight(1f), may, model.busy) { answer(true) }
+        if (model.decide) {
+            val last = model.forever == true
+            val allow = if (last) "Delete forever" else "Allow"
+            val no = @Composable { at: Modifier -> SoftButton("Deny", at, free) { answer(false) } }
+            // Blue would be the easy answer. What cannot be taken back is named and stays quiet.
+            val yes = @Composable { at: Modifier -> if (last) SoftButton(allow, at, may, danger = true, busy = model.busy) { answer(true) } else MainButton(allow, at, may, model.busy) { answer(true) } }
+            if (allow.length * LocalDensity.current.fontScale <= BESIDE) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { no(Modifier.weight(1f)); yes(Modifier.weight(1f)) }
+            else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { yes(Modifier.fillMaxWidth()); no(Modifier.fillMaxWidth()) }
         } else model.open?.let { MainButton(it, Modifier.fillMaxWidth()) { store.haptics.play(Haptics.Kind.Soft); store.act(part, "open", model.key) } }
     }
 }
