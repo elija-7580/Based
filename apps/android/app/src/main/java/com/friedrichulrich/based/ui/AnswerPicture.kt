@@ -82,7 +82,7 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
         // Never larger than it is: a small sign stays small.
         val ratio = seen.width.toFloat() / seen.height
         val enlarge = { store.haptics.play(Haptics.Kind.Soft); large = true }
-        Box(Modifier.press(act = enlarge).sizeIn(minWidth = 44.dp, minHeight = 44.dp).semantics { contentDescription = title; testTag = "answer-picture"; onClick("Open it large") { enlarge(); true } }, Alignment.CenterStart) {
+        Box(Modifier.press(act = enlarge).sizeIn(minWidth = Finger, minHeight = Finger).semantics { contentDescription = title; testTag = "answer-picture"; onClick("Open it large") { enlarge(); true } }, Alignment.CenterStart) {
             Image(seen, null, Modifier.widthIn(max = minOf(seen.width.toFloat(), 360 * ratio).dp).fillMaxWidth().aspectRatio(ratio).clip(shape))
         }
         if (large) PictureView(title, seen, {
@@ -104,7 +104,7 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
             if (failed) Words("This image could not be loaded.", style = Type.foot, color = palette.quiet) else host?.let { Words(it, style = Type.foot, color = palette.quiet, lines = 1) }
         }
         when {
-            loading -> Box(Modifier.size(44.dp), Alignment.Center) { Ring() }
+            loading -> Box(Modifier.size(Finger), Alignment.Center) { Ring() }
             failed && host != null -> TextButton("Open link", color = palette.accent, style = Type.sub.semi()) { MainActivity.visit(context, source.toUri()) }
             failed -> TextButton("Try again", color = palette.accent, style = Type.sub.semi()) { load() }
             host != null -> Box(Modifier.semantics { testTag = "answer-picture-load" }) { TextButton("Load", color = palette.accent, style = Type.sub.semi()) { load() } }

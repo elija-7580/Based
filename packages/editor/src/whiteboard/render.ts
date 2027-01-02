@@ -226,7 +226,8 @@ export function cachedOutline(bytes: Uint8Array, width: number, sim: boolean): n
   return o;
 }
 
-function fillOutline(ctx: Ctx, o: readonly number[]) {
+/** Umriss füllen, in der gerade gesetzten Farbe. Auch für das Bild zur Handschrifterkennung (handwriting/picture.ts). */
+export function fillInkOutline(ctx: Ctx, o: readonly number[]) {
   const n = o.length / 2;
   if (n < 3) return;
   // Glatte Kante: quadratische Bögen durch die Mittelpunkte.
@@ -272,7 +273,7 @@ function paintInk(ctx: Ctx, theme: BoardTheme, pts: readonly InkPoint[], style: 
     return;
   }
   ctx.fillStyle = color;
-  fillOutline(ctx, outline());
+  fillInkOutline(ctx, outline());
 }
 
 /** Den Strich zeichnen, der gerade entsteht (über der fertigen Fläche). */

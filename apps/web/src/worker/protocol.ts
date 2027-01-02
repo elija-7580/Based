@@ -11,6 +11,7 @@ import type { DriveAction } from "./drive.js";
 import type { BrainAction } from "./brain.js";
 import type { AgentSnapshot, ChatInfo, domain } from "@based/brain";
 import type { BootWait } from "./bootSteps.js";
+import type { Aside } from "./unsavedEdits.js";
 
 export interface SyncConfig {
   url: string;
@@ -151,6 +152,8 @@ export type Command =
   | { op: "trashUntouched"; id: string }
   /** Zurückholen, was `trashUntouched` weggeräumt hat; hat inzwischen jemand etwas an der Seite getan, bleibt sie liegen. */
   | { op: "restoreUntouched"; id: string }
+  /** Die Seite aus „Turn into page“ geht mit ⌘Z und ⇧⌘Z des Boards mit (core `stepBoardPage`). */
+  | { op: "boardPage"; id: string; step: import("@based/core").BoardPageStep }
   | { op: "restore"; ids: string[] }
   /** `trashedOnly`: nur, was noch im Papierkorb liegt; ein anderes Gerät kann die Seite eben zurückgeholt haben. */
   | { op: "deleteForever"; ids: string[]; trashedOnly?: boolean }
@@ -351,7 +354,7 @@ export type Request =
   | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; /** Zu Zurückgeholtem der Stand vor dem Löschen. Gibt es den Record hier noch oder wieder, zählt er zu `expected`. */ restored?: WireRecord[]; /** Nimmt diese unberührte neue Zeile zurück: nur, wenn nirgends etwas auf sie zeigt */ discards?: string; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[]; /** Zu `seen`: dieselben Fassungen mit Record und Inhalt (`versionKey`) */ versions?: string[] }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; /** Zu Zurückgeholtem der Stand vor dem Löschen. Gibt es den Record hier noch oder wieder, zählt er zu `expected`. */ restored?: WireRecord[]; /** Eine einzelne Eingabe auf einem Stand, der vom Worker kam: Lehnt er sie ab, darf er sie für dieses Fenster beiseitelegen (aside.ts). Ältere kennen es nicht und lehnen nur ab. */ aside?: number; /** Nimmt diese unberührte neue Zeile zurück: nur, wenn nirgends etwas auf sie zeigt */ discards?: string; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[]; /** Zu `seen`: dieselben Fassungen mit Record und Inhalt (`versionKey`) */ versions?: string[] }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
@@ -528,7 +531,7 @@ export interface InitResult {
 
 export type Event =
   | { type: "reply"; id: number; ok: true; result: unknown }
-  | { type: "reply"; id: number; ok: false; error: string; cancelled?: boolean }
+  | { type: "reply"; id: number; ok: false; error: string; cancelled?: boolean; /** Abgelehnt, aber beiseitegelegt. Nur auf `applyLocal` mit `aside`, dann ohne `notice`. */ aside?: Aside }
   /** Seitenleisten-Struktur (vollständig, nur wenn sie sich ändert). */
   | { type: "outline"; outline: Outline }
   /** Titel: vollständig (`full`) oder nur geänderte (`""` = gelöscht). */

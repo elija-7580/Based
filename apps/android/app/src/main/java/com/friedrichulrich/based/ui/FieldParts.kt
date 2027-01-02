@@ -32,7 +32,7 @@ fun FieldMenu(store: Store, part: Part, items: List<Choice>) = MenuBox({
 @Composable
 fun FieldChips(store: Store, part: Part, chips: List<Choice>) = Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
     chips.forEach { chip ->
-        Box(Modifier.press(label = "Remove") { store.haptics.play(Haptics.Kind.Light); store.act(part, "chip", chip.id) }.heightIn(min = 44.dp), Alignment.Center) {
+        Box(Modifier.press(label = "Remove") { store.haptics.play(Haptics.Kind.Light); store.act(part, "chip", chip.id) }.heightIn(min = Finger), Alignment.Center) {
             Row(Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Words(chip.label, style = Type.sub, lines = 1); SignView("xmark", size = 13.dp, color = palette.quiet) }
         }
     }

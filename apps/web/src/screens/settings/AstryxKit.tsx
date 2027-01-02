@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAsk, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedFieldList, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard, BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedShape } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAsk, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedFieldList, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSelectionPanel, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard, BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedShape } from "@based/ui/astryx";
 import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
@@ -33,6 +33,17 @@ const KIT_PEOPLE: BasedTokenItem[] = [
 ];
 
 const OFFERS: [BasedShape, BasedDeskTone][] = [["board", "sky"], ["table", "sun"], ["list", "mint"], ["calendar", "peach"], ["timeline", "lilac"], ["gallery", "sky"], ["page", "sun"]];
+
+/** Nimmt beim Aufgehen den Fokus, steht im Kit deshalb erst nach einem Klick da. */
+function SelectionPanelSample() {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return <div className="kit-selection">
+    <BasedButton label="Panel at a selection" onClick={() => setOpen(true)} />
+    {open ? <BasedSelectionPanel label="Sample" note="Reads as" text={{ label: "Recognized text", value: "Call Ana at 9" }} step="done" at={{ left: "50%", top: "calc(var(--control-md) + var(--space-2))" }} onClose={close} testID="kit-selection-panel"
+      actions={<><BasedButton label="Convert to text" onClick={close} /><BasedButton label="Keep drawing" variant="ghost" onClick={close} /></>} /> : null}
+  </div>;
+}
 
 export function AstryxKit() {
   const [offer, setOffer] = useState<BasedShape>("board");
@@ -151,6 +162,7 @@ export function AstryxKit() {
               <BasedPopover label="About the marker" trigger={<BasedButton label="Popover" />} width={280}>
                 <Text type="body" display="block">The marker means one thing: an agent wrote or changed this. It is never a button colour.</Text>
               </BasedPopover>
+              <SelectionPanelSample />
               <BasedButton label="Open dialog" onClick={rename} />
               <BasedButton label="Confirm…" variant="danger" onClick={() => setConfirm(true)} />
               {asking ? <BasedAsk label="Delete forever" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />

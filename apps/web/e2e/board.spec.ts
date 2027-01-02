@@ -634,6 +634,309 @@ test("Present: Frames als Folien – Knopf erscheint mit dem ersten Frame, Pfeil
   await expect(board).not.toHaveAttribute("data-present", /./);
 });
 
+// BSD-268: das Menü nach dem Lasso. Handschrift bleibt Tinte; was nicht geht, fehlt.
+test("Lasso: Menü räumt Formen auf, macht aus Zetteln eine Seite und verknüpft eine Seite; ⌘Z holt alles zurück", async ({ page, browserName }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const menu = page.getByTestId("board-lasso-menu");
+  const circle = (x: number, y: number, w: number, h: number) => stroke(page, [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
+  await board.focus();
+  await page.keyboard.press("p");
+  await circle(c.x - 260, c.y - 120, 150, 90);
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await page.keyboard.press("l");
+  await circle(c.x - 300, c.y - 160, 230, 170);
+  await expect(menu.getByRole("button")).toHaveText(["Read handwriting", "Clean up shapes", "Turn into page", "Link a page"]); // kein „Ask“: Tinte hat keinen Text
+  await page.mouse.move(0, 0);
+  expect(await overflows(page)).toEqual([]);
+  await menu.getByRole("button", { name: "Clean up shapes" }).click();
+  await expect(board.locator(".wb-live")).toHaveText("Cleaned up 1 shape");
+  await expect(menu.getByRole("button", { name: "Clean up shapes" })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "Turn into page" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await page.keyboard.press("n");
+  await page.mouse.click(c.x + 100, c.y - 60);
+  await page.keyboard.type("Offsite plan");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await circle(c.x - 300, c.y - 170, 520, 230);
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-lasso-light.png` });
+  await menu.getByRole("button", { name: "Turn into page" }).click();
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await expect(board.locator(".wb-live")).toHaveText("Turned into the page “Offsite plan”");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(board).toHaveAttribute("data-objects", "1");
+
+  // Die Seite trägt den Text als Titel und die Form als Board darin.
+  await page.mouse.click(c.x - 38, c.y - 60);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("board-block").getByTestId("board")).toHaveAttribute("data-objects", "1");
+  await page.goBack();
+
+  await board.focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(c.x - 300, c.y + 160, 8));
+  await page.keyboard.press("l");
+  await circle(c.x - 330, c.y + 100, 200, 120);
+  await menu.getByRole("button", { name: "Link a page" }).click();
+  const search = page.getByRole("dialog", { name: "Quick Find" });
+  await expect(search).toBeVisible();
+  await page.keyboard.type("Offsite");
+  await search.getByRole("option", { name: /Offsite plan/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "4"); // Karte, Tinte, neue Karte, Verbindung
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "2");
+});
+
+// BSD-268: Ändert jemand die Zeichnung, bevor der Text sie ersetzt, geht das Gelesene nicht verloren.
+test("Handschrift: Ist die Zeichnung inzwischen anders, bleibt das Fenster mit dem Text stehen", async ({ page, browserName }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  await board.focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(c.x - 260, c.y - 60, 8));
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number, images: boolean): void } }).__basedChat.useScript([{ text: "<transcript>Raum buchen</transcript>" }], 0, true));
+  await page.keyboard.press("l");
+  await stroke(page, [[c.x - 300, c.y - 110], [c.x - 110, c.y - 110], [c.x - 110, c.y - 10], [c.x - 300, c.y - 10], [c.x - 300, c.y - 110]]);
+  await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Read handwriting" }).click();
+  const panel = page.getByTestId("board-reading");
+  await panel.getByRole("button", { name: "Read", exact: true }).click();
+  await expect(panel.getByRole("document")).toHaveText("Raum buchen");
+
+  // Jemand anderes nimmt den Strich weg.
+  await board.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "0");
+  await expect(panel.getByRole("document")).toHaveText("Raum buchen");
+  await expect(panel.locator(".based-selection-note")).toContainText("The drawing has changed");
+  await expect(panel.getByRole("button")).toHaveText(["Copy text", "Close"]);
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-reading-changed-light.png` });
+  await panel.getByRole("button", { name: "Copy text" }).click();
+  await expect(page.getByTestId("copy-toast")).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(panel).toHaveCount(0);
+});
+
+// BSD-268: Handschrift lesen, mit nachgestellter Antwort. Gesendet wird erst nach „Read“, und nur die gewählten Striche.
+test("Handschrift: Modell steht da, „Read“ schickt ein Bild der Auswahl, „Convert to text“ tauscht, ⌘Z holt die Tinte zurück", async ({ page, browserName }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  await board.focus();
+  await page.keyboard.press("p");
+  await stroke(page, curve(c.x - 260, c.y - 60, 8));
+  await stroke(page, curve(c.x + 160, c.y + 120, 8)); // bleibt draußen
+  const lasso = async () => {
+    await page.keyboard.press("l");
+    await stroke(page, [[c.x - 300, c.y - 110], [c.x - 110, c.y - 110], [c.x - 110, c.y - 10], [c.x - 300, c.y - 10], [c.x - 300, c.y - 110]]);
+    await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Read handwriting" }).click();
+  };
+  const panel = page.getByTestId("board-reading");
+
+  // Ohne Modell: ein Satz, was zu tun ist.
+  await lasso();
+  await expect(panel).toHaveAttribute("data-step", "blocked");
+  await expect(panel.locator(".based-selection-note")).not.toBeEmpty();
+  await expect(panel.getByRole("button")).toHaveText(["Close"]);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  const answer = (script: unknown) => page.evaluate((s) => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number, images: boolean): void } }).__basedChat.useScript(s, 0, true), script);
+  await answer([[{ fail: "HTTP 529" }], [{ text: "<transcript>- Müller anrufen\n- Raum [?] buchen</transcript>" }]]);
+  await page.keyboard.press("Escape");
+  await lasso();
+  await expect(panel.locator(".based-selection-note")).toHaveText("Based sends a picture of the selected strokes to Test model.");
+  expect(await page.evaluate(() => "__basedPictures" in globalThis)).toBe(false); // noch nichts gesendet
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-reading-ready-light.png` });
+  await page.keyboard.press("Enter");
+  await expect(panel).toHaveAttribute("data-step", "failed");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("document")).toHaveText("- Müller anrufen\n- Raum [?] buchen");
+  await expect(panel.locator(".based-selection-note")).toContainText("could not read");
+  await page.mouse.move(0, 0);
+  expect(await overflows(page)).toEqual([]);
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-reading-light.png` });
+
+  // Das Bild: weiß mit dunklen Strichen, so groß wie die Auswahl, ohne den zweiten Strich.
+  const seen = await page.evaluate(async () => {
+    const [request] = (globalThis as unknown as { __basedPictures: { images: { data: string }[]; history?: unknown }[] }).__basedPictures;
+    const img = new Image();
+    img.src = "data:image/png;base64," + request!.images[0]!.data;
+    await img.decode();
+    const cv = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }), x = cv.getContext("2d")!;
+    x.drawImage(img, 0, 0);
+    const px = x.getImageData(0, 0, img.width, img.height).data;
+    let dark = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i]! < 90) dark++;
+    return { images: request!.images.length, history: request!.history, w: img.width, h: img.height, corner: px[0], dark: dark / (px.length / 4) };
+  });
+  expect(seen).toMatchObject({ images: 1, corner: 255 });
+  expect(seen.history).toBeUndefined();
+  expect(seen.w).toBeLessThan(3 * 220);
+  expect(seen.h).toBeLessThan(3 * 160);
+  expect(seen.dark).toBeGreaterThan(0.005);
+  expect(seen.dark).toBeLessThan(0.3);
+
+  await panel.getByRole("button", { name: "Convert to text" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(board.locator(".wb-live")).toHaveText("Converted to text");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(board).toHaveAttribute("data-objects", "2");
+  await page.keyboard.press("Escape");
+  await lasso(); // die Tinte liegt wieder da
+  await expect(panel).toBeVisible();
+});
+
+// Die Seite geht mit ⌘Z in den Papierkorb: Sonst läge beim nächsten Öffnen ihre große Karte neben dem Zettel.
+test("Lasso: ⌘Z nach „Turn into page“ räumt die Seite weg, ⇧⌘Z holt sie wieder", async ({ page }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const trash = page.getByRole("button", { name: /^Trash/ });
+  await board.focus();
+  await page.keyboard.press("n");
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.type("Offsite plan");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await stroke(page, [[c.x - 200, c.y - 170], [c.x + 200, c.y - 170], [c.x + 200, c.y + 170], [c.x - 200, c.y + 170], [c.x - 200, c.y - 170]]);
+  await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Turn into page" }).click();
+  await expect(board.locator(".wb-live")).toHaveText("Turned into the page “Offsite plan”");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(trash).toHaveAccessibleName("Trash");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  // Weggehen und wiederkommen: nur der Zettel (WebKit in Playwright speichert nichts über ein Neuladen hinweg).
+  await page.getByRole("treeitem", { name: /Welcome to Based/ }).first().click();
+  await expect(board).toHaveCount(0);
+  await page.getByRole("treeitem", { name: /Untitled board/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "1");
+  await expect(page.locator(".wb-notice, [data-testid=board-notice]")).toHaveCount(0);
+});
+
+// Die Verbindung nach außen hängt an der Karte der neuen Seite; das ist keine Erwähnung der Seite.
+test("Lasso: „Turn into page“ mit Verbindung nach außen lässt sich mehrmals zurücknehmen und wiederholen", async ({ page }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const trash = page.getByRole("button", { name: /^Trash/ }), live = board.locator(".wb-live");
+  await board.focus();
+  for (const [dx, text] of [[-220, "Draft"], [220, "Outside"]] as const) {
+    await page.keyboard.press("n");
+    await page.mouse.click(c.x + dx, c.y);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Escape");
+  }
+  await page.keyboard.press("a");
+  await stroke(page, [[c.x - 220, c.y], [c.x, c.y + 10], [c.x + 220, c.y]]);
+  await expect(board).toHaveAttribute("data-objects", "3");
+  await page.keyboard.press("l");
+  await stroke(page, [[c.x - 400, c.y - 170], [c.x - 50, c.y - 170], [c.x - 50, c.y + 170], [c.x - 400, c.y + 170], [c.x - 400, c.y - 170]]);
+  await expect(board).toHaveAttribute("data-selected", "1");
+  await page.getByTestId("board-lasso-menu").getByRole("button", { name: "Turn into page" }).click();
+  await expect(live).toHaveText("Turned into the page “Draft”");
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await expect(board).toHaveAttribute("data-objects", "3");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(trash).toHaveAccessibleName("Trash");
+    await expect(board).toHaveAttribute("data-objects", "3");
+  }
+  await expect(page.getByTestId("board-notice")).toHaveCount(0);
+  // Inzwischen in einem anderen Fenster endgültig gelöscht: ⇧⌘Z lässt alles, wie es ist, statt den Zettel zu nehmen.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(trash).toHaveAccessibleName("Trash, 1 page");
+  await page.evaluate(() => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<unknown> } } }).__based.client.command({ op: "emptyTrash" }));
+  await expect(trash).toHaveAccessibleName("Trash");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(page.getByTestId("board-notice")).toHaveText("The new page was deleted for good, so the board stays as it was.");
+  await page.getByRole("treeitem", { name: /Welcome to Based/ }).first().click();
+  await expect(board).toHaveCount(0);
+  await page.getByRole("treeitem", { name: /Untitled board/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "3");
+});
+
+// Zwischen zwei Seitenkarten ist die Verbindung auch ein Link von Seite zu Seite; den schreibt das Board, niemand sonst.
+test("Lasso: „Turn into page“ neben einer verknüpften Seite und zweimal nacheinander, ⌘Z räumt jede neue Seite weg", async ({ page }) => {
+  await fresh(page);
+  const board = await newBoard(page);
+  const c = await center(page);
+  const trash = page.getByRole("button", { name: /^Trash/ }), menu = page.getByTestId("board-lasso-menu"), live = board.locator(".wb-live");
+  const circle = (x: number, y: number, w: number, h: number) => stroke(page, [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]);
+  const undo = () => page.keyboard.press("ControlOrMeta+z"), redo = () => page.keyboard.press("ControlOrMeta+Shift+z");
+  const note = async (dx: number, text: string) => {
+    await page.keyboard.press("n");
+    await page.mouse.click(c.x + dx, c.y);
+    await page.keyboard.type(text);
+    await page.keyboard.press("Escape");
+  };
+  const toPage = async (dx: number, title: string) => {
+    await page.keyboard.press("l");
+    await circle(c.x + dx - 130, c.y - 150, 260, 300);
+    await expect(board).toHaveAttribute("data-selected", "1");
+    await menu.getByRole("button", { name: "Turn into page" }).click();
+    await expect(live).toHaveText(`Turned into the page “${title}”`);
+  };
+  await board.focus();
+  await note(-220, "First");
+  await note(220, "Second");
+  await page.keyboard.press("a");
+  await stroke(page, [[c.x - 220, c.y], [c.x, c.y + 10], [c.x + 220, c.y]]);
+  await expect(board).toHaveAttribute("data-objects", "3");
+  await toPage(-220, "First");
+  await toPage(220, "Second");
+  for (let i = 0; i < 2; i++) {
+    await undo();
+    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await undo();
+    await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+    await redo();
+    await expect(trash).toHaveAccessibleName("Trash, 1 page");
+    await redo();
+    await expect(trash).toHaveAccessibleName("Trash");
+  }
+  await undo();
+  await undo();
+  await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+
+  // Eine vorhandene Seite als Gegenstück.
+  await page.keyboard.press("l");
+  await circle(c.x - 350, c.y - 150, 260, 300);
+  await menu.getByRole("button", { name: "Link a page" }).click();
+  const search = page.getByRole("dialog", { name: "Quick Find" });
+  await page.keyboard.type("Welcome");
+  await search.getByRole("option", { name: /Welcome to Based/ }).first().click();
+  await expect(board).toHaveAttribute("data-objects", "5");
+  await board.focus();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await circle(c.x - 350, c.y - 150, 260, 300);
+  await expect(board).toHaveAttribute("data-selected", "1");
+  await menu.getByRole("button", { name: "Turn into page" }).click();
+  await expect(live).toHaveText("Turned into the page “First”");
+  for (let i = 0; i < 2; i++) {
+    await undo();
+    await expect(trash).toHaveAccessibleName("Trash, 3 pages");
+    await redo();
+    await expect(trash).toHaveAccessibleName("Trash, 2 pages");
+  }
+  await expect(page.getByTestId("board-notice")).toHaveCount(0);
+});
+
 // Elija 17.11.: Text-Werkzeug – klicken und tippen; Auswahl umfärben; Rechtsklick nur mit Board-Einträgen.
 test("Text-Werkzeug: klicken und tippen legt Text an; T und einfach lostippen auch", async ({ page }) => {
   await fresh(page);
