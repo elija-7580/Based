@@ -81,10 +81,13 @@ describe("the overview as a working list (#825)", () => {
     return mount(<Projects client={{ agents: async () => ({}), showNotice: vi.fn(), ...client } as unknown as StoreClient} state={state} onNavigate={vi.fn()} />);
   };
   const entries = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  /** Mit `project` der Eintrag aus dem Menü genau dieser Zeile: Die Menüs aller Zeilen liegen zugleich im Dokument, nicht in ihrer Zeile. */
   const pick = (label: string, project?: string) => {
-    const found = entries().filter((el) => el.textContent?.trim() === label);
-    const own = found.filter((el) => project && el.closest("[data-testid=project-row]")?.textContent?.startsWith(project));
-    flushSync(() => (own.at(-1) ?? found.at(-1)!).click());
+    const owner = project ? document.querySelector(`button[aria-label="More for ${project}"]`)?.getAttribute("aria-controls") : undefined;
+    const among = project ? [...document.getElementById(owner ?? "")?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []] : entries();
+    const found = among.filter((el) => el.textContent?.trim() === label).at(-1);
+    if (!found) throw new Error(`No menu item “${label}”${project ? ` for ${project}` : ""}`);
+    flushSync(() => found.click());
   };
   const rows = (host: HTMLElement) => [...host.querySelectorAll("[data-testid=project-row]")].map((row) => row.textContent);
   const view = (name: string, filter: string) => ({ name, filter, search: "", layout: "table", sort: "name", secondary: "updated", people: true });
