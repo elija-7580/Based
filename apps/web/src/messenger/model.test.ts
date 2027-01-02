@@ -72,11 +72,14 @@ test("private labels and draft references do not transfer between group members,
   const replay = importPage(group, page(a, b), first);
   expect(entries([replay], "brief")).toEqual([]);
   expect(replay.draft).toEqual(first.draft);
-  for (const result of [importPage(group, page(b), replay), importPage(group, page({ ...a, senderID: "another" }), replay),
-    importPage({ ...group, accountID: "private" }, page(a), replay)]) {
+  for (const result of [importPage(group, page(b), replay), importPage(group, page({ ...a, senderID: "another" }), replay)]) {
     expect(result.notes?.size).toBe(0);
-    expect(result.draft).toBeUndefined();
+    // The own words stay, only without the message they no longer answer.
+    expect(result.draft).toEqual({ body: "Confirmed" });
   }
+  const elsewhere = importPage({ ...group, accountID: "private" }, page(a), replay);
+  expect(elsewhere.notes?.size).toBe(0);
+  expect(elsewhere.draft).toBeUndefined();
 });
 
 test("refresh rechecks all loaded pages atomically including late arrivals, deletions and repeated cursors", async () => {

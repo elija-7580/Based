@@ -1045,7 +1045,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onOpen={item => { setHistoryStart(undefined); open(item); }} />}
     {replies.action}
   </>;
-  const briefing = prefs.briefing && canChat && snap && !isGuest() && <DailyBriefLink runs={snap.runs} nowMs={now} onNavigate={onNavigate} />;
+  const briefing = prefs.briefing && canChat && snap && !isGuest() && <DailyBriefLink runs={snap.runs} tasks={snap.tasks} nowMs={now} onNavigate={onNavigate} />;
   // Die Tagesansicht beginnt mit dem Ersten, das zu tun ist: „Home“ steht schon in der Kopfzeile.
   const greet = daily ? <header className="home-greet">
     <h1 className="sr-only">Home</h1>

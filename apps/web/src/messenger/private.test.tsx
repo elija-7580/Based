@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
+import { flushSync } from "react-dom";
 import { afterEach, expect, test, vi } from "vitest";
+import type { AgentSnapshot } from "@based/brain";
 import { mount, settle } from "../shell/testDom.js";
 import { LocalBrief, openLocalSource } from "./LocalBrief.js";
 import { connect, disconnect, pauseThread, receive, removeThread, snapshot, updateThread } from "./session.js";
@@ -94,5 +96,63 @@ test("two same-name conversations require a choice before local drafting", async
     await settle();
     expect(view.button("Prepare local reply")).toBeDefined();
     expect(snapshot()?.threads).toHaveLength(1);
+  } finally { view.unmount(); }
+});
+
+const reply = (id: string, hour: number, text: string, more: object = {}) =>
+  ({ ...message, id, text, timestamp: `2026-12-30T${String(hour).padStart(2, "0")}:00:00Z`, ...more });
+
+test("a question is answered with the original messages, their dates and what may be missing", async () => {
+  const fetch = vi.fn(), go = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  start();
+  receive(chat, { ...page, cursor: "older", messages: [reply("3", 11, "Mittagessen um zwölf?"),
+    reply("2", 10, "Die Lieferung kommt Dienstag", { senderID: "b", senderName: "Ana" }), reply("1", 9, "Die Lieferung kommt Montag")] }, false);
+  updateThread(current(), { localAccess: true });
+  const view = mount(<LocalBrief now={now} snap={{ projects: [], tasks: [] }} onNavigate={go} />);
+  try {
+    view.press("Search Beeper locally");
+    view.type("Person, project or message", "Wann kommt die Lieferung?");
+    for (const text of ["What the 2 messages say. Each line is one original message.", "Latest · Names Dienstag", "Names Montag",
+      "This conversation names different dates. Ask which one applies.", "Older messages are not loaded. Something may be missing here."]) {
+      expect(view.text()).toContain(text);
+    }
+    expect(view.text()).not.toContain("Mittagessen");
+    flushSync(() => [...view.host.querySelectorAll("button")].find(b => b.textContent?.includes("Names Montag"))!.click());
+    expect(snapshot()?.target?.id).toBe("1");
+    expect(go).toHaveBeenCalledExactlyOnceWith({ name: "notifications" });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { view.unmount(); }
+});
+
+test("an edited draft opens again as it was written", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  start();
+  updateThread(current(), { localAccess: true });
+  const view = mount(<LocalBrief now={now} snap={{ projects: [], tasks: [] }} onNavigate={vi.fn()} />);
+  try {
+    view.press("Search Beeper locally");
+    view.press("Prepare local reply");
+    updateThread(current(), { draft: { ...current().draft!, body: "My own words" } });
+    await settle();
+    view.press("Open existing draft");
+    expect(current().draft).toEqual({ original: "1", body: "My own words" });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { view.unmount(); }
+});
+
+test("asking back about the new day leaves the moved date unconfirmed", () => {
+  const direct = { ...chat, type: "single" };
+  connect("Test Mac", [{ accountID: "work", user: { id: "me" } }]);
+  receive(direct, { ...page, messages: [reply("2", 10, "Montag?", { senderID: "me", isSender: true }),
+    reply("1", 9, "Die Lieferung kommt Montag statt Freitag.")] }, false);
+  updateThread(current(), { localAccess: true, notes: new Map([["1", { task: "t" }]]) });
+  const task = { id: "t", title: "Lieferung bis Freitag prüfen", data: { state: "open" } } as AgentSnapshot["tasks"][number];
+  const view = mount(<LocalBrief now={now} snap={{ projects: [], tasks: [task] }} onNavigate={vi.fn()} />);
+  try {
+    expect(view.text()).toContain("Freitag → Montag, not confirmed");
+    expect(view.text()).toContain("You have not confirmed the new date. Check it before you change the task.");
+    expect(view.text()).not.toContain(", you confirmed");
   } finally { view.unmount(); }
 });

@@ -52,7 +52,7 @@ import { registerSharedAccounts } from "./shared-routes.js";
 import { registerSecrets } from "./secret-routes.js";
 import { approvedSecretTools, scopedSecretTools } from "./secrets.js";
 import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
-import { registerBeeper } from "./beeper.js";
+import { beeperFile, registerBeeper } from "./beeper.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { AgentAddress } from "./mail/agent-address.js";
@@ -816,7 +816,10 @@ export function createApp(opts: AppOptions): App {
   registerStations(router, process.env.BASED_STATIONS_FILE);
   registerAgentBrowser(router, agentBrowser, isOwner);
   // MARK: Ein Konto je Anbieter (Etappe 2): Mail und Kalender mit einer Anmeldung
-  registerBeeper(router, isOwner, process.env.BASED_BEEPER_TOKEN_FILE);
+  const beeper = registerBeeper(router, isOwner, process.env.BASED_BEEPER_TOKEN_FILE, fetch, {
+    keepFile: beeperFile(typeof opts.db === "string" ? opts.db : undefined), log,
+  });
+  beeper?.start();
   registerAccountRoutes(router, { ...(opts.mail === false ? {} : { mail }), ...(opts.caldav === false ? {} : { caldav }) });
 
   // MARK: Mail (docs/mail.md)
@@ -1366,6 +1369,7 @@ export function createApp(opts: AppOptions): App {
       await captureTriage.filing?.settle();
       github.stop();
       contactsSync?.stop();
+      beeper?.stop();
       unobserveRequests();
       unwatchApprovals();
       unwatchRuns();

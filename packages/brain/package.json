@@ -30,7 +30,8 @@
     "./crm": "./src/crm/index.ts",
     "./crm/domains": "./src/crm/domains.ts",
     "./crm/types": "./src/crm/types.ts",
-    "./research": "./src/research/index.ts"
+    "./research": "./src/research/index.ts",
+    "./messenger": "./src/messenger/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
