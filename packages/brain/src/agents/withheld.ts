@@ -10,7 +10,7 @@ import { briefText, EMPTY, fixed, idText, joined, type Brief, type Piece } from 
 export type Withhold = (brief: Brief) => Promise<readonly boolean[]>;
 
 /** Steht im Verlauf eines Laufs, dem die persönlichen Verbindungen fehlen. */
-export const CONNECTIONS_OFF = "Mail, calendar and connected accounts are off for this run, because its task contains text from someone else. To use them, ask in a new chat in your own words.";
+export const CONNECTIONS_OFF = "Mail, calendar and connected accounts are off for this run, because someone else started it or wrote part of its task. To use them, ask in a new chat in your own words.";
 
 /** Dasselbe, wenn ein anderes Konto mitbestimmt: dann fehlen auch Dateien und Befehle dieses Rechners. */
 export const PROJECT_OFF = "Mail, calendar, connected accounts, and files and commands on this computer are off for this run, because someone else with access to this workspace started it or wrote part of its task. To use them, ask in a new chat in your own words.";

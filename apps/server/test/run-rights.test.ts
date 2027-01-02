@@ -64,7 +64,7 @@ it.each(ACCESS)("rights with %s next to a guest's text", async access => {
   // The guest's own words as the task: no files and commands of the owner's computer. Only Claude Code can work without them.
   const shared: Record<Access, unknown> = {
     key: { ...all, mail: false }, claude: { ...all, mail: false, tools: false },
-    chatgpt: { starts: false, tools: false, mail: false, message: expect.stringContaining("Choose your Claude plan or a model with an API key") },
+    chatgpt: { starts: false, tools: false, mail: false, message: expect.stringContaining("Use your Claude plan or an API key") },
   };
   expect(table).toEqual({ "Brief me": all, "chat 1": all, "chat 2": all, "guest's task": shared[access], "chat after it": all });
 }, 60_000);

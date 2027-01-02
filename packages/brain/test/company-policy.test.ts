@@ -427,7 +427,7 @@ describe("subscription agents", () => {
       return JSON.stringify((await coding.events(id, 0, 0)).events);
     };
     try {
-      for (const agentId of ["codex", "gemini"]) await expect(coding.create({ agentId, cwd: root, purpose: "chat", contained: true })).rejects.toThrow(/started this task or wrote part of it/);
+      for (const agentId of ["codex", "gemini"]) await expect(coding.create({ agentId, cwd: root, purpose: "chat", contained: true })).rejects.toThrow(/started this or wrote part of it/);
       const own = await coding.create({ agentId: "claude", cwd: root, purpose: "chat" });
       const contained = await coding.create({ agentId: "claude", cwd: root, purpose: "chat", contained: true });
       expect(started[0]).toEqual({ servers: ["own", "based"], meta: undefined });
