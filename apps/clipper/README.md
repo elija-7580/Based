@@ -21,7 +21,8 @@ Settings → Based MCP → Connect… → Server and allow only these commands:
 | Database | `list_databases`, `database_schema`, `add_row`, `append_markdown` |
 
 The popup offers the destinations the token covers. It refuses owner tokens (`bdo_…`). `http://` works for `localhost`
-and `127.0.0.1` only. Revoke the entry in Based to end access.
+and `127.0.0.1` only. A token belongs to the address it was entered for. Changing the address asks for a new one, and the
+old connection stays until the new one works. Revoke the entry in Based to end access.
 
 ## Use
 

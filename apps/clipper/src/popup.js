@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { allowedTargets, client, COMMANDS, hostOf, MAX_MARKDOWN, mcpToken, parseTargets, serverURL } from "./api.js";
+import { allowedTargets, client, COMMANDS, hostOf, MAX_MARKDOWN, parseTargets, serverURL, tokenFor } from "./api.js";
 
 const ext = globalThis.browser ?? globalThis.chrome;
 // `session` liegt nur im Arbeitsspeicher: ein Token, das noch nicht gilt, kommt nie auf die Platte.
@@ -135,8 +135,10 @@ async function connect({ server, token }) {
   const allowed = allowedTargets(await client({ server, token }).commands());
   if (!allowed.length) throw new Error("This token may not add anything. Allow the commands listed above for at least one destination.");
   const before = settings.server;
-  settings = { ...settings, server, token, allowed, target: allowed.includes(settings.target?.kind) && before === server ? settings.target : { kind: allowed[0] } };
-  await local.set(settings);
+  // Adresse und Token wechseln zusammen und erst, wenn der neue Server geantwortet hat.
+  const next = { ...settings, server, token, allowed, target: allowed.includes(settings.target?.kind) && before === server ? settings.target : { kind: allowed[0] } };
+  await local.set(next);
+  settings = next;
   await session.remove("draft");
   // Der alte Server braucht keinen Zugriff mehr.
   if (before && originOf(before) !== originOf(server)) await ext.permissions.remove({ origins: [originOf(before)] }).catch(() => false);
@@ -159,7 +161,7 @@ $("connect").addEventListener("submit", async (event) => {
   let server;
   try {
     server = serverURL($("server").value);
-    const token = !$("token").value.trim() && settings.token ? settings.token : mcpToken($("token").value);
+    const token = tokenFor($("token").value, server, settings);
     // Die Frage des Browsers kann dieses Popup schließen. Der Entwurf bringt das nächste Öffnen hierher zurück.
     // Ohne `await`: nur direkt nach dem Klick darf gefragt werden.
     void session.set({ draft: { server, token } });

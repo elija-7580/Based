@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error – die Erweiterung ist reines JavaScript ohne Typen
-import { allowedTargets, client, COMMANDS, mcpToken, parseTargets, saveClip, serverURL } from "../../clipper/src/api.js";
+import { allowedTargets, client, COMMANDS, mcpToken, parseTargets, saveClip, serverURL, tokenFor } from "../../clipper/src/api.js";
 // @ts-expect-error – dito
 import { extractPage } from "../../clipper/src/extract.js";
 // @ts-expect-error – dito
@@ -218,6 +218,21 @@ describe("Web-Clipper: Verbindung", () => {
     expect(() => mcpToken("bdo_abcdefghijklmnop1234")).toThrow("owner access");
     expect(() => mcpToken("something")).toThrow("bdm_");
     expect(() => mcpToken("")).toThrow("Enter your token");
+  });
+
+  it("keeps a saved token with the origin it was entered for", () => {
+    const TOKEN = "bdm_invented-saved-token", NEXT = "bdm_invented-next-token";
+    const use = (server: string, saved: string, typed = "") => tokenFor(typed, serverURL(server), { server: serverURL(saved), token: TOKEN });
+    for (const same of ["based.example.com", "HTTPS://Based.Example.COM/", "https://based.example.com:443", "https://based.example.com/mcp", "https://based.example.com/team"]) expect(use(same, "https://based.example.com")).toBe(TOKEN);
+    for (const [next, saved] of [
+      ["https://other.example.com", "https://based.example.com"], ["https://based.example.com.evil.example", "https://based.example.com"],
+      ["https://based.example.com:8443", "https://based.example.com"], ["http://localhost", "https://localhost"],
+      ["http://localhost:8787", "http://127.0.0.1:8787"],
+    ]) {
+      expect(() => use(next!, saved!), next).toThrow("different address");
+      expect(use(next!, saved!, NEXT), next).toBe(NEXT);
+    }
+    expect(() => tokenFor("", "https://based.example.com", {})).toThrow("Enter your token");
   });
 
   it("explains a revoked token, a wrong address and a missing network", async () => {

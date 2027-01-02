@@ -47,6 +47,16 @@ export function mcpToken(input) {
   throw new ClipError("The token from Based starts with bdm_.");
 }
 
+/**
+ * Das Token für `server`: das eingegebene, sonst das gespeicherte. Ein gespeichertes gehört fest zu Schema, Host und Port,
+ * für die es eingegeben wurde; an eine andere Adresse geht es nie.
+ */
+export function tokenFor(input, server, saved) {
+  if (String(input ?? "").trim() || !saved.server || !saved.token) return mcpToken(input);
+  if (new URL(saved.server).origin !== new URL(server).origin) throw new ClipError("This is a different address. Enter a token from that server.");
+  return saved.token;
+}
+
 /** Ziele, für die alle Befehle erlaubt sind. */
 export const allowedTargets = (commands) => Object.keys(COMMANDS).filter((kind) => COMMANDS[kind].every((c) => commands.includes(c)));
 

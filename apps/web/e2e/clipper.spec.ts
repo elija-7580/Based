@@ -276,6 +276,7 @@ test("Anderer Server: ein alter Clip geht erst nach einer klaren Wahl dorthin", 
   // Derselbe Testserver unter einem anderen Namen: für die Erweiterung ist das ein anderer Server.
   await popup.click("Settings");
   await popup.fill("server", `http://localhost:${serverPort}`);
+  await popup.fill("token", mcp);
   await popup.click("Connect");
   await expectStatus(popup, "Connected.");
   const unsent = () => popup.run<string>("document.getElementById('unsent').innerText");
@@ -292,9 +293,84 @@ test("Anderer Server: ein alter Clip geht erst nach einer klaren Wahl dorthin", 
   // Zurück zum ersten Namen für die nächsten Abläufe.
   await popup.click("Settings");
   await popup.fill("server", serverURL);
+  await popup.fill("token", mcp);
   await popup.click("Connect");
   await expectStatus(popup, "Connected.");
   await page.close();
+});
+
+test("Adresswechsel verlangt ein neues Token; bis dahin bleibt die Verbindung, wie sie ist", async () => {
+  test.setTimeout(90_000);
+  const INVENTED = "bdm_invented-for-other-server";
+  const seen: (string | undefined)[] = [], redirected: (string | undefined)[] = [];
+  let redirect = true;
+  const target = createServer((q, r) => { redirected.push(q.headers.authorization); r.end("{}"); });
+  await new Promise<void>((r) => target.listen(0, "127.0.0.1", r));
+  // Antwortet erst mit einer Weiterleitung auf einen anderen Host, später wie Based mit den Befehlen für den Eingang.
+  const other = createServer((q, r) => {
+    seen.push(q.headers.authorization);
+    if (redirect) { r.writeHead(307, { Location: `http://localhost:${(target.address() as AddressInfo).port}/mcp` }); r.end(); return; }
+    r.setHeader("Content-Type", "application/json");
+    r.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools: ["capture_idea", "append_markdown"].map((name) => ({ name })) } }));
+  });
+  await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+  const otherURL = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+  try {
+    const page = await visit("/plain");
+    const popup = await browser.openPopup(page);
+    const before = await stored(popup, "local");
+    await popup.click("Settings");
+    await popup.fill("server", otherURL);
+    await popup.click("Connect");
+    await expectStatus(popup, "This is a different address. Enter a token from that server.");
+    expect(seen, "keine Anfrage ohne neues Token").toEqual([]);
+    expect(await stored(popup, "local")).toBe(before);
+
+    // Mit eigenem Token: die Weiterleitung bekommt nichts zu sehen, und der Wechsel gilt als gescheitert.
+    await popup.fill("token", INVENTED);
+    await popup.click("Connect");
+    await expectStatus(popup, "Can’t reach");
+    expect(seen).toEqual([`Bearer ${INVENTED}`]);
+    expect(redirected).toEqual([]);
+    expect(await stored(popup, "local")).toBe(before);
+
+    // Die alte Verbindung trägt weiter: ein Clip wartet und gehört zu ihr.
+    await popup.click("Back");
+    await popup.fill("title", "Waiting during the switch");
+    await stopServer();
+    await popup.click("Save");
+    await expectStatus(popup, "Not saved. Your clip is kept above.");
+    redirect = false;
+    await popup.click("Settings");
+    await popup.fill("server", otherURL);
+    await popup.fill("token", INVENTED);
+    await popup.click("Connect");
+    await expectStatus(popup, "Connected.");
+    await popup.run(`chrome.runtime.sendMessage({ type: "waiting" }).then(([c]) => chrome.runtime.sendMessage({ type: "retry", id: c.id }))`);
+    expect([...new Set(seen)], "nur das eigene Token").toEqual([`Bearer ${INVENTED}`]);
+
+    // Zurück verlangt ebenso ein Token; danach genügt dieselbe Adresse in anderer Schreibweise.
+    await startServer();
+    await popup.click("Settings");
+    await popup.fill("server", serverURL);
+    await popup.click("Connect");
+    await expectStatus(popup, "This is a different address.");
+    await popup.fill("token", mcp);
+    await popup.click("Connect");
+    await expectStatus(popup, "Connected.");
+    await popup.click("Settings");
+    await popup.fill("server", `HTTP://127.0.0.1:${serverPort}/`);
+    await popup.click("Connect");
+    await expectStatus(popup, "Connected.");
+    await popup.click("Try again");
+    await expectStatus(popup, "Saved to Based.");
+    expect(count(await based("list_pages", { limit: 200 }), "Waiting during the switch")).toBe(1);
+    expect(redirected).toEqual([]);
+    await page.close();
+  } finally {
+    other.close();
+    target.close();
+  }
 });
 
 test("Token widerrufen: klare Meldung, Clip bleibt, neues Token holt ihn nach", async () => {
