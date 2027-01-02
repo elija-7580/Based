@@ -4,6 +4,7 @@
 # UI-Tests im eigenen Simulator „Based UI“ (nie der, der gerade offen ist). Bilder: $BASED_PHOTOS oder .build/photos.
 # Vorher `pnpm --filter @based/web build`. Nur einzelne Tests: BASED_TESTS="testChat testMail".
 # Am iPad: BASED_SIMULATOR="iPad Air 11-inch (M3)" nimmt genau die Tests, die mit testPad beginnen. Die anderen meinen das iPhone.
+# Am kleinsten iPhone mit größter Schrift: BASED_SIMULATOR="iPhone SE (3rd generation)" nimmt die Tests, die auf Largest enden.
 # Nur hell oder dunkel: BASED_LOOKS=dark. Auf mehrere Rechner verteilt: BASED_PART=1/2 nimmt jeden zweiten Test ab dem ersten.
 set -eu
 # Ein roter Test bleibt rot, auch wenn `tee` seine Ausgabe mitschreibt.
@@ -55,7 +56,7 @@ until [ "$quick" -ge 2 ]; do
   if xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >/dev/null 2>&1 && [ $(($(date +%s) - before)) -le 3 ]; then quick=$((quick + 1)); else quick=0; fi
 done
 xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
-case "$type" in *iPad*) kind='/^testPad/!d' ;; *) kind='/^testPad/d' ;; esac
+case "$type" in *iPad*) kind='/^testPad/!d' ;; *SE*) kind='/Largest$/!d' ;; *) kind='/^testPad/d' ;; esac
 tests=$(printf '%s\n' ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift | sed "$kind")} \
   | awk -v part="${BASED_PART:-1/1}" 'BEGIN { split(part, p, "/") } (NR - 1) % p[2] == p[1] - 1')
 status=0

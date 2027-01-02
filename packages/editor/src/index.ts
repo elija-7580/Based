@@ -3,7 +3,7 @@
 export { BlockEditor, openButtonSetup, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
-export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
+export { findMentions, placeMention, type MentionItem, type MentionResult } from "./blocks/mentions.js";
 export { peerCarets, useLiveText, type PeerCaret } from "./blocks/realtime.js";
 export { placeThreads, type AnchoredThread, type TextAnchor } from "./blocks/comments.js";
 export type { PickedText } from "./blocks/picked.js";

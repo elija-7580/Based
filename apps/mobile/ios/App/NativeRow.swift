@@ -149,6 +149,8 @@ private final class PlacesButton: UIButton {
 /// Floats over what scrolls: glass since iOS 26, before that the material of the bars with a soft shadow.
 final class FloatingView: UIView {
     private let plate: UIVisualEffectView
+    /// Very large letters stay readable through glass and mix with what stands on it (#681). Then the button is solid.
+    private let solid = UIView()
 
     init(_ content: UIView) {
         if #available(iOS 26, *) {
@@ -161,6 +163,13 @@ final class FloatingView: UIView {
             plate.clipsToBounds = true
         }
         super.init(frame: .zero)
+        solid.backgroundColor = Palette.chosenColor
+        solid.isUserInteractionEnabled = false
+        solid.isHidden = !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        addSubview(solid)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: FloatingView, _: UITraitCollection) in
+            view.solid.isHidden = !view.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        }
         if #unavailable(iOS 26) {
             layer.shadowColor = UIColor.black.cgColor
             layer.shadowOpacity = 0.12
@@ -181,6 +190,8 @@ final class FloatingView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        solid.frame = bounds
+        solid.layer.cornerRadius = bounds.height / 2
         if #available(iOS 26, *) { return }
         plate.layer.cornerRadius = bounds.height / 2
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath

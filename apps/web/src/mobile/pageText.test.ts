@@ -64,7 +64,7 @@ function open(text: string[]) {
   field.page = new PageText({
     store, pageID, send: (p) => void field.inbox.push(structuredClone(p)), page: () => ({ title: "Other", lead: { symbol: "doc.text" } }),
     slash: slashItemsFor(false).filter((i) => !i.linkDatabase && !i.inline), slashLead: () => ({ symbol: "circle" }),
-    mentions: async (q) => [{ kind: "new", title: q || "x" }], mentionLead: () => ({ symbol: "plus" }), open: (id) => void opened.push(id),
+    mentions: async (q) => ({ items: [{ kind: "new", title: q || "x" }], failed: false }), mentionLead: () => ({ symbol: "plus" }), open: (id) => void opened.push(id),
   });
   field.page.start();
   field.take();
@@ -485,7 +485,7 @@ describe("Seite als Text der iPhone-App", () => {
     const store = new WorkspaceStore({ persistence: new MemoryPersistence([record("P", "page", "w", "a0", "Page"), record("o", "numberedList", "b:P", "a0", "o"),
       ...Array.from({ length: 28 }, (_, i) => record("l" + i, "numberedList", "b:o", "a" + String(i).padStart(2, "0") + "a", "")), ...Array.from({ length: 14 }, (_, i) => record("r" + i, "numberedList", "b:l0", "a" + String(i).padStart(2, "0") + "a", ""))]), node: "n", now: () => 1000 });
     const sent: PagePatch[] = [];
-    new PageText({ store, pageID: "P", send: (p) => void sent.push(p), page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined }).start();
+    new PageText({ store, pageID: "P", send: (p) => void sent.push(p), page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => ({ items: [], failed: false }), mentionLead: () => ({ symbol: "x" }), open: () => undefined }).start();
     const mark = (id: string) => sent[0]!.lines.find((l) => l.id === id)!.mark;
     expect(["l0", "l25", "l26", "l27"].map(mark)).toEqual(["a.", "z.", "aa.", "ab."]);
     expect(["r3", "r8", "r9", "r10", "r13"].map(mark)).toEqual(["iv.", "ix.", "x.", "xi.", "xiv."]);
@@ -511,7 +511,7 @@ describe("Seite als Text der iPhone-App", () => {
       const { store, pageID } = pageStore(["Eins"]);
       const sent: PagePatch[] = [];
       let takes = 2;
-      const page: PageText = new PageText({ store, pageID, send: (p) => { sent.push(p); if (sent.length <= takes) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined });
+      const page: PageText = new PageText({ store, pageID, send: (p) => { sent.push(p); if (sent.length <= takes) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => ({ items: [], failed: false }), mentionLead: () => ({ symbol: "x" }), open: () => undefined });
       page.start();
       vi.advanceTimersByTime(60_000);
       expect(sent.map((p) => p.first)).toEqual([true, true, true]);
@@ -640,7 +640,7 @@ describe("Seite als Text der iPhone-App", () => {
     const { store, pageID } = pageStore([""]), field = new Field();
     const asks: ((title?: string) => void)[] = [];
     field.page = new PageText({ store, pageID, send: (p) => void field.inbox.push(structuredClone(p)), page: () => ({ title: "Other", lead: { symbol: "doc.text" } }), slash: [], slashLead: () => ({ symbol: "circle" }),
-      mentions: () => new Promise((yes, no) => asks.push((title) => (title === undefined ? no(new Error("Offline")) : yes([{ kind: "new", title }])))), mentionLead: () => ({ symbol: "plus" }), open: () => undefined });
+      mentions: () => new Promise((yes, no) => asks.push((title) => (title === undefined ? no(new Error("Offline")) : yes({ items: [{ kind: "new", title }], failed: false })))), mentionLead: () => ({ symbol: "plus" }), open: () => undefined });
     field.page.start(); field.take();
     const hear = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); field.take(); };
     field.type("@Ann");
@@ -658,13 +658,28 @@ describe("Seite als Text der iPhone-App", () => {
     expect(field.suggest).toEqual([]);
   });
 
+  it("Seitensuche gescheitert: sagt es statt „New page“, und ein Tipp darauf sucht noch einmal", async () => {
+    const { store, pageID } = pageStore([""]), field = new Field();
+    let offline = true;
+    field.page = new PageText({ store, pageID, send: (p) => void field.inbox.push(structuredClone(p)), page: () => ({ title: "Other", lead: { symbol: "doc.text" } }), slash: [], slashLead: () => ({ symbol: "circle" }),
+      mentions: async (title) => (offline ? { items: [], failed: true } : { items: [{ kind: "new", title }], failed: false }), mentionLead: () => ({ symbol: "plus" }), open: () => undefined });
+    field.page.start(); field.take();
+    const hear = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); field.take(); };
+    field.type("@Ann"); await hear();
+    expect(field.suggest.map((s) => [s.title, s.detail])).toEqual([["Couldn’t search pages", "Tap to try again"]]);
+    offline = false;
+    field.edit({ op: "pick", id: field.suggest[0]!.id }); field.settle(); await hear();
+    expect(field.text).toBe("@Ann\n");
+    expect(field.suggest.map((s) => s.title)).toEqual(["New page “Ann”"]);
+  });
+
   it("sagt, wenn der Anfang gar nicht ankommt, und beginnt auf Wunsch von vorn", () => {
     vi.useFakeTimers();
     try {
       const { store, pageID } = pageStore(["Eins"]);
       const stuck: boolean[] = [];
       let sent = 0, works = false;
-      const page: PageText = new PageText({ store, pageID, send: (p) => { sent++; if (!works) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined, stuck: (on) => void stuck.push(on) });
+      const page: PageText = new PageText({ store, pageID, send: (p) => { sent++; if (!works) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => ({ items: [], failed: false }), mentionLead: () => ({ symbol: "x" }), open: () => undefined, stuck: (on) => void stuck.push(on) });
       page.start();
       vi.advanceTimersByTime(60_000);
       expect([sent, stuck]).toEqual([5, [true]]);
