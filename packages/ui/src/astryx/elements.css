@@ -488,3 +488,13 @@
 .based-shape .based-shape-sheet { fill: var(--bg); }
 @media (hover: hover) { .based-offer:hover .based-shape svg { translate: 0 calc(var(--space-1) * -1); } }
 @media (prefers-reduced-motion: reduce) { .based-shape svg { transition: none; } }
+/* Fenster an der Auswahl: Ort und Höhe nennt die Fläche darunter. */
+.based-selection-panel { position: absolute; z-index: 3; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); width: min(24rem, calc(100% - var(--space-4) * 2)); transform: translateX(-50%); border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-float); outline: none; }
+.based-selection-panel > * { flex: none; }
+.based-selection-note { margin: 0; color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-leading); }
+.based-selection-panel > .based-selection-text { flex: 0 1 auto; min-height: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.based-selection-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.based-selection-keys { display: flex; align-items: center; gap: var(--space-1); margin: 0; color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-leading); }
+.based-selection-panel:focus-within > .based-selection-keys { visibility: hidden; }
+/* Auch am Tablet: Der Stift schreibt dort oft neben einer Tastatur. Am Telefon nicht. */
+:root[data-phone] .based-selection-keys { display: none; }

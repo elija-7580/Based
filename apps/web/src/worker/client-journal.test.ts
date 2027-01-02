@@ -216,6 +216,17 @@ it("rejects stale titles and an entire stale page or row edit before touching ot
   expect(await client.command({ op: "rename", id: page, title: "Fresh", expectedTitle: "Other" })).toBe(true);
 });
 
+it("keeps the newer name of a database when a stale one arrives, also without a name (#682)", async () => {
+  const { client } = setup();
+  await client.init({ device: "a" });
+  const plan = await client.command<string>({ op: "createDatabase", title: "Plan" });
+  const rename = (title: string, expectedTitle: string) => client.command<boolean>({ op: "rename", id: plan, title, expectedTitle });
+  expect(await rename("From the Mac", "Plan")).toBe(true);
+  expect(await rename("Plan 2027", "Plan")).toBe(false);
+  expect(await rename("", "From the Mac")).toBe(true);
+  expect(await rename("Plan 2027", "")).toBe(true);
+});
+
 it("creates a tracker row and both directions of a relation in one undoable step", async () => {
   const { client } = setup();
   await client.init({ device: "a" });
