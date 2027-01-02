@@ -3,15 +3,15 @@
 // Vorschläge im CRM bestätigen (#727): Geschrieben wird nur, was noch genau so gilt wie angezeigt. Jeder Fall in beiden
 // Datenformaten. Grundfälle: crm-suggestions.test.ts, zwei Geräte: apps/web/src/worker/crm-two-devices.test.ts
 import {
-  createDatabase, createMeeting, dbops, derivedID, isTrashed, makeBlock, MemoryPersistence, objectLink, parseObjectLink, plainText, putMarkdownBlocks, restorePages, sortKeys, trashPages, WorkspaceStore,
+  createDatabase, createMeeting, dbops, derivedID, isTrashed, makeBlock, MemoryPersistence, objectLink, parseObjectLink, plainText, restorePages, sortKeys, trashPages, WorkspaceStore,
 } from "@based/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  COMPANIES_BLOCK_ID, COMPANIES_DB_ID, createCompany, createPipeline, customersRequest, deals, evidenceFor, historyOf, link, LINKS_DB_ID, merge, overview, P, PEOPLE_DB_ID, relationsOf, saveDeal, unlink,
+  COMPANIES_BLOCK_ID, COMPANIES_DB_ID, createCompany, createPipeline, customersRequest, deals, evidenceFor, historyOf, merge, overview, P, PEOPLE_DB_ID, relationsOf, saveDeal, unlink,
   type ContactSuggestion, type CustomersQuery, type Encounter, type ReviewAction, type UnclearMatch,
 } from "../src/crm/index.js";
-import { decide, relationOf } from "../src/crm/decisions.js";
-import { postPageComment, WorkspaceTools } from "../src/index.js";
+import { decide } from "../src/crm/decisions.js";
+import { WorkspaceTools } from "../src/index.js";
 import { eventsInWindow } from "../src/calendar/ics.js";
 import { COMPANY, CONTACTS, LAST_MAIL, MEETING, NEWCOMER, PRIVATE, seedCompany, START_MS } from "./crm-company.js";
 
@@ -49,12 +49,6 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
   /** Eine zweite Firma mit derselben Domain. */
   const createTwin = () => dbops.addRow(store, store.blocks.get(overview(store).companies[0]!.id)!.parent.slice(2), { title: "Nordhafen Service", values: { [P.domain]: dbops.pv("text", COMPANY.domain) } })!;
   /** Dieselbe Beziehung zweimal, wie von zwei Geräten. */
-  function twins() {
-    const [a, b] = [person(CONTACTS.purchasing.email).id, person(CONTACTS.technology.email).id];
-    const first = link(store, { fromID: a, toID: b, type: "crmRelColleague" }) as { edgeID: string };
-    const second = dbops.addRow(store, LINKS_DB_ID, { title: "", values: { [P.from]: dbops.pv("relation", [b]), [P.to]: dbops.pv("relation", [a]), [P.kind]: dbops.pv("select", "crmRelColleague") } })!;
-    return { a, first: first.edgeID, second, left: () => relationsOf(store, a).map((r) => r.edgeID) };
-  }
   function pricedDeal() {
     const d = deal();
     dbops.setValue(store, d.rowID, d.currency, dbops.pv("text", "EUR"));
@@ -162,33 +156,6 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
       expect(apply(item)).toEqual({ id: d.rowID, existed: false });
       trashPages(store, [d.rowID]);
       expect(apply(item)).toEqual({ error: "removed" });
-    });
-  });
-
-  describe("Beziehung lösen (Befund 8)", () => {
-    it("ein leeres Doppel geht mit", () => {
-      const t = twins();
-      unlink(store, t.first);
-      expect(t.left()).toEqual([]);
-    });
-    it("ein Doppel mit Wert in einer eigenen Spalte bleibt", () => {
-      const t = twins(), column = dbops.addProperty(store, LINKS_DB_ID, "Quelle", "text")!;
-      dbops.setValue(store, t.second, column, dbops.pv("text", "Messe 2025"));
-      unlink(store, t.first);
-      expect(t.left()).toEqual([t.second]);
-    });
-    it("ein Doppel mit Seiteninhalt bleibt", () => {
-      const t = twins(), parent = "b:" + t.second;
-      store.transact("Notiz", (tx) => putMarkdownBlocks(store, tx, [{ type: "text", text: [{ t: "Kennengelernt auf der Messe", m: {} }], props: {}, children: [] }], parent, sortKeys(store, parent, { kind: "end" }, 1)));
-      unlink(store, t.first);
-      expect(t.left()).toEqual([t.second]);
-    });
-    it("ein Doppel mit Beleg aus einer anderen Quelle bleibt", () => {
-      const t = twins(), pair = relationOf(t.a, person(CONTACTS.technology.email).id);
-      decide(store, [pair], [event("Auftakt")], { target: t.first });
-      decide(store, [pair], [event("Messe")], { target: t.second });
-      unlink(store, t.first);
-      expect(t.left()).toEqual([t.second]);
     });
   });
 
@@ -366,22 +333,6 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
     });
   });
 
-  describe("Beim Lösen bleibt jede Zeile, auf der mehr steht (Nachprüfung 5)", () => {
-    it("ein zweites Ziel", () => {
-      const t = twins(), third = person(CONTACTS.management.email).id;
-      dbops.setValue(store, t.second, P.to, dbops.pv("relation", [t.a, third]));
-      unlink(store, t.first);
-      expect(t.left()).toEqual([t.second]);
-    });
-    it("ein Kommentar auf der Seite", () => {
-      const t = twins();
-      postPageComment(store, t.second, { author: "user", name: "Ada" } as never, "Wichtig für das nächste Gespräch");
-      expect(JSON.stringify([...store.blocks.values()])).toContain("Wichtig für das nächste");
-      unlink(store, t.first);
-      expect(t.left()).toEqual([t.second]);
-    });
-  });
-
   it("nach dem Löschen und neu Anlegen von Hand meldet die Wiederholung das Entfernte, nicht die neue Person (Nachprüfung 8)", () => {
     const [found] = review(LAST_MAIL).list, { id } = accept(found!) as { id: string };
     trashPages(store, [id]);
@@ -404,46 +355,8 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
   });
 
   describe("Nachprüfung der dritten Runde", () => {
-    const pairOf = (t: { first: string; second: string }) => [t.first, t.second].map((id) => isTrashed(store, id));
     const stageMail = (...who: { name: string; email: string }[]) => who.map(({ name, email }): Encounter => ({ name, email, title: "Angebot", atMs: START_MS, source: { kind: "mail", id: "thread-stufe" } }));
     const call = (title: string, attendees: string[]) => createMeeting(store, { parent: "w", title, info: { status: "ready", attendees } });
-
-    describe("Beim Lösen geht nur ein nachweislich leeres Doppel mit (P1)", () => {
-      it("zwei verschiedene Handnotizen in der auf Text umgestellten Spalte „Type“", () => {
-        const t = twins();
-        dbops.changePropertyType(store, LINKS_DB_ID, P.kind, "text");
-        dbops.setValue(store, t.first, P.kind, dbops.pv("text", "aus dem Studium"));
-        dbops.setValue(store, t.second, P.kind, dbops.pv("text", "vom Messestand"));
-        expect(t.left().sort()).toEqual([t.first, t.second].sort());
-        expect(unlink(store, t.first)).toBe(true);
-        expect(pairOf(t)).toEqual([true, false]);
-      });
-
-      it("dieselbe Notiz in der umgestellten Spalte", () => {
-        const t = twins();
-        dbops.changePropertyType(store, LINKS_DB_ID, P.kind, "text");
-        for (const id of [t.first, t.second]) dbops.setValue(store, id, P.kind, dbops.pv("text", "aus dem Studium"));
-        unlink(store, t.first);
-        expect(pairOf(t)).toEqual([true, false]);
-      });
-
-      it.each([
-        ["ein ausdrückliches Nein", "checkbox", dbops.pv("checkbox", false)], ["eine Null", "number", dbops.pv("number", 0)],
-        ["ein leerer Text", "text", dbops.pv("text", "")], ["eine unbekannte Wertart", "text", { later: { _0: null } } as never],
-      ] as const)("%s in einer weiteren Spalte", (_case, type, value) => {
-        const t = twins(), extra = dbops.addProperty(store, LINKS_DB_ID, "Extra", type)!;
-        store.transact("t", (tx) => tx.update(t.second, (b) => { b.values = { ...b.values, [extra]: value }; }));
-        unlink(store, t.first);
-        expect(pairOf(t)).toEqual([true, false]);
-      });
-
-      it("eine Art, die es in der Auswahl nicht gibt", () => {
-        const t = twins();
-        for (const id of [t.first, t.second]) dbops.setValue(store, id, P.kind, dbops.pv("select", "eigeneArt"));
-        unlink(store, t.first);
-        expect(pairOf(t)).toEqual([true, false]);
-      });
-    });
 
     describe("Der Beleg geht nur an die eine gemeinte Person (P2-a)", () => {
       it("zwei Kontakte mit dieser Adresse", () => {
@@ -456,7 +369,7 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
 
       it("eine inzwischen verbundene eigene Personen-Datenbank", () => {
         const [found] = review(LAST_MAIL).list, own = createDatabase(store, { parent: "w", title: "Meine Leute" }).databaseID;
-        const mail = dbops.addProperty(store, own, "email", "E-Mail")!;
+        const mail = dbops.addProperty(store, own, "E-Mail", "email")!;
         const row = dbops.addRow(store, own, { title: "Dana privat", values: { [mail]: dbops.pv("email", NEWCOMER.email) } })!;
         request({ op: "setPeopleSource", source: { databaseID: own, columns: { email: mail } } });
         const before = JSON.stringify(store.blocks.get(row));

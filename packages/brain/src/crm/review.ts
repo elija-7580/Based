@@ -149,9 +149,12 @@ export function review(store: WorkspaceStore, seen: readonly Encounter[], decide
   const peers = new Map<string, PersonItem>();
   const result: ReviewAction[] = [];
   const emitted = new Set<string>();
+  // Whose company a source speaks for: null once it names several, or someone who is not clear. No deal then.
+  const sourceCompany = new Map<string, string | null>();
   const matches = events.sort((a, b) => b.atMs - a.atMs).flatMap(event => {
     const email = normalizeEmail(event.email);
     const found = named(event.email);
+    if (found.length > 1) sourceCompany.set(sourceKey(event), null);
     if (email && found.length > 1 && !emitted.has(email) && !decided.has(["match", email], event)) {
       emitted.add(email);
       unclear.push({ ...from(event), reason: "person", candidates: found.map(({ id, name }) => ({ id, name })) });
@@ -161,7 +164,6 @@ export function review(store: WorkspaceStore, seen: readonly Encounter[], decide
   });
   if (!matches.length) return { actions: [], unclear: unclear.slice(0, max) };
   const companyIDs = new Set(matches.map(m => m.companyID));
-  const sourceCompany = new Map<string, string | null>();
   for (const { event, companyID } of matches) {
     const key = sourceKey(event);
     sourceCompany.set(key, sourceCompany.has(key) && sourceCompany.get(key) !== companyID ? null : companyID);

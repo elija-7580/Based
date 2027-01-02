@@ -223,7 +223,7 @@ describe("Privat und Team bleiben getrennt", () => {
 
   it("die eigene Personen-Datenbank wird nie mit dem CRM zusammengeführt", () => {
     const own = createDatabase(store, { parent: "w", title: "Meine Leute" }).databaseID;
-    const mail = dbops.addProperty(store, own, "email", "E-Mail")!;
+    const mail = dbops.addProperty(store, own, "E-Mail", "email")!;
     const row = addRow(store, own, { title: "Ada privat", values: { [mail]: dbops.pv("email", CONTACTS.purchasing.email) } })!;
     request({ op: "setPeopleSource", source: { databaseID: own, columns: { email: mail } } });
     const before = JSON.stringify(store.blocks.get(row));
@@ -248,7 +248,7 @@ describe("Dubletten", () => {
     expect(duplicatesOf(store, firm).map((c) => c.id)).toEqual([other]);
   });
 
-  it("dieselbe Beziehung zweimal erscheint einmal; eigene Notizen bleiben sichtbar, Lösen nimmt beide", () => {
+  it("dieselbe Beziehung zweimal erscheint einmal; eigene Notizen bleiben sichtbar, Lösen nimmt je Schritt eine Zeile", () => {
     const [a, b] = [person(CONTACTS.purchasing.email).id, person(CONTACTS.technology.email).id];
     request({ op: "link", fromID: a, toID: b, type: "crmRelColleague" });
     const row = (from: string, to: string, title = "") => addRow(store, LINKS_DB_ID, { title, values: { [P.from]: dbops.pv("relation", [from]), [P.to]: dbops.pv("relation", [to]), [P.kind]: dbops.pv("select", "crmRelColleague") } })!;
@@ -258,6 +258,8 @@ describe("Dubletten", () => {
     expect(relationsOf(store, a).map((r) => r.note).sort()).toEqual(["Aus dem Studium", "Seit 2025"]);
     unlink(store, relationsOf(store, a).find((r) => r.note === "Seit 2025")!.edgeID);
     expect(relationsOf(store, a).map((r) => r.note)).toEqual(["Aus dem Studium"]);
+    unlink(store, relationsOf(store, a)[0]!.edgeID);
+    expect(relationsOf(store, a).map((r) => r.note)).toEqual([undefined]);
   });
 });
 

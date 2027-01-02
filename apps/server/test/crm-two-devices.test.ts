@@ -4,8 +4,8 @@
 // Vorschläge und Verlauf im CRM von zwei Geräten zugleich, am echten Server (#727): Von Hand
 // Umgeschriebenes bleibt, ebenso eine Änderung an einem anderen Feld. Alle Fälle: apps/web/src/worker/crm-two-devices.test.ts.
 import { WorkspaceTools } from "@based/brain";
-import { customersRequest, deals, historyOf, createPipeline, saveDeal, type CustomersQuery, type Encounter, type ReviewAction } from "@based/brain/crm";
-import { canonicalStringify, WorkspaceStore as PinnedStore, type WorkspaceStore } from "@based/core";
+import { customersRequest, deals, historyOf, createPipeline, P, PEOPLE_DB_ID, saveDeal, type CustomersQuery, type Encounter, type ReviewAction } from "@based/brain/crm";
+import { canonicalStringify, createDatabase, dbops, WorkspaceStore as PinnedStore, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -74,5 +74,22 @@ describe.each([["Spalten als eigene Records", true], ["bisheriges Format", false
     expect(a.request({ op: "applySuggestion", item: item! })).toEqual({ id: made.rowID, existed: false });
     await settle();
     for (const d of [a, b]) expect(deals(d.store, START_MS)[0]!).toMatchObject({ stage: "Angebot", amount: 250 });
+  });
+
+  it("crm_save an einem privaten Kontakt ändert die freigegebene CRM-Zeile nicht, auch nicht in der Freigabe", async () => {
+    const store = app.sync.store, shared = "post@weide-labor.org";
+    const lea = dbops.addRow(store, PEOPLE_DB_ID, { title: "Lea", values: { [P.email]: dbops.pv("email", `Lea <${shared}>`), [P.phone]: dbops.pv("phone", "11111") } })!;
+    const own = createDatabase(store, { parent: "w", title: "Meine Leute" });
+    const email = dbops.addProperty(store, own.databaseID, "E-Mail", "email")!, phone = dbops.addProperty(store, own.databaseID, "Telefon", "phone")!;
+    customersRequest(store, { op: "setPeopleSource", source: { databaseID: own.databaseID, columns: { email, phone } } });
+    const secret = dbops.addRow(store, own.databaseID, { title: "Interner Name", values: { [email]: dbops.pv("email", shared) } })!;
+    const invite = app.share.createLink("invite", lea, "view", { kind: "owner" });
+    const { token } = app.share.acceptInvite(invite.secret!, "Gast");
+    const seen = () => JSON.stringify(app.share.snapshot(app.share.principal(token)!, app.sync).records);
+
+    new WorkspaceTools(store).callSync("crm_save", { kind: "person", name: "Interner Name", email: shared, phone: "33333" } as never);
+    expect(seen()).toContain("11111");
+    expect(seen()).not.toContain("33333");
+    expect(store.blocks.get(secret)?.values?.[phone]).toEqual(dbops.pv("phone", "33333"));
   });
 });

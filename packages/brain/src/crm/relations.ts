@@ -13,10 +13,10 @@
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
 import { historyOf } from "./history.js";
-import { canonicalStringify, meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { meetingTranscript, meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
-import { absorbDecisions, DECISION_TYPE, evidenceKeys, notedLines } from "./decisions.js";
+import { absorbDecisions, notedLines } from "./decisions.js";
 import {
   allPeople, companiesGone, COMPANIES_DB_ID, P, PEOPLE_BLOCK_ID, PEOPLE_DB_ID, RHYTHMS, bump, companyItem, dateMs, dateValue, hasSpace, isRow, listPipelines, liveCompanies, liveRows,
   peopleByEmail, personItem, pipelineBlocks, prop, putDatabase, pv, related, selected, textOf, toMs, view, type CompanyItem, type PersonItem,
@@ -85,17 +85,12 @@ function kindLabel(store: WorkspaceStore, kind: string | undefined, reversed: bo
  * denselben, ohne Richtung nur bei beidseitigen. Was eine eigene oder umbenannte Art bedeutet, weiß Based nicht. Eine solche Zeile
  * steht für sich und ist nie ein Doppel, ebenso eine ohne lesbare Art.
  */
-function edgeKey(store: WorkspaceStore, e: Block, { from = "", to = "", kind } = ends(e)): string {
+function edgeKey(store: WorkspaceStore, e: Block): string {
+  const { from = "", to = "", kind } = ends(e);
   const known = RELATION_TYPES.find((t) => t.id === kind);
   const column = store.databases.get(LINKS_DB_ID)?.properties.find((c) => c.id === P.kind);
   if (!known || column?.options?.find((o) => o.id === kind)?.name !== known.name) return e.id;
   return JSON.stringify([kind, ...(known.reverse ? [from, to] : [from, to].sort())]);
-}
-
-/** Der Titel als Notiz. `undefined`: Er trägt mehr als reinen Text (eine Erwähnung, ein Format, ein unbekanntes Feld). */
-function noteOf({ text }: Pick<Block, "text">): string | undefined {
-  const bare = !Array.isArray(text) || text.every(({ t, m, ...more }) => typeof t === "string" && !Object.keys({ ...m, ...more }).length);
-  return bare ? plainText(text ?? "") : undefined;
 }
 
 /**
@@ -153,7 +148,7 @@ export function link(store: WorkspaceStore, o: { fromID: string; toID: string; t
     return x.kind === type.id && ((x.from === fromID && x.to === toID) || (symmetric && x.from === toID && x.to === fromID));
   });
   if (existing) {
-    if (o.note?.trim() && noteOf(existing)?.trim() === "") dbops.setRowTitle(store, existing.id, o.note.trim());
+    if (o.note?.trim() && !plainText(existing.text ?? "").trim()) dbops.setRowTitle(store, existing.id, o.note.trim());
     return { edgeID: existing.id, existed: true };
   }
   ensureLinks(store);
@@ -162,47 +157,11 @@ export function link(store: WorkspaceStore, o: { fromID: string; toID: string; t
   return edgeID ? { edgeID, existed: false } : { error: "missing" };
 }
 
-/** Was jede Zeile hat. Titel und Zellen prüft `isBare` selbst. */
-const ROW_FIELDS: ReadonlySet<string> = new Set(["id", "type", "parent", "sk", "createdAt", "updatedAt", "createdBy", "updatedBy", "stamp", "text", "values"]);
-
-/**
- * Genau so gespeichert, wie `link` es schreibt: je Seite eine Person und eine Art aus der Auswahl, in Spalten, die noch ihren Typ
- * haben. Nur dann steht `edgeKey` für die ganze Zeile. In einer umgestellten Spalte steht vielleicht eine Notiz.
- */
-function isPlain(store: WorkspaceStore, e: Block): boolean {
-  const { from, to, kind } = ends(e), columns = store.databases.get(LINKS_DB_ID)?.properties ?? [];
-  const holds = (id: string, type: "relation" | "select", value: string | string[]) =>
-    columns.find((c) => c.id === id)?.type === type && canonicalStringify(e.values?.[id] ?? null) === canonicalStringify(pv(type, value));
-  return !!from && !!to && !!kind && holds(P.from, "relation", [from]) && holds(P.to, "relation", [to]) && holds(P.kind, "select", kind)
-    && !!columns.find((c) => c.id === P.kind)?.options?.some((o) => o.id === kind);
-}
-
-/**
- * Eine Zeile, die außer Kennung, Platz und Zeitstempeln genau das ist, was `link` anlegt: kein Titel, kein Wert in einer weiteren
- * Spalte (auch kein „Nein“ und keine 0, nur eine vergebene Nummer), kein Feld, das Based hier nicht schreibt, auch kein
- * unbekanntes. Und kein anderer Block nennt sie, also kein Seiteninhalt, kein Kommentar und kein Link. Nur ihre Belege zählen nicht.
- */
-function isBare(store: WorkspaceStore, e: Block): boolean {
-  const own = new Set<string>([P.from, P.to, P.kind]), id = e.id.toUpperCase();
-  const more = Object.entries(e).filter(([field, v]) => !ROW_FIELDS.has(field) && v !== undefined && !(field === "props" && !Object.keys(v as object).length));
-  const plain = e.type === "page" && isPlain(store, e) && !more.length && noteOf(e) === ""
-    && Object.entries(e.values ?? {}).every(([column, v]) => own.has(column) || v === undefined || Object.keys(v).join() === "uniqueID");
-  if (!plain) return false;
-  let named = false;
-  store.scanBlocks([e.id], (b) => { named ||= b.id !== e.id && b.type !== DECISION_TYPE && JSON.stringify(b).toUpperCase().includes(id); }, { ignoreCase: true });
-  return !named;
-}
-
-/**
- * Eine Beziehung lösen. Ein leeres Doppel von einem anderen Gerät stünde sonst gleich wieder da und geht mit. Eines mit
- * weiteren Personen, eigenem Inhalt, einer umgestellten Spalte, einem Kommentar oder einem Beleg aus einer anderen Quelle bleibt.
- */
+/** Genau die angezeigte Zeile lösen. Gibt es ein Doppel von einem anderen Gerät, steht es danach da und lässt sich ebenso lösen. */
 export function unlink(store: WorkspaceStore, edgeID: string): boolean {
   const e = store.blocks.get(edgeID);
   if (!isRow(e) || e.parent !== "d:" + LINKS_DB_ID) return false;
-  const key = edgeKey(store, e), twins = isPlain(store, e) ? edges(store).filter((x) => x.id !== edgeID && edgeKey(store, x) === key && isBare(store, x)) : [];
-  const mine = new Set(twins.length ? evidenceKeys(store, edgeID) : []);
-  trashPages(store, [edgeID, ...twins.map((x) => x.id).filter((id) => evidenceKeys(store, id).every((k) => mine.has(k)))]);
+  trashPages(store, [edgeID]);
   return true;
 }
 
@@ -525,16 +484,10 @@ export function duplicatesOf(store: WorkspaceStore, id: string): (PersonItem | C
 /** Spalten mit eigener Regel beim Zusammenführen: Archivzustand bleibt, Datum rückt vor, Domains und Personen kommen zusammen. */
 const OWN_RULES: ReadonlySet<string> = new Set([P.archived, P.last, P.lastContacted, P.domain, P.people]);
 
-/**
- * Dieselbe Beziehung stand an beiden Personen: Die behaltene Zeile übernimmt Notiz und Belege der anderen. `false`: Auf der anderen
- * steht mehr als das, oder die Notizen lassen sich nicht verbinden. Dann bleiben beide stehen.
- */
-function absorbEdge(store: WorkspaceStore, keepID: string, drop: Block): boolean {
-  const mine = noteOf(store.blocks.get(keepID)!)?.trim(), theirs = noteOf(drop)?.trim();
-  if (theirs === undefined || (theirs && mine === undefined) || !isBare(store, { ...drop, text: "" })) return false;
+/** Dieselbe Beziehung stand an beiden Personen: die Notiz der entfallenden Zeile bleibt erhalten. */
+function absorbEdge(store: WorkspaceStore, keepID: string, dropID: string) {
+  const mine = plainText(store.blocks.get(keepID)?.text ?? "").trim(), theirs = plainText(store.blocks.get(dropID)?.text ?? "").trim();
   if (theirs && theirs !== mine) dbops.setRowTitle(store, keepID, mine ? `${mine} · ${theirs}` : theirs);
-  absorbDecisions(store, keepID, drop.id);
-  return true;
 }
 
 /**
@@ -560,17 +513,23 @@ export function merge(store: WorkspaceStore, keepID: string, dropID: string): bo
     if (company) {
       for (const person of related(drop, P.people)) if (isRow(store.blocks.get(person))) setRelation(store, person, P.company, [keepID]);
     } else {
-      // Beziehungen umhängen; was dadurch doppelt oder zur Beziehung mit sich selbst würde, entfällt, wenn sonst nichts darauf steht.
-      const touches = (e: Block) => ends(e).from === dropID || ends(e).to === dropID;
-      const seen = new Map(edges(store).filter((e) => !touches(e)).map((e) => [edgeKey(store, e), e.id] as const));
-      for (const e of edges(store).filter(touches)) {
-        const x = ends(e), from = x.from === dropID ? keepID : x.from, to = x.to === dropID ? keepID : x.to;
-        const key = edgeKey(store, e, { from, to, kind: x.kind }), twin = seen.get(key);
-        if (from === to ? isBare(store, e) : twin && absorbEdge(store, twin, e)) {
+      // Beziehungen umhängen; was dadurch doppelt oder zur Beziehung mit sich selbst würde, entfällt.
+      const seen = new Map(edges(store).filter((e) => ends(e).from !== dropID && ends(e).to !== dropID).map((e) => { const x = ends(e); return [`${x.kind}|${x.from}|${x.to}`, e.id] as const; }));
+      for (const e of edges(store)) {
+        const x = ends(e);
+        if (x.from !== dropID && x.to !== dropID) continue;
+        const from = x.from === dropID ? keepID : x.from!, to = x.to === dropID ? keepID : x.to!;
+        const symmetric = !RELATION_TYPES.find((t) => t.id === x.kind)?.reverse;
+        const twin = seen.get(`${x.kind}|${from}|${to}`) ?? (symmetric ? seen.get(`${x.kind}|${to}|${from}`) : undefined);
+        if (from === to || twin) {
+          if (twin && from !== to) {
+            absorbEdge(store, twin, e.id);
+            absorbDecisions(store, twin, e.id);
+          }
           trashPages(store, [e.id]);
           continue;
         }
-        seen.set(key, twin ?? e.id);
+        seen.set(`${x.kind}|${from}|${to}`, e.id);
         if (x.from === dropID) setRelation(store, e.id, P.from, [keepID]);
         if (x.to === dropID) setRelation(store, e.id, P.to, [keepID]);
       }

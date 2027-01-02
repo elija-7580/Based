@@ -197,9 +197,6 @@ export function evidenceFor(store: WorkspaceStore, id: string, visible: readonly
   });
 }
 
-/** Aus welchen Quellen dieser Record übernommen wurde, als Prüfwerte. */
-export const evidenceKeys = (store: WorkspaceStore, id: string): string[] => all(store).flatMap(({ data }) => (data.target === id && data.source ? [data.key] : []));
-
 /** Beim Zusammenführen ziehen Belege und Entscheidungen mit um, damit nichts davon neu vorgeschlagen oder eingetragen wird. */
 export function absorbDecisions(store: WorkspaceStore, keepID: string, dropID: string) {
   const moving = all(store).filter(({ data }) => data.target === dropID || (data.about as readonly string[] | undefined)?.includes(dropID));

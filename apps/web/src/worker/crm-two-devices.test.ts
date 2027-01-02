@@ -4,7 +4,7 @@
 // Testserver ab. Entschiedenes gilt auf beiden, der Verlauf zeigt jede Quelle einmal, und keine Arbeit von Hand geht verloren.
 import { WorkspaceTools } from "@based/brain";
 import {
-  customersRequest, deals, duplicatesOf, evidenceFor, historyOf, overview, relationsOf, saveDeal, updateRecord, createPipeline,
+  customersRequest, deals, duplicatesOf, evidenceFor, historyOf, LINKS_DB_ID, overview, relationsOf, saveDeal, updateRecord, createPipeline,
   type ContactSuggestion, type CustomersQuery, type Encounter, type ReviewAction, type UnclearMatch,
 } from "@based/brain/crm";
 import { canonicalStringify, plainText, restorePages, trashPages, type Block, type WorkspaceStore } from "@based/core";
@@ -237,7 +237,8 @@ it("beide übernehmen dieselbe Person: nichts von Hand Gepflegtes geht verloren,
   }
 });
 
-it("dieselben Kollegen auf beiden Geräten verbunden: eine Beziehung", async () => {
+/** Auf beiden Geräten dieselben zwei verbunden: zwei Zeilen, eine Beziehung. */
+async function linkOnBoth() {
   const day = MEETING.filter((e) => e.atMs === START_MS && e.email !== NEWCOMER.email);
   for (const d of [b, a]) { d.request({ op: "applySuggestion", item: d.review(day).actions[0]! }); later(); }
   await settle();
@@ -245,11 +246,28 @@ it("dieselben Kollegen auf beiden Geräten verbunden: eine Beziehung", async () 
     expect(relationsOf(d.store, ada(d.store)).map((r) => r.name)).toEqual([CONTACTS.technology.name]);
     expect(d.review(day).actions).toEqual([]);
   }
-  // Das Doppel vom anderen Gerät hat denselben Beleg: Einmal lösen genügt.
+}
+
+it("dieselben Kollegen auf beiden Geräten verbunden: eine Beziehung, Lösen nimmt je Schritt eine Zeile", async () => {
+  await linkOnBoth();
+  for (const left of [1, 0]) {
+    later();
+    a.request({ op: "unlink", edgeID: relationsOf(a.store, ada(a.store))[0]!.edgeID });
+    await settle();
+    for (const d of [a, b]) expect(relationsOf(d.store, ada(d.store))).toHaveLength(left);
+  }
+});
+
+it.each([true, false])("ein Gerät löst die Beziehung, das andere schreibt zugleich an der zweiten Zeile: Der Text bleibt (eigene Records: %s)", async (propertyRecords) => {
+  await start({ propertyRecords });
+  await linkOnBoth();
+  const { edgeID } = relationsOf(a.store, ada(a.store))[0]!;
+  const second = b.store.children("d:" + LINKS_DB_ID).find((id) => id !== edgeID)!;
+  b.store.transact("Edit", (tx) => tx.update(second, (x) => { x.text = "Von Hand: aus dem Studium"; }));
   later();
-  a.request({ op: "unlink", edgeID: relationsOf(a.store, ada(a.store))[0]!.edgeID });
+  a.request({ op: "unlink", edgeID });
   await settle();
-  for (const d of [a, b]) expect(relationsOf(d.store, ada(d.store))).toEqual([]);
+  for (const d of [a, b]) expect(relationsOf(d.store, ada(d.store))).toMatchObject([{ edgeID: second, note: "Von Hand: aus dem Studium" }]);
 });
 
 const setups = [true, false].flatMap((propertyRecords) => [["A", "B"], ["B", "A"]].map((order) => ({ propertyRecords, order: order.join(" vor ") })));

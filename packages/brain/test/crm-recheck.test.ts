@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Strenge Regeln im CRM (#727), je Regel die gemeldeten Fälle und ihre Nachbarn, in beiden Datenformaten:
-// Gelöscht wird nur, was nachweislich leer ist. Bestätigt wird nur, was dieselbe Quelle heute noch genauso vorschlägt.
-// Personen und Firmen sucht überall dieselbe Suche. Weitere Fälle: crm-confirm.test.ts
-import { createDatabase, createMeeting, dbops, isTrashed, MemoryPersistence, plainText, trashPages, updateMeeting, WorkspaceStore } from "@based/core";
+// Bestätigt wird nur, was dieselbe Quelle heute noch genauso vorschlägt. Ohne Vorschlag gilt der genaue Treffer.
+// Weitere Fälle: crm-confirm.test.ts
+import { createDatabase, createMeeting, dbops, isTrashed, MemoryPersistence, trashPages, updateMeeting, WorkspaceStore } from "@based/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { listRecords, putRecord } from "../src/agents/records.js";
 import {
-  COMPANIES_BLOCK_ID, COMPANIES_DB_ID, createCompany, createContact, createPipeline, customersRequest, deals, evidenceFor, historyOf, link, LINKS_DB_ID, merge, noteInteraction, overview, P, PEOPLE_DB_ID, relationsOf, saveDeal,
+  COMPANIES_BLOCK_ID, createCompany, createContact, createPipeline, customersRequest, deals, evidenceFor, historyOf, link, LINKS_DB_ID, merge, overview, P, PEOPLE_DB_ID, relationsOf, saveDeal,
   timeline, unlink, updateRecord,
   type ContactSuggestion, type CustomersQuery, type Encounter, type ReviewAction, type UnclearMatch,
 } from "../src/crm/index.js";
+import { newID } from "../src/crm/customers.js";
+import { decide, relationOf } from "../src/crm/decisions.js";
 import { WorkspaceTools } from "../src/index.js";
 import { COMPANY, CONTACTS, LAST_MAIL, NEWCOMER, seedCompany, START_MS } from "./crm-company.js";
 
@@ -45,142 +48,54 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
     dbops.setValue(store, made.rowID, dbops.addProperty(store, pipeline.id, "Currency", "text")!, dbops.pv("text", "EUR"));
     return { pipeline, rowID: made.rowID, value: (id: string) => store.blocks.get(made.rowID)!.values?.[id] };
   }
+  /** Deine eigene Personen-Datenbank neben dem CRM. */
+  function ownPeople() {
+    const own = createDatabase(store, { parent: "w", title: "Meine Leute" });
+    const column = dbops.addProperty(store, own.databaseID, "E-Mail", "email")!, phone = dbops.addProperty(store, own.databaseID, "Telefon", "phone")!;
+    request({ op: "setPeopleSource", source: { databaseID: own.databaseID, columns: { email: column, phone } } });
+    const add = (title: string, email: string) => dbops.addRow(store, own.databaseID, { title, values: { [column]: dbops.pv("email", email) } })!;
+    return { ...own, column, add };
+  }
   const ownerColumn = (databaseID: string) => {
     const id = dbops.addProperty(store, databaseID, "Owner", "select")!;
     dbops.addOption(store, databaseID, id, "Jo");
     return id;
   };
   /** Zwei Zeilen zwischen denselben Personen, die zweite in Gegenrichtung. */
-  function pair(kind: string, second: { title?: string } = {}) {
+  function pair(kind: string) {
     const a = person(CONTACTS.purchasing.email).id, b = person(CONTACTS.technology.email).id;
     link(store, { fromID: a, toID: b, type: "crmRelKnows" });
     for (const r of relationsOf(store, a)) unlink(store, r.edgeID);
-    const row = (from: string, to: string, title = "") => dbops.addRow(store, LINKS_DB_ID, { title, values: { [P.from]: dbops.pv("relation", [from]), [P.to]: dbops.pv("relation", [to]), ...(kind ? { [P.kind]: dbops.pv("select", kind) } : {}) } })!;
-    return { a, b, first: row(a, b), second: row(b, a, second.title) };
+    const row = (from: string, to: string) => dbops.addRow(store, LINKS_DB_ID, { title: "", values: { [P.from]: dbops.pv("relation", [from]), [P.to]: dbops.pv("relation", [to]), ...(kind ? { [P.kind]: dbops.pv("select", kind) } : {}) } })!;
+    return { a, b, first: row(a, b), second: row(b, a) };
   }
   const gone = (t: { first: string; second: string }) => [t.first, t.second].map((id) => isTrashed(store, id));
-  const ownKind = (name: string) => dbops.addOption(store, LINKS_DB_ID, P.kind, name)!;
-  const pageRun = (id: string) => ({ t: "", m: {}, mention: { page: { _0: id } } });
-  const setRuns = (id: string, runs: unknown[]) => store.transact("t", (tx) => tx.update(id, (b) => { b.text = runs as never; }));
 
-  describe("Lösen und Zusammenführen entfernen nur, was nachweislich leer ist (1)", () => {
-    it("ein echtes Doppel einer bekannten beidseitigen Art geht weiterhin mit", () => {
-      const t = pair("crmRelColleague");
-      expect(unlink(store, t.first)).toBe(true);
-      expect(gone(t)).toEqual([true, true]);
+  describe("Dieselbe Beziehung erscheint einmal (1)", () => {
+    it.each([
+      ["eine beidseitige Art", "crmRelColleague", 1], ["eine gerichtete Art", "crmRelMentor", 2], ["eine eigene Art", "Betreut", 2], ["eine Zeile ohne Art", "", 2],
+    ] as const)("%s in beide Richtungen", (_case, kind, shown) => {
+      pair(""); // legt „Relationships“ an, damit es eigene Arten geben kann
+      const t = pair(kind === "Betreut" ? dbops.addOption(store, LINKS_DB_ID, P.kind, kind)! : kind);
+      expect(relationsOf(store, t.a).filter((r) => [t.first, t.second].includes(r.edgeID))).toHaveLength(shown);
     });
 
-    it("eine eigene Art „Betreut“ in beide Richtungen sind zwei Beziehungen", () => {
-      pair("crmRelColleague");
-      const t = pair(ownKind("Betreut"));
-      expect(relationsOf(store, t.a).map((r) => r.edgeID)).toEqual(expect.arrayContaining([t.first, t.second]));
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
-    });
-
-    it("dieselbe eigene Art zweimal in dieselbe Richtung ist auch kein Doppel", () => {
-      pair("crmRelColleague");
-      const t = pair(ownKind("Betreut"));
-      store.transact("t", (tx) => tx.update(t.second, (b) => { b.values = { ...b.values, ...store.blocks.get(t.first)!.values }; }));
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
-    });
-
-    it.each([["eine bekannte gerichtete Art", "crmRelMentor"], ["eine Zeile ohne Art", ""]])("%s in Gegenrichtung bleibt", (_case, kind) => {
-      const t = pair(kind);
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
-    });
-
-    it("eine umbenannte bekannte Auswahl gilt als eigene Art", () => {
+    it("eine umbenannte Auswahl gilt als eigene Art", () => {
       const t = pair("crmRelColleague");
       dbops.updateOption(store, LINKS_DB_ID, P.kind, "crmRelColleague", (o) => { o.name = "Betreut"; });
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
+      expect(relationsOf(store, t.a)).toHaveLength(2);
     });
 
-    it("ein Titel, der nur eine Seitenerwähnung trägt, ist nicht leer", () => {
-      const t = pair("crmRelColleague");
-      setRuns(t.second, [pageRun(t.a)]);
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
-    });
-
-    it("eine weitere Textspalte, die nur eine Erwähnung trägt, ist nicht leer", () => {
-      const t = pair("crmRelColleague"), extra = dbops.addProperty(store, LINKS_DB_ID, "Notiz", "text")!;
-      store.transact("t", (tx) => tx.update(t.second, (b) => { b.values = { ...b.values, [extra]: { text: { _0: [pageRun(t.a)] } } as never }; }));
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
-    });
-
-    it.each([["ein Symbol", { props: { icon: "🤝" } }], ["ein unbekanntes Feld", { later: { note: "x" } }]])("%s an der Zeile bleibt", (_case, more) => {
-      const t = pair("crmRelColleague");
-      store.transact("t", (tx) => tx.update(t.second, (b) => { Object.assign(b, more); }));
-      unlink(store, t.first);
-      expect(gone(t)).toEqual([true, false]);
-    });
-
-    describe("beim Zusammenführen zweier Personen", () => {
-      /** Zwei Personen mit je einer Beziehung zur selben dritten. */
-      function shared(kind: () => string) {
-        const t = pair("crmRelColleague"), c = person(CONTACTS.management.email).id, id = kind();
-        for (const r of [t.first, t.second]) unlink(store, r);
-        const row = (from: string) => dbops.addRow(store, LINKS_DB_ID, { title: "", values: { [P.from]: dbops.pv("relation", [from]), [P.to]: dbops.pv("relation", [c]), [P.kind]: dbops.pv("select", id) } })!;
-        return { keep: t.a, drop: t.b, first: row(t.a), second: row(t.b) };
-      }
-      const nowOf = (id: string) => JSON.stringify(store.blocks.get(id)!.values?.[P.from]);
-
-      it("ein leeres Doppel wird zusammengefasst", () => {
-        const t = shared(() => "crmRelColleague");
-        expect(merge(store, t.keep, t.drop)).toBeTruthy();
-        expect(gone(t)).toEqual([false, true]);
-      });
-
-      it("dieselbe eigene Art bleibt zweimal stehen und hängt an der behaltenen Person", () => {
-        const t = shared(() => ownKind("Betreut"));
-        merge(store, t.keep, t.drop);
-        expect(gone(t)).toEqual([false, false]);
-        expect(nowOf(t.second)).toContain(t.keep);
-      });
-
-      it.each([
-        ["ein Titel nur mit Erwähnung", (id: string, other: string) => setRuns(id, [pageRun(other)])],
-        ["ein unbekanntes Feld", (id: string) => store.transact("t", (tx) => tx.update(id, (b) => { Object.assign(b, { later: 1 }); }))],
-        ["ein Wert in einer weiteren Spalte", (id: string) => dbops.setValue(store, id, dbops.addProperty(store, LINKS_DB_ID, "Extra", "text")!, dbops.pv("text", "x"))],
-      ] as const)("%s geht dabei nicht verloren", (_case, change) => {
-        const t = shared(() => "crmRelColleague");
-        change(t.second, t.keep);
-        merge(store, t.keep, t.drop);
-        expect(gone(t)).toEqual([false, false]);
-        expect(nowOf(t.second)).toContain(t.keep);
-      });
-
-      it("trägt die behaltene Zeile nur eine Erwähnung, bleibt die Notiz der anderen in ihrer eigenen Zeile", () => {
-        const t = shared(() => "crmRelColleague");
-        const other = person(CONTACTS.management.email).id;
-        setRuns(t.first, [pageRun(other)]);
-        dbops.setRowTitle(store, t.second, "Von der Messe");
-        merge(store, t.keep, t.drop);
-        expect(gone(t)).toEqual([false, false]);
-        expect(JSON.stringify(store.blocks.get(t.first)!.text)).toContain(other);
-        expect(plainText(store.blocks.get(t.second)!.text)).toBe("Von der Messe");
-      });
-
-      it.each(["crmRelColleague", "crmRelReports"])("eine Beziehung zwischen den beiden geht nur, wenn sie leer ist: %s", (kind) => {
-        const t = pair(kind, { title: "Seit 2019" });
-        merge(store, t.a, t.b);
-        expect(gone(t)).toEqual([true, false]);
-      });
-    });
-
-    it("eine Notiz ersetzt beim erneuten Verbinden keine Erwähnung im Titel", () => {
-      const t = pair("crmRelColleague");
-      unlink(store, t.second);
-      const first = dbops.addRow(store, LINKS_DB_ID, { title: "", values: { [P.from]: dbops.pv("relation", [t.a]), [P.to]: dbops.pv("relation", [t.b]), [P.kind]: dbops.pv("select", "crmRelKnows") } })!;
-      setRuns(first, [pageRun(t.a)]);
-      const before = raw(first);
-      expect(link(store, { fromID: t.a, toID: t.b, type: "crmRelKnows", note: "Messe" })).toEqual({ edgeID: first, existed: true });
-      expect(raw(first)).toBe(before);
+    it("beim Zusammenführen zweier Personen ziehen Notiz und Beleg an die bleibende Zeile", () => {
+      const t = pair("crmRelKnows"), c = person(CONTACTS.management.email).id;
+      for (const id of [t.first, t.second]) unlink(store, id);
+      const row = (from: string, title: string) => dbops.addRow(store, LINKS_DB_ID, { title, values: { [P.from]: dbops.pv("relation", [from]), [P.to]: dbops.pv("relation", [c]), [P.kind]: dbops.pv("select", "crmRelKnows") } })!;
+      const first = row(t.a, "Messe"), second = row(t.b, "Studium"), source = { kind: "mail" as const, id: "mail-studium" };
+      decide(store, [relationOf(t.b, c)], [{ ...mail("Studium"), source }], { target: second });
+      merge(store, t.a, t.b);
+      expect(gone({ first, second })).toEqual([false, true]);
+      expect(relationsOf(store, t.a)).toMatchObject([{ edgeID: first, note: "Messe · Studium" }]);
+      expect(evidenceFor(store, first, [source])).toHaveLength(1);
     });
   });
 
@@ -336,13 +251,7 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
     });
   });
 
-  describe("Eine Suche für Personen und eine für Firmen (6)", () => {
-    function ownPeople() {
-      const own = createDatabase(store, { parent: "w", title: "Meine Leute" }), column = dbops.addProperty(store, own.databaseID, "email", "E-Mail")!;
-      request({ op: "setPeopleSource", source: { databaseID: own.databaseID, columns: { email: column } } });
-      const add = (title: string, email: string) => dbops.addRow(store, own.databaseID, { title, values: { [column]: dbops.pv("email", email) } })!;
-      return { ...own, add };
-    }
+  describe("Vorschläge suchen Personen auch in der eigenen Datenbank (6)", () => {
     const trashCompanies = () => trashPages(store, [COMPANIES_BLOCK_ID]);
     const companyOf = (id: string) => overview(store).people.find((p) => p.id === id)?.companyID;
 
@@ -377,26 +286,9 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
       expect(now.actions).toHaveLength(1);
     });
 
-    describe("gespeichert als „Dana <adresse>“", () => {
-      const rawContact = () => dbops.addRow(store, PEOPLE_DB_ID, { title: "Dana", values: { [P.email]: dbops.pv("email", `Dana <${NEWCOMER.email.toUpperCase()}>`) } })!;
-
-      it("legt keinen zweiten Kontakt an und schlägt niemanden vor", () => {
-        const id = rawContact();
-        expect(review(LAST_MAIL).list).toEqual([]);
-        expect(createContact(store, { name: "Dana Neu", email: NEWCOMER.email })).toEqual({ id, existed: true });
-      });
-
-      it("eine eingehende Mail vermerkt sich an diesem Kontakt", () => {
-        const id = rawContact();
-        expect(noteInteraction(store, { email: NEWCOMER.email, atMs: START_MS, sent: false })).toMatchObject({ contactID: id });
-      });
-
-      it("der Import erkennt ihn", () => {
-        rawContact();
-        const before = overview(store).people.length;
-        request({ op: "importContacts", rows: [{ name: "Dana Neu", email: NEWCOMER.email }] });
-        expect(overview(store).people).toHaveLength(before);
-      });
+    it("wer als „Dana <adresse>“ gespeichert ist, wird nicht noch einmal vorgeschlagen", () => {
+      dbops.addRow(store, PEOPLE_DB_ID, { title: "Dana", values: { [P.email]: dbops.pv("email", `Dana <${NEWCOMER.email.toUpperCase()}>`) } });
+      expect(review(LAST_MAIL).list).toEqual([]);
     });
 
     describe("„Companies“ liegt im Papierkorb", () => {
@@ -409,24 +301,144 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
         expect(companyOf(made.id)).toBeUndefined();
       });
 
-      it("Kontakt anlegen, ändern und eingehende Mail ebenso", () => {
-        trashCompanies();
-        const size = [...store.blocks.values()].filter((b) => b.parent === "d:" + COMPANIES_DB_ID).length;
-        const made = createContact(store, { name: "Dana Neu", email: NEWCOMER.email });
-        expect(companyOf(made.id)).toBeUndefined();
-        updateRecord(store, made.id, { email: "dana.zwei@nordhafen-optik.org" });
-        expect(companyOf(made.id)).toBeUndefined();
-        for (const sent of [true, false]) expect(noteInteraction(store, { email: `post.${sent}@nordhafen-optik.org`, atMs: START_MS, sent }).companyID).toBeUndefined();
-        request({ op: "importContacts", rows: [{ name: "Eva Import", email: "eva@nordhafen-optik.org" }, { name: "Jan Import", email: "jan@neue-firma.example" }] });
-        for (const email of ["eva@nordhafen-optik.org", "jan@neue-firma.example"]) expect(person(email).companyID).toBeUndefined();
-        expect([...store.blocks.values()].filter((b) => b.parent === "d:" + COMPANIES_DB_ID)).toHaveLength(size);
-      });
-
       it("ohne Papierkorb bleibt alles beim Alten", () => {
         const made = createContact(store, { name: "Dana Neu", email: NEWCOMER.email });
         expect(companyOf(made.id)).toBe(overview(store).companies[0]!.id);
         expect(createCompany(store, { domain: COMPANY.domain })).toMatchObject({ existed: true });
       });
+    });
+  });
+
+  describe("Direkt geschrieben wird an den genauen Treffer, wie auf main (Runde 6, 1)", () => {
+    const SHARED = "post@weide-labor.org";
+    const crmRow = (name: string, email: string, phone: string) => dbops.addRow(store, PEOPLE_DB_ID, { title: name, values: { [P.email]: dbops.pv("email", email), [P.phone]: dbops.pv("phone", phone) } })!;
+    const save = (name: string, phone: string) => new WorkspaceTools(store).callSync("crm_save", { kind: "person", name, email: SHARED, phone } as never).text;
+
+    it("crm_save ändert den privaten Kontakt, nicht die CRM-Zeile mit formatierter Adresse", () => {
+      const lea = crmRow("Lea", `Lea <${SHARED}>`, "11111"), own = ownPeople(), secret = own.add("Interner Name", SHARED), before = raw(lea);
+      save("Interner Name", "33333");
+      expect(raw(lea)).toBe(before);
+      expect(raw(secret)).toContain("33333");
+    });
+
+    it("crm_save ändert von zwei CRM-Zeilen die mit genau dieser Adresse", () => {
+      const lea = crmRow("Lea", `Lea <${SHARED}>`, "11111"), exact = crmRow("Mara", SHARED, "22222"), before = raw(lea);
+      save("Mara", "33333");
+      expect(raw(lea)).toBe(before);
+      expect(raw(exact)).toContain("33333");
+    });
+
+    it("ein Vorschlag schreibt nur bei genau einem Treffer über CRM und eigene Datenbank zusammen", () => {
+      const corrected = { email: `dana.neumann@${COMPANY.domain}` }, [found] = review(LAST_MAIL).list;
+      const row = crmRow("Dana", `Dana <${corrected.email}>`, "11111"), size = overview(store).people.length;
+      const own = ownPeople(), twin = own.add("Dana privat", corrected.email), before = [raw(row), raw(twin)];
+      expect(accept(found!, corrected)).toEqual(OUTDATED);
+      dbops.setValue(store, twin, own.column, null);
+      expect(accept(found!, corrected)).toEqual({ id: row, existed: true });
+      expect(raw(row)).toBe(before[0]);
+      expect(overview(store).people.filter((p) => !p.source)).toHaveLength(size);
+    });
+  });
+
+  describe("Lösen entfernt genau die angezeigte Zeile (Runde 6, 2 und 3)", () => {
+    it.each(["leer", "in einer Textzelle genannt"])("das Doppel bleibt, wird sichtbar und geht erst im zweiten Schritt: %s", (way) => {
+      const t = pair("crmRelKnows");
+      if (way !== "leer") {
+        const column = dbops.addProperty(store, LINKS_DB_ID, "Siehe", "text")!;
+        dbops.setValue(store, dbops.addRow(store, LINKS_DB_ID, { title: "Merkzettel" })!, column, dbops.pv("text", `based://page/${t.second.replaceAll("-", "")}`));
+      }
+      const shown = relationsOf(store, t.a);
+      expect(shown).toHaveLength(1);
+      expect(unlink(store, shown[0]!.edgeID)).toBe(true);
+      expect(gone(t).filter(Boolean)).toHaveLength(1);
+      const [next, ...more] = relationsOf(store, t.a);
+      expect(more).toEqual([]);
+      unlink(store, next!.edgeID);
+      expect(gone(t)).toEqual([true, true]);
+      expect(relationsOf(store, t.a)).toEqual([]);
+    });
+  });
+
+  describe("Ist ein Beteiligter unklar, gibt es aus dieser Quelle keinen Deal-Vorschlag (Runde 6, 4)", () => {
+    const OTHER = { name: "Nils Weide", email: "nils@weide-labor.org" };
+    /** Zwei Beteiligte verschiedener Firmen, je Firma ein offener Deal. */
+    function twoFirms() {
+      const first = deal(), firm = createCompany(store, { name: "Weide Labor", domain: "weide-labor.org" }).id;
+      const second = saveDeal(store, { pipelineID: first.pipeline.id, recordID: firm }, { title: "Proben", stage: "Anfrage", amount: 50 });
+      if ("error" in second) throw new Error(second.error);
+      const nils = createContact(store, { ...OTHER, companyID: firm }).id;
+      const seen = [CONTACTS.purchasing.email, OTHER.email].map((email): Encounter => ({ email, title: "Angebot", atMs: START_MS, source: { kind: "mail", id: "thread-vertrag" } }));
+      return { rowID: first.rowID, nils, seen };
+    }
+
+    it.each(["privat", "im CRM"])("die zweite Person steht %s noch einmal", (where) => {
+      const { rowID, seen } = twoFirms(), before = raw(rowID);
+      expect(review(seen)).toMatchObject({ actions: [], unclear: [] });
+      if (where === "privat") ownPeople().add("Nils privat", OTHER.email);
+      else dbops.addRow(store, PEOPLE_DB_ID, { title: "Nils doppelt", values: { [P.email]: dbops.pv("email", OTHER.email) } });
+      for (const order of [seen, [...seen].reverse()]) {
+        const now = review(order);
+        expect(now.actions).toEqual([]);
+        expect(now.unclear).toMatchObject([{ reason: "person", event: { email: OTHER.email } }]);
+      }
+      // Auch wenn die unklare Zuordnung schon abgelehnt ist
+      dismiss(review(seen).unclear[0]!);
+      expect(review(seen)).toMatchObject({ actions: [], unclear: [] });
+      expect(raw(rowID)).toBe(before);
+    });
+
+    it("wird die zweite Person nach der Vorschau unklar, schreibt die Übernahme nichts", () => {
+      const { rowID, nils, seen } = twoFirms(), firm = overview(store).people.find((p) => p.id === nils)!.companyID!;
+      updateRecord(store, nils, { companyID: person(CONTACTS.purchasing.email).companyID! });
+      updateRecord(store, nils, { email: `nils@${COMPANY.domain}` });
+      const same = seen.map((e) => (e.email === OTHER.email ? { ...e, email: `nils@${COMPANY.domain}` } : e));
+      const shown = review(same).actions.find((x) => x.deal)!, before = raw(rowID);
+      expect(shown.deal).toMatchObject({ rowID });
+      updateRecord(store, nils, { companyID: firm });
+      ownPeople().add("Nils privat", `nils@${COMPANY.domain}`);
+      expect(apply(shown)).toEqual(OUTDATED);
+      expect(raw(rowID)).toBe(before);
+    });
+  });
+
+  describe("Ein früheres Ergebnis gehört zu genau diesem Vorschlag (Runde 6, 5)", () => {
+    const LEON = { name: "Leon Weide", email: "leon@weide-labor.org" }, NATALIA = { name: "Natalia Weide", email: "natalia@weide-labor.org" };
+    const seen = thread(LEON, NATALIA);
+    const offers = () => [LEON, NATALIA].map(({ email }) => review(seen).list.find((x) => x.email === email)!);
+
+    it("die Korrektur auf Leons frühere Adresse meint die Person, die sie heute trägt", () => {
+      const [leon, natalia] = offers(), made = accept(leon!) as { id: string };
+      updateRecord(store, made.id, { email: "leon.neu@weide-labor.org" });
+      const id = createContact(store, { name: NATALIA.name, email: LEON.email }).id;
+      expect(accept(natalia!, { email: LEON.email })).toEqual({ id, existed: true });
+      // Leons Vorschlag meint weiterhin Leon, Natalias ihre Zeile, gleich welche Adresse dabei steht
+      expect(accept(leon!)).toEqual({ id: made.id, existed: true });
+      expect(accept(natalia!)).toEqual({ id, existed: true });
+    });
+
+    it("niemand trägt die frühere Adresse mehr: Natalia wird neu angelegt", () => {
+      const [leon, natalia] = offers(), made = accept(leon!) as { id: string };
+      updateRecord(store, made.id, { email: "leon.neu@weide-labor.org" });
+      const other = accept(natalia!, { email: LEON.email });
+      expect(other).toMatchObject({ existed: false });
+      expect(other.id).not.toBe(made.id);
+      expect(accept(leon!)).toEqual({ id: made.id, existed: true });
+    });
+
+    it("Natalias Ablehnung gilt trotz Leons früherer Annahme", () => {
+      const [leon, natalia] = offers();
+      accept(leon!);
+      expect(dismiss(natalia!)).toEqual({ dismissed: 1 });
+      expect(accept(natalia!, { email: LEON.email })).toEqual(OUTDATED);
+    });
+
+    it("liegen zu demselben Vorschlag Annahme und Ablehnung vor, gewinnt die Ablehnung", () => {
+      const [leon] = offers();
+      accept(leon!);
+      // So kommt die Ablehnung von einem anderen Gerät an: derselbe Prüfwert in einem eigenen Record
+      const [yes] = listRecords<{ key: string }>(store, "crmDecision");
+      store.transact("t", (tx) => putRecord(store, tx, "crmDecision", newID(), "", { v: 1, state: "dismissed", key: yes!.data.key }));
+      expect(accept(leon!)).toEqual(OUTDATED);
     });
   });
 
@@ -446,7 +458,7 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
   it("eine berichtigte Adresse ergibt einen Beleg je Quelle (8)", () => {
     const made = accept(review(LAST_MAIL).list[0]!, { email: "dana.richtig@nordhafen-optik.org" }) as { id: string };
     expect(evidenceFor(store, made.id, LAST_MAIL.map((e) => e.source!))).toHaveLength(1);
-    // Beide Adressen sind trotzdem entschieden
+    // Die vorgeschlagene Adresse ist entschieden, die berichtigte gehört jetzt dieser Person
     expect(review(LAST_MAIL).list).toEqual([]);
     expect(review(LAST_MAIL.map((e) => (e.email === NEWCOMER.email ? { ...e, email: "dana.richtig@nordhafen-optik.org" } : e))).list).toEqual([]);
   });

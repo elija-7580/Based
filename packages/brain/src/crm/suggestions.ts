@@ -5,7 +5,7 @@
 // review.ts Kollegen und Änderungen an Deals, decisions.ts merkt sich, was entschieden ist. Hier läuft nichts von selbst:
 // Übernommen wird, was ein Mensch bestätigt, und nur, solange der angezeigte Wert noch gilt.
 import { dbops, domainOfEmail, isCompanyDomain, isTrashed, normalizeEmail, type WorkspaceStore } from "@based/core";
-import { allPeople, companyItem, createContact, ensurePeopleColumns, ensureSpace, isRow, liveCompanies, peopleByEmail, updateRecord, type CompanyItem, type Created } from "./customers.js";
+import { allPeople, companiesGone, companyItem, createContact, ensurePeopleColumns, ensureSpace, isRow, liveCompanies, peopleByEmail, updateRecord, type CompanyItem, type Created } from "./customers.js";
 import { decide, decisionsIn, relationOf, type Decisions, type Subject } from "./decisions.js";
 import { ensureLinks, link, newcomers, reread, suggestContacts, SUGGESTIONS_MAX, type ContactSuggestion, type Encounter } from "./relations.js";
 import { dealNow, offeredNow, review, sourceKey, type ReviewAction, type UnclearMatch } from "./review.js";
@@ -50,10 +50,8 @@ export function openContacts(store: WorkspaceStore, seen: readonly Encounter[]):
 
 export const openSuggestions = (store: WorkspaceStore, seen: readonly Encounter[]): Suggestions => ({ list: openContacts(store, seen), ...review(store, seen, decisionsIn(store)) });
 
-/** Die Adressen, um die es geht: die eingetragene und die vorgeschlagene, wie sie an den Quellen steht. */
-const addressesOf = (email: string, sources: readonly Encounter[]): string[] =>
-  [...new Set([email, ...sources.map((s) => s.email)].flatMap((e) => normalizeEmail(e) ?? []))];
-const personSubjects = (email: string, sources: readonly Encounter[]): Subject[] => addressesOf(email, sources).map((e) => ["person", e] as const);
+/** Die vorgeschlagenen Adressen, wie sie an den Quellen stehen. Nur sie machen den Vorschlag aus, nicht eine beim Übernehmen berichtigte. */
+const addressesOf = (sources: readonly Encounter[]): string[] => [...new Set(sources.flatMap((s) => normalizeEmail(s.email) ?? []))];
 
 function subjectsOf(item: ReviewAction | UnclearMatch): Subject[] {
   if ("candidates" in item) return item.reason === "deal" ? item.candidates.flatMap(({ deal }) => (deal ? [["deal", deal.rowID, deal.field, deal.candidate] as const] : [])) : [["match", normalizeEmail(item.event.email) ?? ""]];
@@ -66,7 +64,7 @@ function subjectsOf(item: ReviewAction | UnclearMatch): Subject[] {
  * erkennen, darum geht es hier nicht um sie.
  */
 function contactNow(store: WorkspaceStore, sources: readonly Encounter[]): ContactSuggestion | undefined {
-  const [email, ...others] = addressesOf("", sources), asked = new Set(sources.map(sourceKey));
+  const [email, ...others] = addressesOf(sources), asked = new Set(sources.map(sourceKey));
   if (!email || others.length) return undefined;
   const now = newcomers(store, reread(store, sources)).list.find((c) => c.email === email);
   const offered = (now?.sources ?? []).filter((s) => asked.delete(sourceKey(s)));
@@ -96,13 +94,14 @@ export function dismissSuggestion(store: WorkspaceStore, item: ContactSuggestion
 }
 
 /**
- * Was zu einem Vorschlag schon entschieden ist. Übernommen: das vorhandene Ergebnis, oder dass es inzwischen entfernt ist.
- * Abgelehnt: Der Vorschlag gilt nicht mehr, auch wenn ihn noch jemand vor sich hat.
+ * Was zu genau diesem Vorschlag schon entschieden ist. Abgelehnt: Er gilt nicht mehr, auch wenn ihn noch jemand vor sich hat oder
+ * ein anderes Gerät ihn übernommen hat. Übernommen: das vorhandene Ergebnis, oder dass es inzwischen entfernt ist.
  */
 function settled(store: WorkspaceStore, decided: Decisions, subjects: readonly Subject[], events: readonly Encounter[]): Created | { error: "removed" | "outdated" } | undefined {
   const asked = subjects.flatMap((subject) => events.map((event) => [subject, event] as const));
+  if (asked.some(([subject, event]) => decided.dismissed(subject, event))) return { error: "outdated" };
   const targets = asked.flatMap(([subject, event]) => decided.targets(subject, event));
-  if (!targets.length) return asked.some(([subject, event]) => decided.dismissed(subject, event)) ? { error: "outdated" } : undefined;
+  if (!targets.length) return undefined;
   const id = targets.find((t) => isRow(store.blocks.get(t)) && !isTrashed(store, t));
   return id ? { id, existed: true } : { error: "removed" };
 }
@@ -128,12 +127,12 @@ export interface AcceptContact {
  * gemeinsamen Kennung gälte nur der spätere Stand, und was am anderen Gerät von Hand dazukam, wäre still weg.
  */
 export function acceptContact(store: WorkspaceStore, q: AcceptContact): Created | NotWritten | { error: "removed" | "outdated" } {
-  const email = normalizeEmail(q.email), given = (q.sources ?? []).filter((s) => s.source), subjects = personSubjects(q.email, given);
+  const email = normalizeEmail(q.email), given = (q.sources ?? []).filter((s) => s.source), subjects = addressesOf(given).map((e): Subject => ["person", e]);
   const before = settled(store, decisionsIn(store), subjects, given);
   if (before) return before;
   const now = given.length ? contactNow(store, given) : undefined, sources = now?.sources ?? [];
+  const known = given.length ? peopleByEmail(store).get(email ?? "") ?? [] : [];
   if (given.length) {
-    const known = peopleByEmail(store).get(email ?? "") ?? [];
     if (!now || known.length > 1 || known.some((p) => p.source) || (q.companyName !== undefined && q.companyName !== now.companyName)) return { error: "outdated" };
   }
   const firms = email ? firmsOf(companiesOf(store), email) : [];
@@ -145,7 +144,9 @@ export function acceptContact(store: WorkspaceStore, q: AcceptContact): Created 
     if (q.rhythm) ensurePeopleColumns(store);
   }
   const result = written(store, "Add suggested person", () => {
-    const made = createContact(store, { name: q.name, email: q.email, linkCompany: q.linkCompany && !chosen && firms.length < 2, ...(chosen ? { companyID: chosen } : {}) });
+    const made = known[0] ? { id: known[0].id, existed: true } : createContact(store, {
+      name: q.name, email: q.email, linkCompany: q.linkCompany && !chosen && firms.length < 2 && !companiesGone(store), searched: !!given.length, ...(chosen ? { companyID: chosen } : {}),
+    });
     if (!made.existed && q.rhythm) updateRecord(store, made.id, { rhythm: q.rhythm });
     if (sources.length) decide(store, subjects, sources, { target: made.id });
     return made;
