@@ -23,7 +23,7 @@ import type { MemoryRecord } from "../memory/suggestions.js";
 import { objectLinks } from "../domain/links.js";
 import { Permissions } from "./permissions.js";
 import { githubIssueRowID } from "./taskCreate.js";
-import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, compareStamps, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, ZERO_STAMP, type Tx, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -418,6 +418,8 @@ export class AgentStore {
     const { data } = this.task(id);
     const issue = data.githubIssue;
     if (!issue) throw new Error("No GitHub issue for this task.");
+    // Die Issue-Aktion kennt nur die GitHub-Revision. Erst „Mark complete“ bestätigt die delegierten Ergebnisse.
+    if (data.delegatedRunIDs?.length && (data.state !== "done" || !this.reconcileAcceptance(id, data))) return false;
     if (issue.state === "closed" || (data.state === "done" && (!requestClose || issue.closeRequestedFor === issue.updatedAt))) return false;
     this.store.transact("Complete GitHub task", (tx) => updateRecord<TaskData>(tx, TASK_TYPE, id, (d) => {
       d.state = "done";
@@ -502,6 +504,7 @@ export class AgentStore {
       throw new Error("That project is no longer available. Choose another project.");
     }
     const next = transition(t.data, event, this.store.now());
+    if (event.type === "answer" && next.acceptedResult) next.acceptedResult.runStamps = this.resultStamps(next);
     if (event.type === "retry" && next.serverRequest) next.serverRequest = makeRecordID();
     // Nur bei der Delegation aktivieren. Bereits fertige Aufträge lösen beim Einschalten keine Kosten aus.
     if (event.type === "executed" && next.state === "delegated" && t.data.projectID && next.projectID === t.data.projectID
@@ -533,7 +536,7 @@ export class AgentStore {
     if (this.store.isReadOnly) return;
     for (const id of this.store.rootIDs(TASK_TYPE)) {
       const t = getRecord<TaskData>(this.store, TASK_TYPE, id);
-      if (t?.data.delegatedRunIDs && (t.data.state === "delegated" || t.data.state === "question")) this.reconcileTask(id);
+      if (t?.data.delegatedRunIDs && (t.data.state === "delegated" || t.data.state === "question" || t.data.acceptedResult)) this.reconcileTask(id);
     }
   }
 
@@ -549,9 +552,46 @@ export class AgentStore {
     return this.evaluateReturn(id, task).event;
   }
 
+  /** Reihenfolge wie im Ergebnisschlüssel. Nachfragen und spätere Läufe gehören nicht zu dieser Übergabe. */
+  private resultStamps(task: TaskData) {
+    const ids = [task.runID, ...(task.delegatedRunIDs ?? [])];
+    return ids.map(id => (id && this.store.blocks.get(id)?.stamp) || ZERO_STAMP);
+  }
+
+  /** Gilt der Abschluss noch? Nur ein vollständiges anderes Ergebnis öffnet dieselbe Frage erneut. */
+  private reconcileAcceptance(id: string, task: TaskData): boolean {
+    const accepted = task.acceptedResult;
+    if (!accepted) return true;
+    const main = task.runID && this.run(task.runID);
+    if (!main || main.data.kind !== "main" || main.data.taskID !== id) return false;
+    const event = this.returnFor(id, task);
+    if (!event.question?.resultKey) return false;
+    if (event.question.resultKey === accepted.resultKey) return true;
+
+    // Beim Abgleich in Teilen kann die Abnahme vor den zugehörigen Läufen eintreffen.
+    // Ein älterer Zwischenstand darf die gültige Abnahme nicht überschreiben.
+    const stamps = this.resultStamps(task);
+    if (accepted.runStamps?.some((seen, i) => compareStamps(stamps[i] ?? ZERO_STAMP, seen) < 0)) return false;
+
+    // Die Abnahme entfällt. Es folgt nur die Rückgabe des vorhandenen Versuchs, kein neuer Plan.
+    const next = transition({ ...task, state: "delegated" }, event, this.store.now());
+    delete next.acceptedResult;
+    if (next.githubIssue) delete next.githubIssue.closeRequestedFor;
+    this.store.atomic("Review changed result", () => {
+      this.writeTask(id, next);
+      this.updateRun(main.id, { status: "needsYou", result: event.result });
+    }, { undoable: false });
+    return false;
+  }
+
   private reconcileTask(id: string) {
     const task = this.taskView(id)?.data;
-    if (!task?.delegatedRunIDs?.length || (task.state !== "delegated" && task.state !== "question")) return;
+    if (!task?.delegatedRunIDs?.length) return;
+    if (task.state === "done") {
+      this.reconcileAcceptance(id, task);
+      return;
+    }
+    if (task.state !== "delegated" && task.state !== "question") return;
     const event = this.returnFor(id, task);
     if (!sameReturn(task, event)) {
       this.apply(id, event);

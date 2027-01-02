@@ -11,7 +11,7 @@
 // Format im Store (ADR 0002: unbekannte Felder bleiben erhalten):
 //   { type: "agentTask", parent: "w", text: <Eingabe, gekürzt>, props: { task: TaskData } }
 import { z } from "zod";
-import { jsonValue } from "@based/core";
+import { jsonValue, schema, type Stamp } from "@based/core";
 import type { ValidPlan } from "./plan.js";
 import { TASK_STATES, type TaskState } from "./taskState.js";
 
@@ -75,6 +75,8 @@ export interface TaskData {
   applied?: string[];
   /** Konkrete Teilaufträge dieses Durchgangs, einschließlich aller Schritte gestarteter Pläne. */
   delegatedRunIDs?: string[];
+  /** Nur die ausdrücklich bestätigte Fassung. Frühere Abschlüsse ohne Kennung bleiben gültig. */
+  acceptedResult?: { resultKey: string; runStamps?: Stamp[] };
   /** Ein Prüfversuch je Delegation. Kein Modellaufruf ohne diesen Marker. */
   goalReview?: GoalReview;
   /** Nur beim Anlegen oder einem ausdrücklichen Neuversuch gesetzt. Dieser Auftrag gehört dem Server. */
@@ -125,6 +127,7 @@ export const taskData = z.looseObject({
   log: z.array(z.looseObject({ at: z.number(), text: z.string() })).default([]),
   plan: jsonValue.optional(),
   delegatedRunIDs: z.array(z.string()).optional(),
+  acceptedResult: z.looseObject({ resultKey: z.string(), runStamps: z.array(schema.stamp).optional() }).optional(),
 });
 
 /** Gespeicherten Auftrag lesen; Unbrauchbares → `undefined` (unbekannter Zustand einer neueren Version bleibt im Store). */
@@ -293,6 +296,7 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
           throw new Error("The result changed. Review the updated request.");
         }
         t.state = "done";
+        t.acceptedResult = { resultKey: event.resultKey };
         delete t.question;
         log(t, at, "Result accepted");
         break;
@@ -365,6 +369,7 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       break;
     case "undo":
       t.state = "undone";
+      delete t.acceptedResult;
       t.result = event.result;
       delete t.undo;
       log(t, at, event.result);

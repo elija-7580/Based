@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentStore, domain, localBackend, MAIN_AGENT_ID, ModelEngine, parsePlan, resultAcceptance, ScriptedEngine, TaskRunner, type RunData, type TaskData } from "../src/index.js";
+import { AgentStore, domain, InboxStore, localBackend, MAIN_AGENT_ID, ModelEngine, parsePlan, resultAcceptance, ScriptedEngine, TaskRunner, type RunData, type TaskData } from "../src/index.js";
 import { taskCard } from "../src/home/model.js";
 
 import { ScriptedProvider } from "./helpers.js";
@@ -13,9 +13,9 @@ const graph = { type: "plan_graph", title: "Website", nodes: [
   { id: "c", title: "Review", role: "reviewer", depends_on: ["a", "b"] },
 ] };
 
-function open(persistence = new MemoryPersistence()) {
-  let time = 1000;
-  const store = new WorkspaceStore({ node: "a", persistence, now: () => ++time });
+function open(persistence = new MemoryPersistence(), node = "a") {
+  let time = node === "a" ? 1000 : 2000;
+  const store = new WorkspaceStore({ node, persistence, now: () => ++time });
   const agents = new AgentStore(store);
   const runner = new TaskRunner({ backend: localBackend(agents), engine: () => { throw new Error("Unexpected model call."); } });
   return { store, agents, runner, persistence };
@@ -171,6 +171,177 @@ describe("Rückgabe an den Hauptagenten", () => {
   });
 });
 
+describe("Abnahme auf zwei Geräten", () => {
+  function pair(github = false) {
+    const a = start([spawn]), b = open(new MemoryPersistence(), "b");
+    const { id, step } = a;
+    // B schreibt zuletzt, auch wenn der Test in derselben Millisekunde läuft.
+    const now = Date.now();
+    a.store.clock.wallClock = () => now;
+    b.store.clock.wallClock = () => now + 1000;
+    if (github) a.store.transact("Issue", tx => tx.update(id, block => {
+      (block.props as { task: TaskData }).task.githubIssue = {
+        repo: "example/studio", number: 7, title: "Website", updatedAt: 42, receivedAt: 43, state: "open",
+      };
+    }));
+    a.agents.updateRun(step(0), { status: "done", result: "Draft A" });
+    b.store.applyRemote(a.store.allRecords());
+    const shown = resultAcceptance(a.task())!;
+    expect(resultAcceptance(b.agents.task(id).data)).toEqual(shown);
+    return { a, b, id, step: step(0), shown };
+  }
+
+  type Device = ReturnType<typeof open>;
+  function deliver(to: Device, records: ReturnType<WorkspaceStore["allRecords"]>) {
+    to.store.applyRemote(records);
+    to.agents.reconcileDelegations();
+    new InboxStore(to.store, to.agents).sync();
+  }
+
+  it.each(["A zuerst", "B zuerst", "gleichzeitig"])("öffnet nur die neue Frage und kommt zur Ruhe (%s)", async order => {
+    const { a, b, id, step, shown } = pair();
+    a.agents.updateRun(step, { result: "Draft B" });
+    const current = resultAcceptance(a.task())!;
+    expect(current.resultKey).not.toBe(shown.resultKey);
+    const inbox = new InboxStore(a.store, a.agents);
+    // Bei gleichzeitiger Korrektur erzeugen beide die Meldung unabhängig voneinander.
+    if (order !== "gleichzeitig") inbox.sync();
+    const notice = () => inbox.notifications().find(n => n.data.kind === "taskQuestion")?.id;
+    const initialID = notice();
+    await b.runner.answer(id, "Mark complete", shown);
+    expect(b.agents.task(id).data.state).toBe("done");
+    const fromA = a.store.allRecords(), fromB = b.store.allRecords();
+    if (order === "A zuerst") {
+      deliver(b, fromA);
+      deliver(a, b.store.allRecords());
+    } else {
+      deliver(a, fromB);
+      deliver(b, order === "gleichzeitig" ? fromA : a.store.allRecords());
+    }
+    const expectedID = initialID ?? notice();
+    for (const d of [a, b]) {
+      const task = d.agents.task(id).data;
+      expect(task.state).toBe("question");
+      expect(task.question?.resultKey).toBe(current.resultKey);
+      expect(task.question?.text).toContain("Draft B");
+      expect(d.agents.run(task.runID!)?.data).toMatchObject({ status: "needsYou", result: task.result });
+      expect(d.agents.tasks().filter(t => t.data.state === "question")).toHaveLength(1);
+      const received = new InboxStore(d.store, d.agents);
+      const questions = received.notifications().filter(n => n.data.kind === "taskQuestion");
+      expect(questions.map(n => n.id)).toEqual([expectedID]);
+      expect(questions[0]!.data.state).toBe("unseen");
+      const entries = domain.queryInbox(domain.inboxItems(d.store, Date.now())).items;
+      expect(entries.filter(item => item.kind === "question").map(item => item.sources.notificationIDs)).toEqual([[expectedID]]);
+      expect(received.suggestions().map(s => s.id).sort()).toEqual(inbox.suggestions().map(s => s.id).sort());
+    }
+    deliver(a, b.store.allRecords());
+    deliver(b, a.store.allRecords());
+    expect(a.task()).toEqual(b.agents.task(id).data);
+    for (const [d, other] of [[a, b], [b, a]] as const) {
+      const revision = d.store.revision;
+      deliver(d, fromA);
+      deliver(d, fromB);
+      deliver(d, other.store.allRecords());
+      expect(d.store.revision).toBe(revision);
+    }
+    await expect(a.runner.answer(id, "Mark complete", shown)).rejects.toThrow("changed");
+    await a.runner.answer(id, "Mark complete", resultAcceptance(a.task()));
+    deliver(b, a.store.allRecords());
+    expect(b.agents.task(id).data).toMatchObject({ state: "done", acceptedResult: { resultKey: current.resultKey } });
+  });
+
+  it("verwirft eine passende Abnahme nicht, wenn der Auftrag vor dem abgenommenen Schritt ankommt", async () => {
+    const { a, b, step, id } = pair();
+    b.agents.updateRun(step, { result: "Draft B" });
+    const current = resultAcceptance(b.agents.task(id).data);
+    await b.runner.answer(id, "Mark complete", current);
+    const records = b.store.allRecords();
+    deliver(a, records.filter(r => r.kind === "block" && r.data.id !== step));
+    deliver(a, records);
+    expect(a.task().state).toBe("done");
+    expect(a.main().status).toBe("done");
+  });
+
+  it.each(["Textende", "Versuch"])("erkennt die Änderung hinter derselben Vorschau nach Neustart (%s)", async change => {
+    const { a, b, id, step } = pair();
+    const prefix = "x".repeat(180);
+    a.agents.updateRun(step, { result: prefix + "A" });
+    b.store.applyRemote(a.store.allRecords());
+    const shown = resultAcceptance(a.task())!;
+    const preview = a.task().question!.text;
+    a.agents.updateRun(step, change === "Versuch" ? { retry: true, status: "done" } : { result: prefix + "B" });
+    await b.runner.answer(id, "Mark complete", shown);
+    b.store.applyRemote(a.store.allRecords());
+    const restarted = open(b.persistence, "b");
+    restarted.agents.reconcileDelegations();
+    const task = restarted.agents.task(id).data;
+    expect(task.question?.text).toBe(preview);
+    expect(task.question?.resultKey).not.toBe(shown.resultKey);
+    expect(task.acceptedResult).toBeUndefined();
+  });
+
+  it("behält einen Abschluss eines älteren Clients ohne Schlüssel auch nach Neustart", async () => {
+    const { a, b, id, step, shown } = pair();
+    a.agents.updateRun(step, { result: "Draft B" });
+    await b.runner.answer(id, "Mark complete", shown);
+    b.store.transact("Older client", tx => tx.update(id, block => {
+      delete (block.props as { task: TaskData }).task.acceptedResult;
+    }));
+    a.store.applyRemote(b.store.allRecords());
+    const reopened = open(a.persistence);
+    const revision = reopened.store.revision;
+    reopened.agents.snapshot();
+    reopened.agents.reconcileDelegations();
+    expect(reopened.agents.task(id).data.state).toBe("done");
+    expect(reopened.store.revision).toBe(revision);
+  });
+
+  it("lässt eine spätere Nachfrage und einen separaten Lauf mit derselben taskID getrennt", async () => {
+    const { a, b, id, step, shown } = pair();
+    await b.runner.answer(id, "Mark complete", shown);
+    const follow = b.agents.followUp(step, "Another version");
+    b.agents.updateRun(follow.id, { status: "done", result: "Another draft" });
+    b.agents.createRun({ kind: "subagent", taskID: id, title: "Separate", agentID: MAIN_AGENT_ID, status: "done" });
+    deliver(a, b.store.allRecords());
+    expect(a.task()).toMatchObject({ state: "done", delegatedRunIDs: [step] });
+    expect(a.main().status).toBe("done");
+    expect(b.agents.retryRun(step)?.data.status).toBe("done");
+  });
+
+  it.each([false, true])("completeIssue ersetzt keine Abnahme (Schließen auf GitHub: %s)", async requestClose => {
+    const { a, id, shown } = pair(true);
+    expect(a.agents.completeIssue(id, requestClose)).toBe(false);
+    expect(a.task().state).toBe("question");
+    expect(a.task().githubIssue?.closeRequestedFor).toBeUndefined();
+    await a.runner.answer(id, "Mark complete", shown);
+    expect(a.agents.completeIssue(id, requestClose)).toBe(requestClose);
+    expect(a.task().githubIssue?.closeRequestedFor).toBe(requestClose ? 42 : undefined);
+  });
+
+  it("completeIssue prüft die eingetroffene Abnahme sofort", async () => {
+    const { a, b, id, step, shown } = pair(true);
+    a.agents.updateRun(step, { result: "Draft B" });
+    await b.runner.answer(id, "Mark complete", shown);
+    a.store.applyRemote(b.store.allRecords());
+    expect(a.task().state).toBe("done");
+    expect(a.agents.completeIssue(id, true)).toBe(false);
+    expect(a.task().question?.text).toContain("Draft B");
+    expect(a.task().githubIssue?.closeRequestedFor).toBeUndefined();
+  });
+
+  it("übernimmt den Schließwunsch für ein altes Ergebnis nicht in die neue Abnahme", async () => {
+    const { a, b, id, step, shown } = pair(true);
+    a.agents.updateRun(step, { result: "Draft B" });
+    await b.runner.answer(id, "Mark complete", shown);
+    expect(b.agents.completeIssue(id, true)).toBe(true);
+    deliver(a, b.store.allRecords());
+    expect(a.task().githubIssue?.closeRequestedFor).toBeUndefined();
+    await a.runner.answer(id, "Mark complete", resultAcceptance(a.task()));
+    expect(a.task().state).toBe("done");
+    expect(a.task().githubIssue?.closeRequestedFor).toBeUndefined();
+  });
+});
+
 describe("Opt-in zur Ergebnisprüfung", () => {
   const text = JSON.stringify({ assessment: "Layout ready.", next: "Which photo should be used?" });
   const reviewer = (agents: AgentStore, provider: ScriptedProvider) => new TaskRunner({
@@ -269,6 +440,27 @@ describe("Opt-in zur Ergebnisprüfung", () => {
       expect(agents.task(s.id).data.state).toBe("done");
       expect(agents.task(s.id).data.log.filter(e => e.text === "Result accepted")).toHaveLength(1);
       expect(agents.runs().every(r => !r.data.grantedCall && !r.data.resume)).toBe(true);
+      expect(s.provider.seen).toHaveLength(mode === "off" ? 0 : 1);
+    });
+
+    it("hält die Abnahme bis zum nächsten Ergebnis und wiederholt keine Zielprüfung", async () => {
+      const s = await offered("Draft A");
+      await s.runner.answer(s.id, "Mark complete", s.shown());
+      const { agents, store } = open(s.persistence);
+      const before = store.revision;
+      agents.reconcileDelegations();
+      expect(store.revision).toBe(before);
+      expect(agents.task(s.id).data.state).toBe("done");
+      store.transact("Sync", tx => tx.update(s.step(0), b => {
+        (b.props as { run: RunData }).run.result = "Draft B";
+      }), { undoable: false });
+      agents.reconcileDelegations();
+      await reviewer(agents, s.provider).resume();
+      const task = agents.task(s.id).data;
+      expect(task.state).toBe("question");
+      expect(task.question?.text).toContain("Draft B");
+      expect(task.question?.text).not.toContain("Which photo");
+      expect(task.goalReview?.state).toBe(mode === "off" ? undefined : "manual");
       expect(s.provider.seen).toHaveLength(mode === "off" ? 0 : 1);
     });
   });
