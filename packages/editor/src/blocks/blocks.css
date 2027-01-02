@@ -234,7 +234,10 @@
 /* Titel als Geister-Knopf, aber in Seitenschrift und halbfett (öffnet das Board). */
 .bx2-board-title { display: inline-flex; min-width: 0; font-weight: 600; }
 .bx2-board-title button { font-weight: 600; }
-.bx2-board-tools { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.bx2-board-actions { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--space-1); margin-left: auto; }
+.bx2-board-open button { color: var(--muted); }
+.bx2-board-open button:hover { color: var(--ink); }
+.bx2-board-tools { display: inline-flex; align-items: center; gap: var(--space-1); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
 .bx2-board:hover .bx2-board-tools, .bx2-board:focus-within .bx2-board-tools, .bx2-board[data-locked] .bx2-board-tools, .bx2-board[data-entered] .bx2-board-tools { opacity: 1; }
 .bx2-board-frame { position: relative; display: flex; flex-direction: column; }
 /* Gesperrt: eine leere Fläche über dem Board fängt den Doppelklick; das Rad scrollt die Seite. */

@@ -138,7 +138,9 @@ export {
   completionOf, isCompleted, setCompleted, sortByHand, type Completion,
   nextRepeatDay, repeatProperty, setTaskRepeat, taskRepeat, TASK_REPEAT, TASK_REPEATS, type TaskRepeat,
 } from "./store/database-ops.js";
+export { PARENT_ITEM, setSubItems, SUB_ITEMS, subItemsOf, type SubItemsPair } from "./store/sub-items.js";
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
+export { discardedRow, discardRow, emptyInside, pointedAt, withoutRow } from "./store/discard.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
 export { applySnapshot, captureTemplate, deletePageTemplate, describeTemplate, PAGE_TEMPLATE_TYPE, parseSnapshot, previewSnapshot, putTemplate, savedAssets, savedSnapshot, savedTemplates, savePageTemplate, shareableSnapshot, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateEntryCount, templateFileRecord, templatesInFile, withAssets, type PreviewDatabase, type TemplateLine, type SavedTemplate, type TemplateDestination, type TemplatePreview, type TemplateSnapshot } from "./store/page-templates.js";
@@ -261,7 +263,7 @@ export {
   type Camera, type Point as BoardPoint, type Rect as BoardRect, type Size as BoardSize,
 } from "./whiteboard/viewport.js";
 export {
-  BoardIndex, connectorPoints, duplicateObjects, facingSide, FRAME_EDGE, FRAME_TITLE_HEIGHT, frontZs, HANDLES, handlePoint, hitHandle, hitsObject, hitTest, indexByID, isConnector, isShape,
+  BoardIndex, connectorPoints, duplicateObjects, facingSide, focusOrder, FRAME_EDGE, FRAME_TITLE_HEIGHT, frontZs, HANDLES, handlePoint, hitHandle, hitsObject, hitTest, indexByID, isConnector, isShape,
   MIN_OBJECT_SIZE, nudgeDelta, objectBounds, objectsInRect, readingOrder, resizeRect, scaleInto, selectionBounds, type Handle,
 } from "./whiteboard/geometry.js";
 export {

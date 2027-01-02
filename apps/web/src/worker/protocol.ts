@@ -138,8 +138,6 @@ export type Command =
   | { op: "pageAncestors"; id: string }
   /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
   | { op: "pageDeleted"; id: string }
-  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
-  | { op: "textArriving"; id: string }
   /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
   | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
@@ -250,6 +248,8 @@ export interface PageRecords {
   propertyRecords?: boolean;
   /** Die Zeilen kommen ohne ihren Inhalt (`rowContents` holt ihn). */
   flat?: boolean;
+  /** Der Text der Seite ist noch unterwegs (neues Gerät); danach gilt `pageChanges.waiting`. Ein älterer Store-Tab sagt nichts dazu. */
+  waiting?: boolean;
 }
 
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
@@ -351,7 +351,7 @@ export type Request =
   | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[] }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; /** Zu Zurückgeholtem der Stand vor dem Löschen. Gibt es den Record hier noch oder wieder, zählt er zu `expected`. */ restored?: WireRecord[]; /** Nimmt diese unberührte neue Zeile zurück: nur, wenn nirgends etwas auf sie zeigt */ discards?: string; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[]; /** Zu `seen`: dieselben Fassungen mit Record und Inhalt (`versionKey`) */ versions?: string[] }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
@@ -555,7 +555,7 @@ export type Event =
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
   /** `corrected`: gilt im Fenster auch gegen einen neueren Stempel, weil der Worker dessen Fassung nicht angenommen hat. */
-  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[] }
+  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[]; /** wie `PageRecords.waiting`; fehlt es, bleibt es, wie es war */ waiting?: boolean }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */
   | { type: "localModelProgress"; id: string; loaded: number; total: number; done?: boolean; error?: string }
   /**

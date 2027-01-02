@@ -13,6 +13,7 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fullShell } from "./full-shell.js";
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "test-token-0123456789";
@@ -101,6 +102,7 @@ let gate: Promise<void> | undefined, openGate = () => {};
 const closeGate = () => { gate = new Promise((r) => (openGate = () => { gate = undefined; r(); })); };
 async function device(type: BrowserType, name: string, baseURL: string, welcome = false): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await type.launchPersistentContext(join(root, name), { baseURL, viewport: { width: 1280, height: 820 }, ...(type.name() === "chromium" && process.env.BASED_CHROMIUM ? { executablePath: process.env.BASED_CHROMIUM } : {}) });
+  await fullShell(ctx);
   if (welcome) await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
   ctx.setDefaultTimeout(30_000);
   await ctx.routeWebSocket(/\/collab/, async (ws) => {
@@ -380,13 +382,16 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
       await ready(second.page);
       expect(await saved(first.page)).toEqual(onlyB);
       expect(await saved(second.page)).toEqual(onlyA);
-      // Nur den Abgleich von A zurückhalten. Die Web-App selbst bleibt für beide erreichbar.
-      const target = `${url}/**`;
-      await second.ctx.route(target, (route) => route.abort("internetdisconnected"));
+      // Nur A bleibt offline. `route` reicht dafür nicht: In WebKit sieht Playwright damit nichts mehr, sobald der Service
+      // Worker der App die Seite steuert (ab dem zweiten Start), und A wäre je nach Takt vor B am Server.
+      await second.ctx.setOffline(true);
       await startServer(port);
       await call(first.page, "syncNow");
       await expect.poll(onServer, { timeout: 30_000 }).toEqual(onlyB);
-      await second.ctx.unroute(target);
+      // Gegenprobe: Auch zum Abgleich aufgefordert, kommt A nicht durch.
+      await call(second.page, "syncNow").catch(() => undefined);
+      expect(await onServer()).toEqual(onlyB);
+      await second.ctx.setOffline(false);
       openGate();
       const both = ["North from A", "South from B"];
       await same(second.page, first.page);

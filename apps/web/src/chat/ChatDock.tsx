@@ -8,7 +8,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
 import { AgentButton } from "./AgentButton.js";
 import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
-import { mainInPanel, type PanelTarget } from "./panel.js";
+import { isChatKey, mainInPanel, takeEarlyPanel, type PanelTarget } from "./panel.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
 import { openOverlay } from "@based/ui/native";
 import { useRetry } from "../components/LoadProblem.js";
@@ -110,16 +110,22 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     const late = setTimeout(go, 1500), stop = controller.subscribe(() => { if (controller.getState().chatID) go(); });
     left = () => { clearTimeout(late); stop(); };
   }, [controller, history]);
-  useEffect(() => onOpenChatPanel((v, next) => {
-    if (phone) {
-      if (v && next?.projectID) history.navigate({ name: "chat", projectID: next.projectID });
-      else if (v && next?.main) history.navigate({ name: "chat", id: MAIN_CONVERSATION });
-      else if (v) toChat();
-      return;
-    }
-    if (next) setTarget(next);
-    setOpenSaved(v);
-  }), [setOpenSaved, phone, toChat, history]);
+  // Layout-Effekt wie bei der Taste unten: übernimmt im selben Commit von ChatDockLoading, was vor dem Laden verlangt wurde.
+  useLayoutEffect(() => {
+    const show = (v: boolean, next?: PanelTarget) => {
+      if (phone) {
+        if (v && next?.projectID) history.navigate({ name: "chat", projectID: next.projectID });
+        else if (v && next?.main) history.navigate({ name: "chat", id: MAIN_CONVERSATION });
+        else if (v) toChat();
+        return;
+      }
+      if (next) setTarget(next);
+      setOpenSaved(v);
+    };
+    const early = takeEarlyPanel();
+    if (early) show(true, early.target);
+    return onOpenChatPanel(show);
+  }, [setOpenSaved, phone, toChat, history]);
   // BSD-168: der AI-Knopf in der Kopfzeile zeigt, ob das Panel gerade sichtbar ist.
   useEffect(() => setChatPanelOpen(open && !onPage && !phone), [open, onPage, phone]);
 
@@ -130,9 +136,9 @@ function ChatDockContent({ client, history, route, homePage }: { client: StoreCl
     if (open && !target.projectID) carryChatContext(to, history.route);
     history.navigate(to, { then: () => setOpenSaved(false) });
   }, [target, controller, history, open, setOpenSaved]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "j" || e.defaultPrevented || composing(e)) return;
+      if (!isChatKey(e)) return;
       e.preventDefault();
       if (e.repeat) return;
       if (e.shiftKey && !phone) {

@@ -26,5 +26,6 @@ For current UI rules use [the element system](../design/elements.md). A proposed
 | [0017](0017-storage-and-sync-efficiency.md) | Speicher und Sync für große Workspaces: SQLite als eine Quelle, im Speicher nur Gerüst und Offenes (Schema v4); jedes Gerät hält alles offline; Protokoll v4 mit geordnetem Pull, kompakten Records und E2E-Umschlag; Server ohne Store im Speicher; Messungen in `spikes/storage-bench`. |
 | [0018](0018-agent-brain-recall.md) | *Vorgeschlagen:* Agent Brain über MCP – Erinnerungen als Zeilen, Relationen als Graph über vorhandene Kanten, kleiner Vektor-Index (Bits + int8, eine abgeleitete Datei), `recall` führt Wörter, Bedeutung und Nachbarn zusammen. |
 | [0019](0019-workspace-navigation.md) | *Vorgeschlagen* · Ein Arbeitsraum, sieben Bereiche. Bestehende Routen und persönliche Pins erhalten. |
+| [0020](0020-agent-result-review.md) | *Vorgeschlagen* · Unabhängige Prüfung für Projektpläne. Ein Urteil gilt für eine bestimmte Ergebnisfassung. Abnahme und Werkzeugfreigabe bleiben getrennt. |
 
 New decisions get the next number. A superseded ADR keeps its file and gets status "superseded by NNNN".

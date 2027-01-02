@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { allowedTargets, client, COMMANDS, MAX_MARKDOWN, mcpToken, parseTargets, serverURL } from "./api.js";
+import { allowedTargets, client, COMMANDS, hostOf, MAX_MARKDOWN, meantFor, parseTargets, serverURL, tokenFor } from "./api.js";
 
 const ext = globalThis.browser ?? globalThis.chrome;
-const { local } = ext.storage;
+// `session` liegt nur im Arbeitsspeicher: ein Token, das noch nicht gilt, kommt nie auf die Platte.
+const { local, session } = ext.storage;
 const $ = (id) => document.getElementById(id);
 const TARGET_NAMES = { inbox: "Inbox", page: "Page", database: "Database" };
 const CONTENT_NAMES = { selection: "Selected text", article: "Article", page: "Whole page" };
@@ -69,12 +70,15 @@ async function loadTargets(keep) {
   allowSave();
   if (kind === "inbox") return;
   const query = $("find").value.trim();
+  // Kennungen gelten nur auf ihrem Server: kommt die Antwort erst nach einem Wechsel, zählt sie nicht mehr.
+  const { server, token } = settings;
+  const current = () => settings.server === server && settings.token === token;
   try {
-    const { call } = client(settings);
+    const { call } = client({ server, token });
     const text = kind === "database" ? await call("list_databases", { limit: 200 })
       : query ? await call("search", { query, kind: "page", limit: 30 })
       : await call("list_pages", { limit: 100 });
-    if ($("kind").value !== kind || $("find").value.trim() !== query) return;
+    if (!current() || $("kind").value !== kind || $("find").value.trim() !== query) return;
     const found = parseTargets(text);
     const all = keep && !query && !found.some((t) => t.id === keep.id) ? [keep, ...found] : found;
     $("target").replaceChildren(...all.map((t) => option(t.id, t.name)));
@@ -84,7 +88,7 @@ async function loadTargets(keep) {
     if (pageError) say(pageError, true);
     else if (!done) say(all.length ? "" : query ? "No page found." : `No ${kind} in Based yet.`);
   } catch (e) {
-    if ($("kind").value === kind) say(e.message, true);
+    if (current() && $("kind").value === kind) say(e.message, true);
   }
 }
 
@@ -96,7 +100,10 @@ async function showUnsent() {
     name.className = "name";
     name.textContent = name.title = entry.clip.title;
     why.className = "hint";
-    why.textContent = entry.error ?? "Saving was interrupted.";
+    const elsewhere = entry.server !== settings.server, canInbox = settings.allowed?.includes("inbox");
+    why.textContent = !elsewhere ? entry.error ?? "Saving was interrupted."
+      : `${meantFor(entry.server)}. ` + (canInbox && settings.server ? `“Save to Inbox” sends it to ${hostOf(settings.server)}${entry.server ? " instead" : ""}.`
+        : entry.server ? "Connect to that server again to save it." : "Connect with a token that may use the Inbox to save it.");
     actions.className = "actions";
     const button = (text, style, message) => {
       const b = document.createElement("button");
@@ -116,8 +123,9 @@ async function showUnsent() {
       return b;
     };
     actions.append(button("Discard", "ghost", { type: "discard" }));
-    if (entry.target.kind !== "inbox" && settings.allowed?.includes("inbox")) actions.append(button("Save to Inbox", "", { type: "retry", toInbox: true }));
-    actions.append(button("Try again", "", { type: "retry" }));
+    // Seite und Datenbank gibt es nur auf dem Server, für den der Clip gedacht war; auf einem anderen bleibt der Eingang.
+    if (canInbox && (elsewhere || entry.target.kind !== "inbox")) actions.append(button("Save to Inbox", "", { type: "retry", toInbox: true, server: settings.server }));
+    if (!elsewhere) actions.append(button("Try again", "", { type: "retry" }));
     row.append(name, why, actions);
     return row;
   }));
@@ -125,19 +133,42 @@ async function showUnsent() {
 
 const originOf = (server) => { const url = new URL(server); return `${url.protocol}//${url.hostname}/*`; };
 
+/** Der jüngste Versuch zu verbinden. Antwortet ein älterer erst danach, zählt er nicht mehr. */
+let connecting;
+
+/** Was nicht verbunden ist, behält keinen Zugriff; der Host der bestehenden oder gerade entstehenden Verbindung schon. */
+async function giveBackAccess(server) {
+  if (![settings.server, connecting?.server].some((s) => s && originOf(s) === originOf(server))) await ext.permissions.remove({ origins: [originOf(server)] }).catch(() => false);
+}
+
+/** Ein gescheiterter Versuch hinterlässt weder Entwurf noch Zugriff; ein überholter ändert am jüngeren nichts. */
+async function connectFailed(attempt, error) {
+  const latest = connecting === attempt;
+  if (latest) {
+    connecting = undefined;
+    await session.remove("draft");
+  }
+  await giveBackAccess(attempt.server);
+  if (latest) say(error.message, true);
+}
+
 /** Prüft Adresse und Token am Server und merkt sich beides erst, wenn es passt. */
-async function connect({ server, token }) {
+async function connect(attempt) {
+  const { server, token } = attempt;
   say("Connecting…");
   const allowed = allowedTargets(await client({ server, token }).commands());
+  if (connecting !== attempt) return giveBackAccess(server);
   if (!allowed.length) throw new Error("This token may not add anything. Allow the commands listed above for at least one destination.");
   const before = settings.server;
-  settings = { ...settings, server, token, allowed, target: allowed.includes(settings.target?.kind) && before === server ? settings.target : { kind: allowed[0] } };
-  await local.set(settings);
-  await local.remove("draft");
+  // Adresse und Token wechseln zusammen und erst, wenn der neue Server geantwortet hat.
+  const next = { ...settings, server, token, allowed, target: allowed.includes(settings.target?.kind) && before === server ? settings.target : { kind: allowed[0] } };
+  await local.set(next);
+  settings = next;
+  await session.remove("draft");
   // Der alte Server braucht keinen Zugriff mehr.
-  if (before && originOf(before) !== originOf(server)) await ext.permissions.remove({ origins: [originOf(before)] }).catch(() => false);
+  if (before) await giveBackAccess(before);
   $("token").value = "";
-  await openClip();
+  await Promise.all([openClip(), showUnsent()]);
   if (!$("status").classList.contains("failed")) say("Connected.");
 }
 
@@ -152,20 +183,19 @@ async function openClip() {
 $("connect").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("connect-save").disabled = true;
-  let server;
+  let attempt;
   try {
-    server = serverURL($("server").value);
-    const token = !$("token").value.trim() && settings.token ? settings.token : mcpToken($("token").value);
+    const server = serverURL($("server").value);
+    const token = tokenFor($("token").value, server, settings);
     // Die Frage des Browsers kann dieses Popup schließen. Der Entwurf bringt das nächste Öffnen hierher zurück.
     // Ohne `await`: nur direkt nach dem Klick darf gefragt werden.
-    void local.set({ draft: { server, token } });
+    connecting = attempt = { server, token };
+    void session.set({ draft: attempt });
     if (!(await ext.permissions.request({ origins: [originOf(server)] }))) throw new Error("The clipper needs access to your server to save anything.");
-    await connect({ server, token });
+    await connect(attempt);
   } catch (e) {
-    await local.remove("draft");
-    // Was nicht verbunden ist, behält keinen Zugriff.
-    if (server && (!settings.server || originOf(server) !== originOf(settings.server))) await ext.permissions.remove({ origins: [originOf(server)] }).catch(() => false);
-    say(e.message, true);
+    if (attempt) await connectFailed(attempt, e);
+    else say(e.message, true);
   }
   $("connect-save").disabled = false;
 });
@@ -213,14 +243,18 @@ $("commands").append(...Object.entries(COMMANDS).flatMap(([kind, names]) => {
   return [term, list];
 }));
 
-const stored = await local.get(["server", "token", "target", "allowed", "draft"]);
-settings = Object.fromEntries(Object.entries(stored).filter(([key]) => key !== "draft"));
+settings = await local.get(["server", "token", "target", "allowed"]);
+const { draft } = await session.get("draft");
 [tab] = await ext.tabs.query({ active: true, currentWindow: true });
 await showUnsent();
-if (stored.draft && (await ext.permissions.contains({ origins: [originOf(stored.draft.server)] }))) {
+const draftAllowed = draft !== undefined && (await ext.permissions.contains({ origins: [originOf(draft.server)] }));
+// Die Frage des Browsers hat das Popup geschlossen und ist nicht mit Ja beantwortet: das Token vergessen.
+if (draft && !draftAllowed) await session.remove("draft");
+if (draftAllowed) {
   show(false);
-  $("server").value = stored.draft.server;
-  try { await connect(stored.draft); } catch (e) { await local.remove("draft"); say(e.message, true); }
+  $("server").value = draft.server;
+  connecting = draft;
+  try { await connect(draft); } catch (e) { await connectFailed(draft, e); }
 } else if (settings.server && settings.token) {
   await openClip();
   if (!$("save").disabled) $("save").focus();
