@@ -336,7 +336,8 @@ function OpenSession({ model, current, onUpdate, client, onNavigate }: { model: 
           options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
         <SwitchAgent onUpdate={onUpdate} key={current.id} model={model} from={current.id} cwd={current.cwd} />
       </div>
-      {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <TerminalView key={current.id} model={model} sessionId={current.id} /> : <Console items={s.items} running={running} />}
+      {/* Eigene Schlüssel: Mit dem des Eingabefelds darunter baute React die vorige Ansicht nicht ab, samt Verbindung. */}
+      {view==="changes" ? <Changes key={"changes:" + current.id} session={current} model={model}/> : view === "terminal" ? <TerminalView key={"terminal:" + current.id} model={model} sessionId={current.id} /> : <Console items={s.items} running={running} />}
       <Composer key={current.id} model={model} session={current} />
     </div>
   );

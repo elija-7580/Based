@@ -4,7 +4,7 @@
 // Steckplatz unter einer Datenbankzeile: gehört die Zeile zur Datenbank „Runs“, steht hier der Abschnitt „Run“
 // (team/RunRow.tsx). Dieser Teil liegt im Start-Paket und bleibt deshalb klein: der Abschnitt selbst hängt an Chat und
 // Agenten und wird erst für eine solche Zeile nachgeladen (BSD-595: die Beta lädt keinen Chat- oder Agenten-Code).
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { part, PartLoading, sidePart } from "../shell/part.js";
 import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import { ViewBoundary } from "../shell/ViewBoundary.js";
@@ -14,7 +14,7 @@ import type { StoreClient } from "../worker/client.js";
 
 const Body = sidePart("Run", () => import("./RunRow.js").then((m) => m.RunRowBody));
 
-const Lead = part(() => import("./RunRowBody.js").then((m) => m.RunBodyWithPages));
+const Pages = part(() => import("./RunRowBody.js").then((m) => m.RunPages));
 
 let client: StoreClient | undefined;
 /** In main.tsx: den Client bekannt machen (der Steckplatz bekommt nur die Zeile). */
@@ -51,8 +51,28 @@ export function RunBody({ rowID, readOnly, onOpenPage, children }: RunBodyProps)
   if (failed) return <>{children}</>;
   if (runID === undefined && c) return null;
   if (!c || !runID) return <>{children}</>;
-  // Ohne den Kopf des Laufs steht der Text der Seite trotzdem da.
-  return <ViewBoundary area="Run text" quiet idle={children}><Suspense fallback={<PartLoading />}><Lead client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage}>{children}</Lead></Suspense></ViewBoundary>;
+  return <RunText key={runID} client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage}>{children}</RunText>;
+}
+
+function Lost({ tell }: { tell: () => void }) {
+  useLayoutEffect(tell, [tell]);
+  return null;
+}
+
+/**
+ * Angelegte Seiten, darunter der Text. Der Text steht neben dem nachgeladenen Teil, nicht darin: Sonst baute jeder stille
+ * Versuch den Editor neu auf, und Getipptes ginge verloren. Kommt der Teil nicht an, steht der Text trotzdem da und bleibt.
+ */
+function RunText({ client: c, runID, readOnly, onOpenPage, children }: { client: StoreClient; runID: string } & Omit<RunBodyProps, "rowID">) {
+  const [follows, setFollows] = useState<boolean>();
+  const [lost, setLost] = useState(false);
+  const [tellLost] = useState(() => () => setLost(true));
+  return <>
+    <ViewBoundary area="Run text" quiet idle={<Lost tell={tellLost} />}>
+      <Suspense fallback={lost ? null : <PartLoading />}><Pages client={c} runID={runID} readOnly={readOnly} onOpenPage={onOpenPage} onText={setFollows} /></Suspense>
+    </ViewBoundary>
+    {lost || follows ? children : null}
+  </>;
 }
 
 /** Für Zeilen der Datenbank „Runs“: der Lauf dahinter. Für jede andere Zeile nichts. */
