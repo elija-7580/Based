@@ -3,7 +3,7 @@
 // lebt bis zum Loslassen nur hier als Vorschau; erst dann geht sie als ein Schritt in die Sitzung (ein Undo-Schritt,
 // ein Schreiben in den Store).
 import {
-  backZ, BoardIndex, boardPageCardID, boardSelectionText, centerOn, danglingConnectors, DEFAULT_CAMERA, duplicateObjects, encodeInk, fitCamera, focusOrder, frontZs, hitHandle, inkObjectGeometry, inkPointsOf, isConnector, isShape, nudgeDelta, objectBounds,
+  backZ, BoardIndex, boardPageCardID, boardSelectionText, outerConnectors, withInnerConnectors, centerOn, danglingConnectors, DEFAULT_CAMERA, duplicateObjects, encodeInk, fitCamera, focusOrder, frontZs, hitHandle, inkObjectGeometry, inkPointsOf, isConnector, isShape, nudgeDelta, objectBounds,
   objectsInRect, panBy, pointInPolygon, readingOrder, recognizeShape, rectContains, rectFromPoints, resizeRect, scaleInto, screenToWorld, selectionBounds, shareInside, simplifyInk, unionRect,
   toggleTask, visibleRect, worldRectToScreen, zoomByWheel, zoomStep, zoomTo,
   BOARD_FILL_COLORS, BOARD_HIGHLIGHT_COLORS, BOARD_HIGHLIGHT_WIDTHS, BOARD_PEN_WIDTHS, BOARD_STROKE_COLORS, boardFileParts, FILE_CARD_SIZE, IMAGE_MAX_SIDE, PDF_PAGE_WIDTH, PREVIEW_SIZES,
@@ -228,6 +228,11 @@ export const PDF_WIDTH = PDF_PAGE_WIDTH;
 export const PASTE_TEXT_MAX = 400;
 /** Größte Kante eines frisch abgelegten Bildes (Welt-px). */
 export const IMAGE_MAX = IMAGE_MAX_SIDE;
+
+/** „Clean up shapes“ lässt Kleineres Handschrift sein (Welt-px). */
+const CLEAN_MIN = 48;
+/** Die Seite aus „Turn into page“ geht mit dem Undo des Boards mit. */
+export interface BoardPageSteps { undone: (pageID: string) => void; redone: (pageID: string) => void }
 
 export class BoardController {
   camera: Camera;
@@ -666,8 +671,20 @@ export class BoardController {
     return true;
   }
 
-  undo() { if (this.session.undo()) this.announcement = "Undone"; this.changed(); }
-  redo() { if (this.session.redo()) this.announcement = "Redone"; this.changed(); }
+  undo() { this.step(() => this.session.undo(), "Undone"); }
+  redo() { this.step(() => this.session.redo(), "Redone"); }
+  /** Karten aus „Turn into page“: Verschwindet eine durch ⌘Z oder kommt sie durch ⇧⌘Z wieder, geht ihre Seite mit. */
+  private readonly madePages = new Map<string, { pageID: string; steps: BoardPageSteps }>();
+  private step(run: () => boolean, said: "Undone" | "Redone") {
+    const there = new Set([...this.madePages.keys()].filter((id) => this.session.get(id)));
+    if (run()) this.announcement = said;
+    for (const [card, { pageID, steps }] of this.madePages) {
+      const now = this.session.get(card) !== undefined;
+      if (said === "Undone" && there.has(card) && !now) steps.undone(pageID);
+      if (said === "Redone" && !there.has(card) && now) steps.redone(pageID);
+    }
+    this.changed();
+  }
 
   /** Neues Objekt in der Mitte der Fläche (Werkzeug per Tastatur: N bzw. R, dann Enter). */
   createAtCenter(tool: BoxTool): string | undefined {
@@ -833,6 +850,8 @@ export class BoardController {
       if (!shape) continue;
       // Ein Strich, der schon gerade ist, hat nur zwei Punkte: nichts aufzuräumen.
       if (shape.kind === "line" && points.length <= 2) continue;
+      // Kleine Kreise und Striche sind eher Buchstaben („o“, „l“) als Skizze.
+      if (Math.max(shape.bounds.w, shape.bounds.h) < CLEAN_MIN) continue;
       shapes.set(id, { kind: shape.kind, bounds: shape.bounds, from: points[0]!, to: points[points.length - 1]! });
     }
     this.shapesCache = { key, shapes };
@@ -876,7 +895,9 @@ export class BoardController {
   }
 
   /** Text der Auswahl in Leserichtung; leer bei bloßer Tinte (Handschrift liest hier niemand). */
-  get selectionText(): string { return boardSelectionText(this.session.objects, this.selection); }
+  get selectionText(): string { return boardSelectionText(this.session.objects, withInnerConnectors(this.session.objects, this.selection)); }
+  /** Liegt Handschrift in der Auswahl, die in `selectionText` fehlt? */
+  get selectionHasInk(): boolean { return [...this.selection].some((id) => this.session.get(id)?.kind === "ink"); }
 
   /** Lässt sich aus der Auswahl eine Seite machen? Gesperrtes bleibt liegen, eine einzelne Seitenkarte ist schon eine. */
   get canTurnIntoPage(): boolean {
@@ -886,21 +907,26 @@ export class BoardController {
   }
   /**
    * „Turn into page“: `make` legt die Seite mit dem Inhalt an, danach liegt an der Stelle der Auswahl ihre Karte. ⌘Z holt
-   * die Auswahl zurück; die Seite bleibt dabei als Unterseite bestehen.
+   * die Auswahl zurück, `steps` nimmt dann auch die Seite zurück. Verbindungen in der Auswahl ziehen mit um, solche nach
+   * außen hängen danach an der Karte.
    */
-  turnIntoPage(make: (ids: ReadonlySet<string>) => BoardSelectionPage | undefined): string | undefined {
+  turnIntoPage(make: (ids: ReadonlySet<string>) => BoardSelectionPage | undefined, steps?: BoardPageSteps): string | undefined {
     if (!this.canTurnIntoPage) return undefined;
-    const ids = new Set(this.withContents(this.free()));
+    const shapes = new Set(this.withContents(this.free()).filter((id) => !isConnector(this.session.get(id)!)));
+    const ids = withInnerConnectors(this.session.objects, shapes);
     const box = selectionBounds(this.session.objects, ids);
     const page = make(ids);
     if (!page || !box) return undefined;
     const card = boardPageCardID(page.pageID);
-    const gone = new Set([...ids, ...danglingConnectors(this.session.objects, ids)]);
+    const outer = outerConnectors(this.session.objects, ids), kept = new Set(outer.map((c) => c.id));
+    const gone = [...new Set([...ids, ...danglingConnectors(this.session.objects, ids)])].filter((id) => !kept.has(id));
     const z = frontZs(this.session.objects, 1)[0]!;
     this.session.apply((ops) => {
       for (const id of gone) ops.remove(id);
       ops.add({ id: card, kind: "page", z, x: Math.round(box.x + box.w / 2 - PAGE_CARD.w / 2), y: Math.round(box.y + box.h / 2 - PAGE_CARD.h / 2), ...PAGE_CARD, rot: 0, ref: page.pageID, text: page.title, style: { full: false } });
+      for (const c of outer) ops.patch(c.id, ids.has(c.from.id) ? { from: { id: card, side: "auto" } } : { to: { id: card, side: "auto" } });
     });
+    if (steps) this.madePages.set(card, { pageID: page.pageID, steps });
     this.select([card], { quiet: true });
     this.announcement = `Turned into the page “${page.title}”`;
     this.changed();

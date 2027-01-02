@@ -4,7 +4,7 @@
 // Markierter Text einer Seite im Chat daneben: Der Editor meldet, was markiert ist (packages/editor picked.ts), die Zeile
 // „Looking at“ nennt es, und mit der nächsten Nachricht geht der Wortlaut mit. „Ask in chat“ öffnet das Panel und stellt
 // den Cursor ins Eingabefeld. Am Telefon gibt es kein Panel, für Gäste keinen Chat: dort bleibt alles, wie es ist.
-import type { PickedText } from "@based/editor";
+import type { BoardAsk, PickedText } from "@based/editor";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { isGuest } from "../shell/guest.js";
@@ -30,7 +30,7 @@ export function useAskChat(pageID: string, client: StoreClient | undefined, aiOn
     setViewDetail("text", picked && markedContext({ id: pageID, title: client?.getState().titles.get(pageID) }, picked));
   }, [client, pageID]);
   /** „Ask“ auf einem Board: Die Auswahl gilt ab dem Klick, nicht schon ab dem Markieren. */
-  const onAskBoard = useCallback((picked: { blocks: string[]; text: string }) => {
+  const onAskBoard = useCallback((picked: BoardAsk) => {
     setViewDetail("text", markedBoardContext({ id: pageID, title: client?.getState().titles.get(pageID) }, picked));
     ask();
   }, [client, pageID]);

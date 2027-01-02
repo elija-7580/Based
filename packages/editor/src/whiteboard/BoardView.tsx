@@ -17,7 +17,7 @@ import { PASTE_TEXT_MAX } from "./controller.js";
 import { drawBoardObjects, drawBoardOverlay, drawLiveInk, drawMinimap, fillToken, highlightToken, penToken, readBoardTheme, type BoardTheme } from "./render.js";
 import { BoardSession } from "./session.js";
 import { boardCameras as cameras, COLOR_NAMES, EDIT_TYPE, fitLayers, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES, type InkPreset } from "./surface.js";
-import { boardSelectionActions, LassoMenu, placeLassoMenu, type BoardAsk } from "./LassoMenu.js";
+import { boardSelectionActions, LassoMenu, placeLassoMenu, type BoardAsk, type StepBoardPage } from "./LassoMenu.js";
 import "./board.css";
 
 export interface BoardViewProps {
@@ -43,6 +43,8 @@ export interface BoardViewProps {
   notify?: (text: string) => void;
   /** „Ask“ zur Auswahl: öffnet den Chat damit. Ohne fehlt der Eintrag. */
   onAsk?: ((ask: BoardAsk) => void) | undefined;
+  /** ⌘Z nach „Turn into page“ räumt auch die Seite weg (im ganzen Workspace, nicht nur in der Replik). */
+  stepPage?: StepBoardPage | undefined;
   /** Board mitten in einer Seite (Elija 18.11.): gesperrter Ausschnitt und Zugriff auf die Kamera zum Sperren. */
   embed?: BoardEmbed | undefined;
   /** Die Suche „Find in page“ der App: das Board zeichnet seinen Text auf eine Fläche, im DOM steht er nicht. */
@@ -69,7 +71,7 @@ interface FileHost {
   upload: ((file: File) => Promise<string>) | undefined; resolve: ((url: string, wanted?: () => boolean) => Promise<string>) | undefined; titles?: ReadonlyMap<string, string> | undefined;
   pickPage?: (() => Promise<string | undefined>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined;
   openPage?: ((pageID: string) => void) | undefined;
-  ask?: ((ask: BoardAsk) => void) | undefined;
+  ask?: ((ask: BoardAsk) => void) | undefined; stepPage?: StepBoardPage | undefined;
   keepOpen?: (() => () => void) | undefined; notify?: ((text: string) => void) | undefined;
   /** Dateien auf ein Board legen, das gerade nicht mehr offen ist. */
   late?: (files: BoardFile[], at: Point | undefined, view: { camera: Camera; viewport: { w: number; h: number } }) => string[];
@@ -207,7 +209,7 @@ const modKey = (key: string) => (isApple() ? `⌘${key}` : `Ctrl+${key}`);
 /** Safari meldet Pinch als eigene Gesten-Ereignisse (kein Strg+Rad). */
 interface GestureEvent extends UIEvent { scale: number; clientX: number; clientY: number }
 
-export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, onAsk, embed, bindFind }: BoardViewProps) {
+export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, onAsk, stepPage, embed, bindFind }: BoardViewProps) {
   const embedCamera = useRef(embed?.camera);
   embedCamera.current = embed?.camera;
   const openPage = useRef(onOpenPage);
@@ -223,7 +225,7 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
     } finally { controller.destroy(); session.destroy(); }
   };
   const host = useRef<FileHost>({ upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage });
-  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, ask: onAsk, keepOpen, notify, late };
+  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, ask: onAsk, stepPage, keepOpen, notify, late };
   useEffect(() => {
     const session = new BoardSession(store, pageID);
     const controller = new BoardController(session, {
@@ -645,7 +647,7 @@ function BoardSurface({ store, ctl, host, pageID, titles }: { store: WorkspaceSt
 
   /** Was mit der Auswahl geht (BSD-268): nach dem Lasso als Leiste, sonst im Rechtsklick-Menü. */
   const selectionActions = () => boardSelectionActions(ctl, {
-    store, pageID, pickPage: host.current.pickPage, titleOf: (id) => host.current.titles?.get(id), onAsk: host.current.ask, focus: () => root.current?.focus({ preventScroll: true }),
+    store, pageID, pickPage: host.current.pickPage, titleOf: (id) => host.current.titles?.get(id), onAsk: host.current.ask, stepPage: host.current.stepPage, focus: () => root.current?.focus({ preventScroll: true }),
   });
   const openPageOf = (id: string) => host.current.openPage?.(id);
   // Rechtsklick: Based-Menü mit den Befehlen für die Auswahl (nie das Systemmenü).

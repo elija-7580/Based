@@ -4,10 +4,11 @@
 // BSD-268 (Whiteboard 6): das Menü zum Lasso – aufräumen, Seite daraus machen, Seite verknüpfen. Ohne Handschrifterkennung.
 import { describe, expect, it } from "vitest";
 import {
-  boardObjectsOf, boardObjectToBlock, boardPagesWithoutCard, createBoardPage, inkPointsOf, insertPageFromBoard, isBoardPage, MemoryPersistence, parseWBObject, plainText, WorkspaceStore,
+  boardObjectsOf, boardObjectToBlock, boardPagesWithoutCard, createBoardPage, inkPointsOf, insertPageFromBoard, isBoardPage, MemoryPersistence, parseWBObject, plainText, trashPages, WorkspaceStore,
   type WBObject, type WBShape,
 } from "@based/core";
 import { BoardController } from "../src/whiteboard/controller.js";
+import { boardSelectionActions, type StepBoardPage } from "../src/whiteboard/LassoMenu.js";
 import { BoardSession } from "../src/whiteboard/session.js";
 
 type Pt = [number, number];
@@ -81,6 +82,14 @@ describe("Clean up shapes", () => {
     expect([...session.objects.map((o) => o.id)].sort()).toEqual([...ids].sort());
   });
 
+  it("lässt kleine runde Buchstaben Handschrift sein", () => {
+    const { ctl, draw, lasso } = setup();
+    for (const r of [10, 14, 20]) draw(ring(100 + r * 6, 200, r));
+    lasso(40, 40, 500, 400);
+    expect(ctl.selection.size).toBe(3);
+    expect(ctl.canCleanUp).toBe(false);
+  });
+
   it("lässt Handschrift, Textmarker und Gesperrtes in Ruhe", () => {
     const { ctl, session, draw, lasso } = setup();
     draw(scribble(100, 200));
@@ -131,15 +140,68 @@ describe("Turn into page", () => {
     expect(session.get(card)).toBeUndefined();
   });
 
-  it("verbundene Zettel ziehen samt Verbindung auf das Board der Seite", () => {
-    const k = parseWBObject({ id: "k", kind: "connector", from: { id: "a" }, to: { id: "b" }, label: "then", z: "a2" })!;
-    const { store, ctl, session, make } = setup([note("a", 100, 100, "Draft"), note("b", 300, 100, "Review", "a1"), k]);
-    ctl.selectAll();
-    const sub = (session.get(ctl.turnIntoPage(make)!) as WBShape).ref!;
-    expect(plainText(store.blocks.get(sub)!.text)).toBe("Draft");
-    const inner = boardObjectsOf(store, store.children("b:" + sub)[0]!);
-    expect(inner.map((o) => o.kind).sort()).toEqual(["connector", "note", "note"]);
-    expect(session.objects).toHaveLength(1);
+  const link = (id: string, from: string, to: string, label?: string, z = "b0") => parseWBObject({ id, kind: "connector", from: { id: from }, to: { id: to }, ...(label ? { label } : {}), z })!;
+  const pageOf = (w: ReturnType<typeof setup>, card: string) => (w.session.get(card) as WBShape).ref!;
+  const innerOf = (w: ReturnType<typeof setup>, card: string) => boardObjectsOf(w.store, w.store.children("b:" + pageOf(w, card)).find((id) => isBoardPage(w.store.blocks.get(id)))!);
+
+  it("mit dem Lasso umkreiste Zettel ziehen samt Verbindung und Beschriftung auf das Board der Seite", () => {
+    const w = setup([note("a", 100, 100, "Draft"), note("b", 300, 100, "Review", "a1"), link("k", "a", "b", "then approve")]);
+    w.lasso(40, 40, 460, 300);
+    expect([...w.ctl.selection].sort()).toEqual(["a", "b"]);
+    expect(w.ctl.selectionText).toContain("then approve");
+    const card = w.ctl.turnIntoPage(w.make)!;
+    expect(plainText(w.store.blocks.get(pageOf(w, card))!.text)).toBe("Draft");
+    const inner = innerOf(w, card);
+    expect(inner.filter((o) => o.kind === "note").map((o) => (o as WBShape).text).sort()).toEqual(["Draft", "Review"]);
+    expect(inner.find((o) => o.kind === "connector")).toMatchObject({ label: "then approve" });
+    expect(w.session.objects).toHaveLength(1);
+    w.ctl.undo();
+    expect(w.session.objects.map((o) => o.id).sort()).toEqual(["a", "b", "k"]);
+  });
+
+  it("ein Frame nimmt Inhalt und Verbindungen mit; Gesperrtes darin bleibt samt Verbindung dazu auf dem Board", () => {
+    const frame = parseWBObject({ id: "f", kind: "frame", x: 50, y: 50, w: 600, h: 300, z: "Zz", text: "Flow" })!;
+    const w = setup([frame, note("a", 100, 100, "Draft"), note("b", 300, 100, "Review", "a1"), note("pin", 500, 100, "Fixed", "a2", { style: { pin: true } }), link("k", "a", "b", "then approve"), link("p", "b", "pin", "see", "b1")]);
+    w.ctl.showFound("f");
+    const card = w.ctl.turnIntoPage(w.make)!;
+    expect(innerOf(w, card).filter((o) => o.kind === "connector").map((o) => (o as { label?: string }).label)).toEqual(["then approve"]);
+    expect(w.session.objects.map((o) => o.id).sort()).toEqual([card, "p", "pin"].sort());
+    expect(w.session.get("p")).toMatchObject({ from: { id: card }, to: { id: "pin" }, label: "see" });
+  });
+
+  it("Verbindungen nach außen hängen danach an der Karte, auch in Gegenrichtung", () => {
+    const w = setup([note("a", 100, 100, "Draft"), note("out", 700, 500, "Ship", "a1"), link("k", "a", "out", "later"), link("m", "out", "a", "back", "b1")]);
+    w.lasso(40, 40, 260, 260);
+    expect([...w.ctl.selection]).toEqual(["a"]);
+    const card = w.ctl.turnIntoPage(w.make)!;
+    expect(w.session.get("k")).toMatchObject({ from: { id: card }, to: { id: "out" }, label: "later" });
+    expect(w.session.get("m")).toMatchObject({ from: { id: "out" }, to: { id: card }, label: "back" });
+    w.ctl.undo();
+    expect(w.session.get("k")).toMatchObject({ from: { id: "a" }, to: { id: "out" } });
+  });
+
+  it("Gesperrtes bleibt bei „alles auswählen“ liegen, auch eine Verbindung dazwischen", () => {
+    const pin = { style: { pin: true } };
+    const w = setup([note("a", 100, 100, "Move"), note("p", 300, 100, "Keep", "a1", pin), note("q", 500, 100, "Too", "a2", pin), link("k", "p", "q", "stay")]);
+    w.ctl.selectAll();
+    const card = w.ctl.turnIntoPage(w.make)!;
+    expect(w.session.objects.map((o) => o.id).sort()).toEqual([card, "k", "p", "q"].sort());
+  });
+
+  const firstLines: [string, string, string, [string, string][]][] = [
+    ["Codeblock", "```js\nlet a = 1\n```", "Notes", [["code", "let a = 1"]]],
+    ["erledigte Aufgabe", "- [x] Call Mia\nAt noon", "Call Mia", [["todo", "Call Mia"], ["text", "At noon"]]],
+    ["Aufzählung", "- One\n- Two", "One", [["bulletedList", "One"], ["bulletedList", "Two"]]],
+    ["schlichter Text", "Plan\nTwo days", "Plan", [["text", "Two days"]]],
+  ];
+  it.each(firstLines)("erste Zeile: %s", (_, text, title, blocks) => {
+    const w = setup([note("a", 100, 100, text)]);
+    w.ctl.selectAll();
+    const sub = pageOf(w, w.ctl.turnIntoPage(w.make)!);
+    expect(w.store.blocks.get(sub)!.text).toBe(title);
+    const kids = w.store.children("b:" + sub).map((id) => w.store.blocks.get(id)!);
+    expect(kids.map((b) => [b.type, plainText(b.text)])).toEqual(blocks);
+    if (text.startsWith("- [x]")) expect(kids[0]!.props?.checked).toBe(true);
   });
 
   it("nur Tinte heißt „Drawing“; Gesperrtes, eine einzelne Seitenkarte und nur lesen gehen nicht", () => {
@@ -172,5 +234,72 @@ describe("Link a page", () => {
     const { ctl, session } = setup();
     expect(ctl.linkPage("p1", "Roadmap", new Set(["gone"]))).toBeDefined();
     expect(session.objects.map((o) => o.kind)).toEqual(["page"]);
+  });
+});
+
+describe("Turn into page: ⌘Z und ⇧⌘Z nehmen die Seite mit", () => {
+  const settle = () => new Promise((r) => setTimeout(r));
+  function made(stepPage?: StepBoardPage) {
+    const w = setup([note("a", 100, 100, "Plan\nTwo days")]);
+    const notices: string[] = [];
+    w.ctl.onNotice = (text) => notices.push(text);
+    w.ctl.selectAll();
+    boardSelectionActions(w.ctl, { store: w.store, pageID: w.page, stepPage }).find((a) => a.id === "toPage")!.run();
+    const card = w.session.objects[0] as WBShape;
+    return { ...w, notices, card: card.id, sub: card.ref!, trashed: () => w.store.blocks.get(card.ref!)?.trashedAt !== undefined };
+  }
+
+  it("räumt die unberührte Seite in den Papierkorb und holt sie wieder", async () => {
+    const w = made();
+    for (let i = 0; i < 2; i++) {
+      w.ctl.undo();
+      await settle();
+      expect(w.trashed()).toBe(true);
+      expect(w.session.objects.map((o) => o.id)).toEqual(["a"]);
+      expect(boardPagesWithoutCard(w.store, w.page)).toEqual([]); // nach dem Neuladen keine zweite Karte
+      w.ctl.redo();
+      await settle();
+      expect(w.trashed()).toBe(false);
+      expect(w.session.objects.map((o) => o.id)).toEqual([w.card]);
+    }
+    expect(w.notices).toEqual([]);
+  });
+
+  it("lässt eine inzwischen bearbeitete Seite auf dem Board und sagt es", async () => {
+    const w = made();
+    await settle();
+    const line = w.store.children("b:" + w.sub)[0]!;
+    w.store.transact("type", (tx) => tx.update(line, (b) => { b.text = "Three days"; }));
+    w.ctl.undo();
+    await settle();
+    expect(w.trashed()).toBe(false);
+    expect(w.session.objects.map((o) => o.id).sort()).toEqual(["a", w.card].sort());
+    expect(w.notices).toEqual(["The new page has changed since, so it stays on the board."]);
+    w.ctl.redo();
+    await settle();
+    expect(w.session.objects.map((o) => o.id)).toEqual([w.card]);
+    expect(w.trashed()).toBe(false);
+  });
+
+  it("gelöschte Karte: ⌘Z holt erst sie, dann geht die Seite; selbst Weggeräumtes stört nicht", async () => {
+    const w = made();
+    w.ctl.deleteSelection();
+    await settle();
+    expect(w.trashed()).toBe(false);
+    w.ctl.undo();
+    await settle();
+    expect(w.trashed()).toBe(false);
+    trashPages(w.store, [w.sub]);
+    w.ctl.undo();
+    await settle();
+    expect(w.notices).toEqual([]);
+    expect(w.session.objects.map((o) => o.id)).toEqual(["a"]);
+  });
+
+  it("scheitert das Wegräumen, sagt es das Board", async () => {
+    const w = made((id, step) => (step.do === "trash" ? Promise.reject(new Error("offline")) : Promise.resolve(id)));
+    w.ctl.undo();
+    await settle();
+    expect(w.notices).toEqual(["Could not update the new page. Check it in the sidebar or in Trash."]);
   });
 });

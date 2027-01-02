@@ -5,7 +5,7 @@
 // Werkzeuge, Farben und Befehle wie in BoardView.tsx. Was auf der Fläche liegt, schickt boardFeed.ts daneben her.
 import { boardPagesWithoutCard, insertBoardPageCards, isShape, type WorkspaceStore } from "@based/core";
 import {
-  BOARD_TOOLS, boardCameras, boardSelectionActions, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
+  type StepBoardPage, BOARD_TOOLS, boardCameras, boardSelectionActions, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
   namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
   type BoardSelectionAction, type BoardTheme, type BoardTool, type ColorRow, type InkPreset,
 } from "@based/editor";
@@ -72,7 +72,7 @@ export function boardDrafts(pageID: string): BoardDrafts | undefined {
   };
 }
 
-interface Props { store: WorkspaceStore; pageID: string; title: string; readOnly: boolean; titles: ReadonlyMap<string, string>; onOpenPage: (id: string) => void; /** Dieses Board im Web zeigen. */ onWeb: () => void }
+interface Props { store: WorkspaceStore; pageID: string; title: string; readOnly: boolean; titles: ReadonlyMap<string, string>; onOpenPage: (id: string) => void; /** Dieses Board im Web zeigen. */ onWeb: () => void; stepPage?: StepBoardPage | undefined }
 
 /** Eine Sitzung lebt so lange wie ihr Board; mit ihr das Rückgängig. */
 export function NativeBoard(p: Props) {
@@ -105,7 +105,7 @@ export function NativeBoard(p: Props) {
   return <div ref={place} hidden data-native-page={"board:" + pageID}>{hand ? <Surface key={pageID} {...p} hand={hand} place={place} /> : null}</div>;
 }
 
-function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & { hand: BoardHand; place: RefObject<HTMLDivElement | null> }) {
+function Surface({ store, pageID, title, titles, onWeb, stepPage, hand, place }: Props & { hand: BoardHand; place: RefObject<HTMLDivElement | null> }) {
   const { ctl, session } = hand;
   const [, draw] = useState(0);
   const [presets, setPresets] = useState<InkPreset[]>(loadPresets);
@@ -173,7 +173,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     ...(only && isShape(only) && (only.kind === "file" || only.kind === "image") ? [{ id: "save", label: "Save file", symbol: "square.and.arrow.down", run: () => saveBoardFile(only, (ref) => assets()?.resolveFileUrl(ref) ?? Promise.reject(new Error("no file store"))) }] : []),
     ...(locked ? [] : [
       ...(ctl.selectionLineShape === null ? [] : [{ id: "line", label: "Line", symbol: "arrow.up.right", choices: LINE_SHAPES.map(([id, label]) => ({ id, label, ...(ctl.selectionLineShape === id ? { on: true as const } : {}) })), run: (shape?: string) => ctl.setLineShape(shape as "curved") }]),
-      ...boardSelectionActions(ctl, { store, pageID, pickPage, titleOf: (id) => titles.get(id) }).map(({ id, label, run }) => ({ id, label, symbol: DO_SYMBOLS[id], run })),
+      ...boardSelectionActions(ctl, { store, pageID, pickPage, titleOf: (id) => titles.get(id), stepPage }).map(({ id, label, run }) => ({ id, label, symbol: DO_SYMBOLS[id], run })),
       { id: "duplicate", label: "Duplicate", symbol: "plus.square.on.square", run: () => ctl.duplicateSelection() },
       { id: "front", label: "Bring to front", symbol: "arrow.up", run: () => ctl.reorder("front") },
       { id: "back", label: "Send to back", symbol: "arrow.down", run: () => ctl.reorder("back") },

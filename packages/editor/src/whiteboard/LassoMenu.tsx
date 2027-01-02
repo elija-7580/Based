@@ -4,17 +4,18 @@
 // BSD-268 (Whiteboard 6): Was sich mit einer Auswahl machen lässt. Dieselbe Liste steht nach dem Lasso als Leiste an der
 // Auswahl, im Rechtsklick-Menü und in den Menüs der Apps (apps/web/src/mobile/NativeBoard.tsx). Was gerade nicht geht,
 // fehlt, statt grau dazustehen.
-import { insertPageFromBoard, makeRecordID, type BoardRect, type WorkspaceStore } from "@based/core";
+import { insertBoardPageCards, insertPageFromBoard, makeRecordID, stepBoardPage, type BoardPageStep, type BoardRect, type WorkspaceStore } from "@based/core";
 import { BasedButton } from "@based/ui/astryx";
 import type { BoardController } from "./controller.js";
 
-/** Auswahl für den Chat: die Objekte und ihr Text in Leserichtung. */
-export interface BoardAsk { blocks: string[]; text: string }
+/** Auswahl für den Chat: die Objekte und ihr Text in Leserichtung. `cut`: gekürzt; `ink`: Handschrift liegt dabei, aber nicht im Text. */
+export interface BoardAsk { blocks: string[]; text: string; cut?: boolean; ink?: boolean }
 export interface BoardSelectionAction { id: "cleanUp" | "toPage" | "linkPage" | "ask"; label: string; icon: string; run: () => void }
 
 /** So viel Text geht höchstens an den Chat (wie bei markiertem Text im Editor). */
-const ASK_MAX = 6000;
+export const ASK_MAX = 6000;
 
+export type StepBoardPage = (pageID: string, step: BoardPageStep) => Promise<string>;
 export interface BoardSelectionHost {
   store: WorkspaceStore;
   pageID: string;
@@ -23,18 +24,19 @@ export interface BoardSelectionHost {
   titleOf?: ((pageID: string) => string | undefined) | undefined;
   /** Chat mit der Auswahl öffnen; ohne (kein Chat, Gast, Telefon) fehlt „Ask“. */
   onAsk?: ((ask: BoardAsk) => void) | undefined;
+  /** Die neue Seite im ganzen Workspace wegräumen oder zurückholen (`stepBoardPage`); ohne: nur in `store`. */
+  stepPage?: StepBoardPage | undefined;
   /** Nach der Suche: Fokus zurück auf die Fläche. */
   focus?: (() => void) | undefined;
 }
 
 export function boardSelectionActions(ctl: BoardController, host: BoardSelectionHost): BoardSelectionAction[] {
   if (ctl.selection.size === 0 || ctl.editing || ctl.presenting !== undefined) return [];
-  const { store, pageID, pickPage, onAsk } = host;
+  const { pageID, pickPage, onAsk } = host;
   const text = onAsk ? ctl.selectionText : "";
   return [
     ...(ctl.canCleanUp ? [{ id: "cleanUp" as const, label: "Clean up shapes", icon: "boardShape", run: () => void ctl.cleanUpShapes() }] : []),
-    ...(ctl.canTurnIntoPage ? [{ id: "toPage" as const, label: "Turn into page", icon: "page", run: () => void ctl.turnIntoPage((ids) =>
-      store.transact("Turn into page", (tx) => insertPageFromBoard(store, tx, pageID, ctl.session.objects, ids, makeRecordID), { undoable: false })) }] : []),
+    ...(ctl.canTurnIntoPage ? [{ id: "toPage" as const, label: "Turn into page", icon: "page", run: () => turnIntoPage(ctl, host) }] : []),
     ...(pickPage && ctl.canLinkPage ? [{ id: "linkPage" as const, label: "Link a page", icon: "link", run: () => {
       const ids = new Set(ctl.selection);
       void pickPage().then((id) => {
@@ -42,8 +44,28 @@ export function boardSelectionActions(ctl: BoardController, host: BoardSelection
         host.focus?.();
       });
     } }] : []),
-    ...(onAsk && text !== "" ? [{ id: "ask" as const, label: "Ask", icon: "comment", run: () => onAsk({ blocks: [...ctl.selection], text: text.slice(0, ASK_MAX) }) }] : []),
+    ...(onAsk && text !== "" ? [{ id: "ask" as const, label: "Ask", icon: "comment", run: () => onAsk({ blocks: [...ctl.selection], text: text.slice(0, ASK_MAX), cut: text.length > ASK_MAX, ink: ctl.selectionHasInk }) }] : []),
   ];
+}
+
+function turnIntoPage(ctl: BoardController, { store, pageID: boardID, stepPage }: BoardSelectionHost): void {
+  const step = stepPage ?? (async (id: string, what: BoardPageStep) => stepBoardPage(store, id, what));
+  // Einer nach dem anderen: ⌘Z und gleich ⇧⌘Z kommen in dieser Reihenfolge an.
+  let last: Promise<string> = Promise.resolve("");
+  const next = (id: string, what: (stamp: string) => BoardPageStep) => (last = last.catch(() => "").then((stamp) => step(id, what(stamp))));
+  const failed = () => ctl.onNotice?.("Could not update the new page. Check it in the sidebar or in Trash.");
+  ctl.turnIntoPage((ids) => {
+    const page = store.transact("Turn into page", (tx) => insertPageFromBoard(store, tx, boardID, ctl.session.objects, ids, makeRecordID), { undoable: false });
+    next(page.pageID, () => ({ do: "stamp" })).catch(failed);
+    return page;
+  }, {
+    undone: (id) => void next(id, (stamp) => ({ do: "trash", stamp })).then((now) => {
+      if (now !== "kept") return;
+      store.transact("Board pages", (tx) => insertBoardPageCards(store, tx, boardID, [id]), { undoable: false });
+      ctl.onNotice?.("The new page has changed since, so it stays on the board.");
+    }).catch(failed),
+    redone: (id) => void next(id, () => ({ do: "restore" })).catch(failed),
+  });
 }
 
 /** Halbe Breite und Höhe der Leiste, Platz für Farb- und Werkzeugleiste (CSS-px). */
