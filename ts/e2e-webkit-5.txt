@@ -1,61 +1,61 @@
-success a3666f7f6633f429fd952a4b95adee4335aedb9f
-  ✓  216 [webkit] › e2e/phone-sheets.spec.ts:305:1 › Open run zeigt den Lauf mit seinen Schritten (3.7s)
-  ✓  218 [webkit] › e2e/phone-sheets.spec.ts:320:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.6s)
-  ✓  217 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (1280 × 820, dark) (4.2s)
-  ✓  219 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis, Firmen finden den Kontakt (3.3s)
-  ✓  221 [webkit] › e2e/settings-billing.spec.ts:21:1 › App auf dem Telefon: keine Spenden und keine Hinweise auf Käufe außerhalb (App-Store-Regel) (2.2s)
-  ✓  220 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (900 × 600, dark) (4.9s)
-  ✓  222 [webkit] › e2e/settings-billing.spec.ts:29:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.3s)
-  -  224 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (light)
-  -  225 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (dark)
-  -  226 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (light)
-  -  227 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (dark)
-  -  228 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (light)
-  -  229 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (dark)
-  ✓  223 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, dark) (5.2s)
-  ✓  230 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (7.4s)
-  ✓  231 [webkit] › e2e/storage-loss.spec.ts:34:1 › Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still (12.6s)
-  ✓  232 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (5.8s)
-  ✓  234 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (4.9s)
-  ✓  233 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 1280 (5.9s)
-  ✓  235 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (4.8s)
-  ✓  236 [webkit] › e2e/storage-loss.spec.ts:76:3 › Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · 393 (4.3s)
-  -  238 [webkit] › e2e/storage-loss.spec.ts:98:1 › Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“
-  ✓  237 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (4.5s)
-  ✓  239 [webkit] › e2e/storage-loss.spec.ts:112:1 › Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf (5.5s)
-(node:23629) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success a759d3e46da2d40f75e6b0cb84afdb907b88b26e
+  ✓  222 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (4.0s)
+  ✓  223 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (900 × 600, light) (4.1s)
+  ✓  224 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.8s)
+  ✓  225 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, light) (3.8s)
+  ✓  226 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (5.5s)
+  ✓  227 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (1280 × 820, dark) (3.7s)
+  ✓  229 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (900 × 600, dark) (3.8s)
+  ✓  228 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (6.6s)
+  ✓  230 [webkit] › e2e/project-page.spec.ts:127:5 › Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, dark) (3.4s)
+  ✓  231 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.6s)
+  ✓  232 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.5s)
+  ✓  233 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.4s)
+  ✓  235 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.5s)
+  ✓  234 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.8s)
+(node:23672) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  240 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (5.7s)
-{"t":"2027-01-02T05:24:21.036Z","level":"warning","category":"server","message":"access denied","client":"device 0eeb407f-bc79-46bf-9864-24626268bc18","path":"/two-factor/v1/start","attempts":1}
-  ✓  242 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (7.3s)
-  ✓  241 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (16.7s)
-{"t":"2027-01-02T05:25:35.675Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  244 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.4s)
-  ✓  243 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (16.0s)
-{"t":"2027-01-02T05:26:09.429Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  245 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (8.3s)
-  ✓  247 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (349ms)
-  ✓  246 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (15.8s)
-  ✓  248 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (19.8s)
-  ✓  250 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (6.5s)
-  ✓  249 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (17.8s)
-  ✓  251 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (6.7s)
-  ✓  253 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.0s)
-  ✓  252 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (15.4s)
-  ✓  254 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (7.3s)
-  ✓  256 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.1s)
-  ✓  257 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.6s)
-  ✓  255 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (14.3s)
-  ✓  258 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (8.8s)
-  ✓  259 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (14.4s)
-  ✓  260 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (10.4s)
-  ✓  262 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (9.5s)
-  ✓  261 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (14.3s)
-  ✓  263 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (9.7s)
-  ✓  264 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (15.1s)
-  ✓  265 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.7s)
-  ✓  266 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (14.0s)
-  -  267 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
+  ✓  237 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (2.8s)
+  ✓  238 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.6s)
+{"t":"2027-01-02T07:01:35.346Z","level":"warning","category":"server","message":"access denied","client":"device c68bdfaa-bf37-4ccf-ae76-2f30ac6a5d5f","path":"/two-factor/v1/start","attempts":1}
+  ✓  239 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.2s)
+  ✓  240 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.3s)
+  ✓  241 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.2s)
+  ✓  236 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (15.8s)
+{"t":"2027-01-02T07:03:05.213Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  243 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (5.5s)
+{"t":"2027-01-02T07:03:37.127Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  242 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (15.2s)
+  ✓  244 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.4s)
+  ✓  246 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (503ms)
+  ✓  245 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (15.1s)
+  ✓  247 [webkit] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (17.3s)
+  ✓  249 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (4.5s)
+  ✓  250 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (4.7s)
+  ✓  248 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (15.4s)
+  ✓  251 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.0s)
+  ✓  253 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (3.8s)
+  ✓  254 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.8s)
+  ✓  252 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (13.7s)
+  ✓  255 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.5s)
+  ✓  257 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (6.4s)
+  ✓  256 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (14.6s)
+  ✓  258 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.1s)
+  ✓  260 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.0s)
+  ✓  261 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (6.9s)
+  ✓  259 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (14.8s)
+  -  263 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  264 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  265 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  266 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  267 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  268 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  269 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  262 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (12.0s)
+  ✓  270 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (13.0s)
+  ✓  271 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (12.3s)
+  ✓  272 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.3s)
+  -  273 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
 
-  18 skipped
-  249 passed (13.8m)
+  17 skipped
+  256 passed (11.1m)

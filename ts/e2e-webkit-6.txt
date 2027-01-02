@@ -1,61 +1,61 @@
-success a3666f7f6633f429fd952a4b95adee4335aedb9f
-  ✓  212 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (5.1s)
-  ✓  213 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (3.6s)
-  ✓  214 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.2s)
-  ✓  215 [webkit] › e2e/settings-search.spec.ts:17:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (4.1s)
-  ✓  217 [webkit] › e2e/settings-search.spec.ts:42:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (2.1s)
-  ✓  216 [webkit] › e2e/screen-keys.spec.ts:256:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.8s)
-  ✓  218 [webkit] › e2e/settings-search.spec.ts:50:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (3.6s)
-  ✓  220 [webkit] › e2e/settings-search.spec.ts:105:1 › Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist (2.8s)
-  ✓  219 [webkit] › e2e/screen-keys.spec.ts:312:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (6.0s)
-  ✓  221 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (2.7s)
-  ✓  222 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.7s)
-  ✓  224 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.8s)
-  ✓  223 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (3.5s)
-  -  225 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  226 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (2.3s)
-(node:23279) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success a759d3e46da2d40f75e6b0cb84afdb907b88b26e
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-02T05:36:58.860Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  227 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (7.2s)
-  ✓  229 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (3.4s)
-  ✓  228 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.7s)
-  ✓  230 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (4.4s)
-  ✓  231 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (5.1s)
-  ✓  233 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.1s)
-  ✓  234 [webkit] › e2e/templates.spec.ts:36:1 › Vorlage ansehen und anlegen: Vorschau zeigt den Inhalt, „Use template“ öffnet die neue Seite (2.9s)
-  ✓  235 [webkit] › e2e/templates.spec.ts:48:1 › Suche und Gruppen: nichts gefunden nennt den Text, „Clear search“ bringt alles zurück (2.5s)
-  ✓  232 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (10.7s)
-  ✓  236 [webkit] › e2e/templates.spec.ts:63:1 › Tastatur: Pfeile gehen über das Raster, Enter öffnet, Esc führt zur Karte zurück (2.4s)
-  ✓  238 [webkit] › e2e/templates.spec.ts:82:1 › Eigene Seite als Vorlage: speichern, umbenennen, benutzen, löschen und zurückholen (6.7s)
-  ✓  237 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (11.0s)
-  ✓  240 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (3.2s)
-  ✓  239 [webkit] › e2e/templates.spec.ts:114:1 › Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinzufügen (7.5s)
-  ✓  241 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (2.6s)
-(node:24947) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  239 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.9s)
+(node:25301) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  242 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, light (8.6s)
-  ✓  244 [webkit] › e2e/templates.spec.ts:139:3 › Nichts läuft über oder wird abgeschnitten, in drei Größen, dark (8.9s)
-  ✓  245 [webkit] › e2e/templates.spec.ts:161:1 › Am Telefon: eine Spalte oder zwei, die Vorschau ersetzt die Karten (2.4s)
-(node:25441) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+{"t":"2027-01-02T07:06:40.685Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  240 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.9s)
+(node:25390) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:25471) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:25777) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:25643) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✘  237 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.5m)
+(node:25819) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-02T05:38:06.595Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-(node:25681) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26125) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2027-01-02T05:38:07.934Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  246 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.4s)
-  ✓  247 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (8.9s)
-{"t":"2027-01-02T05:38:20.613Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  248 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.0s)
-(node:26024) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26139) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:26405) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:26153) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  243 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.2m)
+(node:26181) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26562) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  241 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (retry #1) (53.7s)
 
-  5 skipped
-  243 passed (11.5m)
+
+  1) [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung › beide bearbeiten offline verschiedene Absätze, starten neu und verbinden in umgekehrter Reihenfolge 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+    -   "North",
+    +   "North from A",
+        "South from B",
+      ]
+
+    Call Log:
+    - Timeout 30000ms exceeded while waiting on the predicate
+
+      386 |       await startServer(port);
+      387 |       await call(first.page, "syncNow");
+    > 388 |       await expect.poll(onServer, { timeout: 30_000 }).toEqual(onlyB);
+          |                                                        ^
+      389 |       await second.ctx.unroute(target);
+      390 |       openGate();
+      391 |       const both = ["North from A", "South from B"];
+        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:388:56
+        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:343:3
+
+    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
+
+    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
+  4 skipped
+  235 passed (13.0m)

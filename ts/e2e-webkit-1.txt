@@ -1,61 +1,61 @@
-success a3666f7f6633f429fd952a4b95adee4335aedb9f
-  -  248 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  249 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  250 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  251 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+success a759d3e46da2d40f75e6b0cb84afdb907b88b26e
+  ✓  239 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.2s)
+  ✓  241 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.6s)
+  ✓  242 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.5s)
+  ✓  243 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.4s)
+  ✓  244 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.4s)
+  ✓  240 [webkit] › e2e/typed-text-kept.spec.ts:69:1 › An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab (19.1s)
+  ✓  245 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.0s)
+  ✓  247 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.3s)
+  ✓  246 [webkit] › e2e/typed-text-kept.spec.ts:98:1 › A note on a board is saved while someone types without a pause (8.8s)
+  ✓  248 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.3s)
+  ✓  249 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.0s)
+  ✓  250 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.4s)
+  ✓  252 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (6.7s)
+  -  253 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  254 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  255 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  256 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  257 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  258 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  259 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  260 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  261 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  262 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  263 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  264 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  265 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  266 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  267 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  268 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  269 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  270 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  ✓  251 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (8.2s)
+  -  271 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  272 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  273 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps
+  -  274 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
 
-
-  1) [webkit] › e2e/assign-task.spec.ts:63:1 › Long task titles leave both link actions inside the run panel 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('connected').getByText('Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions', { exact: true })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('connected').getByText('Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions', { exact: true }) with timeout 5000ms
-      - waiting for getByTestId('connected').getByText('Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions', { exact: true })
-
-
-      70 |   await page.getByTestId("agents-preview").getByRole("button", { name: /^Open run/ }).click();
-      71 |   const connected = page.getByTestId("connected");
-    > 72 |   await expect(connected.getByText(title, { exact: true })).toBeVisible();
-         |                                                             ^
-      73 |   await expect(connected.getByRole("button", { name: "Link options" })).toBeVisible();
-      74 |   await expect(connected.getByRole("button", { name: /^Link…/ })).toBeVisible();
-      75 |   await connected.evaluate(el => el.scrollIntoView({ block: "center" }));
-        at /home/runner/work/Based/Based/apps/web/e2e/assign-task.spec.ts:72:61
-
-    Error Context: test-results/assign-task-Long-task-titl-2730a-ctions-inside-the-run-panel-webkit/error-context.md
-
-  2) [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 1
-
-      Array [
-    -   80,
-    +   288,
-        1312,
-      ]
-
-      35 |   await page.getByTestId("home-row").first().click();
-      36 |   await expect(page.getByTestId("home-preview")).toBeVisible();
-    > 37 |   expect(await edges()).toEqual(before);
-         |                         ^
-      38 |   await page.keyboard.press("Escape");
-      39 |   await expect(head).toBeVisible();
-      40 |   expect(await edges()).toEqual(before);
-        at /home/runner/work/Based/Based/apps/web/e2e/home-scrollbar.spec.ts:37:25
-
-    Error Context: test-results/home-scrollbar-Voller-Home-c635b-abefeld-teilen-beide-Kanten-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/assign-task.spec.ts:63:1 › Long task titles leave both link actions inside the run panel 
-    [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten 
-  18 skipped
-  229 passed (10.0m)
+  60 skipped
+  235 passed (9.8m)
