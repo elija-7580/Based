@@ -31,14 +31,16 @@ export interface BasedMenuItem {
   danger?: boolean;
   /** Taste, die dasselbe ohne Menü tut („F2“): steht als Kappe rechts im Eintrag. */
   keys?: string;
+  /** Der geltende Eintrag trägt rechts ein Häkchen, wie in `BasedPicker`. */
+  checked?: boolean;
 }
 
 export type AstryxMenuOption<K = never> =
   | { type: "divider" }
   | { label: string; description?: string; onClick?: () => void; isDisabled?: boolean; variant?: "destructive"; endContent?: K };
 
-/** Based-Menüeinträge → `items` von DropdownMenu; führende, doppelte und abschließende Trennlinien fallen weg. `cap` zeichnet die Taste (index.tsx). */
-export function menuItems<K = never>(items: readonly BasedMenuItem[], cap?: (keys: string) => K): AstryxMenuOption<K>[] {
+/** Based-Menüeinträge → `items` von DropdownMenu; führende, doppelte und abschließende Trennlinien fallen weg. `cap` zeichnet die Taste, `check` ist das Häkchen (index.tsx). */
+export function menuItems<K = never>(items: readonly BasedMenuItem[], cap?: (keys: string) => K, check?: K): AstryxMenuOption<K>[] {
   const out: AstryxMenuOption<K>[] = [];
   for (const it of items) {
     if (it.label === undefined) {
@@ -52,7 +54,7 @@ export function menuItems<K = never>(items: readonly BasedMenuItem[], cap?: (key
       ...(it.onSelect ? { onClick: it.onSelect } : {}),
       ...(it.disabled ? { isDisabled: true } : {}),
       ...(it.danger ? { variant: "destructive" as const } : {}),
-      ...(it.keys && cap ? { endContent: cap(it.keys) } : {}),
+      ...(it.checked && check !== undefined ? { endContent: check } : it.keys && cap ? { endContent: cap(it.keys) } : {}),
     });
   }
   const last = out[out.length - 1];
@@ -65,6 +67,7 @@ export function menuEntries(items: readonly BasedMenuItem[]): MenuEntry[] {
   return tidyEntries(items.map((it): MenuEntry => it.label === undefined ? { separator: true } : {
     label: it.label, run: () => it.onSelect?.(),
     ...(it.description ? { hint: it.description } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.danger ? { danger: true } : {}),
+    ...(it.checked ? { checked: true } : {}),
   }));
 }
 

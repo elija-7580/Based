@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "../src/astryx/variants.js";
+import { buttonVariant, dialogPurpose, fieldStatus, menuEntries, menuItems, pickerText } from "../src/astryx/variants.js";
 
 describe("Based-Wrapper um Astryx", () => {
   it("Button: danger heißt bei Astryx destructive, Standard ist secondary", () => {
@@ -39,5 +39,10 @@ describe("Based-Wrapper um Astryx", () => {
       { label: "Rename", endContent: "[F2]" },
       { label: "Export" },
     ]);
+  });
+  it("Menü: der geltende Eintrag trägt das Häkchen, gezeichnet und im Menü des Systems", () => {
+    const items = [{ label: "Clients", checked: true }, { label: "Paused work", checked: false }];
+    expect(menuItems(items, undefined, "✓")).toEqual([{ label: "Clients", endContent: "✓" }, { label: "Paused work" }]);
+    expect(menuEntries(items)).toEqual([expect.objectContaining({ label: "Clients", checked: true }), expect.not.objectContaining({ checked: expect.anything() })]);
   });
 });

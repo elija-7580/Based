@@ -148,7 +148,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | Issue | Prüfpfad | Stand | Nächster Schritt oder Ergebnis |
 |---|---|---|---|
 | [#692](https://github.com/elija-7580/Based/issues/692) Projekte: einen verantwortlichen Agenten mit eigenem Kontext und Team festlegen | [project-lead.test.ts](../../packages/brain/test/project-lead.test.ts) | Teilstand | Projektgespräche sind mit der Leitung verknüpft. Entwürfe und wartende Aufträge behalten ihr Ziel. (#749, #754, #759) Zwei gleichnamige Projekte und Wechsel der Leitung über Neustart prüfen. Übergabe an Unteragenten in #693. |
-| [#825](https://github.com/elija-7580/Based/issues/825) P1 · Projects als Datenbank mit eigenen Projekten und gespeicherten Ansichten | [project-page.spec.ts](../../apps/web/e2e/project-page.spec.ts) | Teilstand | Projektfilter, Boardbewegungen und angeheftete Ansichten überstehen einen Browserneustart. Weitere Datenbankfelder und gemeinsame Nutzung fehlen. |
+| [#825](https://github.com/elija-7580/Based/issues/825) P1 · Projects als Datenbank mit eigenen Projekten und gespeicherten Ansichten | [project-views.spec.ts](../../apps/web/e2e/project-views.spec.ts) | Teilstand | Priorität, Zieltag, wählbare Angaben je Ansicht und der Schutz vor konkurrierenden Änderungen sind ergänzt. Gemeinsame Ansichten, verknüpfte Quellen als Spalte, Schreibzugriff für Agenten und die Abnahme auf Geräten fehlen. |
 
 ## Mail
 

@@ -17,7 +17,7 @@ import { systemUI } from "../native/systemUI.js";
 import { SystemMenuButton } from "./systemMenu.js";
 export { SystemMenuButton, SystemMenuSource } from "./systemMenu.js";
 import { BasedHints } from "./hints.js";
-import { SearchGlyph } from "./mediaIcons.js";
+import { CHECK, Glyph, SearchGlyph } from "./mediaIcons.js";
 import { buttonVariant, dialogPurpose, fieldStatus, menuEntries, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
 
 export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "./variants.js";
@@ -256,6 +256,8 @@ const MENU_MAX_H = 480;
 /** Kappe rechts im Menüeintrag, wie am Knopf erst beim Halten von ⌘ sichtbar; für Vorlesehilfen bleibt der Name des Eintrags der Name der Aktion. */
 const menuCap = (keys: string) => <span className="based-menu-keys" aria-hidden="true"><BasedKeys keys={keys} /></span>;
 
+const MENU_CHECK = <Glyph d={CHECK} size={16} />;
+
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
 export function BasedMenu(props: BasedMenuProps) {
   if (!systemUI()) return <DrawnMenu {...props} />;
@@ -268,7 +270,7 @@ export function BasedMenu(props: BasedMenuProps) {
 function DrawnMenu({ label, ariaLabel, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
   const cap = keys ? <ButtonKeys keys={keys} /> : null;
   const content = icon ? { icon: cap ? <>{icon}{cap}</> : icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}{cap}</span> } : cap || ariaLabel ? { children: <>{label}{cap}</> } : {};
-  return <DropdownMenu button={{ label: ariaLabel ?? label, variant: buttonVariant(variant), size, ...content, ...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {}) }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
+  return <DropdownMenu button={{ label: ariaLabel ?? label, variant: buttonVariant(variant), size, ...content, ...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {}) }} items={menuItems(items, menuCap, MENU_CHECK)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
 }
 
 export interface BasedPopoverProps {

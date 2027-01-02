@@ -21,6 +21,7 @@ import { DECIDABLE_TOOLS, isStanding, MAX_RUN_DECISIONS, runDecisions, standingC
 import { commitmentStates } from "../memory/commitments.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import { objectLinks } from "../domain/links.js";
+import { isCalendarDay } from "../domain/roadmap.js";
 import { Permissions } from "./permissions.js";
 import { githubIssueRowID } from "./taskCreate.js";
 import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
@@ -36,8 +37,8 @@ import type { PlannerExample } from "./planner.js";
 import { deleteTrashedProject, moveProjectToTrash, projectContents, restoreTrashedProject, trashedProjects, trashLines, unfinishedRuns, type ProjectContents, type TrashedProject } from "./projectTrash.js";
 import { trashedByPlan } from "./plan.js";
 import {
-  AGENT_TYPE, DEVICE_TYPE, isAgentDeviceID, onAgentDevice, type AgentDeviceData, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
-  type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
+  AGENT_TYPE, DEVICE_TYPE, isAgentDeviceID, onAgentDevice, PROJECT_PRIORITY_LEVELS, type AgentDeviceData, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
+  type AgentData, type ProjectData, type ProjectPriorityLevel, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
 import { busyRoutines, cleanTrigger, causeOf, isAutomaticRun, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften } from "./schedule.js";
@@ -1697,7 +1698,7 @@ export class AgentStore {
     return pageID;
   }
 
-  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string }) {
+  updateProject(id: string, patch: { lead?: ProjectData["lead"] | null; name?: string; priority?: ProjectPriorityLevel | null; targetDay?: string | null; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; deviceGroup?: ProjectData["deviceGroup"] | null; codeFolder?: string }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     if (patch.lead) this.checkedLead(patch.lead);
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
@@ -1716,6 +1717,16 @@ export class AgentStore {
         d.deviceGroup = { devices: [...new Set(devices)], ...(tool && { tool }) };
       }
       if (patch.codeFolder !== undefined) { if (patch.codeFolder.trim()) d.codeFolder = patch.codeFolder.trim(); else delete d.codeFolder; }
+      if (patch.priority === null) delete d.priority;
+      else if (patch.priority !== undefined) {
+        if (!PROJECT_PRIORITY_LEVELS.includes(patch.priority)) throw new Error("Choose high, medium or low priority.");
+        d.priority = patch.priority;
+      }
+      if (patch.targetDay === null) delete d.targetDay;
+      else if (patch.targetDay !== undefined) {
+        if (!isCalendarDay(patch.targetDay)) throw new Error("Choose a valid target date.");
+        d.targetDay = patch.targetDay;
+      }
       if (patch.status) d.status = patch.status;
       if (patch.goal !== undefined) d.goal = patch.goal;
       if (typeof patch.autoReview === "boolean") d.autoReview = patch.autoReview;
