@@ -81,8 +81,8 @@ html:not([data-phone]) .home {
   .home .home-title { gap: 0; }
 }
 
-/* Home am Rechner (22.12.2026): links die Bühne (Projekte, Zeitachse oder das Geöffnete) mit dem schwebenden
-   Eingabefeld am Fuß, rechts der Tag. */
+/* Home am Rechner (22.12.2026): links die Bühne (Projekte, Zeitachse oder das Geöffnete) mit einer eigenen Zeile
+   für den Agenten, rechts der Tag. */
 html:not([data-phone]) .home {
   padding: 0;
   .home-inner { display: grid; max-width: none; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; }
@@ -93,9 +93,9 @@ html:not([data-phone]) .home {
   .home-title .t-greeting { font-size: var(--size-greeting); line-height: var(--type-greeting-leading, 1.2); }
   .home-date { order: -1; }
   .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
-  .home-side { grid-column: 1; grid-row: 2 / 4; max-height: none; border: 0; border-radius: 0; background: none; padding: var(--space-4) var(--space-6) calc(var(--home-dock-height, 8rem) + var(--space-4)); overflow-x: hidden; }
-  .home-bottom { grid-column: 1; grid-row: 3; z-index: 1; min-width: 0; padding: var(--space-7) var(--space-6) var(--space-4); background: linear-gradient(transparent, var(--bg) var(--space-7)); pointer-events: none; }
-  .home-bottom > * { pointer-events: auto; max-width: none; margin-inline: auto; }
+  .home-side { grid-column: 1; grid-row: 2; max-height: none; border: 0; border-radius: 0; background: none; padding: var(--space-4) var(--space-6) var(--space-3); overflow-x: hidden; }
+  .home-bottom { grid-column: 1; grid-row: 3; z-index: 1; min-width: 0; padding: var(--space-2) var(--space-6) var(--space-4); }
+  .home-bottom > * { max-width: none; margin-inline: auto; }
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
   /* Termin und Anordnung stehen an der Stelle des Tages. */
@@ -112,7 +112,7 @@ html:not([data-phone]) .home {
 }
 /* Home am Rechner, Designsprache v13: „Needs you“ und „Projects“ als Abschnitte ohne Rahmen, der Tag ohne Balken und
    das gemeinsame Eingabefeld (styles.css „Ein Eingabefeld überall“). Ein Hinweis zum Modell steht im Feld als eigene Zeile
-   darüber, langer Text wächst nach oben, und die Spalte dahinter lässt sich so weit rollen, wie das Feld hoch ist. */
+   darüber. Langer Text wächst nach oben und die Projektspalte behält ihren eigenen Rollbereich. */
 html:not([data-phone]) .home {
   .home-top { border: 0; padding-block-end: var(--space-1); }
   .home-idle { gap: var(--space-7); }
@@ -191,14 +191,15 @@ html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { paddin
 }
 @container home (max-width: 38rem) {
   /* Eine Spalte: Projekte und Liste rollen zusammen, das Eingabefeld bleibt unten stehen. */
-  html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
+  html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  html:not([data-phone]) .home .home-sections { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
   html:not([data-phone]) .home :is(.home-side, .home-main, .home-bottom) { grid-column: 1; grid-row: auto; }
   html:not([data-phone]) .home .home-side { padding-block-end: var(--space-4); }
   html:not([data-phone]) .home .home-side:has(> .home-idle) { padding-inline-end: var(--space-4); }
   html:not([data-phone]) .home .home-idle { width: auto; }
   html:not([data-phone]) .home .home-main { order: 1; border: 0; border-top: 1px solid var(--line); padding: var(--space-3) var(--space-4) 0; }
   html:not([data-phone]) .home :is(.home-main, .home-main > .home-list, .home-side, .home-idle) { overflow: visible; flex: none; }
-  html:not([data-phone]) .home .home-bottom { order: 2; position: sticky; bottom: 0; z-index: 3; }
+  html:not([data-phone]) .home .home-bottom { grid-row: 2; }
   html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { padding-bottom: 0; scroll-padding-block-end: 0; }
 }
 @container home (min-width: 84rem) {
@@ -207,26 +208,18 @@ html[data-agent-button]:not([data-phone]) .home .home-main > .home-list { paddin
 /* Das Hauptgespräch ersetzt die Eingabe am Fuß. Beide Spalten bleiben bedienbar, auch im geteilten Fenster. */
 .home-sections { display: contents; }
 .home-conversation:empty, .home-bottom:has(.home-conversation:not(:empty)) .home-dock { display: none; }
-html:not([data-phone]) .home .home-inner:has(.home-conversation:not(:empty)) {
-  .home-side { grid-row: 2; padding-block-end: var(--space-3); scroll-padding-block-end: var(--space-3); }
-  .home-bottom { position: static; background: none; padding-block-start: var(--space-2); }
-}
-@container home (max-width: 38rem) {
-  html:not([data-phone]) .home .home-inner:has(.home-conversation:not(:empty)) {
-    grid-template-rows: minmax(0, 1fr) auto;
-    .home-sections { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-    .home-bottom { grid-row: 2; }
-  }
-}
 .home-conversation .chat-dock[data-home] {
   position: relative; inset: auto; border: 0; width: 100%; height: auto; max-height: 48dvh;
   .chat-view, .chat-body, .chat-scroll { flex-basis: auto; }
   .chat-head { border-top: 1px solid var(--line); border-bottom: 0; min-height: var(--control-lg); padding-inline: var(--space-1) 0; }
   .chat-title { font-size: var(--type-ui-size); }
+  .chat-head:has(.chat-context) .chat-title { flex: 0 1 auto; }
+  .chat-head .chat-context { margin-inline-end: auto; }
   .chat-scroll { padding: var(--space-1) var(--space-2) var(--space-3); max-height: 24dvh; }
   .chat-composer { padding: 0; overflow-y: auto; max-height: 32dvh; flex-shrink: 0; }
-  .chat-scroll:has(.talk-first):not(:has(.talk-offer, .talk > *, .talk-first ~ :not(.talk))) { display: none; }
+  .chat-scroll:has(.talk-first + .talk:last-child:empty) { display: none; }
   .talk-first { display: none; }
+  .talk:empty + .talk-offer { margin-top: 0; border-top: 0; padding-top: 0; }
   .composer-field { box-shadow: inset 0 0 0 1px var(--control-edge), var(--shadow-float); }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -237,6 +230,7 @@ html:not([data-phone]) .home .home-inner:has(.home-conversation:not(:empty)) {
 }
 /* Niedrige Fenster: solange niemand schreibt, ist das Eingabefeld eine Zeile; Projekt und Modell kommen mit dem Fokus. */
 @media (max-height: 43rem) {
+  html:not([data-phone]) .home .work-stage .based-empty { padding-block: var(--space-2); }
   /* Der Zustand steht als Eigenschaft am Feld selbst: mit Nachfahren hinter `:not(:has(…))` rechnete Safari die ganze Seite neu. */
   html:not([data-phone]) .home .home-dock:not([data-focus], :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
     --dock-layout: flex; --dock-planner: none; --dock-status: none; --dock-flow: row wrap; --dock-align: center; --dock-pad: var(--space-1);
@@ -268,7 +262,7 @@ html:not([data-phone]) .home :is(.home-side, .home-list):not([data-rolling])::-w
 html:not([data-phone]) .home .home-top { position: relative; z-index: 1; }
 html:not([data-phone]) .home .home-top::after { content: ""; position: absolute; inset-inline: 0; top: 100%; height: var(--space-4); background: linear-gradient(var(--bg), transparent); pointer-events: none; }
 /* Aufgeklappt in „Needs you“: Überschrift und Antwort an der Stelle der Zeile, Projekte bleiben darunter stehen. */
-html:not([data-phone]) .home .home-side { scroll-padding-block: var(--space-4) calc(var(--home-dock-height, 8rem) + var(--space-5)); }
+html:not([data-phone]) .home .home-side { scroll-padding-block: var(--space-4) var(--space-3); }
 html:not([data-phone]) .home .home-needs > ul > .home-needs-open { cursor: auto; max-width: 46rem; padding-block: var(--space-2) var(--space-4); }
 html:not([data-phone]) .home .home-preview[data-inline] { max-width: none; min-height: 0; margin: 0; gap: var(--space-1); overflow: visible; }
 html:not([data-phone]) .home .home-preview[data-inline] .home-preview-title { flex: 1; min-width: 0; font-size: var(--type-ui-size); font-weight: var(--weight-heading); letter-spacing: normal; text-wrap: pretty; }

@@ -11,13 +11,15 @@ im Panel (⌘J).
   z. B. „Draft reply“ für die offene Mail. Über die Kopfzeile geht es ins Seitenpanel oder in die Vollansicht.
   Rechtsklick oder „More“ → „Hide main agent“ blendet das Zeichen auf diesem Gerät aus. Settings → Agents zeigt es wieder.
   Die [Sprachtaste](voice-call.md) funktioniert auch bei ausgeblendetem Zeichen. Was der Agent sehen darf,
-  steht im Feld über dem Text („Looking at …“, abwählbar) und geht mit der Nachricht mit (`chat/viewContext.ts`). Die eigenen
+  steht am Textfeld oder auf Home neben dem Namen im Kopf des Gesprächs. Der Kontext lässt sich abwählen
+  und geht sonst mit der Nachricht mit (`chat/viewContext.ts`). Die eigenen
   Felder unter Tasks → Requests und auf der Projektseite (am Rechner) sind dafür weg; Requests bleibt als Liste. Ein Auftrag aus
   einem offenen Projekt trägt dessen Kennung (`project_id`) und steht damit auch auf der Projektseite. Am Telefon führen Chat →
   „Main agent“ und „Ask Based“ dorthin, wo sie es vorher taten.
 - **Er kommt von sich aus zurück.** Auch ohne laufendes Gespräch weist das Zeichen auf Rückfragen, anstehende Termine,
   fällige Aufgaben, Antworten und fehlgeschlagene Läufe im Eingang hin. Es nennt nur den Anlass. Der Klick zeigt Details
-  mit dem Weg zum Eintrag. „Later“ verschiebt den Hinweis im aktuellen Fenster um fünf Minuten bei Terminen und sonst
+  mit dem Weg zum Eintrag. Nach acht Sekunden bleibt das Zeichen. Bei Maus- oder Tastaturfokus erscheint
+  der Hinweis erneut. „Later“ verschiebt den Hinweis im aktuellen Fenster um fünf Minuten bei Terminen und sonst
   um 15 Minuten. Der Eintrag bleibt offen. Der Hinweis respektiert stumme Kategorien und Agenten und braucht weder
   einen neuen Modellaufruf noch Zugriff aufs Mikrofon. „Show reminders on the agent“ lässt sich in Settings → Agents
   unabhängig von „Check in on its own“ ausschalten. Bei aktiven Check-ins gilt ihr Zeitfenster auch für die Hinweise.

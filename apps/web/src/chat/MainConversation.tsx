@@ -60,11 +60,11 @@ const STEP = 20;
 const ACTIONS: MessageActions = { busy: false };
 const none = () => undefined;
 
-export function MainConversation({ client, focusRun, reminderID, active = true, chats, compact, inputID, autoFocus, context, onNavigate, onSetup, onFilled }: {
+export function MainConversation({ client, focusRun, reminderID, active = true, chats, compact, inputID, autoFocus, context, contextInHeader, onNavigate, onSetup, onFilled }: {
   focusRun?: string | undefined; reminderID?: string | undefined; active?: boolean;
   client: StoreClient; chats: readonly ChatInfo[]; compact: boolean; inputID: string; autoFocus: boolean;
   /** Die offene Ansicht im Panel: steht im Feld und geht mit der Nachricht mit. */
-  context?: ReactNode; onNavigate: (r: Route) => void; onSetup: () => void;
+  context?: ReactNode; contextInHeader?: boolean; onNavigate: (r: Route) => void; onSetup: () => void;
   /** The fill level of the context, for “More” in the header (the ring only appears when it gets tight). */
   onFilled?: ((label: string | undefined) => void) | undefined;
 }) {
@@ -295,7 +295,7 @@ export function MainConversation({ client, focusRun, reminderID, active = true, 
       <RequestComposer projectID="" pictureContext={context ? () => viewContextPrompt() : undefined} snap={snap} client={client} inputID={inputID} draftKey={mainDraftKey} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : answering ? "Queue a message" : compact ? "Message your main agent" : "Ask, or hand over a task"}
-        notice={context} onDraftChange={setDraft} submitRequest={again}
+        notice={contextInHeader ? null : context} onDraftChange={setDraft} submitRequest={again}
         sendDisabled={voice.capturing} voiceActive={voice.active} tools={<>{assistant}{voice.button}</>} modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>

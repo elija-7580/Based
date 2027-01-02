@@ -1332,9 +1332,10 @@ erscheint erst über 50 %. In einem leeren neuen Chat fehlt „New chat“, und 
 Gespräch (`chat/MainConversation.tsx`) sieht aus wie ein Chat; was gesagt ist, lässt sich kopieren und vorlesen, nicht
 umschreiben. Ein Auftrag im Hintergrund ist eine Zeile mit Kreis, Name und Stand (`BasedLinkRow`, der Klick öffnet den Lauf),
 darunter sein Ergebnis. Freigaben stehen unter der Antwort (`RunApproval`), Aufträge von Home wie im Chat eines Projekts
-(`RequestEntry`). Was mitgeht, steht mit Zeichen und Namen im Feld über dem Text, die Modellwahl in dessen Leiste (am Telefon
-darüber). Im leeren Gespräch stehen unten zwei Fragen zu dem, was offen ist; ein Klick stellt sie. Neben dem Inhalt hat der Kopf nur
-„More“ (dort „Other chats“ und „New chat“), volle Größe und Schließen. Eine zweite Nachricht sagt „Next, after the answer above.“ Alles trennt nur Abstand.
+(`RequestEntry`). Der Kontext steht über dem Text oder auf Home neben dem Namen im Kopf des Gesprächs.
+Die Modellwahl steht in der Eingabeleiste, am Telefon darüber. Außerhalb von Home bietet das leere Gespräch zwei
+Fragen zum aktuellen Inhalt an. Über „More“ erreicht man „Other chats“ und „New chat“. Im Kopf lässt sich das Gespräch
+schließen, auf volle Größe bringen und vom Zeichen ins Seitenpanel verschieben. Eine zweite Nachricht sagt „Next, after the answer above.“ Alles trennt nur Abstand.
 
 ### Agenten, Squads, Routinen und Pläne (1. 1. 2027)
 

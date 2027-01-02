@@ -78,3 +78,4 @@ function slot() {
 
 export const homeSlot = slot();
 export const homeConversation = slot();
+export const homeHint = slot();

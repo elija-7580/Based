@@ -74,6 +74,7 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
       await expect(page.locator(".screen-loading")).toHaveCount(0);
       if (area === "home") {
         await expect(page.locator(".home-dock .composer-field .agent-tab")).toHaveCount(1);
+        await expect(page.getByTestId("home-flow").getByRole("button", { name: "New project" })).toBeInViewport({ ratio: 0.99 });
       } else {
         await expect.poll(() => page.locator(".agent-tab").evaluate(el => {
           const pane = document.querySelector(".main .panel[data-active], .main .panel:not([data-pane])") ?? document.querySelector("main")!;
@@ -248,9 +249,11 @@ test("Home grows its existing field into the conversation and keeps the agenda a
 });
 
 test("An upcoming event reaches the user without a prompt, keeps the draft and can be postponed", async ({ page, browserName }) => {
+  await page.clock.install();
   await open(page, "home");
   const field = page.locator("#home-ask");
   await field.fill("Keep this draft");
+  const original = await field.boundingBox();
   await page.evaluate(async () => {
     const client = (globalThis as unknown as { __based: { client: { agents(action: unknown): Promise<unknown> } } }).__based.client;
     const now = Date.now();
@@ -259,10 +262,22 @@ test("An upcoming event reaches the user without a prompt, keeps the draft and c
     ] } });
   });
   await expect(button(page)).toHaveAccessibleName("Main agent · Calendar reminder");
+  await expect(page.locator(".home-agent-hint")).toContainText("Calendar reminder");
+  await expect.poll(() => field.boundingBox()).toEqual(original);
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Keep this draft");
   await expect(page.getByTestId("chat-panel")).toHaveCount(0);
   await expect(page.locator(".agent-tab")).not.toContainText("Garden planning");
+  await shot(page, "home-reminder", browserName);
+  // Moving up from the resting mark crosses a gap before reaching the reminder.
+  const later = page.locator(".home-agent-hint").getByRole("button", { name: "Later" });
+  await page.clock.fastForward(8500);
+  await expect(later).toBeHidden();
+  await button(page).hover();
+  await expect(later).toBeVisible();
+  await page.mouse.move(10, 10);
+  await later.hover();
+  await expect(field).toBeFocused();
   await page.evaluate(() => { location.hash = "tasks"; });
   await expect(page.locator(".agent-tab")).toContainText("Calendar reminder");
   await shot(page, "reminder", browserName);

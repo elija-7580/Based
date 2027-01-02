@@ -47,7 +47,7 @@ import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { requestContext } from "../chat/requestContext.js";
-import { homeConversation, homeSlot } from "../chat/agentNode.js";
+import { homeConversation, homeHint, homeSlot } from "../chat/agentNode.js";
 import { useHomeInput } from "../chat/chatInput.js";
 import { useProjectDelivery } from "../chat/projectDelivery.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -821,17 +821,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     window.clearTimeout(rolling.current.get(el));
     rolling.current.set(el, window.setTimeout(() => { delete el.dataset.rolling; rolling.current.delete(el); }, 900));
   };
-  // Das Feld liegt über der Spalte und wächst mit dem Text: so weit lässt sich die Spalte darunter hervorrollen (overview.css).
-  const bottomRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el || typeof ResizeObserver === "undefined") return;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => homeRef.current?.style.setProperty("--home-dock-height", `${el.offsetHeight}px`));
-    });
-    observer.observe(el);
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, []);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   const recorded = useRef(false);
@@ -878,6 +867,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => {
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest(".home-conversation")) return;
       // Esc im Composer gibt die Tasten an die Liste zurück
       if (e.key === "Escape" && !e.defaultPrevented && e.target instanceof HTMLElement && e.target.id === "home-ask") {
         e.target.blur();
@@ -1317,8 +1307,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     </aside>
   );
   const bottom = (
-    <div className="home-bottom" ref={bottomRef}>
+    <div className="home-bottom">
       {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
+      {ai && !phone && paneActive && <div className="home-agent-hint" ref={homeHint.mount} />}
       {phone && selected && !following ? null : dock}
       {ai && !phone && paneActive && <div className="home-conversation" ref={homeConversation.mount} />}
     </div>

@@ -51,13 +51,13 @@ html:not([data-phone]) .home .composer-field:has(.home-agent-slot:not(:empty)) {
     .composer-bar { grid-column: 2; }
   }
 }
-/* A short note fits beside the mark on wide fields. In narrow fields it gets its own row. */
-@container chat-field (max-width: 36rem) {
-  html:not([data-phone]) .home .composer-field:has(.agent-tab[data-home] > button:nth-of-type(2)) {
-    display: grid;
-    .home-agent-slot { grid-column: 1 / -1; order: -1; }
-    .composer-bar { grid-column: 1 / -1; }
-    .composer-input { width: 100%; }
+/* A returning agent adds one line above the field. The caret and all the controls stay in place. */
+.home-agent-hint:empty { display: none; }
+.home-agent-hint > span { display: flex; align-items: center; gap: var(--space-1); padding-block-end: var(--space-1); }
+@media (prefers-reduced-motion: no-preference) {
+  .home-agent-hint > span {
+    transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration) var(--ease-out);
+    @starting-style { opacity: 0; transform: translateY(var(--space-2)); }
   }
 }
 .chat-dock[data-floating][data-node] {

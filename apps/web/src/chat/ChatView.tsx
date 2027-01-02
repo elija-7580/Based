@@ -805,8 +805,9 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
     {...(talkRun ? { end: <StatusCircle state={talkRun.data.status === "needsYou" ? "needs" : "running"} size={16} /> } : {})} /> : null;
   const talkInput = `${inputID}-main`;
   const goTo = (r: Route) => { if (history) history.navigate(r); else window.location.hash = routeToHash(r); };
+  const contextInHeader = inTalk && !showSettings && !!onDock && history?.route.name === "home";
   const talkView = <AnswerHooksContext.Provider value={PLAIN_ANSWER}><MainConversation client={client} focusRun={focusRun} reminderID={reminderID} active={active} chats={chats} compact={compact} inputID={talkInput} autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
-    context={context} onNavigate={goTo} onSetup={chatSettings} onFilled={setTalkFilled} /></AnswerHooksContext.Provider>;
+    context={context} contextInHeader={contextInHeader} onNavigate={goTo} onSetup={chatSettings} onFilled={setTalkFilled} /></AnswerHooksContext.Provider>;
   const projects = agents?.projects.filter(p => p.data.status === "active" || p.id === projectID);
   const choices = <>
     {talkRow}
@@ -883,6 +884,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
         {mode === "page" && history && !document.documentElement.hasAttribute("data-phone") ? <span className="chat-history-buttons"><HistoryButtons history={history} /></span> : null}
         {renaming?.at === "title" && !talk && !showSettings && !showHistory ? <BasedInlineName label="Chat name" value={renaming.title || title} testID="chat-rename" onSave={saveName} onClose={endRename} />
           : <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>}
+        {contextInHeader && context}
         <span className="chat-head-actions">
           <ArtifactMenu />
           {pane === "chat" && !talk && <GithubReview text={draft} request={githubOpen} />}

@@ -20,7 +20,7 @@ import type { StoreClient } from "../worker/client.js";
 import { askAbout } from "./askAbout.js";
 import { useNow } from "../home/hooks.js";
 import { agentReminder, remindLater } from "./agentReminder.js";
-import { homeSlot, nodeActivity, nodeOffer, nodeRuns, nodeShape, unreadTalk } from "./agentNode.js";
+import { homeHint, homeSlot, nodeActivity, nodeOffer, nodeRuns, nodeShape, unreadTalk } from "./agentNode.js";
 import { useNearNode, useNodePosition } from "./nodeMotion.js";
 import { subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 import "./agentNode.css";
@@ -44,6 +44,7 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
   const writable = useShell(client, s => s.ready && s.status?.state !== "readonly") && !isGuest();
   const view = useSyncExternalStore(subscribeViewContext, viewContextState);
   const slot = useSyncExternalStore(homeSlot.subscribe, homeSlot.get);
+  const hint = useSyncExternalStore(homeHint.subscribe, homeHint.get);
   const home = route.name === "home" ? slot : null;
   const key = view.dismissed ? undefined : view.context?.key;
   const jobs = useMemo(() => nodeRuns(runs ?? []), [runs]);
@@ -85,6 +86,8 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
     }, 8000);
     return () => clearTimeout(timer);
   }, [returning, inside, completed?.id, completed?.status]);
+  // Give the user a fresh interval to cross from the mark to the separate Home hint.
+  const wake = () => { setResting(undefined); setInside(true); };
   const brief = !inside && !!returning && (resting === returning || quiet);
   const open = () => reminder ? onOpen(undefined, reminder.note.id) : onOpen(id);
   const state = reminder ? "reminder" : completed?.status ?? active?.state ?? (sending ? "running" : undefined);
@@ -120,10 +123,16 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
   };
   const stop = state === "running" && active?.state === "running" && writable ? active.job.stop : undefined;
   if (route.name === "home" && !home) return null;
+  const later = reminder && <BasedButton label="Later" variant="ghost" onClick={() => {
+    const at = Date.now();
+    remindLater(client, reminder.note, at);
+    setDelayed(at);
+  }} />;
+  const detail = <BasedButton label={status} variant="ghost" onClick={open} />;
   const node = <div ref={ref} className="agent-tab" data-state={state} data-home={home ? "" : undefined}
-    data-quiet={brief || (!show && !status && !home) ? "" : undefined} onPointerEnter={() => setInside(true)}
+    data-quiet={brief || (!show && !status && !home) ? "" : undefined} onPointerEnter={wake}
     onPointerLeave={() => { setInside(false); setHover(undefined); }}
-    onFocus={() => { setQuiet(false); setInside(true); }} onBlur={() => setInside(false)}
+    onFocus={() => { setQuiet(false); wake(); }} onBlur={() => setInside(false)}
     onContextMenu={e => {
       e.preventDefault();
       showMenu([
@@ -136,13 +145,9 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
     {!home && <span className="agent-plate" />}
     <BasedIconButton label={label} tooltip={status || label} testID="agent-button" onClick={open}
       icon={<BasedAgentMark shape={shape} working={state === "running"} beat={id} />} />
-    {status && !brief && (!home || !!returning) && <>
-      <BasedButton label={status} variant="ghost" onClick={open} />
-      {!home && (reminder ? <BasedButton label="Later" variant="ghost" onClick={() => {
-        const at = Date.now();
-        remindLater(client, reminder.note, at);
-        setDelayed(at);
-      }} /> : stop && !error ? <BasedIconButton label="Stop" disabled={sending} icon={<Icon name="stop" size={16} />} onClick={() => void run(stop)} />
+    {!home && status && !brief && <>
+      {detail}
+      {later ?? (stop && !error ? <BasedIconButton label="Stop" disabled={sending} icon={<Icon name="stop" size={16} />} onClick={() => void run(stop)} />
         : <BasedButton label={state === "needs" ? "Review" : "Open"} variant="ghost" onClick={open} />)}
     </>}
     {show && <div className="agent-options">
@@ -156,5 +161,12 @@ export function AgentButton({ client, route, onOpen, onTalk, onDock }: Props) {
     </div>}
     <span role="status" className="sr-only">{status}</span>
   </div>;
-  return home ? createPortal(node, home) : node;
+  if (!home) return node;
+  return <>
+    {createPortal(node, home)}
+    {hint && status && returning && !brief && createPortal(<span onPointerEnter={wake}
+      onPointerLeave={() => setInside(false)} onFocus={wake} onBlur={() => setInside(false)}>
+      {detail}{later}
+    </span>, hint)}
+  </>;
 }
