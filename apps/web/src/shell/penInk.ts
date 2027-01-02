@@ -8,7 +8,6 @@
 // lebt, und übernommen wird nur, was ein geschlossenes hinterlassen hat. Der Eintrag nennt die Kennung des Geräts; ein neu
 // angelegter Workspace sieht also nichts vom alten. Weg ist er mit dem Löschen der Seite, mit dem Trennen vom Server und
 // nach 30 Tagen. Gäste haben hier nichts.
-import { makeRecordID } from "@based/core";
 import type { PenBatch, PenInkSession, PenInkStore } from "@based/editor";
 import type { StoreClient } from "../worker/client.js";
 import { isGuest } from "./guest.js";
@@ -32,6 +31,7 @@ const pack = (b: PenBatch): Packed => ({
   ...(b.target === undefined ? {} : { t: b.target }), ...(b.origin ? { o: [Math.round(b.origin.x), Math.round(b.origin.y)] as [number, number] } : {}), ...(b.read ? { r: b.read } : {}),
   s: b.strokes.map((s) => ({ w: s.width, m: s.sim ? 1 : 0, p: s.points.flatMap((q) => [Math.round(q.x * 10), Math.round(q.y * 10), Math.round(q.p * 100)]) })),
 });
+/** Die Kennung gilt nur, solange der Stapel offen ist. Kein Import aus core: Diese Datei lädt schon beim Start. */
 function unpack(v: unknown): PenBatch | undefined {
   const b = v as Partial<Packed> | null;
   if (!b || typeof b !== "object" || !Array.isArray(b.s)) return undefined;
@@ -43,7 +43,7 @@ function unpack(v: unknown): PenBatch | undefined {
   if (!strokes.length) return undefined;
   const origin = Array.isArray(b.o) && finite(b.o[0]) && finite(b.o[1]) ? { x: b.o[0], y: b.o[1] } : undefined;
   const read = typeof b.r?.model === "string" && typeof b.r.text === "string" ? { model: b.r.model, text: b.r.text } : undefined;
-  return { id: makeRecordID(), target: typeof b.t === "string" ? b.t : undefined, strokes, ...(origin ? { origin } : {}), ...(read ? { read } : {}) };
+  return { id: globalThis.crypto.randomUUID(), target: typeof b.t === "string" ? b.t : undefined, strokes, ...(origin ? { origin } : {}), ...(read ? { read } : {}) };
 }
 function readEntry(raw: string | null): { at: number; batches: PenBatch[] } | undefined {
   try {
