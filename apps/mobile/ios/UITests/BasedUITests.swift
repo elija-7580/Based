@@ -388,7 +388,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(value.contains("Pack the tent") && value.contains("Book the ferry"), "The text did not arrive: \(value)")
     }
 
-    /// Lines pasted into the middle of a title: the cursor stands behind them, and undo takes back them and nothing else (#681).
+    /// Lines pasted into a title: the cursor stands behind them, and undo and redo lead through every step without an end of the app (#681).
     func testPasteInTitle() throws {
         try launch()
         press(app.buttons["native-create"].firstMatch, "the button for something new")
@@ -397,20 +397,65 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 15), "The page is not drawn by iOS")
         if app.buttons["Continue"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Continue"].firstMatch.tap(); pause(1) }
         title.tap()
+        func words() -> String { title.value as? String ?? "" }
+        func key(_ key: String, _ flags: XCUIElement.KeyModifierFlags, times: Int = 1) { for _ in 0..<times { title.typeKey(key, modifierFlags: flags) }; pause(0.5) }
+        func move(_ steps: Int, _ flags: XCUIElement.KeyModifierFlags = []) { for _ in 0..<steps { title.typeKey(.leftArrow, modifierFlags: flags) } }
+        func put(_ text: String, _ flags: XCUIElement.KeyModifierFlags = .command) { UIPasteboard.general.string = text; key("v", flags) }
+        /// Further back than there are steps, and forward again.
+        func backAndForth(_ now: String, line: UInt = #line) {
+            XCTAssertEqual(words(), now, line: line)
+            key("z", .command, times: 12)
+            XCTAssertEqual(app.state, .runningForeground, "Undo ended the app", line: line)
+            key("z", [.command, .shift], times: 12)
+            XCTAssertEqual(words(), now, "Undo and redo lead somewhere else", line: line)
+        }
+        func clear() { key("a", .command); title.typeKey(.delete, modifierFlags: []) }
+
+        // In the middle. One step back takes back what was pasted, the next ones what was typed.
         title.typeText("Trip home")
-        for _ in 0..<4 { title.typeKey(.leftArrow, modifierFlags: []) }
-        UIPasteboard.general.string = "to\r\nthe sea and "
-        title.typeKey("v", modifierFlags: .command)
-        pause(1)
-        XCTAssertEqual(title.value as? String, "Trip to the sea and home")
-        title.typeKey("z", modifierFlags: .command)
-        pause(1)
-        XCTAssertEqual(title.value as? String, "Trip home", "Undo took back something else")
-        title.typeKey("v", modifierFlags: .command)
-        pause(1)
+        move(4)
+        put("to\r\nthe sea and ")
+        XCTAssertEqual(words(), "Trip to the sea and home")
+        key("z", .command)
+        XCTAssertEqual(words(), "Trip home", "Undo took back something else")
+        key("z", .command, times: 14)
+        XCTAssertEqual(app.state, .runningForeground, "Undo ended the app")
+        XCTAssertTrue(["", "Untitled"].contains(words()), "Undo does not lead to the empty title: \(words())")
+        key("z", [.command, .shift], times: 15)
+        XCTAssertEqual(words(), "Trip to the sea and home", "Redo leads somewhere else")
         title.typeText("then ")
-        XCTAssertEqual(title.value as? String, "Trip to the sea and then home", "The cursor is not behind what was pasted")
+        XCTAssertEqual(words(), "Trip to the sea and then home", "The cursor is not behind what was pasted")
         photo("123-pasted-title")
+
+        // Over chosen words, twice in a row, after an emoji, without the style, and into the empty title.
+        move(5); move(5, .shift)
+        put("or\nnot ")
+        backAndForth(words())
+        clear()
+        put("One\r\nTwo")
+        put("\nThree\n\nFour")
+        // The space before "Three" comes from iOS, as with every word that is pasted right behind another one.
+        backAndForth("One Two Three Four")
+        clear()
+        title.typeText("👨‍👩‍👧 Trip")
+        put(" to\r\nthe sea", [.command, .option, .shift])
+        backAndForth("👨‍👩‍👧 Trip to the sea")
+        // Nothing but breaks: there is nothing to paste, and what is chosen stays.
+        for lines in ["\r\n", "\n"] {
+            put(lines)
+            backAndForth("👨‍👩‍👧 Trip to the sea")
+            move(3, .shift)
+            put(lines)
+            backAndForth("👨‍👩‍👧 Trip to the sea")
+            title.typeKey(.rightArrow, modifierFlags: [])
+        }
+        // Return sends the rest into the text. Back in the title, undo finds nothing that is no longer there.
+        move(4)
+        title.typeText("\n")
+        pause(1)
+        title.tap()
+        key("z", .command, times: 4)
+        XCTAssertEqual(app.state, .runningForeground, "Undo after Return ended the app")
     }
 
     /// The same on a wide iPad, where the workspace draws the page.

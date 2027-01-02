@@ -170,6 +170,48 @@ final class EmojiField: UITextField, UITextFieldDelegate {
     }
 }
 
+/// The title of a page is one line, wherever the words come from. The breaks go before iOS puts the words in: refusing
+/// them afterwards and writing something else leaves iOS with a wrong memory for undo, and that ends the app (#681).
+final class TitleField: UITextView, UITextPasteDelegate {
+    /// The lines as one. Nil if there is no break in the words.
+    static func line(_ words: String) -> String? {
+        // Not only "\n": lines from Windows end in "\r\n", which Swift counts as one other character.
+        guard words.contains(where: \.isNewline) else { return nil }
+        return words.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
+    /// Set from outside, so nothing that undo remembers is there any more.
+    override var text: String! {
+        get { super.text }
+        set {
+            super.text = newValue
+            undoManager?.removeAllActions()
+        }
+    }
+
+    /// Dictation and other keyboards. A single "\n" is the Return key.
+    override func insertText(_ words: String) {
+        guard words != "\n", let line = Self.line(words) else { return super.insertText(words) }
+        if !line.isEmpty { super.insertText(line) }
+    }
+    /// Text replacement, corrections and suggestions.
+    override func replace(_ range: UITextRange, withText words: String) {
+        super.replace(range, withText: Self.line(words) ?? words)
+    }
+
+    /// Everything that is pasted or dropped, from the menu, the keyboard or another app.
+    func textPasteConfigurationSupporting(_ field: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
+        guard item.itemProvider.canLoadObject(ofClass: NSString.self) else { return item.setDefaultResult() }
+        _ = item.itemProvider.loadObject(ofClass: NSString.self) { words, _ in
+            let words = words as? String
+            DispatchQueue.main.async {
+                guard let words, let line = Self.line(words) else { return item.setDefaultResult() }
+                if line.isEmpty { item.setNoResult() } else { item.setResult(string: line) }
+            }
+        }
+    }
+}
+
 /// Cover, icon, title and the quiet line below it.
 final class PageHeader: UIView, UITextViewDelegate {
     var renamed: ((String) -> Void)?
@@ -179,7 +221,7 @@ final class PageHeader: UIView, UITextViewDelegate {
     var ready: (() -> Bool)?
     var iconPicked: ((String) -> Void)?
     var resized: (() -> Void)?
-    let title = UITextView()
+    let title = TitleField()
     private let hint = UILabel()
     private let detail = UILabel()
     private let cover = UIImageView()
@@ -201,6 +243,7 @@ final class PageHeader: UIView, UITextViewDelegate {
         cover.clipsToBounds = true
         cover.backgroundColor = Palette.wellColor
         title.delegate = self
+        title.pasteDelegate = title
         title.isScrollEnabled = false
         title.backgroundColor = .clear
         title.textContainerInset = .zero
@@ -320,7 +363,11 @@ final class PageHeader: UIView, UITextViewDelegate {
         resized?()
     }
     func textViewDidChange(_ view: UITextView) {
-        if view.markedTextRange == nil { wrote(view.text) }
+        if view.markedTextRange == nil {
+            // A way in that TitleField does not know: better no undo than a title of several lines.
+            if let line = TitleField.line(view.text) { view.text = line }
+            wrote(view.text)
+        }
         resized?()
     }
     /// The workspace has this title now. Its answer may be here before the title itself.
@@ -346,29 +393,15 @@ final class PageHeader: UIView, UITextViewDelegate {
         renamed?(text)
     }
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        // Not only "\n": lines from Windows end in "\r\n", which Swift counts as one other character.
-        guard text.contains(where: \.isNewline) else { return true }
+        // Return. Words with breaks in them are TitleField's business.
+        guard text == "\n" else { return true }
+        guard ready?() != false else { return false }
         let whole = view.text as NSString
-        if text == "\n" {
-            guard ready?() != false else { return false }
-            let rest = whole.substring(from: range.upperBound)
-            view.text = whole.substring(to: range.location)
-            wrote(view.text)
-            resized?()
-            left?(rest)
-        } else {
-            // Pasted lines become one title. Through the field, not past it: the cursor stands behind them, and undo takes back
-            // exactly them. Only after this question: inside it iOS remembers a wrong place for undo, and that ends the app (#681).
-            let line = text.split(whereSeparator: \.isNewline).joined(separator: " "), before = view.text
-            DispatchQueue.main.async { [weak self, weak view] in
-                guard let self, let view else { return }
-                let place = view.text == before ? range : view.selectedRange
-                guard let from = view.position(from: view.beginningOfDocument, offset: place.location),
-                      let to = view.position(from: from, offset: place.length), let span = view.textRange(from: from, to: to) else { return }
-                view.replace(span, withText: line)
-                if self.said != view.text { self.textViewDidChange(view) }
-            }
-        }
+        let rest = whole.substring(from: range.upperBound)
+        view.text = whole.substring(to: range.location)
+        wrote(view.text)
+        resized?()
+        left?(rest)
         return false
     }
 }
