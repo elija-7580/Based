@@ -371,7 +371,7 @@ Die Gruppen legen die Reihenfolge innerhalb der jeweiligen Abhängigkeiten fest.
 | [#613](https://github.com/elija-7580/Based/issues/613) Android-Chat: Stop und angefangene Eingaben | [DraftsTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/DraftsTest.kt) | Teilnachweis | Zwei Läufe stoppen und angefangene Tastatureingabe bei Wechsel prüfen. |
 | [#619](https://github.com/elija-7580/Based/issues/619) Android-App fertigstellen | [README.md](../../apps/android/README.md) | Praxisnachweis offen | Physisches Android-Gerät und Store-Voraussetzungen getrennt prüfen. |
 | [#626](https://github.com/elija-7580/Based/issues/626) Android: Sprachnotiz nimmt manchmal nicht auf und nennt keinen Grund | [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt) | Praxisnachweis offen | Aufnahme im Emulator und am Gerät mit erlaubtem und verweigertem Mikrofon prüfen. |
-| [#682](https://github.com/elija-7580/Based/issues/682) Android: Datenbank umbenennen, /table und Anzeige bei 200 % Schrift | [PageTableTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/PageTableTest.kt) | Praxisnachweis offen | Umbenennen, /table und Schriftgröße 200 Prozent am Android-Gerät wiederholen. |
+| [#682](https://github.com/elija-7580/Based/issues/682) Android: Datenbank umbenennen, /table und Anzeige bei 200 % Schrift | [BasedUITest.kt](../../apps/android/app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt) | Praxisnachweis offen | Umbenennen, /table, Wochenbeginn, Tippflächen und 200 Prozent Schrift sind im Emulator abgedeckt. Am Gerät mit TalkBack wiederholen. |
 
 ## Watch und Widgets
 
