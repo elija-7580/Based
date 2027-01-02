@@ -144,7 +144,7 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
   return { rows, skipped };
 }
 
-const cellOut = (s: string) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+const cellOut = (s: string) => (/[",;\t\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
 
 export function toCSV(header: readonly string[], rows: readonly (readonly string[])[]): string {
   return [header, ...rows].map((r) => r.map(cellOut).join(",")).join("\r\n") + "\r\n";
@@ -157,8 +157,9 @@ const FORMULA_START = /^([\s"']*)(?=[=+@＝＋－＠-])/;
 const GUARDED_START = /^([\s"']*)'(?=[=+@＝＋－＠-])/;
 /** Jeden Teil für sich: Excel trennt je nach Ländereinstellung auch an Strichpunkt, Tab und Zeilenumbruch in der Zelle. */
 const eachPart = (s: string, change: (part: string) => string) => s.split(/([;\t\r\n])/).map(change).join("");
-/** Text für eine Tabelle: was Excel als Formel läse, bekommt ein `'` davor; `textIn` nimmt es beim Import wieder weg. */
-const textOut = (s: string) => eachPart(s, (part) => (PLAIN_NUMBER.test(part) ? part : part.replace(FORMULA_START, "$1'")));
+/** Text für eine Tabelle: was Excel als Formel läse, bekommt ein `'` davor; `textIn` nimmt es beim Import wieder weg.
+ *  In der ersten Spalte auch Nummern: wo nur der Strichpunkt trennt, gehört die nächste Zelle mit zur ersten. */
+const textOut = (s: string, column: number) => eachPart(s, (part) => (column > 0 && PLAIN_NUMBER.test(part) ? part : part.replace(FORMULA_START, "$1'")));
 const textIn = (s: string) => eachPart(s, (part) => part.replace(GUARDED_START, "$1"));
 /** Export für andere Programme, jede Zelle als Text. */
 const exportCSV = (header: readonly string[], rows: readonly (readonly string[])[]): string => toCSV(header, rows.map((r) => r.map(textOut)));

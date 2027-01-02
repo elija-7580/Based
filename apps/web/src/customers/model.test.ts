@@ -165,6 +165,12 @@ describe("CSV", () => {
     }
   });
 
+  it("Export: eine Nummer verschmilzt nicht mit der Zelle dahinter, wenn nur am Strichpunkt getrennt wird", () => {
+    const line = (deal: Partial<Parameters<typeof dealsCSV>[0][number]>) => dealsCSV([{ externalID: "", title: "", customer: "", stage: "", amount: "", owner: "", currency: "EUR", ...deal }]).split("\r\n")[1]!;
+    expect(line({ title: "x;+1", customer: "5+A1" })).toContain('"x;+1",5+A1');
+    expect(line({ externalID: "+1", title: "5+A1" })).toMatch(/^'\+1,5\+A1/);
+  });
+
   it("Zuordnen und danach Einlesen verändert keinen Wert", () => {
     const person = peopleCSV([{ ...pe("a", "'=1+1", "jane@example.org"), title: "=2+2" }]);
     expect(contactsFromCSV(mappedCSV(person, { Name: "0", Email: "1", "Job title": "7" }))).toMatchObject({ rows: [{ name: "'=1+1", title: "=2+2" }] });
