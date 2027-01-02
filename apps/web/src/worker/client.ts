@@ -31,7 +31,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { EditSetAside, packEdits, unpackEdits, writtenOnly, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
+import { EditSetAside, keptNotice, packEdits, unpackEdits, writtenOnly, unsavedEdits, type Kept, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -146,7 +146,7 @@ export interface JournalStorage {
 export const JOURNAL_PREFIX = workspaceKey("based.unsavedJournal.");
 const JOURNAL_MAX_CHARS = 2_000_000;
 
-/** Ein Journal (`journalUnsaved`), auch das einer älteren Version ohne `edits`. Kaputtes ist leer. */
+/** Ein Journal (`journalUnsaved`), auch das einer älteren Version ohne `edits` oder ohne Kennungen. Kaputtes ist leer. */
 function readJournal(storage: JournalStorage, key: string): { at: number | undefined; edits: UnsavedEdit[] } {
   try {
     const v = JSON.parse(storage.getItem(key) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
@@ -154,7 +154,7 @@ function readJournal(storage: JournalStorage, key: string): { at: number | undef
     if (v?.v !== 1 || !Array.isArray(v.upserts)) return { at, edits: [] };
     const upserts = v.upserts as WireRecord[];
     return { at, edits: Array.isArray(v.edits)
-      ? unpackEdits(upserts, v.edits as Parameters<typeof unpackEdits>[1])
+      ? unpackEdits(upserts, v.edits as Parameters<typeof unpackEdits>[1]).map((e, i) => ({ ...e, id: e.id ?? `${key}-${i}` }))
       : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [] };
   } catch {
     return { at: undefined, edits: [] };
@@ -219,7 +219,7 @@ export class StoreClient {
     if (!storage) return 0;
     const edits = unsavedEdits([...this.writes, ...this.refused.keys()].sort((a, b) => a - b).flatMap((id) => {
       const req = this.refused.get(id) ?? this.pending.get(id)?.req;
-      return req?.type === "applyLocal" && !req.derived ? [req] : [];
+      return req?.type === "applyLocal" && !req.derived && !req.lww ? [req] : [];
     }));
     const packed = packEdits(edits), { upserts } = packed, n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
     if (n === 0) return 0;
@@ -242,9 +242,11 @@ export class StoreClient {
     for (const discarding of [false, true]) for (const [k, { at, edits }] of journals) {
       let left = edits;
       for (const edit of edits.filter((e) => !!e.discards === discarding)) {
-        const { seen, versions, expected, upserts, deletions, discards, window: follows } = edit;
+        const { seen, versions, expected, upserts, deletions, discards, id } = edit;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(follows === undefined ? {} : { follows }), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
+        const kept = await this.request<Kept | true | undefined>({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(discards ? { discards } : {}), ...(seen.length || expected.length ? { expected, seen, ...(versions ? { versions } : {}), ...(id === undefined ? {} : { edit: id }), ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
+        // Vor dem Aufräumen: Bricht das Fenster hier ab, sagt es der nächste Start noch einmal.
+        if (typeof kept === "object" && kept.page) this.showNotice(keptNotice(kept.title ?? ""), kept.page);
         n += upserts.length + deletions.length;
         left = left.filter((e) => e !== edit);
         if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), ...packEdits(left) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
@@ -400,7 +402,7 @@ export class StoreClient {
         return;
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
-      case "notice": this.addNotice(ev.message, ev.lasting, ev.page); return;
+      case "notice": this.addNotice(ev.message, ev.lasting); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected, ev.waiting); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }

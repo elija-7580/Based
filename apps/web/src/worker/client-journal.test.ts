@@ -130,9 +130,11 @@ describe("Journal: gilt nur, wo inzwischen nichts anderes geschah", () => {
 
   /** Start mit gespeicherten Blöcken; `left` sind die Anfragen, die beim Schließen offen blieben. */
   async function start(blocks: Record<string, string>, persistent = true) {
-    const { client, notices } = setup(persistent);
+    const { client, host } = setup(persistent), heard: string[] = [], notices = () => heard;
+    client.showNotice = (message) => void heard.push(message);
     await client.init({ device: "dev" });
     const page = await client.command<string>({ op: "createPage", title: "Journal page" });
+    const recovered = () => [...(host as unknown as { store: WorkspaceStore }).store.blocks.values()].map((b) => plainText(b.text)).filter((text) => text.startsWith("Recovered: "));
     const t = Date.now() + 1000, base = Object.entries(blocks).map(([id, text], i) => put(id, page, t, { text, sk: "a" + (i + 1) }));
     if (base.length) await client.request({ type: "applyLocal", pageID: page, upserts: base, deletions: [] });
     const s = new MapStorage();
@@ -143,7 +145,7 @@ describe("Journal: gilt nur, wo inzwischen nichts anderes geschah", () => {
     };
     const elsewhere = (upserts: WireRecord[], deletions: string[] = []) => client.request({ type: "applyLocal", pageID: page, upserts, deletions: deletions as never });
     const text = async (id: string) => { const b = (await client.openPage(page)).store.blocks.get(id); return b && plainText(b.text); };
-    return { client, notices, page, t, base, s, left, elsewhere, text };
+    return { client, notices, recovered, page, t, base, s, left, elsewhere, text };
   }
 
   it("ein danach gelöschter Block kommt nicht zurück", async () => {
@@ -179,9 +181,9 @@ describe("Journal: gilt nur, wo inzwischen nichts anderes geschah", () => {
     await w.client.replayJournal(w.s);
     expect(await w.text("x")).toBe("Meet at four");
     expect(w.notices()).toEqual([expect.stringContaining("Recovered: Meet at noon")]);
-    w.s.setItem(JOURNAL_PREFIX + "x", saved); // derselbe Rest noch einmal
+    w.s.setItem(JOURNAL_PREFIX + "x", saved); // derselbe Rest noch einmal: Der Hinweis darf wiederkommen, die Seite nicht
     await w.client.replayJournal(w.s);
-    expect(w.notices()).toHaveLength(1);
+    expect([w.recovered(), new Set(w.notices()).size, w.s.m.size]).toEqual([["Recovered: Meet at noon"], 1, 0]);
   });
 
   it("kam die Änderung noch an und ging es danach weiter, ändert das Journal nichts", async () => {

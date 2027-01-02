@@ -43,6 +43,13 @@ function plainValue(kind: string, value: unknown, property: PropertySchema | und
   }
 }
 
+/** Zeigt das Format der Spalte Jahr, Monat, Tag oder die Uhrzeit nicht, steht der ganze Zeitpunkt dabei. */
+function dateLine(value: cellValues.DateValue, property: PropertySchema | undefined): string {
+  const shown = formatDateCell(value, property), format = property?.dateFormat?.replace(/\[[^\]]*\]/g, "");
+  const needed = [/YYYY/, /M/, /D/, ...(value.includeTime ? [/H|h.*a|a.*h/i, /m/] : [])];
+  return format === undefined || needed.every((part) => part.test(format)) ? shown : `${shown} (${formatDateCell(value, undefined)})`;
+}
+
 /** Die übrigen Zellwerte, so gut es als Text geht. */
 function shownValue(store: WorkspaceStore, kind: string, value: unknown, property: PropertySchema | undefined): RichText {
   const names = (ids: unknown, name: (id: string) => string | undefined) => (ids as string[]).map((id) => name(id) ?? id).join(", ");
@@ -50,7 +57,7 @@ function shownValue(store: WorkspaceStore, kind: string, value: unknown, propert
     case "multiSelect": return names(value, (id) => property?.options?.find((o) => o.id === id)?.name);
     case "person": return names(value, personLabel);
     case "checkbox": return value ? "Yes" : "No";
-    case "date": return formatDateCell(value as cellValues.DateValue, property);
+    case "date": return dateLine(value as cellValues.DateValue, property);
     case "place": return cellValues.placeDisplay(value as string);
     case "relation": return (value as string[]).flatMap((id, i) => [...(i ? [{ t: ", " }] : []), { t: titleOf(store, id) || "Untitled", mention: { page: { _0: id } } }]) as RichText;
     default: return typeof value === "string" ? value : JSON.stringify(value) ?? "";

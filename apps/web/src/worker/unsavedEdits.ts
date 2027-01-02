@@ -22,17 +22,18 @@ export interface UnsavedEdit {
   versions?: string[];
   /** Nimmt diese unberührte neue Zeile zurück (`applyLocal.discards`). */
   discards?: string;
-  /** Das Fenster der letzten Fassung (`applyLocal.follows`): Ihm gehört die Seite, falls der Worker schon etwas davon beiseitegelegt hat. */
-  window?: number;
+  /** Kennung dieser Bearbeitung: die ihrer letzten Fassung (`applyLocal.edit`). Fehlt im Journal einer älteren Version. */
+  id?: string;
 }
 
-/**
- * Eine abgelehnte Eingabe liegt ganz auf der Seite `title`. `record`: der gespeicherte Stand, den das Fenster jetzt zeigen
- * darf. `page`: ihre Kennung; fehlt sie bei leerem `title`, war nichts mehr beiseitezulegen. Ältere nennen nur den Titel.
- */
-export interface Aside { title: string; record: WireRecord; page?: string }
+/** Der gespeicherte Stand, an dem eine Eingabe scheiterte. */
+export interface Aside { record: WireRecord }
+/** Antwort auf Nachgeholtes: Die Seite mit dem, was hier nicht gilt, falls etwas übrig blieb. `record`: der gespeicherte Stand danach (nur mit `holds`). */
+export interface Kept { page?: string; title?: string; record?: WireRecord }
+/** Hinweis zu einer Bearbeitung aus dem Journal, die jetzt auf einer Seite steht. */
+export const keptNotice = (title: string) => `Something you changed before closing was also changed somewhere else. Your version is on the page “${title}”.`;
 export const REFUSED = "Changed in another window. This edit wasn’t saved. Copy your changes before reopening.";
-/** Der Worker hat eine Eingabe abgelehnt und beiseitegelegt (aside.ts). Den Hinweis zeigt das Fenster. */
+/** Abgelehnt, und das Fenster hält die Eingabe noch: Es entscheidet, was daraus wird, und zeigt den Hinweis (`applyLocal.holds`). */
 export class EditSetAside extends Error { constructor(readonly aside: Aside) { super(REFUSED); } }
 
 export const recordKeyOf = (r: WireRecord): RecordKeyString => `${r.kind}:${r.data.id}`;
@@ -56,7 +57,13 @@ export function versionKey(r: WireRecord): string {
   return `${key}|${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
 }
 
-type Sent = Pick<Apply, "expected" | "upserts" | "deletions" | "discards" | "follows">;
+/** Eine abgelehnte Fassung samt ihrem Fenster (die Kennung einer Bearbeitung ohne die laufende Nummer). */
+export const refusedKey = (edit: string | undefined, r: WireRecord): string => `${edit?.slice(0, edit.lastIndexOf("-")) ?? ""}|${versionKey(r)}`;
+
+/** Erkennt genau diese Bearbeitung wieder: ihre Kennung und was darin steht. Im Journal kann unter derselben Kennung mehr zusammengefasst sein. */
+export const editName = (e: Pick<UnsavedEdit, "id" | "upserts" | "deletions">): string => [e.id ?? "", ...e.upserts.map(versionKey), ...e.deletions].join();
+
+type Sent = Pick<Apply, "expected" | "upserts" | "deletions" | "discards" | "edit">;
 
 /**
  * Unbestätigte Änderungen in der Reihenfolge des Sendens, zu ihrem Endstand zusammengefasst. Eine zurückgenommene Zeile
@@ -111,7 +118,7 @@ export function unpackEdits(upserts: readonly WireRecord[], edits: readonly (Omi
 }
 
 function grouped(requests: readonly Sent[]): UnsavedEdit[] {
-  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString>; window?: number | undefined }
+  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; versions: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString>; id?: string | undefined }
   let groups: Group[] = [];
   for (const req of requests) {
     const expected = new Map((req.expected ?? []).map((r) => [recordKeyOf(r), r] as const));
@@ -126,7 +133,7 @@ function grouped(requests: readonly Sent[]): UnsavedEdit[] {
       for (const v of g.versions) group.versions.add(v);
       for (const k of g.stamped) group.stamped.add(k);
     }
-    group.window = req.follows ?? group.window;
+    group.id = req.edit ?? group.id;
     for (const [k, r] of next) {
       if (!group.base.has(k)) group.base.set(k, expected.get(k));
       group.now.set(k, r);
@@ -141,6 +148,6 @@ function grouped(requests: readonly Sent[]): UnsavedEdit[] {
     deletions: [...g.now].flatMap(([k, r]) => (!r && (g.base.get(k) || g.stamped.has(k)) ? [k] : [])),
     seen: [...g.seen],
     versions: [...g.versions],
-    ...(g.window === undefined ? {} : { window: g.window }),
+    ...(g.id === undefined ? {} : { id: g.id }),
   })).filter((e) => e.upserts.length + e.deletions.length > 0);
 }

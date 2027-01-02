@@ -8,10 +8,15 @@ let target: Node | undefined;
 
 if (typeof document !== "undefined") {
   document.addEventListener("compositionstart", (e) => { target = e.target as Node; }, true);
-  document.addEventListener("compositionend", () => { target = undefined; }, true);
+  const over = () => { target = undefined; };
+  document.addEventListener("compositionend", over, true);
+  // Nicht jede Eingabemethode meldet ihr Ende: Ohne Fokus oder im Hintergrund schreibt sie auch nicht weiter.
+  document.addEventListener("focusout", (e) => { if (e.target === target) over(); }, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) over(); });
+  window.addEventListener("pagehide", over);
 }
 
-/** Ein Feld, das mitten in der Eingabe verschwindet, meldet ihr Ende nicht mehr. */
+/** Ein Feld, das mitten in der Eingabe verschwindet, meldet gar nichts mehr. */
 const composing = (): boolean => target?.isConnected === true;
 
 /** `false`: Niemand schreibt so. Sonst läuft `then`, sobald die Eingabe fertig und im Store ist. */

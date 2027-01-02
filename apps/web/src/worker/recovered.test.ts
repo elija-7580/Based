@@ -85,7 +85,7 @@ describe("Nach dem Neuladen steht jede Art Eingabe auf der Seite", () => {
   });
 
   it("ein Datum steht dort wie in der Zelle", async () => {
-    const t = await setup(2), row = t.parents[0]!, day = (start: number) => ({ date: { _0: { start, includesTime: false } } });
+    const t = await setup(2), row = t.parents[0]!, day = (start: number) => ({ date: { _0: { start, includeTime: false } } });
     addColumns(t, [{ id: "X", name: "When", type: "date", dateFormat: "YYYY-MM-DD" }]);
     await t.settle();
     await race(t, "theirs", (s) => setValue(s, row, "X", day(771_692_800)), (s) => setValue(s, row, "X", day(781_692_800)));
@@ -220,26 +220,6 @@ describe("Nachholen ist wiederholbar", () => {
     await t.settle();
     expect([t.worker, ...t.stores].map((s) => cells(s, row, "S"))).toEqual(all(3, [1]));
   });
-
-  it("ist die Platte beim Nachholen voll, wartet das Journal, und der nächste Start bringt alles", async () => {
-    const t = await setup(2), row = t.parents[0]!, key = `${JOURNAL_PREFIX}a`, real = t.db.run.bind(t.db);
-    put(t.stores[0]!, row, "S", 5);
-    await t.up(0);
-    await later();
-    put(t.stores[1]!, row, "S", 6);
-    put(t.stores[1]!, row, "C", 1);
-    t.clients[1]!.journalUnsaved(t.storage, key);
-    t.drop(1);
-    const journal = t.storage.getItem(key)!;
-    t.db.run = () => { throw new Error("database or disk is full"); };
-    await t.up(1);
-    t.db.run = real;
-    expect(t.storage.getItem(key)).toBe(journal);
-    await t.reload(1);
-    await t.settle();
-    expect([t.worker, ...t.stores].map((s) => cells(s, row, "S", "C"))).toEqual(all(3, [5, 1]));
-    expect(named(t)).toEqual(["Amount: 6"]);
-  });
 });
 
 describe("Überzählige und doppelte Seiten (#1011)", () => {
@@ -265,26 +245,16 @@ describe("Überzählige und doppelte Seiten (#1011)", () => {
     expect(named(t)).toEqual(["mine"]);
   });
 
-  it("nimmt jemand seine Eingabe zurück, bevor die Ablehnung da ist, bleibt keine Seite", async () => {
+  it("nimmt jemand seine Eingabe zurück, bevor die Ablehnung da ist, entsteht keine Seite", async () => {
     const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
     f0.setText("TEXT", "theirs");
     f1.setText("TEXT", "mine");
     await t.up(0); await t.up(1);
-    expect(copies(t.worker)).toEqual([["mine"]]);
+    expect(copies(t.worker)).toEqual([]);
     f1.undo();
     await t.settle();
     expect([copies(t.worker), t.notices.filter((n) => n.includes("Recovered"))]).toEqual([[], []]);
     expect([t.worker, f0].map((s) => s.blocks.get("TEXT")?.text)).toEqual(all(2, "theirs"));
-  });
-
-  it("was jemand auf der Seite schon geändert hat, bleibt dort, auch wenn die Eingabe weitergeht", async () => {
-    const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
-    f0.setText("TEXT", "theirs");
-    for (const text of ["M", "Mi"]) f1.setText("TEXT", text);
-    await t.up(0); await t.up(1);
-    t.worker.setText(linesOn(t.worker)[0]!.id, "M, edited");
-    await t.settle();
-    expect(named(t)).toEqual(["M, edited", "Mi"]);
   });
 
   it("wechselt mitten im Tippen der Worker, gibt es trotzdem eine Seite mit dem ganzen Wort", async () => {
@@ -300,10 +270,10 @@ describe("Überzählige und doppelte Seiten (#1011)", () => {
 });
 
 describe("Wechselt der Worker zwischen Ablehnung und Entscheidung (#1011)", () => {
-  it("und die Eingabe passt beim zweiten Mal, bleibt keine Seite mit dem gespeicherten Wert", async () => {
+  it("und die Eingabe passt beim zweiten Mal, entsteht keine Seite mit dem gespeicherten Wert", async () => {
     const t = await refusedCell();
     await t.up(0); await t.up(1);
-    expect(copies(t.worker)).toEqual([["Amount: 6"]]);
+    expect(copies(t.worker)).toEqual([]);
     t.stores[0]!.undo();
     await t.up(0);
     await t.failover();
@@ -313,7 +283,23 @@ describe("Wechselt der Worker zwischen Ablehnung und Entscheidung (#1011)", () =
     expect([copies(t.worker), t.undecided()]).toEqual([[], []]);
   });
 
-  it("und das Fenster zeigt die Eingabe nicht mehr, geht ihre Seite trotzdem", async () => {
+  it("und lehnt er die Fassung eines anderen Fensters ab, gilt trotzdem, was dieses Fenster darauf schon gespeichert hatte", async () => {
+    const t = await setup(3), row = t.parents[0]!, [f0, f1, f2] = t.stores as [WorkspaceStore, WorkspaceStore, WorkspaceStore];
+    put(f0, row, "S", 1);
+    await t.up(0);
+    await t.hears(1);
+    put(f1, row, "S", 16);
+    await t.up(1);
+    put(f2, row, "D", 9);
+    await t.up(2);
+    await t.failover(); // alle schicken noch einmal: Die 1 passt nicht mehr zur gespeicherten 16
+    f1.undo();
+    await t.settle();
+    expect([t.worker, ...t.stores].map((s) => cells(s, row, "S", "D"))).toEqual(all(4, [1, 9]));
+    expect([t.heard[1], t.undecided()]).toEqual([[], []]);
+  });
+
+  it("und das Fenster zeigt die Eingabe nicht mehr, entsteht keine Seite", async () => {
     const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
     f0.setText("TEXT", "theirs");
     f1.setText("TEXT", "mine");
@@ -337,15 +323,20 @@ describe("Testlücken aus #1015 (#1011)", () => {
     expect(named(t)).toEqual(["bold and site"]);
   });
 
-  it("nimmt der Speicher die Seite nicht an, behält das Fenster die Eingabe, und der Hinweis rät zum Kopieren", async () => {
+  it("nimmt der Speicher die Seite nicht an, behält das Fenster die Eingabe, und der Hinweis nennt den Platzmangel", async () => {
     const t = await refusedCell(), real = t.db.run.bind(t.db);
-    await t.up(0);
-    t.db.run = () => { throw new Error("database or disk is full"); };
+    let tries = 0;
+    await t.up(0); await t.up(1);
+    await t.hears(1);
+    t.db.run = () => { tries++; throw new Error("database or disk is full"); };
     await t.up(1);
     t.db.run = real;
     await t.hears(1);
-    expect([t.notices.filter((n) => n.includes("Recovered")), t.notices.at(-1)]).toEqual([[], COPY_IT]);
-    expect(cells(t.f1, t.row, "S")).toEqual([6]);
+    expect([tries > 0, t.notices]).toEqual([true, [expect.stringContaining("the disk is full")]]);
+    expect([cells(t.f1, t.row, "S"), copies(t.worker)]).toEqual([[6], []]);
+    await t.reload(1);
+    await t.settle();
+    expect([t.shows("S"), named(t)]).toEqual([all(3, [5]), ["Amount: 6"]]);
   });
 
   it("eine Auswahl, deren Eintrag es nicht gibt, lässt sich nicht als Text sichern: Sie bleibt im Fenster", async () => {

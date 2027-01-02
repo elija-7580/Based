@@ -40,6 +40,7 @@ it("endet die Eingabe ohne weiteren Text, entscheidet das Fenster danach", async
   await t.settle();
   composition(input, "end");
   await pause(LOOKED_AGAIN_MS);
+  await t.settle();
   expect([f1.blocks.get("TEXT")?.text, named(t)]).toEqual(["other words", ["に"]]);
 });
 
@@ -51,4 +52,24 @@ it("verschwindet das Feld mitten in der Eingabe, wartet niemand auf ihr Ende", a
   await t.settle();
   expect([t.worker, ...t.stores].map((s) => cells(s, row, "S"))).toEqual(all(3, [5]));
   expect(named(t)).toEqual(["Amount: 6"]);
+});
+
+it.each([
+  ["das Feld verliert den Fokus", (input: Element) => input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))],
+  ["die Eingabe geht in einem anderen Feld weiter", () => { const other = field(); composition(other, "start"); composition(other, "end"); }],
+  ["die Seite geht in den Hintergrund", () => window.dispatchEvent(new Event("pagehide"))],
+] as const)("meldet die Eingabemethode ihr Ende nie (%s), entscheidet das Fenster trotzdem", async (_, leave) => {
+  const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], input = field();
+  f0.setText("TEXT", "other words");
+  f1.setText("TEXT", "に");
+  composition(input, "start");
+  await t.settle();
+  await pause(LOOKED_AGAIN_MS);
+  expect([t.notices, t.undecided()]).toEqual([[], ["1/block:TEXT"]]);
+  leave(input);
+  await pause(LOOKED_AGAIN_MS);
+  await t.settle();
+  expect(input.isConnected).toBe(true);
+  expect([t.worker, f0, f1].map((s) => s.blocks.get("TEXT")?.text)).toEqual(all(3, "other words"));
+  expect([named(t), unnamed(t), t.undecided()]).toEqual([["に"], [], []]);
 });

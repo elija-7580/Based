@@ -3,11 +3,11 @@
 //
 // Mehrere Fenster an einem Worker, jede Nachricht einzeln zugestellt: Was ein Fenster schreibt, steht am Ende im Worker
 // und in allen Fenstern, egal was sich unterwegs überholt.
-import { addRow, plainText, setRelation, trashPages, type Block, type PropertyValue, type WireRecord, type WorkspaceStore } from "@based/core";
+import { addRow, blockCommands, plainText, setRelation, trashPages, type Block, type PropertyValue, type WireRecord, type WorkspaceStore } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { all, cells, copies, COPY_IT, devices, idsIn, later, named, num, onPage, put, random, refusedCell, setCell, setProps, setup, stopHosts, unnamed } from "./windowsHarness.js";
+import { all, cells, copies, COPY_IT, devices, idsIn, isShown, later, named, num, onPage, put, random, refusedCell, setCell, setProps, setup, stopHosts, unnamed } from "./windowsHarness.js";
 
-afterEach(stopHosts);
+afterEach(() => { vi.useRealTimers(); stopHosts(); });
 
 it("kommt eine ältere Änderung nach einer neueren an, zeigt jedes Fenster sie, und die nächste nimmt sie nicht zurück", async () => {
   const t = await setup(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore], row = t.parents[0]!;
@@ -98,8 +98,8 @@ describe("Nach einem Widerspruch in einer Zelle", () => {
     t.f1.undo();
     await t.settle();
     expect(cells(t.worker, t.row, "S")).toEqual([5]);
-    if (settled) expect([t.shows("S"), named(t)]).toEqual([all(3, [5]), ["Amount: 6"]]);
-    else expect([new Set(t.notices), copies(t.worker)]).toEqual([new Set([COPY_IT]), []]);
+    // Vorher zurückgenommen ist wieder der Ausgangsstand: nichts zu sichern, nichts zu melden.
+    expect([t.shows("S"), named(t), t.notices.length]).toEqual([all(3, [5]), settled ? ["Amount: 6"] : [], settled ? 1 : 0]);
   });
 
   it("Weitertippen, bevor die Ablehnung da ist: Nur das Fertige liegt auf der Seite, und die nächste Ablehnung kommt dazu", async () => {
@@ -231,7 +231,7 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     expect(new Set(t.notices).size).toBe(2);
   });
 
-  it("was jemand auf der Seite geändert hat, überschreibt die nächste Ablehnung nicht", async () => {
+  it("was jemand auf der Seite geändert hat, bleibt, und die nächste Ablehnung bekommt ihre eigene Seite", async () => {
     const t = await refusedCell();
     await t.up(0);
     await t.up(1);
@@ -242,8 +242,8 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     put(t.stores[0]!, t.row, "S", 9);
     put(t.f1, t.row, "S", 7);
     await t.settle();
-    expect(copies(t.worker)).toEqual([["My notes", "Amount: 7"]]);
-    expect(t.notices.at(-1)).toContain("“Recovered: mine”");
+    expect(copies(t.worker)).toEqual([["My notes"], ["Amount: 7"]]);
+    expect(t.notices.at(-1)).toContain("“Recovered: Amount: 7”");
   });
 
   it("liegt die Seite im Papierkorb, kommt die nächste Ablehnung auf eine neue", async () => {
@@ -269,10 +269,10 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     put(t.f1, t.row, "S", 7);
     await t.settle();
     await d.sync(3);
-    expect([t.worker, d.b, d.server].map((s) => copies(s))).toEqual(all(3, [["Edited there", "Amount: 7"]]));
+    expect([t.worker, d.b, d.server].map((s) => copies(s))).toEqual(all(3, [["Edited there"], ["Amount: 7"]]));
   });
 
-  it("zwei Fenster geben abwechselnd in dieselbe Zelle ein: höchstens eine Seite je Fenster, und nichts fehlt", async () => {
+  it("zwei Fenster geben abwechselnd in dieselbe Zelle ein: jede abgelehnte Eingabe hat ihre eigene Seite, und nichts fehlt", async () => {
     const t = await setup(2), row = t.parents[0]!;
     for (let n = 1; n <= 12; n += 2) {
       put(t.stores[0]!, row, "S", n);
@@ -280,9 +280,8 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
       if (n % 4 === 1) await t.up(1);
       await t.settle();
     }
-    expect(copies(t.worker)).toHaveLength(2);
-    expect(copies(t.worker).flat()).toHaveLength(6);
-    expect([t.broken, [...t.untold]]).toEqual([[], []]);
+    expect(copies(t.worker).map((lines) => lines.length)).toEqual(all(6, 1));
+    expect([t.broken, t.undecided(), unnamed(t)]).toEqual([[], [], []]);
   });
 
   it("zwei Fenster tippen in verschiedene Zellen derselben Tabellenzeile: beides bleibt", async () => {
@@ -290,8 +289,8 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     setCell(t.stores[0]!, "ROW", 0, "left");
     setCell(t.stores[1]!, "ROW", 1, "right");
     await t.settle();
-    expect([t.worker, ...t.stores].map((s) => s.blocks.get("ROW")?.props?.cells)).toEqual(all(3, ["left", ""]));
-    expect(named(t)).toEqual(["right"]);
+    expect([t.worker, ...t.stores].map((s) => s.blocks.get("ROW")?.props?.cells)).toEqual(all(3, ["left", "right"]));
+    expect([t.notices, copies(t.worker)]).toEqual([[], []]);
   });
 
   it.each([["Bildunterschrift", "caption", "Caption: "], ["Formel", "expression", "Formula: "], ["Linkziel", "url", "Link: "], ["Symbol", "icon", "Icon: "]])("%s: liegt auf der Seite, die der Hinweis nennt", async (_, prop, label) => {
@@ -310,10 +309,17 @@ describe("Jede abgelehnte Eingabe bleibt erhalten", () => {
     expect(copy.text).toEqual([{ t: "Notes: " }, ...text]);
   });
 
+  it("Häkchen neben Text: Das Häkchen ist gespeichert, der Text liegt auf der Seite", async () => {
+    const t = await onPage(2);
+    t.stores.forEach((s, i) => s.transact("t", (tx) => tx.update("TEXT", (b) => { b.text = `v${i}`; if (i) b.props = { ...b.props, checked: true }; })));
+    await t.settle();
+    expect([t.worker, ...t.stores].map((s) => [plainText(s.blocks.get("TEXT")?.text), s.blocks.get("TEXT")?.props?.checked])).toEqual(all(3, ["v0", true]));
+    expect(named(t)).toEqual(["v1"]);
+  });
+
   const asset = (i: number) => ({ asset: { id: `A${i}`, name: `f${i}.png` } });
   it.each([
     ["Datei", (s: WorkspaceStore, i: number) => setProps(s, "TEXT", asset(i)), (s: WorkspaceStore) => s.blocks.get("TEXT")?.props?.asset, asset(1).asset],
-    ["Häkchen neben Text", (s: WorkspaceStore, i: number) => s.transact("t", (tx) => tx.update("TEXT", (b) => { b.text = `v${i}`; if (i) b.props = { ...b.props, checked: true }; })), (s: WorkspaceStore) => [plainText(s.blocks.get("TEXT")?.text), s.blocks.get("TEXT")?.props?.checked], ["v1", true]],
     ["Ansicht", (s: WorkspaceStore, i: number) => { const v = [...s.views.values()][0]!; s.transact("t", (tx) => tx.put({ kind: "view", data: { ...v, name: `v${i}` } })); }, (s: WorkspaceStore) => [...s.views.values()][0]!.name, "v1"],
     ["Datenbanktitel", (s: WorkspaceStore, i: number) => { const d = [...s.databases.values()][0]!; s.transact("t", (tx) => tx.put({ kind: "database", data: { ...d, title: `v${i}` } })); }, (s: WorkspaceStore) => [...s.databases.values()][0]!.title, "v1"],
   ] as [string, (s: WorkspaceStore, i: number) => void, (s: WorkspaceStore) => unknown, unknown][])("%s lässt sich nicht als Text sichern: bleibt im Fenster", async (_, edit, shown, kept) => {
@@ -400,8 +406,8 @@ describe("Was nicht nachweislich ganz auf der Seite steht, bleibt im Fenster, un
     put(f0, row, "S", 5);
     f1.undo();
     await t.settle();
-    expect([t.worker, f1].map((s) => cells(s, row, "S"))).toEqual([[5], [1]]);
-    expect([t.notices, copies(t.worker)]).toEqual([[COPY_IT], []]);
+    expect([t.worker, f1].map((s) => cells(s, row, "S"))).toEqual([[5], [5]]);
+    expect([named(t), t.notices.length]).toEqual([["Amount: 1"], 1]);
   });
 
   it("zusammengeführt gespeichert, und das Fenster weiß es noch nicht: Die nächste, abgelehnte Eingabe setzt es nicht zurück", async () => {
@@ -413,9 +419,9 @@ describe("Was nicht nachweislich ganz auf der Seite steht, bleibt im Fenster, un
     while (f1.blocks.get(row)!.text === "mine, Parent" && !t.f1Saved(row)) await t.down(1);
     put(f1, row, "S", 6);
     await t.up(1);
-    expect(plainText(t.worker.blocks.get(row)?.text)).toBe("mine, Parent, theirs");
     await t.settle();
-    expect([t.notices, copies(t.worker)]).toEqual([[COPY_IT], []]);
+    expect([t.worker, f1].map((s) => [plainText(s.blocks.get(row)?.text), ...cells(s, row, "S")])).toEqual(all(2, ["mine, Parent, theirs", 5]));
+    expect([named(t), t.notices.length]).toEqual([["Amount: 6"], 1]);
   });
 
   it("eine neue Zeile neben einer abgelehnten Datei, eine weitere Zelle ist schon unterwegs: Die nächste Eingabe speichert sie", async () => {
@@ -474,15 +480,31 @@ function severalBlocks(s: WorkspaceStore, databaseID: string, kind: number, tag:
   });
 }
 
-it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { undoing: true }], ["dazu dieselbe Zelle in allen Fenstern", { undoing: true, sameCell: true }], ["dazu Löschen und gleich zurückholen", { undoing: true, restoring: "gleich" }], ["dazu mehrere Blöcke, neue Zeilen und Dateien", { undoing: true, sameCell: true, several: true }], ["alles zusammen", { undoing: true, sameCell: true, several: true, restoring: "gleich" }], ["Löschen und später zurückholen", { restoring: "später" }], ["dieselben Zellen, und Fenster laden neu", { sameCell: true, reloading: true }], ["alles zusammen, und Fenster laden neu", { undoing: true, sameCell: true, several: true, restoring: "gleich", reloading: true }], ["dieselben Zellen, und der Worker wechselt", { undoing: true, sameCell: true, switching: true }]] as [string, { undoing?: boolean; sameCell?: boolean; several?: boolean; restoring?: string; reloading?: boolean; switching?: boolean }][])("drei Fenster durcheinander, %s: Kein Fenster gibt etwas auf, das nicht gespeichert ist oder auf der genannten Seite steht", async (_, mode) => {
-  const { undoing, sameCell, several, restoring, reloading, switching } = mode, bad: string[] = [];
-  let refusedRuns = 0, oneSided = 0, promises = 0, stuck = 0, goneAfterNotice = 0;
+const { deleteBlocks, moveBlocks, splitBlock } = blockCommands;
+/** Absätze teilen, unter einen anderen schieben und das Ziel löschen; dazu Text, der mit dem eines anderen Fensters gleich beginnt. */
+function structure(s: WorkspaceStore, kind: number, tag: string, n: number) {
+  const parent = s.blocks.get("PAGE-END")!.parent, lines = [...s.blocks.values()].filter((b) => b.type === "text" && b.id !== "PAGE-END" && isShown(s, b.id) && (b.parent === parent || s.blocks.get(b.parent.slice(2))?.type === "text"));
+  const line = lines[n % lines.length], target = lines[(n * 7 + 3) % lines.length];
+  if (!line || !target) return;
+  const text = plainText(line.text);
+  if (kind < 0.3 && text.length > 3) splitBlock(s, line.id, Math.floor(text.length / 2));
+  else if (kind < 0.5 && target.id !== line.id) moveBlocks(s, [line.id], target.id, "inside");
+  else if (kind < 0.6 && lines.length > 3) deleteBlocks(s, [target.id]);
+  else s.setText(line.id, `same start ${"1".repeat(1 + (n % 3))} ${tag}`);
+}
+
+it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { undoing: true }], ["dazu dieselbe Zelle in allen Fenstern", { undoing: true, sameCell: true }], ["dazu Löschen und gleich zurückholen", { undoing: true, restoring: "gleich" }], ["dazu mehrere Blöcke, neue Zeilen und Dateien", { undoing: true, sameCell: true, several: true }], ["alles zusammen", { undoing: true, sameCell: true, several: true, restoring: "gleich" }], ["Löschen und später zurückholen", { restoring: "später" }], ["dieselben Zellen, und Fenster laden neu", { sameCell: true, reloading: true }], ["alles zusammen, und Fenster laden neu", { undoing: true, sameCell: true, several: true, restoring: "gleich", reloading: true }], ["dieselben Zellen, und der Worker wechselt", { undoing: true, sameCell: true, switching: true }], ["Teilen, Verschieben und Löschen, gleiche Uhren, und Fenster laden neu", { splitting: true, sameCell: true, reloading: true }]] as [string, { splitting?: boolean; undoing?: boolean; sameCell?: boolean; several?: boolean; restoring?: string; reloading?: boolean; switching?: boolean }][])("drei Fenster durcheinander, %s: Kein Fenster gibt etwas auf, das nicht gespeichert ist oder auf der genannten Seite steht", async (_, mode) => {
+  const { undoing, sameCell, several, restoring, reloading, switching, splitting } = mode, bad: string[] = [];
+  let refusedRuns = 0, oneSided = 0, promises = 0, stuck = 0;
   for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
-    const t = await onPage(3, several ? [{ id: "P0", type: "text", text: "paragraph 0" }, { id: "P1", type: "text", text: "paragraph 1" }] : []), next = random(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!;
+    // Gleiche Uhren: Die Zeit steht, bis der Lauf sie weiterstellt.
+    if (splitting) { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(1_800_000_000_000); }
+    const t = await onPage(3, splitting ? [...[0, 1, 2, 3].map((x) => ({ id: `P${x}`, type: "text", text: `paragraph ${x}` }) as Partial<Block>), { id: "PAGE-END", type: "text", text: "end" }] : several ? [{ id: "P0", type: "text", text: "paragraph 0" }, { id: "P1", type: "text", text: "paragraph 1" }] : []), next = random(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!;
     const rows = [...t.parents, ...t.tasks];
     const back: (() => void)[] = [], shown = new Map<string, unknown>(), has = (s: WorkspaceStore) => rows.filter((r) => s.blocks.has(r));
     for (let n = 1; n <= STEPS; n++) {
       const i = Math.floor(next() * 3), s = t.stores[i]!, what = next(), tag = `${i}-${n}`;
+      if (splitting && next() < 0.3) vi.setSystemTime(Date.now() + 1);
       if (switching && what > 0.98) { await t.failover(); continue; }
       if (reloading && what < 0.02) { await t.reload(i, Math.floor(next() * 4)); continue; }
       for (const r of has(s)) shown.set(`${i}/${r}`, cells(s, r, `W${i}`)[0]);
@@ -498,6 +520,7 @@ it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { 
       // Was sich Fenster teilen. Jeder Wert kommt nur einmal vor.
       else if (sameCell && what < 0.03) s.setText(pick(has(s)), `title ${tag}`);
       else if (sameCell && what < 0.07) setCell(s, "ROW", next() < 0.5 ? 0 : 1, `cell ${tag}`);
+      else if (splitting && what < 0.22) structure(s, next(), tag, n);
       else if (several && what < 0.14) severalBlocks(s, t.databaseID, next(), tag, n);
       else if (several && what < 0.16) put(s, pick([...s.blocks.values()].filter((b) => b.id.startsWith("R") && b.type === "page" && b.parent === `d:${t.databaseID}`).map((b) => b.id).concat(has(s))), "S", n);
       else if (what < 0.25) put(s, pick(restoring ? has(s) : rows), sameCell && what < 0.19 ? "S" : `W${i}`, n);
@@ -519,19 +542,19 @@ it.each([["Felder und Relationen", {}], ["dazu Rückgängig und Wiederholen", { 
     const lost = t.stores.some((_s, i) => all.some((x, n) => rows.some((r, at) => !told(i, r) && !(n > 0 && told(n - 1, r)) && cells(x, r, `W${i}`)[0] !== own[i]![at])));
     const differs = (s: WorkspaceStore, r: string) => JSON.stringify(sorted(s.blocks.get(r)?.values)) !== JSON.stringify(sorted(t.worker.blocks.get(r)?.values));
     const apart = t.stores.some((s, i) => rows.some((r) => !told(i, r) && differs(s, r)));
-    const gone = t.gone(), silent = gone.filter((x) => !t.copyOnly.has(`${x.window}/block:${x.field.split(" ")[0]}`));
+    const silent = t.gone();
     const secret = [...unnamed(t), ...t.undecided()];
     if (t.refused.size) refusedRuns++;
     promises += t.notices.filter((n) => n.includes("Your version")).length;
     stuck += t.stores.reduce((n, s) => n + rows.filter((r) => differs(s, r)).length, 0);
-    goneAfterNotice += gone.length - silent.length;
-    if (lost || apart || silent.length || t.broken.length || t.untold.size || secret.length) bad.push(`${seed}:${lost ? " verloren" : ""}${apart ? " verschieden" : ""}${t.untold.size ? " ohne Hinweis" : ""}${secret.map((x) => ` nennt niemand ${x}`).join("")}${silent.map((x) => ` still weg ${x.window}/${x.field}=${x.value}`).join("")} ${t.broken.join("; ")}`);
+    if (lost || apart || silent.length || t.broken.length || secret.length) bad.push(`${seed}:${lost ? " verloren" : ""}${apart ? " verschieden" : ""}${secret.map((x) => ` nennt niemand ${x}`).join("")}${silent.map((x) => ` still weg ${x.window}/${x.field}=${x.value}`).join("")} ${t.broken.join("; ")}`);
     // Nur gezählt: Ein Fenster kennt manchmal erst eine Seite einer Relation und schreibt dann auch nur diese (#984).
     const links = (r: string) => Object.values(t.worker.blocks.get(r)?.values ?? {}).flatMap(idsIn);
     if (rows.some((r) => links(r).some((to) => !links(to).includes(r)))) oneSided++;
     stopHosts();
+    vi.useRealTimers();
   }
-  // `stuck`: Zeilen, die am Ende in einem Fenster anders stehen als gespeichert. `goneAfterNotice`: abgelehnt, und danach kam im Fenster etwas Neueres an.
-  if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ ...mode, runs: RUNS, refusedRuns, oneSided, promises, stuck, goneAfterNotice, bad: bad.length, first: bad.slice(0, 8) })}\n`);
+  // `stuck`: Zeilen, die am Ende in einem Fenster anders stehen als gespeichert.
+  if (process.env.BASED_WINDOW_RUNS) process.stderr.write(`FUZZ ${JSON.stringify({ ...mode, runs: RUNS, refusedRuns, oneSided, promises, stuck, bad: bad.length, first: bad.slice(0, 8) })}\n`);
   expect(bad).toEqual([]);
 }, 120_000);
