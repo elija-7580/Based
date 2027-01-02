@@ -28,7 +28,7 @@ import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
-import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, shiftOffset, textDelta, typedAt, type Caret } from "./controller.js";
+import { EditorController, inComposition, isEmptyLine, ownsInput, rebaseRange, scrollParent, shiftOffset, textDelta, typedAt, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, dateRunAt, fillMention, fillObjectMention, followLink, linkIn, menuAnchor, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
@@ -213,9 +213,11 @@ export function BlockEditor(props: PageEditorProps) {
   };
   const slashRef = useRef(slash);
   slashRef.current = slash;
-  const [mention, setMention] = useState<MentionState | undefined>();
+  const [mention, setMentionState] = useState<MentionState | undefined>();
   const mentionRef = useRef(mention);
-  mentionRef.current = mention;
+  const setMention = (s: MentionState | undefined) => { mentionRef.current = s; setMentionState(s); };
+  /** Nummer der jüngsten Suche: Nur ihre Antwort zählt, auch wenn eine ältere mit demselben Wortlaut später kommt. */
+  const mentionRequest = useRef(0);
   const [link, setLinkState] = useState<{ caret: Caret; /** Text des Blocks beim Öffnen. */ whole: string; x: number; y: number; value: string } | undefined>();
 
   useLayoutEffect(() => {
@@ -854,15 +856,16 @@ export function BlockEditor(props: PageEditorProps) {
     const el = ctrl.editable(id);
     if (!el) return;
     const st: MentionState = { id, at, trigger, query: "", index: 0, ...menuAnchor(el), items: [] };
-    mentionRef.current = st;
     setMention(st);
     void searchMention(st);
   };
   const mentionsFor = (st: MentionState) => findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
   const searchMention = async (st: MentionState, retried = false) => {
+    if (retried) setMention({ ...st, index: st.items.length });
+    const request = ++mentionRequest.current;
     const { items, failed } = await mentionsFor(st);
     const cur = mentionRef.current;
-    if (!cur || cur.id !== st.id || cur.at !== st.at || cur.query !== st.query) return;
+    if (!cur || request !== mentionRequest.current) return;
     setMention({ ...cur, ...mentionAnswer(cur, { items, failed }, retried), found: st.query });
   };
   const updateMention = (id: string) => {
@@ -874,7 +877,6 @@ export function BlockEditor(props: PageEditorProps) {
     const query = text.slice(s.at + s.trigger.length, c.from).replace(/\]\]$/, "");
     if (/\s\s/.test(query) || query.length > 40) { setMention(undefined); return; }
     const next = { ...s, query };
-    mentionRef.current = next;
     setMention(next);
     void searchMention(next);
   };
@@ -911,7 +913,6 @@ export function BlockEditor(props: PageEditorProps) {
    * Zeile, „/File“) dort landet, wo die Hand schreibt, und nicht in der Suche. Die Erwähnung kommt nach, an ihre Stelle.
    */
   const settleMention = async (st: MentionState) => {
-    mentionRef.current = undefined;
     setMention(undefined);
     const release = props.keepOpen?.();
     try {
@@ -928,6 +929,7 @@ export function BlockEditor(props: PageEditorProps) {
     if (s) insertChosen(s, item);
   };
   const insertChosen = (s: MentionState, item: MentionItem) => {
+    if (!(propsRef.current.editable ?? true)) return; // inzwischen gesperrt: Der Wortlaut bleibt
     const text = plainText(store.blocks.get(s.id)?.text);
     const typed = s.trigger + s.query;
     const from = typedAt(text, s.at, typed, ctrl.caret?.id === s.id ? ctrl.caret.from : undefined);
@@ -983,9 +985,9 @@ export function BlockEditor(props: PageEditorProps) {
   // MARK: Tastatur
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const mod = e.metaKey || e.ctrlKey;
+    const mod = e.metaKey || e.ctrlKey, composing = inComposition(e);
     if (e.target instanceof HTMLElement && e.target.matches(".bx2-mention[role=link]")) {
-      if (e.key === "Enter" && !mod && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing) {
+      if (e.key === "Enter" && !mod && !e.altKey && !e.shiftKey && !composing) {
         e.preventDefault();
         e.stopPropagation();
         const { object, page, missing } = e.target.dataset;
@@ -994,6 +996,8 @@ export function BlockEditor(props: PageEditorProps) {
       }
       return;
     }
+    // Enter, Tab, Escape und Pfeile gehören erst der Eingabehilfe, dann den Menüs und dem Block.
+    if (composing) return;
     const s = slashRef.current;
     if (s) {
       const items = filterSlash(slashAll.current, s.query);

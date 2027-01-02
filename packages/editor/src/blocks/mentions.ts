@@ -62,9 +62,23 @@ export function mentionStep(s: MentionRows, key: "ArrowDown" | "ArrowUp"): numbe
   if (s.index < 0) return key === "ArrowDown" ? 0 : rows - 1;
   return (s.index + (key === "ArrowDown" ? 1 : rows - 1)) % rows;
 }
-/** Was eine Antwort am Menü ändert. Steht nur der Hinweis da, ist nichts gewählt: Enter gilt dann dem Text. */
+const sameItem = (a: MentionItem, b: MentionItem): boolean =>
+  a.kind === "page" ? b.kind === "page" && a.ref.id === b.ref.id
+  : a.kind === "object" ? b.kind === "object" && a.ref.link === b.ref.link
+  : a.kind === "date" ? b.kind === "date" && a.label === b.label && !a.remind === !b.remind
+  : b.kind === "new";
+/**
+ * Ohne Treffer gilt Enter zunächst dem Text. Nach „Retry“ bleibt der inzwischen gewählte Treffer gewählt, wo immer er in der
+ * neuen Antwort steht. Fehlt er dort, gilt nach erneutem Scheitern „Retry“, sonst der erste Treffer.
+ */
 export function mentionAnswer(s: MentionRows, { items, failed }: MentionResult, retried: boolean): MentionRows {
-  return { items, index: failed && !items.length ? -1 : 0, ...(failed ? countSearchFail(s, { now: Date.now(), retried }) : { fails: 0 }) };
+  let index = failed && !items.length ? -1 : 0;
+  if (retried) {
+    const chosen = s.items[s.index], now = chosen ? items.findIndex((i) => sameItem(i, chosen)) : -1;
+    if (now >= 0) index = now;
+    else if (failed) index = items.length;
+  }
+  return { items, index, ...(failed ? countSearchFail(s, { now: Date.now(), retried }) : { fails: 0 }) };
 }
 
 /** Was die Wahl in den Text schreibt; „New page“ legt die Seite dabei an. */

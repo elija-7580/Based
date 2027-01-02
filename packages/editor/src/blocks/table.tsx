@@ -10,7 +10,7 @@ import { MenuGlyph } from "@based/ui/native";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { PageEditorProps } from "../ui/props.js";
 import type { DateMentionValue, FormatMark, MentionState } from "./BlockEditor.js";
-import { typedAt, type Caret, type EditorController } from "./controller.js";
+import { inComposition, typedAt, watchHand, type Caret, type EditorController } from "./controller.js";
 import { caretOnEdgeLine, dateRunAt, followLink, linkIn, menuAnchor, offsetOf, setSelectionIn, textLength, typedLink, type AtomRenderer } from "./dom.js";
 import { findMentions, mentionAnswer, mentionOf, mentionRows, mentionStep, type MentionItem } from "./mentions.js";
 import { BLOCK_COLORS, keyHint, MenuRow } from "./menuRow.js";
@@ -38,6 +38,8 @@ type Popup =
   | { kind: "link"; at: CellSpot; x: number; y: number; value: string }
   | { kind: "equation"; at: CellSpot; x: number; y: number; value: string }
   | { kind: "date"; at: CellSpot; x: number; y: number };
+/** `was`: die Zelle beim letzten Tippen. Spalten haben keine Kennung; steht dort etwas anderes, ist es womöglich eine fremde. */
+type CellMention = MentionState & { cell: CellCaret; was: string };
 
 const widthsOf = (b: Block, cols: number): number[] | undefined => {
   const w = b.props?.tableColumnWidths;
@@ -95,9 +97,18 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   const [menu, setMenu] = useState<{ x: number; y: number }>();
   const [bar, setBar] = useState<{ x: number; y: number; caret: CellCaret }>();
   const [popup, setPopup] = useState<Popup>();
-  const [mention, setMentionState] = useState<MentionState & { cell: CellCaret }>();
+  const [mention, setMentionState] = useState<CellMention>();
   const mentionRef = useRef(mention);
   const setMention = (s: typeof mention) => { mentionRef.current = s; setMentionState(s); };
+  /** Die jüngste Suche: Nur ihre Antwort zählt, auch wenn eine ältere mit demselben Wortlaut später kommt. */
+  const search = useRef<ReturnType<typeof findMentions>>(undefined);
+  /** Das Menü gehört zu seiner Zelle: Steht die Hand woanders, geht es zu. */
+  const keepMentionIn = (row?: number, col?: number) => {
+    const s = mentionRef.current;
+    if (s && (s.cell.row !== row || s.cell.col !== col)) setMention(undefined);
+  };
+  const mayEdit = useRef(editable);
+  mayEdit.current = editable;
   const [dragWidths, setDragWidths] = useState<number[]>();
   const field = "cell:" + b.id;
 
@@ -164,22 +175,23 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   // MARK: Schreiben in Zellen
 
   const writer = useRef<CellWriter>(undefined);
+  const content = (c: CellCaret) => JSON.stringify(writer.current!.runs(c.row, c.col));
   const host = {
     store, tableId: b.id, props, editable, atoms, notify,
     typed: (el: HTMLElement, c: CellCaret, data: string) => {
-      const text = writer.current!.runs(c.row, c.col).map((r) => r.t).join("");
+      const text = writer.current!.runs(c.row, c.col).map((r) => r.t).join(""), was = content(c);
       const starts = c.from === 1 || /[\s(]/.test(text[c.from - 2] ?? "");
       const trigger = data === "@" && starts ? "@" : data === "[" && text[c.from - 2] === "[" ? "[[" : undefined;
       if (trigger && props.pages) {
         ctrl.register(field, el);
-        seek({ id: field, at: c.from - trigger.length, trigger, query: "", index: 0, items: [], ...menuAnchor(el), cell: c });
+        seek({ id: field, at: c.from - trigger.length, trigger, query: "", index: 0, items: [], ...menuAnchor(el), cell: c, was });
         return;
       }
       const s = mentionRef.current;
       if (!s) return;
       const begin = s.at + s.trigger.length, query = text.slice(begin, c.from).replace(/\]\]$/, "");
       if (c.from < begin || text.slice(s.at, begin) !== s.trigger || /\s\s|\n/.test(query) || query.length > 40) setMention(undefined);
-      else seek({ ...s, query, cell: c });
+      else seek({ ...s, query, cell: c, was });
     },
     pasteGrid: (c: CellCaret, grid: RichText[][]) => paste({ top: c.row, bottom: c.row, left: c.col, right: c.col }, grid),
   };
@@ -189,17 +201,39 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   useEffect(() => w.attach(table.current!), [w]);
   useEffect(() => () => ctrl.register(field, null), [ctrl, field]);
 
-  const seek = (s: NonNullable<typeof mention>, retried = false) => {
-    setMention(s);
-    void findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable }).then((answer) => {
+  const seek = (s: CellMention, retried = false) => {
+    setMention(retried ? { ...s, index: s.items.length } : s);
+    const result = search.current = findMentions(store, props.pageID, s.query, { pages: props.pages, objects: props.objects, wiki: s.trigger === "[[", mayCreate: editable });
+    void result.then((answer) => {
       const now = mentionRef.current;
-      if (now?.at === s.at && now.query === s.query) setMention({ ...now, ...mentionAnswer(now, answer, retried), found: s.query });
+      if (now && search.current === result) setMention({ ...now, ...mentionAnswer(now, answer, retried), found: s.query });
     });
   };
   const chooseMention = (item: MentionItem) => {
     const s = mentionRef.current;
     setMention(undefined);
-    if (!s) return;
+    if (s) insertMention(s, item);
+  };
+  /**
+   * Enter oder Tab kam vor den Treffern: Die Taste gilt dem, was dasteht. Sie wartet auf die Antwort und gilt nur, wenn sich
+   * bis dahin nichts ändert (Hand, Schreibmarke, Tabelle, Sperre).
+   */
+  const settleMention = async (s: CellMention, el: HTMLElement, onwards: () => void) => {
+    const d = doc(), pending = search.current;
+    const state = () => JSON.stringify([cmd.tableModel(store, b.id), d.activeElement === el && w.caret(el)]);
+    const before = state(), hand = watchHand(d.defaultView!), release = props.keepOpen?.();
+    setMention(undefined);
+    try {
+      const { items: [first], failed } = await pending!;
+      // Datum und Person gehen ohne Seitensuche
+      if (failed && !first) notify("Couldn’t look up the page. Your text stays as it is.");
+      else if (hand.moved() || !mayEdit.current || state() !== before) return;
+      else if (first) insertMention(s, first);
+      else onwards();
+    } finally { hand.stop(); release?.(); }
+  };
+  const insertMention = (s: CellMention, item: MentionItem) => {
+    if (!mayEdit.current || content(s.cell) !== s.was) return;
     const typed = s.trigger + s.query, text = w.runs(s.cell.row, s.cell.col).map((r) => r.t).join("");
     const from = typedAt(text, s.at, typed, s.cell.from);
     const found = from === undefined ? undefined : mentionOf(store, props.pageID, item);
@@ -213,7 +247,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     const d = doc();
     const on = () => {
       const el = d.activeElement, cell = el instanceof HTMLElement && table.current?.contains(el) ? cellAt(el) : undefined;
-      if (mentionRef.current && !cell) setMention(undefined);
+      keepMentionIn(cell?.row, cell?.col);
       const c = cell && editable ? w.caret(cell.el) : undefined;
       if (!c || c.from === c.to) { setBar(undefined); return; }
       const r = d.getSelection()!.getRangeAt(0).getBoundingClientRect();
@@ -313,7 +347,12 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   /** Tasten im Text einer Zelle; `true`: erledigt. */
   const cellKey = (e: React.KeyboardEvent, el: HTMLElement, row: number, col: number): boolean => {
     const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), last = rows.length - 1;
-    const s = mentionRef.current;
+    keepMentionIn(row, col);
+    const s = mentionRef.current, plain = !mod && !e.altKey && !e.shiftKey;
+    if (s?.query && s.found !== s.query && plain && (e.key === "Enter" || e.key === "Tab")) {
+      void settleMention(s, el, () => { if (e.key === "Tab") tab(row, col, 1); else down(row, col); });
+      return true;
+    }
     if (s && mentionRows(s)) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { setMention({ ...s, index: mentionStep(s, e.key) }); return true; }
       if (e.key === "Enter" || e.key === "Tab") {
@@ -405,7 +444,7 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
-    if (e.nativeEvent.isComposing || t.closest(".bx2-menu, .bx2-mention[role=link]")) return;
+    if (inComposition(e) || t.closest(".bx2-menu, .bx2-mention[role=link]")) return;
     const cell = cellAt(t);
     if (cell ? !editable || !cellKey(e, cell.el, cell.row, cell.col) : t !== wrap.current || !selectionKey(e)) return;
     e.preventDefault();

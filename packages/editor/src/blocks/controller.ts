@@ -59,6 +59,25 @@ export function typedAt(text: string, at: number, typed: string, caret: number |
   return text.slice(at, at + typed.length) === typed ? at : undefined;
 }
 
+const HAND = ["keydown", "pointerdown", "mousedown", "beforeinput", "compositionstart", "blur"] as const;
+/**
+ * Ist die Hand seit einer aufgeschobenen Taste weiter (Taste, Klick, Eingabe, Eingabehilfe, anderes Feld oder Fenster)?
+ * Dann gilt die Taste nicht mehr. Der Tastendruck, in dem das Warten beginnt, ist am Fenster schon vorbei. Immer mit `stop` beenden.
+ */
+export function watchHand(win: Window): { moved: () => boolean; stop: () => void } {
+  let moved = false;
+  const stop = () => { for (const k of HAND) win.removeEventListener(k, on, true); };
+  const on = () => { moved = true; stop(); };
+  for (const k of HAND) win.addEventListener(k, on, true);
+  return { moved: () => moved, stop };
+}
+
+/**
+ * Gehört die Taste der Eingabehilfe (Japanisch, Chinesisch, Koreanisch)? WebKit beendet die Eingabe schon vor dem Enter,
+ * das die Zeichen bestätigt: Dann verrät es nur noch `keyCode` 229 (wie apps/web/src/shell/composing.ts).
+ */
+export const inComposition = (e: { keyCode: number; nativeEvent: { isComposing: boolean } }): boolean => e.nativeEvent.isComposing || e.keyCode === 229;
+
 /** Leere Textzeile ohne Eingerücktes: nur die darf ein eingefügter Block ersetzen. */
 export function isEmptyLine(store: WorkspaceStore, id: string): boolean {
   const b = store.blocks.get(id);
