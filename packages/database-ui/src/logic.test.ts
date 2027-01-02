@@ -470,6 +470,13 @@ describe("Zahlen in Diagrammen", () => {
     expect(labels("yen", "later", 1.1)).toEqual(["later", "¥1"]);
   });
 
+  it("findet für einen Text auch dann einen eigenen Namen, wenn er mit Anführungszeichen schon dasteht", () => {
+    const formula = 'if(prop("Points") == 5, "¥1.1", if(prop("Points") == 6, "“¥1.1”", prop("Points")))';
+    const source = { ...db, properties: db.properties.map(p => p.id === "f" ? { ...p, numberFormat: "yen", formula } : p) };
+    const points = make({ ...chart, xPropertyID: "f" }, source, numbers(1.1, 1.2, 5, 6)).points;
+    expect(points.map(p => p.label).sort()).toEqual(["¥1.1", "¥1.2", "““¥1.1””", "“¥1.1”"].sort());
+  });
+
   it("bewahrt das ausdrücklich gewählte Format auf beiden Achsen", () => {
     for (const numberFormat of ["number", "numberWithCommas", "euro", "percent"]) {
       const data = make(chart, { ...db, properties: db.properties.map(p => p.id === "n" ? { ...p, numberFormat } : p) });

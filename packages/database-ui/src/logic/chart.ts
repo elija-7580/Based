@@ -68,6 +68,12 @@ function repeated(points: readonly ChartPoint[]): Set<string> {
   return twice;
 }
 
+/** Der Text in Anführungszeichen, in weiteren, solange ein Text daneben schon so heißt. */
+function quoted(label: string, taken: ReadonlySet<string>): string {
+  const next = `“${label}”`;
+  return taken.has(next) ? quoted(next, taken) : next;
+}
+
 /**
  * Hießen zwei Zahlen gerundet gleich, nennen beide ihren genauen Wert in derselben Einheit: „-¥0.4“ und „¥0“, nicht zweimal
  * „¥0“. Reichen die Nachkommastellen nicht, steht der Wert mit Exponent da. Ein Text einer Formel, der wie eine Zahl daneben
@@ -81,8 +87,8 @@ function distinctLabels(points: ChartPoint[], format: string | undefined): Chart
     // Null ist schon genau und bleibt, wie sie ist.
     return current.map((p) => (isNumber(p) && twice.has(p.label) && numberOf(p) !== 0 ? { ...p, label: exactLabel(numberOf(p), format, grouped, exponent) } : p));
   }, points);
-  const numbers = new Set(named.filter(isNumber).map((p) => p.label));
-  return named.map((p) => (!isNumber(p) && numbers.has(p.label) ? { ...p, label: `“${p.label}”` } : p));
+  const numbers = new Set(named.filter(isNumber).map((p) => p.label)), taken = new Set(named.map((p) => p.label));
+  return named.map((p) => (!isNumber(p) && numbers.has(p.label) ? { ...p, label: quoted(p.label, taken) } : p));
 }
 
 export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
