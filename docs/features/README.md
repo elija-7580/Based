@@ -106,7 +106,7 @@ Scheitert die Suche in Quick Find, steht der Grund über den Treffern, mit „Re
 
 Einstieg und Belege · [search](../../packages/core/src/search) · [find.spec.ts](../../apps/web/e2e/find.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts) · [library-types.spec.ts](../../apps/web/e2e/library-types.spec.ts) · [library-matching.spec.ts](../../apps/web/e2e/library-matching.spec.ts) · [object-mention.spec.ts](../../apps/web/e2e/object-mention.spec.ts)
 
-Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](https://github.com/elija-7580/Based/issues/632) · [#789](https://github.com/elija-7580/Based/issues/789)
+Tickets · [#631](https://github.com/elija-7580/Based/issues/631) · [#632](https://github.com/elija-7580/Based/issues/632) · [#789](https://github.com/elija-7580/Based/issues/789) · [#979](https://github.com/elija-7580/Based/issues/979)
 
 ## Graph und Whiteboard
 
@@ -140,7 +140,7 @@ Seiten importieren und exportieren, Notion-Daten aus Export und API übernehmen.
 
 Einstieg und Belege · [interop](../../packages/core/src/interop) · [interop.spec.ts](../../apps/web/e2e/interop.spec.ts) · [notion-api.spec.ts](../../apps/web/e2e/notion-api.spec.ts) · [notion-hybrid.spec.ts](../../apps/web/e2e/notion-hybrid.spec.ts) · [notion-exit.spec.ts](../../apps/web/e2e/notion-exit.spec.ts)
 
-Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#898](https://github.com/elija-7580/Based/issues/898) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648)
+Tickets · [#899](https://github.com/elija-7580/Based/issues/899) · [#900](https://github.com/elija-7580/Based/issues/900) · [#898](https://github.com/elija-7580/Based/issues/898) · [#622](https://github.com/elija-7580/Based/issues/622) · [#648](https://github.com/elija-7580/Based/issues/648) · [#964](https://github.com/elija-7580/Based/issues/964) · [#966](https://github.com/elija-7580/Based/issues/966) · [#988](https://github.com/elija-7580/Based/issues/988) · [#1017](https://github.com/elija-7580/Based/issues/1017)
 
 ## Aufgaben und GitHub
 
@@ -248,7 +248,7 @@ Gespräche fortsetzen, Seiten erwähnen, Bilder einfügen, Dokumenttext anhänge
 
 Einstieg und Belege · [chat](../../apps/web/src/chat) · [chat-continuity.spec.ts](../../apps/web/e2e/chat-continuity.spec.ts) · [chat-context.spec.ts](../../apps/web/e2e/chat-context.spec.ts) · [composer-draft.spec.ts](../../apps/web/e2e/composer-draft.spec.ts) · [compose-mention.spec.ts](../../apps/web/e2e/compose-mention.spec.ts) · [chat-artifacts.spec.ts](../../apps/web/e2e/chat-artifacts.spec.ts)
 
-Tickets · [#679](https://github.com/elija-7580/Based/issues/679) · [#684](https://github.com/elija-7580/Based/issues/684) · [#690](https://github.com/elija-7580/Based/issues/690) · [#691](https://github.com/elija-7580/Based/issues/691) · [#703](https://github.com/elija-7580/Based/issues/703) · [#704](https://github.com/elija-7580/Based/issues/704) · [#708](https://github.com/elija-7580/Based/issues/708) · [#716](https://github.com/elija-7580/Based/issues/716) · [#811](https://github.com/elija-7580/Based/issues/811) · [#820](https://github.com/elija-7580/Based/issues/820) · [#826](https://github.com/elija-7580/Based/issues/826) · [#841](https://github.com/elija-7580/Based/issues/841)
+Tickets · [#679](https://github.com/elija-7580/Based/issues/679) · [#684](https://github.com/elija-7580/Based/issues/684) · [#690](https://github.com/elija-7580/Based/issues/690) · [#691](https://github.com/elija-7580/Based/issues/691) · [#703](https://github.com/elija-7580/Based/issues/703) · [#704](https://github.com/elija-7580/Based/issues/704) · [#708](https://github.com/elija-7580/Based/issues/708) · [#716](https://github.com/elija-7580/Based/issues/716) · [#811](https://github.com/elija-7580/Based/issues/811) · [#820](https://github.com/elija-7580/Based/issues/820) · [#826](https://github.com/elija-7580/Based/issues/826) · [#841](https://github.com/elija-7580/Based/issues/841) · [#938](https://github.com/elija-7580/Based/issues/938) · [#996](https://github.com/elija-7580/Based/issues/996)
 
 ## Briefing
 
@@ -266,7 +266,7 @@ Modelle und Konten wählen, lokale Modelle nutzen, Erinnerungen aus Gesprächen 
 
 Einstieg und Belege · [memory](../../packages/brain/src/memory) · [model-picker.spec.ts](../../apps/web/e2e/model-picker.spec.ts) · [agent-memory.spec.ts](../../apps/web/e2e/agent-memory.spec.ts) · [run-memories.spec.ts](../../apps/web/e2e/run-memories.spec.ts) · [semantic-search.spec.ts](../../apps/web/e2e/semantic-search.spec.ts)
 
-Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](https://github.com/elija-7580/Based/issues/635) · [#636](https://github.com/elija-7580/Based/issues/636) · [#638](https://github.com/elija-7580/Based/issues/638) · [#651](https://github.com/elija-7580/Based/issues/651) · [#676](https://github.com/elija-7580/Based/issues/676) · [#794](https://github.com/elija-7580/Based/issues/794) · [#844](https://github.com/elija-7580/Based/issues/844) · [#849](https://github.com/elija-7580/Based/issues/849) · [#888](https://github.com/elija-7580/Based/issues/888)
+Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](https://github.com/elija-7580/Based/issues/635) · [#636](https://github.com/elija-7580/Based/issues/636) · [#638](https://github.com/elija-7580/Based/issues/638) · [#651](https://github.com/elija-7580/Based/issues/651) · [#676](https://github.com/elija-7580/Based/issues/676) · [#794](https://github.com/elija-7580/Based/issues/794) · [#844](https://github.com/elija-7580/Based/issues/844) · [#849](https://github.com/elija-7580/Based/issues/849) · [#888](https://github.com/elija-7580/Based/issues/888) · [#939](https://github.com/elija-7580/Based/issues/939)
 
 ## Agenten und Teams
 
@@ -362,7 +362,7 @@ Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unter
 
 Einstieg und Belege · [src](../../packages/sync/src) · [two-devices.spec.ts](../../apps/web/e2e/two-devices.spec.ts) · [storage-loss.spec.ts](../../apps/web/e2e/storage-loss.spec.ts) · [second-tab.spec.ts](../../apps/web/e2e/second-tab.spec.ts) · [backups.spec.ts](../../apps/web/e2e/backups.spec.ts) · [bad-connection.spec.ts](../../apps/web/e2e/bad-connection.spec.ts)
 
-Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781) · [#978](https://github.com/elija-7580/Based/issues/978)
+Tickets · [#578](https://github.com/elija-7580/Based/issues/578) · [#602](https://github.com/elija-7580/Based/issues/602) · [#604](https://github.com/elija-7580/Based/issues/604) · [#670](https://github.com/elija-7580/Based/issues/670) · [#672](https://github.com/elija-7580/Based/issues/672) · [#781](https://github.com/elija-7580/Based/issues/781) · [#978](https://github.com/elija-7580/Based/issues/978) · [#958](https://github.com/elija-7580/Based/issues/958) · [#976](https://github.com/elija-7580/Based/issues/976) · [#984](https://github.com/elija-7580/Based/issues/984) · [#985](https://github.com/elija-7580/Based/issues/985) · [#993](https://github.com/elija-7580/Based/issues/993) · [#994](https://github.com/elija-7580/Based/issues/994) · [#998](https://github.com/elija-7580/Based/issues/998) · [#999](https://github.com/elija-7580/Based/issues/999) · [#1008](https://github.com/elija-7580/Based/issues/1008) · [#1011](https://github.com/elija-7580/Based/issues/1011)
 
 ## Mac und CLI
 
@@ -378,7 +378,7 @@ Workspace verbinden, mobil blättern und schreiben, Tabellen und Chats bedienen,
 
 Einstieg und Belege · [ios](../../apps/mobile/ios) · [UITests](../../apps/mobile/ios/UITests) · [Tests](../../apps/mobile/ios/Tests) · [ipad-touch.spec.ts](../../apps/web/e2e/ipad-touch.spec.ts) · [phone-native-drafts.spec.ts](../../apps/web/e2e/phone-native-drafts.spec.ts) · [phone-native-table.spec.ts](../../apps/web/e2e/phone-native-table.spec.ts) · [phone-joining.spec.ts](../../apps/web/e2e/phone-joining.spec.ts)
 
-Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](https://github.com/elija-7580/Based/issues/610) · [#611](https://github.com/elija-7580/Based/issues/611) · [#612](https://github.com/elija-7580/Based/issues/612) · [#618](https://github.com/elija-7580/Based/issues/618) · [#620](https://github.com/elija-7580/Based/issues/620) · [#680](https://github.com/elija-7580/Based/issues/680) · [#681](https://github.com/elija-7580/Based/issues/681)
+Tickets · [#609](https://github.com/elija-7580/Based/issues/609) · [#610](https://github.com/elija-7580/Based/issues/610) · [#611](https://github.com/elija-7580/Based/issues/611) · [#612](https://github.com/elija-7580/Based/issues/612) · [#618](https://github.com/elija-7580/Based/issues/618) · [#620](https://github.com/elija-7580/Based/issues/620) · [#680](https://github.com/elija-7580/Based/issues/680) · [#681](https://github.com/elija-7580/Based/issues/681) · [#983](https://github.com/elija-7580/Based/issues/983) · [#995](https://github.com/elija-7580/Based/issues/995)
 
 ## Android
 
@@ -394,7 +394,7 @@ Rückfragen ohne Rückweg heißen „Delete forever“ und sind kein blauer Knop
 
 In Adresszeilen (Mail, Formulare) weitertippen, während die vorige Adresse noch geprüft wird: Kein Buchstabe geht verloren. Rückgängig und Wiederholen an der Tastatur gelten auch für das, was gesendet wird. Belege · [PeopleLineTest.kt](../../apps/android/app/src/test/java/com/friedrichulrich/based/PeopleLineTest.kt), `addresses` und `addressUndo` in BasedUITest.kt. Mit Gboard und Samsung-Tastatur am Gerät offen.
 
-Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682)
+Tickets · [#613](https://github.com/elija-7580/Based/issues/613) · [#619](https://github.com/elija-7580/Based/issues/619) · [#626](https://github.com/elija-7580/Based/issues/626) · [#682](https://github.com/elija-7580/Based/issues/682) · [#997](https://github.com/elija-7580/Based/issues/997) · [#1002](https://github.com/elija-7580/Based/issues/1002)
 
 ## Watch und Widgets
 
@@ -418,7 +418,7 @@ Server selbst betreiben, Beta-Daten laden, Diagnoseberichte auswerten und große
 
 Einstieg und Belege · [app.ts](../../apps/server/src/app.ts) · [startup-perf.spec.ts](../../apps/web/e2e/startup-perf.spec.ts) · [database-perf.spec.ts](../../apps/web/e2e/database-perf.spec.ts) · [beta-data.spec.ts](../../apps/web/e2e/beta-data.spec.ts) · [crash-report.spec.ts](../../apps/web/e2e/crash-report.spec.ts)
 
-Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](https://github.com/elija-7580/Based/issues/623) · [#627](https://github.com/elija-7580/Based/issues/627) · [#628](https://github.com/elija-7580/Based/issues/628) · [#647](https://github.com/elija-7580/Based/issues/647) · [#668](https://github.com/elija-7580/Based/issues/668) · [#671](https://github.com/elija-7580/Based/issues/671) · [#673](https://github.com/elija-7580/Based/issues/673) · [#678](https://github.com/elija-7580/Based/issues/678) · [#901](https://github.com/elija-7580/Based/issues/901)
+Tickets · [#607](https://github.com/elija-7580/Based/issues/607) · [#623](https://github.com/elija-7580/Based/issues/623) · [#627](https://github.com/elija-7580/Based/issues/627) · [#628](https://github.com/elija-7580/Based/issues/628) · [#647](https://github.com/elija-7580/Based/issues/647) · [#668](https://github.com/elija-7580/Based/issues/668) · [#671](https://github.com/elija-7580/Based/issues/671) · [#673](https://github.com/elija-7580/Based/issues/673) · [#678](https://github.com/elija-7580/Based/issues/678) · [#901](https://github.com/elija-7580/Based/issues/901) · [#1013](https://github.com/elija-7580/Based/issues/1013) · [#1016](https://github.com/elija-7580/Based/issues/1016)
 
 ## Website
 
