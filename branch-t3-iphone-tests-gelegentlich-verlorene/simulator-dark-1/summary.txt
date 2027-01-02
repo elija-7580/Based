@@ -1,0 +1,11 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTempFocus]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:412: error: -[BasedUITests.BasedUITests testTempFocus] : failed - Title in turn 2: Trip home, keys true
+Test Case '-[BasedUITests.BasedUITests testTempFocus]' failed (1460.838 seconds).
+Test Suite 'BasedUITests' failed at 2027-01-02 13:42:28.674.
+Test Suite 'BasedUITests.xctest' failed at 2027-01-02 13:42:28.675.
+Test Suite 'Selected tests' failed at 2027-01-02 13:42:28.676.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTempMenu]' started.
+Test Case '-[BasedUITests.BasedUITests testTempMenu]' passed (1271.643 seconds).
+** TEST EXECUTE SUCCEEDED **
