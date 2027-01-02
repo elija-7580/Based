@@ -156,16 +156,43 @@ test("Vorlage: ts-fast ist nur grün, wenn Typen, Lint, Unit-Tests in beiden For
   }
   assert.match(fast, /test "\$ALL" = "success success success"/);
   assert.match(job("static"), /typecheck && pnpm lint/);
-  // Je Datenformat alle Teile genau einmal, und die Tests ohne Vitest im ersten.
-  assert.match(job("unit"), /pnpm test:unit --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\} && \$\{\{ matrix\.shard == 1 && 'pnpm test:node' \|\| 'true' \}\}/);
-  const rows = [...job("unit").matchAll(/records: "(1?)", shard: (\d+), total: (\d+) \}/g)].map(([, records, shard, total]) => ({ records, shard: Number(shard), total: Number(total) }));
-  assert.deepEqual([...new Set(rows.map((r) => r.records))], ["", "1"]);
-  for (const records of ["", "1"]) {
-    const parts = rows.filter((r) => r.records === records);
-    assert.ok(parts.every((r) => r.total === parts.length), "total passt nicht zur Zahl der Zeilen");
-    assert.deepEqual(parts.map((r) => r.shard), parts.map((_, i) => i + 1));
-  }
+  assert.match(job("static"), /node --test ci\/\*\.test\.mjs scripts\/handwriting\/score\.test\.mjs/);
+  assert.match(job("static"), /fetch-depth: 2/);
+  assert.match(job("static"), /github\.event\.pull_request\.base\.sha[\s\S]*git cat-file -e "\$BASE:ci\/design-allowlist\.json"[\s\S]*node ci\/design-guard\.mjs --base "\$BASE"/);
   assert.match(job("smoke"), /--grep @smoke/);
+});
+
+test("Vorlage: alle Unit-Teile laufen, Node einmal je Format, Laden nach Bedarf mit denselben Projekten wie lokal", () => {
+  const unit = job("unit");
+  const rows = [...unit.matchAll(/(records|lazy): "(1?)", shard: (\d+), total: (\d+) \}/g)];
+  const step = steps(unit).find((s) => s.includes("pnpm test:unit"));
+  assert.match(step, /BASED_PROPERTY_RECORDS: "\$\{\{ matrix\.records \}\}"/);
+  assert.match(step, /BASED_LAZY_STORE: "\$\{\{ matrix\.lazy \}\}"/);
+  assert.match(step, /SHARD: "\$\{\{ matrix\.shard \}\}\/\$\{\{ matrix\.total \}\}"/);
+  const local = readFileSync(join(here, "typecheck/run-ts.sh"), "utf8");
+  const projects = /BASED_LAZY_STORE=1 pnpm test:unit (.*)/.exec(local)[1];
+  assert.equal(projects, "--project @based/core --project @based/sync --project @based/web --project @based/server");
+  // Echten Shell-Schritt ausführen, nur pnpm und das Schreiben des Logs ersetzen.
+  const script = step.split("run: |\n")[1];
+  const run = (shard, lazy, fail = "") => spawnSync("bash", ["-e", "-c", `
+    pnpm() { echo "$*"; [[ "$1" != "$FAIL" ]]; }
+    tee() { cat; }
+    ${script}`], { encoding: "utf8", env: { PATH: process.env.PATH, SHARD: shard, BASED_LAZY_STORE: lazy, FAIL: fail } });
+  for (const mode of ["records", "records1", "lazy1"]) {
+    const parts = rows.filter(([, key, value]) => key + value === mode);
+    assert.ok(parts.length > 0, mode);
+    for (const [i, [, , , n, total]] of parts.entries()) {
+      assert.equal(Number(total), parts.length, mode);
+      assert.equal(Number(n), i + 1, mode);
+      const shard = n + "/" + total, lazy = mode === "lazy1";
+      const r = run(shard, lazy ? "1" : "");
+      assert.equal(r.status, 0, r.stderr);
+      const expected = "test:unit --shard=" + shard + (lazy ? " " + projects : i === 0 ? "\ntest:node" : "");
+      assert.equal(r.stdout.trim(), expected);
+      assert.equal(run(shard, lazy ? "1" : "", "test:unit").status, 1, "Fehlschlag geht durch die Pipe");
+    }
+  }
+  assert.equal(run("1/2", "", "test:node").status, 1);
 });
 
 test("Vorlage: der fertige Test-Build hat dieselben Schalter wie der Bau in playwright.config.ts", () => {

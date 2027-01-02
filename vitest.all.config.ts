@@ -12,7 +12,9 @@ import { LongestFirst } from "./scripts/vitest-packages.js";
 export default defineConfig({
   test: {
     projects: ["packages/{core,brain,sync,editor,database-ui,ui,design-tokens}", "apps/{server,web,cli}", "scripts/notion-import"],
-    maxWorkers: availableParallelism() + 2,
+    // Im gemischten Lauf brauchen auch Importe und Sync-Tests CPU für eigene Threads.
+    // Die sechs GitHub-Jobs verteilen die Dateien bereits auf getrennte Runner.
+    maxWorkers: process.env.GITHUB_ACTIONS === "true" ? availableParallelism() : 2,
     sequence: { sequencer: LongestFirst },
   },
 });

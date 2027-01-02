@@ -4,11 +4,11 @@
 #
 # BSD-322 „CI schnell und verlässlich“ – Jobs:
 #   static    typecheck, lint, Tests der CI-Skripte.
-#   unit      Unit-Tests, je Datenformat zwei Jobs (Vitest verteilt die Dateien).
+#   unit      Unit-Tests, je zwei Jobs pro Datenformat und für Laden nach Bedarf.
 #   smoke     baut die App für den Smoke-Test; Playwright-Smoke (@smoke, Chromium) und Beta-Build-Durchgang
 #             (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612).
-#   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Wer mergen will, wartet nur
-#             hierauf. Lokal: ci/typecheck/run-ts.sh --fast
+#   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Läuft schon im Entwurf.
+#             Vor dem Merge müssen auch die Browser-Jobs grün sein.
 #   e2e       voller Playwright-Lauf ohne @perf als Matrix, fail-fast aus; ci/e2e-shard.mjs verteilt die Specs nach Dauer.
 #             Nicht für Entwürfe. In Pull Requests laufen gleiche Abläufe hell in Chromium und dunkel in WebKit
 #             (ci/e2e-theme-split.json), auf main und von Hand alle vier Fälle.
@@ -61,6 +61,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Das erste Eltern-Commit des PR-Merges ist die geprüfte Basis für den Designvergleich.
+          fetch-depth: 2
           # Ohne die Bildschirmfotos der Doku (490 MB, kein Test liest sie): 3 statt rund 28 Sekunden.
           sparse-checkout: |
             /*
@@ -73,11 +75,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 8
+      - name: Designregeln mit der PR-Basis vergleichen
+        if: github.event_name == 'pull_request'
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        run: |
+          git cat-file -e "$BASE:ci/design-allowlist.json"
+          node ci/design-guard.mjs --base "$BASE"
       - name: Typecheck, Lint, Tests der CI-Skripte
         timeout-minutes: 10
         run: |
           set -o pipefail
-          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/cla-check.test.mjs ci/ci-template.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/release.test.mjs; } 2>&1 | tee static.log
+          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/*.test.mjs scripts/handwriting/score.test.mjs; } 2>&1 | tee static.log
       - name: Log sichern
         if: always()
         run: mkdir -p out && { echo "--- typen und lint"; grep -E "error|not ok|^# (pass|fail)" static.log | head -n 100; } > out/ts-static.txt || true
@@ -88,7 +96,7 @@ jobs:
           path: out/
           retention-days: 7
 
-  # Beide Datenformate (BSD-30) nebeneinander statt nacheinander; je Format alle Pakete in zwei Vitest-Läufen.
+  # Beide Datenformate (BSD-30) und Laden nach Bedarf (ADR 0017) parallel im selben Merge-Check.
   # 01.01.2027: geteilt, weil ein Lauf rund 13 Minuten brauchte und damit allein den Merge-Check aufhielt. „total“ muss
   # je Format zur Zahl der Zeilen passen (ci/ci-template.test.mjs), sonst fielen Dateien weg.
   unit:
@@ -104,6 +112,8 @@ jobs:
           - { format: altes Datenformat, records: "", shard: 2, total: 2 }
           - { format: neues Datenformat, records: "1", shard: 1, total: 2 }
           - { format: neues Datenformat, records: "1", shard: 2, total: 2 }
+          - { format: Laden nach Bedarf, lazy: "1", shard: 1, total: 2 }
+          - { format: Laden nach Bedarf, lazy: "1", shard: 2, total: 2 }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -138,18 +148,25 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Unit-Tests (inkl. Fixture-Runner)
         timeout-minutes: 16
-        env: { BASED_PROPERTY_RECORDS: "${{ matrix.records }}" }
+        env:
+          BASED_PROPERTY_RECORDS: "${{ matrix.records }}"
+          BASED_LAZY_STORE: "${{ matrix.lazy }}"
+          SHARD: "${{ matrix.shard }}/${{ matrix.total }}"
         # test:node (Sekunden) kennt keine Teile und läuft deshalb je Format nur im ersten Job.
         run: |
           set -o pipefail
-          { pnpm test:unit --shard=${{ matrix.shard }}/${{ matrix.total }} && ${{ matrix.shard == 1 && 'pnpm test:node' || 'true' }}; } 2>&1 | tee unit.log
+          if [[ "$BASED_LAZY_STORE" == 1 ]]; then
+            pnpm test:unit --shard="$SHARD" --project @based/core --project @based/sync --project @based/web --project @based/server
+          else
+            pnpm test:unit --shard="$SHARD" && { [[ "$SHARD" != 1/* ]] || pnpm test:node; }
+          fi 2>&1 | tee unit.log
       - name: Log sichern
         if: always()
-        run: mkdir -p out && { echo "--- unit ${{ matrix.format }} ${{ matrix.shard }}/${{ matrix.total }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.records }}-${{ matrix.shard }}.txt" || true
+        run: mkdir -p out && { echo "--- unit ${{ matrix.format }} ${{ matrix.shard }}/${{ matrix.total }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.lazy && 'lazy' || matrix.records }}-${{ matrix.shard }}.txt" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: log-ts-unit${{ matrix.records }}-${{ matrix.shard }}
+          name: log-ts-unit${{ matrix.lazy && 'lazy' || matrix.records }}-${{ matrix.shard }}
           path: out/
           retention-days: 7
 
@@ -536,7 +553,7 @@ jobs:
             echo "run=1" >> "$GITHUB_OUTPUT"; else echo "run=0" >> "$GITHUB_OUTPUT"; echo "legacy/ und fixtures/ unverändert – übersprungen"; fi
       - if: steps.changed.outputs.run == '1'
         # DNS im Container fällt manchmal kurz aus: dreimal versuchen
-        run: for i in 1 2 3; do apt-get update -qq && apt-get install -y -qq libsqlite3-dev && exit 0; sleep 15; done; exit 1
+        run: for _ in 1 2 3; do apt-get update -qq && apt-get install -y -qq libsqlite3-dev && exit 0; sleep 15; done; exit 1
       - if: steps.changed.outputs.run == '1'
         uses: actions/cache@v4
         with:

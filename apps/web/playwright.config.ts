@@ -10,6 +10,8 @@ const split = process.env.BASED_THEME_SPLIT === "1";
 // ADR 0011: Der Editor muss auf WebKit (iOS, Mac, Linux) und Chromium (Android, Windows) laufen.
 export default defineConfig({
   testDir: "e2e",
+  // run-ts.sh setzt auch lokal CI=1. Nur die GitHub-Runner wählen ihre Parallelität selbst.
+  workers: process.env.GITHUB_ACTIONS === "true" ? undefined : 2,
   reporter: process.env.CI ? "list" : [["list"]],
   // In der CI laufen zwei Browser auf geteilten Kernen: ein Test, der beim ersten Mal an der Last scheitert, bekommt
   // einen zweiten Versuch und steht dann als „flaky“ im Protokoll. Zweimal rot bleibt rot.
