@@ -5,6 +5,7 @@
 // (slotParts.ts); bei einer Seite als erster Ansicht sofort, sonst im Leerlauf nach dem ersten Bild.
 import { RowConnected } from "./components/Connected.js";
 import { connectLiveText } from "./editorView.js";
+import { connectPenInk } from "./shell/penInk.js";
 import type { RowActivityProps } from "./slots.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
 import { connectTaskCoding, TaskCoding } from "./tasks/TaskCoding.js";
@@ -23,6 +24,7 @@ export function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><
 /** Einmal nach dem Laden, bevor ein Teil zeichnet. */
 export function connectPageParts(client: StoreClient) {
   connectLiveText(client);
+  connectPenInk(client);
   connectTaskActivity(client);
   connectRunRow(client);
   connectTaskGithub(client);
