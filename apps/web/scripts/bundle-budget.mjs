@@ -23,7 +23,7 @@
 // später laden können – Start-JS 567 → 575 kB; JS-Grenze 570 → 577 kB. Der Worker trägt beide Teile oben: 252 kB, Grenze 254 kB.
 // 02.01.2027: Der Suchindex (search.ts, words.ts) und zwei seltene Listen laden mit features.ts nach der Antwort auf `init`;
 // der Index entstand schon vorher erst danach – Worker 253,3 → 241,1 kB. Die offenen PRs 925, 927, 928, 929, 931, 932, 933
-// und 960 bringen zusammen @@ kB mit (@@ kB); Worker-Grenze 254 → 246 kB.
+// und 960 bringen zusammen 2,0 kB mit (243,1 kB); Worker-Grenze 254 → 246 kB.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
