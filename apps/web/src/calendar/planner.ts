@@ -70,12 +70,13 @@ export function dayEntries(items:readonly CalendarEvent[], day:number) {
 }
 export function titleFor(view:View, day:number, from:number, to:number, weeks=0) {
   if (view === "year") return String(new Date(day).getFullYear());
-  if (view === "month" && !weeks) return new Date(day).toLocaleDateString("en-GB",{month:"long",year:"numeric"});
-  if (view === "day") return new Date(day).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  const a = new Date(from), b = new Date(to-1);
-  const first = a.toLocaleDateString("en-GB", {day:"numeric",...(a.getMonth()!==b.getMonth()?{month:"short"}:{}), ...(a.getFullYear()!==b.getFullYear()?{year:"numeric"}:{})});
-  return first + " – " + b.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+  if (view === "month" && !weeks) return new Date(day).toLocaleDateString("en-US",{month:"long",year:"numeric"});
+  if (view === "day") return new Date(day).toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  return plainSpaces(titleDates.formatRange(from, to-1));
 }
+const titleDates = new Intl.DateTimeFormat("en-US", {day:"numeric",month:"short",year:"numeric"});
+/** `formatRange` setzt je Browser schmale Leerzeichen um den Strich; gesucht und verglichen wird mit gewöhnlichen. */
+const plainSpaces = (text:string) => text.replace(/[\u2009\u202f\u00a0]/g, " ");
 
 export interface Positioned { item: CalendarEvent; from:number; to:number; column:number; columns:number }
 /** Each connected group of overlapping events shares the available width.
@@ -247,11 +248,11 @@ export function firstVisibleMinute(now: number, todayVisible: boolean, events: r
   return Math.max(0, minutes(closest.startMs) - Math.min(75, visibleMinutes / 4));
 }
 
-const shortDate = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short" });
-/** „Fri, 26 Dec · 09:00 – 10:00“ */
+const shortDate = new Intl.DateTimeFormat("en-US", { weekday:"short", day:"numeric", month:"short" });
+/** „Fri, Dec 26 · 09:00 – 10:00“ */
 export function when(event: CalendarEvent) {
   const {startMs, endMs, allDay} = event;
-  if (allDay) return shortDate.formatRange(startMs, endMs - 1) + " · All day";
+  if (allDay) return plainSpaces(shortDate.formatRange(startMs, endMs - 1)) + " · All day";
   const endDate = startOfDay(startMs) === startOfDay(endMs) ? "" : shortDate.format(endMs) + " ";
   return shortDate.format(startMs) + " · " + clock(startMs) + " – " + endDate + clock(endMs);
 }

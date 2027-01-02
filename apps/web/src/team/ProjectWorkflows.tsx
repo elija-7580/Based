@@ -24,7 +24,7 @@ function Steps({ value }: { value: ProjectWorkflow }) {
     {value.steps.map(step => <div key={step.id} className="workflow-step">
       <strong>{step.title}</strong> · {step.role}{step.wave ? " · Wave " + step.wave : ""}
       {step.dependsOn.length > 0 && <p>After {step.dependsOn.map(title).join(", ")}</p>}
-      <p>Required skills · {step.skills.join(", ") || "None"}</p>
+      {step.skills.length > 0 && <p>Required skills · {step.skills.join(", ")}</p>}
       {step.acceptance.map(item => <p key={item}>Check · {item}</p>)}
     </div>)}
   </section>;
@@ -114,15 +114,15 @@ export function ProjectWorkflows({ client, snap, plan, onNavigate }: Props) {
         {saving ? <>
           <BasedField label="Workflow name" value={name} onChange={v => { setName(v); review(""); setError(""); }} autoFocus required />
           {value && <p>{source?.name} · Version {value.version} · Requires a new goal each time</p>}
-          <p>Review all text before saving it in this project. Original instructions, people, context pages, results and approvals are excluded.</p>
+          <p>Original instructions, people, context pages, results and approvals are not saved.</p>
         </> : disabling ? <>
           <strong>{current?.label}</strong>
-          <p>This blocks new drafts and starts, including existing drafts. Running plans and their history stay intact.</p>
+          <p>Blocks new drafts and starts, including existing drafts. Running plans continue.</p>
         </> : <>
           <BasedPicker label="Workflow version" options={choices} value={selected} onChange={id => { select(id); setError(""); }} />
           <BasedPicker label="Destination project" options={projects.map(p => ({ id: p.id, label: p.name }))} value={projectID} onChange={id => { setProject(id); setError(""); }} />
           <BasedField label="New goal" value={goal} onChange={v => { setGoal(v); setError(""); }} required />
-          <p>All steps go to {agent?.name ?? (lead ? "the project lead" : "Main agent")}. Review the draft before starting it.</p>
+          <p>All steps go to {agent?.name ?? (lead ? "the project lead" : "Main agent")}.</p>
         </>}
         {!disabling && value && <Steps value={value} />}
         {saving && value && <BasedCheck label="I reviewed these steps and criteria for sensitive content." checked={reviewed === reviewID}

@@ -141,7 +141,11 @@ test("Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten", async (
   await expect(page.getByTestId("account-codes-list")).toBeVisible();
   await shots(page, "codes", browserName, ["light"]);
   await page.getByRole("button", { name: "I saved them" }).click();
-  await expect(page.getByText("two-step sign-in on")).toBeVisible();
+  // Ob das Konto geschützt ist, steht in der Zeile; das Menü bietet dann das Ausschalten an.
+  await expect(page.getByText(`${LOGIN} · two-step sign-in on`)).toBeVisible();
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Turn off two-step sign-in…" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Firmen-Login: der Server fragt nach dem Code, sobald das Passwort stimmt.
   await page.getByTestId("company-login").getByRole("button", { name: "Set up…" }).click();
@@ -236,7 +240,7 @@ test("Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigege
     await popup.waitForURL(idp.issuer + "/**");
     await popup.getByRole("link", { name: "Sign in as Lena Test" }).click();
     await expect(page.getByRole("heading", { name: "Nothing is shared with you yet" })).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("#root").getByText("You are signed in as lena@firma.example.")).toBeVisible();
+    await expect(page.locator("#root").getByText("Signed in as lena@firma.example.")).toBeVisible();
     const menu = page.getByTestId("member-account").getByRole("button");
     await menu.click();
     // Ohne eigenes Passwort gibt es hier nichts zu ändern: nur abmelden oder das Konto löschen.
@@ -305,11 +309,11 @@ test("Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die F
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   const rule = page.getByTestId("require-two-factor");
-  await expect(rule).toHaveText("Optional. Each person decides for their own account.");
+  await expect(rule).toHaveText("Optional");
   await page.getByRole("button", { name: "Require two-step sign-in for everyone" }).click();
   const dialog = page.getByTestId("require-dialog");
   // Lena kommt über die Firma und zählt nicht mit.
-  await expect(dialog).toContainText("They have 14 days to set it up.");
+  await expect(dialog).toContainText("After 14 days, people without it are signed out until they set it up.");
   await expect(dialog).toContainText("One person hasn’t set it up yet.");
   await dialog.getByLabel("Your password").fill(PASSWORD);
   await dialog.getByRole("button", { name: /^Require/ }).click();

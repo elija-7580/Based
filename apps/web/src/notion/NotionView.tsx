@@ -107,7 +107,7 @@ function Edit({api,page,reload,remote,claim}:{api:LiveNotion;page:NotionPage;rel
           <BasedButton label="Cancel" onClick={()=>{set(undefined);fail("");changed(undefined);}}/></div></>}
     </div>}
     {error?<p role="alert">{error}</p>:null}
-    {conflict?<><h3>Current version in Notion</h3><pre>{JSON.stringify(conflict.properties,null,2)}</pre><Document content={conflict.content}/><p>Original version below. Copy your draft before reloading.</p></>:null}
+    {conflict?<><h3>Current version in Notion</h3><pre>{JSON.stringify(conflict.properties,null,2)}</pre><Document content={conflict.content}/><p>Copy your draft before reloading.</p></>:null}
     <dl>{Object.entries(page.properties).map(([key,v])=><div key={key}><dt>{key}</dt><dd>{show(v)}{" "}
       {!draft && api.has("update-page") && !page.database && page.editable.includes(key) && (typeof v==="string" || typeof v==="number") && !/^(url|id|date:|formula:)/i.test(key)?
         <BasedButton label={"Edit "+key} variant="ghost" onClick={()=>edit({kind:"property",key,value:v})}/>:null}</dd></div>)}</dl>
@@ -166,14 +166,14 @@ export function NotionView({client,navigate,id}:ConnectionsScreenProps & {id:str
       <BasedButton label="Open in Notion" onClick={()=>void openExternal("https://www.notion.so/"+id.replaceAll("-",""))}/></>:null}
       <BasedButton label="Reload" onClick={()=>refresh(rev+1)}/></div>
     {!api?<p role="status">No access to Notion. Reconnect in Connections.</p>:<>
-      <p className="t-desc">Notion · {identity || "Account and workspace not reported"} · {["search","fetch","query-data-sources","update-page","create-pages"].filter(t=>api.has(t)).join(", ")} · Changes always need your approval</p>
+      <p className="t-desc" title={["search","fetch","query-data-sources","update-page","create-pages"].filter(t=>api.has(t)).join(", ")}>{identity ? identity+" · " : ""}Changes always need your approval</p>
       {error?<p role="alert">{error}</p>:null}
-      {id==="browse"?<><h1>Notion</h1><BasedField label="Find a page or database" value={query} onChange={search} placeholder="Title or Notion link"/>
-        <p className="t-desc">In Quick Find, type <strong>notion: garden</strong> or paste a Notion link. To mention a page, type <strong>@notion: garden</strong>. Other searches stay out of Notion.</p>
+      {id==="browse"?<><h1>Notion</h1><BasedField label="Find a page or database" labelHidden value={query} onChange={search} placeholder="Title or Notion link"/>
+        <p className="t-desc">Also in Quick Find with <strong>notion: garden</strong>, and in text with <strong>@notion: garden</strong>.</p>
         {[...remote,...notionDrafts(api.conn)].map((d,i)=><div key={i}><BasedButton label={"Agent proposal · "+d.id} onClick={()=>visit(d.id)}/></div>)}
-        {hits.map(h=><div key={h.id}><BasedButton label={[h.icon,h.title,h.database?"· Database":"· Page"].join(" ")} onClick={()=>visit(h.id)}/></div>)}</>:page?
+        {hits.map(h=><div key={h.id}><BasedButton label={[h.icon,h.title,h.database?"· Database":""].filter(Boolean).join(" ")} onClick={()=>visit(h.id)}/></div>)}</>:page?
         <><h1>{page.icon} {page.title}</h1>
-          <p className="t-desc">Live in Notion · Loaded {new Date(page.loaded).toLocaleString()}</p>
+          <p className="t-desc">Loaded {new Date(page.loaded).toLocaleString()}</p>
           <div className="notion-actions"><BasedButton label={copied?"Copied":"Copy Based link"} onClick={()=>void copyText(objectLink({type:"notion",id})).then(ok=>ok?copy(true):fail("Could not copy link."))}/>
           <BasedButton label="Embed preview" onClick={()=>pick(true)}/>
           {picking && <ObjectPicker client={client} types={["page","task","project"]} title="Embed preview in Based" subtitle={page.title}

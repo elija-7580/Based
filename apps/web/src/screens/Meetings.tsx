@@ -5,10 +5,9 @@ import { dateAndTime } from "../shell/format.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BasedChip, BasedField } from "@based/ui/astryx";
+import { BasedChip, BasedEmpty, BasedField } from "@based/ui/astryx";
 import { LoadProblem } from "../components/LoadProblem.js";
 import { LibraryTabs, type LibraryPlace } from "../components/LibraryTabs.js";
 import { Icon } from "../icons.js";
@@ -65,7 +64,7 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
-      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? failed ? "" : "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
+      <AreaActions count={<p className={items === undefined || filtered ? "t-meta area-count" : "sr-only"} role="status" aria-live="polite">{items === undefined ? failed ? "" : "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
         main={writable && { label: "New meeting", onClick: onNewMeeting }} />
       {sideShown ? null : <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>}
       {failed ? <LoadProblem what="your meetings" retry={retry} /> : null}
@@ -79,14 +78,14 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
       ) : null}
       {items && items.length > 0 && shown.length === 0 ? <p className="t-desc">No meeting matches. <Button variant="ghost" label="Clear search" onClick={() => { setText(""); setStatus(""); }} /></p> : null}
       {items && items.length === 0 && !failed && (
-        <EmptyState title="No meeting notes yet" description={writable ? "Choose New meeting or type /meet on a page." : "Recordings, notes and summaries show up here."} />
+        <BasedEmpty title="No meeting notes yet" {...(writable ? { description: "You can also type /meet on a page.", action: { label: "New meeting", onClick: onNewMeeting } } : {})} />
       )}
       {shown.length > 0 && (
         <List density="compact" hasDividers edge="flush" header={<span className="sr-only">All meeting notes</span>}>
           {shown.map((m) => (
             <ListItem key={m.meetingID} label={m.title} onClick={() => onOpenPage(m.pageID)}
               description={[dateAndTime(m.atMs), m.duration ? minutes(m.duration) : "", m.pageTitle !== m.title ? m.pageTitle : ""].filter(Boolean).join(" · ")}
-              startContent={<Icon name="mic" size={16} />} endContent={<span className="t-meta">{STATUS[m.status] ?? m.status}</span>} />
+              startContent={<Icon name="mic" size={16} />} {...(m.status === "done" || m.status === "ready" ? {} : { endContent: <span className="t-meta">{STATUS[m.status] ?? m.status}</span> })} />
           ))}
         </List>
       )}

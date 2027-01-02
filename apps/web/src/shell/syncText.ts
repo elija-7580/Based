@@ -58,6 +58,19 @@ export function syncText(status: Pick<StatusInfo, "state" | "detail">): string {
   return problem ? `${syncLabel(status)} · ${problem}` : syncLabel(status);
 }
 
+/** Was am Fuß der Leiste steht, weil etwas nicht stimmt oder Arbeit verloren gehen kann. Leer, solange alles normal läuft. */
+export function syncConcern(status: Pick<StatusInfo, "state" | "sync" | "unsent" | "detail" | "clockSkew" | "storageWarnings">, guest = false): string | undefined {
+  const { state } = status;
+  // Beim Gast liegt nie etwas auf dem Gerät. Ohne Leitung wäre Geschriebenes mit dem Fenster weg, und iOS fragt beim
+  // Schließen nicht nach: dann steht es hier.
+  if (guest && status.unsent && (status.sync === "offline" || status.sync === "error")) return "Not sent yet";
+  if (state === "offline" || state === "error" || state === "readonly" || (state === "memory" && !guest)) return syncLabel(status);
+  if (guest) return undefined;
+  if (state === "synced" && syncProblem(status)) return "Sync incomplete";
+  if (status.storageWarnings?.length) return "Storage warning";
+  return status.clockSkew ? "Check clock" : undefined;
+}
+
 /**
  * Lehnt der Server diese Verbindung endgültig ab? Beim ersten Verbinden in den Einstellungen: eine Verbindung mit
  * falschem Token oder falscher Adresse soll nicht als „verbunden“ stehen bleiben. Nicht erreichbar ist keine Ablehnung –

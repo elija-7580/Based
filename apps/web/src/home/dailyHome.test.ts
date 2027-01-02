@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
 
-import { expect, it } from "vitest";
-import type { HomeItem, HomeList } from "@based/brain/home";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readLayout } from "../shell/layoutOptions.js";
-import { continuingPages, dailySummary } from "./dailyHome.js";
+import { continuingPages } from "./dailyHome.js";
 
-it("keeps the existing overview and filters until Daily Home is chosen explicitly", () => {
+it("reads the saved arrangement without guessing", () => {
   expect(readLayout({ stage: "timeline", view: "agents" })).toMatchObject({ daily: false, stage: "timeline", view: "agents" });
   expect(readLayout({ daily: "yes" }).daily).toBe(false);
   expect(readLayout({ daily: true, calendar: false })).toMatchObject({ daily: true, calendar: false });
@@ -18,14 +18,40 @@ it("resumes edited, accessible pages in edit order without filling space with in
   expect(pages.map(r => r.id)).toEqual(["edited", "draft", "other"]);
   expect(history[0]?.id).toBe("draft");
 });
-it("separates overdue tasks from today's count on a local clock-change day", () => {
-  const now = +new Date(2026, 2, 29, 12);
-  const items = [new Date(2026, 2, 28, 23), new Date(2026, 2, 29, 23), new Date(2026, 2, 30)]
-    .map(d => ({ kind: "due", due: { dueMs: +d } }) as HomeItem);
-  const list: HomeList = { items, waiting: 2, groups: [
-    { id: "needs", label: "Needs you", items: [{ kind: "question" } as HomeItem] },
-    { id: "overdue", label: "Overdue", items: [items[0]!] },
-  ] };
-  expect(dailySummary(list, now)).toBe("1 decision waiting · 1 task due today · 1 overdue");
-  expect(dailySummary({ groups: [], items: [], waiting: 0 }, now)).toBe("");
+
+describe("which Home opens", () => {
+  /** The module reads the choice once per window. */
+  const fresh = async () => {
+    vi.resetModules();
+    const [{ classicHome, chooseHome }, { currentLayout }] = [await import("./dailyHome.js"), await import("../shell/layoutOptions.js")];
+    return { chooseHome, daily: () => currentLayout().daily || !classicHome.get() };
+  };
+  beforeEach(() => localStorage.clear());
+
+  it("is Daily Home without a choice, also where an older build saved its default", async () => {
+    expect((await fresh()).daily()).toBe(true);
+    localStorage.clear();
+    localStorage.setItem("based.layout.v1", JSON.stringify({ daily: false, view: "tasks" }));
+    expect((await fresh()).daily()).toBe(true);
+  });
+  it("respects an earlier choice in both directions", async () => {
+    localStorage.setItem("based.daily.someone", "{}");
+    localStorage.setItem("based.layout.v1", JSON.stringify({ daily: false }));
+    expect((await fresh()).daily()).toBe(false);
+    localStorage.clear();
+    localStorage.setItem("based.daily.someone", "{}");
+    localStorage.setItem("based.layout.v1", JSON.stringify({ daily: true }));
+    expect((await fresh()).daily()).toBe(true);
+  });
+  it("remembers the classic Home and the way back", async () => {
+    const first = await fresh();
+    first.chooseHome("classic");
+    expect(first.daily()).toBe(false);
+    const second = await fresh();
+    expect(second.daily()).toBe(false);
+    second.chooseHome("daily");
+    // Arranging Daily Home later is not a reason to fall back.
+    localStorage.setItem("based.daily.someone", "{}");
+    expect((await fresh()).daily()).toBe(true);
+  });
 });

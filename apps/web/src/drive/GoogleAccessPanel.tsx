@@ -45,7 +45,7 @@ function Access({ id, agents, folderID, folderName, everywhere, onServer }: Omit
     catch { setError("Could not save access. Check this device’s storage."); }
   };
   return <>
-    <BasedButton variant="ghost" label={active ? "AI access · " + (saved.mode === "read" ? "Read" : saved.folders ? "Create" : "Edit") : "AI access · Off"}
+    <BasedButton variant="ghost" label={active ? "AI access · " + (saved.mode === "read" ? "Read" : saved.folders ? "Create" : "Edit") : "AI access"}
       onClick={() => { setInitial(snapshot); setDraft(saved); setError(""); }} />
     {draft && <BasedDialog open title="Google Drive access" subtitle={(agents ? "Chat and permitted agents" : "Chat only") + (everywhere ? " on all your devices" + (agents ? " and your server" : "") : " on this device")}
       onClose={close} form actions={<>
@@ -59,7 +59,7 @@ function Access({ id, agents, folderID, folderName, everywhere, onServer }: Omit
           {!everywhere && <BasedCheck label="All accessible folders" checked={draft.folders === null}
             onChange={(all) => setDraft({ ...draft, folders: all ? null : current ? [current] : [] })} />}
           {draft.folders && <>
-            <p className="t-desc">Open a folder to include it and its subfolders. Uncheck a folder to remove it.</p>
+            <p className="t-desc">{choices.length ? "Includes subfolders. Open another folder to add it." : "Open a folder first to add it here."}</p>
             {choices.map((f) => <BasedCheck key={f.id} label={f.name} description={f.id === current?.id ? "Current folder" : choices.some((o) => o.id !== f.id && o.name === f.name) ? f.id : undefined}
               checked={options.some((row) => row.id === f.id)}
               onChange={(on) => setDraft({ ...draft, folders: on ? [...options, f] : options.filter((row) => row.id !== f.id) })} />)}
@@ -67,7 +67,7 @@ function Access({ id, agents, folderID, folderName, everywhere, onServer }: Omit
           <p className="t-desc">{draft.mode === "read" ? "AI can search and read supported files. File content may reach your AI provider." : draft.folders
             ? "AI can read files and create text files after you confirm. Existing files stay unchanged."
             : "AI can read files and request changes through Google Drive. You confirm each change."}</p>
-          {!agents && <p className="t-desc">To enable agents, choose “Let agents use it” in Connections.</p>}
+          {!agents && <p className="t-desc">Agents need “Let agents use it” in Connections.</p>}
         </>}
         <p className="t-desc">Separate Google Docs, Sheets and Slides connections have their own permissions.</p>
         {error && <p role="alert" className="t-desc">{error}</p>}

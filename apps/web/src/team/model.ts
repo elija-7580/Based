@@ -16,7 +16,7 @@ export const SPARK_DAYS = 7;
 export interface AgentRow {
   id: string;
   name: string;
-  /** Zweite Zeile: Rolle, sonst ein Hinweis. */
+  /** Zweite Zeile: die Rolle, leer ohne. */
   detail: string;
   leads?: { id: string; name: string; goal: string; squad?: { id: string; name: string } }[];
   model?: string;
@@ -122,7 +122,7 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
     const summary = [statusLabel(r.status), r.model || "Model unknown", resultLine(r.result) || r.title || run.name].join(" · ");
     return { ...status, last: { runID: run.id, summary } };
   };
-  const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Your conversation and project handoffs", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
+  const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
   const { tasks: pending, runs: mainRuns } = mainActivity(snap);
   main.open += pending.length + mainRuns.length;
   if (main.presence !== "working" && main.open) {
@@ -149,7 +149,7 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
   }
   const people = (snap.agents ?? []).map((a: Rec<AgentData>): AgentRow => ({
     ...(leads.has(a.id) ? { leads: leads.get(a.id)! } : {}),
-    id: a.id, name: a.name, detail: a.data.role ?? "No role yet", main: false, open: openRuns(snap.runs, (r) => r.data.agentID === a.id), ...live(a.id), ...(a.data.model ? { model: a.data.model } : {}),
+    id: a.id, name: a.name, detail: a.data.role ?? "", main: false, open: openRuns(snap.runs, (r) => r.data.agentID === a.id), ...live(a.id), ...(a.data.model ? { model: a.data.model } : {}),
   }));
   return [main, ...people.filter(a => a.leads), ...people.filter(a => !a.leads)];
 }
@@ -232,10 +232,4 @@ export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now(
   const working = [lead, ...members].filter((n) => n.presence === "working").length;
   const label = `${q.name}: lead ${lead.name} (${PRESENCE_LABEL[lead.presence].toLowerCase()}), ${members.map((m) => `${m.name} ${PRESENCE_LABEL[m.presence].toLowerCase()}, ${m.handoffs} ${m.handoffs === 1 ? "handoff" : "handoffs"}`).join("; ") || "no members"}. ${working} working.`;
   return { id: q.id, name: q.name, lead, members, label };
-}
-
-/** Offene Läufe (wie im Board): braucht dich, läuft, eingereiht; ohne Chat-Läufe und Aufträge aus Home. */
-export function openRunCount(snap: AgentSnapshot): number {
-  return snap.runs.filter((r) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true
-    && (r.data.status === "needsYou" || r.data.status === "running" || r.data.status === "queued")).length;
 }

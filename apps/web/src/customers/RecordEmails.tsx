@@ -53,7 +53,7 @@ export function RecordEmails({ emails, now, max = 20, onNavigate, onUse }: { ema
                 <span className="tile"><Icon name={c.sent ? "send" : "mail"} /></span>
                 <span className="grow cust-text">
                   <strong>{c.title}</strong>
-                  <span className="t-desc">{[c.sent ? "Sent" : undefined, c.unread ? "Unread" : undefined, c.detail].filter(Boolean).join(" · ")}</span>
+                  <span className="t-desc">{[c.unread ? "Unread" : undefined, c.detail].filter(Boolean).join(" · ")}</span>
                 </span>
                 <time className="t-meta cust-col-time" dateTime={new Date(c.atMs).toISOString()} title={fullDate(c.atMs)}>{dateLabel(c.atMs, now)}</time>
               </RowLink>

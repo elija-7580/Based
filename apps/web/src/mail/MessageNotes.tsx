@@ -49,7 +49,7 @@ export function ListNote({ m, store }: { m: MailMessage; store: MailStore }) {
   if (u.at) {
     return (
       <p className="t-desc mail-note" data-testid="mail-list-note" data-state="done">
-        <span className="mail-note-text">You unsubscribed {whenText(u.at)}. It can take a few days until nothing more arrives.</span>
+        <span className="mail-note-text">You unsubscribed {whenText(u.at)}. It can take a few days.</span>
         {!blocked && store.knowsMarks() ? <BasedButton label="Block sender" variant="ghost" onClick={() => void store.block(m.threadId, m.from.address, name)} /> : null}
       </p>
     );
@@ -63,7 +63,7 @@ export function ListNote({ m, store }: { m: MailMessage; store: MailStore }) {
   if (step === "idle") {
     return (
       <p className="t-desc mail-note" data-testid="mail-list-note" data-state="idle">
-        <span className="mail-note-text">{u.how === "web" ? `This is from a mailing list. You can leave it on ${u.to}.` : "This is from a mailing list."}</span>
+        <span className="mail-note-text">{u.how === "web" ? `Mailing list · opens ${u.to}` : "Mailing list"}</span>
         <BasedButton label="Unsubscribe" ariaLabel={u.how === "web" ? `Unsubscribe on ${u.to}` : "Unsubscribe"} variant="ghost" onClick={() => { if (u.how === "web" && u.url) openPage(u.url); else setStep("ask"); }} />
       </p>
     );

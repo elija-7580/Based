@@ -28,7 +28,7 @@ export async function openPlace(page: Page, name: string) {
 /** Das kurze Menü am Plus (nur auf Home). */
 export async function createNew(page: Page, name: string) {
   await page.getByTestId("phone-head-create").tap();
-  // Ein Eintrag kann dahinter sagen, wohin es geht („Quick note · Goes to Inbox“).
+  // Ein Eintrag kann dahinter eine Angabe tragen.
   await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: new RegExp("^" + name) }).tap();
 }
 
@@ -43,3 +43,23 @@ export const keyboard = (page: Page, height?: number) => page.evaluate(h => {
   Object.defineProperty(visualViewport, "height", { configurable: true, value: h ?? innerHeight });
   visualViewport!.dispatchEvent(new Event("resize"));
 }, height);
+
+type Served = { status: number; contentType: string; body: Buffer };
+const served = new Map<string, Promise<Served>>();
+/** Eine Datei des geprüften Stands, von Node geholt und behalten. Auf einer vollen Maschine bricht der Aufbau der Verbindung manchmal ab: dann noch einmal. */
+export function servedFile(url: URL): Promise<Served> {
+  const known = served.get(url.href) ?? load(url);
+  served.set(url.href, known);
+  return known;
+}
+async function load(url: URL): Promise<Served> {
+  for (let left = 20; ; left--) {
+    try {
+      const file = await fetch(url);
+      return { status: file.status, contentType: file.headers.get("content-type") ?? "", body: Buffer.from(await file.arrayBuffer()) };
+    } catch (error) {
+      if (!left) throw error;
+      await new Promise((again) => setTimeout(again, 100));
+    }
+  }
+}

@@ -24,11 +24,11 @@ describe("Gesprächsschicht (Etappe 5)", () => {
 
   it("timeline merges workspace events with past conversations; upcoming events stay out", () => {
     const rows = timelineRows(
-      [{ atMs: 10, kind: "call", title: "Kickoff", target: { kind: "call", id: "k1" } }, { atMs: 1, kind: "added", title: "Added to Customers" }],
+      [{ atMs: 10, kind: "call", title: "Kickoff", target: { kind: "call", id: "k1" } }, { atMs: 1, kind: "added", title: "Added to People" }],
       [{ atMs: 20, channel: "mail", title: "Re: offer", detail: "Thanks!", link: "based://mail/%3Ct1%3E" }, { atMs: 99, channel: "calendar", title: "Next meeting", upcoming: true }],
       50,
     );
-    expect(rows.map((r) => r.title)).toEqual(["Re: offer", "Kickoff", "Added to Customers"]);
+    expect(rows.map((r) => r.title)).toEqual(["Re: offer", "Kickoff", "Added to People"]);
     expect(rows[0]).toMatchObject({ icon: "mail", detail: "Mail · Thanks!", to: { name: "mail", thread: "<t1>" } });
     expect(rows[1]!.to).toEqual({ name: "call", id: "k1" });
   });

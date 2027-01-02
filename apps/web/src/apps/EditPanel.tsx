@@ -32,7 +32,7 @@ export interface EditPanelProps {
   edit: (...edits: AppEdit[]) => Promise<boolean>;
 }
 
-const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="app-panel-group"><h3 className="t-section">{title}</h3>{children}</section>;
+const Group = ({ title, children }: { title?: string; children: ReactNode }) => <section className="app-panel-group">{title ? <h3 className="t-section">{title}</h3> : null}{children}</section>;
 
 /** Name mit eigenem Entwurf: gespeichert wird beim Verlassen oder mit Enter, nicht bei jedem Buchstaben. */
 function NameField({ label, value, placeholder, allowEmpty = false, onSave }: { label: string; value: string; placeholder?: string; allowEmpty?: boolean; onSave: (v: string) => unknown }) {
@@ -64,7 +64,6 @@ function BlockTab({ store, page, block, databases, onSelect, onAdd, onDragAdd, e
           </li>;
         })}
       </ul>
-      <p className="t-meta">Click a block on the page to change it, or drag it to move it.</p>
     </Group>
   );
   const at = page.blocks.findIndex((b) => b.id === block.id);
@@ -73,7 +72,7 @@ function BlockTab({ store, page, block, databases, onSelect, onAdd, onDragAdd, e
   const listName = databaseName(store, page.list?.databaseID);
   const set = (change: Omit<Extract<AppEdit, { do: "block" }>, "do" | "blockID">) => edit({ do: "block", blockID: block.id, ...change });
   return <>
-    <Group title={blockLabel(store, block)}>
+    <Group>
       <NameField key={block.id} label="Title" value={block.title ?? ""} placeholder={blockLabel(store, { ...block, title: "" })} allowEmpty onSave={(title) => set({ title })} />
       {block.kind === "database" ? <>
         <BasedPicker label="Database" value={block.databaseID ?? ""} options={databases.map((d) => ({ id: d.id, label: d.title }))} onChange={(databaseID) => void set({ databaseID })} />
@@ -82,7 +81,6 @@ function BlockTab({ store, page, block, databases, onSelect, onAdd, onDragAdd, e
       <BasedSwitcher label="Width" value={block.width ?? "half"} onChange={(width) => void set({ width })} items={[{ id: "half", label: "Half width" }, { id: "full", label: "Full width" }]} />
       {page.list && !NEEDS_LIST.has(block.kind) ? <BasedCheck label={`Follow ${listName ?? "the list"}`} description="Show only what belongs to the chosen entry" checked={block.follow !== false} onChange={(follow) => void set({ follow })} /> : null}
       {block.follow !== false && relations.length > 1 ? <BasedPicker label="Connected by" value={relations.find((r) => r.id === block.via)?.id ?? relations[0]!.id} options={relations.map((r) => ({ id: r.id, label: r.name }))} onChange={(via) => void set({ via })} /> : null}
-      {block.kind === "database" ? <p className="t-meta">Filters, sorting and columns: change them in the block itself.</p> : null}
     </Group>
     <div className="app-panel-actions">
       <BasedIconButton label="Move up" tooltip="Move up (⌥↑)" icon={<Icon name="up" size={16} />} disabled={at <= 0} onClick={() => void edit({ do: "moveBlock", blockID: block.id, to: at - 1 })} />
@@ -97,27 +95,28 @@ function PageTab({ store, app, page, databases, onAddPage, onOpenPageOf, onOpenP
   const at = app.pages.findIndex((x) => x.id === page.id), View = slots.DatabaseView;
   const list = page.list && liveDatabase(store, page.list.databaseID) && store.blocks.has(page.list.blockID) ? page.list : undefined;
   return <>
-    <Group title={page.name}>
+    <Group>
       <NameField key={page.id} label="Name" value={page.name} onSave={(name) => edit({ do: "page", pageID: page.id, name })} />
       <BasedPicker label="List" value={page.list?.databaseID ?? ""} defaultValue="" emptyLabel="No list" options={[{ id: "", label: "No list" }, ...databases.map((d) => ({ id: d.id, label: d.title }))]}
         onChange={(id) => void edit({ do: "page", pageID: page.id, list: id || null })} />
-      <p className="t-meta">Blocks follow the entry you choose in the list.</p>
     </Group>
     {list && View ? <Group title="What the list shows"><div className="app-panel-view"><View store={store} blockID={list.blockID} databaseID={list.databaseID} readOnly={false} inApp="edit" onOpenPage={onOpenPage} /></div></Group> : null}
     <Group title="Pages">
-      <ul className="apps-rows">{app.pages.map((x) => <li key={x.id}><BasedLinkRow label={x.name} icon={<Icon name="page" size={16} />} {...(x.id === page.id ? { meta: "Open" } : {})} onClick={() => onOpenPageOf(x.id)} /></li>)}</ul>
+      {app.pages.length > 1 ? <ul className="apps-rows">{app.pages.map((x) => <li key={x.id}><BasedLinkRow label={x.name} icon={<Icon name="page" size={16} />} {...(x.id === page.id ? { meta: "Open" } : {})} onClick={() => onOpenPageOf(x.id)} /></li>)}</ul> : null}
       <div className="app-panel-actions">
-        <BasedIconButton label="Move page up" icon={<Icon name="up" size={16} />} disabled={at <= 0} onClick={() => void edit({ do: "movePage", pageID: page.id, to: at - 1 })} />
-        <BasedIconButton label="Move page down" icon={<Icon name="down" size={16} />} disabled={at >= app.pages.length - 1} onClick={() => void edit({ do: "movePage", pageID: page.id, to: at + 1 })} />
+        {app.pages.length > 1 ? <>
+          <BasedIconButton label="Move page up" icon={<Icon name="up" size={16} />} disabled={at <= 0} onClick={() => void edit({ do: "movePage", pageID: page.id, to: at - 1 })} />
+          <BasedIconButton label="Move page down" icon={<Icon name="down" size={16} />} disabled={at >= app.pages.length - 1} onClick={() => void edit({ do: "movePage", pageID: page.id, to: at + 1 })} />
+        </> : null}
         <BasedButton label="Add page" variant="ghost" onClick={onAddPage} />
-        <BasedButton label="Delete page" variant="ghost" disabled={app.pages.length < 2} onClick={() => void edit({ do: "removePage", pageID: page.id })} />
+        {app.pages.length > 1 ? <BasedButton label="Delete page" variant="ghost" onClick={() => void edit({ do: "removePage", pageID: page.id })} /> : null}
       </div>
     </Group>
   </>;
 }
 
 function AppTab({ app, edit }: EditPanelProps) {
-  return <Group title="App">
+  return <Group>
     <NameField label="Name" value={app.name} onSave={(name) => edit({ do: "rename", name })} />
     <div className="app-icons" role="group" aria-label="Icon">
       {APP_ICONS.map((i) => <BasedIconButton key={i} label={i[0]!.toUpperCase() + i.slice(1)} icon={<Icon name={appIcon(i)} size={16} />} pressed={app.icon === i} onClick={() => void edit({ do: "icon", icon: i })} />)}

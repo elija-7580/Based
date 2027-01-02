@@ -23,7 +23,7 @@ test("„new task“ legt eine Aufgabe an", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#tasks/);
   // Die neue Zeile steht zum Tippen bereit.
-  await expect(page.getByText("1 open")).toBeVisible();
+  await expect(page.locator("input[data-task-title-row]")).toBeFocused();
   await page.keyboard.type("Buy milk");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("gridcell", { name: "Buy milk" })).toBeVisible();
@@ -37,10 +37,10 @@ test("„routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihre
   await expect(page).toHaveURL(/#team-routines/);
 
   await find(page, "backups");
-  await expect(results(dialog).getByRole("option", { name: /Backups/ })).toContainText("Setting");
-  await results(dialog).getByRole("option", { name: /Backups/ }).click();
+  await expect(results(dialog).getByRole("option", { name: /Backup status/ })).toContainText("Setting");
+  await results(dialog).getByRole("option", { name: /Backup status/ }).click();
   await expect(page).toHaveURL(/#prefs-sync/);
-  await expect(page.getByTestId("settings-section-local-server")).toBeFocused();
+  await expect(page.getByTestId("settings-section-sync-server")).toBeFocused();
 });
 
 test("eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie", async ({ page }) => {

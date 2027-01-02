@@ -67,6 +67,12 @@ for (const area of ["home", "notifications", "foryou", "tasks", "team", "calenda
 
 test("„/“ und ⌘F gehen in jedem Bereich in seine Suche", async ({ page }) => {
   await open(page, "customers", { mail: true });
+  // Eine leere Liste hat keine Suche: in jedem Bereich liegt etwas.
+  await call(page, "customers", { op: "seed", companies: 2 });
+  await call(page, "calls", { op: "create" });
+  await go(page, "drive");
+  await page.getByTestId("drive-file-input").setInputFiles([{ name: "Plan.txt", mimeType: "text/plain", buffer: Buffer.from("x") }]);
+  await expect(page.locator("[data-drive-row]")).toHaveCount(1);
   for (const [area, name] of [["customers", "Search people"], ["calls", "Search meetings"], ["drive", "Search Drive"], ["library", /Search/], ["connections", "Search connections"], ["mail", "Search mail"]] as const) {
     await go(page, area);
     const field = page.locator(".panel").getByRole("searchbox", { name });
@@ -135,10 +141,11 @@ test("⌘Z wirkt auch aus einem anderen Bereich, in der Reihenfolge der Aktionen
   await expect(people).toHaveCount(total - 1);
 
   await go(page, "drive");
-  await page.getByTestId("drive-file-input").setInputFiles([{ name: "Plan.txt", mimeType: "text/plain", buffer: Buffer.from("x") }]);
+  await page.getByTestId("drive-file-input").setInputFiles(["Plan.txt", "Seeds.txt"].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from("x") })));
   const file = page.locator("[data-drive-row]").filter({ hasText: "Plan.txt" });
   await expect(file).toBeVisible();
-  await page.keyboard.press("j");
+  await expect(page.locator("[data-drive-row]")).toHaveCount(2);
+  await file.locator("a.drive-open").focus();
   await page.keyboard.press("Backspace");
   await expect(file).toHaveCount(0);
 

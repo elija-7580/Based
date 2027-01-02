@@ -47,7 +47,7 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await page.goto("/#prefs-connections");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const section = page.getByTestId("connections");
-  await expect(section.getByTestId("connections-empty")).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Connect your apps" })).toBeVisible();
 
   // Erst mit falschem Token: die Zeile sagt „Not connected“ und bietet „Reconnect“ an; Edit setzt das richtige.
   await section.getByRole("button", { name: "Connect Custom MCP server" }).click();
@@ -63,12 +63,15 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   };
   await expect(row.getByTestId("connection-state")).toHaveText("Not connected");
   await expect(row.getByRole("button", { name: "Reconnect Tracker" })).toBeVisible();
-  await expect(page.getByTestId("connections-count")).toHaveText("1 connection · 1 needs attention");
+  await expect(page.getByTestId("connections-count")).toHaveText("1 needs attention");
   await manage("Edit…");
   await dialog.getByLabel("Token").fill("good");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(row.getByTestId("connection-state")).toHaveText("Connected");
   await expect(row.getByTestId("connection-detail")).toHaveText("mcp.test · 2 tools · chat only");
+  // Läuft sie, stehen Zustand und Werkzeugzahl nur im Tooltip und für Vorlesehilfen da.
+  await expect(row.getByTestId("connection-state")).toHaveClass("sr-only");
+  await expect(page.getByTestId("connections-count")).toHaveCount(0);
 
   await section.getByRole("radio", { name: "MCP servers" }).click();
   await expect(section.getByRole("button", { name: "Add MCP server" })).toBeVisible();
@@ -77,7 +80,7 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await section.getByRole("button", { name: "Browse integrations" }).click();
   await expect(section.getByTestId("connections-available")).toBeVisible();
   await section.getByRole("button", { name: "Hide integrations" }).click();
-  await expect(row.getByRole("button", { name: "Details for Tracker" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Manage Tracker" })).toBeVisible();
   await row.getByText("Tracker", { exact: true }).click();
   await expect(dialog.getByLabel("Server address")).toHaveValue(URL);
   await expect(dialog.getByTestId("mcp-access")).toContainText("Chat only");
@@ -109,5 +112,12 @@ test("eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe",
   await expect(row.getByTestId("connection-state")).toHaveText("Paused");
   await manage("Remove");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await expect(section.getByTestId("connections-empty")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await section.getByRole("radio", { name: "MCP servers" }).click();
+  const empty = section.getByTestId("connections-empty");
+  await expect(empty.getByRole("heading")).toHaveText("No MCP servers yet");
+  // Der Knopf steht genau einmal da: im Leerzustand, nicht noch einmal in der Leiste.
+  await expect(section.getByRole("button", { name: "Add MCP server" })).toHaveCount(1);
+  await empty.getByRole("button", { name: "Add MCP server" }).click();
+  await expect(dialog.getByLabel("Server address")).toBeVisible();
 });

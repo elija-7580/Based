@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from "@playwright/test";
+import { expect, test, type Locator, type Page, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from "@playwright/test";
+import { expectComposerRows } from "./composer-rows.js";
 
 const PLAN_MODELS = {
   codex: { agent: "codex", current: "gpt-a", at: 1, models: [
@@ -91,7 +92,7 @@ async function exercisePicker(page: Page) {
   // Schmal bleibt der Name in einer Zeile und wird hinten gekürzt; vorher brach er mitten im Wort um (22.12.2026).
   const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 380, height: wide.height });
-  await expect.poll(() => trigger.locator("span").evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))).toBe(1);
+  await expect.poll(() => trigger.locator("span").first().evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))).toBe(1);
   await page.setViewportSize(wide);
   await expect(input).toHaveValue("A draft");
   await expect(page.locator(".composer-bar")).toContainText("Plan first");
@@ -176,13 +177,22 @@ test("Subscription models come from the CLI; model and thinking level are separa
     await trigger.click();
     await picker.getByRole("option", { name: /ChatGPT · GPT A\b(?! mini)/ }).click();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!).model)).toBe("chatgpt/gpt-a@medium");
+    // Auch mit Modell, Stufe und Rechten bleibt es neben der Chatliste eine Zeile.
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await expectComposerRows(page.locator(".composer-field").last());
     // Schmal bleibt alles in der Leiste: die Denkstufe ganz lesbar, der Modellname gekürzt, nichts ragt hinaus.
     const wide = page.viewportSize()!;
     await page.setViewportSize({ width: 900, height: 600 });
     const bar = page.locator(".composer-bar").last();
     await expect.poll(() => bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await thinking.getByRole("button").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    expect((await trigger.boundingBox())!.width).toBeGreaterThan(120);
+    // Der kurze Name steht ganz da und die Stufe, die jemand gewählt hat, als Wort; gekürzt wird nichts.
+    const shown = (part: Locator) => part.getByRole("button").first().evaluate((button) => {
+      const text = [...button.querySelectorAll<HTMLElement>(".based-picker-short")].find((el) => el.getClientRects().length);
+      return { text: text?.textContent, cut: !!text && [text, button, ...button.querySelectorAll<HTMLElement>("span")].some((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible") };
+    });
+    await expect.poll(() => shown(picker)).toEqual({ text: "GPT A", cut: false });
+    await expect.poll(() => shown(thinking)).toEqual({ text: "Medium", cut: false });
     // Neben einer offenen Vorschau bliebe vom Modell sonst nur „Claud…“ (26.12.2026).
     await page.setViewportSize({ width: 1512, height: 900 });
     await page.locator(".chat-main").evaluate(el => { const pane = document.createElement("aside"); pane.className = "artifact-panel"; el.after(pane); });
@@ -284,7 +294,7 @@ for (const theme of ["light", "dark"]) test("One task can use a different accoun
   await subscriptions(page, true);
   await page.goto("/#team");
   await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
-  await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
+  await page.locator(".area-topbar").getByRole("button", { name: /^Assign task/ }).click();
   const form = page.getByTestId("team-assignment");
   await form.getByRole("textbox", { name: /^Task/ }).fill("Check the greenhouse notes");
   const picker = form.getByTestId("assignment-model");

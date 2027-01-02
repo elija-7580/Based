@@ -193,7 +193,9 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
           await page.keyboard.press("j");
         }
         const detail = page.getByTestId("notifications-detail");
-        await expect(detail.getByTestId("voice-status")).toContainText("Waiting for filing");
+        // Ohne Server sagt eine Zeile, was zu tun ist, mit dem Knopf dazu; kein zweites „Waiting for filing“.
+        await expect(detail).toContainText("Connect a server to file ideas automatically.");
+        await expect(detail.getByTestId("voice-status")).toHaveCount(0);
         await expect(detail.getByRole("button", { name: "Open page" })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       } finally {

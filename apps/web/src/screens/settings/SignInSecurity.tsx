@@ -45,8 +45,8 @@ export function RecoveryCodes({ codes, twoFactor, onClose }: { codes: string[]; 
   return (
     <BasedDialog open form required onClose={onClose} title="Save your recovery codes" testID="account-codes"
       subtitle={twoFactor
-        ? "If you lose your phone, enter one of these codes instead of the one from the app. Each code works once. Older codes no longer work. They are shown only now."
-        : "If you forget your password, one of these codes lets you set a new one. Each code works once. They are shown only now."}
+        ? "For when you lose your phone. Each works once, older codes no longer work. Shown only now."
+        : "For when you forget your password. Each works once. Shown only now."}
       actions={<>
         <BasedButton label={copied ? "Copied" : "Copy codes"} onClick={() => void copyText(codes.join("\n")).then(setCopied)} />
         <BasedButton label="I saved them" variant="primary" onClick={onClose} />
@@ -64,7 +64,7 @@ export const setupImage = (uri: string): Promise<string | undefined> => import("
 export function ScanSetup({ secret, qr, subtitle, action, code, onCode, busy, error, onClose, onSubmit }: { secret: string; qr: string | undefined; subtitle?: string; action: string; code: string; onCode: (code: string) => void; busy: boolean; error: string; onClose: () => void; onSubmit: () => void }) {
   return (
     <BasedDialog open form busy={busy} onClose={onClose} onSubmit={onSubmit} title="Scan this with your authenticator app" testID="security-scan" width={520}
-      subtitle={subtitle ?? "Use the app you already have, for example Apple Passwords, Google Authenticator or 1Password. Then enter the six digits it shows."}
+      subtitle={subtitle ?? "Then enter the six digits it shows."}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
         <BasedButton label={action} variant="primary" busy={busy} disabled={!code.trim()} onClick={onSubmit} keys="Mod+Enter" />
@@ -175,18 +175,18 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
   const items: BasedMenuItem[] = company?.only ? [] : [
     ...(!two?.available ? [] : two.enabled ? [
       ...(ownCodes ? [] : [{ label: "New recovery codes…", description: `${two.recoveryCodes ?? 0} left`, onSelect: () => open("codes") }]),
-      ...(two.required ? [] : [{ label: "Turn off two-step sign-in…", description: "On: password and a code", onSelect: () => open("off") }]),
-    ] : [{ label: "Turn on two-step sign-in…", description: two.required ? dueText(two) : "Password and a code from your phone", onSelect: () => open("on") }]),
+      ...(two.required ? [] : [{ label: "Turn off two-step sign-in…", onSelect: () => open("off") }]),
+    ] : [{ label: "Turn on two-step sign-in…", description: two.required ? dueText(two) : "A code from your phone besides the password", onSelect: () => open("on") }]),
     ...(!company?.configured || !company.account ? [] : company.connected
       ? [{ label: `Disconnect ${name}…`, ...(company.email ? { description: company.email } : {}), onSelect: () => open("disconnect") }]
-      : [{ label: `Connect ${name}…`, description: "Sign in with your company account", onSelect: () => open("connect") }]),
+      : [{ label: `Connect ${name}…`, onSelect: () => open("connect") }]),
     ...(unread ? [{ label: "Reload sign-in options", description: "Could not be loaded", onSelect: () => void load() }] : []),
   ];
   const texts: Record<Exclude<Step, "scan">, { title: string; subtitle: string; action: string }> = {
-    on: { title: "Turn on two-step sign-in", subtitle: "After your password, Based also asks for a code from an authenticator app on your phone. Enter your password to start.", action: "Continue" },
+    on: { title: "Turn on two-step sign-in", subtitle: "Based then also asks for a code from an authenticator app.", action: "Continue" },
     off: { title: "Turn off two-step sign-in?", subtitle: "After that, your password alone is enough to sign in.", action: "Turn off" },
-    codes: { title: "New recovery codes", subtitle: "Your old codes stop working. Enter your password to continue.", action: "Create codes" },
-    connect: { title: `Connect ${name}`, subtitle: "You sign in there once. After that you can use your company account to sign in here.", action: "Continue" },
+    codes: { title: "New recovery codes", subtitle: "Your old codes stop working.", action: "Create codes" },
+    connect: { title: `Connect ${name}`, subtitle: "After one sign-in there, your company account works here.", action: "Continue" },
     disconnect: { title: `Disconnect ${name}?`, subtitle: "You then sign in with your email and password again.", action: "Disconnect" },
   };
   const shown = step && step !== "scan" ? texts[step] : undefined;

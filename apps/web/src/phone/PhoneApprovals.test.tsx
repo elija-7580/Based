@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
-import type { AgentSnapshot } from "@based/brain";
+import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import type { HomeItem } from "@based/brain/home";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -115,4 +115,16 @@ it("wer während der Antwort eine andere ansieht, kann dieselbe nicht noch einma
   expect(decided).toEqual(["r1"]);
   go();
   await vi.waitFor(() => expect(sent?.title).toBe("Second"));
+});
+
+it("liegt eine Freigabe woanders, sagt die Zeile trotzdem, was der Agent will", () => {
+  const stale = (id: string, approval?: object) => ({ item: { key: id, kind: "stale", group: "needs", title: id, atMs: 0, canDone: false, runID: id } as unknown as HomeItem,
+    run: { id, name: id, data: { agentID: MAIN_AGENT_ID, status: "needsYou", ...(approval ? { approval } : {}) } } });
+  const both = [stale("Plants", { callID: "c1", name: "trash_page", arguments: args }), stale("Gate", { callID: "c2", name: "trash_page", arguments: args }), stale("Bicycle")];
+  shell.basedShell = undefined;
+  const host = document.createElement("div"), web = createRoot(host);
+  flushSync(() => web.render(<PhoneApprovals client={client} snap={{ ...snap, runs: both.map((b) => b.run) } as unknown as AgentSnapshot} items={both.map((b) => b.item)} approvals={[]} writable onOpen={() => {}} onAll={() => {}} />));
+  expect(host.querySelector(".based-review-who")!.textContent).toBe("Main agent wants to move a page to the Trash");
+  expect([...host.querySelectorAll(".based-phone-row-detail")].map((d) => d.textContent)).toEqual(["Main agent wants to move a page to the Trash", "Main agent stopped and needs you"]);
+  flushSync(() => web.unmount());
 });

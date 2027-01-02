@@ -21,7 +21,7 @@ export interface NativeQuestions {
   title: string; description?: string; error?: string; /** So oft wurde das Absenden abgelehnt: Daran erkennt die Hülle, zu welchem Versuch die Fehler gehören. */ tries?: number;
   questions: { id: string; title: string; required?: true; help?: string; error?: string; /** Antworten als Zeilen mit Haken statt der Felder. */ options?: { choices: { id: string; label: string; on: boolean }[]; many?: true }; items: NativeItem[] }[];
   /** Ohne ihn ist die Datenbank gesperrt. */
-  submit?: string; responses: string;
+  submit?: string; /** Fuß unter „Submit“. Leer, seit die Zahl der Seiten dort nicht mehr steht; ältere Hüllen verlangen das Feld. */ responses: string;
   /** Der Dank nach dem Absenden. */
   done?: { title: string; text: string; button: string; /** Noch nicht beim Server (Gast). */ symbol?: string };
 }
@@ -83,7 +83,7 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
     closed: true,
     model: { form: {
       title: form.title, ...(form.description ? { description: form.description } : {}), ...(form.error ? { error: form.error } : {}), ...(form.refused ? { tries: form.refused } : {}), questions: form.questions.map(question),
-      ...(list.locked ? {} : { submit: "Submit" }), responses: `${form.responses.toLocaleString("en-US")} ${form.responses === 1 ? "page" : "pages"} in this database`,
+      ...(list.locked ? {} : { submit: "Submit" }), responses: "",
       ...(form.submitted ? { done: thanks(form.submitted, delivery) } : {}),
     } },
     // „Submit“ sagt, ob es ging: Die Hülle rollt sonst zur ersten Frage, an der etwas fehlt.

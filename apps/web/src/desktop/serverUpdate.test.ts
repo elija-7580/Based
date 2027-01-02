@@ -4,7 +4,7 @@
 //
 // Server-Update aus der Mac-App: wann es angeboten wird, was es sagt, und dass es ein Schließen der App übersteht.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SERVER_UPDATE_KEY, serverRestarting, syncLabel, syncText } from "../shell/syncText.js";
+import { SERVER_UPDATE_KEY, serverRestarting, syncConcern, syncLabel, syncText } from "../shell/syncText.js";
 
 const OLD = "a".repeat(40), NEW = "b".repeat(40);
 const h = vi.hoisted(() => ({ calls: [] as [string, Record<string, string>][], answers: [] as unknown[], asked: [] as string[], shown: [] as string[], yes: true }));
@@ -46,6 +46,7 @@ it("bietet einen neueren Stand mit alter und neuer Version an und startet genau 
   const offline = { state: "offline", detail: "Failed to fetch" } as const;
   expect(serverRestarting(offline)).toBe(true);
   expect(syncLabel(offline)).toBe("Server updating");
+  expect(syncConcern(offline)).toBe("Server updating");
   expect(syncText(offline)).toBe("Server updating · Your changes are sent when it’s back.");
   expect(syncLabel({ state: "error", detail: "HTTP 502 on sync/v2/info" })).toBe("Server updating");
   expect(syncLabel({ state: "error", detail: "HTTP 401 on sync/v2/info" })).toBe("Sync error");

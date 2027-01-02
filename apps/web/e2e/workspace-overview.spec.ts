@@ -3,6 +3,10 @@
 import { areaMore } from "./area-more.js";
 import { expect, test } from "@playwright/test";
 import { openMoreArea } from "./more-areas.js";
+import { classicHome } from "./classic-home.js";
+
+// This spec is about the classic Home; Daily Home has its own (daily-home.spec.ts).
+test.beforeEach(({ context }) => classicHome(context));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
@@ -27,13 +31,13 @@ test("Shortcuts and work sections persist independently across reload", async ({
   for (const label of ["Calendar and events", "Daily briefing", "Projects", "Work progress"]) await options.getByText(label, { exact: true }).click();
   await options.getByRole("button", { name: "Done", exact: true }).click();
   await page.reload();
-  await expect(page.getByTestId("work-progress")).toBeVisible();
   expect((await create.boundingBox())!.height).toBeGreaterThan(before);
   await expect(page.getByTestId("home-agenda")).toHaveCount(0);
   await expect(page.getByTestId("home-sentence")).toHaveCount(0);
   await expect(page.getByTestId("overview-schedule")).toHaveCount(0);
   await areaMore(page, /^Customize this page/);
   await expect(options.getByRole("radio", { name: "Agents" })).toHaveAttribute("aria-checked", "true");
+  await expect(options.getByRole("checkbox", { name: "Work progress" })).toBeChecked();
   await options.getByRole("button", { name: "Done", exact: true }).click();
   await rail.getByRole("button", { name: "Connections" }).click();
   await expect(page).toHaveURL(/#connections/);
@@ -41,11 +45,8 @@ test("Shortcuts and work sections persist independently across reload", async ({
   await expect(page).toHaveURL(/#appearance|#prefs|#settings/);
 });
 
-test("Home and Chat both expose model search and setup", async ({ page }) => {
-  await page.getByTestId("home-planner").getByRole("button").click();
-  const picker = page.getByRole("dialog", { name: /selection/i });
-  await expect(picker.getByRole("combobox")).toBeFocused();
-  await picker.getByRole("button", { name: /Set up a model/ }).click();
+test("Home and Chat both expose the model setup", async ({ page }) => {
+  await page.getByTestId("home-planner").getByRole("button", { name: /Set up a model/ }).click();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
   await page.goto("/#chat");
   await expect(page.getByTestId("chat-setup").getByRole("button", { name: "Ollama" })).toBeVisible();
@@ -53,9 +54,8 @@ test("Home and Chat both expose model search and setup", async ({ page }) => {
   await expect(page.getByTestId("rail").getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("family-chat")).toHaveCount(0);
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
-  await page.getByTestId("chat-model").getByRole("button").click();
-  await expect(picker.getByRole("combobox")).toBeFocused();
-  await picker.getByRole("button", { name: /Set up a model/ }).click();
+  // There is no model to choose yet, so the field offers the setup itself instead of an empty list.
+  await page.getByTestId("chat-page").getByRole("group", { name: "Message context" }).getByRole("button", { name: "Set up a model", exact: true }).click();
   await expect(page.getByRole("region", { name: "Chat settings" })).toBeVisible();
 });
 
@@ -130,7 +130,6 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
   const settings = page.getByRole("group", { name: "Local memory matching" });
   await expect(settings).toContainText("Selected facts go to the chosen AI model");
   const download = settings.getByRole("button", { name: /Download model/ });
-  await expect(settings).toContainText("Off.");
   await expect(download).toBeHidden();
   await settings.getByRole("button", { name: "Allow this session" }).click();
   await expect(download).toBeVisible();
@@ -140,7 +139,7 @@ test("Memory matching is opt-in and an unavailable model keeps text search usabl
   expect(requests.length).toBeGreaterThan(0);
   await settings.getByRole("button", { name: "Revoke" }).click();
   await expect(settings.getByRole("alert")).toBeHidden();
-  await expect(settings).toContainText("Off.");
+  await expect(settings.getByRole("button", { name: "Allow this session" })).toBeVisible();
   await expect(download).toBeHidden();
   const search = page.getByRole("searchbox", { name: "Search memories" });
   await expect(search).toBeEnabled();
@@ -163,7 +162,7 @@ test("A phone keeps the squad lead readable and the run accessible without hover
     const lead = await client.agents({ op: "createAgent", input: { name: "Ada Lovelace", role: "Research" } });
     await client.agents({ op: "createSquad", input: { name: "Editorial", leaderID: lead.id, memberIDs: [] } });
   });
-  const detail = page.getByTestId("team-squads").locator(".based-row-desc").first();
+  const detail = page.getByTestId("team-squads").locator(".squad-node[data-lead]").getByText("Ada Lovelace", { exact: true }).first();
   await expect(detail).toContainText("Ada Lovelace");
   expect(await detail.evaluate(e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "Assign a task to Editorial" }).click();

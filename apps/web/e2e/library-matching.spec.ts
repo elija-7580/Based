@@ -31,6 +31,6 @@ test("Library matching: preview, save and remove a derived link without rewritin
   await expect(panel.getByText("Relation: Substrate", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Stop matching" }).click();
   await expect(open).toHaveAttribute("aria-pressed", "false");
-  await expect(panel.getByText("Name · Tags · Substrate", { exact: true })).toBeVisible();
+  await expect(panel.locator('[data-tip="Name · Tags · Substrate"]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

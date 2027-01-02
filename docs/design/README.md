@@ -98,8 +98,9 @@ Text, Listen und Seiten liegen nie auf Glas. Für native iOS-Leisten und SwiftUI
   erscheint nicht, die Knöpfe im Spaltenkopf erst beim Überfahren oder mit Fokus. Timeline und Kalender: Einträge
   sind grau und tragen den Kreis ihres Status (elements.md, Punkt 8), „No date“ ist zu, solange nichts ohne Datum da ist.
   Liste: Zeilen hängen ihren Innenabstand heraus. Galerie: Karten ohne Bild sind eine ruhige Fläche ohne leeres Cover.
-- **Seitenkopf (22. 11. 2026, wie auf basednotes.app):** oben rechts nur Stand („Edited …“), Favorit, Share, Chat und
-  „•••“. Export und Papierkorb stehen im •••-Menü. Unter dem Titel steht „Created …“, „Edited …“ nicht noch einmal.
+- **Seitenkopf (1. 1. 2027):** oben rechts Kommentare, Favorit, Share, Chat und „•••“. Ein Stand steht nur davor, wenn er abweicht
+  (nicht gesichert, offline, Gast). Export und Papierkorb stehen im •••-Menü, „Created …“ und „Edited …“ an dessen Ende. Unter
+  dem Titel steht nichts davon.
 - **Hülle (22. 12. 2026):** eine beschriftete Leiste mit sieben Bereichen (seit 24. 12.; Zugehöriges in der Spalte des
   Bereichs, siehe `elements.md` Punkt 12), darunter Favorites und Recent, unten Sync, Papierkorb und Einstellungen. Neue Bereiche kommen als Eintrag in `shell/sidebarNav.ts` dazu.
   Rechtsklick pinnt, verschiebt oder blendet aus, Ziehen sortiert um; das gilt pro Gerät. ⌘\ klappt auf eine schmale

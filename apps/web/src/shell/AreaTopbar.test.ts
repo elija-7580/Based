@@ -20,3 +20,8 @@ it.each([
 ])("names %s after the screen it opens", (hash, place) => {
   expect(areaCrumbs(routeFromHash(hash))).toEqual({ area: "Inbox", root: navRoute("notifications"), place });
 });
+
+it("names a company page after companies, a person page after people", () => {
+  expect(areaCrumbs({ name: "customer", kind: "company", id: "c" })).toMatchObject({ mid: { label: "Companies" }, place: "Company" });
+  expect(areaCrumbs({ name: "customer", id: "p" })).toMatchObject({ mid: { label: "People" }, place: "Person" });
+});

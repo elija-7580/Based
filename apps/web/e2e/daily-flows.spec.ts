@@ -129,7 +129,7 @@ test("„Delete forever“ auf einer Seite im Papierkorb fragt nach, wie im Papi
   await go(page, "#page-" + id);
   const banner = page.locator(".trash-banner");
   await banner.getByRole("button", { name: "Delete forever" }).click();
-  await expect(page.getByRole("button", { name: "Trash, 1 page", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete this page forever" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(banner.getByRole("button", { name: "Restore" })).toBeVisible();
   await banner.getByRole("button", { name: "Delete forever" }).click();
@@ -150,14 +150,15 @@ test("Person: Speichern springt nicht, die Pipeline von hier nimmt Personen, Lö
   await expect(page.getByTestId("customer-name")).toHaveText("Anna Berger");
 
   // Speichern: kein „Loading…“ dazwischen, die Stelle auf der Seite bleibt
-  const phone = page.getByTestId("customer-phone");
-  await phone.scrollIntoViewIfNeeded();
+  const phone = page.getByTestId("customer-phone"), add = page.getByTestId("customer-details").getByRole("button", { name: "Add detail" });
+  await add.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
     const w = globalThis as unknown as { __gone: boolean };
     w.__gone = false;
     new MutationObserver(() => { if (!document.querySelector("[data-testid=customer-details]")) w.__gone = true; }).observe(document.body, { childList: true, subtree: true });
   });
-  await phone.getByRole("button").click();
+  await add.click();
+  await page.getByRole("menuitem", { name: "Phone" }).click();
   await phone.getByRole("textbox").fill("+43 1 234");
   await page.keyboard.press("Enter");
   await expect(phone.getByRole("button")).toHaveText("+43 1 234");
@@ -167,7 +168,7 @@ test("Person: Speichern springt nicht, die Pipeline von hier nimmt Personen, Lö
   await page.getByRole("button", { name: "Add to pipeline" }).click();
   await page.getByRole("menuitem", { name: /New pipeline/ }).click();
   const dialog = page.getByTestId("customers-new-pipeline");
-  await expect(dialog).toContainText("Tracks contacts");
+  await expect(dialog).toContainText("New pipeline for people");
   await dialog.getByRole("textbox").first().fill("Hiring");
   await dialog.getByRole("button", { name: /^Create/ }).click();
   await expect(page.getByTestId("customer-pipelines")).toContainText("Hiring");
@@ -481,7 +482,8 @@ test("Home: Pfeile und D gelten sofort nach dem Wechsel hierher", async ({ page 
 test("Calendar: die Pfeile blättern sofort nach dem Öffnen", async ({ page }) => {
   await start(page);
   await go(page, "#calendar");
-  const head = page.getByTestId("calendar-screen").getByRole("heading").first();
+  // Den Zeitraum nennt bei offener Spalte der Kopf der Fläche; hier bleibt er für Vorleser.
+  const head = page.getByTestId("calendar-screen").locator(".cal-period");
   await page.keyboard.press("d");
   const today = await head.innerText();
   await go(page, "#home");
@@ -646,7 +648,7 @@ stored("Zurück zu Person, Firma und Aufnahme landet, wo man war, auch nach dem 
   for (const [hash, there] of [["customer-" + id, "timeline"], ["call-" + call, "transcript"]] as const) {
     await go(page, "#library");
     await go(page, "#" + hash);
-    const timeline = page.getByTestId("customer-timeline").getByText("Added to Customers"), radio = page.locator("main").getByRole("radio", { name: "Transcript", exact: true });
+    const timeline = page.getByTestId("customer-timeline").getByText("Added to People"), radio = page.locator("main").getByRole("radio", { name: "Transcript", exact: true });
     const sameSpot = () => (there === "timeline" ? expect(timeline).toBeInViewport() : expect(radio).toBeChecked());
     await (there === "timeline" ? timeline : radio).click();
     await expect(page).toHaveURL(new RegExp(`#${hash}/${there}$`));

@@ -15,12 +15,12 @@ const FIELDS: readonly [string, string][] = [
 const BODY = ["body", "text", "markdown", "message", "content", "description", "instructions"];
 
 const TIMES = new Set(["start", "end", "when"]);
-/** „2027-01-14T10:00“ als „Thu 14 Jan 2027, 10:00“; was kein Zeitpunkt ist („daily 08:00“), bleibt, wie es dasteht. */
+/** „2027-01-14T10:00“ als „Thu, Jan 14, 2027, 10:00“; was kein Zeitpunkt ist („daily 08:00“), bleibt, wie es dasteht. */
 function moment(text: string): string {
   const m = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}.*)?$/.exec(text);
   const at = m ? new Date(m[1] ? text : text + "T00:00") : undefined;
   if (!at || Number.isNaN(at.getTime())) return text;
-  const day = at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
+  const day = at.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   return m![1] ? `${day}, ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(/(Z|[+-]\d{2}:?\d{2})$/.test(text) ? { timeZoneName: "short" } : {}) })}` : day;
 }
 

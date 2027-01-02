@@ -84,7 +84,9 @@ for (const theme of ["light", "dark"]) {
     const task = page.getByRole("region", { name: "Background task: Compare competitor prices" });
     await expect(task).toBeVisible();
     await expect(task.getByText("Northwind is the cheapest")).toBeVisible();
-    await expect(task.getByText("Done")).toBeVisible();
+    // Fertig ist der Normalfall: das Ergebnis sagt es.
+    await expect(task).toHaveAttribute("data-status", "done");
+    await expect(task.getByText("Done")).toHaveCount(0);
 
     await script(page, [{ text: "Northwind, at 9 € per seat." }]);
     await say(page, "So which one?");
@@ -105,7 +107,7 @@ test("Main agent: Stop hält die Antwort an, das Geschriebene bleibt; die nächs
   await say(page, "Plan my week");
   await expect(talk(page).getByText("First I look at the calendar.")).toBeVisible();
   await say(page, "And tomorrow?");
-  await expect(talk(page).getByText("Next, after the answer above.")).toBeVisible();
+  await expect(talk(page).getByText("Next", { exact: true })).toBeVisible();
   await shots(page, "working", "light", browserName);
   await script(page, [{ text: "Tomorrow is free." }]);
   await page.getByRole("button", { name: /^Stop/ }).first().click();

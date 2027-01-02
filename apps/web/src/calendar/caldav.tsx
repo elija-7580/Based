@@ -68,7 +68,7 @@ export function CalDavForm({ preset, linked, onDone, onCancel }: { linked?: { na
   if (target === undefined) return <p role="status" className="t-desc">Checking your Based server…</p>;
   if (!target) return (
     <div className="conn-form">
-      <p className="t-desc">Calendar accounts live on your Based server. Connect it first, then come back to add this calendar.</p>
+      <p className="t-desc">Calendar accounts live on your Based server. Connect it first.</p>
       <div className="conn-form-actions">
         <BasedButton label="Cancel" variant="ghost" onClick={onCancel} />
         <BasedButton label="Open Sync & server" variant="primary" onClick={() => { onDone(); window.location.hash = routeToHash({ name: "settings", page: "sync" }); }} />
@@ -77,7 +77,7 @@ export function CalDavForm({ preset, linked, onDone, onCancel }: { linked?: { na
   );
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!server.trim() || !user.trim() || !password} onSubmit={add} onCancel={linked ? undefined : onCancel}>
-      <p className="t-desc">{known ? known.help : "Any CalDAV server (Nextcloud, mailbox.org and others)."} Your calendars then show in Calendar and on Home, and you can add and change events on calendars that allow editing. The password is stored encrypted on {serverPlace(target.url)}. Inviting guests and deleting events always ask you first.</p>
+      <p className="t-desc">{known ? known.help + " " : ""}The password is stored encrypted on {serverPlace(target.url)}. Inviting guests and deleting events always ask you first.</p>
       {known ? null : <BasedField label="Server address" type="url" value={server} onChange={setServer} placeholder="https://…" autoComplete="off" required />}
       <BasedField label={known?.user ?? "User name"} value={user} onChange={(v) => { setUser(v); setError(undefined); }} autoComplete="off" autoFocus={!linked} required />
       <BasedField label={known?.password ?? "Password"} type="password" value={password} onChange={(v) => { setPassword(v); setError(undefined); }} autoComplete="off" autoFocus={!!linked} required {...(error ? { error } : {})} />
@@ -152,7 +152,7 @@ export function caldavConnectionSource(): ConnectionSource {
     }),
     offers: () => [
       // Google Calendar mit der Google-Anmeldung des Servers (dieselbe wie Gmail): ./googleCalendar.tsx
-      { id: GOOGLE_CALENDAR_OFFER, group: "accounts", name: "Google Calendar", purpose: "Your Google calendars, read and write, with the Google sign-in of your Based server.", icon: "calendar", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "write"], Form: GoogleCalendarForm },
+      { id: GOOGLE_CALENDAR_OFFER, group: "accounts", name: "Google Calendar", purpose: "Your Google calendars, read and write.", icon: "calendar", access: "write", how: "Sign in with Google", keywords: ["google", "calendar", "gcal", "gmail", "events", "write"], Form: GoogleCalendarForm },
       // iCloud mit Mail und Kalender in einem: connections/accountSource.tsx (Etappe 2)
       { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
       // Infomaniak (gewünscht in der Abnahme E1): Kalender über CalDAV mit der Infomaniak-Kennung. Mail hat dort ein

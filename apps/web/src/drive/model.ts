@@ -120,7 +120,7 @@ function rowOf(ix: DriveIndex, it: DriveItem): DriveRow {
   if (it.kind === "file") size = typeof it.asset.size === "number" ? formatBytes(it.asset.size) : "";
   else {
     const n = live(ix, ix.children.get(it.id) ?? []).length;
-    size = n === 1 ? "1 item" : `${n} items`;
+    size = n === 0 ? "" : n === 1 ? "1 item" : `${n} items`;
   }
   return { item: it, kind: driveKind(it), location, size, modified: it.trashedAt ?? it.updatedAt };
 }
@@ -182,12 +182,12 @@ export function driveListing(s: DriveSnapshot, v: DriveView, ix: DriveIndex = dr
 
 function emptyText(v: DriveView, filtered: boolean, missing: boolean, folder: string | undefined): { title: string; text: string } {
   if (missing) return { title: "This folder is gone", text: "It was deleted or moved to the Trash." };
-  if (filtered) return { title: "No matching files", text: v.tab === "drive" && folder ? `Nothing in “${folder}” matches. Clear the search to see everything.` : "Nothing matches. Clear the search and the filter to see everything." };
+  if (filtered) return { title: "No matching files", text: "" };
   switch (v.tab) {
-    case "drive": return folder ? { title: "This folder is empty", text: "Drop files here or upload some." } : { title: "Your Drive is ready", text: "Keep PDFs, documents and images next to your notes. Drop files here or upload some." };
-    case "recent": return { title: "No recent files yet", text: "Files you add show up here, newest first." };
-    case "starred": return { title: "No starred items yet", text: "Star a file or folder to find it here." };
-    case "trash": return { title: "Trash is empty", text: "Deleted files stay here until you delete them forever." };
+    case "drive": return folder ? { title: "This folder is empty", text: "Drop files anywhere here." } : { title: "No files yet", text: "Drop files anywhere here." };
+    case "recent": return { title: "No recent files yet", text: "" };
+    case "starred": return { title: "No starred items yet", text: "Star a file to find it here." };
+    case "trash": return { title: "Trash is empty", text: "" };
   }
 }
 

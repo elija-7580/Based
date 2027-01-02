@@ -277,7 +277,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
         const sheet = page.getByTestId("phone-note");
         await sheet.getByRole("textbox").fill("Nebenbei getippt");
         await sheet.getByRole("button", { name: "Save", exact: true }).tap();
-        await sheet.getByRole("button", { name: "Done", exact: true }).tap();
+        await expect(sheet).toBeHidden();
         await expect(bar).toContainText("Recording");
         // Versteckt (andere App, gesperrt): früher endete die Aufnahme hier.
         await page.evaluate(() => {

@@ -156,7 +156,9 @@ test("Gast: Was der Server nicht speichert, steht nicht als gespeichert da, das 
   expect(dialog.type()).toBe("beforeunload");
   await dialog.dismiss();
   become("ok");
-  await expect(card).toContainText("On the server, not on this device", { timeout: 40_000 });
+  await expect(status).toHaveAttribute("data-sync", "synced", { timeout: 40_000 });
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("guest-workspace")).toHaveAttribute("data-tip", /On the server, not on this device/);
   expect(await saved("on a full disk")).toBe(true);
 });
 

@@ -24,11 +24,14 @@ export function DailyBriefLink({ runs, nowMs, onNavigate }: {
   }
   const session = useBeeper();
   const updates = entries(session?.threads ?? [], "brief", nowMs).filter(({ thread, reason }) => reason || thread.at >= dayStart(nowMs));
-  return <><BasedLinkRow label="Daily briefing" meta="Main chat" icon={<Icon name="chat" size={16} />}
-    snippet={resultLine(summary)} testID="daily-briefing-chat" onClick={() => onNavigate({ name: "chat", id: "main" })} />
+  const line = resultLine(summary);
+  if (!line && !updates.length) return null;
+  return <section className="home-briefing" aria-label="Daily briefing">
+    {line && <BasedLinkRow label="Daily briefing" icon={<Icon name="chat" size={16} />}
+      snippet={line} testID="daily-briefing-chat" onClick={() => onNavigate({ name: "chat", id: "main" })} />}
     {updates.slice(0, 4).map(({ thread, message, reason }) => <BasedLinkRow key={JSON.stringify([message.accountID, message.chatID, message.id])}
       label={label(thread.chat)} meta={reason ?? "Beeper"} icon={<Icon name="chat" size={16} />}
       snippet={byline(message) + " · " + (message.text ?? "No text").slice(0, 160)}
       onClick={() => { if (focusMessage(message)) onNavigate({ name: "notifications" }); }} />)}
-  </>;
+  </section>;
 }

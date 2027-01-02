@@ -90,7 +90,7 @@ export function ImportMailDialog({ s, store, onClose }: { s: MailState; store: M
 
   return <BasedDialog open title="Import mail" width={550} form busy={!!busy} onClose={onClose} testID="mail-import">
     {result ? <div className="mail-review">
-      <p role="status">{result.summary.imported} imported · {result.summary.duplicates} duplicates skipped · {result.summary.remaining} unconfirmed</p>
+      <p role="status">{[`${result.summary.imported} imported`, result.summary.duplicates ? `${result.summary.duplicates} duplicates skipped` : "", result.summary.remaining ? `${result.summary.remaining} unconfirmed` : ""].filter(Boolean).join(" · ")}</p>
       <p className="t-desc">{result.target.email} / {result.target.path}</p>
       {result.summary.warning && <p className="mail-form-alert" role="alert">{result.summary.warning}</p>}
       <div className="mail-review-tools">
@@ -101,13 +101,12 @@ export function ImportMailDialog({ s, store, onClose }: { s: MailState; store: M
         }} />
       </div>
     </div> : <div className="mail-review">
-      <p className="t-desc">Preview EML or MBOX before upload. Imported messages are marked as read. Nothing is sent to recipients.</p>
       <div className="mail-review-tools">
         <input type="file" hidden multiple ref={input} aria-label="Choose EML or MBOX files" disabled={!!busy} onChange={e => {
           if (e.target.files?.length) void choose(Array.from(e.target.files));
           e.target.value = "";
         }} />
-        <span className="t-meta">{messages.length ? messages.length + " messages · " + fileSize(total) : "Up to 200 messages · 20 MiB"}</span>
+        <span className="t-meta">{messages.length ? messages.length + " messages · " + fileSize(total) : "EML or MBOX, up to 200 messages"}</span>
         <BasedButton label={preview ? "Replace files" : "Choose files"} busy={busy === "reading"} disabled={!!busy} onClick={() => input.current?.click()} />
       </div>
       {preview && <ol className="mail-archive-list" aria-label="Message preview">
@@ -117,13 +116,13 @@ export function ImportMailDialog({ s, store, onClose }: { s: MailState; store: M
         </li>)}
       </ol>}
       {!busy && <div className="mail-archive-destination">
-        <BasedPicker label="Account" options={s.accounts.map(a => ({ id: a.id, label: a.email }))} value={accountId ?? ""}
-          onChange={id => { setAccount(id); setPath(MAIL_IMPORT_FOLDER); setConsent(""); }} />
+        {s.accounts.length > 1 ? <BasedPicker label="Account" options={s.accounts.map(a => ({ id: a.id, label: a.email }))} value={accountId ?? ""}
+          onChange={id => { setAccount(id); setPath(MAIL_IMPORT_FOLDER); setConsent(""); }} /> : null}
         <BasedPicker label="Folder" options={options} value={path} onChange={p => { setPath(p); setConsent(""); }} />
       </div>}
-      {account?.state !== "connected" && <p role="alert">Choose a connected account.</p>}
+      {account?.state !== "connected" && <p role="alert">{s.accounts.length > 1 ? "Choose a connected account." : "This account cannot connect. Fix it first."}</p>}
       {preview && target && <BasedCheck label={"Upload messages and attachments to " + target.email + " / " + path}
-        description="Messages with matching IDs in this folder are skipped."
+        description="They arrive as read. Duplicates are skipped and nothing is sent."
         checked={confirmed} disabled={!!busy} onChange={enabled => setConsent(enabled ? JSON.stringify(target) : "")} />}
       {error && <p role="alert" className="mail-form-alert">{error}</p>}
       <div className="mail-review-tools">

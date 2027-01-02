@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { Filing } from "../capture/filing.js";
 import { transcribeModel, transcribeStatus, type TranscribeStatus } from "../meeting/whisper.js";
+import { openSync } from "../connections/ConnectionForm.js";
 import { Row } from "../screens/settings/parts.js";
 import { syncConfig } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
@@ -42,7 +43,7 @@ export function VoiceModel() {
   const status = state?.server === server ? state.status : undefined;
   const base = status?.models?.find(m => m.id === "whisper-base");
   const hint = error ? "That didn't work. Check the server connection." : state?.server !== server ? "Checking the voice model…"
-    : !status ? "Couldn't check the voice model." : status.ready ? "Ready for WAV."
+    : !status ? "Couldn't check the voice model." : status.ready ? "Ready"
     : !status.engineInstalled ? "whisper.cpp isn't installed on this server." : status.model.downloading ? "Downloading the model…"
     : status.model.error || "No voice model selected.";
   const update = async () => {
@@ -69,14 +70,15 @@ export function VoiceModel() {
 }
 
 export function IdeaFiling({ client }: { client: StoreClient }) {
+  const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return <>
-    <Row label="File ideas automatically" hint="New ideas in the Inbox are sorted into the pages you choose. Spoken ideas need a voice model.">
-      <BasedButton label="Set up filing" onClick={() => setOpen(true)} />
+    <Row label="File ideas automatically" hint={`Sorts new ideas in the Inbox into the pages you choose.${server ? "" : " Needs a Based server."}`}>
+      {server ? <BasedButton label="Set up filing" onClick={() => setOpen(true)} /> : <BasedButton label="Open Sync & server" variant="ghost" onClick={openSync} />}
     </Row>
     {open && <BasedDialog open onClose={close} title="File ideas automatically" testID="idea-filing">
-      <div className="idea-settings"><Filing client={client} back={close} /><VoiceModel /></div>
+      <div className="idea-settings"><Filing client={client} back={close} onServer={openSync} /><VoiceModel /></div>
     </BasedDialog>}
   </>;
 }
