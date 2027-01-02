@@ -53,7 +53,7 @@ class Case {
    */
   private isLikeView(t: WorldTable, shape: Shape, files: readonly string[]): boolean {
     const list = (x: WorldTable) => x.rows.map((r) => `${r.title}|${r.info}`).sort().join("\n");
-    const arrives = (r: WorldRow) => (this.format[0] === "HTML" ? r.page && (shape.shown?.(r) ?? true) : files.some((f) => f.includes(rowHex(r))));
+    const arrives = (r: WorldRow) => ((this.format[0] as string) === "HTML" ? r.page && (shape.shown?.(r) ?? true) : files.some((f) => f.includes(rowHex(r))));
     return t.inline && !t.rows.some(arrives) && this.world.tables.some((x) => x !== t && list(x) === list(t));
   }
 

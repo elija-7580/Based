@@ -381,6 +381,11 @@ Tests: `packages/core/test/notion-reimport-markdown.test.ts`, `notion-reimport-h
   räumt keine Zeilen. Die Zeile muss außerdem unverändert sein, und nichts Eigenes darf auf sie zeigen. Entfernt werden
   unveränderte Blöcke einer Seite, deren Datei im Export ist; Seiten darin ziehen vorher auf die Seite um. Der Bericht nennt
   Zahl und Grund, bei Zeilen und Seiten auch Titel (höchstens 20).
+  Jede offene Frage hebt den Beweis der ganzen Liste auf (`withdrawOpenLists`, läuft vor jedem Räumen): eine Zeile der Liste
+  ist nicht angekommen, eine Seite könnte zu mehreren Datenbanken gehören (`interop/row-owner.ts`), oder in Based fehlt eine
+  Zeile mit Seite, während die Liste eine gleichnamige oder irgendeine Zeile ohne Notion-ID nennt. Dann bleibt eher eine in
+  Notion gelöschte Zeile stehen. Ganz leere CSV-Zeilen zählen dabei mit. Eine Seite, deren Datenbank offen bleibt, kommt als
+  eigene Seite an, ersetzt keine Zeile und steht im Bericht („… could belong to more than one …“).
 - **Tabelle an der Stelle einer anderen.** Zeigt der Export dort eine andere Datenbank (etwa weil eine frühere Fassung eine
   verknüpfte Ansicht als eigene Datenbank las), tritt diese nur an ihre Stelle, wenn der Import jede Zeile der alten Tabelle über
   deren Kennung führt und daran nichts Eigenes ist. Sonst bleibt die alte Tabelle mit ihren Zeilen stehen, und der Bericht sagt es.
