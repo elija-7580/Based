@@ -171,7 +171,9 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
                 // Never without the last words.
                 if (!took) { say(lost); return@launch }
                 // An address on its way becomes a mark first.
-                for (gate in begun.gates.values) gate.withLock { }
+                for ((id, gate) in begun.gates) {
+                    if (!gate.settled { person(id, it, false) }) { say(lost); return@launch }
+                }
                 if (store.compose?.id != model.id) return@launch
                 // Chosen while this waited: it goes with the mail or the mail stays.
                 if (name == "send" && begun.reading > 0) { store.haptics.play(Haptics.Kind.Error); return@launch }
@@ -257,7 +259,11 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
             Line()
         }
         val people = @Composable { id: String, label: String, list: List<Choice>, modifier: Modifier ->
-            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { begin(id, it) }, spots.getValue(id), { read<List<Choice>>(ask("find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, focused = { hold(id, it) }, gate = begun.gates.getValue(id))
+            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { begin(id, it) }, spots.getValue(id), { read<List<Choice>>(ask("find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, focused = { hold(id, it) }, gate = begun.gates.getValue(id), marks = {
+                // Don't wait for the next drawing of this sheet. The bridge has the new list already.
+                val now = store.compose?.takeIf { it.id == model.id }
+                when (id) { "to" -> now?.to; "cc" -> now?.cc; else -> now?.bcc }.orEmpty().map { it.id }.toSet()
+            })
         }
         Row {
             people("to", "To", model.to, Modifier.weight(1f))

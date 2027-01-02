@@ -38,7 +38,18 @@ class PeopleLineTest {
     /** What nobody answered doesn't hold the test up. */
     private fun test(body: suspend CoroutineScope.() -> Unit) = runBlocking<Unit> { withTimeout(20_000) { body(); coroutineContext.cancelChildren() } }
     private fun CoroutineScope.ask(due: PeopleLine.Due, person: String? = null): Job =
-        launch { sheet.withLock { line.ask(due, person, { on }) { words -> CompletableDeferred<Boolean>().also(answers::add).await().also { if (it) people += words } } } }
+        launch { sheet.withLock {
+            sheet.check(line, due, person, { on }, { people.toSet() }) { words, add ->
+                if (!add) remove(words) else CompletableDeferred<Boolean>().also(answers::add).await().also {
+                    if (it) for (word in words.split(',')) if (word !in people) people += word
+                }
+            }
+        } }
+    private var acceptsRemoval = true
+    private fun remove(words: String): Boolean {
+        if (acceptsRemoval) people.remove(words)
+        return acceptsRemoval
+    }
     /** One letter after the other, as the keyboard sends them. */
     private fun CoroutineScope.type(words: String) = words.forEach { letter -> edit { append(letter.toString()) } }
     /** As the keyboard writes: through the field itself, so that undo knows of it. Compose keeps this way for itself. */
@@ -146,9 +157,83 @@ class PeopleLineTest {
         assertEquals(listOf("mira@a.example"), people)
     }
 
+    /** As in ComposeSheet, Send waits for the check and takes both marks and unfinished words. */
+    private val sent = ArrayList<String>()
+    private fun CoroutineScope.send() = launch {
+        if (!sheet.settled(::remove)) return@launch
+        sent += people
+        if (known.isNotBlank()) sent += known
+    }
+
     @Test fun undoWhileItIsBeingAskedFor() = test {
-        type("mira@a.example"); ask(line.due()); repeat(5) { yield() }
-        line.state.undoState.undo(); answer(0); same("")
+        type("mira@a.example,"); repeat(5) { yield() }
+        line.state.undoState.undo()
+        val sending = send(); yield()
+        assertTrue(sending.isActive)
+        answer(0); sending.join()
+        same(""); assertEquals(emptyList<String>(), people); assertTrue(sent.isEmpty())
+    }
+
+    @Test fun dueSeesUndoBeforeTheNextPicture() = test {
+        type("mira@a.example"); line.state.undoState.undo()
+        assertEquals("", line.due().words); same("")
+        line.state.undoState.redo()
+        assertEquals("mira@a.example", line.due().words); same("mira@a.example")
+    }
+
+    @Test fun undoReachesTheSheetEvenWhenTheAnswerIsNo() = test {
+        type("mira,"); repeat(5) { yield() }
+        line.state.undoState.undo(); answer(0, false)
+        same(""); assertTrue(people.isEmpty())
+    }
+
+    @Test fun redoneBeforeTheAnswerGoesOnce() = test {
+        type("mira@a.example,"); repeat(5) { yield() }
+        line.state.undoState.undo(); sheet.sync(); line.state.undoState.redo()
+        val sending = send(); answer(0); sending.join()
+        same(""); assertEquals(listOf("mira@a.example"), sent)
+    }
+
+    @Test fun replacingTheFirstAddressWhileTwoWaitKeepsOnlyTheSecond() = test {
+        type("mira@a.example,jonas@b.example,"); repeat(5) { yield() }
+        edit { replace(1, 1 + "mira@a.example,".length, "") }
+        on = false
+        val sending = send(); answer(0); answer(1); sending.join()
+        same(""); assertEquals(listOf("jonas@b.example"), people); assertEquals(people, sent)
+    }
+
+    @Test fun redoAfterTheAnswerStillReachesSend() = test {
+        type("mira@a.example,"); repeat(5) { yield() }
+        line.state.undoState.undo(); answer(0)
+        same(""); assertTrue(people.isEmpty())
+        line.state.undoState.redo(); send().join()
+        assertEquals(listOf("mira@a.example,"), sent)
+    }
+
+    @Test fun undoingADuplicateKeepsTheOriginal() = test {
+        people += "mira@a.example"
+        type("mira@a.example,"); repeat(5) { yield() }
+        line.state.undoState.undo(); answer(0); send().join()
+        same(""); assertEquals(listOf("mira@a.example"), sent)
+    }
+
+    @Test fun undoingAPasteKeepsEarlierRecipientsAndBlocksSendUntilRemovalSucceeds() = test {
+        people += "mira@a.example"
+        edit { append("mira@a.example,jonas@b.example,") }
+        repeat(5) { yield() }
+        acceptsRemoval = false
+        line.state.undoState.undo(); answer(0); send().join()
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf("mira@a.example"), people.filter(sheet::visible))
+        acceptsRemoval = true
+        send().join(); assertEquals(listOf("mira@a.example"), sent)
+    }
+
+    @Test fun undoDuringTheKeyboardPauseAlsoCounts() = test {
+        type("mira@a.example,jo"); answer(0)
+        assertTrue(people.filter(sheet::visible).isEmpty())
+        line.state.undoState.undo(); send().join()
+        same(""); assertTrue(people.isEmpty()); assertTrue(sent.isEmpty())
     }
 
     /** At the speed of a hand, while the address before is still being checked. */

@@ -67,6 +67,7 @@ private class Calls(val typed: () -> String, val change: (String) -> Unit, val p
 fun PeopleField(
     shell: Shell, id: String, label: String, people: List<Choice>, typed: () -> String, change: (String) -> Unit, focus: FocusRequester, find: suspend (String) -> List<Choice>,
     set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, enabled: Boolean = true, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {}, gate: PeopleGate = remember { PeopleGate() },
+    marks: (() -> Set<String>)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(false) }
@@ -83,20 +84,20 @@ fun PeopleField(
     LaunchedEffect(words) { line.sync(); found = words to if (words.isEmpty()) emptyList() else find(words) }
     /** One after the other: a comma and the leaving of the field right after it mean the same address. */
     fun ask(due: PeopleLine.Due, person: String? = null) { scope.launch { gate.withLock {
-        val fits = line.ask(due, person, { on }) { calls.set(it, true) } ?: return@withLock
+        val fits = gate.check(line, due, person, { on }, marks ?: { calls.people.map { it.id }.toSet() }, calls.set) ?: return@withLock
         shell.haptics.play(if (fits) Haptics.Kind.Selection else Haptics.Kind.Error)
     } } }
     fun finish() = ask(line.due())
     val hears = remember { InputTransformation {
         val before = calls.typed()
-        line.wrote(this, { calls.people.lastOrNull()?.let { last -> shell.haptics.play(Haptics.Kind.Light); scope.launch { calls.set(last.id, false) } } }) { ask(it) }
+        line.wrote(this, { calls.people.lastOrNull { gate.visible(it.id) }?.let { last -> shell.haptics.play(Haptics.Kind.Light); scope.launch { calls.set(last.id, false) } } }) { ask(it) }
         if (calls.wrong && calls.typed() != before) calls.calm()
     } }
     Column(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.heightIn(min = 48.dp), Alignment.Center) { Words(label, color = palette.quiet) }
             FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.Center) {
-                people.forEach { person -> key(person.id) {
+                people.filter { gate.visible(it.id) }.forEach { person -> key(person.id) {
                     MenuBox({ listOf(Entry(heading = person.id), Entry("Copy address", "doc.on.doc") { copy(shell.context, shell.haptics, person.id) }, Entry("Remove", "xmark", danger = true) { shell.haptics.play(Haptics.Kind.Light); scope.launch { set(person.id, false) } }) }) { open ->
                         Box(Modifier.press(enabled, act = open).heightIn(min = 48.dp), Alignment.Center) { Words(person.label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Type.sub.medium(), lines = 1) }
                     }
