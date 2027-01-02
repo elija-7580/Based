@@ -4,8 +4,9 @@
 // Zwei gleichnamige Unterzeilen-Paare einer Datenbank werden eines (#959). Wie sie entstehen: packages/sync/test/sub-items-sync.test.ts.
 import { describe, expect, it } from "vitest";
 import {
-  addProperty, addRow, addView, createDatabase, deleteProperty, MemoryPersistence, pv, renameProperty, setRelation, setSubItems, subItemsOf, uniteSubItems, WorkspaceStore, type PropertySchema,
+  addProperty, addRow, addView, createDatabase, deleteProperty, MemoryPersistence, pv, renameProperty, setRelation, setSubItems, subItemsOf, WorkspaceStore, type PropertySchema,
 } from "../src/index.js";
+import { uniteSubItems } from "../src/store/sub-items-unite.js";
 
 /** Das Paar eines anderen Geräts (`theirs`) kommt dazu, nachdem hier eines gelöscht und ein neues (`ours`) angelegt wurde. */
 function make(theirsArrives = true) {

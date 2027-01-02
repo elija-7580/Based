@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Woran ein Unterzeilen-Paar zu erkennen ist. Für sich, weil der Start des Store-Workers es mit dem Zusammenlegen braucht
-// (sub-items-unite.ts), Ansichten und Aufgaben-Tracker aber nicht (test/start-parts.test.ts).
+// Woran ein Unterzeilen-Paar zu erkennen ist. Für sich, weil das Zusammenlegen (sub-items-unite.ts) allein nachlädt und
+// dafür weder Ansichten noch Aufgaben-Tracker braucht.
 import { derivedID } from "../interop/importids.js";
 import { propertyRecordID } from "../model/property-records.js";
 import type { Database, PropertySchema } from "../model/records.js";

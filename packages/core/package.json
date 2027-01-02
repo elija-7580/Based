@@ -7,7 +7,8 @@
   "sideEffects": ["./src/store/database-ops.ts"],
   "exports": {
     ".": "./src/index.ts",
-    "./hangs": "./src/hangs.ts"
+    "./hangs": "./src/hangs.ts",
+    "./sub-items-unite": "./src/store/sub-items-unite.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

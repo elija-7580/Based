@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Unterzeilen von zwei Geräten: Kannte nur eines die Löschmarke des früheren Paars, haben beide mit verschiedenen
-// Kennungen eingeschaltet (`setSubItems`). Hier wird daraus wieder ein Paar (#959).
+// Kennungen eingeschaltet (`setSubItems`). Hier wird daraus wieder ein Paar (#959). Der Abgleich lädt diesen Teil erst,
+// wenn es Relationen innerhalb einer Datenbank gibt (`@based/core/sub-items-unite`): Der Store-Worker soll schnell starten.
 import { isDerivedID } from "../interop/importids.js";
 import type { Database, DatabaseView, PropertyValue } from "../model/records.js";
 import { allRows, relationIDs, setRowValue } from "./database-tx.js";
