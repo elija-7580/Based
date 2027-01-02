@@ -286,6 +286,8 @@ Tickets · [#580](https://github.com/elija-7580/Based/issues/580) · [#635](http
 
 ## Agenten und Teams
 
+Entwicklungsbranch · „Mark complete“ auf der Auftragskarte bestätigt den angezeigten Versuch mit allen Ergebnissen. Ändert sich eine Ausgabe, bleibt derselbe Auftrag zur erneuten Prüfung offen, auch bei gleicher Vorschau. Die Prüfung in Web, Mac und der mobilen Auftragsansicht braucht keinen weiteren Modellaufruf und gibt kein Werkzeug frei. [Abgleich](../../packages/brain/src/agents/delegation.ts) · [Tests beider Datenformate](../../packages/brain/test/agents-delegation.test.ts) · [Antwort der Karte](../../apps/web/src/components/QuestionChoices.test.tsx)
+
 Entwicklungsbranch · Der Server bricht laufende Agentenaufträge bei geänderten Agenten- oder Projektrechten, entfernten Verbindungen und pausierten Projekten ab. Verspätete Antworten werden verworfen. [Code](../../apps/server/src/run-access.ts) · [Prüfung](../../apps/server/test/run-access.test.ts)
 
 Agenten und Skills konfigurieren, Spezialisten in Squads zusammenarbeiten lassen, Rückfragen beantworten und Fortschritt verfolgen.

@@ -2,12 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useRef, useState } from "react";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
-import type { AgentSnapshot } from "@based/brain";
+import type { AgentSnapshot, TaskAnswerContext } from "@based/brain";
 import type { TaskCardView } from "@based/brain/home";
+import { answerOnce, useAnswering } from "./answering.js";
 import "./questionChoices.css";
 
-export type AnswerContext = { questionAt: number; projectID?: string };
+export type AnswerContext = TaskAnswerContext;
 type Props = {
+  /** Auftrag, dem die Antwort gilt: Die Sperre während einer Antwort überlebt so auch eine neue Karte mit neuem Ergebnis. */
+  taskID?: string;
   question: NonNullable<TaskCardView["question"]>;
   projects?: AgentSnapshot["projects"];
   disabled?: boolean;
@@ -18,7 +21,7 @@ const projectOption = /^(?:a project|an existing project|ein projekt|ein bestehe
 const projectQuestion = /\b(?:which project|welches projekt|in welchem projekt|zu welchem projekt)\b/i;
 
 /** Only a planner's ask can accept new input. Reviews, approvals and GitHub decisions keep their exact choices. */
-export function QuestionChoices({ question, projects, disabled, onAnswer }: Props) {
+export function QuestionChoices({ taskID = "", question, projects, disabled, onAnswer }: Props) {
   const [mode, setMode] = useState<"project" | "custom">();
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -27,22 +30,24 @@ export function QuestionChoices({ question, projects, disabled, onAnswer }: Prop
   const sendingNow = useRef(false);
   const [error, setError] = useState<string>();
   const ask = question.clarification;
-  const busy = disabled || sending;
+  const answering = useAnswering(taskID);
+  const busy = disabled || sending || answering;
   const options = [...new Set(question.options.filter(o => o !== "File as note"))];
   const available = ask?.allowProject ? projects?.filter(p => p.data.status === "active") ?? [] : [];
   const matches = available.filter(p => p.name.toLowerCase().includes(query.trim().toLowerCase()));
   const target = (o: string) => ask?.allowProject && (projectOption.test(o.trim()) ||
     (projectQuestion.test(question.text) && available.some(p => p.name === o)));
+  // Für einen Auftrag sperrt `answerOnce`, und zwar mit Obergrenze: Eine eigene Sperre bliebe zu, wenn die Antwort nie ankommt.
+  const hold = (on: boolean) => { if (!taskID) { sendingNow.current = on; setSending(on); } };
   const send = async (text: string, projectID?: string) => {
     if (busy || sendingNow.current || !text.trim()) return;
-    sendingNow.current = true;
-    setSending(true);
+    hold(true);
     setError(undefined);
-    try {
-      if (ask) await onAnswer(text.trim(), { questionAt: ask.questionAt, ...(projectID ? { projectID } : {}) });
-      else await onAnswer(text);
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not send. Try again."); }
-    finally { sendingNow.current = false; setSending(false); }
+    const answer = () => ask ? onAnswer(text.trim(), { questionAt: ask.questionAt, ...(projectID ? { projectID } : {}) })
+      : question.acceptance ? onAnswer(text, question.acceptance) : onAnswer(text);
+    try { await (taskID ? answerOnce(taskID, answer) : answer()); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not send. Try again."); }
+    finally { hold(false); }
   };
   const choose = (o: string) => {
     if (!target(o)) return void send(o);

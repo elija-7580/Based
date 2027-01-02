@@ -111,7 +111,7 @@ export interface PreviewHandlers {
   writable?: boolean;
   notificationLinked?: boolean;
   answer?: string | undefined;
-  onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void;
+  onApprove: (n: Extract<NeedsYou, { kind: "approval" }>, how: "allow" | "always" | "no") => void | Promise<unknown>;
   onStopRun: (runID: string) => void;
   onUndoTask: (taskID: string) => void;
   /** Fertiger Lauf: Folgeauftrag über das Eingabefeld von Home (Taste F); `following`, solange das Feld darauf zeigt. */

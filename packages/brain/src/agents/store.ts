@@ -487,7 +487,9 @@ export class AgentStore {
     if (event.type === "answer" && t.data.delegatedRunIDs?.length) {
       // Keine veraltete Antwort anwenden, falls ein anderes Gerät einen Schritt inzwischen wieder aufgenommen hat.
       const check = this.returnFor(id, t.data);
-      if (!check.question?.options.includes(event.option) || !sameReturn(t.data, check)) throw new Error("The result changed. Review the updated request.");
+      const current = sameReturn(t.data, check);
+      if (!current && t.data.state === "question") this.apply(id, check);
+      if (!current || !check.question?.options.includes(event.option)) throw new Error("The result changed. Review the updated request.");
       if (event.option === RETRY_STEPS) {
         for (const runID of t.data.delegatedRunIDs) {
           if (this.run(runID)?.data.status === "failed") this.retryRun(runID);
