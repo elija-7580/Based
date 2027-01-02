@@ -4,7 +4,7 @@ import type { BlockProps, RichText } from "../model/records.js";
 import type { DateValue } from "../query/value.js";
 import { formatICU } from "../query/value.js";
 import type { ImportedBlock } from "./clipboard.js";
-import { graphemes, trimSpaces } from "./html.js";
+import { graphemes, trimSpaces, urlScheme } from "./html.js";
 import { notionCalloutPrefix } from "./notion-callout.js";
 import { removingPercentEncoding } from "./importids.js";
 import { normalize, PLAIN, runsOf, toRichText, type Marks, type Run } from "./runs.js";
@@ -459,6 +459,8 @@ const SPANS: [string, (m: Marks) => void][] = [
   ["*", (m) => { m.i = true; }], ["_", (m) => { m.i = true; }], ["~", (m) => { m.s = true; }],
 ];
 
+const SCRIPT_SCHEMES: ReadonlySet<string> = new Set(["javascript", "vbscript", "data"]);
+
 class InlineParser {
   i = 0;
   constructor(readonly chars: string[], readonly resolve: (target: string) => string | undefined) {}
@@ -468,6 +470,16 @@ class InlineParser {
     if (at + a.length > this.chars.length) return false;
     for (let k = 0; k < a.length; k++) if (this.chars[at + k] !== a[k]) return false;
     return true;
+  }
+
+  /** Ende eines Linkziels: Klammern darin zählen paarweise („Seite%20(AT).md“). Gehen sie nicht auf, gilt die erste „)“. */
+  private linkEnd(from: number): number | undefined {
+    let depth = 0;
+    for (let i = from; i < this.chars.length && !/\s/.test(this.chars[i]!); i++) {
+      if (this.chars[i] === "(") depth += 1;
+      else if (this.chars[i] === ")" && depth-- === 0) return i;
+    }
+    return this.find(")", from);
   }
 
   /** Index des schließenden Trenners (Escapes beachtet). */
@@ -558,14 +570,15 @@ class InlineParser {
       if (handled) continue;
       if (c === "[") {
         const mid = this.find("](", i + 1);
-        const close = mid !== undefined ? this.find(")", mid + 2) : undefined;
+        const close = mid !== undefined ? this.linkEnd(mid + 2) : undefined;
         if (mid !== undefined && close !== undefined) {
           flush();
           const label = chars.slice(i + 1, mid).join("");
           const target = trimSpaces(chars.slice(mid + 2, close).join("")).replace(/^<(.*)>$/, "$1");
           const page = this.resolve(target);
           if (page !== undefined) runs.push({ t: label, m: PLAIN, mention: { page: { _0: page } } });
-          else runs.push(...new InlineParser(graphemes(label), this.resolve).parse(undefined, { ...marks, link: target }));
+          // Adressen, die Code ausführen, werden wie im HTML-Weg kein Link; ihr Text bleibt.
+          else runs.push(...new InlineParser(graphemes(label), this.resolve).parse(undefined, SCRIPT_SCHEMES.has(urlScheme(target) ?? "") ? marks : { ...marks, link: target }));
           this.i = close + 1;
           continue;
         }
@@ -624,7 +637,8 @@ export function unguardCSVFormula(cell: string): string {
   return /^'[=+\-@\t\r]/.test(cell) && guardCSVFormula(cell.slice(1)) === cell ? cell.slice(1) : cell;
 }
 
-export function decodeCSV(text: string): string[][] {
+/** `blank`: auch ganz leere Zeilen. In einer Tabelle mit nur einer Spalte sind das Zeilen ohne Titel. */
+export function decodeCSV(text: string, blank = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -647,5 +661,5 @@ export function decodeCSV(text: string): string[][] {
     }
   }
   if (field !== "" || row.length > 0) { row.push(field); rows.push(row); }
-  return rows.filter((r) => !(r.length === 1 && r[0] === ""));
+  return blank ? rows : rows.filter((r) => !(r.length === 1 && r[0] === ""));
 }

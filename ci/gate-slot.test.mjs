@@ -30,6 +30,7 @@ function gate(t, tool) {
   const options = (more) => ({ encoding: "utf8", env: { HOME: dir, PATH: bin, BASED_TOOLS_CACHE: cache, ...more } });
   return {
     dir, cache,
+    command: (args, more) => spawnSync(where("bash"), args, { ...options(more), timeout: 5000 }),
     run: (body, more) => spawnSync(where("bash"), script(body), options(more)),
     start: (body, more) => spawn(where("bash"), script(body), { ...options(more), stdio: ["pipe", "ignore", "ignore"] }),
   };
@@ -37,7 +38,10 @@ function gate(t, tool) {
 /** Ein Durchgang, der den Platz hält, bis er beendet wird. Er wartet ohne Kindprozess (`read` gehört zu bash). */
 async function holder(g, before = "") {
   const ready = join(g.dir, "ready"), child = g.start(`gate_slot_take; ${before} : > "${ready}"; read -r _ || true`);
-  while (!existsSync(ready)) await pause(20);
+  while (!existsSync(ready)) {
+    assert.equal(child.exitCode, null, "Halter vor dem Sperren beendet");
+    await pause(20);
+  }
   return child;
 }
 
@@ -70,15 +74,20 @@ for (const tool of ["flock", "perl"]) {
     for (let i = 0; i < runs.length; i += 2) assert.equal(runs[i + 1], runs[i].replace("an", "aus"), `überlappt: ${runs.join(", ")}`);
   });
 
-  test(`${tool}: nach der Höchstdauer geht es ohne Platz weiter, und der Halter behält ihn`, { skip }, async (t) => {
+  test(`${tool}: nach der Höchstdauer bricht der Wartende ab, der Halter behält den Platz`, { skip }, async (t) => {
     const g = gate(t, tool), first = await holder(g);
-    for (let i = 0; i < 2; i++) {
-      const r = g.run("gate_slot_take; echo weiter", { BASED_GATE_WAIT: "1" });
-      assert.equal(r.stdout.trim(), "weiter");
-      assert.match(r.stderr, new RegExp(`Prozess ${first.pid}\\)[^]*nach 1 s weiter ohne Platz`));
+    try {
+      for (let i = 0; i < 2; i++) {
+        const r = g.run("gate_slot_take; echo weiter", { BASED_GATE_WAIT: "1" });
+        assert.equal(r.status, 75, r.stderr);
+        assert.equal(r.stdout, "");
+        assert.ok(r.stderr.includes(`Prozess ${first.pid})`));
+        assert.match(r.stderr, /nach 1 s noch belegt/);
+      }
+    } finally {
+      first.stdin.end();
+      await ended(first);
     }
-    first.stdin.end();
-    await ended(first);
   });
 
   test(`${tool}: ein liegen gebliebener Kindprozess hält den Platz nach dem Ende des Durchgangs nicht fest`, { skip }, async (t) => {
@@ -93,21 +102,52 @@ for (const tool of ["flock", "perl"]) {
   });
 }
 
-test("Ausgeschaltet, ohne Sperrprogramm und ohne beschreibbaren Ordner hält der Platz niemanden auf", async (t) => {
-  const tool = ["flock", "perl"].find(where), g = gate(t, tool), first = await holder(g);
-  const off = g.run("gate_slot_take; echo weiter", { BASED_GATE_SLOT: "off" });
-  assert.equal(off.stdout.trim(), "weiter");
-  assert.equal(off.stderr, "");
-  first.stdin.end();
-  await ended(first);
+test("auch mit altem Abschalter und vor der Installation gilt dieselbe Sperre", async (t) => {
+  const g = gate(t, ["flock", "perl"].find(where)), first = await holder(g);
+  try {
+    const runTs = new URL("typecheck/run-ts.sh", import.meta.url).pathname;
+    const root = new URL("..", import.meta.url).pathname;
+    const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    const commands = ["test", "test:unit", "test:node", "e2e"].map((name) => ["-c", 'cd "$1" && ' + scripts[name], "bash", root]);
+    for (const args of [[runTs, "--fast"], ...commands]) {
+      const r = g.command(args, { BASED_GATE_WAIT: "0", BASED_GATE_SLOT: "off" });
+      assert.equal(r.status, 75, r.stderr);
+      assert.equal(r.stdout, "");
+    }
+  } finally {
+    first.stdin.end();
+    await ended(first);
+  }
+  assert.equal(g.command([slot, "bash", "-c", "echo weiter"], { BASED_GATE_WAIT: "0" }).stdout.trim(), "weiter");
+});
+
+test("lokale Testbefehle teilen den Platz mit ihrem Aufrufer und begrenzen die Worker, Actions behält die Vorgabe", (t) => {
+  const g = gate(t, ["flock", "perl"].find(where));
+  const nested = [slot, "bash", slot, "bash", "-c", 'echo "$VITEST_MAX_WORKERS"'];
+  for (const [given, expected] of [["", "2"], ["1", "1"], ["4", "4"], ["16", "2"]]) {
+    const r = g.command(nested, { VITEST_MAX_WORKERS: given, BASED_GATE_WAIT: "0", CI: "1" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), expected);
+  }
+  const ci = g.command(nested, { GITHUB_ACTIONS: "true", VITEST_MAX_WORKERS: "6" });
+  assert.equal(ci.stdout.trim(), "6", ci.stderr);
+  assert.equal(g.command([slot, "bash", "-c", "exit 3"]).status, 3);
+});
+
+test("ungültige Wartezeit, fehlendes Sperrprogramm oder unbeschreibbarer Ordner brechen ab", (t) => {
+  const g = gate(t, ["flock", "perl"].find(where));
+  for (const limit of ["-1", "08", "foo"]) {
+    assert.equal(g.run("gate_slot_take; echo weiter", { BASED_GATE_WAIT: limit }).status, 2);
+  }
   const bare = gate(t).run("gate_slot_take; echo weiter");
-  assert.equal(bare.stdout.trim(), "weiter");
+  assert.equal(bare.status, 1);
+  assert.equal(bare.stdout, "");
   assert.match(bare.stderr, /Sperren geht hier nicht/);
-  if (process.getuid?.() === 0) return;
-  const locked = temp(t);
-  chmodSync(locked, 0o555);
+  const locked = join(g.dir, "file");
+  writeFileSync(locked, "");
   const r = g.run("gate_slot_take; echo weiter", { BASED_TOOLS_CACHE: locked });
-  assert.equal(r.stdout.trim(), "weiter");
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
   assert.match(r.stderr, /kein Platz anlegbar/);
 });
 
