@@ -333,7 +333,7 @@ export function createApp(opts: AppOptions): App {
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
   const members = new MemberAccounts(db, opts.nowMillis);
-  const unwatchRuns = runAccess.watch(sync.persistence, () => audit.actor(), id => sync.store.databases.get(id));
+  const unwatchRuns = runAccess.watch(sync.persistence, () => audit.actor(), sync.store);
   const owners = new RunOwners(db, opts.nowMillis);
   const pictures = new PictureTurns(sync.store);
   const scheduler = new Scheduler(sync.store, { deviceProbe: codingDeviceProbe(opts.coding, opts.codingHost?.env), takePictures: pictures.take, owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel && redaction.around(opts.projectModel), ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
@@ -435,7 +435,7 @@ export function createApp(opts: AppOptions): App {
     },
     pushing: () => sync.pushing,
     guestWrote: ({ who, token }, blocks) => {
-      runAccess.noteTyped(who, blocks);
+      runAccess.noteLive(who, blocks);
       return share.assets.beforePush(who, blocks.map((data) => ({ kind: "block", data })), [], (hash) => { const p = share.principal(token); return p !== undefined && share.canReadAsset(p, hash); });
     },
     ...(opts.collabMaxBacklog !== undefined ? { maxBacklog: opts.collabMaxBacklog } : {}),
