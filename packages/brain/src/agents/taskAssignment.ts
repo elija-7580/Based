@@ -18,7 +18,7 @@
 // (docs/data-format.md). Bewusst nicht in index.ts: die öffentlichen Exporte von @based/brain bleiben, wie sie sind.
 import { derivedID, parseKey, personRef, plainText, type Block, type Database, type StoreChange, type WorkspaceStore } from "@based/core";
 import { taskGrant } from "./writeScope.js";
-import { AGENT_TYPE, getRecord, RUN_TYPE, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
+import { AGENT_TYPE, getRecord, RUN_TYPE, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, PREPARE_ASSIGNEE, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee, AssignOptions } from "./store.js";
 import { rowAgents, statusGroup, statusProperty, taskRowDatabase } from "./taskRows.js";
 import { COMMENT_ASSIGNEE } from "./taskComments.js";
@@ -42,7 +42,12 @@ export type TaskAssignmentSource =
    */
   | { kind: "workflow"; statusID: string; firstSeen: boolean }
   /** @Erwähnung in einem Kommentar: jede Erwähnung ist eine eigene Bitte, nie doppelt. */
-  | { kind: "comment" };
+  | { kind: "comment" }
+  /**
+   * Vorbereiten lassen (`prepareTask`, #624): ein Entwurf zur Aufgabe, ohne ein Feld der Zeile zu ändern. Doppelt,
+   * solange an der Aufgabe irgendein Lauf offen ist, auch der eines anderen Agenten.
+   */
+  | { kind: "prepare" };
 
 export interface AssignTaskCommand {
   selection?: AssignOptions["selection"];
@@ -104,6 +109,7 @@ export function runAssignee(source: TaskAssignmentSource, assignee: string): str
   switch (source.kind) {
     case "field": return assignee;
     case "comment": return COMMENT_ASSIGNEE + assignee;
+    case "prepare": return PREPARE_ASSIGNEE + assignee;
     case "workflow": return workflowAssignee(source.statusID, assignee);
   }
 }
@@ -166,6 +172,7 @@ export function resolveAssignee(agents: AgentStore, value: string, lookup = new 
 /** Der Lauf, der eine Zuweisung doppelt macht, oder `undefined`. */
 function duplicateOf(lookup: AssignLookup, rowID: string, source: TaskAssignmentSource, value: string): Rec<RunData> | undefined {
   if (source.kind === "comment") return undefined;
+  if (source.kind === "prepare") return lookup.runsOf(rowID).find((r) => !isRunFinished(r.data.status));
   const runs = lookup.runsOf(rowID).filter((r) => r.data.assignee === value);
   const open = runs.find((r) => !isRunFinished(r.data.status));
   if (source.kind === "field") return open ?? (source.again === true || (source.again && runs[0]?.data.status === "cancelled") ? undefined : runs[0]);
@@ -182,7 +189,7 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   const db = taskRowDatabase(store, row);
   if (!row || !db) return reject("not-a-task");
   if (cmd.source.kind !== "comment" && !plainText(row.text).trim()) return reject("untitled");
-  if (cmd.source.kind === "field") {
+  if (cmd.source.kind === "field" || cmd.source.kind === "prepare") {
     const status = statusProperty(db);
     const group = status ? statusGroup(row, status) : undefined;
     if (status && group !== undefined && group === (status.statusGroups?.length ?? 0) - 1) return reject("task-closed");
@@ -195,10 +202,11 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   const dup = duplicateOf(lookup, cmd.rowID, cmd.source, value);
   if (cmd.deviceID !== undefined && (dup ? dup.data.deviceID !== cmd.deviceID : rowAgents(row, db).includes(value))) return reject("invalid-device");
   if (dup) return { status: "duplicate", run: dup };
-  // Field assignments have one identity on every replica; a restart derives its own from the run before it, so two
+  // Field assignments and preparations have one identity on every replica; a restart derives its own from the run before it, so two
   // devices restarting the same assignment still make one run. Comments and repeated workflow steps remain independent.
-  const before = cmd.source.kind === "field" ? lookup.runsOf(cmd.rowID).find((r) => r.data.assignee === value) : undefined;
-  const id = cmd.source.kind === "field" ? derivedID("task-assignment", cmd.rowID, value, ...(before ? [before.id] : [])) : undefined;
+  const space = cmd.source.kind === "field" ? "task-assignment" : cmd.source.kind === "prepare" ? "task-prepare" : undefined;
+  const before = space ? lookup.runsOf(cmd.rowID).find((r) => r.data.assignee === value) : undefined;
+  const id = space ? derivedID(space, cmd.rowID, value, ...(before ? [before.id] : [])) : undefined;
   const brief = cmd.brief({ row, db }).trim();
   const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: brief.length - cmd.orderSource.suffix } : cmd.orderSource;
   const run = agents.assign(who.to, brief, {

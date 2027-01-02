@@ -37,10 +37,9 @@ export async function unassignTask(client: StoreClient, rowID: string): Promise<
 }
 
 export type AssignTo = { agentID: string } | { squadID: string };
-export type Assigned = Exclude<DelegateResult, { status: "rejected" }>;
 
 /** Eine bestehende Aufgabe zuweisen. `note`: was der Zuständige zusätzlich beachten soll. Wirft, wenn es nicht geht. */
-export async function assignTaskTo(client: StoreClient, rowID: string, to: AssignTo, note = ""): Promise<Assigned> {
+export async function assignTaskTo(client: StoreClient, rowID: string, to: AssignTo, note = ""): Promise<Exclude<DelegateResult, { status: "rejected" }>> {
   const result = await client.agents<DelegateResult>({ op: "delegate", to, text: note, rowID });
   if (result.status === "rejected") throw new Error(result.message);
   changed();
@@ -52,7 +51,7 @@ export async function assignTaskTo(client: StoreClient, rowID: string, to: Assig
  * zurück. Wer schon vorher an der Aufgabe arbeitete, arbeitet weiter. Gab es den Lauf beim Wiederholen schon
  * („duplicate“), gehört er nicht diesem Schritt: ⌘Z nimmt dann nur zurück, was an der Zeile dazukam.
  */
-export function assignSteps(client: StoreClient, first: Assigned, to: AssignTo, note = ""): { undo: () => Promise<void>; redo: () => Promise<Assigned> } {
+export function assignSteps(client: StoreClient, first: Exclude<DelegateResult, { status: "rejected" }>, to: AssignTo, note = ""): { undo: () => Promise<void>; redo: () => Promise<void> } {
   let last = first;
   return {
     undo: async () => {
@@ -61,7 +60,7 @@ export function assignSteps(client: StoreClient, first: Assigned, to: AssignTo, 
         if (last.status === "assigned") await stopRuns(client, [last.run.id]);
       } finally { changed(); }
     },
-    redo: async () => (last = await assignTaskTo(client, last.rowID, to, note)),
+    redo: async () => { last = await assignTaskTo(client, last.rowID, to, note); },
   };
 }
 

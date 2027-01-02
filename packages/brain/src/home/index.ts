@@ -10,3 +10,4 @@ export { approvalSentence, approvalText, deletesForever, memoryFacts, MEMORIES_C
 export * from "./runLanes.js";
 export * from "./dated.js";
 export * from "./sources.js";
+export { isPreparation, isRunFinished, toMs } from "../agents/basics.js";

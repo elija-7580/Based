@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 //
-// „Prepare it“ kennt nur den eigenen Vorbereitungslauf (#624): gegen echten Store und echte Läufe geprüft.
-import { AgentStore, createTask, delegateTask, MAIN_AGENT_ID, taskAssignees, undoAssign, type AssignBack, type DelegateInput } from "@based/brain";
-import { dueState } from "@based/brain/home";
+// „Prepare it“ beginnt einen eigenen Entwurf und lässt die Aufgabe sonst, wie sie ist (#624): gegen echten Store und echte Läufe geprüft.
+import { AgentStore, createTask, delegateTask, isPreparation, MAIN_AGENT_ID, prepareTask, taskAssignees, TaskRowAgents, taskState } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, settle } from "../shell/testDom.js";
@@ -17,39 +16,41 @@ vi.mock("../shell/pageUndo.js", async (load) => ({ ...await load<object>(),
   offerUndo: (_text: string, undo: () => Promise<unknown>, { redo }: { redo?: () => Promise<unknown> } = {}) => { offers.push({ undo, ...(redo ? { redo } : {}) }); } }));
 vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: (client: StoreClient) => ({ stopRun: (id: string) => client.agents({ op: "stopRun", id }) }) }));
 
-const ONLY = "Only prepare this task, do not carry it out.";
-type Query = DelegateInput & { op: string; id: string; rowID: string; attempt?: number; back: AssignBack };
+const WRITING = "Writing a draft into the task…";
+type Query = { op: string; id: string; rowID: string };
 
 function open() {
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
   const agents = new AgentStore(store);
+  const link = new TaskRowAgents(store, agents, { remoteDelayMs: () => 0, onError: (e) => { throw e; } });
   const made = createTask(store, { title: "Write the agenda" });
   if (!made.ok) throw new Error(made.message);
   const rowID = made.rowID;
+  const navigate = vi.fn();
   const client = { getState: () => ({}), agents: async (q: Query) => {
     switch (q.op) {
-      case "taskState": return dueState(store, q.rowID);
+      case "taskState": return taskState(store, agents, q.rowID);
+      case "prepareTask": return prepareTask(store, agents, q.rowID);
       case "run": return agents.run(q.id);
       case "stopRun": return agents.stopRun(q.id);
-      case "retryRun": return agents.restartRun(q.id, q.attempt);
-      case "delegate": return delegateTask(store, agents, q);
-      case "undoAssign": return undoAssign(store, q.rowID, q.back);
       default: throw new Error(q.op);
     }
   } } as unknown as StoreClient;
-  const node = () => <FirstDays client={client} ai ready onOpenPage={vi.fn()} onNavigate={vi.fn()}
+  const node = () => <FirstDays client={client} ai ready onOpenPage={vi.fn()} onNavigate={navigate}
     state={{ ready: true, status: { state: "idle" }, agents: agents.snapshot() } as unknown as ShellState} />;
   firstDays.set({ startedAt: Date.now(), task: { id: rowID, at: Date.now() } });
   let view = mount(node());
   const show = async () => { await settle(); view.render(node()); await settle(); };
+  const runs = () => agents.runs().filter((r) => r.data.taskRowID === rowID);
   return {
-    rowID, show,
-    runs: () => agents.runs().filter((r) => r.data.taskRowID === rowID),
+    rowID, show, runs, navigate,
+    drafts: () => runs().filter((r) => isPreparation(r.data)),
     run: (id: string) => agents.run(id)!,
-    order: (id: string) => JSON.stringify(agents.run(id)!.data),
-    finish: (id: string) => agents.updateRun(id, { status: "done", result: "Draft" }),
+    /** Der Lauf endet; sein Text steht erst mit `deliver` in der Aufgabe. */
+    finish: (id: string) => agents.updateRun(id, { status: "done", result: "First draft" }),
+    deliver: (id: string) => link.report(id),
     stop: (id: string) => agents.stopRun(id),
-    assigned: () => taskAssignees(store, rowID).assignees,
+    people: () => taskAssignees(store, rowID),
     /** Ein Auftrag, der nicht aus der Checkliste kommt. */
     give: (agentID: string = MAIN_AGENT_ID) => {
       const r = delegateTask(store, agents, { to: { agentID }, text: "", rowID });
@@ -58,6 +59,8 @@ function open() {
     },
     agent: (name: string) => agents.createAgent({ name }).id,
     step: () => view.host.querySelector<HTMLElement>("[data-step=prepare]")!,
+    offered: (label: string) => !!view.button(label),
+    press: async (label: string) => { view.press(label); await show(); },
     prepare: async () => { view.press("Prepare it"); await show(); },
     /** Fenster neu geladen: nur was gespeichert ist, zählt noch. */
     reload: async () => { view.unmount(); firstDays._reset(); view = mount(node()); await show(); },
@@ -67,78 +70,116 @@ function open() {
 
 let t: ReturnType<typeof open>;
 beforeEach(() => { offers.length = 0; t = open(); });
-afterEach(() => { t.close(); firstDays.set(undefined); });
+afterEach(() => { t.close(); vi.useRealTimers(); firstDays.set(undefined); });
+
+it("„Prepare it“ beginnt einen Entwurf und weist die Aufgabe niemandem zu", async () => {
+  const before = t.people();
+  await t.prepare();
+  expect(t.runs()).toHaveLength(1);
+  expect(t.drafts()).toHaveLength(1);
+  expect(t.people()).toEqual(before);
+  expect(t.step().textContent).toContain(WRITING);
+});
 
 it("ein fremder abgebrochener Auftrag läuft nicht wieder an: „Prepare it“ beginnt eine eigene Vorbereitung", async () => {
   const other = t.give();
   t.stop(other);
-  await t.show();
   await t.reload();
+  const before = t.people();
   await t.prepare();
   expect(t.run(other).data.status).toBe("cancelled");
-  const own = t.runs().find((r) => r.id !== other)!;
-  expect(t.order(own.id)).toContain(ONLY);
-  expect(firstDays.get()?.prepareRun).toBe(own.id);
-  expect(t.step().textContent).toContain("Writing a draft into the task…");
+  expect(t.drafts().map((r) => r.data.status)).toEqual(["queued"]);
+  expect(t.people()).toEqual(before);
 });
 
-it("ein fremder fertiger Auftrag hakt den Schritt nicht ab, auch nicht nach dem Neuladen, und eine eigene Vorbereitung bleibt möglich", async () => {
+it("ein fremder fertiger Auftrag hakt den Schritt nicht ab, und die eigene Vorbereitung nimmt ihm nichts weg", async () => {
   const other = t.give();
   t.finish(other);
-  await t.show();
   await t.reload();
   expect(t.step().dataset.done).toBeUndefined();
-  expect(firstDays.get()?.preparedAt).toBeUndefined();
+  const before = t.people();
   await t.prepare();
-  const own = t.runs().find((r) => r.id !== other)!;
-  expect(t.order(own.id)).toContain(ONLY);
-  expect(firstDays.get()?.prepareRun).toBe(own.id);
-  // Zurückgenommen wird nur die Vorbereitung; zuständig war der Agent schon vorher.
+  const [own] = t.drafts();
+  expect(t.people()).toEqual(before);
   await offers.at(-1)!.undo();
-  expect(t.run(own.id).data.status).toBe("cancelled");
+  expect(t.run(own!.id).data.status).toBe("cancelled");
   expect(t.run(other).data.status).toBe("done");
-  expect(t.assigned()).toEqual(["agent:" + MAIN_AGENT_ID]);
+  expect(t.people()).toEqual(before);
 });
 
-it("arbeitet der Agent gerade an einem fremden Auftrag, sagt „Prepare it“ das, statt still nichts zu tun", async () => {
-  const other = t.give();
-  await t.show();
-  expect(t.step().textContent).not.toContain("Writing a draft");
+it("arbeitet schon jemand an der Aufgabe, zeigt der Schritt diesen Lauf und bietet keinen zweiten an", async () => {
+  for (const agentID of [MAIN_AGENT_ID, t.agent("Ann")]) {
+    const other = t.give(agentID);
+    await t.reload();
+    expect(t.offered("Prepare it")).toBe(false);
+    expect(t.step().textContent).toContain("An agent is already working on this task.");
+    await t.press("Open run");
+    expect(t.navigate).toHaveBeenLastCalledWith({ name: "agent", id: other });
+    t.stop(other);
+  }
+  expect(t.drafts()).toEqual([]);
+});
+
+it("kommt ein anderer Auftrag dem Klick zuvor, entsteht kein zweiter und der Schritt zeigt ihn", async () => {
+  const other = t.give(t.agent("Ann")); // die Ansicht weiß noch nichts davon
   await t.prepare();
-  expect(t.step().querySelector("[role=alert]")?.textContent).toBe("Based is already working on this task. Try again when it is done.");
   expect(t.runs().map((r) => r.id)).toEqual([other]);
-  expect(firstDays.get()?.prepareRun).toBeUndefined();
+  expect(offers).toEqual([]);
+  expect(t.step().textContent).toContain("An agent is already working on this task.");
 });
 
-it("der eigene abgebrochene Lauf wird wiederholt, auch nach dem Neuladen und neben einem jüngeren fremden", async () => {
+it("nach Abbruch beginnt ein neuer Entwurf, auch nach dem Neuladen; der alte Lauf bleibt beendet", async () => {
   await t.prepare();
-  const [own] = t.runs();
+  const [own] = t.drafts();
   t.stop(own!.id);
-  const other = t.give(t.agent("Ann"));
-  t.stop(other);
   await t.reload();
   await t.prepare();
-  expect(t.run(own!.id).data).toMatchObject({ status: "queued", retryCount: 1 });
-  expect(t.run(other).data.status).toBe("cancelled");
-  expect(t.runs()).toHaveLength(2);
+  expect(t.run(own!.id).data.status).toBe("cancelled");
+  expect(t.drafts().filter((r) => r.data.status === "queued")).toHaveLength(1);
 });
 
-it("der eigene fertige Lauf hakt den Schritt ab; nach Undo und Redo zählt der neue", async () => {
+it("Vorbereiten, Undo, erneut vorbereiten: abgehakt wird erst, wenn der Entwurf in der Aufgabe steht", async () => {
   await t.prepare();
-  const first = firstDays.get()!.prepareRun!;
   await offers.at(-1)!.undo();
+  await t.show();
+  await t.prepare();
+  const second = t.drafts().find((r) => r.data.status === "queued")!.id;
+  t.finish(second);
+  await t.reload();
+  expect(t.step().dataset.done).toBeUndefined();
+  expect(t.step().textContent).toContain(WRITING);
+  t.deliver(second);
+  await t.reload();
+  expect(t.step().dataset.done).toBe("");
+  expect(firstDays.get()?.preparedAt).toEqual(expect.any(Number));
+});
+
+it("fertig, aber ohne Entwurf in der Aufgabe: nach kurzem Warten sagt der Schritt es und bietet einen neuen Versuch an", async () => {
+  await t.prepare();
+  const [own] = t.drafts();
+  t.finish(own!.id);
+  vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ["Date"] });
+  await t.reload();
+  expect(t.step().dataset.done).toBeUndefined();
+  expect(t.step().textContent).toContain("That did not work.");
+  await t.press("Try again");
+  expect(t.drafts().map((r) => r.data.status).sort()).toEqual(["done", "queued"]);
+});
+
+it("Undo beendet die Vorbereitung, Redo beginnt eine neue", async () => {
+  await t.prepare();
+  const [first] = t.drafts();
+  await offers.at(-1)!.undo();
+  expect(t.run(first!.id).data.status).toBe("cancelled");
   await offers.at(-1)!.redo!();
   await t.show();
-  const second = firstDays.get()!.prepareRun!;
-  expect(second).not.toBe(first);
-  t.finish(second);
-  await t.show();
-  expect(t.step().dataset.done).toBe("");
-  await t.reload();
-  expect(t.step().dataset.done).toBe("");
+  const second = t.drafts().find((r) => r.id !== first!.id)!;
+  expect(second.data.status).toBe("queued");
+  await offers.at(-1)!.undo();
+  expect(t.run(second.id).data.status).toBe("cancelled");
 });
 
-it("ein älterer Stand ohne Kennung behält die fertige Vorbereitung", async () => {
+it("ein älterer Stand behält die fertige Vorbereitung", async () => {
   firstDays.update({ preparedAt: Date.now() });
   await t.reload();
   expect(t.step().dataset.done).toBe("");

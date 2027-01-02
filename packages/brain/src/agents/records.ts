@@ -37,7 +37,7 @@ export const SCHEDULE_TYPE = "agentSchedule";
 /** Squad (Elija 11.12.2026): eine Gruppe aus Agenten mit einer Leitung, der man Aufgaben gibt. Neue Record-Art. */
 export const SQUAD_TYPE = "agentSquad";
 
-export { fromMs, INBOX_PAGE_ID, isRunFinished, MAIN_AGENT_ID, SWIFT_EPOCH_MS, toMs } from "./basics.js";
+export { fromMs, INBOX_PAGE_ID, isPreparation, isRunFinished, MAIN_AGENT_ID, PREPARE_ASSIGNEE, SWIFT_EPOCH_MS, toMs } from "./basics.js";
 export type { RunKind, RunStatus } from "./basics.js";
 
 export interface Usage3 {

@@ -2,7 +2,7 @@
 // die Einstellungen des Hauptagenten liegen als Records im Store (AgentStore); geplant und gerechnet wird im
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
-import { dueRule, dueState, finishedSince, personalPriorities, projectOnlyRows, type BriefingSource, type FinishedQuery } from "@based/brain/home";
+import { dueRule, finishedSince, personalPriorities, projectOnlyRows, type BriefingSource, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { canonicalEqual, ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type NotionComment, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews, requestStates } from "../inbox/approval.js";
@@ -11,7 +11,7 @@ import { withAllowed } from "../home/projectPolicy.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  commentPage, commentPages, writeNotionComments, briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  commentPage, commentPages, writeNotionComments, briefingScope, readBriefing, changeProjectWorkflow, type ProjectWorkflowAction, cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, prepareTask, taskState, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectData, type ProjectStatus, type RunApproval, type RunData, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent, type CheckInSettings } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
@@ -54,8 +54,9 @@ export type AgentAction =
   /** Home-Vorschau: wer an der Aufgabe arbeitet (Antwort: TaskAssignees), und Agenten/Squads aus ihrem Feld nehmen (Antwort: entfernte Werte). */
   | { op: "taskAssignees"; rowID: string }
   | { op: "unassignTask"; rowID: string }
-  /** Die ersten Tage (home/firstDays.ts): Stand einer Aufgabe, auch einer erledigten (Antwort: DueState oder null). */
+  /** Die ersten Tage (home/firstDays.ts): Stand einer Aufgabe, auch einer erledigten (Antwort: DueState oder null), und ihr Entwurf (Antwort: AssignTaskResult). */
   | { op: "taskState"; rowID: string }
+  | { op: "prepareTask"; rowID: string }
   /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
   | { op: "undoAssign"; rowID: string; back: AssignBack }
   | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
@@ -359,7 +360,8 @@ export class AgentHost {
       case "run": return s.run(a.id);
       case "delegate": return this.checked(() => delegateTask(this.store, s, a));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
-      case "taskState": return dueState(this.store, a.rowID);
+      case "taskState": return taskState(this.store, s, a.rowID);
+      case "prepareTask": return this.checked(() => prepareTask(this.store, s, a.rowID));
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
       // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben

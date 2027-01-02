@@ -19,6 +19,8 @@ declare const __BASED_FIRST_DAYS__: boolean | undefined;
 const KEY = workspaceKey("based.firstDays");
 /** Danach verschwindet die Liste von selbst, auch unfertig. */
 export const FIRST_DAYS_MAX = 14;
+/** Eine später geplante oder verschobene Aufgabe hält sie länger, aber nie über so viele Tage ab Beginn hinaus. */
+export const FIRST_DAYS_LIMIT = 28;
 
 export function firstDaysOn(): boolean {
   const built = typeof __BASED_FIRST_DAYS__ !== "boolean" || __BASED_FIRST_DAYS__;
@@ -32,14 +34,13 @@ export interface FirstDaysMark {
   checked?: GuideStep[];
   /** Der Einstieg war fertig (ms seit 1970); alle Zeiten hier genauso. */
   startedAt: number;
-  /** Die geplante Aufgabe (Zeile in Tasks) und wann sie geplant wurde. */
-  task?: { id: string; at: number };
-  /** Der Lauf, den „Prepare it“ für diese Aufgabe gestartet hat. Andere Aufträge an der Aufgabe zählen hier nicht. */
-  prepareRun?: string;
-  /** Dieser Lauf hat die geplante Aufgabe fertig vorbereitet; eine neu geplante beginnt ohne. */
+  /**
+   * Die geplante Aufgabe (Zeile in Tasks), wann sie geplant wurde und an welchem Kalendertag („2027-01-05“). Was „am
+   * nächsten Tag“ heißt, hängt am Tag: aus dem Zeitpunkt gerechnet verschöbe ihn eine Reise in eine andere Zeitzone.
+   */
+  task?: { id: string; at: number; day?: string };
+  /** Der Entwurf stand in der geplanten Aufgabe; eine neu geplante beginnt ohne. */
   preparedAt?: number;
-  /** Seit wann die geplante Aufgabe erledigt ist, so wie die Liste es zuerst sah. Spätere Änderungen an ihr zählen nicht. */
-  doneAt?: number;
   finishedAt?: number;
   hidden?: boolean;
   /** Nur die zusätzlichen Wegweiser auf diesem Gerät. Ohne Auswahl bleibt der persönliche Einstieg. */
@@ -53,15 +54,39 @@ export interface FirstDaysView {
   /** Beginn des Tages, ab dem der letzte Schritt gilt; fehlt, solange nichts geplant ist. */
   opensAt?: number;
   open: boolean;
+  /** Ab dann verschwindet die Liste von selbst. */
+  end: number;
   /** Warum wieder zu planen ist: die Aufgabe war schon am selben Tag fertig, oder es gibt sie nicht mehr. */
   again?: "early" | "gone";
 }
 
-/** `task`: Stand der geplanten Aufgabe, `null` = gibt es nicht mehr, `undefined` = noch nicht gelesen. `prepared`: ihr Lauf ist fertig, sein Ergebnis steht in ihr. */
-export function firstDaysView({ mark, task, prepared, ai, now }: { mark: FirstDaysMark; task: DueState | null | undefined; prepared: boolean; ai: boolean; now: number }): FirstDaysView {
+/** Beginn des Kalendertags am Ort des Geräts, `add` Tage weiter. */
+const startOf = (day: string, add: number): number => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y!, m! - 1, d! + add).getTime();
+};
+const localDay = (ms: number): string => {
+  const d = new Date(ms);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+};
+
+interface FirstDaysInput {
+  mark: FirstDaysMark;
+  /** Stand der geplanten Aufgabe, `null` = gibt es nicht mehr, `undefined` = noch nicht gelesen. */
+  task: DueState | null | undefined;
+  /** Seit wann sie erledigt ist, falls die offene Liste es gesehen hat; sonst zählt ihre letzte Änderung. */
+  doneAt?: number | undefined;
+  /** Der Entwurf steht in der Aufgabe. */
+  prepared: boolean;
+  ai: boolean;
+  now: number;
+}
+
+export function firstDaysView({ mark, task, doneAt, prepared, ai, now }: FirstDaysInput): FirstDaysView {
   // „Morgen“ zählt ab dem Planen: Wer die Aufgabe noch am selben Tag abhakt, hat keinen zweiten Tag.
-  const nextDay = mark.task && dayStart(mark.task.at, 1);
-  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && (mark.doneAt ?? task.changedMs) < nextDay! ? "early" as const : undefined;
+  const day = mark.task && (mark.task.day ?? localDay(mark.task.at));
+  const nextDay = day === undefined ? undefined : startOf(day, 1);
+  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && (doneAt ?? task.changedMs) < nextDay! ? "early" as const : undefined;
   const planned = !!mark.task && !again;
   const finished = planned && !!task?.done;
   const steps = [
@@ -71,18 +96,22 @@ export function firstDaysView({ mark, task, prepared, ai, now }: { mark: FirstDa
     { id: "finish" as const, done: finished },
   ];
   const opensAt = planned ? Math.max(nextDay!, task?.dueMs === undefined ? 0 : dayStart(task.dueMs)) : undefined;
-  return { steps, done: steps.filter((s) => s.done).length, open: opensAt !== undefined && now >= opensAt && !finished,
+  // Der Tag, an dem die Aufgabe dran ist, gehört noch ganz dazu, auch wenn sie erst am letzten Tag verschoben wurde.
+  const end = Math.min(dayStart(mark.startedAt, FIRST_DAYS_LIMIT),
+    Math.max(dayStart(mark.startedAt, FIRST_DAYS_MAX), day === undefined ? 0 : startOf(day, 2), opensAt === undefined ? 0 : dayStart(opensAt, 1)));
+  return { steps, done: steps.filter((s) => s.done).length, open: opensAt !== undefined && now >= opensAt && !finished, end,
     ...(opensAt === undefined ? {} : { opensAt }), ...(again ? { again } : {}) };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const time = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 function parse(raw: string | null | undefined): FirstDaysMark | undefined {
   try {
     const v = JSON.parse(raw ?? "null") as Partial<FirstDaysMark> | null;
     if (!v || !time(v.startedAt)) return undefined;
     const checked = guideSteps.filter(step => Array.isArray(v.checked) && v.checked.includes(step));
-    return { startedAt: v.startedAt, ...(checked.length ? { checked } : {}), ...(v.guide === "freelance" || v.guide === "team" ? { guide: v.guide } : {}), ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
-      ...(typeof v.prepareRun === "string" ? { prepareRun: v.prepareRun } : {}), ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.doneAt) ? { doneAt: v.doneAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
+    return { startedAt: v.startedAt, ...(checked.length ? { checked } : {}), ...(v.guide === "freelance" || v.guide === "team" ? { guide: v.guide } : {}), ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at, ...(typeof v.task.day === "string" && DAY.test(v.task.day) ? { day: v.task.day } : {}) } } : {}),
+      ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
   } catch {
     return undefined;
   }
@@ -122,9 +151,8 @@ export const firstDays = {
   /** Was nach einer zurückgestellten Uhr in der Zukunft liegt, beginnt jetzt; sonst bliebe die Liste bis dahin und 14 Tage länger. */
   trim(now = Date.now()): void {
     const was = this.get();
-    if (!was || Math.max(was.startedAt, was.task?.at ?? 0, was.doneAt ?? 0) <= now) return;
-    this.update({ startedAt: Math.min(was.startedAt, now), ...(was.task ? { task: { ...was.task, at: Math.min(was.task.at, now) } } : {}),
-      ...(was.doneAt === undefined ? {} : { doneAt: Math.min(was.doneAt, now) }) });
+    if (!was || Math.max(was.startedAt, was.task?.at ?? 0) <= now) return;
+    this.update({ startedAt: Math.min(was.startedAt, now), ...(was.task && was.task.at > now ? { task: { id: was.task.id, at: now, day: localDay(now) } } : {}) });
   },
   check(step: GuideStep, done: boolean): void {
     const checked = new Set(this.get()?.checked);
@@ -143,12 +171,23 @@ export const firstDays = {
     tell();
   },
   /** nur für Tests: Zwischenspeicher verwerfen */
-  _reset(): void { cache = null; },
+  _reset(): void { cache = null; seen = false; },
 };
 
-/** Gehört die Liste gerade auf den Bildschirm? Eine geplante Aufgabe hält sie bis zum Ende des Tages danach. */
+/**
+ * Kann die Liste gerade auf den Bildschirm gehören? Ob eine geplante Aufgabe sie länger hält, sagt erst ihr Stand
+ * (`FirstDaysView.end`); bis er gelesen ist, gilt die Obergrenze.
+ */
 export const firstDaysShown = (mark: FirstDaysMark | undefined, now: number): mark is FirstDaysMark =>
-  !!mark && !mark.hidden && now < Math.max(dayStart(mark.startedAt, FIRST_DAYS_MAX), mark.task ? dayStart(mark.task.at, 2) : 0);
+  !!mark && !mark.hidden && now < dayStart(mark.startedAt, mark.task ? FIRST_DAYS_LIMIT : FIRST_DAYS_MAX);
+
+/** War sie in diesem Fenster schon unfertig zu sehen? Dann bleibt „All done“ stehen, bis jemand sie schließt. */
+let seen = false;
 
 /** Für die Startseite ohne KI (PageView.tsx): Nur dann lohnt es, die Liste zu laden. */
-export const firstDaysDue = (): boolean => firstDaysOn() && firstDaysShown(firstDays.get(), Date.now());
+export const firstDaysDue = (): boolean => {
+  const mark = firstDays.get();
+  if (!firstDaysOn() || !firstDaysShown(mark, Date.now())) return false;
+  if (!mark.finishedAt) seen = true;
+  return seen;
+};

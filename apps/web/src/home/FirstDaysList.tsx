@@ -3,7 +3,7 @@
 //
 // „Your first two days“ auf Home (Regeln und Merker in firstDays.ts, Aussehen in docs/design/elements.md „Checkliste“).
 // Zeilen mit Kreis und Linie; nur ein Schritt, der jetzt geht, trägt eine Bedienung.
-import { dayStart, dayText, type DueState } from "@based/brain/home";
+import { dayStart, dayText, isPreparation, isRunFinished, toMs } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
 import { BasedButton, BasedCheck, BasedField, BasedLinkRow, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -15,9 +15,9 @@ import { isGuest } from "../shell/guest.js";
 import { offerUndo, runUndoableResult } from "../shell/pageUndo.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { reuse } from "../worker/reuse.js";
 import { firstDays, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark, type FirstDaysStep, type GuideStep } from "./firstDays.js";
 import { useNow } from "./hooks.js";
+import { usePlannedTask } from "./plannedTask.js";
 import "./firstDays.css";
 
 interface Props {
@@ -37,6 +37,8 @@ interface Props {
 
 /** Der angefangene Text vor „Add“. Er übersteht Ausblenden und Undo, dabei verschwindet die Liste ganz. */
 let draft = "";
+/** So lange darf der Entwurf nach dem Ende seines Laufs brauchen, bis er in der Aufgabe steht (zweites Gerät, Sync). */
+const DRAFT_GRACE_MS = 30_000;
 const NOT_DONE = "Couldn’t mark the task as done. Open it and set its status.";
 
 export function FirstDays(props: Props) {
@@ -57,32 +59,29 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
   const taskID = mark.task?.id;
 
   // Der Stand gehört zur Aufgabe, für die er gelesen wurde; nach dem Planen einer neuen gilt der alte nicht mehr.
-  const [read, setRead] = useState<{ id: string; task: DueState | null }>();
-  useEffect(() => {
-    if (!taskID) return;
-    let live = true;
-    // Ein älteres Based-Fenster, das den Store führt, kennt die Frage nicht: dann bleibt die Aufgabe „geplant“.
-    client.agents<DueState | null | undefined>({ op: "taskState", rowID: taskID })
-      .then((task) => { if (live && task !== undefined) setRead((was) => reuse(was, { id: taskID, task })); }, () => undefined);
-    return () => { live = false; };
-  }, [client, taskID, now, state.titles, state.outline, state.agents]);
+  const visible = useRef(true);
+  const { read, refresh } = usePlannedTask(client, taskID, state, visible);
   const changed = useRef(onChanged);
   changed.current = onChanged;
   useEffect(() => { if (read) changed.current?.(); }, [read]);
-  const task = read && read.id === taskID ? read.task : undefined;
+  const current = read && read.id === taskID ? read : undefined;
+  const task = current?.task;
 
-  // Nur der Lauf aus „Prepare it“: Was sonst an der Aufgabe läuft oder lief, ist keine Vorbereitung.
-  const run = mark.prepareRun === undefined ? undefined : state.agents?.runs.find((r) => r.id === mark.prepareRun);
-  const handed = !!run && run.data.status !== "cancelled" && run.data.status !== "failed";
-  const prepared = run?.data.status === "done" || !!mark.preparedAt;
-  const view = firstDaysView({ mark, task, prepared, ai, now });
+  // Getan ist der Schritt, sobald der Entwurf in der Aufgabe steht. Ein fertiger Lauf allein zeigt das nicht.
+  const prepared = !!task?.draft || !!mark.preparedAt;
+  const view = firstDaysView({ mark, task, doneAt: current?.doneAt, prepared, ai, now });
+  visible.current = now < view.end;
   const finished = view.steps.at(-1)!.done;
-  useEffect(() => { if (run?.data.status === "done" && !mark.preparedAt) firstDays.update({ preparedAt: Date.now() }); }, [run?.data.status, mark.preparedAt]);
-  useEffect(() => {
-    if (task === undefined) return;
-    const doneAt = task?.done ? mark.doneAt ?? Math.min(Date.now(), task.changedMs) : undefined;
-    if (doneAt !== mark.doneAt) firstDays.update({ doneAt });
-  }, [task, mark.doneAt]);
+  const planned = view.opensAt !== undefined;
+  const runs = planned ? state.agents?.runs.filter((r) => r.data.taskRowID === taskID) ?? [] : [];
+  const drafts = runs.filter((r) => isPreparation(r.data));
+  const run = drafts.find((r) => !isRunFinished(r.data.status)) ?? drafts.reduce<typeof drafts[number] | undefined>((a, b) => (a && a.data.startedAt > b.data.startedAt ? a : b), undefined);
+  const late = run?.data.status === "done" && now - toMs(run.data.endedAt ?? run.data.startedAt) > DRAFT_GRACE_MS;
+  const failed = late || run?.data.status === "failed";
+  const handed = !!run && !failed && run.data.status !== "cancelled";
+  // Arbeitet schon jemand anderes an ihr, kommt kein zweiter Lauf dazu.
+  const other = handed ? undefined : runs.find((r) => !isPreparation(r.data) && !isRunFinished(r.data.status));
+  useEffect(() => { if (task?.draft && !mark.preparedAt) firstDays.update({ preparedAt: Date.now() }); }, [task?.draft, mark.preparedAt]);
   useEffect(() => firstDays.trim(), [mark, now]);
   useEffect(() => { if (task !== undefined && finished !== !!mark.finishedAt) firstDays.update({ finishedAt: finished ? Date.now() : undefined }); }, [task, finished, mark.finishedAt]);
 
@@ -111,26 +110,18 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
       const at = Date.now();
       const { value } = await runUndoableResult<string | undefined>(client, { op: "newTask", title, due: isoDay(dayStart(at, 1)) }, () => "Task added for tomorrow");
       if (!value) throw new Error("Couldn’t add the task. Close other Based windows and reload.");
-      firstDays.update({ task: { id: value, at }, prepareRun: undefined, preparedAt: undefined, doneAt: undefined });
+      firstDays.update({ task: { id: value, at, day: isoDay(at) }, preparedAt: undefined });
       write("");
     });
   };
-  // Der eigene gescheiterte oder zurückgenommene Lauf wird wiederholt, sonst beginnt ein neuer.
-  const prepare = () => act("prepare", async () => {
-    if (run && !handed) return client.agents({ op: "retryRun", id: run.id, attempt: run.data.retryCount ?? 0 });
-    const { prepareTask } = await import("./prepareTask.js");
-    return prepareTask(client, taskID!, state.agents?.agents ?? [], (prepareRun) => {
-      if (firstDays.get()?.task?.id === taskID) firstDays.update({ prepareRun });
-    });
-  });
+  // Immer ein neuer Entwurf, auch nach einem gescheiterten: So wird nie ein fremder Auftrag wiederholt.
+  const prepare = () => act("prepare", async () => (await import("./prepareTask.js")).prepareTask(client, taskID!));
   const markDone = () => act("finish", async () => {
     const settled = onDone?.(taskID!);
     if (settled) await settled;
     else await complete();
     // Home fängt einen Fehler selbst ab: Erledigt ist erst, was die Aufgabe sagt. Keine Antwort: das nächste Lesen klärt es.
-    const saved = await client.agents<DueState | null | undefined>({ op: "taskState", rowID: taskID! }).catch(() => undefined);
-    if (saved === undefined) return;
-    setRead({ id: taskID!, task: saved });
+    const saved = await refresh().catch(() => undefined);
     if (saved && !saved.done) throw new Error(NOT_DONE);
   });
   const complete = async () => {
@@ -142,7 +133,6 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     if (!finished) offerUndo("Checklist hidden", async () => firstDays.update({ hidden: undefined }), { redo: async () => firstDays.update({ hidden: true }) });
   };
 
-  const planned = view.opensAt !== undefined;
   const rows: Record<FirstDaysStep, Omit<RowProps, "done" | "error">> = {
     setup: { title: "Set up Based" },
     plan: planned ? { title: "Plan one thing for tomorrow", detail: task?.title } : {
@@ -156,13 +146,15 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     prepare: {
       title: "Let Based prepare it",
       skipped: finished && !prepared && !handed,
-      detail: planned && prepared ? undefined : handed ? (run!.data.status === "needsYou" ? "Waiting for your answer under Needs you" : "Writing a draft into the task…")
-        : run?.data.status === "failed" ? "That did not work." : "Writes a first draft into the task from what is in your workspace.",
+      detail: planned && prepared ? undefined : other ? "An agent is already working on this task."
+        : handed ? (run!.data.status === "needsYou" ? "Waiting for your answer under Needs you" : "Writing a draft into the task…")
+        : failed ? "That did not work." : "Writes a first draft into the task from what is in your workspace.",
       aside: !planned || finished ? undefined
         : run?.data.status === "needsYou" ? undefined // beantwortet wird die Frage direkt über der Liste (NeedsYouRows)
         : prepared || handed ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />)
-        : run?.data.status === "failed" ? <>
-          <BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: run.id })} />
+        : other ? <BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: other.id })} />
+        : failed ? <>
+          <BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: run!.id })} />
           {ready ? <BasedButton label="Try again" busy={busy === "prepare"} onClick={() => void prepare()} /> : null}
         </>
         : ready ? <BasedButton label="Prepare it" busy={busy === "prepare"} onClick={() => void prepare()} />
@@ -179,8 +171,9 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     },
   };
 
-  // Die Grenze gilt auch, wenn das Fenster über Mitternacht offen bleibt.
-  if (!firstDaysShown(mark, now)) return null;
+  // Die Grenze gilt auch, wenn das Fenster über Mitternacht offen bleibt. Ob eine verschobene Aufgabe die Liste länger
+  // hält, sagt erst ihr Stand; bis er da ist, bleibt nach der gewöhnlichen Frist nichts zu sehen.
+  if (now >= view.end) return null;
   return <section ref={root} className="first-days" aria-labelledby="first-days-title" data-testid="first-days">
     <header className="first-days-head">
       <h2 id="first-days-title" className="t-heading">{finished ? "All done" : "Your first two days"}</h2>

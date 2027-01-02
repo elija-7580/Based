@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { firstDays, firstDaysDue, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark } from "./firstDays.js";
+import { FIRST_DAYS_LIMIT, firstDays, firstDaysDue, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark } from "./firstDays.js";
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime();
 const MON = at(4, 18), TUE = at(5);
@@ -13,7 +13,7 @@ const done = (v: ReturnType<typeof view>) => v.steps.filter((s) => s.done).map((
 describe("firstDaysView", () => {
   it("nach dem Einstieg ist der erste Schritt getan, ohne KI fehlt „prepare“", () => {
     const fresh = { mark: { startedAt: MON }, task: undefined };
-    expect(view(fresh)).toEqual({ steps: [{ id: "setup", done: true }, { id: "plan", done: false }, { id: "prepare", done: false }, { id: "finish", done: false }], done: 1, open: false });
+    expect(view(fresh)).toEqual({ steps: [{ id: "setup", done: true }, { id: "plan", done: false }, { id: "prepare", done: false }, { id: "finish", done: false }], done: 1, open: false, end: at(18) });
     expect(view({ ...fresh, ai: false }).steps.map((s) => s.id)).toEqual(["setup", "plan", "finish"]);
   });
 
@@ -45,12 +45,26 @@ describe("firstDaysView", () => {
     expect(done(view({ task: early, mark: { ...mark, preparedAt: MON } }))).toEqual(["setup"]);
   });
 
-  it("am ersten Tag erledigt und am zweiten nur bearbeitet: der festgehaltene Tag zählt, nicht die letzte Änderung", () => {
+  it("am ersten Tag erledigt und am zweiten nur bearbeitet: der gesehene Tag zählt, nicht die letzte Änderung", () => {
     const edited = { ...open, title: "Agenda (final)", done: true, changedMs: at(5, 10) };
-    expect(view({ now: at(5, 11), task: edited, mark: { ...mark, doneAt: at(4, 20) } })).toMatchObject({ again: "early", done: 1 });
-    expect(view({ now: at(6, 11), task: { ...edited, changedMs: at(6, 10) }, mark: { ...mark, doneAt: at(5, 8) } }).again).toBeUndefined();
-    // Ein gespeicherter Stand von früher kennt den Tag nicht: dann bleibt es bei der letzten Änderung.
+    expect(view({ now: at(5, 11), task: edited, doneAt: at(4, 20) })).toMatchObject({ again: "early", done: 1 });
+    expect(view({ now: at(6, 11), task: { ...edited, changedMs: at(6, 10) }, doneAt: at(5, 8) }).again).toBeUndefined();
+    // Nach einem Neuladen ist der Tag nicht mehr bekannt: dann zählt die letzte Änderung.
     expect(done(view({ now: at(5, 11), task: edited }))).toEqual(["setup", "plan", "finish"]);
+  });
+
+  it("nach einem Wechsel der Zeitzone zählt weiter der Kalendertag, an dem geplant wurde", () => {
+    const zone = process.env.TZ;
+    try {
+      process.env.TZ = "Europe/Vienna";
+      const planned = new Date(2027, 0, 5, 1).getTime();
+      const there = { startedAt: planned, task: { id: "T", at: planned, day: "2027-01-05" } };
+      process.env.TZ = "America/New_York"; // dort war es noch der 4.
+      expect(view({ mark: there, now: planned, task: undefined }).opensAt).toBe(at(6));
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   it("verschobenes Datum gilt; nach vorn auf heute oder ohne Datum bleibt es bei morgen", () => {
@@ -73,6 +87,15 @@ describe("firstDays", () => {
     expect(firstDaysOn()).toBe(true);
     expect(firstDays.start(Date.now())).toBe(true);
     expect(firstDaysDue()).toBe(true);
+  });
+
+  it("fertig: ohne KI lädt die Startseite die Liste nicht mehr, im offenen Fenster bleibt „All done“ stehen", () => {
+    firstDays.start(Date.now());
+    expect(firstDaysDue()).toBe(true);
+    firstDays.update({ finishedAt: Date.now() });
+    expect(firstDaysDue()).toBe(true);
+    firstDays._reset(); // neu geladen
+    expect(firstDaysDue()).toBe(false);
   });
 
   it("wer Based schon länger benutzt, hat keinen Merker und bekommt keine Liste", () => {
@@ -109,6 +132,15 @@ describe("firstDays", () => {
     expect(firstDaysShown(firstDays.get(), MON)).toBe(false);
     firstDays.update({ hidden: undefined });
     expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON } });
+  });
+
+  it("merkt sich den Planungstag; ein unlesbarer Tag fällt auf den Zeitpunkt zurück", () => {
+    firstDays.set({ startedAt: MON, task: { id: "T", at: MON, day: "2027-01-04" } });
+    firstDays._reset();
+    expect(firstDays.get()?.task).toEqual({ id: "T", at: MON, day: "2027-01-04" });
+    kept.set("based.firstDays", JSON.stringify({ startedAt: MON, task: { id: "T", at: MON, day: "gestern" } }));
+    firstDays._reset();
+    expect(firstDays.get()?.task).toEqual({ id: "T", at: MON });
   });
 
   it("wechselt nur den Wegweiser und behält die geplante Aufgabe auch bei unbekannter Auswahl", () => {
@@ -150,18 +182,28 @@ describe("firstDays", () => {
   });
 
   it("bleibt bis zum Ende des Tages, für den zuletzt geplant wurde", () => {
-    const late: FirstDaysMark = { startedAt: at(1, 12), task: { id: "T", at: at(14, 18) } };
-    expect(firstDaysShown(late, at(15, 23, 59))).toBe(true);
-    expect(firstDaysShown(late, at(16))).toBe(false);
-    expect(firstDaysShown({ ...late, task: { id: "T", at: at(2) } }, at(15))).toBe(false);
+    const task = { ...open, dueMs: at(15) };
+    const end = (plannedAt: number, now: number, state: typeof task | null = task) => view({ mark: { startedAt: at(1, 12), task: { id: "T", at: plannedAt } }, now, task: state }).end;
+    expect(end(at(14, 18), at(15, 9))).toBe(at(16));
+    expect(end(at(14, 18), at(15, 9), null)).toBe(at(16));
+    expect(end(at(2), at(15, 9), { ...task, dueMs: at(3) })).toBe(at(15));
   });
 
-  it("eine zurückgestellte Uhr verlängert sie nicht über 14 Tage hinaus: was in der Zukunft liegt, beginnt jetzt", () => {
-    firstDays.set({ startedAt: at(400), task: { id: "T", at: at(401) }, doneAt: at(402) });
+  it("verschoben gilt der neue Tag, höchstens bis zur Obergrenze; eine erledigte oder gelöschte Aufgabe verlängert nicht", () => {
+    const end = (task: Parameters<typeof view>[0]) => view({ mark: { startedAt: at(1, 12), task: { id: "T", at: at(2) } }, now: at(14), ...task }).end;
+    expect(end({ task: { ...open, dueMs: at(20, 9) } })).toBe(at(21));
+    expect(end({ task: { ...open, dueMs: at(50) } })).toBe(at(1 + FIRST_DAYS_LIMIT));
+    expect(end({ task: { ...open, dueMs: at(20), done: true, changedMs: at(2, 1) } })).toBe(at(15));
+    expect(end({ task: null })).toBe(at(15));
+    expect(firstDaysShown({ startedAt: at(1, 12), task: { id: "T", at: at(28) } }, at(1 + FIRST_DAYS_LIMIT))).toBe(false);
+  });
+
+  it("eine zurückgestellte Uhr verlängert sie nicht: was in der Zukunft liegt, beginnt jetzt", () => {
+    firstDays.set({ startedAt: at(400), task: { id: "T", at: at(401), day: "2028-02-05" } });
     firstDays.trim(MON);
     firstDays._reset();
-    expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON }, doneAt: MON });
-    expect(firstDaysShown(firstDays.get(), at(18))).toBe(false);
+    expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON, day: "2027-01-04" } });
+    expect(view({ mark: firstDays.get()!, task: undefined }).end).toBe(at(18));
     // Sonst bleibt alles, wie es war.
     const was = firstDays.get();
     firstDays.trim(TUE);

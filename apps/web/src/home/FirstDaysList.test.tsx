@@ -3,9 +3,9 @@
 // @vitest-environment jsdom
 import { dayStart, type DueState } from "@based/brain/home";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mount, settle } from "../shell/testDom.js";
+import { later, mount, settle } from "../shell/testDom.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { firstDays } from "./firstDays.js";
+import { firstDays, type FirstDaysMark } from "./firstDays.js";
 import { FirstDays } from "./FirstDaysList.js";
 
 const guest = vi.hoisted(() => ({ on: false }));
@@ -50,8 +50,8 @@ const idle = { ready: true, status: { state: "idle" } } as unknown as ShellState
 function nextDay(task: DueState, { ai = false, onDone }: { ai?: boolean; onDone?: () => Promise<unknown> } = {}) {
   const now = Date.now(), before = dayStart(now, -1) + 12 * 3_600_000;
   firstDays.set({ startedAt: before, task: { id: "T", at: before } });
-  const client = { agents: async () => ({ ...task }) } as unknown as StoreClient;
-  const node = () => <FirstDays client={client} ai={ai} ready state={idle} onOpenPage={vi.fn()} onNavigate={vi.fn()} {...(onDone ? { onDone } : {})} />;
+  const store = { agents: async () => ({ ...task }) } as unknown as StoreClient;
+  const node = (news: object = {}, client = store) => <FirstDays client={client} ai={ai} ready state={{ ...idle, ...news }} onOpenPage={vi.fn()} onNavigate={vi.fn()} {...(onDone ? { onDone } : {})} />;
   return { before, open: () => mount(node()), node };
 }
 const title = (view: ReturnType<typeof mount>) => view.host.querySelector("h2")?.textContent;
@@ -81,30 +81,116 @@ it("bestätigtes Abhaken schließt die Liste ab", async () => {
   view.press("Mark done");
   await settle();
   expect(title(view)).toBe("All done");
-  expect(firstDays.get()).toMatchObject({ finishedAt: expect.any(Number), doneAt: expect.any(Number) });
+  expect(firstDays.get()).toMatchObject({ finishedAt: expect.any(Number) });
   view.unmount();
 });
 
-it("hält fest, wann sie die Aufgabe zuerst erledigt sah, und vergisst es, sobald sie wieder offen ist", async () => {
+it("am ersten Tag erledigt und am zweiten nur umbenannt: im offenen Fenster bleibt es beim ersten Tag", async () => {
+  const task = { title: "Agenda", done: true, changedMs: 0 };
+  const day = nextDay(task);
+  task.changedMs = day.before + 60_000;
+  const view = day.open();
+  await settle();
+  expect(view.text()).toContain("That one is done already. What comes next?");
+  Object.assign(task, { title: "Agenda (final)", changedMs: Date.now() });
+  view.render(day.node({ titles: {} }));
+  await settle();
+  expect(view.text()).toContain("That one is done already. What comes next?");
+  expect(firstDays.get()?.finishedAt).toBeUndefined();
+  view.unmount();
+});
+
+it.each([["nach dem Neuladen", true], ["im offenen Fenster", false]])("am ersten Tag erledigt, wieder geöffnet und am zweiten erneut erledigt: die letzte Erledigung zählt (%s)", async (_wo, reload) => {
   const task = { title: "Agenda", done: true, changedMs: 0 };
   const day = nextDay(task);
   task.changedMs = day.before + 60_000;
   let view = day.open();
   await settle();
-  expect(firstDays.get()?.doneAt).toBe(day.before + 60_000);
-  // Am zweiten Tag nur den Titel geändert
-  Object.assign(task, { title: "Agenda (final)", changedMs: Date.now() });
-  view.unmount();
-  firstDays._reset();
-  view = day.open();
+  expect(title(view)).toBe("Your first two days");
+  // Dazwischen war sie offen, die Liste hat davon nichts gesehen.
+  task.changedMs = Date.now();
+  if (reload) {
+    view.unmount();
+    firstDays._reset();
+    view = day.open();
+  } else view.render(day.node({ titles: {} }));
   await settle();
-  expect(view.text()).toContain("That one is done already. What comes next?");
-  expect(firstDays.get()?.finishedAt).toBeUndefined();
+  expect(title(view)).toBe("All done");
   view.unmount();
-  task.done = false;
-  view = day.open();
+});
+
+const noon = (day: number) => new Date(2027, 0, day, 12).getTime();
+/** Die Liste zu einem festen Zeitpunkt, mit dem Stand, den der Store nennt. */
+async function listAt(now: number, mark: FirstDaysMark, task: DueState | null) {
+  vi.useFakeTimers({ now, toFake: ["Date"] });
+  firstDays.set(mark);
+  const view = mount(<FirstDays client={{ agents: async () => task } as unknown as StoreClient} state={idle} ai={false} onOpenPage={vi.fn()} onNavigate={vi.fn()} />);
   await settle();
-  expect(firstDays.get()?.doneAt).toBeUndefined();
+  try {
+    return { title: title(view), markDone: !!view.button("Mark done") };
+  } finally { view.unmount(); }
+}
+
+it("am letzten Tag auf den nächsten verschoben: die Liste bleibt bis zum Ende des neuen Tages", async () => {
+  const mark = { startedAt: noon(2), task: { id: "T", at: noon(3) } };
+  const moved = { title: "Agenda", done: false, changedMs: noon(15), dueMs: dayStart(noon(16)) };
+  expect(await listAt(noon(16), mark, moved)).toEqual({ title: "Your first two days", markDone: true });
+  expect((await listAt(noon(17), mark, moved)).title).toBeUndefined();
+  expect((await listAt(noon(16), mark, { ...moved, dueMs: dayStart(noon(4)) })).title).toBeUndefined();
+});
+
+it("weder neu Planen noch Verschieben hält die Liste über vier Wochen hinaus", async () => {
+  const task = { title: "Agenda", done: false, changedMs: noon(28), dueMs: dayStart(noon(60)) };
+  const mark = { startedAt: noon(2), task: { id: "T", at: noon(28) } };
+  expect((await listAt(noon(29), mark, task)).title).toBe("Your first two days");
+  expect((await listAt(noon(30), { ...mark, task: { id: "T", at: noon(29) } }, null)).title).toBeUndefined();
+  expect((await listAt(noon(30), { ...mark, task: { id: "T", at: noon(29) } }, { ...task, dueMs: dayStart(noon(30)) })).title).toBeUndefined();
+});
+
+it("antwortet der Store langsamer als der Takt, kommt die Antwort trotzdem an, und es läuft nur eine Frage zugleich", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const pass = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    for (let i = 0; i < 20; i++) await new Promise<void>((r) => setImmediate(r));
+  };
+  const before = dayStart(Date.now(), -1) + 12 * 3_600_000;
+  firstDays.set({ startedAt: before, task: { id: "T", at: before } });
+  const asked: ReturnType<typeof later<DueState>>[] = [];
+  const client = { agents: () => { const one = later<DueState>(); asked.push(one); return one.promise; } } as unknown as StoreClient;
+  const view = mount(<FirstDays client={client} state={idle} ai={false} onOpenPage={vi.fn()} onNavigate={vi.fn()} />);
+  const step = () => view.host.querySelector("[data-step=plan]")?.textContent;
+  await pass(7000);
+  expect(asked).toHaveLength(1);
+  asked[0]!.resolve({ title: "Agenda", done: false, changedMs: 1 });
+  await pass(100);
+  expect(step()).toContain("Agenda");
+  // Die nächste Frage kommt erst nach der Antwort, und dann auch von selbst.
+  expect(asked).toHaveLength(1);
+  await pass(2500);
+  expect(asked).toHaveLength(2);
+  asked[1]!.resolve({ title: "Agenda (final)", done: false, changedMs: 2 });
+  await pass(100);
+  expect(step()).toContain("Agenda (final)");
+  view.unmount();
+  await pass(5000);
+  expect(asked).toHaveLength(2);
+});
+
+it("eine Änderung während einer laufenden Frage wird gleich danach nachgelesen", async () => {
+  const day = nextDay({ title: "Agenda", done: false, changedMs: 1 });
+  const asked: ReturnType<typeof later<DueState>>[] = [];
+  const client = { agents: () => { const one = later<DueState>(); asked.push(one); return one.promise; } } as unknown as StoreClient;
+  const view = mount(day.node({}, client));
+  await settle();
+  view.render(day.node({ titles: {} }, client));
+  await settle();
+  expect(asked).toHaveLength(1);
+  asked[0]!.resolve({ title: "Agenda", done: false, changedMs: 1 });
+  await settle();
+  expect(asked).toHaveLength(2);
+  asked[1]!.resolve({ title: "Agenda (final)", done: false, changedMs: 2 });
+  await settle();
+  expect(view.text()).toContain("Agenda (final)");
   view.unmount();
 });
 

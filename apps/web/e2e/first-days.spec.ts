@@ -209,7 +209,7 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     await scripted(page, { text: "Draft: goals, open points, next steps." });
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
     // Mit Undo zurückgenommen, geht es noch einmal
-    await expect(page.getByText("Assigned to Main agent")).toBeVisible();
+    await expect(page.getByText("Preparing the task")).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).last().click();
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
     await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
@@ -217,8 +217,9 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     const id = await taskID(page);
     await nextDay(page);
     await page.evaluate(() => {
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number } };
+      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number; day?: string } };
       m.task.at = Date.now();
+      delete m.task.day; // ohne Tag gilt der von `at`
       localStorage.setItem("based.firstDays", JSON.stringify(m));
     });
     await page.reload();
@@ -241,8 +242,9 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     await expect(step(page, "plan")).toContainText("Call the printer");
     // Tags darauf außerhalb der Liste erledigt, ohne den Agenten: fertig, der ausgelassene Schritt bleibt ohne Haken
     await page.evaluate((at) => {
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number } };
+      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as { task: { at: number; day?: string } };
       m.task.at = at;
+      delete m.task.day;
       localStorage.setItem("based.firstDays", JSON.stringify(m));
     }, inDays(-1).getTime());
     await page.reload();
@@ -283,15 +285,12 @@ test("fragt der Agent zurück, steht die Frage darüber und der Schritt gilt nic
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await plan(page);
-    // Als hätte „Prepare it“ diesen Lauf gestartet: Die Liste kennt nur den, den sie sich gemerkt hat.
+    // Als hätte „Prepare it“ diesen Lauf gestartet: Daran, dass er nur vorbereitet, erkennt ihn der Schritt.
     await page.evaluate(async (row) => {
-      const run = await (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
-        kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row,
+      await (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
+        kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row, assignee: "prepare:00000000-0000-4000-8000-0000000a6e17",
         approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
-      } }) as { id: string };
-      const m = JSON.parse(localStorage.getItem("based.firstDays")!) as Record<string, unknown>;
-      localStorage.setItem("based.firstDays", JSON.stringify({ ...m, prepareRun: run.id }));
-      dispatchEvent(new StorageEvent("storage", { key: "based.firstDays" }));
+      } });
     }, await taskID(page));
     await expect(step(page, "prepare")).toContainText("Waiting for your answer under Needs you");
     expect(await doneSteps(page)).toEqual(["setup", "plan"]);

@@ -251,6 +251,8 @@ export interface DueState {
   changedMs: number;
   /** Fälligkeit (ms seit 1970); fehlt ohne Datum. */
   dueMs?: number;
+  /** Ein vorbereiteter Entwurf steht in der Aufgabe (`taskDraft`, von `taskState` ergänzt). */
+  draft?: true;
 }
 
 /** Eine einzelne Aufgabe, auch wenn sie erledigt ist (`dueItems` kennt nur offene). `null`: gelöscht, im Papierkorb oder keine Aufgabe. */
