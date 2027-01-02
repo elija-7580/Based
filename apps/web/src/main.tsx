@@ -3,7 +3,7 @@ import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
 import { ObjectActions } from "./components/ObjectActionsHost.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
-import { copyText } from "./shell/copyText.js";
+import { offerUnsent } from "./shell/guestUnsent.js";
 import "./startStyles.js";
 // BSD-153: Start der Web-Shell. Der Store läuft in einem Dedicated Worker (SQLite-WASM auf OPFS); die UI spricht mit
 // ihm über StoreClient. Mehrere Browser-Tabs: nur ein Tab startet den Worker, die anderen reden über ihn
@@ -81,13 +81,13 @@ import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } fro
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload, reloadWhenBack } from "./shell/chunkReload.js";
-import { installSafeReload } from "./shell/safeReload.js";
+import { installSafeReload, isLeaving, leaveNow, wouldLose } from "./shell/safeReload.js";
 import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
 import { openCells, restoreCells } from "./shell/cellDrafts.js";
-import { draftsKept, noRoom, takeDrafts } from "./shell/draftsOnDevice.js";
-import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
+import { draftsAtRisk, draftsKept, takeDrafts } from "./shell/draftsOnDevice.js";
+import { anyDirtyDraft, confirmLeave, dirtyDraft, flushUnwritten, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
@@ -318,7 +318,7 @@ function start(guest: GuestBoot | undefined) {
     ...browserLinkOptions(channel),
     lockName: channel,
     onWait: noteBootWait,
-    ...(isTauri() || nativePort() || appShellPort() ? {} : { onUnloaded: () => reloadWhenBack(() => unsaved() > 0) }),
+    ...(isTauri() || nativePort() || appShellPort() ? {} : { onUnloaded: () => reloadWhenBack(() => unsaved() > 0 || draftsAtRisk()) }),
     startStore(attempt) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
@@ -372,12 +372,10 @@ function start(guest: GuestBoot | undefined) {
    * Der Zugang hat sich geändert, der Tab lädt neu, und mit ihm geht der Speicher des Gastes. Was der Server bis dahin
    * nicht angenommen hat, bietet der Tab vorher zum Kopieren an.
    */
-  let leaving = false, asking = false;
+  let asking = false;
   const leaveChanged = async (go: () => void) => {
-    const text = await client.unsentText();
-    if (text && await askUser("Your access changed before it reached the server. Copy it to keep it.", { title: "Some of your text wasn’t sent", okLabel: "Copy text", cancelLabel: "Don’t copy" })) await copyText(text);
-    leaving = true;
-    go();
+    await offerUnsent(await client.unsentText());
+    leaveNow(go);
   };
   const revocation = guest ? watchGuestRevocation(guest.config, () => {
     if (signedOutHere(guest.config.secret)) return leaveGuest();
@@ -417,30 +415,30 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
-  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
+  const unsaved = () => isLeaving() || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
-    if (leaving || guest || !memoryAlertsAllowed()) return false;
+    if (isLeaving() || guest || !memoryAlertsAllowed()) return false;
     const { status } = client.getState();
     return onlyInWindow(storageAlertKind(status, workspaceMark.get(), !!syncConfig.get()?.url || syncConfig.unread()), status);
   };
   // #978: Entwürfe in jeder Ansicht klären und schreiben, was noch unterwegs ist: vor dem Neuladen und dem Wechsel gleich.
   const settling = {
     confirm: () => confirmLeave(undefined, undefined, history.tabs.map(tab => tab.id)),
-    flush: () => Promise.all([client.settled(), draftsKept(), syncConfig.flush()]),
+    flush: () => Promise.all([client.settled(), draftsKept(), flushUnwritten(), syncConfig.flush()]),
   };
-  installSafeReload({ ...settling, onlyHere, unsaved: () => !!(unsaved() || noRoom.size), leave: () => { leaving = true; } });
+  installSafeReload({ ...settling, onlyHere, unsaved: () => !!(unsaved() || draftsAtRisk()) });
   if (!guest && !isTauri() && !nativePort() && !appShellPort() && !isPageWindow() && navigator.locks) {
     installWorkspaceSwitch({
       ...settling,
       otherTabs: async () => !!(await navigator.locks.query()).pending?.some(lock => lock.name === channel),
-      blocked: () => !!(unsaved() || noRoom.size || !client.getState().status.persistent || onlyHere()),
+      blocked: () => !!(unsaved() || draftsAtRisk() || !client.getState().status.persistent || onlyHere()),
       notice: message => client.showNotice(message),
       open: slot => location.assign(workspaceAddress(location.pathname, slot)),
     });
   }
   installUnloadGuard(window, () => unsaved() + (onlyHere() ? 1 : 0));
-  installChunkReload(() => unsaved() > 0 || onlyHere());
+  installChunkReload(wouldLose);
   installSelectAll(window);
   connectEditor(client);
   connectSlotParts(client);

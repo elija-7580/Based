@@ -5,30 +5,31 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { tryAgain, type ChunkReloadHost } from "./chunkReload.js";
 import { prompts } from "./prompts.js";
-import { installSafeReload, safeReload, type ReloadGuard } from "./safeReload.js";
+import { installSafeReload, isLeaving, leaveNow, safeReload, wouldLose, type ReloadGuard } from "./safeReload.js";
+import { installUnloadGuard } from "./unloadGuard.js";
 import { later } from "./testDom.js";
 
 let order: string[];
-const reload = () => void order.push("reload");
+/** `beforeunload` kommt erst danach; bis dahin gilt die Freigabe. */
+const reload = () => void order.push(isLeaving() ? "reload" : "reload without release");
 function guard(over: Partial<ReloadGuard> = {}): void {
   installSafeReload({
     confirm: async () => { order.push("confirm"); return true; },
     flush: async () => { order.push("flush"); },
     onlyHere: () => false,
     unsaved: () => false,
-    leave: () => void order.push("leave"),
     ...over,
   });
 }
 const question = async () => { await vi.waitFor(() => expect(prompts.current()).toBeDefined()); return prompts.current()!; };
 
 beforeEach(() => { order = []; });
-afterEach(() => { vi.useRealTimers(); while (prompts.current()) prompts.settle(prompts.current()!.id, false); });
+afterEach(() => { dispatchEvent(new Event("beforeunload")); vi.useRealTimers(); while (prompts.current()) prompts.settle(prompts.current()!.id, false); });
 
 test("with nothing open it reloads without asking, after everything is written", async () => {
   guard();
   await safeReload({ reload });
-  expect(order).toEqual(["confirm", "flush", "leave", "reload"]);
+  expect(order).toEqual(["confirm", "flush", "reload"]);
   expect(prompts.current()).toBeUndefined();
 });
 
@@ -58,7 +59,7 @@ test("content that is only in this window: says so, offers the export, and Cance
   const third = safeReload({ reload, onExport });
   prompts.settle((await question()).id, "alt");
   await third;
-  expect(order.slice(-2)).toEqual(["leave", "reload"]);
+  expect(order.at(-1)).toBe("reload");
   expect(onExport).toHaveBeenCalledOnce();
 });
 
@@ -83,7 +84,7 @@ test("a store that never answers does not hold anyone: after the limit it asks",
   expect(order).not.toContain("reload");
   prompts.settle(prompts.current()!.id, true);
   await done;
-  expect(order.slice(-2)).toEqual(["leave", "reload"]);
+  expect(order.at(-1)).toBe("reload");
 });
 
 test("a failed write asks too, instead of reloading or getting stuck", async () => {
@@ -121,4 +122,69 @@ test("“Try again” on the error page takes the same way, and stays while the 
   guard();
   await tryAgain(host);
   expect(order.at(-1)).toBe("reload");
+});
+
+test("the release counts for one attempt: another handler that keeps the window open gets every warning back", async () => {
+  let open = true;
+  guard({ unsaved: () => open && !isLeaving() });
+  const off = installUnloadGuard(window, () => (open && !isLeaving() ? 1 : 0));
+  const asks = () => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  // Eine laufende Sprachnotiz: Sie meldet sich erst nach dem Start an, und der Nutzer bleibt.
+  const recording = (e: globalThis.Event) => e.preventDefault();
+  addEventListener("beforeunload", recording);
+  try {
+    expect(asks()).toBe(true);
+    const done = safeReload({ reload });
+    prompts.settle((await question()).id, true);
+    await done;
+    expect(isLeaving()).toBe(true);
+    expect(asks()).toBe(true);
+    removeEventListener("beforeunload", recording);
+    expect(isLeaving()).toBe(false);
+    expect(asks()).toBe(true);
+    const again = safeReload({ reload });
+    expect((await question()).text).toContain("aren’t saved yet");
+    prompts.settle(prompts.current()!.id, true);
+    await again;
+    // Ohne den anderen stört in diesem einen Versuch niemand mehr.
+    expect(asks()).toBe(false);
+  } finally { open = false; removeEventListener("beforeunload", recording); off(); }
+});
+
+test("the release also ends when reloading throws or nothing happens at all", async () => {
+  expect(() => leaveNow(() => { throw new Error("blocked"); })).toThrow("blocked");
+  expect(isLeaving()).toBe(false);
+  vi.useFakeTimers();
+  leaveNow(() => undefined);
+  expect(isLeaving()).toBe(true);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(isLeaving()).toBe(false);
+});
+
+test.each([
+  ["is refused", async () => { throw new Error("disk full"); }],
+  ["never ends", () => new Promise<never>(() => {})],
+])("writing that %s asks even when nothing else looks unsaved", async (_how, flush) => {
+  vi.useFakeTimers();
+  guard({ flush });
+  const done = safeReload({ reload });
+  await vi.advanceTimersByTimeAsync(10_100);
+  expect(order).not.toContain("reload");
+  expect(prompts.current()?.text).toContain("aren’t saved yet");
+  prompts.settle(prompts.current()!.id, false);
+  await done;
+  expect(order).not.toContain("reload");
+});
+
+test("the button and the automatic reload judge by the same things", async () => {
+  guard();
+  expect(await wouldLose()).toBe(false);
+  for (const over of [{ unsaved: () => true }, { onlyHere: () => true }, { flush: async () => { throw new Error("no room"); } }]) {
+    guard(over);
+    expect(await wouldLose()).toBe(true);
+  }
+  // Erst schreiben, dann urteilen: Was eben noch unterwegs war, hält niemanden auf.
+  let writing = true;
+  guard({ flush: async () => { writing = false; }, unsaved: () => writing });
+  expect(await wouldLose()).toBe(false);
 });

@@ -209,6 +209,21 @@ it("no room left in the tab: the newest text is still there after a reload, also
   now.mockRestore();
 });
 
+it("a sent or discarded draft the tab could not clear is nothing to lose; a text without room is", async () => {
+  const a = await open();
+  await a.write("home", "first words");
+  const { draftsAtRisk } = await import("./draftsOnDevice.js");
+  const locked = () => { throw new DOMException("", "SecurityError"); };
+  const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(locked);
+  expect(await a.at((d) => { d("home").write(""); return [d("home").read(), draftsAtRisk()]; })).toEqual(["", false]);
+  remove.mockRestore();
+  const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(locked);
+  const { composerDraft } = await import("./composerDraft.js");
+  composerDraft("idea").write("no room for this");
+  expect(draftsAtRisk()).toBe(true);
+  set.mockRestore();
+});
+
 // Die Handy-Apps: Mit der App endet der Tab. Was in localStorage steht, kommt nach einem Absturz womöglich älter zurück.
 const NOTE = "phone-inbox", old = { note: "based:unsent-note:one", chat: 'based:unsent:one:["chat","c"]' };
 const before = (state: Record<string, string>) => { localStorage.clear(); device("one"); for (const [k, v] of Object.entries(state)) localStorage.setItem(k, v); };

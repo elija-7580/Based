@@ -41,7 +41,10 @@ export function browserChunkHost(): ChunkReloadHost {
   };
 }
 
-export function installChunkReload(unsaved: () => boolean, host: ChunkReloadHost = browserChunkHost()): void {
+/** Ginge beim Neuladen etwas verloren? Darf vorher schreiben, was noch unterwegs ist. */
+type Unsaved = () => boolean | Promise<boolean>;
+
+export function installChunkReload(unsaved: Unsaved, host: ChunkReloadHost = browserChunkHost()): void {
   let checking = false;
   host.addEventListener("vite:preloadError", () => {
     if (checking) return;
@@ -51,12 +54,12 @@ export function installChunkReload(unsaved: () => boolean, host: ChunkReloadHost
   async function check(): Promise<void> {
     const entry = host.entry();
     const storage = host.storage();
-    if (!entry || !storage || unsaved()) return;
+    if (!entry || !storage || await unsaved()) return;
     if (host.now() - Number(storage.getItem(KEY) ?? 0) < PAUSE_MS) return;
     await host.settle();
     const html = await host.fetchIndex();
     // Offline, Anmeldeseite davor oder dieselbe Fassung: Neuladen brächte nichts.
-    if (!html || !/\/index-[^"']+\.js/.test(html) || html.includes(entry) || unsaved()) return;
+    if (!html || !/\/index-[^"']+\.js/.test(html) || html.includes(entry) || await unsaved()) return;
     storage.setItem(KEY, String(host.now()));
     host.reload();
   }

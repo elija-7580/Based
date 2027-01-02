@@ -49,7 +49,8 @@ export function StorageAlert({ client, status, onNavigate, onImport }: { client:
           {kind === "gone" || kind === "memory" || status.canUndo ? <BasedButton label="Export…" variant="secondary" onClick={() => setExporting(true)} /> : null}
           {kind === "full" || kind === "unopened" ? <BasedButton label="Reload" variant="secondary" busy={reloading} onClick={reload} /> : null}
         </>} />
-      {exporting ? <ExportDialog client={client} onClose={() => setExporting(false)} /> : null}
+      {/* Nur das Archiv nimmt alles mit und lässt sich ganz wieder einlesen; Markdown ließe zum Beispiel Termine hier. */}
+      {exporting ? <ExportDialog client={client} preset="archive" onClose={() => setExporting(false)} /> : null}
     </div>
   );
 }

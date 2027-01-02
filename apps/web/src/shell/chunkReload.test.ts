@@ -6,7 +6,7 @@ import { installChunkReload, reloadWhenBack, type ChunkReloadHost } from "./chun
 
 const page = (hash: string) => `<script type="module" crossorigin src="/assets/index-${hash}.js"></script>`;
 
-function setup(over: Partial<ChunkReloadHost> = {}, unsaved = () => false) {
+function setup(over: Partial<ChunkReloadHost> = {}, unsaved: () => boolean | Promise<boolean> = () => false) {
   const kept = new Map<string, string>();
   let fire = () => {};
   let now = 1_000_000;
@@ -48,6 +48,20 @@ test("Ungespeichertes geht vor, auch wenn es während der Prüfung entsteht", as
   expect(before.reload).not.toHaveBeenCalled();
   let dirty = false;
   const during = setup({ fetchIndex: () => { dirty = true; return Promise.resolve(page("neu")); } }, () => dirty);
+  await during.fail();
+  expect(during.reload).not.toHaveBeenCalled();
+});
+
+test("was noch geschrieben wird, wartet das Nachladen ab; bleibt danach etwas offen, lädt es nicht", async () => {
+  const written = setup({}, async () => false);
+  await written.fail();
+  expect(written.reload).toHaveBeenCalledOnce();
+  const open = setup({}, async () => true);
+  await open.fail();
+  expect(open.reload).not.toHaveBeenCalled();
+  // Die Eingabe entsteht, während der Server antwortet.
+  let typed = false;
+  const during = setup({ fetchIndex: () => { typed = true; return Promise.resolve(page("neu")); } }, async () => typed);
   await during.fail();
   expect(during.reload).not.toHaveBeenCalled();
 });

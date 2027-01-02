@@ -374,7 +374,7 @@ Entwicklungsbranch · Bei einer unerwarteten Identität an derselben Serveradres
 
 Ist die Platte des Geräts voll, bleibt Getipptes auch bei gemeinsam offenen Seiten erhalten und wird gespeichert, sobald Platz ist. Wird die App vorher hart beendet, kann es fehlen. [Code](../../apps/web/src/worker/host.ts) · [Dauertest](../../apps/web/src/worker/live-text-soak.test.ts) · [Einzelfälle](../../apps/web/src/worker/store-safety.test.ts)
 
-„Reload“ in einem Hinweis und die Umstellung der Spalten klären zuerst offene Entwürfe und warten, bis alles geschrieben ist. Steht der Inhalt nur in diesem Fenster, sagt die Rückfrage das und bietet den Export an. [Code](../../apps/web/src/shell/safeReload.ts) · [Einzelfälle](../../apps/web/src/shell/safeReload.test.ts) · [Browserfälle](../../apps/web/e2e/storage-loss.spec.ts)
+„Reload“ in einem Hinweis und die Umstellung der Spalten klären zuerst offene Entwürfe und abgelehnte Titel und warten dann auf das Schreiben, höchstens etwa zehn Sekunden. Was bis dahin nicht gespeichert ist oder nur in diesem Fenster steht, nennt die Rückfrage, und sie bietet den Export als Based-Archiv an. Wer trotzdem neu lädt, verliert es. Nach einem Update lädt Based nur von selbst neu, wenn dabei nichts verloren geht. Nicht geschützt ist, was das Fenster ohne Based beendet (Absturz, Beenden erzwingen). In der Mac-App ist der Ablauf nur automatisiert mit nachgestellter App geprüft, die Handprüfung steht aus. [Code](../../apps/web/src/shell/safeReload.ts) · [Einzelfälle](../../apps/web/src/shell/safeReload.test.ts) · [Browserfälle](../../apps/web/e2e/storage-loss.spec.ts)
 
 Lokal arbeiten, Geräte koppeln, Änderungen und Anhänge abgleichen. Nach Unterbrechungen erneut verbinden und Sicherungen wiederherstellen.
 

@@ -369,7 +369,11 @@ export class StoreHost {
 
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
-    const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    // Liegt alles nur im Fenster, geht der Stand vor der Antwort hinaus: Wer auf sie wartet und dann neu lädt, weiß, was verloren ginge (#978).
+    const reply = (result: unknown) => {
+      if (this.ws?.persistent === false) this.postStatus();
+      this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    };
     const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e), ...(e instanceof EditSetAside ? { aside: e.aside } : {}) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });

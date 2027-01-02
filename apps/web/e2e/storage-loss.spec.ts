@@ -3,7 +3,7 @@
 // Browser räumen Speicher (volle Platte, „Websitedaten löschen“) oder geben keinen her. Based sagt dann, was los ist:
 // nie eine leere Willkommensseite ohne ein Wort, nie „Saved“, wenn nichts gespeichert wird.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fullShell } from "./full-shell.js";
@@ -125,12 +125,16 @@ for (const mac of [false, true]) {
     // Gespeichert ist der Termin hier nur in diesem Fenster: Das sagt die zweite Frage, und der Export steht daneben.
     await reload.click();
     await draft.getByRole("button", { name: "Save" }).click();
+    const lesson = page.getByTestId("calendar-screen").getByText("Piano lesson");
+    await expect(lesson.first()).toBeVisible();
     const only = page.getByRole("dialog", { name: "Reload without saving?" });
     await expect(only).toContainText("only in this window");
     await only.getByRole("button", { name: "Export…" }).click();
     const exporting = page.getByRole("dialog", { name: /^Export/ });
-    await expect(exporting).toBeVisible();
-    await exporting.getByRole("button", { name: "Cancel" }).click();
+    await expect(exporting.getByRole("radio", { name: /Based archive/ })).toBeChecked();
+    const [archive] = await Promise.all([page.waitForEvent("download"), exporting.getByRole("button", { name: "Export", exact: true }).click()]);
+    const rescued = readFileSync((await archive.path())!);
+    await exporting.getByRole("button", { name: "Done" }).click();
     await reload.click();
     await only.getByRole("button", { name: "Cancel" }).click();
     await expect(only).toBeHidden();
@@ -146,6 +150,19 @@ for (const mac of [false, true]) {
     await expect.poll(() => same().catch(() => true)).toBe(false);
     await expect(notice(page)).toHaveAttribute("data-kind", "full");
     expect(asked).toEqual([]);
+
+    // Der gerettete Export bringt den Termin zurück, den das Neuladen verworfen hat.
+    await expect(page.getByTestId("calendar-empty")).toBeVisible();
+    await expect(lesson).toHaveCount(0);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
+    await page.getByRole("button", { name: "Import…" }).click();
+    const importing = page.getByRole("dialog", { name: "Import" });
+    await importing.getByLabel("Choose files to import").setInputFiles({ name: "Workspace.based.zip", mimeType: "application/zip", buffer: rescued });
+    await expect(importing.getByTestId("import-summary")).toBeVisible({ timeout: 30_000 });
+    await importing.getByRole("button", { name: "Done" }).click();
+    await page.evaluate(() => { location.hash = "#calendar"; });
+    await expect(lesson.first()).toBeVisible();
   });
 }
 

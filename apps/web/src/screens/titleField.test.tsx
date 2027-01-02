@@ -4,6 +4,10 @@
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
+import { anyDirtyDraft, confirmLeave } from "../shell/draftGuard.js";
+import { prompts } from "../shell/prompts.js";
+import { installSafeReload, safeReload } from "../shell/safeReload.js";
+import { later } from "../shell/testDom.js";
 import { TitleField } from "./PageView.js";
 
 let root: Root, host: HTMLElement;
@@ -50,4 +54,51 @@ it("teilt den eigenen Titel, auch wenn die Bestätigung noch hinterherläuft", (
   p.enter(5);
   expect(p.given().title).toEqual({ full: "Alpha Be", before: "Alpha" });
   expect(host.querySelector("[role=alert]")).toBeNull();
+});
+
+/** Der Store lehnt den getippten Titel ab. */
+async function rejected(title = "Alpha", typed = "Alpha two") {
+  const p = page(title);
+  p.rename.mockResolvedValueOnce(false);
+  p.field.focus();
+  p.type(typed);
+  await vi.waitFor(() => expect(host.querySelector("[role=alert]")?.textContent).toContain("Title not saved"));
+  return p;
+}
+
+it("#978: ein abgelehnter Titel ist ein offener Entwurf, „Save“ schreibt ihn über den jetzigen", async () => {
+  const p = await rejected();
+  p.show("Renamed elsewhere");
+  expect(anyDirtyDraft()).toBe(true);
+  const asked: string[] = [];
+  expect(await confirmLeave(undefined, async (text) => { asked.push(text); return "ok"; })).toBe(true);
+  expect(asked).toEqual([expect.stringContaining("“Alpha two”")]);
+  expect(p.rename).toHaveBeenLastCalledWith("Alpha two", "Renamed elsewhere");
+  expect(anyDirtyDraft()).toBe(false);
+  await vi.waitFor(() => expect(host.querySelector("[role=alert]")).toBeNull());
+});
+
+it("#978: wieder abgelehnt bleibt er offen, „Discard“ nimmt den gespeicherten", async () => {
+  const p = await rejected();
+  p.rename.mockResolvedValueOnce(false);
+  expect(await confirmLeave(undefined, async () => "ok")).toBe(false);
+  expect(anyDirtyDraft()).toBe(true);
+  expect(await confirmLeave(undefined, async () => "alt")).toBe(true);
+  expect(anyDirtyDraft()).toBe(false);
+  await vi.waitFor(() => expect(p.field.value).toBe("Alpha"));
+});
+
+it("#978: lehnt der Store erst während des Neuladens ab, fragt es nach", async () => {
+  const p = page("Alpha"), reply = later<boolean>(), reload = vi.fn();
+  p.rename.mockReturnValueOnce(reply.promise);
+  installSafeReload({ confirm: () => confirmLeave(), flush: () => reply.promise, onlyHere: () => false, unsaved: anyDirtyDraft });
+  p.field.focus();
+  p.type("Alpha two");
+  const done = safeReload({ reload });
+  reply.resolve(false);
+  await vi.waitFor(() => expect(reload.mock.calls.length || prompts.current()).toBeTruthy());
+  expect(reload).not.toHaveBeenCalled();
+  prompts.settle(prompts.current()!.id, false);
+  await done;
+  expect(p.field.value).toBe("Alpha two");
 });

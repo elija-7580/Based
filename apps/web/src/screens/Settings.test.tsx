@@ -9,6 +9,7 @@ import { Theme } from "@astryxdesign/core/theme";
 import { astryxThemes } from "../astryxTheme.js";
 import { DEFAULT_APPEARANCE } from "../appearance.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { registerConnectionSource, connectionSources, type ConnectionItem } from "../connections/sources.js";
 import { registerSettingsSection } from "./settings/registry.js";
 import { Settings } from "./Settings.js";
 
@@ -18,6 +19,7 @@ vi.mock("./settings/AstryxKit.js", () => ({ AstryxKit: () => null }));
 vi.mock("./settings/sections.js", () => ({ registerBuiltinSettings() {} }));
 vi.mock("../brain/BrainSettings.js", () => ({}));
 vi.mock("../connections/settingsSection.js", () => ({}));
+vi.mock("../connections/late.js", () => ({ loadConnections: async () => undefined }));
 vi.mock("../secrets/settingsSection.js", () => ({}));
 vi.mock("../desktop/LocalServerSection.js", () => ({}));
 vi.mock("../desktop/AIAppsSection.js", () => ({}));
@@ -79,6 +81,42 @@ it("opens device status through sync on a phone and keeps developer controls opt
     expect(host.textContent).not.toContain("diagnostics controls");
     flushSync(() => button("Show developer tools")!.click());
     expect(host.textContent).toContain("diagnostics controls");
+  } finally {
+    root.unmount();
+    host.remove();
+    remove.forEach((off) => off());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("a connection that is restored later shows up in an open search without another key", async () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }));
+  const rows: ConnectionItem[] = [], told = new Set<() => void>();
+  let version = 0;
+  const remove = [
+    registerSettingsSection({ id: "connections", page: "connections", title: "Connections", component: () => null,
+      items: () => connectionSources.items().map((i) => ({ id: i.id, label: i.name })) }),
+    registerConnectionSource({ id: "test", subscribe: (fn) => { told.add(fn); return () => told.delete(fn); }, getVersion: () => version, items: () => rows, offers: () => [] }),
+  ];
+  try {
+    flushSync(() => root.render(
+      <Theme theme={astryxThemes.comfortable} mode="light">
+        <Settings page="connections" value={DEFAULT_APPEARANCE} onChange={vi.fn()} onClose={vi.fn()}
+          client={{} as StoreClient} state={{ status: { state: "synced" } } as unknown as ShellState} onNavigate={vi.fn()} />
+      </Theme>,
+    ));
+    const search = host.querySelector<HTMLInputElement>("input")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "nextcloud");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.querySelector('[data-testid="settings-no-results"]')).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    rows.push({ id: "calendar:1", group: "calendars", name: "Nextcloud", icon: "calendar", state: "connected", actions: [] } as unknown as ConnectionItem);
+    version++;
+    told.forEach((fn) => fn());
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="settings-results"]')?.textContent).toContain("Nextcloud"));
   } finally {
     root.unmount();
     host.remove();

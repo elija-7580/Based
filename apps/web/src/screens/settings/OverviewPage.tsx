@@ -4,6 +4,7 @@
 // Einstellungen → Overview (Elijá, 25.12.2026: „bitte die Einstellungen krass überarbeiten“). Die erste Seite: was etwas
 // braucht, und was man wirklich umstellt. Hier wird nichts Eigenes gespeichert: jede Bedienung ist dieselbe wie auf der
 // Seite, zu der sie gehört. Die Wege zu den Seiten stehen in der Liste daneben, nicht noch einmal hier.
+import { BasedPicker } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { loadConnections } from "../../connections/late.js";
 import { grouped, mergeAccounts } from "../../connections/model.js";
@@ -18,8 +19,10 @@ import { Group, Groups, LinkRows, Row, SYNC_PROBLEM, type SettingsLink } from ".
 import type { SettingsSectionProps } from "./registry.js";
 import { ThemeChoice } from "./ThemeChoice.js";
 
-// Solange die AI-Zeilen laden, steht der Name der Zeile schon da und die Gruppe springt nicht.
-const OverviewAI = sidePart("Overview", () => import("./OverviewAI.js").then((m) => m.OverviewAI), <Row label="What Based may do alone" />);
+// Solange die AI-Zeilen laden, steht die Zeile schon in voller Höhe da (Hinweis und Knopf) und die Gruppe springt nicht.
+const ALONE = "What Based may do alone";
+const OverviewAI = sidePart("Overview", () => import("./OverviewAI.js").then((m) => m.OverviewAI),
+  <Row label={ALONE} hint={"\u00a0"}><BasedPicker label={ALONE} brief disabled options={[{ id: "", label: "Loading…" }]} value="" onChange={() => undefined} /></Row>);
 
 /** Verbindungen, wie die Seite „Connections“ sie zählt; ohne den Bereich (Beta, Gast) keine. */
 function useConnections(client: SettingsSectionProps["client"], ai: boolean) {

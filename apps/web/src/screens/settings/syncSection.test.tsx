@@ -33,11 +33,11 @@ beforeEach(() => {
   vi.spyOn(syncConfig, "load").mockImplementation(async () => saved);
   vi.spyOn(syncConfig, "save").mockImplementation(async (next) => { order.push(next ? "save " + next.url : "forget"); connectTo(next); });
 });
-afterEach(() => { ui?.unmount(); ui = undefined; listeners.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { ui?.unmount(); ui = undefined; listeners.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 /** Wie main.tsx: Entwürfe in jeder Ansicht klären, dann auf den Speicher warten. */
-const guardReload = (flush: () => Promise<unknown> = async () => undefined) =>
-  installSafeReload({ confirm: () => confirmLeave(undefined, undefined, ["beside"]), flush, onlyHere: () => false, unsaved: anyDirtyDraft, leave: () => undefined });
+const guardReload = (flush: () => Promise<unknown> = async () => undefined, unsaved = anyDirtyDraft) =>
+  installSafeReload({ confirm: () => confirmLeave(undefined, undefined, ["beside"]), flush, onlyHere: () => false, unsaved });
 
 const requests = (answer: (url: string, body: Record<string, unknown>) => Response | Promise<Response> | undefined) => {
   const all: { url: string; body: string; token: string }[] = [];
@@ -300,7 +300,7 @@ it("converting settles a draft that is still open in another view before it relo
   const off = registerDraft({ label: "notes.txt", dirty: () => dirty, save, discard: () => undefined, active: () => false, tab: () => "beside" });
   guardReload();
   try {
-    const set = vi.spyOn(propertyRecordsSetting, "set").mockImplementation(() => undefined);
+    const set = vi.spyOn(propertyRecordsSetting, "set");
     const page = open("sync-advanced", "sync-advanced");
     const convert = async () => {
       page.press("Convert…");
@@ -319,4 +319,34 @@ it("converting settles a draft that is still open in another view before it relo
     expect(save).toHaveBeenCalledOnce();
     expect(set).toHaveBeenCalledExactlyOnceWith(true);
   } finally { off(); }
+});
+
+const pressConvert = () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload, hash: "", pathname: "/", href: "http://localhost/" });
+  const page = open("sync-advanced", "sync-advanced");
+  page.press("Convert…");
+  page.press("Convert and reload");
+  return reload;
+};
+
+it("the question about unsaved changes stands alone, not on top of the one about converting", async () => {
+  guardReload(undefined, () => true);
+  const reload = pressConvert();
+  await vi.waitFor(() => expect(prompts.current()?.text).toContain("aren’t saved yet"));
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  prompts.settle(prompts.current()!.id, false);
+  await settle();
+  expect(reload).not.toHaveBeenCalled();
+  expect(propertyRecordsSetting.get()).toBe(false);
+});
+
+it("a browser that keeps no settings converts nothing and does not reload", async () => {
+  guardReload();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("blocked", "QuotaExceededError"); });
+  const reload = pressConvert();
+  await vi.waitFor(() => expect(prompts.current()?.text).toContain("Nothing was converted"));
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+  prompts.settle(prompts.current()!.id, true);
 });

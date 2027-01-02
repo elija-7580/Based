@@ -5,9 +5,11 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { StatusInfo } from "../worker/protocol.js";
+import { settle } from "./testDom.js";
 
 const who = vi.hoisted(() => ({ guest: false }));
 vi.mock("./guest.js", () => ({ isGuest: () => who.guest }));
+vi.mock("./download.js", () => ({ download: () => undefined }));
 const { StorageAlert } = await import("./StorageAlert.js");
 const { workspaceMark } = await import("./storageLoss.js");
 const { installSafeReload } = await import("./safeReload.js");
@@ -49,12 +51,29 @@ it("Reload settles what is open first, and reloads without asking when nothing i
   vi.stubGlobal("location", { reload });
   try {
     let stay = true;
-    installSafeReload({ confirm: async () => !stay, flush: async () => undefined, onlyHere: () => false, unsaved: () => false, leave: () => undefined });
+    const confirm = vi.fn(async () => !stay);
+    installSafeReload({ confirm, flush: async () => undefined, onlyHere: () => false, unsaved: () => false });
     const button = [...shown({ ...memory, detail: "database or disk is full" })!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Reload")!;
     button.click();
-    await vi.waitFor(() => expect(button.getAttribute("aria-busy")).not.toBe("true"));
+    await settle();
+    expect(confirm).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
     stay = false;
-    await vi.waitFor(() => { button.click(); expect(reload).toHaveBeenCalledOnce(); });
+    button.click();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("Export… rescues everything: the archive is chosen, the only format Based can read back in full", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  const exportWorkspace = vi.fn(async () => ({ name: "Workspace.based.zip", bytes: new Uint8Array(), mime: "application/zip", summary: "Done" }));
+  const host = document.body.appendChild(document.createElement("div")), root = createRoot(host);
+  try {
+    flushSync(() => root.render(<StorageAlert client={{ exportWorkspace } as never} status={memory} onNavigate={() => {}} onImport={() => {}} />));
+    const press = (label: string) => flushSync(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label)!.click());
+    press("Export…");
+    await vi.waitFor(() => expect(document.querySelector("[role=radio][aria-checked=true]")?.textContent).toContain("Based archive"));
+    press("Export");
+    await vi.waitFor(() => expect(exportWorkspace).toHaveBeenCalledWith("archive", undefined));
+  } finally { flushSync(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); }
 });

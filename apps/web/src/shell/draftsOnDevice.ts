@@ -75,6 +75,9 @@ let writing: Promise<void> | undefined;
 /** Entwürfe, für die im Tab kein Platz mehr ist: Sie gelten vor dem älteren Stand, der dort noch liegt. */
 export const noRoom = new Map<string, string>();
 
+/** Ein Text, den das Neuladen verlöre. Ein geleerter Entwurf, dessen alter Stand im Tab liegen blieb, ist keiner. */
+export const draftsAtRisk = (): boolean => [...noRoom.values()].some(Boolean);
+
 /** Im Tab ablegen. `false`: kein Platz, der Text gilt nur, bis die Seite neu lädt (dann nimmt sie die Kopie vom Gerät). */
 export function keepInTab(scope: string, text: string): boolean {
   noRoom.delete(scope);

@@ -22,8 +22,8 @@ import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { goneReview } from "../../shell/goneOnServer.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
-import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { safeReload } from "../../shell/safeReload.js";
+import { showMessage } from "../../shell/prompts.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { canPasteLink, PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
@@ -459,17 +459,19 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const [convert, setConvert] = useState(false);
   const [converting, setConverting] = useState(false);
   // Die Umstellung lädt neu: erst offene Entwürfe klären und alles speichern (safeReload), und nie, solange der
-  // Workspace nur im Speicher liegt.
+  // Workspace nur im Speicher liegt oder der Browser sich die Umstellung nicht merkt.
   const reloadConverted = async () => {
     if (converting || !client.getState().status.persistent) return;
     setConverting(true);
-    // Die Frage nach einem offenen Entwurf steht für sich, nicht über dieser.
-    if (anyDirtyDraft()) setConvert(false);
+    // Was safeReload fragt, steht für sich, nicht über dieser Frage.
+    setConvert(false);
     try {
       await safeReload({ ready: () => {
         if (!client.getState().status.persistent) return false;
         propertyRecordsSetting.set(true);
-        return true;
+        if (propertyRecordsSetting.get()) return true;
+        void showMessage("Your browser doesn’t let Based keep settings on this device. Nothing was converted.", { title: "Couldn’t convert" });
+        return false;
       } });
     } finally { setConverting(false); }
   };

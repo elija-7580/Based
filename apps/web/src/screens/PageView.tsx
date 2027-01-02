@@ -11,6 +11,7 @@ import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
+import { useDraftOwner } from "../shell/draftGuard.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { blockCommands, BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { drawEverything } from "@based/ui";
@@ -1028,7 +1029,10 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
   /** Text für die erste Zeile der Seite, wenn die Schreibmarke dort nicht hinkam. */
   onBody?: (text: string) => void;
 }) {
-  const [conflict, setConflict] = useState(false);
+  const [conflict, showConflict] = useState(false);
+  /** Der Titel im Feld ist abgelehnt. Gilt sofort, auch bevor der Hinweis gezeichnet ist (#978: das Neuladen sieht gleich nach). */
+  const refused = useRef(false);
+  const setConflict = (on: boolean) => { refused.current = on; showConflict(on); };
   /** Noch nicht bestätigte Umbenennungen: Bis dahin gilt, was hier steht, kein Zwischenstand vom Worker (Astra, E14-002). */
   const waiting = useRef(0);
   const saved = useRef(title);
@@ -1043,6 +1047,11 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
     });
   };
   const [value, setValue] = useState(title === "Untitled" ? "" : title);
+  const useSaved = () => { setValue(saved.current === "Untitled" ? "" : saved.current); setConflict(false); };
+  useDraftOwner({
+    label: value.trim() || "Page title", id, dirty: () => refused.current, discard: useSaved,
+    save: async () => { const ok = await onRename(value, saved.current); if (ok) setConflict(false); return ok; },
+  });
   const focused = useRef(false);
   /** Seit dem Fokus etwas geändert? */
   const typed = useRef(false);
@@ -1128,7 +1137,7 @@ export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
     <>
     {conflict && <section role="alert" className="t-desc">
       Title not saved. Copy your draft or use the saved title.
-      <BasedButton label="Use saved title" variant="ghost" onClick={() => { setValue(title); setConflict(false); }} />
+      <BasedButton label="Use saved title" variant="ghost" onClick={useSaved} />
     </section>}
     <h1 className="t-title page-title">
       <textarea

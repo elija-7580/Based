@@ -224,11 +224,11 @@ const WORKSPACE_FORMATS: { value: WorkspaceExportFormat; label: string; hint: st
   { value: "archive", label: "Based archive", hint: "Everything. Based can import it again" },
 ];
 
-/** Export-Dialog: mit `pageID` die Seite, sonst der ganze Workspace. */
+/** Export-Dialog: mit `pageID` die Seite, sonst der ganze Workspace. `preset`: das Format, das schon gewählt ist. */
 export const ExportDialog = guarded("ExportDialog", ExportDialogContent);
-function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient; pageID?: string; onClose: () => void }) {
+function ExportDialogContent({ client, pageID, preset = "markdown", onClose }: { client: StoreClient; pageID?: string; preset?: WorkspaceExportFormat; onClose: () => void }) {
   const formats = pageID ? PAGE_FORMATS : WORKSPACE_FORMATS;
-  const [format, setFormat] = useState<WorkspaceExportFormat | PageFormat>("markdown");
+  const [format, setFormat] = useState<WorkspaceExportFormat | PageFormat>(preset);
   const [subpages, setSubpages] = useState(false);
   const [images, setImages] = useState<"embed" | "folder">("embed");
   const [frontmatter, setFrontmatter] = useState(false);

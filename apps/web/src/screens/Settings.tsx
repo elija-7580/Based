@@ -17,6 +17,7 @@ import { settingsPageVisible } from "../shell/beta.js";
 import { takeSettingsSection, type SettingsTarget } from "../shell/quickCommands.js";
 import { loadConnections } from "../connections/late.js";
 import { connectIntent } from "../connections/intent.js";
+import { connectionSources } from "../connections/sources.js";
 import { reveal } from "./settings/reveal.js";
 import { devViewPref, syncConfig } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsDeeper, settingsHome, settingsHost, settingsNavigation, settingsParent, settingsParts, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
@@ -150,11 +151,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const searching = query.trim() !== "";
-  // Die Suche findet auch einzelne Verbindungen. Ihre Quellen kommen nach; sind sie da, zeichnet die Liste neu.
-  const [, setConnectionsReady] = useState(false);
-  useEffect(() => {
-    if (settingsPageVisible("connections")) void loadConnections(client).then(() => setConnectionsReady(true));
-  }, [client, searching]);
+  // Die Suche findet auch einzelne Verbindungen. Ihre Quellen kommen nach und ändern sich; die Liste zeichnet dann neu.
+  useSyncExternalStore(connectionSources.subscribe, connectionSources.getVersion);
+  useEffect(() => { if (settingsPageVisible("connections")) void loadConnections(client); }, [client, searching]);
   const resultList = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const previous = useRef(pageID);
