@@ -38,7 +38,7 @@ export class PageReplica {
   private inflight = new Map<RecordKeyString, number>();
   /** Zu dem, was unterwegs ist: der letzte Stand, den der Worker wirklich hat (`undefined`: noch keiner). */
   private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
-  /** Hier gelöscht: der Ausgangsstand davor. Wird es zurückgeholt, hat der Worker das Löschen vielleicht abgelehnt. */
+  /** Hier gelöscht: der Ausgangsstand davor. Kommt es zurück, kann der Worker es noch oder wieder haben, mit fremden Änderungen. */
   private removed = new Map<RecordKeyString, WireRecord>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
