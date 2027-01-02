@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Ein Gedächtnis für Chat und Agenten: Was der Nutzer selbst entschieden hat, zählt am meisten, ersetzt Älteres, geht in
 // jeden Lauf mit und erspart bei Umkehrbarem die Rückfrage. Senden, Löschen und Regeln bleiben davon unberührt.
+import { briefText } from "../src/index.js";
 import { describe, expect, it } from "vitest";
 import type { JSONValue, WorkspaceStore } from "@based/core";
 import {
@@ -143,7 +144,7 @@ describe("context", () => {
     const store = memoryStore(), brain = new AgentBrain(store), agents = new AgentStore(store);
     brain.saveOwn({ title: "Language", kind: "Preference", body: "Write to customers in German." });
     const agent = agents.createAgent({ name: "Writer" }), project = agents.createProject("P");
-    const pack = (agentID: string) => agents.contextPack(agents.createRun({ kind: "subagent", status: "queued", agentID, title: "Reply", projectID: project.id }).id);
+    const pack = (agentID: string) => briefText(agents.contextPack(agents.createRun({ kind: "subagent", status: "queued", agentID, title: "Reply", projectID: project.id }).id));
     for (const id of [MAIN_AGENT_ID, agent.id]) expect(pack(id)).toContain("Write to customers in German.");
     agents.updateProject(project.id, { permissions: "deny based.recall" });
     expect(pack(agent.id)).toBe("");

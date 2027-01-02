@@ -100,7 +100,7 @@ const change = z.union([z.strictObject({ enabled: z.boolean() }), z.strictObject
 export function registerAgentBrowser(router: Router, browser: AgentBrowser, mayChange: (caller: Caller<unknown> | undefined) => boolean) {
   const noStore = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "no-store" } });
   const view = async (caller: Caller<unknown> | undefined) => noStore({
-    ...browser.state(), canChange: mayChange(caller), sessions: browser.enabled ? (await browser.act("", { op: "sessions" })).sessions ?? [] : [],
+    ...browser.state(), canChange: mayChange(caller), sessions: browser.enabled && mayChange(caller) ? (await browser.act("", { op: "sessions" })).sessions ?? [] : [],
   });
   router.add("GET", "/agents/v1/browser", ({ caller }) => view(caller));
   router.add("POST", "/agents/v1/browser", async ({ caller, body }) => {

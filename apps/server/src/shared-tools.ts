@@ -9,6 +9,7 @@ import { httpTransport, McpConnection, McpToolHost } from "@based/brain/mcp";
 import { trashedPages, type JSONValue, type WorkspaceStore } from "@based/core";
 import { drivePermits, driveReads } from "./google-drive.js";
 import type { SharedAccounts } from "./shared-accounts.js";
+import type { ToolRead } from "./tool-reads.js";
 
 /** `{}` = der Mensch selbst im Chat: alle eingeschalteten Verbindungen. `undefined` = keine. */
 export type ConnectionScope = { agent?: AgentData; project?: ProjectData };
@@ -65,7 +66,7 @@ export function scopeRefusal(store: WorkspaceStore, scope: ConnectionScope | und
  * Projekts, und wer fremden Text gelesen hat, legt keine Routine ohne Rückfrage an (wie im AgentRunner).
  */
 export class RunRules {
-  constructor(private readonly store: WorkspaceStore) {}
+  constructor(private readonly store: WorkspaceStore, private readonly readsOthers: (read: ToolRead) => boolean = () => false) {}
 
   /** Der Hauptagent sieht von selbst nach (checkIn.ts): Ein solcher Lauf ändert nichts und fragt niemanden. */
   lookOnly(runID: string, writes: boolean): string | undefined {
@@ -95,10 +96,10 @@ export class RunRules {
   }
 
   /** Steht am Lauf, nicht im Speicher: es gilt auch nach einem Neustart und für die Läufe, die er weitergibt. */
-  note(runID: string, tool: string, output: string) {
+  note(runID: string, tool: string, output: string, input: unknown) {
     const agents = new AgentStore(this.store), run = agents.run(runID)?.data;
     if (!run) return;
-    if (!run.foreign && (readsForeign(tool) || returnsForeign(tool, output))) agents.updateRun(runID, { foreign: true });
+    if (!run.foreign && (readsForeign(tool) || returnsForeign(tool, output) || this.readsOthers({ input, output }))) agents.updateRun(runID, { foreign: true });
   }
 
   /** In derselben Transaktion wie das Werkzeug, das Läufe oder Pläne anlegt. */

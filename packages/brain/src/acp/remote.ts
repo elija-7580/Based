@@ -2,7 +2,7 @@
 // Long-Poll für Ereignisse und Inbox; das Token geht nur in den Authorization-Header.
 import type { ChatImage } from "../messages.js";
 import type { StoredChatEvent } from "../events.js";
-import type { ChatConnections, CodingSessionState, CodingSessionView, CodingWork } from "./sessions.js";
+import type { ChatConnections, CodingSessionState, CodingSessionView, CodingWork, SessionRun } from "./sessions.js";
 import type { InboxItem } from "./inbox.js";
 import type { CliSession } from "./history.js";
 import type { AgentStatus, DoctorTool } from "./doctor.js";
@@ -78,7 +78,7 @@ export class CodingClient {
   async removeWorktree(id:string) {
     await this.request("DELETE","/coding/sessions/"+encodeURIComponent(id)+"/changes");
   }
-  create(input: { worktree?:boolean; account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined; work?: CodingWork | undefined }): Promise<CodingSessionView> {
+  create(input: { worktree?:boolean; account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined; work?: CodingWork | undefined; run?: SessionRun | undefined }): Promise<CodingSessionView> {
     return this.request("POST", input.worktree?"/coding/worktrees":"/coding/sessions", input.handoffFrom ? { ...input, carryTranscript: true } : input);
   }
 

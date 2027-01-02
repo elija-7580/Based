@@ -4,6 +4,7 @@
 // Welche Werkzeuge Text holen, den andere geschrieben haben. Ein Lauf, der solchen Text gesehen hat, fragt danach vor
 // jedem Abruf im Web und vor jeder neuen Routine (agentRunner.ts, für Läufe über ein Abo apps/server/src/app.ts).
 // Auch Namen zählen: Datei- und Terminnamen kommen ebenso von außen. Ein neues lesendes Werkzeug gehört hierher.
+// Ob in Seiten, Datenbanken und Boards von Based Text anderer steht, weiß nur der Server (apps/server/src/tool-reads.ts).
 import { HISTORY_NOTICE } from "../crm/history.js";
 import { FORM_TEXT } from "../formText.js";
 import { MAIL_EVENT } from "./routines.js";

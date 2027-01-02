@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { AgentStore, type TextEmbedder } from "@based/brain";
+import { AgentStore, briefText, type TextEmbedder } from "@based/brain";
 import { expect, it } from "vitest";
 import { BrainHost } from "./brain.js";
 
@@ -20,7 +20,7 @@ it("uses the session index for writing and local runs only while allowed", async
   const run = agents.assign({ agentID: by.id }, query);
   const target = host.brain.remember({ fact: "Water the basil", by });
   for (let i = 0; i < 20; i++) host.brain.remember({ fact: "Budget " + i, by });
-  const pack = () => agents.rankedContextPack(run.id, (q, ids) => host.rankFacts(q, ids));
+  const pack = async () => briefText(await agents.rankedContextPack(run.id, (q, ids) => host.rankFacts(q, ids)));
   const personal = () => host.handle({ op: "personal", query });
   expect(await personal()).not.toContain("Water");
   expect(await pack()).not.toContain("Water");

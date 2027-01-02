@@ -214,7 +214,7 @@ export interface McpServerOptions {
    */
   runID?: string | undefined;
   /** Antwort eines Werkzeugs, bevor der Client sie sieht. */
-  onResult?: ((name: string, output: string) => void) | undefined;
+  onResult?: ((name: string, output: string, input: unknown) => void) | undefined;
   /** Schreibt etwas zur Antwort eines schreibenden Werkzeugs, in derselben Transaktion wie das Werkzeug. */
   within?: ((name: string, output: string) => void) | undefined;
 }
@@ -382,7 +382,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
       }
       try {
         const r = await extra.call(name, args);
-        opts.onResult?.(name, r.text);
+        opts.onResult?.(name, r.text, args);
         if (r.isError) return fail(r.text);
         return r.jpeg ? { content: [{ type: "text", text: r.text }, { type: "image", data: r.jpeg, mimeType: "image/jpeg" }] } : text(r.text);
       } catch (e) {
@@ -494,7 +494,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     const within = opts.within;
     const input = name === "remember" && opts.appName ? { ...asObject(args), saved_by: { app: opts.appName } } : args;
     const r = await tools.call(name, input, undefined, opts.appActor ?? client(), within && ((output) => within(name, output)));
-    try { opts.onResult?.(name, r.text); } catch (e) {
+    try { opts.onResult?.(name, r.text, args); } catch (e) {
       return !r.isError && def?.write ? text(UNNOTED_WRITE) : fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     return r.isError ? fail(r.text) : text(r.text);

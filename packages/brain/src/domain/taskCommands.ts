@@ -6,6 +6,7 @@
 // `assignTask` (taskAssignment.ts), Kommentare über `addTaskComment` (taskComments.ts), Status über `setValue` wie die
 // Ansichten. Eine Status-Änderung wirkt deshalb genauso wie in der Tabelle: TaskRowAgents sieht sie (Workflow-Schritte,
 // Feld-Zuweisung), weil sie als lokale Transaktion in den Store geht.
+import { EMPTY, fixed, joined, said } from "../agents/brief.js";
 import { z } from "zod";
 import { pv, setValue, type Database, type PropertySchema } from "@based/core";
 import { TASK_TYPE, type TaskData } from "../agents/task.js";
@@ -161,13 +162,13 @@ export const taskAssign = defineCommand({
       const agent = resolveAssignee(ctx.agents, input.assignee);
       if ("reason" in agent) return fail(agent.reason, "Unknown agent or squad.");
       try {
-        const { run, duplicate } = ctx.agents.assignIssue(input.taskID, agent.to, input.note ?? "Review and propose a response.");
+        const { run, duplicate } = ctx.agents.assignIssue(input.taskID, agent.to, input.note === undefined ? fixed`Review and propose a response.` : said(input.note));
         return ok({ task: getTask(ctx.store, { kind: "request", id: input.taskID })!, runID: run.id, duplicate }, !duplicate);
       } catch { return fail("task-closed", "Choose an open GitHub issue."); }
     }
     const r = assignTask(ctx.store, ctx.agents, {
       type: "assignTask", rowID: input.taskID, assignee: input.assignee, source: { kind: "field" },
-      brief: ({ row, db }) => [taskRowBrief(ctx.store, row, db), input.note ? `Note from whoever assigned it:\n${input.note}` : ""].filter(Boolean).join("\n\n"),
+      brief: ({ row, db }) => joined([taskRowBrief(ctx.store, row, db), input.note ? fixed`Note from whoever assigned it:\n${said(input.note)}` : EMPTY], "\n\n"),
     });
     if (r.status === "rejected") return fail(r.reason satisfies AssignTaskRejection, r.message, r.reason.endsWith("assignee") || r.reason.startsWith("unknown-") ? "assignee" : undefined);
     const task = getTask(ctx.store, { kind: "row", id: input.taskID })!;
