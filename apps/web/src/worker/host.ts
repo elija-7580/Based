@@ -727,7 +727,11 @@ export class StoreHost {
       if (partial && !store.isReadOnly) this.ws.persistence.setMeta(ASSET_URL_MIGRATED, "1");
     }
     store.observe((c) => { this.onChange(c); this.checkFilesSoon(); });
-    store.observe((c) => { if (this.refused.size > 0) this.noLongerRefused(c.keys.flatMap((key) => (key.startsWith("block:") ? store.record(key) ?? [] : []))); });
+    store.observe((c) => {
+      if (this.refused.size === 0) return;
+      const noted = new Set([...this.refused.values()].map(recordKey)); // Eine Prüfsumme nur für Blöcke mit Vermerk
+      this.noLongerRefused(c.keys.flatMap((key) => (noted.has(key) ? store.record(key) ?? [] : [])));
+    });
     const apart = (this.apart = new ApartText(store, {
       seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
       pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,

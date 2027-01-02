@@ -829,15 +829,15 @@ describe("Zwei Fenster schreiben im selben Text", () => {
   });
 
   /** Gast: Das zweite Fenster ersetzt, was das erste gerade ändert und gleich zurücknimmt. Seine Fassung ist abgelehnt. */
-  const refusedGuest = async () => {
+  const refusedGuest = async (end = "") => {
     const t = await onPage(2), [f0, f1] = t.stores as [WorkspaceStore, WorkspaceStore];
-    f0.setText("TEXT", "Start");
+    f0.setText("TEXT", `Start${end}`);
     await t.settle();
     t.worker.userID = "g-1";
-    f0.setText("TEXT", "Stxrt");
-    f0.setText("TEXT", "Start");
+    f0.setText("TEXT", `Stxrt${end}`);
+    f0.setText("TEXT", `Start${end}`);
     await new Promise((done) => setTimeout(done, 3)); // dieselbe Gerätekennung: Erst der Zeitpunkt ordnet die Fassungen
-    f1.setText("TEXT", "Steins");
+    f1.setText("TEXT", `Steins${end}`);
     await t.up(0);
     await t.up(1);
     expect(t.refused.size).toBe(1);
@@ -854,6 +854,18 @@ describe("Zwei Fenster schreiben im selben Text", () => {
       await t.settle();
       expect(texts(t)).toEqual(Array(3).fill(text));
     }
+  });
+
+  it("abgelehnt, dann mit der Änderung des anderen zusammengeführt: Weitergeschriebenes wird auch gespeichert", async () => {
+    const t = await refusedGuest(" Ende");
+    for (let n = 0; n < 9; n++) await t.down(1); // Das Fenster erfährt beides und schickt seine Fassung noch einmal
+    t.stores[0]!.setText("TEXT", "Start Ende vier");
+    await t.up(0);
+    await t.up(1); // Gespeichert wird eine zusammengeführte Fassung mit neuem Stempel, nicht die gesendete
+    expect(plainText(t.worker.blocks.get("TEXT")!.text)).toBe("Steins Ende vier");
+    t.stores[1]!.setText("TEXT", "Steins drei Ende");
+    await t.settle();
+    expect(texts(t)).toEqual(Array(3).fill("Steins drei Ende vier"));
   });
 
   it.each(["über den Abgleich", "aus dem Journal nach dem Neuladen"])("abgelehnt, und dieselbe Fassung kommt %s doch an: Danach ist sie der gemeinsame Stand", async (way) => {
