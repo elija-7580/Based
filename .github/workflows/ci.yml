@@ -39,6 +39,7 @@ on:
       title: { description: "Dazu ein Muster für den Titel", default: ".", type: string }
       browser: { description: "Browser", default: webkit, type: choice, options: [webkit, chromium] }
       times: { description: "Wie oft jeder Fall läuft", default: "20", type: string }
+      screens: { description: "Bildschirmfotos der Fälle als Artefakt „screens“ (nur Chromium)", default: false, type: boolean }
 
 concurrency:
   group: ci-${{ github.ref }}${{ inputs.only && format('-{0}', github.run_id) || '' }}
@@ -477,11 +478,20 @@ jobs:
         run: bash ci/playwright-install.sh ${{ inputs.browser }}
       - name: Fälle wiederholen
         timeout-minutes: 30
-        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}", TMPDIR: /dev/shm }
+        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}", BASED_SCREENSHOTS: "${{ inputs.screens && '1' || '' }}", TMPDIR: /dev/shm }
         run: CI=1 pnpm --filter @based/web exec playwright test "$ONLY" --project="$BROWSER" --grep "$TITLE" --repeat-each="$TIMES" --retries=0
       - name: Was beim Fehler auf der Seite stand
         if: failure()
         run: find apps/web/test-results -name error-context.md | head -n 3 | while read -r f; do echo "== $f"; head -n 120 "$f"; done
+      # Auch nach einem roten Fall: Das Bild vom alten Stand ist der Vorher-Beleg einer sichtbaren Änderung.
+      - name: Bildschirmfotos sichern
+        if: ${{ always() && inputs.screens }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: apps/web/test-results/screens
+          if-no-files-found: warn
+          retention-days: 14
 
   report:
     name: Status (ts/status.txt)
