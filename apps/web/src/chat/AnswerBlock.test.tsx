@@ -190,3 +190,88 @@ it("hands the focus to the confirmation, but never takes it from where the reade
     expect(document.activeElement).toBe(document.body);
   } finally { ui.unmount(); }
 });
+
+it("hands a late confirmation the focus only while the reader is still in the form", async () => {
+  const pending = [later<boolean>(), later<boolean>(), later<boolean>()];
+  const view = (at: number) => <AnswerReply.Provider value={() => ({ key: `late${at}`, conversation: "Example", answered: false, send: () => pending[at]!.promise })}>
+    {markdown("Form | Plan\nSource | Tasks\ntext | Project")}
+  </AnswerReply.Provider>;
+  const ui = mount(view(0));
+  const note = () => ui.host.querySelector<HTMLElement>('.answer-block > [role="status"]')!;
+  const send = async () => {
+    ui.type("Project", "North");
+    ui.button("Send reply")!.focus();
+    ui.press("Send reply");
+    await settle();
+    return ui.button("Send reply")!;
+  };
+  try {
+    const first = await send();
+    expect(document.activeElement).toBe(first);
+    pending[0]!.resolve(true);
+    await settle();
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(note());
+
+    // A click into empty space while the reply is on its way: nothing holds the focus, and nothing may pull it back.
+    ui.render(view(1));
+    (await send()).blur();
+    expect(document.activeElement).toBe(document.body);
+    pending[1]!.resolve(true);
+    await settle();
+    expect(note().textContent).toBe("Answered");
+    expect(document.activeElement).toBe(document.body);
+
+    // Not delivered: the form stays, and so does the focus on its button.
+    ui.render(view(2));
+    const button = await send();
+    pending[2]!.resolve(false);
+    await settle();
+    expect(ui.text()).toContain("Couldn’t send");
+    expect(document.activeElement).toBe(button);
+  } finally { ui.unmount(); }
+});
+
+it("shows every missing choice, speaks up only where it leads to and follows each correction", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  const send = vi.fn(async () => true);
+  const ui = mount(<AnswerReply.Provider value={() => ({ key: "choices", conversation: "Example", answered: false, send })}>
+    {markdown("Form | Plan\nSource | Tasks\nsingle | Priority | Low | High\nmultiple | Teams | East | West\nmultiple | Days | Monday | Tuesday")}
+  </AnswerReply.Provider>);
+  const group = (label: string) => ui.host.querySelector(`[role="group"][aria-label="${label}"]`)!;
+  const message = (label: string) => document.getElementById(group(label).getAttribute("aria-describedby") ?? "")?.textContent;
+  const alerts = () => [...ui.host.querySelectorAll('.answer-block-error[role="alert"]')].map((el) => el.closest('[role="group"]')?.getAttribute("aria-label"));
+  const option = (label: string, at: number) => group(label).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[at]!;
+  const toggle = async (label: string, at: number) => { option(label, at).click(); await settle(); };
+  const required = "A response is required.";
+  try {
+    expect(["Priority", "Teams", "Days"].map(message)).toEqual([undefined, undefined, undefined]);
+    ui.press("Send reply");
+    expect(["Priority", "Teams", "Days"].map(message)).toEqual([required, required, required]);
+    expect(alerts()).toEqual(["Priority"]);
+    expect(document.activeElement).toBe(ui.button("Priority"));
+
+    await toggle("Teams", 1);
+    expect(["Priority", "Teams", "Days"].map(message)).toEqual([required, undefined, required]);
+    await toggle("Teams", 1);
+    expect(message("Teams")).toBe(required);
+    expect(alerts()).toEqual(["Priority"]);
+
+    ui.press("Priority");
+    await vi.waitFor(() => expect(ui.button("High")).toBeTruthy());
+    ui.press("High");
+    await settle();
+    expect(alerts()).toEqual([]);
+    ui.press("Send reply");
+    expect(alerts()).toEqual(["Teams"]);
+    expect(document.activeElement).toBe(option("Teams", 0));
+    expect(send).not.toHaveBeenCalled();
+
+    await toggle("Teams", 1);
+    await toggle("Teams", 0);
+    await toggle("Days", 1);
+    ui.press("Send reply");
+    await settle();
+    expect(send).toHaveBeenCalledExactlyOnceWith("Plan\nPriority: High\nTeams: West, East\nDays: Tuesday");
+  } finally { ui.unmount(); vi.unstubAllGlobals(); }
+});

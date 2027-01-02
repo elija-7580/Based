@@ -30,19 +30,27 @@ async function answer(page: Page, text: string) {
 
 const names = (page: Page) => page.getByRole("table", { name: "Open projects" }).locator("tbody tr td:first-child");
 
-/** Sortieren und im nächsten Bild lesen, was sich bewegt. Die Bewegungen stehen danach bei `at` Millisekunden still. */
+/**
+ * Sortieren und lesen, was sich bewegt. Gelesen wird beim Umhängen der Zeilen, nicht erst im nächsten Bild: Auf einem
+ * langsamen Rechner kam das nach den 180 ms. Die Bewegungen stehen danach bei `at` Millisekunden still.
+ */
 const sortAndHold = (page: Page, at: number) => page.evaluate(async (time) => {
-  const rows = () => [...document.querySelectorAll<HTMLElement>(".answer-block tbody tr")];
+  const body = document.querySelector<HTMLTableSectionElement>(".answer-block tbody")!;
+  const rows = () => [...body.querySelectorAll<HTMLTableRowElement>("tr")];
   const tops = () => Object.fromEntries(rows().map((row) => [row.cells[0]!.textContent!, row.getBoundingClientRect().top]));
   const before = tops();
+  const moved = new Promise<Animation[]>((done) => new MutationObserver((_, watch) => {
+    watch.disconnect();
+    const found = rows().flatMap((row) => row.getAnimations());
+    for (const move of found) { move.pause(); move.currentTime = 0; }
+    done(found);
+  }).observe(body, { childList: true }));
   document.querySelector<HTMLButtonElement>('.answer-block button[aria-label="Sort by Days left"]')!.click();
-  await new Promise<void>((next) => requestAnimationFrame(() => next()));
-  const moves = rows().flatMap((row) => row.getAnimations());
-  for (const move of moves) { move.pause(); move.currentTime = 0; }
+  const moves = await moved;
   const start = tops();
   const timing = moves.map((move) => move.effect!.getTiming()).map(({ duration, easing }) => ({ duration, easing: String(easing).replace(/\s/g, "") }));
   for (const move of moves) move.currentTime = time;
-  return { before, start, timing };
+  return { before, start, timing, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches };
 }, at);
 
 test("sorted rows glide from where they stand, and a second click continues from there", async ({ page }) => {
@@ -51,7 +59,7 @@ test("sorted rows glide from where they stand, and a second click continues from
 
   const first = await sortAndHold(page, 60);
   await expect(names(page)).toHaveText(["Garden", "Station", "Harbor", "Library"]);
-  expect(first.timing.length).toBeGreaterThan(0);
+  expect(first.timing.length, JSON.stringify(first)).toBeGreaterThan(0);
   for (const timing of first.timing) expect(timing).toEqual({ duration: 180, easing: "cubic-bezier(0.2,0,0,1)" });
   for (const [name, top] of Object.entries(first.before)) expect(Math.abs(first.start[name]! - top), name).toBeLessThan(1);
 
@@ -133,7 +141,8 @@ test("a project form leads to the first mistake, sends once and keeps the focus"
   await page.evaluate(() => (globalThis as unknown as Hooks).__basedTasks.useRunScript([{ text: "Noted for Monday." }]));
   await send.focus();
   await page.keyboard.press("Enter");
-  const answered = block.getByRole("status");
+  // Jeder Knopf bringt seine eigene, leere Statuszeile mit; gemeint ist die des Blocks.
+  const answered = block.locator(':scope > [role="status"]');
   await expect(answered).toHaveText("Answered");
   await expect(answered).toBeFocused();
   await expect(send).toHaveCount(0);
@@ -144,7 +153,19 @@ test("a project form leads to the first mistake, sends once and keeps the focus"
   expect(runs.filter((run) => run.data.projectID === id && run.data.instructions === message)).toHaveLength(1);
 });
 
-for (const [width, height] of [[1280, 820], [390, 844]] as const) {
+/** Nur die Tabelle darf in sich rollen, nie die Karte oder die Seite. */
+async function staysInWidth(page: Page) {
+  const wide = await page.locator(".answer-block").evaluateAll((blocks) => blocks.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.getAttribute("aria-label")));
+  expect(wide).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+/** Beschriftungen in Knöpfen, die abgeschnitten sind (versteckte Zeilen für Vorlesehilfen sind 1 px groß). */
+const cutLabels = (page: Page) => page.locator(".answer-block button span").evaluateAll((spans) => (spans as HTMLElement[])
+  .filter((el) => el.offsetWidth > 1 && getComputedStyle(el).overflowX !== "visible"
+    && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map((el) => el.textContent));
+
+for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844], [375, 812]] as const) {
   for (const theme of ["light", "dark"]) {
     test(`answer block layout ${width} ${theme}`, async ({ page, browserName }) => {
       await page.setViewportSize({ width, height });
@@ -157,14 +178,98 @@ for (const [width, height] of [[1280, 820], [390, 844]] as const) {
         await blocks.nth(at).screenshot({ path: `test-results/screens/web-answer-block-${part}-${width}-${theme}.png`, animations: "disabled" });
       };
       await page.getByRole("button", { name: "Sort by Days left", exact: true }).click();
+
+      // Spaltenname und Werte beginnen auf einer Linie.
+      const starts = await blocks.nth(0).locator("table").evaluate((el) => {
+        const left = (cell: Element) => {
+          const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), range = document.createRange();
+          range.selectNodeContents(words.nextNode()!);
+          return range.getBoundingClientRect().left;
+        };
+        const { rows } = el as HTMLTableElement;
+        return [...rows[0]!.cells].map((head, i) => ({ head: left(head), value: left(rows[1]!.cells[i]!) }));
+      });
+      expect(starts).toHaveLength(3);
+      for (const { head, value } of starts) expect(Math.abs(head - value), JSON.stringify(starts)).toBeLessThan(1.5);
       await shot("table", 0);
       await shot("bars", 1);
-      await page.getByRole("button", { name: "Copy reply" }).click();
-      await expect(blocks.nth(2)).toContainText("A response is required.");
+
+      const copy = page.getByRole("button", { name: "Copy reply" });
+      await copy.click();
+      const project = blocks.nth(2).getByRole("textbox", { name: "Project" });
+      await expect(project).toBeFocused();
+      await expect.poll(() => project.evaluate((el) => {
+        const { left, top, width: w, height: h } = el.getBoundingClientRect();
+        return !!el.closest('[role="group"]')?.contains(document.elementFromPoint(left + w / 2, top + h / 2));
+      })).toBe(true);
       await shot("form", 2);
-      // Nur die Tabelle darf in sich rollen, nie die Karte oder die Seite.
-      for (const block of await blocks.all()) expect(await block.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      // Der Fehler einer Auswahl steht unter ihrem Knopf wie bei den Feldern, und der Knopf behält seine Höhe.
+      const priority = blocks.nth(2).getByRole("group", { name: "Priority" });
+      const [choice, mistake, reply] = await Promise.all([priority.getByRole("button"), priority.getByText("A response is required."), copy].map((el) => el.boundingBox()));
+      expect(mistake!.y).toBeGreaterThanOrEqual(choice!.y + choice!.height - 1);
+      expect(Math.abs(choice!.height - reply!.height)).toBeLessThan(1);
+      expect(await cutLabels(page)).toEqual([]);
+      await staysInWidth(page);
     });
   }
 }
+
+const sentence = "Agree on the delivery dates with everyone involved before the next review, and write down which open questions still need an answer from the project owner";
+const word = "Harborside".repeat(14);
+const question = "Which of the open projects should the team finish first when the delivery dates move again and only one of them can be staffed";
+const long = [
+  fence(`Table | ${sentence}\nSource | Project list\nProject | Next step\n${word} | Call\nGarden | ${sentence}`),
+  fence(`Form | ${sentence}\nSource | Project list\ntext | Describe ${sentence.slice(0, 120)}\nsingle | ${question} | ${sentence} | None of them\nmultiple | Teams that ${sentence.slice(0, 110)} | ${word} | Design`),
+].join("\n\n");
+
+/** Die langen Texte mit ihren Fehlern und der langen Auswahl, auf Telefonbreite. */
+async function longAnswer(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await answer(page, long);
+  await expect(page.locator(".answer-block")).toHaveCount(2);
+  await page.getByRole("button", { name: "Copy reply" }).click();
+  await expect(page.locator(".answer-block-error")).toHaveCount(2);
+}
+
+test("long names, questions and options stay readable on a phone", async ({ page }) => {
+  await longAnswer(page);
+  expect(await cutLabels(page)).toEqual([]);
+  await staysInWidth(page);
+  // Die Tabelle rollt lieber, als gewöhnliche Wörter mitten im Wort umzubrechen.
+  const broken = await page.locator(".answer-block td").evaluateAll((cells) => cells.flatMap((cell) => {
+    const text = cell.firstChild as Text;
+    return [...text.data.matchAll(/\S+/g)].filter((found) => {
+      const range = document.createRange();
+      range.setStart(text, found.index);
+      range.setEnd(text, found.index + found[0].length);
+      return range.getClientRects().length !== 1;
+    }).map((found) => found[0]);
+  }));
+  expect(broken).toEqual([]);
+
+  const choice = page.getByRole("group", { name: question }).getByRole("button");
+  await choice.click();
+  await page.getByRole("menuitem", { name: sentence }).click();
+  await expect(choice).toContainText(sentence);
+  await expect(page.locator(".answer-block-error")).toHaveCount(1);
+  expect(await cutLabels(page)).toEqual([]);
+  await staysInWidth(page);
+});
+
+test("doubled text keeps the answer blocks complete on a phone", async ({ page }) => {
+  await longAnswer(page);
+  // Wie die Textgröße einer Android-WebView: jede Schrift doppelt so groß, alle Maße in px bleiben.
+  await page.locator(".answer-block").evaluateAll((blocks) => {
+    const sizes = blocks.flatMap((block) => [block, ...block.querySelectorAll<HTMLElement>("*")]).map((el) => {
+      const { fontSize, lineHeight } = getComputedStyle(el);
+      return { el: el as HTMLElement, font: parseFloat(fontSize), line: parseFloat(lineHeight) };
+    });
+    for (const { el, font, line } of sizes) {
+      el.style.setProperty("font-size", `${font * 2}px`, "important");
+      if (line) el.style.setProperty("line-height", `${line * 2}px`, "important");
+    }
+  });
+  expect(await cutLabels(page)).toEqual([]);
+  await staysInWidth(page);
+});

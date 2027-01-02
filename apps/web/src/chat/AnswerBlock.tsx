@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
 import { pastedSecret } from "@based/brain/secrets";
@@ -20,23 +20,30 @@ function Reply({ title, fields, target }: {
   title: string; fields: Field[]; target: ReturnType<NonNullable<React.ContextType<typeof AnswerReply>>>;
 }) {
   const [values, setValues] = useState<string[][]>(() => target?.draft ?? fields.map(() => []));
-  const [checked, setChecked] = useState(false);
+  /** The question the last "Send" led to. -1: not checked yet, so no question shows a mistake. */
+  const [led, setLed] = useState(-1);
   const [status, setStatus] = useState<"idle" | "busy" | "failed" | "copied" | "sent">("idle");
   const pending = useRef(false);
   const id = useId();
   const questions = useRef<(HTMLDivElement | null)[]>([]);
   const note = useRef<HTMLSpanElement>(null);
-  const focusInside = useRef(false);
+  const held = useRef(false);
   const errors = fields.map((field, i) => fieldError(field, values[i]!));
   const text = [title, ...fields.map((field, i) => field.label + ": " + values[i]!.join(", ").trim())].join("\n") + (target?.suffix ?? "");
   const secret = target && pastedSecret(text);
   const busy = status === "busy";
   const answered = !!target?.answered || status === "sent";
-  // The form leaves with its focused button. "Answered" takes the focus, unless the reader has already moved on.
+  // Runs right before the form leaves the page, however long the confirmation took: was the reader still in it?
+  const formRef = useCallback((form: HTMLDivElement | null) => {
+    held.current = false;
+    return () => { held.current = !!form?.contains(document.activeElement); };
+  }, []);
+  // "Answered" only takes over the focus the form had to the end. A reader who left it stays where they are.
   useLayoutEffect(() => {
-    if (!answered || document.activeElement !== document.body) return;
-    if (focusInside.current || status === "sent") note.current?.focus({ preventScroll: true });
-  }, [answered, status]);
+    if (!answered || !held.current) return;
+    held.current = false;
+    note.current?.focus({ preventScroll: true });
+  }, [answered]);
   function change(index: number, next: string[]) {
     setStatus("idle");
     const updated = values.map((v, i) => i === index ? next : v);
@@ -48,7 +55,7 @@ function Reply({ title, fields, target }: {
     const wrong = errors.findIndex(Boolean);
     if (wrong >= 0) {
       // The message has to stand at the field before the focus arrives there, so both are read together.
-      flushSync(() => setChecked(true));
+      flushSync(() => setLed(wrong));
       questions.current[wrong]?.querySelector<HTMLElement>("input, button")?.focus();
       return;
     }
@@ -62,10 +69,10 @@ function Reply({ title, fields, target }: {
     finally { pending.current = false; }
   }
   return <>
-    {!answered && <div className="answer-block-form" onFocus={() => { focusInside.current = true; }} onBlur={() => { focusInside.current = false; }}>
+    {!answered && <div className="answer-block-form" ref={formRef}>
       {fields.map(({ kind, label, options }, i) => {
         const selected = values[i]!, value = selected[0] ?? "";
-        const error = checked ? errors[i] : undefined;
+        const error = led >= 0 ? errors[i] : undefined;
         // A text field shows and announces its own error; a choice has none, so the message belongs to the group.
         const groupError = kind === "single" || kind === "multiple" ? error : undefined;
         return <div key={label} role="group" aria-label={label} ref={(el) => { questions.current[i] = el; }}
@@ -77,7 +84,8 @@ function Reply({ title, fields, target }: {
             : <BasedField label={label} value={value} required disabled={busy} autoComplete="off" {...(error ? { error } : {})}
               {...(kind === "date" ? { hint: "YYYY-MM-DD" } : kind === "number" ? { inputMode: "decimal" } : {})}
               onChange={v => change(i, [v])} />}
-          {groupError && <span id={`${id}-${i}`} role="alert">{groupError}</span>}
+          {/* Only the question that gets the focus speaks up. The others show their mistake and read it out when reached. */}
+          {groupError && <span key={led} id={`${id}-${i}`} className="answer-block-error" {...(led === i ? { role: "alert" } : {})}>{groupError}</span>}
         </div>;
       })}
       {target && <strong>Reply to {target.conversation}</strong>}

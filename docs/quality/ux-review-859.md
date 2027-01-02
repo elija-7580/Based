@@ -45,26 +45,37 @@ Rückgängigmachen und der vollständige Bildvergleich der elf Interaktionen.
 ## Antwortblöcke · Daten vergleichen und ein Formular beantworten, aus #841 und #850
 
 Stand 2. Januar 2027, Basis `4eddc68fe`. Die Aufgabe: im Chat vier Projekte nach Resttagen ordnen, danach
-ein kurzes Formular ausfüllen und genau einmal senden. Die Befunde stammen aus dem Lesen des Codes der Basis.
-Alle bestanden schon vor der Änderung.
+ein kurzes Formular ausfüllen und genau einmal senden. Die ersten vier Befunde stammen aus dem Lesen des Codes der
+Basis, drei davon hat der Browserlauf auf der Basis gemessen. Die übrigen zeigten die ersten Bilder oder der Code der
+verwendeten Bausteine. Alle bestanden schon vor der Änderung.
 
 | Priorität | Befund an der Basis | Korrektur |
 | --- | --- | --- |
 | P1 | Bei einer unvollständigen Antwort blieb der Fokus auf „Send reply“. Die Meldung war nicht mit ihrem Feld verbunden. Ohne Blick auf den Bildschirm war die fehlende Angabe schwer zu finden. | Der Fokus geht zum ersten Fehler. Die Meldung gehört zum Feld, bei einer Auswahl zur Gruppe. |
-| P1 | Nach dem Senden verschwand der Knopf und mit ihm der Fokus. Die nächste Tab-Taste begann an unklarer Stelle. | „Answered“ übernimmt den Fokus, wenn er im Formular stand. |
+| P1 | Nach dem Senden verschwand der Knopf und mit ihm der Fokus. Die nächste Tab-Taste begann an unklarer Stelle. | „Answered“ übernimmt den Fokus, wenn er bis zuletzt im Formular stand, auch bei später Bestätigung. Wer das Formular inzwischen verlassen hat, bleibt, wo er ist. |
 | P2 | Sortierte Zeilen sprangen. Welche Zeile wohin gewandert war, ließ sich nicht verfolgen. | Die Zeilen gleiten in 180 ms an ihren Platz, auch beim Umkehren mitten in der Bewegung. Mit reduzierter Bewegung stehen sie sofort. |
-| P2 | Der Pfeil im Spaltenkopf verschob beim Sortieren die Spalten. | Der Pfeil behält seinen Platz. |
+| P2 | Der Pfeil im Spaltenkopf verschob beim Sortieren die Spalten, im Lauf um 14 px. | Der Pfeil behält seinen Platz. |
+| P2 | Bei mehreren fehlenden Auswahlen meldeten sich alle Fehler gleichzeitig, obwohl der Fokus nur zu einer Frage geht. | Nur die Frage mit dem Fokus spricht. Die anderen zeigen ihren Fehler und lesen ihn beim Erreichen vor. |
+| P2 | Der Fehler einer Auswahl stand rechts neben dem Knopf statt darunter wie bei den Feldern. | Er steht unter dem Knopf. |
+| P2 | Spaltennamen standen mittig über links ausgerichteten Werten. | Name und Werte beginnen auf einer Linie. |
+| P2 | Eine lange Frage oder Auswahl war im Knopf abgeschnitten, und in schmalen Tabellen brachen Wörter mitten im Wort um. | Der Knopf bricht um und wächst mit. Die Tabelle rollt in sich. |
 
 **Nachtest.** Der [Browserfall](../../apps/web/e2e/chat-answer-blocks.spec.ts) geht den Ablauf mit Testdaten durch:
 sortieren, umkehren, mit der Tastatur sortieren, Formular leer senden, den 29. Februar 2027 eingeben, berichtigen
-und einmal senden. Bilder von Tabelle, Balken und Formular entstehen bei 1280 × 820 und 390 × 844 hell und dunkel.
-Dafür in Actions den Workflow `CI` mit `only=chat-answer-blocks`, `times=1`, `browser=chromium` und `screens=true`
-je einmal auf `ecea06557` (Basis mit dem Test, ohne Korrektur) und auf dem Prüfstand starten. Die Bilder liegen
-danach 14 Tage im Artefakt `screens`.
+und einmal senden. Bilder von Tabelle, Balken und Formular entstehen bei 1280 × 820, 900 × 600, 1728 × 1000,
+390 × 844 und 375 × 812 hell und dunkel. Dazu kommen lange Namen, Fragen und Auswahlen sowie doppelte Schriftgröße
+bei 390 × 844. Späte Bestätigung, fehlgeschlagenes Senden und mehrere Fehler stehen in den
+[Komponententests](../../apps/web/src/chat/AnswerBlock.test.tsx).
 
-**Offen.** Beim Schreiben dieses Abschnitts war noch keiner dieser Läufe abgeschlossen und kein Bildpaar angesehen.
-Die Ergebnisse stehen im Pull Request. Nicht geprüft sind 900 × 600 und 1728 × 1000, ein echter Screenreader,
-Antworten eines echten Modells und die native iPhone-App.
+| Lauf in Actions | Stand | Ergebnis |
+| --- | --- | --- |
+| [Vorher, Chromium](https://github.com/elija-7580/Based/actions/runs/53309015356) | `ecea06557`, Basis mit dem Test | 5 von 8 bestanden. Keine Bewegung beim Sortieren, Spalten um 14 px verschoben, Fokus nicht beim ersten Fehler. |
+| [Erste Korrektur, Chromium](https://github.com/elija-7580/Based/actions/runs/53309258448) | `72da540f5` | 7 von 8 bestanden. Gleiten, Umkehr, reduzierte Bewegung, Spalten und Fehlerführung stimmen. Der letzte Fall brach an einer mehrdeutigen Abfrage im Test ab, bevor „Answered“ geprüft war. |
+| [Erste Korrektur, WebKit](https://github.com/elija-7580/Based/actions/runs/53309261201) | `72da540f5` | 7 von 8 bestanden, auch einmaliges Senden und Fokus auf „Answered“. Beim Gleiten las der Test keine Bewegung. Ob das am Messzeitpunkt lag, ist offen. |
+
+**Offen.** Die Befunde ab der Meldung bei mehreren Auswahlen sind nach der ersten Korrektur behoben und brauchen einen
+eigenen Lauf samt Bildern, ebenso das Gleiten in WebKit. Nicht geprüft sind ein echter Screenreader, Antworten eines
+echten Modells und die native iPhone-App.
 
 ## Website · Eine Entscheidung in der Demo treffen
 
