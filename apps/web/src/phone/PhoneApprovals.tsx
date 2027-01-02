@@ -59,9 +59,14 @@ const ROWS = 3;
 function asks(it: HomeItem, runs: ReadonlyMap<string, AgentSnapshot["runs"][number]>, snap: AgentSnapshot): string {
   const run = runs.get(it.runID ?? "");
   const who = agentName(run, snap) ?? (run?.data.kind === "request" ? "An AI app" : "Based");
-  if (it.needs?.kind !== "approval") return `${who} ${it.kind === "question" ? "has a question" : "stopped and needs you"}`;
-  return `${who} ${approvalText(it.needs.tool, it.needs.args).replace(/^W/, "w")}`;
+  return `${who} ${it.needs?.kind === "approval" ? wants(it.needs.tool, it.needs.args) : halted(it, run)}`;
 }
+
+const wants = (tool: string, args: unknown, page?: string) => approvalText(tool, args, page).replace(/^W/, "w");
+
+/** Was ein Lauf will, der sich hier nicht entscheiden lässt: seine Frage, die liegen gebliebene Freigabe, sonst nur, dass er steht. */
+const halted = (it: HomeItem, run: AgentSnapshot["runs"][number] | undefined) =>
+  it.kind === "question" ? "has a question" : run?.data.approval ? wants(run.data.approval.name, run.data.approval.arguments) : "stopped and needs you";
 
 const agentName = (run: AgentSnapshot["runs"][number] | undefined, snap: AgentSnapshot) =>
   run?.data.agentID === MAIN_AGENT_ID ? "Main agent" : snap.agents?.find((a) => a.id === run?.data.agentID)?.name;
@@ -175,7 +180,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   const openLabel = needs ? "Open" : item.kind === "question" ? "Answer" : "Review";
   const card = {
     // Am Rechner nennt der Satz die Seite wie in den Zeilen darunter; am Telefon steht sie in den Angaben der Karte.
-    who, action: needs ? approvalText(needs.tool, input, desk ? askedPage(input) : undefined).replace(/^W/, "w") : item.kind === "question" ? "has a question" : "stopped and needs you", title: item.title,
+    who, action: needs ? wants(needs.tool, input, desk ? askedPage(input) : undefined) : halted(item, run), title: item.title,
     fields: needs ? fields : [], body: !needs ? undefined : envelope ? body : review?.preview || body,
     busy: busy || (request && !review && !failed), checked: !needed || !!envelope,
     error: error ?? (unread ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined),

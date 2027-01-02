@@ -128,7 +128,7 @@ test("GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent
   const panel = page.getByTestId("task-github");
   await expect(panel.getByTestId("task-github-issue")).toHaveText("studio/site #1");
   await expect(panel.getByTestId("task-github-issue")).toHaveAttribute("href", "https://github.com/studio/site/issues/1");
-  await expect(panel.getByTestId("task-github-state")).toHaveText("Open");
+  await expect(panel.getByTestId("task-github-state")).toHaveCount(0); // offen ist der Normalfall
   await expect(panel.getByTestId("task-github-labels")).toContainText("bug");
   await expect(panel.getByRole("button", { name: "Plan a response" })).toBeVisible(); // still in Tasks, der Plan beginnt hier (28.12.2026)
   if (process.env.BASED_SCREENSHOTS === "1") for (const colorScheme of ["light", "dark"] as const) {
@@ -157,7 +157,7 @@ test("GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent
   await expect(panel.getByTestId("task-github-state")).toHaveText("Closed", { timeout: 20_000 });
   await expect(page.getByTestId("task-activity")).toContainText(stack.login + " on GitHub");
   await outside(page, "setIssueState", "studio/site", 1, "open");
-  await expect(panel.getByTestId("task-github-state")).toHaveText("Open", { timeout: 20_000 });
+  await expect(panel.getByTestId("task-github-state")).toHaveCount(0, { timeout: 20_000 });
 
   // 5 · Pull Request mit rotem, dann grünem CI
   const sha = "b".repeat(40);

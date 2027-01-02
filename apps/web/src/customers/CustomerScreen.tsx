@@ -15,7 +15,7 @@ import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
-import { BasedButton, BasedConfirm, BasedEditableText, BasedInlineName, BasedMenu, BasedPropertyRow, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedEmpty, BasedEditableText, BasedInlineName, BasedMenu, BasedPropertyRow, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { flushSync } from "react-dom";
 import { namedView, useViewDetail } from "../chat/viewContext.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -51,7 +51,7 @@ import { MeetingTasks } from "./MeetingTasks.js";
 import "./customers.css";
 
 const DAY_MS = 86_400_000;
-type Field = "name" | "domains" | "description" | "email" | "phone" | "linkedin" | "company" | "title";
+type Field = "name" | "domains" | "description" | "email" | "phone" | "linkedin" | "company" | "title" | "rhythm";
 /** Was ein eigener Abschnitt der Seite schon zeigt, steht nicht noch einmal unter „Connected“. */
 const SHOWN: ReadonlySet<string> = new Set(["task", "file", "folder"]);
 
@@ -193,7 +193,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     return (
       <div className="content" data-testid="customer-screen">
         <div className="column">
-          {recordFailed ? <LoadFailure label="this record" retry={reload} /> : detail === null ? <p className="t-desc" data-testid="customer-missing">This record isn't in Customers anymore. It may have been deleted; look in Trash to restore it.</p> : <p className="t-desc" aria-busy="true">Loading…</p>}
+          {recordFailed ? <LoadFailure label="this record" retry={reload} /> : detail === null ? <BasedEmpty testID="customer-missing" title="This record isn't in People anymore" action={{ label: "Open Trash", onClick: () => onNavigate({ name: "trash" }) }} /> : <p className="t-desc" aria-busy="true">Loading…</p>}
         </div>
       </div>
     );
@@ -238,9 +238,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   askRef.current = ask;
 
   const pipelineItems: BasedMenuItem[] = [
-    ...fitting.map((p) => ({ label: p.name, description: p.stages[0] ? `Starts at ${p.stages[0].name}` : "Pipeline", onSelect: () => void addTo(p) })),
+    ...fitting.map((p) => ({ label: p.name, onSelect: () => void addTo(p) })),
     ...(fitting.length ? [{}] : []),
-    { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No people pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
+    { label: "New pipeline…", onSelect: () => setDialog("pipeline") },
   ];
   const callNumber = company ? "" : dialNumber(detail.person.phone ?? "");
   // In Kontakt bleiben: fällig = letzter Kontakt (sonst der älteste Eintrag im Verlauf, also das Anlegen) + Abstand.
@@ -253,15 +253,19 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const webLink = company ? (detail.company.domains[0] ? "https://" + detail.company.domains[0] : undefined) : webAddress(detail.person.linkedin);
   const openLink = webLink ? <BasedButton label="Open" variant="ghost" ariaLabel={company ? "Open website" : "Open LinkedIn"} onClick={() => openWeb(webLink)} /> : null;
   const copyLink = async () => setNotice(await copyText(objectLink({ type: detail.kind, id: recordID })) ? "Link copied" : "Couldn’t copy the link.");
-  /** Eine Eigenschaft: anklicken und schreiben. `after`: was man mit dem Wert tut (öffnen). */
-  const property = (id: Exclude<Field, "name">, label: string, value: string | undefined, save: (text: string) => unknown, more: { empty: string; placeholder?: string; inputMode?: "tel" | "email" | "url"; multiline?: boolean; after?: ReactNode }) => (
+  /** Eine Eigenschaft: anklicken und schreiben. Leere stehen nicht da, sondern in „Add detail“. `after`: was man mit dem Wert tut (öffnen). */
+  const property = (id: Exclude<Field, "name" | "rhythm">, label: string, value: string | undefined, save: (text: string) => unknown, more: { placeholder?: string; inputMode?: "tel" | "email" | "url"; multiline?: boolean; after?: ReactNode } = {}) => edit === id || value ? (
     <BasedPropertyRow label={label} testID={"customer-" + id}>
       {edit === id
         ? <BasedInlineName label={label} value={value ?? ""} allowEmpty saveOnUnmount onSave={save} onClose={() => setEdit((cur) => (cur === id ? undefined : cur))}
             {...(more.placeholder ? { placeholder: more.placeholder } : {})} {...(more.inputMode ? { inputMode: more.inputMode } : {})} {...(more.multiline ? { multiline: true } : {})} />
-        : <><BasedEditableText label={label} value={value ?? ""} empty={writable ? more.empty : "None"} onEdit={writable ? () => setEdit(id) : undefined} />{value ? more.after : null}</>}
+        : <><BasedEditableText label={label} value={value ?? ""} onEdit={writable ? () => setEdit(id) : undefined} />{more.after}</>}
     </BasedPropertyRow>
-  );
+  ) : null;
+  const missing = !writable ? [] : (detail.kind === "company"
+    ? [["domains", "Website", detail.company.domains.length], ["description", "Description", detail.company.description]] as const
+    : [["title", "Job title", detail.person.title], ["company", "Company", detail.person.companyName], ["email", "Email", detail.person.email], ["phone", "Phone", detail.person.phone],
+      ["linkedin", "LinkedIn", detail.person.linkedin], ["rhythm", "Stay in touch", fromDB || detail.person.rhythm]] as const).filter(([id, , value]) => !value && edit !== id);
   const logContact = () => attempt(async () => {
     await client.customers({ op: "touch", id: recordID });
     setNotice("Contact logged for today");
@@ -271,7 +275,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     if (!mergeFrom) return;
     const name = "domains" in mergeFrom ? companyLabel(mergeFrom) : personLabel(mergeFrom);
     const done = await runUndoable(client, { op: "crm", q: { op: "merge", keepID: recordID, dropID: mergeFrom.id } }, `Merged ${name} into this ${company ? "company" : "person"}`);
-    if (!done) setNotice(`${name} isn't in Customers anymore`);
+    if (!done) setNotice(`${name} isn't in People anymore`);
   }).finally(() => setMergeFrom(undefined));
 
   return (
@@ -280,7 +284,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
       <CustomersSidebar data={data} titles={state.titles} list={company ? "companies" : "people"} onNavigate={onNavigate} />
       <div className="column cust-page">
         {recordFailed && <LoadFailure label="this record" retry={reload} />}
-        {overviewFailed && <LoadFailure label="Customers" retry={reloadOverview} />}
+        {overviewFailed && <LoadFailure label="People" retry={reloadOverview} />}
         <header className="cust-record-head" data-object={detail.kind + ":" + recordID}>
           <Tile name={item.name} fallback={company ? detail.company.domains[0] ?? "" : detail.person.email ?? ""} />
           {edit === "name"
@@ -290,21 +294,18 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
         <div className="cust-actions" aria-label="Actions" role="group">
           {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" keys={ACTION_KEYS.assign} />}
           {callNumber ? <BasedButton label="Call" keys="T" ariaLabel={`Call ${title}`} onClick={() => { window.location.href = "tel:" + callNumber; }} /> : null}
-          <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
-            keys="M" onClick={() => void writeMailTo(emails, () => onNavigate({ name: "mail" }))} />
+          {emails.length ? <BasedButton label="Email" ariaLabel={`Email ${title}`} keys="M" onClick={() => void writeMailTo(emails, () => onNavigate({ name: "mail" }))} /> : null}
           {fromDB ? null : <BasedMenu label="Add to pipeline" keys="P" items={pipelineItems} />}
           {item.archived && !fromDB ? <BasedButton label="Restore" keys={ACTION_KEYS.done} onClick={() => void archive(false)} /> : null}
           <BasedMenu label="More" variant="ghost" keys={ACTION_KEYS.more} items={[
-            ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: ACTION_KEYS.ask, onSelect: ask }] : []),
-            ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
-            ...(person ? [{ label: "Contact briefing…", description: "History and related records in one place", onSelect: () => setDialog("briefing") }] : []),
-            ...(webLink ? [{ label: company ? "Open website" : "Open LinkedIn", description: webLink.replace(/^https?:\/\//, ""), onSelect: () => openWeb(webLink) }] : []),
-            { label: "Copy link", description: "For notes, chats and tasks in Based", onSelect: () => void copyLink() },
-            { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
+            ...(aiEnabled() ? [{ label: "Ask Based", keys: ACTION_KEYS.ask, onSelect: ask }] : []),
+            ...(detail.kind === "person" ? [{ label: "Export vCard", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
+            ...(person ? [{ label: "Contact briefing…", onSelect: () => setDialog("briefing") }] : []),
+            { label: "Copy link", onSelect: () => void copyLink() },
+            { label: "Open as page", onSelect: () => onOpenPage(recordID) },
             // Eine Zeile aus der eigenen Personen-Datenbank wird dort archiviert (die Taste E sagt es).
-            ...(fromDB ? [] : [item.archived
-              ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", keys: ACTION_KEYS.done, onSelect: () => void archive(false) }
-              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", keys: ACTION_KEYS.done, onSelect: () => void archive(true) }]),
+            // „Restore“ steht im Archiv schon als Knopf daneben.
+            ...(fromDB || item.archived ? [] : [{ label: company ? "Archive company" : "Archive person", ...(company ? { description: "Hides its people too" } : {}), keys: ACTION_KEYS.done, onSelect: () => void archive(true) }]),
             {},
             { label: "Delete…", keys: ACTION_KEYS.remove, danger: true, onSelect: () => setConfirm(true) },
           ]} />
@@ -314,29 +315,29 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           {item.archived ? <BasedPropertyRow label="Status"><span>Archived</span></BasedPropertyRow> : null}
           {detail.kind === "company" ? (
             <>
-              {property("domains", "Website", detail.company.domains.join(", "), setDomains, { empty: "Add a website", placeholder: "acme.com, acme.io", inputMode: "url", after: openLink })}
-              {property("description", "Description", detail.company.description, (description) => change({ description }), { empty: "Add a description", multiline: true })}
+              {property("domains", "Website", detail.company.domains.join(", "), setDomains, { placeholder: "acme.com, acme.io", inputMode: "url", after: openLink })}
+              {property("description", "Description", detail.company.description, (description) => change({ description }), { multiline: true })}
             </>
           ) : (
             <>
-              {property("title", "Job title", detail.person.title, (text) => change({ title: text }), { empty: "Add a job title", placeholder: "Head of Sales" })}
-              {property("company", "Company", detail.person.companyName, setCompany, { empty: "Add a company", placeholder: "Name or domain",
+              {property("title", "Job title", detail.person.title, (text) => change({ title: text }), { placeholder: "Head of Sales" })}
+              {property("company", "Company", detail.person.companyName, setCompany, { placeholder: "Name or domain",
                 after: detail.person.companyID ? <BasedButton label="Open" variant="ghost" ariaLabel={`Open ${detail.person.companyName}`} onClick={() => onNavigate({ name: "customer", id: detail.person.companyID!, kind: "company" })} /> : null })}
-              {property("email", "Email", detail.person.email, setEmail, { empty: "Add an email address", placeholder: "jane@acme.com", inputMode: "email" })}
-              {property("phone", "Phone", detail.person.phone, (phone) => change({ phone }), { empty: "Add a phone number", placeholder: "+43 660 1234567", inputMode: "tel" })}
-              {detail.person.linkedin || edit === "linkedin" ? property("linkedin", "LinkedIn", detail.person.linkedin?.replace(/^https?:\/\/(www\.)?/, ""), (linkedin) => change({ linkedin }), { empty: "Add a profile", placeholder: "linkedin.com/in/name", inputMode: "url", after: openLink }) : null}
-              {fromDB ? null : <BasedPropertyRow label="Stay in touch" testID="customer-rhythm">
-                {writable ? <BasedMenu label={rhythm?.name ?? "Off"} variant="ghost" items={[{ id: null, name: "Off" }, ...RHYTHMS].map((x) => ({ label: x.name, selected: x.id === (rhythm?.id ?? null), onSelect: () => void attempt(() => change({ rhythm: x.id })) }))} /> : <span>{rhythm?.name ?? "Off"}</span>}
+              {property("email", "Email", detail.person.email, setEmail, { placeholder: "jane@acme.com", inputMode: "email" })}
+              {property("phone", "Phone", detail.person.phone, (phone) => change({ phone }), { placeholder: "+43 660 1234567", inputMode: "tel" })}
+              {property("linkedin", "LinkedIn", detail.person.linkedin?.replace(/^https?:\/\/(www\.)?/, ""), (linkedin) => change({ linkedin }), { placeholder: "linkedin.com/in/name", inputMode: "url", after: openLink })}
+              {!fromDB && (rhythm || edit === "rhythm") ? <BasedPropertyRow label="Stay in touch" testID="customer-rhythm">
+                {writable ? <BasedMenu label={rhythm?.name ?? "How often"} variant="ghost" items={[{ id: null, name: "Off" }, ...RHYTHMS].map((x) => ({ label: x.name, selected: x.id === (rhythm?.id ?? null),
+                  onSelect: () => { setEdit((cur) => (cur === "rhythm" ? undefined : cur)); void attempt(() => change({ rhythm: x.id })); } }))} /> : <span>{rhythm?.name}</span>}
                 {due !== undefined ? <span className="cust-aside" data-testid="customer-due" title={fullDate(due)}>{dueLabel(due, now)}</span> : null}
-              </BasedPropertyRow>}
+              </BasedPropertyRow> : null}
             </>
           )}
-          <BasedPropertyRow label="Last contact" testID="customer-last">
-            <LastContact lastMs={item.lastMs} emails={emails} now={now} />
-            {company || fromDB || !writable ? null : <BasedButton label="Log contact" variant="ghost" keys="L" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
-          </BasedPropertyRow>
+          <LastContact lastMs={item.lastMs} emails={emails} now={now}
+            action={company || fromDB || !writable ? undefined : <BasedButton label="Log contact" variant="ghost" keys="L" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />} />
           {next ? <BasedPropertyRow label="Next event" testID="customer-next-event"><span title={fullDate(next.startMs)}>{next.title}, {dateLabel(next.startMs, now)}</span></BasedPropertyRow> : null}
           {fromDB ? <BasedPropertyRow label="Database" testID="customer-source"><a href={`#page-${recordID}`} onClick={(e) => { e.preventDefault(); onNavigate({ name: "page", id: recordID }); }}>{fromDB}</a></BasedPropertyRow> : null}
+          {missing.length ? <span className="cust-add-detail"><BasedMenu label="Add detail" variant="ghost" items={missing.map(([id, label]) => ({ label, onSelect: () => setEdit(id) }))} /></span> : null}
         </section>
 
         {extras?.duplicates.length ? (
@@ -430,13 +431,13 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
                         <span className="t-desc">{[r.label, r.companyName, r.note].filter(Boolean).join(" · ")}</span>
                       </span>
                     </RowLink>
-                    <BasedButton label="Remove" variant="ghost" ariaLabel={`Remove relationship with ${r.name}`} onClick={() => void removeRelation(r.edgeID)} />
+                    <span className="cust-quiet"><BasedButton label="Remove" variant="ghost" ariaLabel={`Remove relationship with ${r.name}`} onClick={() => void removeRelation(r.edgeID)} /></span>
                   </li>
                 ))}
               </ul>
             ) : extrasFailed ? <LoadFailure label="relationships" retry={reload} /> : null}
             {extras && extras.network.nodes.length > 2 ? <NetworkView network={extras.network} onNavigate={onNavigate} /> : null}
-            {extras && extras.network.more > 0 ? <p className="t-desc">{extras.network.more} more people are connected further out. Open a person to see their network.</p> : null}
+            {extras && extras.network.more > 0 ? <p className="t-desc">{extras.network.more} more further out</p> : null}
           </section>
         ) : null}
         {detail.entries.length ? <section className="cust-section cust-list" aria-label="Pipelines" data-testid="customer-pipelines" data-part="pipelines">
@@ -448,7 +449,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
                   <span className="tile"><Icon name="board" /></span>
                   <span className="grow cust-text">
                     <strong>{e.pipelineName}{e.title && e.title !== title ? ` · ${e.title}` : ""}</strong>
-                    <span className="t-desc">{entryDetail(e) || "No stage yet"}</span>
+                    {entryDetail(e) ? <span className="t-desc">{entryDetail(e)}</span> : null}
                   </span>
                 </RowLink>
               </li>
@@ -471,7 +472,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
       <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
         description={`${title} stays. Details it lacks, notes, links, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
-        description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
+        description={company ? `${title} moves to Trash. Its people stay in People without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
         onConfirm={async () => {
           try { await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); }
           catch (e) { setConfirm(false); setNotice(`${title} could not be deleted. ${message(e)}`); return; }

@@ -28,7 +28,7 @@ import { elapsed, squadMap, type SquadNode } from "./model.js";
 
 
 /** Bearbeiten im Bild (SquadsBoard): Karten ziehen, ihr Menü, „Add agent“. Fehlt bei nur lesen. */
-export interface SquadEdit { drag: SeatDrag; menu: (agentID: string) => BasedMenuItem[]; add: BasedMenuItem[] | undefined }
+export interface SquadEdit { drag: SeatDrag; menu: (agentID: string) => BasedMenuItem[]; add: BasedMenuItem[] | undefined; onAssign: () => void; onEdit: () => void }
 
 interface Actions {
   client: StoreClient;
@@ -73,7 +73,8 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, readO
   const run = n.current;
   const time = n.now && n.presence === "working" && n.now.runID === run?.id ? elapsed(now - n.now.startedAt) : "";
   const task = run?.data.title || n.role;
-  const line = [n.state, run?.data.title || n.role, time].filter(Boolean).join(" · ");
+  const state = run ? n.state : "";
+  const line = [state, run?.data.title || n.role, time].filter(Boolean).join(" · ");
   const open = () => onNavigate(run ? { name: "agent", id: run.id } : { name: "team", tab: "agents", item: n.id });
   return (
     <section className="squad-unit" aria-label={n.name}>
@@ -83,7 +84,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, readO
         <span className="tile team-avatar"><Icon name="agent" /><StatusCircle state={circleOf(n.presence)} size={14} /></span>
         <span className="team-text">
           <strong title={n.name}>{n.name}</strong>
-          <span className="t-meta squad-state" data-presence={n.presence}>{[lead ? "Lead" : "", n.state, time].filter(Boolean).join(" · ")}</span>
+          <span className="t-meta squad-state" data-presence={n.presence}>{[lead ? "Lead" : "", state, time].filter(Boolean).join(" · ")}</span>
         </span>
         <BasedButton label="Open" variant="ghost" ariaLabel={n.name + ": " + line + (run ? ". Open run" : ". Open agent")} onClick={open} />
         {edit ? <BasedMenu label={`More for ${n.name}`} icon={<Icon name="more" />} variant="ghost" align="end" items={edit.menu(n.id)} /> : null}
@@ -111,15 +112,19 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, readO
 }
 
 export const SquadMap = guarded("SquadMap", SquadMapContent);
-function SquadMapContent({ snap, squadID, now, edit, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number; edit?: SquadEdit | undefined }) {
+function SquadMapContent({ snap, squadID, now, edit, target = false, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number; target?: boolean; edit?: SquadEdit | undefined }) {
   const runs = snap.runs.filter(r => r.data.squadID === squadID);
   const m = useMemo(() => squadMap(snap, squadID, now), [snap, squadID, now]);
   if (!m) return null;
   return (
-    <section className="squad-map" data-object={objectAttr("squad", squadID)} aria-label={`${m.name} at work`} data-testid="squad-map">
+    <section className="squad-map" data-item={squadID} data-target={target ? "" : undefined} tabIndex={target ? -1 : undefined} data-object={objectAttr("squad", squadID)} aria-label={`${m.name} at work`} data-testid="squad-map">
       <header className="squad-map-head">
         <h2 className="t-section">{m.name}</h2>
-        {edit?.add ? <BasedMenu label="Add agent" align="end" items={edit.add} /> : null}
+        {edit ? <span className="squad-map-actions">
+          <BasedButton label="Assign task" variant="ghost" ariaLabel={`Assign a task to ${m.name}`} onClick={edit.onAssign} />
+          <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${m.name}`} onClick={edit.onEdit} />
+          {edit.add ? <BasedMenu label="Add agent" align="end" items={edit.add} /> : null}
+        </span> : null}
       </header>
       <div className="squad-canvas" role="group" data-seat-squad={squadID} data-seat-drop="member" aria-description={m.label}>
         <span className="squad-top" data-seat-drop="lead"><Node n={m.lead} lead now={now} {...actions} runs={runs} edit={edit} squadID={squadID} /></span>
@@ -128,12 +133,12 @@ function SquadMapContent({ snap, squadID, now, edit, ...actions }: Actions & { s
             {m.members.map((n, i) => (
               <li key={n.id} className="squad-branch" data-seat={i} data-drop={edit?.drag.mark(squadID, "member", i, m.members.length)} data-live={n.live ? "" : undefined} data-testid="squad-member">
                 <span className="squad-edge" aria-hidden="true" />
-                <span className="t-meta squad-handoffs" data-testid="squad-handoffs">{n.handoffs ? `${n.handoffs} ${n.handoffs === 1 ? "handoff" : "handoffs"}` : "no handoffs"}{n.live ? " · now" : ""}</span>
+                {n.handoffs || n.live ? <span className="t-meta squad-handoffs" data-testid="squad-handoffs">{[n.handoffs ? `${n.handoffs} ${n.handoffs === 1 ? "handoff" : "handoffs"}` : "", n.live ? "now" : ""].filter(Boolean).join(" · ")}</span> : null}
                 <Node n={n} now={now} {...actions} runs={runs} edit={edit} squadID={squadID} />
               </li>
             ))}
           </ul>
-        ) : <p className="t-desc squad-none" data-drop={edit?.drag.mark(squadID, "member", undefined, 0)}>{edit ? "No members yet. Drag an agent here or press Add agent." : "No members yet."}</p>}
+        ) : <p className="t-desc squad-none" data-drop={edit?.drag.mark(squadID, "member", undefined, 0)}>No members yet.</p>}
       </div>
     </section>
   );

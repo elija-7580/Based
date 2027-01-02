@@ -43,14 +43,14 @@ function ServerChangeDialogContent({ client, status }: { client: StoreClient; st
         <BasedButton label="Disconnect" disabled={busy} onClick={cancel} />
         {allowed && <BasedButton label="Merge and sync" variant="danger" disabled={busy} onClick={() => void decide(true)} />}
       </>}>
-      <p className="t-desc">{behind ? "The server no longer has everything this device already synced with it. It was probably restored from a backup." : "This workspace previously synced with another server."}</p>
-      {!behind && change.from && <p className="t-desc" style={{ overflowWrap: "anywhere" }}>Previous server · <bdi>{serverLabel(change.from)}</bdi></p>}
-      <p className="t-label" style={{ overflowWrap: "anywhere" }}>Destination · <bdi>{serverLabel(change.to)}</bdi></p>
-      {preview && <p className="t-desc">Items on this device · {preview.records.toLocaleString()}<br />Queued uploads · {preview.uploads.toLocaleString()}</p>}
+      {behind && <p className="t-desc">It no longer has everything this device synced with it, probably after a restore from a backup.</p>}
+      {!behind && change.from && <p className="t-desc" style={{ overflowWrap: "anywhere" }}>From <bdi>{serverLabel(change.from)}</bdi></p>}
+      <p className="t-label" style={{ overflowWrap: "anywhere" }}>To <bdi>{serverLabel(change.to)}</bdi></p>
+      {preview && <p className="t-desc">{preview.records.toLocaleString()} {preview.records === 1 ? "item" : "items"}{preview.uploads ? `, ${preview.uploads.toLocaleString()} ${preview.uploads === 1 ? "file" : "files"} to upload` : ""}</p>}
       <p className="t-desc">{allowed
-        ? "Merging sends everything on this device, including files, to this server and brings back what the server is missing. Newer edits and deletions win on both sides. You cannot undo the transfer."
+        ? "Merging sends everything on this device, including files, to this server. Newer edits and deletions win on both sides. You can’t undo this."
         : "Only the owner can approve this transfer in the window where the server was selected."}</p>
-      <p className="t-desc">Disconnect keeps your local data and stops sync.</p>
+      <p className="t-desc">Disconnect stops sync and keeps what is on this device.</p>
       {error && <p role="alert" className="t-desc">{error}</p>}
     </BasedDialog>
   );

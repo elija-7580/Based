@@ -45,11 +45,13 @@ function EditQuestion({ p, q, index, count, prev }: { p: FormRenderProps; q: For
     <section className="db-form-question" aria-label={`Question ${name}`} data-testid="form-question">
       <HStack gap={2}>
         <span className="db-form-qtitle"><Text type="label">{name}</Text> <Text type="supporting">{PROPERTY_TYPE_LABELS[q.prop.type] ?? q.prop.type}</Text></span>
+        <span className="db-form-qtools">
         <IconButton label={`Move ${name} up`} variant="ghost" icon={<Icon name="up" size={16} />} isDisabled={index === 0} onClick={() => movePropertyInView(p.store, p.view.id, q.prop.id, prev(-1))} />
         <IconButton label={`Move ${name} down`} variant="ghost" icon={<Icon name="down" size={16} />} isDisabled={index === count - 1} onClick={() => movePropertyInView(p.store, p.view.id, q.prop.id, prev(1))} />
         {q.prop.type !== "title" && <Button label={`Remove ${name}`} variant="ghost" onClick={() => setPropertyVisible(p.store, p.view.id, q.prop.id, false)}>Remove</Button>}
+        </span>
       </HStack>
-      <TextInput label="Help text" width="100%" placeholder="Add a description for this question" value={desc} onChange={(v) => { setDesc(v); setQuestionDescription(p.store, p.view.id, q.prop.id, v); }} onBlur={doneDesc} onKeyDown={(e) => { if (e.key === "Enter") doneDesc(); }} />
+      <TextInput label="Help text" width="100%" value={desc} onChange={(v) => { setDesc(v); setQuestionDescription(p.store, p.view.id, q.prop.id, v); }} onBlur={doneDesc} onKeyDown={(e) => { if (e.key === "Enter") doneDesc(); }} />
       <Switch label="Required" value={q.required} onChange={(on) => setQuestionRequired(p.store, p.view.id, q.prop.id, on)} />
     </section>
   );
@@ -146,7 +148,7 @@ function Filler({ p }: { p: FormRenderProps }) {
             : <Banner status="warning" title="Not sent yet" description="Can’t reach the server. Keep this window open: your response is sent as soon as the server answers." />
         )}
         {submitted > 0 && delivery === "sent" && (
-          <Banner status="success" title={submitted === 1 ? "Response submitted" : `${submitted} responses submitted`} description="A new page was added to the database." isDismissable onDismiss={dismiss} />
+          <Banner status="success" title={submitted === 1 ? "Response submitted" : `${submitted} responses submitted`} isDismissable onDismiss={dismiss} />
         )}
         {errors[""] && <Banner status="error" title={errors[""]} />}
         <FormLayout>
@@ -154,7 +156,6 @@ function Filler({ p }: { p: FormRenderProps }) {
         </FormLayout>
         <HStack gap={3}>
           <Button label="Submit" variant="primary" type="submit" isDisabled={p.locked} tooltip="Submit (⌘↩)" />
-          <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "page" : "pages"} in this database</Text>
           {p.locked && <Text type="supporting">You can view this form, but not submit it.</Text>}
         </HStack>
       </VStack>

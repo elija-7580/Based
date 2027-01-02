@@ -102,7 +102,7 @@ test("Calendar: Wochen vor und zurück, „Today“ springt zurück", async ({ p
 
   await page.evaluate(() => { location.hash = "#calendar"; });
   const screen = page.getByTestId("calendar-screen");
-  await expect(screen.getByTestId("calendar-count")).toContainText("next 7 days");
+  await expect(screen.getByTestId("calendar-count")).toContainText(/\d events?$/);
   await expect(screen.getByText("Standup")).toBeVisible();
   // During working hours the calendar can also offer a “Free today” shortcut.
   const today = screen.getByRole("button", { name: /^Today/ });
@@ -113,7 +113,7 @@ test("Calendar: Wochen vor und zurück, „Today“ springt zurück", async ({ p
   await expect(screen.getByText("Standup")).toHaveCount(0);
   await expect(today).toBeEnabled();
   await today.click();
-  await expect(screen.getByTestId("calendar-count")).toContainText("next 7 days");
+  await expect(screen.getByTestId("calendar-count")).toContainText(/\d events?$/);
   await page.keyboard.press("]");
   await expect(screen.getByText("Planning next week")).toBeVisible();
 });

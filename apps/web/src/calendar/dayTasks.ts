@@ -42,7 +42,7 @@ export function listStops(days: readonly number[], tasks: ReadonlyMap<number, re
   return out;
 }
 
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short" });
 /** Zeile unter dem Titel: „Tasks · due 3 Dec“ bei Überfälligem, sonst der Name der Liste. */
 /** „3 Dec“: wann eine überfällige Aufgabe fällig war. */
 export const dueDate = (t: DayTask) => day.format(t.dueMs);

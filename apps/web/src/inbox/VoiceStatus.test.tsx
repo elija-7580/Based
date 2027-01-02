@@ -25,6 +25,9 @@ it("distinguishes the local original, file copy and failure for the matching rec
   expect(render("failed")).toContain("Waiting for filing · File copy failed · Try again");
   expect(render("copied")).toContain("Waiting for filing · File copied · Notes / idea.m4a");
   expect(renderToStaticMarkup(<VoiceStatus data={{ ...data, captureFile: { ...asset, mime: "image/png" } }} />)).toBe("");
+  // Im Eingang nennt `IdeaStatus` den Stand; hier bleibt nur die Dateikopie.
+  expect(renderToStaticMarkup(<VoiceStatus withProgress data={data} />)).toBe("");
+  expect(renderToStaticMarkup(<VoiceStatus withProgress data={{ ...data, captureFiling: { ...receipt, status: "copied" } }} />)).toContain(">File copied · Notes / idea.m4a<");
 });
 
 it("says what happened to the idea instead of waiting forever", () => {

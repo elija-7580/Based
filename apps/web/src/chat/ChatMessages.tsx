@@ -337,15 +337,19 @@ function Elapsed({ start }: { start: number }) {
 function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }: {
   turn: ChatTurnBuilder; meta: string; start: number | undefined; active: boolean; expanded: boolean; toggle: () => void; reconnecting: boolean;
 }) {
+  const title = useContext(StepTitles);
   const seen = activityOf(turn, active, reconnecting, meta);
   if (!seen) return null;
-  const { phase, pending, label, count, canExpand } = seen;
+  const { phase, pending, label, count, canExpand, missed } = seen;
+  const target = pending || reconnecting ? "" : targetName(seen.target, title);
   return <section className="chat-activity" data-testid="chat-activity">
     {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
       ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
+    {target && <span className="chat-step-target" title={target}>{target}</span>}
     {active && <><span role="status" className="sr-only">{phase}</span>
       {start !== undefined && <Elapsed start={start} />}</>}
     {active && count && <span className="t-meta">{count}</span>}
+    {missed && !expanded ? <span className="t-meta chat-step-missed">{missed} didn’t work</span> : null}
     {active && !pending && <span className="chat-pending dot agent" aria-hidden="true" />}
   </section>;
 }
@@ -357,7 +361,7 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
   return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
 }
 
-const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, cut, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, secrets, onGrow }: { /** Bitten um einen Zugang, wie `requests`. */ secrets: string; onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; /** Ohne Ende, und niemand arbeitet mehr daran. */ cut: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
+const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, cut, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, secrets, onGrow, decidedBelow }: { decidedBelow: string; /** Bitten um einen Zugang, wie `requests`. */ secrets: string; onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; /** Ohne Ende, und niemand arbeitet mehr daran. */ cut: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
   const turn = item.turn;
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras, reply } = useContext(AnswerHooksContext);
@@ -383,7 +387,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
           {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage"><ModelLogo model={(viewing ?? turn).model} />{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
-              const rows = conversationSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
+              const rows = conversationSteps(actions && !expanded && decidedBelow ? block.filter(p => !decidedBelow.split(" ").includes(p.id)) : block, !actions || expanded, p => approvals.some(a => a.call.id === p.id), active);
               return rows.length ? <div key={block[0]!.id} className="chat-steps" role="list" aria-label="Steps">
                 {rows.map(g => <StepRow key={g.id} group={g} approval={approvals.find(a => a.call.id === g.parts[0]!.id)} onAnswer={onAnswer} undo={undo} cut={cut} />)}
               </div> : null;
@@ -479,7 +483,9 @@ function holdPlace(list: HTMLElement | null): (() => void) | undefined {
 const FIRST_MESSAGES = 8;
 
 const none = () => undefined;
-export function ChatMessages({ chat, items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
+export function ChatMessages({ chat, items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none, decidedBelow = "" }: {
+  /** Schritte, deren Freigabe schon unter der Antwort steht, durch Leerzeichen getrennt: eingeklappt fehlt ihre Zeile. */
+  decidedBelow?: string;
   /** Unter der letzten Antwort steht jetzt mehr (nachgeladene Rückfragen). */
   onGrow?: (() => void) | undefined;
   /** Zeigt Rückfragen des Agenten mit ihren Knöpfen unter der Antwort; ohne: nur lesen. */
@@ -535,7 +541,7 @@ export function ChatMessages({ chat, items, running, reconnecting = false, resum
         if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
         const active = running && !item.turn.done && end;
         return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} cut={!item.turn.done && (end ? resumable && !running : true)} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
-          approvals={end && approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
+          approvals={end && approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions} decidedBelow={decidedBelow}
           client={client} requests={requests[i]?.join(" ") ?? ""} secrets={secrets[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
       })}
     </ChatMessageList>

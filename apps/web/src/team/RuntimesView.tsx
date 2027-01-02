@@ -4,7 +4,7 @@
 // Agents → Runtimes: wo Agenten laufen können, ob es bereit ist, welche Agenten es nutzen, Läufe der letzten sieben Tage.
 import { HostRuntimes } from "../coding/HostAgents.js";
 import { AccountList } from "../coding/Accounts.js";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
@@ -14,7 +14,7 @@ import { refreshPlanUsage, resetText, USAGE_WARN, type PlanUsage } from "./planU
 
 /** Verbrauch eines Abos (Vorbild Orca): je Fenster ein Balken, ab 80 % hervorgehoben; ohne Werte der Satz des Servers. */
 function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
-  if (usage.state !== "ok" || !usage.windows.length) return <span className="t-meta" data-testid="team-runtime-usage">{usage.note ?? "No usage reported yet"}</span>;
+  if (usage.state !== "ok" || !usage.windows.length) return usage.note ? <span className="t-meta" data-testid="team-runtime-usage">{usage.note}</span> : null;
   return (
     <span className="team-usage" data-testid="team-runtime-usage">
       {usage.windows.map((w) => {
@@ -36,7 +36,7 @@ function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
 }
 
 export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonly RuntimeRow[]; now: number; onSetup: () => void; /** Abo-Verbrauch vom Server. */ usage?: readonly PlanUsage[] }) {
-  if (!rows.length) return <><AccountList /><HostRuntimes /><p className="t-desc" data-testid="team-runtimes-empty">No runtime yet. Add an API key, Ollama or your Claude or ChatGPT plan in Settings → AI.</p></>;
+  if (!rows.length) return <><AccountList /><HostRuntimes /><BasedEmpty testID="team-runtimes-empty" title="No model connected" action={{ label: "Set up a model", onClick: onSetup }} /></>;
   return (
     <><AccountList /><HostRuntimes /><ul className="group lines runtime-list" aria-label="Runtimes" data-testid="team-runtimes">
       {rows.map((r) => (
@@ -46,12 +46,11 @@ export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonl
           <span className="grow team-text">
             <strong>{r.name}</strong>
             <span className="t-desc" title={r.hint}>
-              {r.where} · {r.state === "ready" ? "Ready" : "Needs setup"}
-              {r.models.length ? ` · ${r.models.join(", ")}` : ""}
+              {[r.where, r.models.join(", ")].filter(Boolean).join(" · ")}
             </span>
-            <span className="t-meta" data-testid="team-runtime-use">
-              {r.agents.length ? r.agents.join(", ") : "No agent uses it"} · {r.runs} {r.runs === 1 ? "run" : "runs"} in 7 days{r.failed ? `, ${r.failed} failed` : ""}{r.lastMs ? ` · last ${elapsed(now - r.lastMs)} ago` : ""}
-            </span>
+            {r.agents.length || r.runs ? <span className="t-meta" data-testid="team-runtime-use" title={r.lastMs ? `Last run ${elapsed(now - r.lastMs)} ago` : undefined}>
+              {[r.agents.join(", "), r.runs ? `${r.runs} ${r.runs === 1 ? "run" : "runs"} in 7 days${r.failed ? `, ${r.failed} failed` : ""}` : ""].filter(Boolean).join(" · ")}
+            </span> : null}
             {(() => { const u = usage.find((x) => x.id === r.kind); return u ? <PlanUsageBars usage={u} now={now} /> : null; })()}
           </span>
           {r.state === "ready" ? null : <BasedButton label="Set up" variant="ghost" ariaLabel={`Set up ${r.name}`} onClick={onSetup} />}

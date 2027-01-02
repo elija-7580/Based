@@ -52,7 +52,7 @@ for (const theme of ["light", "dark"] as const) {
     await go("#page-" + db, ".dbui-table");
     await expect(page.locator(".dbui-table").first()).toBeVisible();
     found.push(...await scan(page, "database"));
-    for (const [n, h, shown] of [["library", "#library", "[data-testid=library]"], ["trash", "#trash", ":is([data-testid=trash-hint], [data-testid=trash-empty])"], ["chat", "#chat", "[data-testid=chat-page]"], ["settings", "#prefs-appearance", "[data-testid=settings-page]"]] as const) {
+    for (const [n, h, shown] of [["library", "#library", "[data-testid=library]"], ["trash", "#trash", ":is(.trash-list, [data-testid=trash-hint], [data-testid=trash-empty])"], ["chat", "#chat", "[data-testid=chat-page]"], ["settings", "#prefs-appearance", "[data-testid=settings-page]"]] as const) {
       await go(h, shown);
       found.push(...await scan(page, n));
     }

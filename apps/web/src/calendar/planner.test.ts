@@ -89,7 +89,7 @@ it("shows a chosen number of days or weeks and pages by that length",()=>{
   expect(shift(tue,"month",-1,{weeks:2})).toBe(nextDay(tue,-14));
   expect(nudgeView(tue,"week",1,{days:3})).toBe(nextDay(tue,1));
   expect(nudgeView(tue,"month",-1)).toBe(nextDay(tue,-7));
-  expect(titleFor("month",tue,weeks.from,weeks.to,2)).toBe("21 Dec 2026 – 3 Jan 2027");
+  expect(titleFor("month",tue,weeks.from,weeks.to,2)).toBe("Dec 21, 2026 – Jan 3, 2027");
   expect(titleFor("month",tue,0,0)).toBe("December 2026");
 });
 it("moves a selection by whole days and wall-clock minutes, also across the clock change",()=>{

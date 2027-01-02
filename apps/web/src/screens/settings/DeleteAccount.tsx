@@ -13,9 +13,9 @@ import type { SyncConfig } from "../../worker/protocol.js";
 export type DeleteAccountRole = "owner" | "admin" | "member";
 
 const WHAT: Record<DeleteAccountRole, string> = {
-  owner: "Removes your sign-in from this server and signs out every device that uses it. Pages, members and paired devices stay, and the server token works from anywhere again.",
-  admin: "Removes your account from this server and signs you out everywhere. Links and invitations you made stop working. Pages stay in the workspace.",
-  member: "Removes your account from this server and signs you out everywhere. You lose access to the pages shared with you. Pages stay in the workspace.",
+  owner: "Signs out every device that uses it. Pages, members and paired devices stay, and the server token works from anywhere again.",
+  admin: "Signs you out everywhere. Links and invitations you made stop working. Pages stay in the workspace.",
+  member: "Signs you out everywhere. You lose access to the pages shared with you.",
 };
 
 /** `companyOnly`: es gibt hier kein Passwort; die Person tippt stattdessen ihre Adresse. */

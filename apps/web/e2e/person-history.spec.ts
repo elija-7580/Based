@@ -33,7 +33,7 @@ for (const theme of ["light", "dark"] as const) {
 
     const note = page.getByTestId("customer-private-note");
     await note.getByLabel("Your note about Lena Haddad").fill("Prefers calls to mail.");
-    await expect(note).toContainText("Kept apart from the record");
+    await expect(note).toContainText("Never included when you share");
     await note.getByText("Agents may read this note").click();
     await expect.poll(() => customers<{ body: string; agents: boolean }>(page, { op: "note", id: lena.id })).toEqual(expect.objectContaining({ body: "Prefers calls to mail.", agents: true }));
     await note.scrollIntoViewIfNeeded();
@@ -41,7 +41,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Verlauf: Workspace-Ereignisse plus Mail und Kalender (ohne Server: nur ein Satz, nichts bricht)
     const timeline = page.getByTestId("customer-timeline");
-    await expect(timeline.getByTestId("customer-timeline-list")).toContainText("Added to Customers");
+    await expect(timeline.getByTestId("customer-timeline-list")).toContainText("Added to People");
     await expect(timeline).not.toContainText("Looking up mail and calendar…");
     await shots(page, "timeline", theme, browserName);
   });

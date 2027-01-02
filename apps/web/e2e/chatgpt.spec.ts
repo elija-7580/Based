@@ -114,7 +114,9 @@ test("ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn", async ({ page }
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("TEST-ONLY");
   writeFileSync(join(dataDir, "approved"), "");
   await expect(status).toHaveAttribute("data-state", "ready", { timeout: 15_000 });
-  await expect(status).toContainText("Signed in with ChatGPT through Codex");
+  // Angemeldet ist der Normalfall: kein Satz, kein Code und keine Anmeldung mehr, nur die Wahl.
+  await expect(status.getByText("TEST-ONLY")).toHaveCount(0);
+  await expect(start).toHaveCount(0);
   await section.getByRole("button", { name: "Use ChatGPT" }).click();
   await expect(section.getByText("In use")).toBeVisible();
 

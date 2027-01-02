@@ -3,7 +3,8 @@
 
 import { expect, type Locator } from "@playwright/test";
 
-/** Desktop: Modell und Berechtigungen über den Aktionen. Innerhalb jeder Zeile darf kein Knopf umbrechen. */
+/** Desktop: eine Zeile Knöpfe. Links, was hineinkommt, rechts Modell und Rechte neben Diktat und Senden.
+ *  Nur wo die Knöpfe mit der Schrift des Rechners nicht nebeneinander passen, stehen die Wahlen in einer zweiten. */
 export async function expectComposerRows(field: Locator) {
   const bar = field.getByRole("group", { name: "Message controls", exact: true });
   const context = bar.getByRole("group", { name: "Message context", exact: true });
@@ -14,16 +15,13 @@ export async function expectComposerRows(field: Locator) {
   await expect.poll(() => bar.evaluate(el => {
     const strip = el.querySelector(".composer-context")!;
     const buttons = [...el.querySelectorAll("button")].filter(b => b.getClientRects().length);
-    const spread = (row: HTMLButtonElement[]) => {
-      const centers = row.map(b => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; });
-      return centers.length > 0 ? Math.max(...centers) - Math.min(...centers) : Infinity;
-    };
-    const actions = buttons.filter(b => !strip.contains(b));
+    const centers = buttons.map(b => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; });
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+    const needed = buttons.reduce((sum, b) => sum + b.getBoundingClientRect().width + gap, -gap);
+    const rows = new Set(centers.map(Math.round)).size;
     return {
-      contextAligned: spread(buttons.filter(b => strip.contains(b))) <= 2,
-      actionsAligned: spread(actions) <= 2,
-      below: actions.every(b => b.getBoundingClientRect().top >= strip.getBoundingClientRect().bottom - 1),
+      oneRow: centers.length > 0 && (Math.max(...centers) - Math.min(...centers) <= 2 || needed > el.clientWidth && rows === 2),
       fits: el.scrollWidth <= el.clientWidth + 1 && strip.scrollWidth <= strip.clientWidth + 1,
     };
-  })).toEqual({ contextAligned: true, actionsAligned: true, below: true, fits: true });
+  })).toEqual({ oneRow: true, fits: true });
 }

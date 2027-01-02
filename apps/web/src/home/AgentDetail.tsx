@@ -1,6 +1,6 @@
 // BSD-133 (Mockup v10, AgentV10): Agent-Detail – Klick auf eine laufende Karte. Status, Titel mit Tags, Kennzahlen;
 // links Needs you, Ergebnis, Nachfrage, Live-Protokoll, Timeline je Beteiligtem und Schritte (Werkzeug-Aufrufe aus dem
-// Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
+// Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (der ursprüngliche Auftrag), jeweils nur mit Inhalt. Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { useFollowUp } from "../team/followUp.js";
@@ -35,7 +35,7 @@ import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
 import { RunResultPage } from "./RunResultPage.js";
 import { RunWait } from "./RunWait.js";
-import { RunApproval } from "./RunApproval.js";
+import { askingAgent, RunApproval } from "./RunApproval.js";
 import "./home.css";
 
 interface Props {
@@ -70,9 +70,10 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const events = useRunEvents(client, chatID, finished);
   // Was der Lauf wirklich geschrieben hat, steht verlinkt unter „Result lands in“.
   const pages = useMemo(() => runPages(events), [events]);
-  const lands: { label: string; pageID?: string; projectID?: string }[] = !d || !pages.length ? d?.lands ?? [] : [
+  // Das Projekt steht schon als Marke im Kopf.
+  const lands = [
     ...pages.map((p) => ({ label: p.label || state.titles.get(p.pageID) || "Page it added to", pageID: p.pageID })),
-    ...d.lands.filter((l) => (l.pageID && !pages.some((x) => x.pageID === l.pageID)) || l.projectID),
+    ...(d?.lands ?? []).flatMap((l) => (l.pageID && !pages.some((x) => x.pageID === l.pageID) ? [{ label: l.label, pageID: l.pageID }] : [])),
   ];
 
   // Tasten der Lauf-Seite (12.12.2026, sichtbar in der Leiste unter den Knöpfen): R noch einmal, ⇧⌫ anhalten,
@@ -114,6 +115,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   const r = d.run.data;
+  const metrics = d.metrics.filter((m) => m.label === "Cost" ? r.costEUR || m.sub : m.label === "Tokens" ? r.usage.inputTokens || r.usage.outputTokens : true);
   const cause = causeOf(r);
   const triage = cause?.mailTriage === true;
   const mailTask = triage && typeof r.mailTaskID === "string" ? r.mailTaskID : undefined;
@@ -173,7 +175,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           {info && <span className="t-desc">{[info.trigger === "subagent" || r.external ? "" : info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
           {reporting && writable && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
           <span className="detail-tags">
-            <span className="tag">{d.kindLabel}</span>
+            <span className="tag">{r.kind === "subagent" && !r.external ? askingAgent(d.run, snap) : d.kindLabel}</span>
             {d.project ? <span className="tag"><button type="button" onClick={() => onNavigate({ name: "project", id: d.project!.id })}>{d.project.name}</button></span> : null}
             {r.model ? <span className="tag mono"><ModelName model={r.model} /></span> : null}
             {d.task ? <span className="tag">{`asked by you${d.task.data.source === "composer" ? " on Home" : d.task.data.source ? ` via ${d.task.data.source}` : ""} · `}<span className="home-mono">{clock(toMs(d.task.data.createdAt))}</span></span> : null}
@@ -185,7 +187,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             more={[
               ...(r.chatID && finished ? [{ label: "Open transcript", onSelect: () => openChat(r.chatID!) }] : []),
               ...(mailTask ? [{ label: "Open task", onSelect: () => onNavigate({ name: "page", id: mailTask }) }] : []),
-              ...(r.planID ? [{ label: "Open plan", description: "The plan this step belongs to", onSelect: () => onNavigate({ name: "team", plan: r.planID! }) }] : []),
+              ...(r.planID ? [{ label: "Open plan", onSelect: () => onNavigate({ name: "team", plan: r.planID! }) }] : []),
               ...(writable && r.external && r.status !== "cancelled" ? [{ label: "Update external run…", description: "Report progress for an agent outside Based", onSelect: () => setReporting(true) }] : []),
             ]} />
           <AreaKeys testID="agent-keys" hints={[
@@ -204,7 +206,6 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             <RunWait run={r} now={now} />
             {approvals.map((a) => (
               <section key={a.callID} className="panel-box needs" aria-label="Needs you">
-                <strong>Needs you</strong>
                 {writable ? <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} /> : <ApprovalDetails input={a.input} />}
               </section>
             ))}
@@ -217,21 +218,19 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {canFollowUp ? (
               <form className="agent-follow-up" aria-label="Follow up" data-testid="agent-follow-up" onSubmit={(e) => { e.preventDefault(); followUp(); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
-                <h2 className="t-section">Follow up</h2>
-                <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
-                <BasedTextArea label="Next step" value={follow.text} onChange={follow.setText} rows={2} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
+                <BasedTextArea label="Next step" value={follow.text} onChange={follow.setText} rows={2} placeholder={r.status === "done" ? "Give the agent a next step. It gets this task and its result." : "Tell the agent what to do differently. It gets this task and what went wrong."} />
                 <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={follow.busy} disabled={!follow.text.trim()} onClick={followUp} />
                   {followed ? <><span className="t-desc" role="status">Sent. Your new text is still here.</span><BasedButton label="Open follow-up" variant="ghost" onClick={() => onNavigate({ name: "agent", id: followed })} /></> : null}</span>
               </form>
             ) : null}
-            <section aria-label="Live" className="detail-part">
-              <h2 className="t-section">Live</h2>
+            {d.live.length ? <section aria-label={finished ? "Activity" : "Live"} className="detail-part">
+              <h2 className="t-section">{finished ? "Activity" : "Live"}</h2>
               <ol className="plain-list" data-testid="agent-live">
                 {d.live.map((l, i) => (
                   <li key={i}><span className="home-mono">{clock(l.atMs)}</span><span className="grow"><span className="live-verb">{l.verb}</span>{l.text ? ` ${l.text}` : ""}</span></li>
                 ))}
               </ol>
-            </section>
+            </section> : null}
             {d.timeline.lanes.length > 1 ? <section className="detail-part">
               <h2 className="t-section">Who did what, when</h2>
               <Timeline data={d.timeline} />
@@ -241,12 +240,12 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
 
           <aside className="detail-col" aria-label="About this run">
             <section className="metrics" aria-label="Key figures">
-              {d.metrics.map((m) => (
-                <span key={m.label} className="metric"><span className="t-meta">{m.label}</span><span className="v">{m.value}</span>{m.sub ? <span className="t-meta">{m.sub}</span> : null}</span>
+              {metrics.map((m) => (
+                <span key={m.label} className="metric"><span className="t-meta">{m.label}</span><span className="v">{m.value}</span>{m.sub && m.sub !== d.status ? <span className="t-meta">{m.sub}</span> : null}</span>
               ))}
             </section>
             {d.task?.data.githubIssue && <IssueReview task={d.task} writable={writable} />}
-            <section className="panel-box" aria-label="Who works here">
+            {d.tree.length > 1 ? <section className="panel-box" aria-label="Who works here">
               <strong>Who works here</strong>
               <ul className="plain-list who-tree">
                 {d.tree.map((n) => (
@@ -257,24 +256,21 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
                   </li>
                 ))}
               </ul>
-            </section>
-            <section className="panel-box" aria-label="Result lands in">
+            </section> : null}
+            {lands.length ? <section className="panel-box" aria-label="Result lands in">
               <strong>Result lands in</strong>
               <ul className="plain-list">
                 {lands.map((l) => (
                   <li key={l.label}>
-                    {l.pageID ? <button type="button" className="arc-link" onClick={() => onOpenPage(l.pageID!)}>{l.label}</button>
-                      : l.projectID ? <button type="button" className="arc-link" onClick={() => onNavigate({ name: "project", id: l.projectID! })}>{l.label}</button>
-                      : <span className="t-desc">{l.label}</span>}
+                    <button type="button" className="arc-link" onClick={() => onOpenPage(l.pageID)}>{l.label}</button>
                   </li>
                 ))}
               </ul>
-            </section>
+            </section> : null}
             <section className="panel-box" aria-label="Connected to the run"><Connected client={client} id={runID} title={r.title || d.run.name} readOnly={!writable} /></section>
             {d.task ? (
               <section className="panel-box agent" aria-label="Started from" data-testid="agent-started-from">
                 <strong>Started from</strong>
-                <span className="t-meta">{`Task card · `}<span className="home-mono">{clock(toMs(d.task.data.createdAt))}</span></span>
                 <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{d.task.data.input}</span>
                 {writable && <span className="task-actions"><Button variant="ghost" label="Continue in chat" onClick={continueInChat} /></span>}
               </section>

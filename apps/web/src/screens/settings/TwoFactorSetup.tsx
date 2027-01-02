@@ -53,6 +53,6 @@ export function useTwoFactorSetup(retry: (pass: string) => void): TwoFactorSetup
     now: setup && { secret: setup.secret, code, setCode, submit, busy, error, codes: done?.recoveryCodes, finish },
     dialogs: !setup ? null : done ? <RecoveryCodes codes={done.recoveryCodes} twoFactor onClose={finish} />
       : <ScanSetup secret={setup.secret} qr={qr} action="Turn on and sign in" code={code} onCode={setCode} busy={busy} error={error} onClose={cancel} onSubmit={submit}
-          subtitle="This workspace requires two-step sign-in. Use the app you already have, for example Apple Passwords, Google Authenticator or 1Password. Then enter the six digits it shows." />,
+          subtitle="This workspace requires two-step sign-in. Enter the six digits the app shows." />,
   };
 }

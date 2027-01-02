@@ -73,7 +73,7 @@ function PickedRow({ e, label }: { e: Entry; label: string }) {
       {p.fields.length > 1 ? <BasedPicker label="Field" options={p.fields} value={p.field} onChange={(field) => e.setPicked({ ...p, field })} /> : null}
       <BasedButton label="Use something else" disabled={e.busy} onClick={() => e.setPicked(undefined)} />
     </span>
-    <p className="t-desc">Based looks it up each time, so a change in the vault applies here too.</p>
+    <p className="t-desc">Based looks it up each time.</p>
     {problem ? <p className="t-desc" role="alert">{problem}</p> : null}
   </div>;
 }
@@ -149,7 +149,7 @@ export function SecretForm({ replace, ask, value, dialog, onClose, onSaved }: { 
       {!vaults.length ? null : choosing ? <VaultPick onClose={() => setChoosing(false)} onPick={pick} />
         : <VaultButton disabled={e.busy} back={choosing === false && !e.picked} onClick={() => setChoosing(true)} />}
       <BasedPicker label="For" brief options={KINDS} value={kind} onChange={setKind} />
-      <BasedField label="Name" placeholder={ssh ? "Web server" : "Hetzner API"} autoComplete="off" value={label} onChange={setLabel} disabled={e.busy} {...e.problem("label")} hint="Agents ask for it by this name." />
+      <BasedField label="Name" placeholder={ssh ? "Web server" : "Hetzner API"} autoComplete="off" value={label} onChange={setLabel} disabled={e.busy} {...e.problem("label")}  />
       <BasedField label="Host" placeholder={ssh ? "server.example.com" : "api.example.com"} autoComplete="off" value={host} onChange={setHost} disabled={e.busy} {...e.problem("host")} />
       <BasedField label="Port" placeholder={ssh ? "22" : "443"} inputMode="numeric" autoComplete="off" value={port} onChange={setPort} disabled={e.busy} {...e.problem("port")} />
       {kind === "header" ? <BasedField label="Header name" placeholder="X-API-Key" autoComplete="off" value={header} onChange={setHeader} disabled={e.busy} {...e.problem("header")} /> : null}
@@ -160,7 +160,7 @@ export function SecretForm({ replace, ask, value, dialog, onClose, onSaved }: { 
     <General e={e} known={["value", "passphrase", ...(signs ? ["user"] : []), ...(fixed ? [] : ["label", "host", "port", ...(kind === "header" ? ["header"] : [])])]} />
   </>;
   return <Frame title={replace ? `Replace “${replace.label}”` : ask ? `Sign-in needed: ${ask.label}` : "Password or key for agents"} testID="secret-form" busy={e.busy} onClose={onClose} onSubmit={() => void save()}
-    subtitle={replace ? `Used only for ${secretPlace(replace)}. The AI never sees it.` : ask ? `${ask.reason} Used only for ${secretPlace(ask)}. The AI never sees it.` : "Agents can use it, but the AI never sees it. It is stored encrypted on your Based server."}
+    subtitle={replace ? `Used only for ${secretPlace(replace)}. The AI never sees it.` : ask ? `${ask.reason} Used only for ${secretPlace(ask)}. The AI never sees it.` : "Stored encrypted on your Based server. The AI never sees it."}
     actions={<>
       <BasedButton label="Cancel" disabled={e.busy} onClick={onClose} />
       <BasedButton variant="primary" label="Save" busy={e.busy} disabled={!ready} onClick={() => void save()} />

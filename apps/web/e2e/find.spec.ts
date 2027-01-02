@@ -111,11 +111,11 @@ test("Quick Find: Tippfehler finden, markieren und heißen „Closest matches“
   await expect(qf.getByTestId("qf-head")).toHaveText("Closest matches");
   await expect(options.first().locator("mark")).toHaveText("Umsatzprognose");
   await input.fill("Quartalsabschluss");
-  await expect(qf.getByTestId("qf-head")).toHaveText("Best matches");
+  await expect(qf.getByTestId("qf-head")).toHaveCount(0); // genaue Treffer brauchen keine Überschrift
   await expect(options.first().locator("strong mark")).toHaveText("Quartalsabschluss");
   await input.fill("xqzvwy");
   await expect(qf.getByTestId("qf-none")).toContainText("No results for “xqzvwy”");
-  await expect(qf.getByTestId("qf-none")).toContainText("Check the spelling");
+  await expect(qf.getByTestId("qf-none").getByRole("button", { name: "Clear search" })).toBeVisible();
   // Mit Filter: der Leerzustand nennt den Filter und räumt ihn auf Wunsch weg
   await input.fill("Umsatzprognose");
   await qf.getByRole("button", { name: "Title only" }).click();

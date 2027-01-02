@@ -37,8 +37,7 @@
 .inbox-back { display: none; margin-left: calc(-1 * var(--space-3)); }
 .inbox-detail-head { display: flex; flex-direction: column; gap: var(--space-2); }
 .inbox-detail-head h2, .inbox-detail-head p, .inbox-detail-body, .inbox-detail-earlier h3 { margin: 0; }
-.inbox-detail-meta { display: flex; align-items: center; gap: var(--space-2); user-select: none; }
-.inbox-detail-who { color: var(--muted); }
+.inbox-failed { display: flex; flex-direction: column; margin-inline: calc(-1 * var(--space-2)); }
 .inbox-detail-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .inbox-detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .inbox-detail-actions > p { flex: 1 0 100%; margin: 0; overflow-wrap: anywhere; }
@@ -49,8 +48,6 @@
 /* Der Leerzustand steht in jedem Bereich gleich hoch, nicht mittig in der Fläche. */
 .inbox-empty:has(> .based-empty) { justify-content: flex-start; padding-block: 0; }
 .inbox-empty p { margin: 0; max-width: 28rem; }
-.inbox-empty .tile { background: var(--surface-raised); margin-bottom: var(--space-1); }
-.inbox-empty .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
 
 /* Schmal: Liste und Vorschau wechseln sich ab. */
 @container inbox (max-width: 46rem) {
@@ -71,9 +68,10 @@
 /* Codex-Review F21: Vorschläge im Eingang – dieselben Zeilen wie in For you, die Liste scrollt */
 .inbox-suggestions { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .inbox-suggestions > .foryou-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.foryou-title, .foryou-section h2 { margin: 0; }
-.foryou-list .inbox-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
-.foryou-list .inbox-text strong { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--type-label-weight); }
+.foryou-section h2 { margin: 0; }
+/* Der Titel bekommt zuerst Platz, mindestens ein Fünftel bleibt dem Zusatz. */
+.foryou-list .inbox-text { display: grid; grid-template-columns: minmax(0, max-content) minmax(20%, 1fr); align-items: baseline; gap: var(--space-3); }
+.foryou-list .inbox-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--type-label-weight); }
 .foryou-list .inbox-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foryou-section { display: flex; flex-direction: column; gap: var(--space-2); }
 .foryou-section h2 { padding: 0 var(--space-3); }
@@ -81,8 +79,7 @@
 .foryou-row { cursor: default; user-select: none; min-height: calc(var(--space-7) + 2 * var(--space-3)); }
 [data-density="compact"] .group.lines .foryou-row { min-height: max(var(--touch-min), var(--control-md)); }
 @container inbox (max-width: 32rem) {
-  .foryou-list .inbox-text { flex-direction: column; align-items: stretch; gap: var(--space-half); }
-  .foryou-list .inbox-text strong { max-width: 100%; }
+  .foryou-list .inbox-text { display: flex; align-items: stretch; gap: var(--space-half); }
 }
 @media (hover: hover) { .foryou-row:hover { background: var(--selected); } }
 .foryou-row:focus-visible, .foryou-row .inbox-text:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
@@ -90,6 +87,14 @@
 .foryou-row[data-running] .tile { animation: pulse var(--duration-pulse) var(--ease-out) infinite; }
 .foryou-row .inbox-text strong, .foryou-row .inbox-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foryou-side { flex: none; display: flex; align-items: center; gap: var(--space-1); }
+/* „Dismiss“ löst die Zeit ab; ohne Zeiger (Telefon, Tablet) stehen beide da. */
+@media (hover: hover) {
+  .foryou-side[data-waiting] { display: inline-grid; justify-items: end; }
+  .foryou-side[data-waiting] > * { grid-area: 1 / 1; }
+  .foryou-side[data-waiting] > :not(.t-meta) { opacity: 0; }
+  .foryou-row:hover .foryou-side[data-waiting] > :not(.t-meta), .foryou-row:focus-within .foryou-side[data-waiting] > :not(.t-meta) { opacity: 1; }
+  .foryou-row:hover .foryou-side[data-waiting] > .t-meta:not(:only-child), .foryou-row:focus-within .foryou-side[data-waiting] > .t-meta:not(:only-child) { visibility: hidden; }
+}
 .foryou-dialog { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--space-3); }
 .foryou-dialog p, .foryou-dialog h3 { margin: 0; }
 .foryou-dialog section { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -102,18 +107,21 @@
 @container inbox (max-width: 46rem) {
   .foryou-panes { flex-direction: column; }
 }
-/* Am Telefon steht der Text unter dem Namen, der Name mit bis zu drei Zeilen, der Text mit zwei: Sonst fehlte, um welche Aufgabe es geht. */
-.shell[data-phone] .foryou-list .inbox-text { flex-direction: column; align-items: stretch; gap: var(--space-half); }
-.shell[data-phone] .foryou-row .inbox-text :is(strong, .t-desc) { max-width: none; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.shell[data-phone] .foryou-list .foryou-row .inbox-text strong { -webkit-line-clamp: 3; }
+/* Am Telefon steht der Text in einer Zeile unter dem Namen; ein langer Name bekommt bis zu drei, damit man sieht, um welche Aufgabe es geht. */
+.shell[data-phone] .foryou-list .inbox-text { display: flex; align-items: stretch; gap: var(--space-half); }
+.shell[data-phone] .foryou-row .inbox-text strong { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.shell[data-phone] .foryou-list .foryou-row { padding-block: var(--space-2); }
 @media (prefers-reduced-motion: reduce) { .foryou-row[data-running] .tile { animation: none; }  }
 
+/* Bedienzeilen im Formular stehen auf der Kante der Kästchen darüber. */
+.inbox .team-members > .row { padding-inline: 0; }
 .inbox-request { overflow-wrap: anywhere; }
 .inbox-request pre { white-space: pre-wrap; max-height: 36vh; overflow: auto; overscroll-behavior: contain; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); }
 /* Review 3: Mehrfachauswahl – gewählte Zeilen auf `selected`, Leiste mit Anzahl und „Mark done“ über der Liste */
 .inbox-row[data-picked] { background: var(--selected); }
 .inbox-row[data-picked] .based-row-dot { box-shadow: 0 0 0 var(--space-half) var(--ink); }
-.inbox-row:is([data-kind="needsYou"], [data-kind="agentDone"], [data-kind="agentFailed"]) .based-row-dot { display: none; }
+/* Der blaue Kreis sagt es schon; der Platz bleibt, damit alle Titel auf einer Kante stehen. */
+.inbox-row[data-kind="needsYou"] .based-row-dot { visibility: hidden; }
 .inbox-picked { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); font-variant-numeric: tabular-nums; }
 
 .inbox-idea { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }

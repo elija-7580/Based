@@ -46,9 +46,9 @@ for (const theme of ["light", "dark"] as const) {
     await open(page);
     const list = page.getByTestId("connections");
 
-    // Leer: ein Satz, was hierher kommt, und darunter gleich, was sich verbinden lässt
-    await expect(page.getByTestId("connections-count")).toHaveText("No connections yet");
-    await expect(page.getByTestId("connections-empty")).toContainText("Nothing is connected yet.");
+    // Leer: eine Überschrift und gleich, was sich verbinden lässt; keine Null, kein Satz dazu
+    await expect(list.getByRole("heading", { name: "Connect your apps" })).toBeVisible();
+    await expect(page.getByTestId("connections-count")).toHaveCount(0);
     const offers = page.getByTestId("connections-available");
     for (const name of ["Google calendar link", "iCloud calendar link", "Calendar link", "GitHub", "Linear", "Custom MCP server", "Anthropic", "OpenAI", "Claude plan", "ChatGPT"]) {
       await expect(offers.getByRole("listitem", { name, exact: true })).toBeVisible();
@@ -66,14 +66,14 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Models").fill("model-a, model-b");
     await shoot(page, browserName, `dialog-${theme}-1280`);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByTestId("connections-message")).toHaveText("Anthropic settings saved. It now works in Chat and agents. Manage or remove it in its row.");
+    await expect(page.getByTestId("connections-message")).toHaveText("Anthropic settings saved. It now works in Chat and agents.");
     const anthropic = page.getByTestId("connections-models").getByRole("listitem", { name: "Anthropic" });
     await expect(anthropic.getByTestId("connection-state")).toHaveText("Configured");
     await expect(anthropic.getByTestId("connection-detail")).toHaveText("api.anthropic.com · 2 models · in use");
     // Der Schlüssel steht nirgends; der Anbieter ist nicht mehr unter „Add a connection“
     await expect(list.getByText("sk-test-key")).toHaveCount(0);
     await expect(offers.getByRole("listitem", { name: "Anthropic", exact: true })).toHaveCount(0);
-    await expect(page.getByTestId("connections-count")).toHaveText("3 connections");
+    await expect(page.getByTestId("connection")).toHaveCount(3);
 
     // Drei Größen: kein waagrechter Rollbalken, lange Namen gekürzt (ganz im Tooltip), Bedienung nie gequetscht
     for (const size of SIZES) {
@@ -90,7 +90,7 @@ for (const theme of ["light", "dark"] as const) {
       expect((await name.boundingBox())!.width).toBeGreaterThan(120);
       const manage = (await long.getByRole("button", { name: "Manage" }).boundingBox())!;
       expect(manage.x + manage.width).toBeLessThanOrEqual(box.x + box.width + 1);
-      expect(manage.width).toBeGreaterThan(80);
+      expect(manage.width).toBeGreaterThanOrEqual(28);
       expect(manage.height).toBeGreaterThanOrEqual(28);
       await shoot(page, browserName, `list-${theme}-${size.width}`);
     }
@@ -172,11 +172,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/#connections$/);
     const screen = page.getByTestId("connections-screen");
     await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
-    await expect(page.getByTestId("connections-count")).toHaveText("No connections yet");
+    await expect(page.getByTestId("connections-count")).toHaveCount(0);
     await open(page, "#connections");
     await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
     await addCalendar(page, "Calendar link", "https://calendar.test/long.ics");
-    await expect(page.getByTestId("connections-count")).toHaveText("2 connections");
+    await expect(page.getByTestId("connection")).toHaveCount(2);
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -190,7 +190,7 @@ for (const theme of ["light", "dark"] as const) {
       const row = (await first.boundingBox())!;
       const manage = (await first.getByRole("button", { name: "Manage" }).boundingBox())!;
       expect(manage.x + manage.width).toBeLessThanOrEqual(row.x + row.width + 1);
-      expect(manage.width).toBeGreaterThan(80);
+      expect(manage.width).toBeGreaterThanOrEqual(28);
       await shoot(page, browserName, `area-${theme}-${size.width}`);
     }
     // Der Tab trägt Namen und Icon des Bereichs; Neuladen bleibt hier
@@ -352,10 +352,11 @@ test("Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anm
   await expect(market.getByRole("listitem", { name: "GitHub", exact: true })).toHaveCount(0);
   await page.getByTestId("connections-category").getByRole("button").click();
   await page.getByRole("menuitem", { name: "All", exact: true }).click();
-  await expect(workspace.getByTestId("connection-how")).toHaveText("Works in Chat, agents and Drive · Reads and edits · Sign in with Google");
+  await expect(workspace.getByTestId("connection-how")).toHaveCount(0);
 
   // Ohne Server bleibt die manuelle Einrichtung erreichbar. Erst dort werden Zugangsdaten abgefragt.
   await workspace.getByRole("button", { name: "Connect Google Workspace tools" }).click();
+  await expect(workspace.getByTestId("connection-how")).toHaveText("Works in Chat, agents and Drive · Reads and edits · Sign in with Google");
   const dialog = page.getByTestId("connection-dialog");
   // Felder in der Karte, kein Fenster (Elijá, 22.12.2026: „popups reduzieren“)
   await expect(workspace.getByTestId("connection-dialog")).toBeVisible();
@@ -433,8 +434,7 @@ test("Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gle
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-// Karten (22.12.2026, „Details echt passen“): in jeder Größe bleibt jede Zeile einer Karte in der Karte, Name und
-// Zweck sind nicht gekürzt, und die Felder zum Verbinden stehen in der Karte statt in einem Fenster.
+// Karten (22.12.2026, „Details echt passen“): in jeder Größe bleibt jede Zeile einer Karte in der Karte, und die Felder zum Verbinden stehen in der Karte statt in einem Fenster.
 test("Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offene Felder", async ({ page }) => {
   await open(page, "#connections");
   for (const size of SIZES) {
@@ -449,10 +449,10 @@ test("Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offen
       }).map((el) => `${card.querySelector("strong")?.textContent}: ${el.textContent}`);
     }));
     expect(over, `${size.width} px`).toEqual([]);
-    // Eine Fluchtlinie: Gruppenname, Satz zum Anbieter und Karten beginnen an derselben Kante.
+    // Eine Fluchtlinie: Gruppenname und Karten beginnen an derselben Kante.
     const lefts = await page.getByTestId("connections-available").evaluate((el) => {
       const x = (sel: string) => Math.round(el.querySelector(sel)!.getBoundingClientRect().left);
-      return [x(".conn-title"), x("[data-testid=provider-note]"), x("[data-testid=connection-offer]")];
+      return [x(".conn-title"), x("[data-testid=connection-offer]")];
     });
     expect(new Set(lefts).size, `${size.width} px: ${lefts.join(", ")}`).toBe(1);
   }
@@ -464,6 +464,40 @@ test("Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offen
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
+});
+
+test("Suche und Kategorie stehen in einer Zeile, und die gewählte Zeile endet unter der Titelleiste", async ({ page }) => {
+  await open(page, "#connections");
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    const [search, category] = await Promise.all([page.getByTestId("connections-search").boundingBox(), page.getByTestId("connections-category").boundingBox()]);
+    expect(Math.abs(search!.y + search!.height / 2 - category!.y - category!.height / 2), `${size.width} px`).toBeLessThanOrEqual(1);
+    expect(search!.width, `${size.width} px`).toBeGreaterThan(category!.width);
+  }
+  await addCalendar(page, "Google calendar link", "https://calendar.test/work.ics");
+  await page.setViewportSize({ width: 900, height: 400 });
+  await expect(page.getByTestId("connection")).toHaveCount(1);
+  const current = page.locator("[data-row][aria-current=true]");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
+  await expect(page.getByTestId("connection")).toHaveAttribute("aria-current", "true");
+  const bar = (await page.locator(".topbar").last().boundingBox())!;
+  await expect.poll(async () => (await current.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+});
+
+test("Tastatur: Enter auf „Connect“ führt ins Formular, auch nach der Prüfung, und die manuelle Einrichtung in „Client ID“", async ({ page }) => {
+  await open(page, "#connections");
+  for (const [name, first] of [["Google Workspace tools", "Google Drive"], ["Asana", undefined]] as const) {
+    await page.getByRole("button", { name: `Connect ${name}`, exact: true }).press("Enter");
+    const form = page.getByTestId("connection-dialog");
+    await expect(form.getByRole("button", { name: /manually$/ })).toBeVisible();
+    await expect(form.locator(":focus")).toHaveCount(1);
+    if (first) await expect(form.getByRole("checkbox", { name: first })).toBeFocused();
+    await form.getByRole("button", { name: /manually$/ }).press("Enter");
+    await expect(form.getByLabel("Client ID")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+  }
 });
 
 // Elijá, 22.12.2026: „für sowas wäre es gut einen prompt für die ai zu bekommen die die einrichtung übernehmen kann“,

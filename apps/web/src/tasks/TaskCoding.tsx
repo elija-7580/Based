@@ -39,7 +39,7 @@ export function TaskCoding({ rowID, readOnly, drawn }: RowActivityProps) {
   const line = (r: CodingTaskRun) => `${r.who} ${LINE[r.status] ?? r.status}`;
   return (
     <section className="task-activity task-coding" aria-label="Coding" data-testid="task-coding">
-      <h3 className="t-label">Coding</h3>
+      {task.runs.length ? <h3 className="t-label">Coding</h3> : null}
       {task.runs.length ? (
         <ul className="task-activity-list">
           {task.runs.slice(0, SHOWN).map((r) => (

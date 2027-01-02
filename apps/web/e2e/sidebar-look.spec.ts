@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): die Seitenleiste öffnet das Workspace-Menü und zeigt je Seite in
 // Ruhe nur das Icon; der Pfeil zum Aufklappen liegt an derselben Stelle und erscheint beim Überfahren.
@@ -76,6 +76,68 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await expect(page.getByRole("treeitem", { name: "Roadmap" })).toBeVisible();
       expect(await tints()).toEqual(before);
+    }
+  });
+}
+
+// Elijá 01.01.2027 („bitte auch die Seitenleiste fixen“): Workspace, Create, Bereiche, Seiten und Fuß begannen an fünf
+// verschiedenen Stellen. Jetzt gibt es eine Spalte für Zeichen und eine Kante für Namen, auch in einem niedrigen Fenster.
+test("Seitenleiste: alle Zeichen in einer Spalte, alle Namen an einer Kante, nichts ragt hinaus", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByRole("treeitem", { name: "Welcome to Based" })).toBeVisible();
+  for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) {
+    await page.setViewportSize(size);
+    const edges = await page.locator("nav.sidebar .sidebar-view").evaluate((view) => {
+      const all = (selector: string) => [...view.querySelectorAll(selector)].map((el) => el.getBoundingClientRect());
+      // Der Name von Create ist ein Textknoten ohne eigenes Element.
+      const create = document.createRange();
+      create.selectNodeContents([...view.querySelector(".sidebar-create")!.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!);
+      const foot = all(".workspace-tools .rail-btn > svg")[0]!;
+      return {
+        icons: [...all(".workspace-mark"), ...all(".sidebar-create > svg"), ...all(".workspace-nav > .rail-btn > svg:first-child"), ...all(".tree-row > .tree-icon"), foot].map((r) => r.left + r.width / 2),
+        names: [...all(".workspace-name > :last-child"), create.getBoundingClientRect(), ...all(".workspace-nav > .rail-btn > .rail-label"), ...all(".tree-row > .tree-title")].map((r) => r.left),
+        wide: view.scrollWidth - view.clientWidth,
+      };
+    });
+    expect(edges.icons.length).toBeGreaterThan(8);
+    expect(Math.max(...edges.icons) - Math.min(...edges.icons), "icon column").toBeLessThanOrEqual(1);
+    expect(Math.max(...edges.names) - Math.min(...edges.names), "name edge").toBeLessThanOrEqual(1);
+    expect(edges.wide).toBe(0);
+  }
+});
+
+// Elijá 01.01.2027: „beim anderen hovere ich drüber“ – überfahrene und gewählte Zeile hatten dieselbe Farbe und klebten zusammen.
+for (const theme of ["light", "dark"] as const) {
+  test(`Seitenleiste: Überfahren ist leiser als gewählt und berührt es nicht (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto("/#tasks");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    const look = (row: Locator) => row.evaluate(async (el) => {
+      // Mitten im Farbübergang ist die Fläche halb durchsichtig und sagt nichts über den Endzustand.
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+      // Gemalte Farbe: color-mix() steht je Browser anders im berechneten Stil. Der Grund liegt darunter, denn die
+      // Farbe beim Überfahren ist durchscheinend: Ohne ihn zählte nur ihr Ton, nicht was man sieht.
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+      const ground = getComputedStyle(el.closest(".sidebar-view, .area-column")!).backgroundColor;
+      const light = (c: string) => { ctx.clearRect(0, 0, 1, 1); for (const fill of [ground, c]) { ctx.fillStyle = fill; ctx.fillRect(0, 0, 1, 1); } return ctx.getImageData(0, 0, 1, 1).data[0]!; };
+      const s = getComputedStyle(el), r = el.getBoundingClientRect(), edge = parseFloat(s.borderTopWidth);
+      return { fill: light(s.backgroundColor), ground: light(ground), clip: s.backgroundClip, top: r.top + edge, bottom: r.bottom - edge, row: [r.top, r.bottom] };
+    });
+    const rail = page.getByTestId("rail"), column = page.getByTestId("area-column");
+    for (const [chosen, next] of [
+      [rail.getByRole("button", { name: /^Tasks/ }), rail.getByRole("button", { name: /^Calendar/ })],
+      [column.locator('.nav-row[aria-current="page"]'), column.locator('.nav-row[aria-current="page"] + .nav-row')],
+    ] as const) {
+      await next.hover();
+      const a = await look(chosen), b = await look(next);
+      const strong = Math.abs(a.fill - a.ground), soft = Math.abs(b.fill - b.ground);
+      expect(soft, "hover is visible").toBeGreaterThan(2);
+      expect(soft, "hover is quieter than chosen").toBeLessThan(strong * 0.6);
+      expect(a.clip + b.clip).toBe("padding-boxpadding-box");
+      expect(b.top - a.bottom, "air between the fills").toBeGreaterThanOrEqual(2);
+      expect(b.row[0]! - a.row[1]!, "no dead space to click").toBeLessThanOrEqual(0.5);
     }
   });
 }

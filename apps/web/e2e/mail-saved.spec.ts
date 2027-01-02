@@ -43,7 +43,7 @@ test("Mail: eine Suche speichern, mit ihr aufräumen, ändern und löschen", asy
   expect((await calls(page, "saveSearch"))[0]).toEqual([{ name: "Jonas", q: "from:jonas", apply: { to: "archive", read: true } }]);
 
   await expect(side(page)).toHaveText(/Jonas/);
-  await expect(page.getByTestId("mail-saved-note")).toContainText("Searches all mail for from:jonas. New mail is archived and marked as read.");
+  await expect(page.getByTestId("mail-saved-note")).toContainText("from:jonas · New mail is archived and marked as read.");
   await expect(row(page, "Contract draft v3")).toBeVisible();
   await expect(row(page, "Quarterly numbers")).toHaveCount(0);
 
@@ -66,7 +66,7 @@ test("Mail: eine Suche speichern, mit ihr aufräumen, ändern und löschen", asy
   await page.getByRole("button", { name: "Edit Lena" }).click();
   await form(page).getByRole("button", { name: "Delete" }).click();
   await expect(side(page)).toHaveCount(0);
-  await expect(page.getByTestId("mail-list").getByRole("heading", { name: "Inbox" })).toBeVisible();
+  await expect(page.getByTestId("area-topbar").getByRole("heading", { name: "Inbox" })).toBeVisible();
   await page.getByTestId("mail-toast").getByRole("button", { name: "Undo" }).click();
   await expect(side(page)).toHaveText(/Lena/);
 });

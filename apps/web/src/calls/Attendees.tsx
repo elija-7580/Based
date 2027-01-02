@@ -36,7 +36,7 @@ export function Attendees({ client, callID, initial, close }: {
   }
   return (
     <BasedInlineForm busy={busy} title="Edit attendees" testID="call-attendees" onClose={close} onSubmit={() => void save()}
-      subtitle="Save addresses in these meeting notes to match contacts. No invitations will be sent."
+      subtitle="No invitations are sent."
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={close} disabled={busy} />
         <BasedButton label="Save" variant="primary" keys="Mod+Enter" disabled={!!invalid} onClick={() => void save()} busy={busy} />

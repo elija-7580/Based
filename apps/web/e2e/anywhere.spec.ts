@@ -108,7 +108,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("write anywhere: opens in Based too and says what is different there", async ({ page }) => {
   await open(page, "light", { app: "", title: "", text: "", selection: "", secure: false, own: true, needs_access: false });
-  await expect(page.getByTestId("anywhere-panel")).toContainText("You are in Based.");
+  await expect(page.getByTestId("anywhere-panel")).toContainText("In another app, Based also reads the field you are in.");
   await expect(page.getByRole("textbox", { name: "What should Based write?" })).toBeFocused();
 });
 
@@ -163,7 +163,6 @@ for (const theme of ["light", "dark"] as const) {
       await expect.poll(async () => (await shell(page)).access).toEqual([false, true]);
       // Freigabe in den Systemeinstellungen erteilt, Based daneben offen: ohne Klick bemerkt.
       await page.evaluate(() => { (globalThis as unknown as { __shell: { trusted: boolean } }).__shell.trusted = true; });
-      await expect(section.getByTestId("anywhere-access")).toHaveText("Allowed");
       await expect(section).not.toContainText("Needs Accessibility access");
     });
   }

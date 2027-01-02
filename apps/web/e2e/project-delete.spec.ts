@@ -5,6 +5,10 @@
 // von Hand geht es auf Home, in der Projektliste und auf der Projektseite; aus dem Papierkorb kommt alles zurück.
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { classicHome } from "./classic-home.js";
+
+// The project rows on Home belong to the classic Home.
+test.beforeEach(({ context }) => classicHome(context));
 
 const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 type Hooks = { __based: { client: { agents(a: unknown): Promise<unknown>; command(c: unknown): Promise<unknown> } }; __basedTasks: { useRules(ms?: number): void } };
@@ -98,7 +102,8 @@ test("Von Hand: Home, Projektliste und Projektseite; Undo, Papierkorb, endgülti
   await page.getByRole("button", { name: "Open Trash" }).click();
   const entry = page.getByRole("listitem", { name: "Garden", exact: true });
   await expect(entry).toHaveCount(1);
-  await expect(entry).toContainText("Project · deleted");
+  await expect(entry.getByRole("img", { name: "Project", exact: true })).toBeVisible();
+  await expect(entry).toContainText(/Deleted (just now|\d+ min)/);
   await entry.getByRole("button", { name: "Restore" }).click();
   await expect(entry).toHaveCount(0);
   expect(await names(page)).toEqual(["Garden", "Kitchen"]);

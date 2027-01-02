@@ -34,10 +34,10 @@
 .chat-history-empty { padding: var(--space-3); }
 /* In der Leiste des Bereichs (15.12.2026): ohne eigene Breite, Linie und Rand – die Leiste gibt beides vor. */
 .chat-side.chat-side-area { width: auto; border-right: 0; padding: 0; overflow: visible; }
-@container chat-body (max-width: 44rem) { .chat-side.chat-side-area { width: auto; } }
+@container chat-body (max-width: 54rem) { .chat-side.chat-side-area { width: auto; } }
 /* 12. 12.: Im schmalen Fenster (900 px mit Seitenleiste) wird die Chat-Liste schmaler, damit die Eingabe Platz behält. */
 .chat-body { container: chat-body / inline-size; }
-@container chat-body (max-width: 44rem) {
+@container chat-body (max-width: 54rem) {
   .chat-side { width: calc(var(--space-8) * 3); padding-inline: var(--space-2); }
 }
 .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
@@ -100,12 +100,11 @@
 .chat-tool-note { margin: 0; }
 
 .chat-queue { list-style: none; margin: 0; padding: 0 var(--space-4) var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
-.chat-queued { display: flex; align-items: center; gap: var(--space-2); background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); }
+.chat-queued { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
 .chat-queued-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* „Looking at …“: was der Chat von der offenen Ansicht mitbekommt (chat/viewContext.ts). */
+/* Die Pille der offenen Ansicht: was der Chat von der offenen Ansicht mitbekommt (chat/viewContext.ts). */
 .chat-context { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 0 1 auto; user-select: none; }
-.chat-context-lead { flex: none; }
 .chat-context :is(button, .astryx-button) { min-width: 0; max-width: 100%; }
 .chat-context button span { min-width: 0; max-width: 100%; }
 .chat-context button span span span span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -145,6 +144,10 @@
 
 /* BSD-251: Gespräche aus Claude Code und Codex – Gruppe in der Chat-Liste und Kopfzeile über dem Transkript */
 .chat-cli-offer { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); }
+/* Die Zeilen stehen in der Flucht der Gespräche darüber. */
+.chat-cli .group { margin: 0; padding: 0; list-style: none; }
+.chat-cli .group .backlink { width: 100%; margin-inline: 0; }
+.chat-cli li[aria-current="true"] .backlink { background: var(--selected); }
 .chat-cli-more { padding: var(--space-2) var(--space-3); }
 .chat-cli-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-3); padding: 0 var(--space-5) var(--space-2) calc(var(--space-5) + var(--space-3)); }
 .chat-page .chat-cli-bar { width: 100%; max-width: calc(var(--page-measure) + var(--space-7) * 2); margin-inline: auto; }
@@ -189,7 +192,7 @@
 .chat-side .chat-import { padding: var(--space-3) 0; }
 .chat-side .area-section-head { padding-inline: var(--space-3) 0; }
 
-.chat-composer { position: relative; }
+.chat-composer { position: relative; container: chat-field / inline-size; }
 .chat-editing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); user-select: none; }
 .compare-answers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); overflow-x: auto; gap: var(--space-4); }
 .compare-answers section { overflow-wrap: anywhere; min-width: 0; }
@@ -209,9 +212,16 @@
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
 .chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
-/* The selected permission remains readable in narrow contexts. */
-@container chat-body (max-width: 42rem) {
-  .chat-main .composer-permission { --permission-short: inline; --permission-full: none; }
+/* One row of choices also in a narrow column (900 × 600 beside the list of chats): first the short names, then no arrows, and the
+   project and permission only as their sign while they are the usual ones. What deviates always stands there as a word. */
+@container chat-field (max-width: 50rem) {
+  .composer-context { --choice-short: inline; --choice-full: none; }
+}
+@container chat-field (max-width: 36rem) {
+  .composer-context :is(.based-picker .astryx-icon, .based-quick-trigger > svg:last-child) { display: none; }
+  .chat-page .composer-context .based-picker:not([data-active]) .astryx-button > span:first-child > span + span { position: absolute; width: 1px; overflow: hidden; text-overflow: clip; clip-path: inset(50%); }
+  .chat-page .composer-permission .based-picker[data-active] .astryx-button > span:first-child > span:first-child { display: none; }
+  .chat-page .composer-context > .astryx-button { padding-inline: var(--space-2); }
 }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
@@ -260,8 +270,8 @@ html[data-phone] .chat-view :is(.chat-head, .composer-bar, .thread-actions, .cha
 .model-catalog .ai-actions { max-height: calc(var(--space-8) * 4); overflow-y: auto; }
 html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit); }
 .composer-permission { flex: none; display: inline-flex; min-width: 0; }
-.composer-permission .based-picker-short { display: var(--permission-short, none); }
-.composer-permission .based-picker-full { display: var(--permission-full, inline); }
+.composer-context .based-picker-short { display: var(--choice-short, none); }
+.composer-context .based-picker-full { display: var(--choice-full, inline); }
 /* Keep the reading column aligned with the input. A detached reader owns the scroll position. */
 .chat-main { position: relative; }
 /* Unsichtbare Beschriftungen im Verlauf (Listen, Kopierknöpfe) messen an ihm. Sonst ragen sie mit seiner ganzen Länge aus
@@ -292,18 +302,17 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 .chat-timing { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
 .chat-timing > * { min-width: 0; flex: 1 1 7rem; }
 .chat-timing > .based-picker { flex: 0 1 auto; }
-.chat-runner { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.chat-runner p { margin: var(--space-1) 0 0; }
+.chat-runner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.chat-runner button { flex-shrink: 0; }
 html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) button { min-height: var(--phone-hit); min-width: var(--phone-hit); }
 
 /* Das Feld selbst steht in styles.css („Ein Eingabefeld überall“); hier nur, was das Panel eigen hat. */
 /* Im Gespräch mit dem Hauptagenten steht im Feld selbst, was mitgeht: über dem Text, durch eine Linie getrennt. */
 .composer-field > .chat-context { margin-bottom: var(--space-2); padding: 0 var(--space-2) var(--space-1); border-bottom: 1px solid var(--line); }
 .talk-first { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-height: 100%; box-sizing: border-box; justify-content: flex-end; }
-.talk-first > :is(h2, p) { margin: 0; }
-.talk-first > p { max-width: 34rem; margin-bottom: var(--space-3); }
+.talk-first > h2 { margin: 0 0 var(--space-2); }
 .talk-first > button { margin-inline-start: calc(-1 * var(--space-3)); }
-/* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
+/* Die offene Ansicht und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
 /* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
 .project-chat .chat-contexts, .chat-composer > .chat-contexts[role="group"] { flex-wrap: wrap; }
@@ -326,14 +335,23 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 .talk-offer { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .talk-offer p { max-width: 34rem; margin: 0 0 var(--space-2); }
 .talk-offer span { display: flex; gap: var(--space-2); }
-/* Listen enden mit etwas Platz für ihn. Was in .content liegt und eine klebende Fußzeile hat (Seite im Kalender), bekommt
-   keinen eigenen Abstand: Er höbe die Fußzeile an, und darunter schauten Zeilen hervor. Die Summenzeile einer Tabelle
-   rückt deshalb mit der ganzen Tabelle hoch. Auf Home hält .home-side schon Platz für das Feld darunter (overview.css). */
+/* Was rollt und bis unter ihn reicht, endet über ihm: Der Rand unten nimmt dem Rollbereich den Platz, Fläche und Linien
+   laufen weiter. So liegt auch mitten in einer Liste nie ein Knopf unter ihm. Was in .content liegt und eine klebende
+   Fußzeile hat (Seite im Kalender), bekommt keinen eigenen Abstand: Er höbe die Fußzeile an, und darunter schauten Zeilen
+   hervor. Die Summenzeile einer Tabelle rückt deshalb mit der ganzen Tabelle hoch. Auf Home hält .home-side schon Platz
+   für das Feld darunter (overview.css). */
+html[data-agent-button] { --agent-reserve: calc(var(--control-md) + var(--space-1)); }
 html[data-agent-button] .content { padding-bottom: calc(var(--control-md) + var(--space-2)); }
-html[data-agent-button] :is(.home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side,
-  .drive-file-side, .project-page-scroll, .page-database .dbui-scroll:not(:has(.dbui-tfoot)), .page-database .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
+html[data-agent-button] :is(.panel:has(> .content:not([data-fill], .cal-planner, .portfolio)), .content.portfolio, .home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .tpl-list, .agents-col, .gx-side,
+  .drive-file-side, .project-page-scroll) { border-bottom: var(--agent-reserve) solid transparent; }
+html[data-agent-button] :is(.home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side, .drive-file-side, .project-page-scroll) { padding-bottom: var(--space-5); }
+html[data-agent-button] .page-database :is(.dbui-scroll:not(:has(.dbui-tfoot)), .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
+/* Die angeheftete Tastenleiste steht selbst am Fuß und deckt den Inhalt dahinter ab. */
+html[data-agent-button][data-pin-area-keys] .panel:has(> .area-keys:not(:empty)) { border-bottom: 0; }
+/* „Assign task“ am Fuß des Projekts: Hinweis und Knöpfe stehen über ihm. */
+html[data-agent-button] .project-page-dock { padding-bottom: calc(var(--agent-reserve) + var(--space-2)); }
 /* In den Einstellungen stehen Werte rechts am Rand, also genau dort, wo er sitzt: Die Seite endet über ihm. */
-html[data-agent-button]:not([data-phone]) .settings-screen .astryx-layout-content { height: calc(100% - var(--control-md) - var(--space-1)); }
+html[data-agent-button]:not([data-phone]) .settings-screen .astryx-layout-content { height: calc(100% - var(--agent-reserve)); }
 /* In Coding liegt „Send“ rechts unten: Das Eingabefeld endet über ihm. */
 html[data-agent-button] .coding { padding-bottom: calc(var(--control-md) + var(--space-3)); }
 html[data-agent-button] .page-database .dbui-scroll:has(.dbui-tfoot) { margin-bottom: calc(var(--control-md) + var(--space-2)); }

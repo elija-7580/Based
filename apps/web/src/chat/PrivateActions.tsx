@@ -68,7 +68,7 @@ export function PrivateActions({ client }: { client: StoreClient }) {
         <p className="t-desc" style={{ overflowWrap: "anywhere" }}>{action.destination}</p>
         <p className="t-desc" style={{ overflowWrap: "anywhere" }}>Required · {action.fields.join(", ")}</p>
         {current && <p role="status" style={{ overflowWrap: "anywhere" }}>Last request · {current.status} · {current.id}</p>}
-        <p className="t-desc">A standing approval runs immediately. For manual entry or approval, verify the address and use a browser the agent cannot control. Never paste secrets in chat.</p>
+        <p className="t-desc">Runs at once if already approved. Otherwise check this address and approve there, in a browser the agent can’t control. Never paste secrets in chat.</p>
         <p style={{ overflowWrap: "anywhere" }}>{connection.ownerOrigin}</p>
         <section className="chat-contexts">
           <BasedButton label="Request action" disabled={busy || loading || active || !!error} onClick={() => void request()} />

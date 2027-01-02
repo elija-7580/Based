@@ -10,6 +10,13 @@ describe("design tokens", () => {
     expect(css).toBe(buildCss());
   });
 
+  // `box-shadow: var(--shadow-menu), none` is invalid as a whole: menus and dialogs lost their shadow (1. 1. 2027).
+  it("every edge of floating chrome can stand in a list of shadows", () => {
+    const edges = [...buildCss().matchAll(/--chrome-edge: ([^;]+);/g)].map((m) => m[1]);
+    expect(edges.length).toBeGreaterThanOrEqual(4);
+    for (const edge of edges) expect(edge).toMatch(/^(inset )?0 /);
+  });
+
   it("every colour has a value in both themes", () => {
     for (const c of colors) for (const t of themes) expect(c.value[t], `${c.name}/${t}`).toMatch(/^(#[0-9A-Fa-f]{6}|rgba\([\d.,\s]+\))$/);
   });

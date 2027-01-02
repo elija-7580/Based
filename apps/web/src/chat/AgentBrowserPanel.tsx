@@ -79,7 +79,7 @@ export function AgentBrowserPanel({ agent, name, handoff, onClose }: { agent: st
 
   return (
     <BasedDialog open onClose={onClose} title={`${name}’s browser`} width={860} testID="agent-browser"
-      subtitle={session ? siteName(session.site) : "Runs on your Based server"}
+      {...(session ? { subtitle: siteName(session.site) } : {})}
       actions={<>
         {session && manual && !handoff ? <BasedButton label="Hand back" variant="primary" busy={busy} onClick={() => void switchTo("handback")} /> : null}
         {session && !manual ? <BasedButton label="Take over" busy={busy} onClick={() => void switchTo("takeOver")} /> : null}
@@ -87,9 +87,8 @@ export function AgentBrowserPanel({ agent, name, handoff, onClose }: { agent: st
       </>}>
       {error ? <p role="alert" className="dialog-error">{error}</p> : null}
       {session === undefined ? (error ? null : <p role="status" className="t-desc">Loading…</p>)
-        : session === null ? <p role="status">No page is open. The browser opens when {name} needs it.</p> : <>
-          <p className="t-desc" role="status">{!manual ? `${name} is in control. You are watching.`
-            : `You are in control. Click the page and type. ${name} waits and doesn’t see what you type.${handoff ? " When you are done, close this and allow the request." : ""}`}</p>
+        : session === null ? <p role="status">No page is open.</p> : <>
+          {manual ? <p className="t-desc" role="status">{`${name} waits and doesn’t see what you type.${handoff ? " When you are done, close this and allow the request." : ""}`}</p> : null}
           <div ref={page} className="agent-browser-page" data-manual={manual || undefined} role={manual ? "application" : undefined} aria-label={manual ? "Page. Shift+Tab leaves it." : undefined}
             tabIndex={manual ? 0 : -1} onKeyDown={onKeyDown}
             onPaste={(e) => { const t = e.clipboardData.getData("text/plain"); if (manual && t) { e.preventDefault(); void act({ op: "manualText", text: t }); } }}>
@@ -100,7 +99,7 @@ export function AgentBrowserPanel({ agent, name, handoff, onClose }: { agent: st
             }} /> : null}
           </div>
           {manual ? <div className="agent-browser-type">
-            <BasedField label="Type into the selected field" type="password" autoComplete="off" value={text} onChange={setText} hint="For phones and password managers. Click the field on the page first." />
+            <BasedField label="Type into the selected field" type="password" autoComplete="off" value={text} onChange={setText} hint="Click the field on the page first." />
             <BasedButton label="Insert" disabled={!text} onClick={() => void act({ op: "manualText", text }).then((ok) => { if (ok) setText(""); })} />
           </div> : null}
         </>}

@@ -7,7 +7,7 @@
 // Schieben (Vorbild Notion, „Jump back in“), Antworten auf kurze Fragen, was läuft, Heute und die Orte, je als weiße
 // Gruppe mit Haarlinien. Leeres entfällt.
 import { useMemo, type ReactNode } from "react";
-import { toMs, type AgentSnapshot } from "@based/brain";
+import { MAIN_AGENT_ID, toMs, type AgentSnapshot } from "@based/brain";
 import { homeItemTime, taskCard, type HomeItem } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
 import { BasedIconButton, BasedJumpCard, BasedMenu, BasedPhoneRow, type BasedMenuItem } from "@based/ui/astryx";
@@ -72,16 +72,20 @@ export function PhoneStart({ name, pages, snap, items, cut, now, ai, approvals, 
   const answered = useMemo(() => answers(snap, now, dismissed), [snap, minute, dismissed]);
   const running = items.filter((it) => it.group === "running");
   const today = items.filter((it) => it.group === "overdue" || it.group === "today");
-  const agentName = (it: HomeItem) => snap?.agents?.find((a) => a.id === snap.runs.find((r) => r.id === it.runID)?.data.agentID)?.name ?? "Based";
+  // Wer arbeitet, steht nur da, wenn es nicht der Hauptagent ist.
+  const agentName = (it: HomeItem) => {
+    const id = snap?.runs.find((r) => r.id === it.runID)?.data.agentID;
+    return id && id !== MAIN_AGENT_ID ? snap?.agents?.find((a) => a.id === id)?.name : undefined;
+  };
   const when = (it: HomeItem) => { const t = homeItemTime(it, now); return /^today$/i.test(t) ? undefined : t; };
   const seen = (at?: number) => at ? ago(at, now).replace(/^now$/, "Now") : undefined;
   const menu: BasedMenuItem[] = [
-    { label: "Agenda", description: "The week with every task and event", onSelect: onAgenda },
-    ...(onBriefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: onBriefing }] : []),
+    { label: "Agenda", onSelect: onAgenda },
+    ...(onBriefing ? [{ label: "Print briefing…", onSelect: onBriefing }] : []),
     { label: "Customize Home…", onSelect: onCustomize },
     { label: "Settings", onSelect: () => onNavigate({ name: "settings" }) },
   ];
-  const date = new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+  const date = new Date(now).toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "short" });
   const native = nativeScreens(), rows = nativeRows();
   const section = (id: string, title: string, list: NativeRow[], look?: "cards" | "tiles"): NativeSection[] => list.length ? [{ id, rows: list, ...(title ? { title } : {}), ...(look ? { [look]: true as const } : {}) }] : [];
   // Überfälliges ist nicht „today“.
@@ -94,7 +98,7 @@ export function PhoneStart({ name, pages, snap, items, cut, now, ai, approvals, 
     ], "cards"),
     // Was gerade läuft und was fertig ist, gehört zusammen: beides hat man einem Agenten gesagt.
     ...section("answers", running.length ? "With your agents" : "Answers", [
-      ...running.slice(0, 3).map((it) => rows.row({ id: it.key, title: questionOnly(it.title), detail: agentName(it), end: homeItemTime(it, now), lead: { state: "running" } }, () => onItem(it))),
+      ...running.slice(0, 3).map((it) => rows.row({ id: it.key, title: questionOnly(it.title), ...given("detail", agentName(it)), end: homeItemTime(it, now), lead: { state: "running" } }, () => onItem(it))),
       ...answered.map((a) => rows.row({ id: "answer:" + a.id, title: questionOnly(a.card.input), detail: plainLine(a.card.answer!), lead: symbolLead("chat"), ...given("end", seen(a.at)) }, () => openPhoneAsk(a.id))),
     ]),
     ...section("today", "Today", [

@@ -133,7 +133,7 @@ test("New task returns from Requests and creates just one editable row", async (
   await page.keyboard.type("Call the venue");
   await page.keyboard.press("Enter");
   await expect(tracker.getByRole("row").filter({ hasText: "Call the venue" })).toHaveCount(1);
-  await expect(page.getByTestId("tasks-count")).toHaveText("1 open");
+  await expect(tracker.locator(".dbui-vrow[data-row-id]")).toHaveCount(1);
 });
 
 // Audit 21.12.2026: Wer nach „New…“ gleich weitertippt, verlor die ersten Buchstaben oder alles (shell/holdTyping.ts).

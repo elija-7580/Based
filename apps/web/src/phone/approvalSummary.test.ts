@@ -18,7 +18,7 @@ it("lists memories as sentences and stays empty for ids", () => {
 
 it("writes times the way a person reads them and leaves rules alone", () => {
   expect(approvalSummary({ title: "Studio", start: "2027-01-14T10:00", end: "2027-01-15" }).fields).toEqual([
-    { label: "Title", value: "Studio" }, { label: "Starts", value: "Thu 14 Jan 2027, 10:00" }, { label: "Ends", value: "Fri 15 Jan 2027" }]);
+    { label: "Title", value: "Studio" }, { label: "Starts", value: "Thu, Jan 14, 2027, 10:00" }, { label: "Ends", value: "Fri, Jan 15, 2027" }]);
   expect(approvalSummary({ when: "daily 08:00" }).fields).toEqual([{ label: "When", value: "daily 08:00" }]);
 });
 

@@ -45,7 +45,7 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
   // Ohne Server: Hinweis mit Weg zu Sync & server.
   await page.goto("/#prefs-agents");
   const row = page.getByTestId("semantic-search");
-  await expect(row).toContainText("Needs a Based server. Connect one in Sync & server.");
+  await expect(row).toContainText("Needs a Based server.");
   await row.getByRole("button", { name: "Open Sync & server" }).click();
   await expect(page.getByLabel("Server URL")).toBeVisible();
 
@@ -56,8 +56,8 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
   await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeEnabled();
   await expect(page.getByLabel("Server URL")).toBeDisabled();
   await page.goto("/#prefs-agents");
-  await expect(row).toContainText("Off. Connected apps find pages by shared words.");
-  await expect(row).toContainText("(135 MB) from huggingface.co");
+  const off = "Also finds pages that mean the same, in any language. Downloads a model once (135 MB) from huggingface.co.";
+  await expect(row).toContainText(off);
   await page.waitForTimeout(1500);
   expect(posts).toEqual([]);
 
@@ -83,17 +83,19 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
   expect(posts).toEqual([{ action: "download" }]);
   await shot("downloading");
   await row.getByRole("button", { name: "Cancel" }).click();
-  await expect(row).toContainText("Off.");
+  await expect(row).toContainText(off);
   expect(posts).toEqual([{ action: "download" }, { action: "cancel" }]);
 
   await row.getByRole("button", { name: "Turn on" }).click();
   await expect(row).toContainText("Downloading the model");
   phase = "go";
   await expect(row).toContainText("Indexing your pages… 40 pages to go.");
-  await expect(row).toContainText("Ready. 41 pages in 230 sections, 1 MB on the server.", { timeout: 10_000 });
+  // Fertig ist der Normalfall: kein Satz mehr, nur der Weg zurück.
+  await expect(row.getByRole("button", { name: "Remove" })).toBeVisible({ timeout: 10_000 });
+  await expect(row).not.toContainText(/Indexing|Downloading|Loading/, { timeout: 10_000 });
   await shot("ready");
   await row.getByRole("button", { name: "Remove" }).click();
-  await expect(row).toContainText("Off.");
+  await expect(row).toContainText(off);
   expect(posts.at(-1)).toEqual({ action: "remove" });
   expect(foreign).toEqual([]);
 });

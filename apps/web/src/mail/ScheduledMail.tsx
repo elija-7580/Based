@@ -110,11 +110,14 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(""); refresh(n => n + 1); }
   };
-  return <BasedDialog open title="Scheduled mail" subtitle="All accounts · Upcoming and the past seven days" width={600} busy={!!busy} onClose={onClose} testID="mail-scheduled-dialog">
+  return <BasedDialog open title="Scheduled mail" width={600} busy={!!busy} onClose={onClose} testID="mail-scheduled-dialog">
     <div className="mail-delivery-list" ref={list}>
-      {error && <p className="mail-form-alert" role="alert">{error}</p>}
+      {error && <div className="mail-delivery-line">
+        <p className="mail-form-alert" role="alert">{error}</p>
+        <BasedButton label="Try again" variant="ghost" disabled={!!busy || loading} onClick={() => { setError(""); refresh(n => n + 1); }} />
+      </div>}
       {loading ? <p className="t-desc" role="status">Loading scheduled messages…</p> :
-        !entries.length && !error ? <p className="t-desc">No scheduled messages. Choose Delivery → Send later in a draft.</p> : null}
+        !entries.length && !error ? <p className="t-desc">Nothing scheduled</p> : null}
       {entries.map(entry => {
         const canCopy = entry.state === "cancelled" || entry.state === "failed";
         return <article className="mail-delivery-item" key={entry.id} data-entry={entry.id} data-state={entry.state}>
@@ -130,21 +133,18 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
             disabled={!!busy} busy={busy === entry.id} onClick={() => void act(entry)} />}
         </article>;
       })}
-      <div className="mail-delivery-line">
-        <BasedButton label="Refresh" variant="ghost" disabled={!!busy || loading} onClick={() => { setError(""); refresh(n => n + 1); }} />
-      </div>
     </div>
   </BasedDialog>;
 }
 
-/** `quiet`: ohne Wartendes kein Knopf; die Liste öffnet dann das Menü „More“ (open/onOpen). `drawn`: Den Knopf zeichnet iOS. */
-export function ScheduledMail({ store, open, onOpen: setOpen, quiet, drawn }: { store: MailStore; open: boolean; onOpen: (open: boolean) => void; quiet: boolean; drawn?: boolean }) {
+/** Ohne Wartendes kein Knopf; die Liste öffnet dann das Menü „More“ (open/onOpen). `drawn`: Den Knopf zeichnet iOS. */
+export function ScheduledMail({ store, open, onOpen: setOpen, drawn }: { store: MailStore; open: boolean; onOpen: (open: boolean) => void; drawn?: boolean }) {
   const queue = store.deliveryApi(), accounts = store.getState().accounts;
   if (!queue || !accounts.some(a => a.delivery)) return null;
   const pending = accounts.reduce((n, a) => n + (a.delivery?.pending ?? 0), 0);
   const attention = accounts.reduce((n, a) => n + (a.delivery?.attention ?? 0), 0);
   return <>
-    {drawn || (quiet && !attention && !pending) ? null : <BasedButton label={attention ? "Scheduled · " + attention + " to check" : pending ? "Scheduled " + pending : "Scheduled"}
+    {drawn || (!attention && !pending) ? null : <BasedButton label={attention ? "Scheduled · " + attention + " to check" : "Scheduled " + pending}
       onClick={() => setOpen(true)} />}
     {open && <DeliveryList store={store} queue={queue} onClose={() => setOpen(false)} />}
   </>;

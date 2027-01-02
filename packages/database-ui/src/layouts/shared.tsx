@@ -8,7 +8,7 @@ import {
 import { hasAppRows } from "../logic/appRows.js";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
-import { ClearSearch, RowNoun, useDB } from "../context.js";
+import { ClearSearch, OwnFilters, RowNoun, useDB } from "../context.js";
 import { conditionOf, scoped } from "../logic/filters.js";
 import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
 import { cellOf, laneProperty } from "../logic/lanes.js";
@@ -321,16 +321,18 @@ export function useRowMenu() {
   return [menu, setMenu] as const;
 }
 
-/** Warum keine Zeile da ist: die Suche, ein Filter oder weil es noch keine gibt. */
-export const noRows = (noun: readonly [string, string] | undefined, search: string | undefined, filtered: boolean): string =>
-  `No ${noun?.[1] ?? "pages"} ${search?.trim() ? `match “${search.trim()}”` : filtered ? "match the filters" : "yet"}.`;
+/** Warum keine Zeile da ist: die Suche, ein eigener Filter oder weil es noch keine gibt (`scoped`: unter dem gewählten Eintrag). */
+export const noRows = (noun: readonly [string, string] | undefined, search: string | undefined, filtered: boolean, scoped = false): string =>
+  scoped && !search?.trim() && !filtered ? "Nothing here yet."
+    : `No ${noun?.[1] ?? "pages"} ${search?.trim() ? `match “${search.trim()}”` : filtered ? "match the filters" : "yet"}.`;
 
 /** Leere Liste: der Grund und, bei einer Suche ohne Treffer, der Weg zurück. */
 export function NoRows({ search, filtered }: { search: string | undefined; filtered: boolean }) {
-  const noun = useContext(RowNoun), clear = useContext(ClearSearch);
+  const noun = useContext(RowNoun), clear = useContext(ClearSearch), own = useContext(OwnFilters);
+  const { scope } = useDB();
   return (
     <div className="dbui-empty">
-      <p role="status">{noRows(noun, search, filtered)}</p>
+      <p role="status">{noRows(noun, search, filtered && own, !!scope || !own)}</p>
       {clear && search?.trim() ? <BasedButton label="Clear search" onClick={clear} /> : null}
     </div>
   );

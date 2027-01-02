@@ -36,6 +36,8 @@ for (const theme of ["light", "dark"] as const) test(`Mac: Leiste eine Farbe bis
     return { top: side.top, strip: fill(side.right - 6, 3), body: fill(side.right - 6, side.bottom - 90) };
   });
   await expect.poll(async () => { const l = await look(); return l.top === 0 && l.strip === l.body; }).toBe(true);
+  // Erst messen, wenn der Bereich steht: vorher gibt es den Kopf der Fläche kurz noch nicht (wacklig in WebKit, 01.01.2027)
+  await expect(page.getByTestId("tasks-tracker")).toBeVisible({ timeout: 15_000 });
   const head = (await page.getByTestId("area-column-head").boundingBox())!;
   const bar = (await page.getByTestId("area-topbar").boundingBox())!;
   expect(Math.abs(head.y - bar.y)).toBeLessThanOrEqual(1);
@@ -64,6 +66,50 @@ test("Chat und Agents zeigen jeweils ihre eigenen Orte, der Pfad nennt den Berei
   await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Agents", exact: true })).toBeVisible();
 });
 
+test("Der Kopf nennt, was offen ist: den Bereich nennt schon die Spalte (Elija 01.01.2027)", async ({ page }) => {
+  await open(page, "#tasks");
+  const column = page.getByTestId("area-column-head"), title = page.getByTestId("area-topbar").getByRole("heading", { level: 1 });
+  const at = async (area: string, place: string | RegExp) => { await expect(column).toHaveText(area); await expect(title).toHaveText(place); };
+  await at("Tasks", "Task list");
+  await page.getByTestId("tasks-nav-requests").click();
+  await at("Tasks", "Requests");
+  await expect(page.getByTestId("area-topbar").getByText("Requests", { exact: true })).toHaveCount(1);
+  const area = (name: string) => page.getByTestId("rail").getByRole("button", { name, exact: true }).click();
+  await area("Library");
+  await at("Library", "Pages");
+  await page.getByTestId("family-drive").click();
+  await at("Library", "Drive");
+  // Kalender: der Zeitraum steht im Kopf und nur dort, auch beim Blättern; Meetings nennt sich selbst
+  await area("Calendar");
+  await at("Calendar", /\d.*\d{4}$/);
+  const range = await title.textContent();
+  await expect(page.locator(".cal-toolbar h2")).toHaveCount(0);
+  // Dadurch steht die Bedienung in einer Zeile
+  const middle = async (name: RegExp) => { const b = (await page.getByTestId("calendar-screen").getByRole("button", { name }).first().boundingBox())!; return b.y + b.height / 2; };
+  expect(Math.abs((await middle(/^Today/)) - (await middle(/^Search events/)))).toBeLessThanOrEqual(1);
+  await page.getByTestId("calendar-screen").getByRole("button", { name: "Next week" }).click();
+  await expect(title).not.toHaveText(range!);
+  await expect(title).toHaveText((await page.locator(".cal-period").textContent())!);
+  await page.getByTestId("calls-view-meetings").click();
+  await at("Calendar", "Meetings");
+  // Zurück nimmt den Ort mit
+  await page.getByTestId("area-topbar").getByRole("button", { name: "Back", exact: true }).click();
+  await at("Calendar", /\d.*\d{4}$/);
+  // Was in der Zeile steht, ist ganz zu lesen, auch in der schmalsten Breite mit einer Zeile
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect.poll(() => page.locator(".cal-summary > *").evaluateAll((els) => {
+    const box = document.querySelector(".cal-toolbar")!.getBoundingClientRect();
+    return els.filter((e) => getComputedStyle(e).position !== "absolute" && e.getBoundingClientRect().width > 0)
+      .every((e) => e.getBoundingClientRect().right <= box.right + 1 && [e, ...e.querySelectorAll("*")].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === "inline"));
+  })).toBe(true);
+  // Ohne Spalte (schmal) nennt der Kopf wieder den Bereich, der Zeitraum steht über dem Kalender.
+  await area("Calendar");
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(page.getByTestId("area-column")).toBeHidden();
+  await expect(title).toHaveText("Calendar");
+  await expect(page.locator(".cal-toolbar h2")).toBeVisible();
+});
+
 test("Agents: „More“ klappt auf, bleibt nach dem Neuladen und ist offen, wenn man dort ist", async ({ page }) => {
   await open(page, "#team");
   const more = page.getByTestId("team-more");
@@ -75,7 +121,7 @@ test("Agents: „More“ klappt auf, bleibt nach dem Neuladen und ist offen, wen
   await expect(page.getByTestId("team-tab-analytics")).toBeVisible();
   await more.click();
   await expect(page.getByTestId("team-tab-analytics")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "All agents" })).toBeVisible();
+  await expect(page.getByTestId("team-all")).toBeVisible();
   await page.keyboard.press("8");
   await expect(page.getByTestId("team-tab-analytics")).toHaveAttribute("aria-current", "page");
   // Die Zeile „Less“ bleibt stehen: wer dahinter wechselt, dem rückt keine Zeile unter der Maus weg
