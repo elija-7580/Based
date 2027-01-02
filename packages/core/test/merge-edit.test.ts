@@ -74,7 +74,9 @@ describe("Zwei Änderungen am selben Block", () => {
     const many = Array.from({ length: 20_000 }, (_, i) => `id-${i}`);
     const run = (n: number) => { const at = performance.now(); values({ r: rel(...many.slice(0, n)) }, { r: rel(...many.slice(0, n), "u") }, { r: rel(...many.slice(0, n), "t") }); return performance.now() - at; };
     run(2000);
-    const small = Math.min(run(2000), run(2000), run(2000)), large = Math.min(run(20_000), run(20_000), run(20_000));
+    // Abwechselnd und neunmal: Eine Pause des Rechners trifft sonst alle großen Läufe auf einmal und sieht aus wie Wachstum.
+    const times = Array.from({ length: 9 }, () => [run(2000), run(20_000)] as const);
+    const small = Math.min(...times.map(([t]) => t)), large = Math.min(...times.map(([, t]) => t));
     expect(large / Math.max(small, 0.2)).toBeLessThan(40);
   });
 });

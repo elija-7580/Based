@@ -35,7 +35,7 @@ import {
 import { ArrivingPages } from "./arriving.js";
 import { GONE_KEY, GoneOnServer, type GoneItem } from "./gone-on-server.js";
 import { RequestLimits, withDeadline } from "./deadline.js";
-import { baseID, baseKey, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
+import { baseID, baseKey, FIRST_PUSH_KEY, needsProof, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
 
 export const PUSHED_KEY = "sync.v2.pushed";
 export const PULLED_KEY = "sync.v2.pulled";
@@ -161,7 +161,7 @@ export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync serve
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
 const SCOPE_KEY = "sync.v2.scope";
-const SERVER_CURSOR_KEYS = [SCOPE_KEY, PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, CATCH_UP_KEY, GONE_KEY];
+const SERVER_CURSOR_KEYS = [SCOPE_KEY, PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, CATCH_UP_KEY, FIRST_PUSH_KEY, GONE_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -436,7 +436,7 @@ const MERGE_LOOKS = 3;
 const UNSEEN_TRIES = 20;
 /** So viele Stände je Block merkt sich das Gerät (wer lange tippt, schickt viele). */
 const BASES_PER_BLOCK = 8;
-/** Größere erste Pushs (vorhandener Workspace) merken sich nichts: Das wäre je Block eine Zeile mehr. */
+/** Größere erste Pushs (vorhandener Workspace) merken sich nicht jeden Block: Das wäre je Block eine Zeile mehr. */
 const FIRST_PUSH_BASES = 200;
 /** Ab so vielen gemerkten Blöcken wird vergessen, was seit `BASE_KEEP_MS` beim Server liegt. */
 const BASES_KEPT = 200;
@@ -1731,20 +1731,23 @@ export class SyncClient {
     // Vor dem ersten Push dieses Geräts ist alles hier Entstandene neu; angelegt wurde es, bevor es einen Server gab
     // (nach einem Serverwechsel beginnt der Cursor auch bei 0, aber neu ist dann nichts)
     const fresh = this.persistence.metaInt(PUSHED_KEY) === 0 && this.persistence.metaInt(PUSH_ALL_KEY) === 0 && records.length <= FIRST_PUSH_BASES;
+    if (this.persistence.meta(SERVER_KEY) === undefined && this.persistence.meta(FIRST_PUSH_KEY) === undefined) this.persistence.setMeta(FIRST_PUSH_KEY, "1");
     if (edited.size === 0 && !fresh) return;
     const all = new Map<string, BlockBase[]>();
     for (const r of records) {
       const id = baseID(r.kind, r.data.id);
       // Beim allerersten Push gilt für alles außer Blöcken weiter der spätere Stand ganz
       if (id === undefined || (!edited.has(id) && !(fresh && r.kind === "block"))) continue;
-      const [first, ...sent] = this.persistence.bases(id);
+      const known = this.persistence.bases(id), [first, ...sent] = known;
       // (bei Listen auch, wenn genau dieser Stand schon einmal ohne Antwort hinausging: ein Eintrag je Stand)
       const same = first?.open && r.kind !== "block" && compareStamps((first.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) === 0;
-      if (!first || same) all.set(id, [{ at, record: r, open: true }]); // neu: Kommt er von anderen zurück, kam er an
+      // (beim allerersten Push auch, wenn hier bis jetzt nur Unbelegtes steht: Dort zählt der hinausgeschickte Stand)
+      if (!first || same || (fresh && known.every(needsProof))) all.set(id, [{ at, record: r, open: true }]); // neu: Kommt er von anderen zurück, kam er an
       else {
         // Ohne Stempel: Texte, die vielleicht über Yjs ankamen. Sie zählen nicht mit, bis ein Push bestätigt ist.
         const live = sent.filter((b) => b.open && !b.record.data.stamp), rest = sent.filter((b) => !live.includes(b) && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) !== 0);
-        const next = [...rest, { at, record: r, open: true }], cut = Math.max(0, next.length + 1 - BASES_PER_BLOCK);
+        // Beruht er nur auf Unbelegtem, braucht auch er einen Beleg
+        const next = [...rest, { at: known.every(needsProof) ? 0 : at, record: r, open: true }], cut = Math.max(0, next.length + 1 - BASES_PER_BLOCK);
         // Der letzte bestätigte Stand bleibt, auch wenn danach viele Antworten verloren gingen
         const sure = next.slice(0, cut).findLast((b) => !b.open);
         all.set(id, [sure && next.slice(cut).every((b) => b.open) ? sure : first, ...live, ...next.slice(cut)]);
@@ -1814,7 +1817,8 @@ export class SyncClient {
     for (const r of records) {
       if (r.kind !== "block" || !edited.has(r.data.id) || this.unsure.has(r.data.id) || (this.unseen.get(r.data.id) ?? 0) >= UNSEEN_TRIES) continue;
       const bases = this.persistence.bases(r.data.id), known = this.known.get(r.data.id);
-      if (bases.length > 0) out.push([r.data.id, [...bases.flatMap((b) => (b.record.data.stamp as Stamp | undefined) ?? []), ...(known ? [known] : [])]]);
+      // Nur Unbelegtes: Was der Server hat, ist hier vielleicht nicht enthalten. Genannt gälte es als absichtlich zurückgenommen
+      if (!bases.every(needsProof)) out.push([r.data.id, [...bases.flatMap((b) => (b.record.data.stamp as Stamp | undefined) ?? []), ...(known ? [known] : [])]]);
     }
     return Object.fromEntries(out);
   }
@@ -1896,15 +1900,17 @@ export class SyncClient {
       };
       link([ours, theirs]);
       const stamp = theirs.data.stamp as Stamp | undefined;
-      const bases = this.persistence.basesForReply(id);
+      const all = this.persistence.basesForReply(id), had = stampsOf(reply?.had, theirs);
+      const same = (b: BlockBase, s: Stamp) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, s) === 0;
+      const bases = all.filter((b) => !needsProof(b) || had.some((s) => same(b, s)));
       // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
       // sagt sein Stempel das nicht (die Uhr kann vorgehen, und der Server hat ihn dann neu gestempelt).
       const from = isBlock ? bases[0] : bases.findLast((b) => !b.open), first = from?.record.data.stamp as Stamp | undefined;
-      // Ein hier neu angelegter Block hat noch keinen Ausgangsstand. Bei Listen haben ihn dann beide Seiten selbst angelegt.
+      // Ein hier neu angelegter Block hat noch keinen Ausgangsstand, ein unbelegter zählt nicht. Bei Listen haben ihn dann beide Seiten selbst angelegt.
       if (!stamp || (isBlock && !bases[0]) || (first && !from?.open && compareStamps(stamp, first) <= 0)) return true;
       // Der eigene, schon hinausgeschickte Stand kommt zurück
-      if (bases.some((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0)) return true;
-      const found = isBlock ? this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs)) : baseOfRecord(theirs, bases);
+      if (all.some((b) => same(b, stamp))) return true;
+      const found = isBlock ? this.basedOn(theirs, bases, had, stampsOf(reply?.blind, theirs)) : baseOfRecord(theirs, bases);
       const base = found?.before && !isBlock ? { ...found, record: sharedBase(found.record, theirs) } : found;
       const result = mergeConcurrentRecord(base?.record, ours, theirs, isBlock ? singleRelations(this.store, id) : undefined);
       if (!result) return true;
