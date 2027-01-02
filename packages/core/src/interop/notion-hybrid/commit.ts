@@ -179,6 +179,7 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
     report.pages += r.pages; report.databases += r.databases; report.rows += r.rows;
     report.keptLocalChanges += r.keptLocalChanges; report.keptLocalAdditions += r.keptLocalAdditions;
     report.warnings.push(...r.warnings.filter((w) => !report.warnings.includes(w)));
+    if (r.places) report.places = { ...report.places, ...r.places };
     report.rootIDs.push(...r.rootIDs);
   }
 

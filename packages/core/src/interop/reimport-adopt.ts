@@ -47,6 +47,8 @@ export function renameImport(w: ImportBuilderWire, ids: IDs): ImportBuilderWire 
     complete: w.complete.map((c) => renameParent(c, ids)),
     present: (w.present ?? []).map((p) => ids.get(p) ?? p),
     partialRows: (w.partialRows ?? []).map(([d, kind]) => [ids.get(d) ?? d, kind]),
+    // Ziele der Berichtszeilen zeigen auf dieselben Dinge unter ihrer Kennung in Based.
+    ...(w.places ? { places: Object.fromEntries(Object.entries(w.places).map(([text, to]) => [text, to.map((p) => ({ ...p, ...(p.id !== undefined ? { id: ids.get(p.id) ?? p.id } : {}), ...(p.databaseID !== undefined ? { databaseID: ids.get(p.databaseID) ?? p.databaseID } : {}) }))])) } : {}),
   };
 }
 

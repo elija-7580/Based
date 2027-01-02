@@ -7,6 +7,7 @@ import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
 import { LimitedAssetSink, MemoryAssetSink, mimeFor, type AssetRef, type LazyAsset } from "./builder.js";
 import { archiveDamage, isArchive, loadArchive, importArchiveRecords, type ArchiveReadResult } from "./archive.js";
 import { commitPreparedImport, preparedImportFromWire, preparedImportToWire, prepareImport, type PreparedImportWire } from "./notion-import.js";
+import type { ImportPlaces } from "./import-places.js";
 import type { WorkspaceStore } from "../store/store.js";
 
 export type ImportFile = {
@@ -219,6 +220,8 @@ export interface ImportSummary {
   warnings: string[];
   /** Neue oberste Seiten (zum Öffnen). */
   rootIDs: string[];
+  /** Ziele zu Zeilen aus `warnings` (#898). */
+  places?: ImportPlaces;
 }
 
 /** Vorbereiteten Import schreiben: Notion/Markdown über `commitPreparedImport` (Reimport-Schutz), Archive mit
@@ -240,6 +243,7 @@ export function commitImportPayload(store: WorkspaceStore, payload: ImportPayloa
     s.keptLocalChanges += r.keptLocalChanges;
     s.keptLocalAdditions += r.keptLocalAdditions;
     s.warnings.push(...r.warnings);
+    if (r.places) s.places = r.places;
     s.rootIDs.push(...r.rootIDs.filter((id) => store.blocks.has(id)));
   }
   if (store.isReadOnly) throw new Error(store.writeFailure?.message || "The workspace is read-only.");

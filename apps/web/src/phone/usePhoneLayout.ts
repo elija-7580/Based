@@ -73,11 +73,38 @@ export function followKeyboard(win: Window) {
   };
 }
 
+/** Wide layout on a tablet: iOS pushes the whole page up to show a field above the keyboard. What fills the screen from
+ *  top to bottom (chat, row at the side) then has its header and its close button above the edge. It takes the part that
+ *  can be seen instead (`--view-pan`, `--view-height` in styles.css). */
+export function followOverlays(win: Window): () => void {
+  const root = win.document.documentElement, viewport = win.visualViewport;
+  if (!viewport) return () => undefined;
+  let frame = 0;
+  const clear = () => { for (const key of ["--view-pan", "--view-height"]) root.style.removeProperty(key); };
+  const sync = () => {
+    // Two fingers may enlarge the page; then nothing moves.
+    const pinched = Math.abs(viewport.width - root.clientWidth) > 1;
+    if (pinched || (viewport.offsetTop < 1 && root.clientHeight - viewport.height < 1)) { clear(); return; }
+    root.style.setProperty("--view-pan", Math.round(viewport.offsetTop) + "px");
+    root.style.setProperty("--view-height", Math.round(viewport.height) + "px");
+  };
+  const schedule = () => { win.cancelAnimationFrame(frame); frame = win.requestAnimationFrame(sync); };
+  sync();
+  viewport.addEventListener("resize", schedule);
+  viewport.addEventListener("scroll", schedule);
+  return () => {
+    win.cancelAnimationFrame(frame);
+    viewport.removeEventListener("resize", schedule);
+    viewport.removeEventListener("scroll", schedule);
+    clear();
+  };
+}
+
 /** Nur die Frage „Handy-Layout?“, ohne an der Seite etwas einzustellen. */
 export const useIsPhone = () => useSyncExternalStore(subscribe, isPhoneLayout, () => false);
 
 export function usePhoneLayout() {
   const phone = useIsPhone();
-  useLayoutEffect(() => phone ? followKeyboard(window) : undefined, [phone]);
+  useLayoutEffect(() => phone ? followKeyboard(window) : followOverlays(window), [phone]);
   return phone;
 }
