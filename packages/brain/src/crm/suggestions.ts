@@ -5,10 +5,10 @@
 // review.ts Kollegen und Änderungen an Deals, decisions.ts merkt sich, was entschieden ist. Hier läuft nichts von selbst:
 // Übernommen wird, was ein Mensch bestätigt, und nur, solange der angezeigte Wert noch gilt.
 import { dbops, domainOfEmail, isCompanyDomain, isTrashed, normalizeEmail, type WorkspaceStore } from "@based/core";
-import { allPeople, companyItem, COMPANIES_DB_ID, createContact, ensurePeopleColumns, ensureSpace, hasSpace, isRow, liveRows, updateRecord, type CompanyItem, type Created } from "./customers.js";
+import { allPeople, companyItem, createContact, ensurePeopleColumns, ensureSpace, isRow, liveCompanies, peopleByEmail, updateRecord, type CompanyItem, type Created } from "./customers.js";
 import { decide, decisionsIn, relationOf, type Decisions, type Subject } from "./decisions.js";
-import { ensureLinks, link, suggestContacts, SUGGESTIONS_MAX, type ContactSuggestion, type Encounter } from "./relations.js";
-import { dealNow, review, stillOffered, type ReviewAction, type UnclearMatch } from "./review.js";
+import { ensureLinks, link, newcomers, reread, suggestContacts, SUGGESTIONS_MAX, type ContactSuggestion, type Encounter } from "./relations.js";
+import { dealNow, offeredNow, review, sourceKey, type ReviewAction, type UnclearMatch } from "./review.js";
 
 export interface Suggestions {
   list: ContactSuggestion[];
@@ -19,7 +19,7 @@ export interface Suggestions {
 
 const same = (s: string) => s.trim().toLowerCase();
 
-const companiesOf = (store: WorkspaceStore): CompanyItem[] => (hasSpace(store) ? liveRows(store, COMPANIES_DB_ID).map(companyItem).filter((c) => !isTrashed(store, c.id)) : []);
+const companiesOf = (store: WorkspaceStore): CompanyItem[] => liveCompanies(store).map(companyItem).filter((c) => !isTrashed(store, c.id));
 
 /** Wem diese Adresse gehören kann. Eine private Domain sagt nichts über die Firma, auch wenn sie dort eingetragen ist. */
 const firmsOf = (companies: readonly CompanyItem[], email: string): CompanyItem[] => {
@@ -55,10 +55,22 @@ const addressesOf = (email: string, sources: readonly Encounter[]): string[] =>
   [...new Set([email, ...sources.map((s) => s.email)].flatMap((e) => normalizeEmail(e) ?? []))];
 const personSubjects = (email: string, sources: readonly Encounter[]): Subject[] => addressesOf(email, sources).map((e) => ["person", e] as const);
 
-function subjectsOf(item: ContactSuggestion | ReviewAction | UnclearMatch): Subject[] {
+function subjectsOf(item: ReviewAction | UnclearMatch): Subject[] {
   if ("candidates" in item) return item.reason === "deal" ? item.candidates.flatMap(({ deal }) => (deal ? [["deal", deal.rowID, deal.field, deal.candidate] as const] : [])) : [["match", normalizeEmail(item.event.email) ?? ""]];
-  if (!("event" in item)) return personSubjects(item.email, item.sources ?? []);
   return [...(item.colleague ? [relationOf(item.person.id, item.colleague.id)] : []), ...(item.deal ? [["deal", item.deal.rowID, item.deal.field, item.deal.candidate] as const] : [])];
+}
+
+/**
+ * Was diese Quellen heute über die eine Adresse sagen, die an ihnen steht, mit genau diesen Quellen. `undefined`: Es gibt die
+ * Person inzwischen, oder eine der Quellen nennt sie nicht mehr. Die eigene Adresse lässt sich an einzelnen Quellen nicht
+ * erkennen, darum geht es hier nicht um sie.
+ */
+function contactNow(store: WorkspaceStore, sources: readonly Encounter[]): ContactSuggestion | undefined {
+  const [email, ...others] = addressesOf("", sources), asked = new Set(sources.map(sourceKey));
+  if (!email || others.length) return undefined;
+  const now = newcomers(store, reread(store, sources)).list.find((c) => c.email === email);
+  const offered = (now?.sources ?? []).filter((s) => asked.delete(sourceKey(s)));
+  return now && !asked.size ? { ...now, sources: offered } : undefined;
 }
 
 type NotWritten = { error: "write" };
@@ -75,11 +87,12 @@ function written<T>(store: WorkspaceStore, name: string, body: () => T): T | Not
  * nicht mehr da. Gespeichert wird dann nichts, sonst wäre etwas abgelehnt, das niemand gesehen hat.
  */
 export function dismissSuggestion(store: WorkspaceStore, item: ContactSuggestion | ReviewAction | UnclearMatch): { dismissed: number } | NotWritten | { error: "source" | "outdated" } {
-  if ("event" in item && item.event.source && !stillOffered(store, item, decisionsIn(store))) return { error: "outdated" };
-  return written(store, "Dismiss suggestion", () => {
-    const dismissed = decide(store, subjectsOf(item), "event" in item ? [item.event] : item.sources ?? []);
-    return dismissed ? { dismissed } : { error: "source" };
-  });
+  const sources = ("event" in item ? [item.event] : item.sources ?? []).filter((s) => s.source);
+  if (!sources.length) return { error: "source" };
+  const now = "event" in item ? offeredNow(store, item, decisionsIn(store)) : contactNow(store, sources);
+  if (!now || (!("event" in now) && now.email !== normalizeEmail((item as ContactSuggestion).email))) return { error: "outdated" };
+  const [subjects, events]: [Subject[], readonly Encounter[]] = "event" in now ? [subjectsOf(now), [now.event]] : [[["person", now.email]], now.sources ?? []];
+  return written(store, "Dismiss suggestion", () => ({ dismissed: decide(store, subjects, events) }));
 }
 
 /**
@@ -101,22 +114,28 @@ export interface AcceptContact {
   rhythm: string;
   /** Woher der Vorschlag kam, je Quelle mit der vorgeschlagenen Adresse; `email` ist die eingetragene. Ohne bleibt die Übernahme ohne Beleg. */
   sources?: readonly Encounter[];
+  /** Die Firma, die am Vorschlag stand. Steht dort heute eine andere, ist es `outdated`. */
+  companyName?: string;
   /** Welche Firma gemeint ist, wenn mehrere diese Domain haben (`unsure`). Ohne Auswahl bleibt die Person ohne Firma. */
   companyID?: string;
 }
 
 /**
- * Person aus einem Vorschlag anlegen. Gibt es die Adresse schon, bleibt alles, wie es ist. Der Beleg geht dabei nur an die eine
- * Person im CRM mit der eingetragenen Adresse; gibt es mehrere, oder gehört eine der Adressen sonst jemandem, ist es `outdated`.
+ * Person aus einem Vorschlag anlegen, solange seine Quellen sie noch nennen und es sie noch nicht gibt, sonst `outdated`. Wurde die
+ * Adresse dabei auf eine korrigiert, die es schon gibt, bleibt alles, wie es ist: Der Beleg geht an diese Person, wenn es genau eine
+ * ist und sie im CRM steht.
  * Die Kennung ist zufällig: Übernehmen zwei Geräte zugleich, stehen zwei Personen da, die `duplicatesOf` nennt. Mit einer
  * gemeinsamen Kennung gälte nur der spätere Stand, und was am anderen Gerät von Hand dazukam, wäre still weg.
  */
 export function acceptContact(store: WorkspaceStore, q: AcceptContact): Created | NotWritten | { error: "removed" | "outdated" } {
-  const email = normalizeEmail(q.email), sources = q.sources ?? [], subjects = personSubjects(q.email, sources);
-  const before = settled(store, decisionsIn(store), subjects, sources);
+  const email = normalizeEmail(q.email), given = (q.sources ?? []).filter((s) => s.source), subjects = personSubjects(q.email, given);
+  const before = settled(store, decisionsIn(store), subjects, given);
   if (before) return before;
-  const asked = addressesOf(q.email, sources), known = sources.length ? allPeople(store).filter((p) => asked.includes(normalizeEmail(p.email ?? "") ?? "")) : [];
-  if (known.length > 1 || known.some((p) => p.source || normalizeEmail(p.email ?? "") !== email)) return { error: "outdated" };
+  const now = given.length ? contactNow(store, given) : undefined, sources = now?.sources ?? [];
+  if (given.length) {
+    const known = peopleByEmail(store).get(email ?? "") ?? [];
+    if (!now || known.length > 1 || known.some((p) => p.source) || (q.companyName !== undefined && q.companyName !== now.companyName)) return { error: "outdated" };
+  }
   const firms = email ? firmsOf(companiesOf(store), email) : [];
   if (q.companyID !== undefined && !firms.some((c) => c.id === q.companyID)) return { error: "outdated" };
   const chosen = q.linkCompany ? q.companyID : undefined;
@@ -147,14 +166,15 @@ export function applySuggestion(store: WorkspaceStore, item: ReviewAction): Appl
   if (!event.source) return { error: "source" };
   const decided = decisionsIn(store);
   if (colleague) {
-    const pair = relationOf(person.id, colleague.id), before = settled(store, decided, [pair], [event]);
+    const before = settled(store, decided, [relationOf(person.id, colleague.id)], [event]);
     if (before) return before;
-    if (!stillOffered(store, item, decided)) return { error: "outdated" };
+    const now = offeredNow(store, item, decided), other = now?.colleague;
+    if (!other) return { error: "outdated" };
     if (!store.isReadOnly) ensureLinks(store);
     return written(store, "Apply suggestion", (): ApplyResult => {
-      const made = link(store, { fromID: person.id, toID: colleague.id, type: "crmRelColleague" });
+      const made = link(store, { fromID: now.person.id, toID: other.id, type: "crmRelColleague" });
       if ("error" in made) return { error: "missing" };
-      decide(store, [pair], [event], { target: made.edgeID });
+      decide(store, [relationOf(now.person.id, other.id)], [now.event], { target: made.edgeID });
       return { id: made.edgeID, existed: made.existed };
     });
   }
@@ -166,11 +186,13 @@ export function applySuggestion(store: WorkspaceStore, item: ReviewAction): Appl
   const change = dealNow(store, event, person.id, deal.rowID);
   if (typeof change === "string") return { error: change };
   if (change.field !== deal.field || change.candidate !== deal.candidate || change.current !== deal.current || change.was !== deal.was) return { error: "changed", current: change.current };
-  if (!stillOffered(store, item, decided)) return { error: "outdated" };
-  const was = store.blocks.get(deal.rowID)?.values?.[change.write.propertyID] ?? null;
+  const now = offeredNow(store, item, decided), rowID = now?.deal?.rowID;
+  if (!rowID) return { error: "outdated" };
+  // `dealNow` liest nur eine Zelle, in der genau das steht, was die Vorschau zeigt. Mehr kann hier nicht verloren gehen.
+  const was = store.blocks.get(rowID)?.values?.[change.write.propertyID] ?? null;
   return written(store, "Apply suggestion", (): ApplyResult => {
-    dbops.setValue(store, deal.rowID, change.write.propertyID, change.write.value);
-    decide(store, [subject], [event], { target: deal.rowID, field: change.field, before: change.current, after: change.candidate, cell: { id: change.write.propertyID, was } });
-    return { id: deal.rowID, existed: false };
+    dbops.setValue(store, rowID, change.write.propertyID, change.write.value);
+    decide(store, [["deal", rowID, change.field, change.candidate]], [now.event], { target: rowID, field: change.field, before: change.current, after: change.candidate, cell: { id: change.write.propertyID, was } });
+    return { id: rowID, existed: false };
   });
 }

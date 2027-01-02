@@ -590,13 +590,13 @@ describe.each([["bisheriges Format", false], ["Spalten als eigene Records", true
     });
 
     describe("Was die Entscheidung verrät (P2-h)", () => {
-      it("eine nur behauptete Anruf-Kennung steht nicht im Klartext da", () => {
+      it("eine nur behauptete Anruf-Kennung ist keine Quelle und steht nirgends", () => {
         const secret = "Rückruf Frau Beispiel 0151 5550199";
         const seen = [NEWCOMER, CONTACTS.management].map((who): Encounter => ({ ...who, title: "x", atMs: START_MS, source: { kind: "call", id: secret } }));
-        const [found] = request<ContactSuggestion[]>({ op: "suggest", seen }), made = accept(found!) as { id: string };
-        expect(made).toMatchObject({ existed: false });
-        expect(decisions()).not.toContain(secret);
-        expect(evidenceFor(store, made.id, [{ kind: "call", id: secret }])).toMatchObject([{ source: { kind: "call", id: secret } }]);
+        const [found] = request<ContactSuggestion[]>({ op: "suggest", seen }), before = decisions();
+        expect(accept(found!)).toEqual({ error: "outdated" });
+        expect(active(NEWCOMER.email)).toEqual([]);
+        expect(decisions()).toBe(before);
       });
 
       it("eine unbekannte Art der Quelle steht nicht im Klartext da", () => {

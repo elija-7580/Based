@@ -82,6 +82,32 @@ it("dieselbe Mail auf beiden Geräten steht im Verlauf einmal, auf der Seite geh
   }
 });
 
+// Aus dem Link auf eine Seite macht der Markdown-Leser eine Erwähnung. Die Quelle bleibt sie trotzdem.
+it.each([true, false])("dieselbe Seite als Quelle steht im Verlauf einmal (eigene Records: %s)", async (propertyRecords) => {
+  await start({ propertyRecords });
+  const id = "0A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D";
+  b.note("Fragt nach einem Angebot.", `based://page/${id}`);
+  later();
+  a.note("Bittet um ein Angebot für zwei Geräte.", `based://page/${id.toLowerCase()}`);
+  await settle();
+  for (const d of [a, b]) {
+    expect(texts(d)).toEqual(["Bittet um ein Angebot für zwei Geräte."]);
+    expect(page(d.store).join("\n")).toContain("Fragt nach einem Angebot.");
+    expect(d.note("Noch einmal dieselbe Seite.", `based://page/${id}`)).toMatch(/Nothing was added/);
+  }
+  later();
+  rewrite(b, "Will zwei Geräte bis Mai.", true, "Fragt nach");
+  await settle();
+  for (const d of [a, b]) expect(texts(d)).toEqual(["Will zwei Geräte bis Mai."]);
+});
+
+it("zwei Blöcke derselben Seite, auf beiden Geräten notiert: je Block einmal", async () => {
+  const at = (block: string) => `based://page/0A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D#${block}`;
+  for (const d of [b, a]) { d.note("Fragt nach einem Angebot.", at("1A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D")); later(); d.note("Nennt den Termin.", at("2A1B2C3D-4E5F-4A6B-8C7D-0E1F2A3B4C5D")); later(); }
+  await settle();
+  for (const d of [a, b]) expect(texts(d).sort()).toEqual(["Fragt nach einem Angebot.", "Nennt den Termin."]);
+});
+
 const same = () => { a.note("Bittet um ein Angebot.", MAIL); later(); };
 const ACTIONS: Record<string, () => void> = {
   "dieselbe Mail": same,

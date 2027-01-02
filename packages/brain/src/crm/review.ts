@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { type PropertySchema, type PropertyValue, type WorkspaceStore, isTrashed } from "@based/core";
+import { canonicalStringify, type PropertySchema, type PropertyValue, type WorkspaceStore, isTrashed } from "@based/core";
 import { domainOfEmail, isCompanyDomain, normalizeEmail } from "./domains.js";
-import { overview, P, pv, raw, related, type PersonItem, type PipelineInfo } from "./customers.js";
+import { overview, P, peopleByEmail, pv, raw, related, type PersonItem, type PipelineInfo } from "./customers.js";
 import { relationOf, type Decisions } from "./decisions.js";
-import { callEncounters, currentEncounters, relationsOf, type Encounter } from "./relations.js";
+import { currentEncounters, relationsOf, reread, type Encounter } from "./relations.js";
 import { deals, type DealItem } from "./sales.js";
 
 export interface ReviewAction {
   event: Encounter;
-  /** Everyone seen in the same source, if there is more than one. Who it counts for depends on all of them (`stillOffered`). */
+  /** Everyone seen in the same source, if there is more than one. Who it counts for depends on all of them (`offeredNow`). */
   seen?: Encounter[];
   person: { id: string; name: string };
   /** `basis`: what the choice rests on but the text does not show (company, both addresses). Compared again before writing. */
@@ -48,13 +48,14 @@ interface Change {
 
 /**
  * What a cell of the expected type holds: a finite number or the ID of an existing option, `null` when it is empty.
- * `undefined` if the column has another type or the stored value does not fit it: nobody may overwrite what Based cannot read.
+ * `undefined` if the column has another type or the cell holds anything else, even one more field: nobody may overwrite what Based cannot read.
  */
 function cell(store: WorkspaceStore, rowID: string, column: PropertySchema | undefined, type: "number" | "select"): number | string | null | undefined {
   if (column?.type !== type) return undefined;
   const stored = store.blocks.get(rowID)?.values?.[column.id];
   if (!stored) return null;
-  const value = Object.keys(stored).length === 1 ? raw(stored, type) : undefined;
+  const value = raw(stored, type);
+  if (canonicalStringify(stored) !== canonicalStringify(pv(type, value as never))) return undefined;
   if (type === "number") return typeof value === "number" && Number.isFinite(value) ? value : undefined;
   return column.options?.find(o => o.id === value)?.id;
 }
@@ -86,13 +87,8 @@ function proposal(store: WorkspaceStore, deal: DealItem, companyID: string, titl
 
 /** Who an address stands for. Evidence only counts for one known person at the company this address belongs to. */
 function contacts(store: WorkspaceStore) {
-  const { companies, people, pipelines } = overview(store);
+  const { companies, people, pipelines } = overview(store), byEmail = peopleByEmail(store);
   const firms = new Map(companies.filter(c => !c.archived).map(c => [c.id, c]));
-  const byEmail = new Map<string, PersonItem[]>();
-  for (const p of people) {
-    const email = normalizeEmail(p.email ?? "");
-    if (email) byEmail.set(email, [...(byEmail.get(email) ?? []), p]);
-  }
   const named = (address: string | undefined) => byEmail.get(normalizeEmail(address ?? "") ?? "") ?? [];
   const match = (address: string | undefined): { p: PersonItem; companyID: string } | undefined => {
     const found = named(address), p = found[0], domain = domainOfEmail(normalizeEmail(address ?? "") ?? "");
@@ -117,22 +113,25 @@ export function dealNow(store: WorkspaceStore, event: Encounter, personID: strin
 
 const pairBasis = (companyID: string, ...pair: PersonItem[]) => JSON.stringify([companyID, ...pair.map(p => [p.id, normalizeEmail(p.email ?? "")]).sort()]);
 
-const sourceKey = ({ source, atMs }: Encounter) => JSON.stringify([source?.kind, source?.id, atMs]);
+export const sourceKey = ({ source, atMs }: Encounter) => JSON.stringify([source?.kind, source?.id, atMs]);
 
 /** What an item says, without names and titles that may change. */
 function gist(item: ReviewAction | UnclearMatch): string {
   const deal = (d: ReviewAction["deal"]) => d && [d.rowID, d.field, d.current, d.candidate, d.was, d.basis];
   if ("candidates" in item) return JSON.stringify([item.reason, normalizeEmail(item.event.email), item.candidates.map(c => [c.id, deal(c.deal)])]);
-  return JSON.stringify(item.deal ? [item.person.id, deal(item.deal)] : [item.colleague?.basis]);
+  return JSON.stringify([item.colleague && [[item.person.id, item.colleague.id].sort(), item.colleague.basis], item.deal && [item.person.id, deal(item.deal)]]);
 }
 
-/** Whether the same source, looked at again, still leads to exactly this item. A call is read from the workspace, never from the item. */
-export function stillOffered(store: WorkspaceStore, item: ReviewAction | UnclearMatch, decided: Decisions): boolean {
+/**
+ * The same source, looked at again: what it suggests now, if that is still exactly this item. Callers use the returned item and
+ * nothing of the one they were given.
+ */
+export function offeredNow<T extends ReviewAction | UnclearMatch>(store: WorkspaceStore, item: T, decided: Decisions): T | undefined {
   const { event, seen = [event] } = item;
-  if (!event.source) return false;
-  const events = event.source.kind === "call" ? callEncounters(store, event.source.id) : seen.filter(e => sourceKey(e) === sourceKey(event));
+  if (!event.source) return undefined;
+  const events = reread(store, event.source.kind === "call" ? [event] : seen).filter(e => sourceKey(e) === sourceKey(event));
   const { actions, unclear } = review(store, events, decided, Infinity);
-  return [...actions, ...unclear].some(now => gist(now) === gist(item));
+  return [...actions, ...unclear].find(now => gist(now) === gist(item)) as T | undefined;
 }
 
 /** A shared event is evidence to review, never a reason to update a record automatically. */

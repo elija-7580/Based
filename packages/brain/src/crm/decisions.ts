@@ -81,7 +81,7 @@ const fromOf = (subject: Subject, root: string) => derivedID("crm-source-v1", su
 const keyOf = (subject: Subject, from: string) => derivedID("crm-decision-v1", JSON.stringify(subject), from);
 
 const KINDS: readonly string[] = ["calendar", "mail", "call"] satisfies Source["kind"][];
-const hashed = ({ kind, id }: Source): StoredSource => ({ kind: KINDS.includes(kind) ? kind : "other", id: "hash:" + derivedID("crm-evidence-v1", kind, id) });
+const hashed = ({ kind, id }: Source | StoredSource): StoredSource => ({ kind: KINDS.includes(kind) ? kind : "other", id: "hash:" + derivedID("crm-evidence-v1", kind, id) });
 const storedSource = (store: WorkspaceStore, source: Source): StoredSource =>
   source.kind === "call" && meetingBlocks(store).some((b) => b.id === source.id) ? { kind: "call", id: source.id } : hashed(source);
 
@@ -90,11 +90,16 @@ export const relationOf = (a: string, b: string): Subject => (a < b ? ["relation
 const all = (store: WorkspaceStore) => listRecords<DecisionData>(store, DECISION_TYPE);
 
 /**
- * Was noch gilt. Steht am Deal wieder der Wert von vor der Übernahme, gilt sie nicht mehr: Haben zwei Geräte dasselbe übernommen
- * und nimmt eines es zurück, bleibt die Entscheidung des anderen sonst stehen, obwohl der Wert weg ist.
+ * Was noch gilt, für die Vorschau wie fürs Schreiben. Steht am Deal wieder der Wert von vor der Übernahme, gilt sie nicht mehr:
+ * Haben zwei Geräte dasselbe übernommen und nimmt eines es zurück, bleibt die Entscheidung des anderen sonst stehen, obwohl der
+ * Wert weg ist. Ebenso, wenn es die Spalte nicht mehr gibt, in der er stand.
  */
-const standing = (store: WorkspaceStore) => all(store).filter(({ data: { target, cell } }) => !target || !cell
-  || canonicalStringify(store.blocks.get(target)?.values?.[cell.id] ?? null) !== canonicalStringify(cell.was));
+const standing = (store: WorkspaceStore) => all(store).filter(({ data: { target, cell } }) => {
+  const row = target ? store.blocks.get(target) : undefined;
+  if (!row || !cell) return true;
+  const columns = row.parent.startsWith("d:") ? store.databases.get(row.parent.slice(2))?.properties : undefined;
+  return !!columns?.some((c) => c.id === cell.id) && canonicalStringify(row.values?.[cell.id] ?? null) !== canonicalStringify(cell.was);
+});
 
 export interface Decisions {
   has(subject: Subject, event: Sourced): boolean;
@@ -138,7 +143,7 @@ function latestPerSource(events: readonly Encounter[]): { source: Source; root: 
 /** Entscheidung festhalten, je Quelle einmal. Gibt zurück, wie viele Quellen damit erledigt sind. */
 export function decide(store: WorkspaceStore, subjects: readonly Subject[], events: readonly Encounter[], accepted?: Pick<DecisionData, "target" | "field" | "before" | "after" | "cell">): number {
   const sources = latestPerSource(events), state: State = accepted ? "accepted" : "dismissed";
-  const known = new Set(all(store).filter((r) => r.data.state === state).map((r) => r.data.key));
+  const known = new Set(standing(store).filter((r) => r.data.state === state).map((r) => r.data.key));
   store.transact(accepted ? "Accept suggestion" : "Dismiss suggestion", (tx) => {
     for (const subject of subjects) {
       for (const { source, root, atMs } of sources) {
@@ -171,8 +176,9 @@ export function noteEntry(store: WorkspaceStore, tx: Tx, id: string, day: string
   putRecord(store, tx, DECISION_TYPE, newID(), "", { v: 1, state: "noted", key: keyOf(about, from), from, about, lineID, wrote: lineHash(line) } satisfies DecisionData);
 }
 
-/** Die angelegten Verlaufszeilen: Block und Prüfwert des Texts, mit dem er angelegt wurde. */
-export const notedLines = (store: WorkspaceStore): ReadonlyMap<string, string> => new Map(all(store).flatMap(({ data: { lineID, wrote } }) => (lineID && wrote ? [[lineID, wrote] as const] : [])));
+/** Die angelegten Verlaufszeilen: je Block der Prüfwert des Texts, mit dem er angelegt wurde, und die Kennung seiner Quelle. */
+export type NotedLines = ReadonlyMap<string, { wrote: string; key: string }>;
+export const notedLines = (store: WorkspaceStore): NotedLines => new Map(all(store).flatMap(({ data: { lineID, wrote, key } }) => (lineID && wrote ? [[lineID, { wrote, key }] as const] : [])));
 
 /**
  * Woher die übernommenen Angaben an diesem Record kommen, jüngster Anlass zuerst. Die Quellen stehen als Prüfwert da und werden
@@ -181,9 +187,14 @@ export const notedLines = (store: WorkspaceStore): ReadonlyMap<string, string> =
 export function evidenceFor(store: WorkspaceStore, id: string, visible: readonly Source[] = []): Evidence[] {
   const byStored = new Map(visible.flatMap((s) => [s, hashed(s)].map(({ kind, id }) => [JSON.stringify({ kind, id }), s] as const)));
   const found = standing(store).flatMap(({ data: { key, target, source, sourceMs, field, before, after } }) => (target === id && source && sourceMs !== undefined
-    ? [{ key, item: { source: byStored.get(JSON.stringify({ kind: source.kind, id: source.id })) ?? source, atMs: sourceMs, ...(field ? { field } : {}), ...(before ? { before } : {}), ...(after ? { after } : {}) } }] : []));
+    ? [{ key, stored: source.id.startsWith("hash:") ? source : hashed(source), item: { source: byStored.get(JSON.stringify({ kind: source.kind, id: source.id })) ?? source, atMs: sourceMs, ...(field ? { field } : {}), ...(before ? { before } : {}), ...(after ? { after } : {}) } }] : []));
+  // Zwei Geräte, oder dieselbe Quelle noch einmal unter einer korrigierten Adresse: ein Beleg, solange er dasselbe sagt.
   const seen = new Set<string>();
-  return found.sort((a, b) => b.item.atMs - a.item.atMs).flatMap(({ key, item }) => (seen.has(key) ? [] : (seen.add(key), [item])));
+  return found.sort((a, b) => b.item.atMs - a.item.atMs).flatMap(({ key, stored, item }) => {
+    const same = JSON.stringify([stored.kind, stored.id, item.field, item.after]), fresh = !seen.has(key) && !seen.has(same);
+    seen.add(key).add(same);
+    return fresh ? [item] : [];
+  });
 }
 
 /** Aus welchen Quellen dieser Record übernommen wurde, als Prüfwerte. */

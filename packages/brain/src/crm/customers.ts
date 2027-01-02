@@ -18,7 +18,7 @@
 // mit der ID "crmRecord"; es gibt keine Liste, die zwei Geräte gegeneinander überschreiben könnten.
 // Format: nur vorhandene Record-Formen plus die offene Blockart "crm" (docs/data-format.md).
 import {
-  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, rowsOf, setRelation, trashPages,
+  FIRST_KEY, TITLE_PROPERTY_ID, ZERO_STAMP, dbops, keyBetween, keysBetween, makeBlock, plainText, rowsOf, setRelation, trashPages, trashedRoot,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Tx, type WorkspaceStore,
 } from "@based/core";
 import {
@@ -402,13 +402,34 @@ export function sourceItem(store: WorkspaceStore, b: Block, src: PeopleSource): 
   return item;
 }
 
+const crmPeople = (store: WorkspaceStore): PersonItem[] => (hasSpace(store) ? liveRows(store, PEOPLE_DB_ID).map((b) => personItem(store, b)) : []);
+
+/** Personen aus deiner eigenen Datenbank; liegt sie im Papierkorb, sind sie es auch. */
+function ownPeople(store: WorkspaceStore): PersonItem[] {
+  const src = peopleSource(store);
+  if (!src || src.databaseID === PEOPLE_DB_ID || trashedRoot(store, store.databases.get(src.databaseID)?.blockID ?? "")) return [];
+  return sourceRows(store, src).map((b) => sourceItem(store, b, src));
+}
+
 /** Alle Personen: die CRM-Liste und deine eigene Datenbank; steht jemand mit derselben E-Mail in beiden, zählt die CRM-Zeile (dort hängen Deals). */
 export function allPeople(store: WorkspaceStore): PersonItem[] {
-  const crm = hasSpace(store) ? liveRows(store, PEOPLE_DB_ID).map((b) => personItem(store, b)) : [];
-  const src = peopleSource(store);
-  if (!src) return crm;
-  const emails = new Set(crm.flatMap((p) => (p.email ? [p.email.toLowerCase()] : [])));
-  return [...crm, ...sourceRows(store, src).map((b) => sourceItem(store, b, src)).filter((p) => !p.email || !emails.has(p.email))];
+  const crm = crmPeople(store), own = ownPeople(store);
+  if (!own.length) return crm;
+  const emails = new Set(crm.flatMap((p) => normalizeEmail(p.email ?? "") ?? []));
+  return [...crm, ...own.filter((p) => !p.email || !emails.has(p.email))];
+}
+
+/**
+ * Die eine Suche nach Personen für Vorschläge: je Adresse alle, die sie tragen, CRM zuerst. Anders als `allPeople` fasst sie
+ * niemanden zusammen, denn eine Adresse an zwei Stellen ist keine eindeutige Person.
+ */
+export function peopleByEmail(store: WorkspaceStore): ReadonlyMap<string, PersonItem[]> {
+  const found = new Map<string, PersonItem[]>();
+  for (const p of [...crmPeople(store), ...ownPeople(store)]) {
+    const email = normalizeEmail(p.email ?? "");
+    if (email) found.set(email, [...(found.get(email) ?? []), p]);
+  }
+  return found;
 }
 
 function updateSourceRow(store: WorkspaceStore, b: Block, src: PeopleSource, patch: RecordPatch) {
@@ -474,14 +495,21 @@ export function recordDetail(store: WorkspaceStore, id: string): RecordDetail | 
 
 // MARK: finden
 
-export function companyByDomain(store: WorkspaceStore, domains: readonly string[]): Block | undefined {
-  if (!domains.length || !hasSpace(store)) return undefined;
-  return liveRows(store, COMPANIES_DB_ID).find((b) => parseDomains(textOf(b, P.domain)).some((d) => domains.includes(d)));
+/** „Companies“ liegt im Papierkorb: Ihre Firmen zählen nicht, und darunter entsteht keine neue. */
+export const companiesGone = (store: WorkspaceStore): boolean => hasSpace(store) && !!trashedRoot(store, COMPANIES_BLOCK_ID);
+
+/** Die eine Suche nach Firmen: alle, die es außerhalb des Papierkorbs gibt. */
+export const liveCompanies = (store: WorkspaceStore): Block[] => (hasSpace(store) && !companiesGone(store) ? liveRows(store, COMPANIES_DB_ID) : []);
+
+export function companyByDomain(store: WorkspaceStore, domains: readonly string[], rows = liveCompanies(store)): Block | undefined {
+  if (!domains.length) return undefined;
+  return rows.find((b) => parseDomains(textOf(b, P.domain)).some((d) => domains.includes(d)));
 }
 
 export function personByEmail(store: WorkspaceStore, email: string): Block | undefined {
-  return liveRows(store, PEOPLE_DB_ID).find((b) => textOf(b, P.email).toLowerCase() === email)
-    ?? (() => { const src = peopleSource(store); return sourceRows(store, src).find((b) => sourcePerson(store, b, src!).email === email); })();
+  // Erst der billige Vergleich: Die gelesene Adresse steht immer im Text der Zelle, auch in `Name <adresse>`.
+  return liveRows(store, PEOPLE_DB_ID).find((b) => { const text = textOf(b, P.email); return text.toLowerCase().includes(email) && normalizeEmail(text) === email; })
+    ?? store.blocks.get(ownPeople(store).find((p) => p.email === email)?.id ?? "");
 }
 
 // MARK: schreiben
@@ -490,7 +518,7 @@ export function personByEmail(store: WorkspaceStore, email: string): Block | und
 export function createCompany(store: WorkspaceStore, o: { name?: string; domain?: string; atMs?: number }): Created {
   ensureSpace(store);
   const domains = parseDomains(o.domain ?? "").filter((d) => !isPersonalDomain(d));
-  const existing = companyByDomain(store, domains);
+  const existing = companyByDomain(store, domains, liveRows(store, COMPANIES_DB_ID));
   if (existing) return { id: existing.id, existed: true };
   const title = o.name?.trim() || (domains[0] ? companyNameFromDomain(domains[0]) : "New company");
   const values: Record<string, PropertyValue> = { [P.last]: dateValue(o.atMs ?? Date.now()) };
@@ -514,7 +542,7 @@ export function createContact(store: WorkspaceStore, o: { name?: string; email?:
   return store.atomic("New contact", () => {
     let companyID = o.companyID;
     const domain = email ? domainOfEmail(email) : undefined;
-    if (!companyID && domain && isCompanyDomain(domain) && o.linkCompany !== false) companyID = createCompany(store, { domain, ...(o.atMs !== undefined ? { atMs: o.atMs } : {}) }).id;
+    if (!companyID && domain && isCompanyDomain(domain) && o.linkCompany !== false && !companiesGone(store)) companyID = createCompany(store, { domain, ...(o.atMs !== undefined ? { atMs: o.atMs } : {}) }).id;
     const values: Record<string, PropertyValue> = {};
     if (email) values[P.email] = pv("email", email);
     if (o.phone?.trim()) values[P.phone] = pv("phone", o.phone.trim());
@@ -574,7 +602,7 @@ export function updateRecord(store: WorkspaceStore, id: string, patch: RecordPat
       dbops.setValue(store, id, P.email, email ? pv("email", email) : null);
       // E-Mail-Regel: Arbeitsadresse ohne Firma → mit der Firma dieser Domain verbinden (anlegen, wenn sie fehlt).
       const domain = email ? domainOfEmail(email) : undefined;
-      if (domain && isCompanyDomain(domain) && patch.companyID === undefined && related(b, P.company).length === 0) {
+      if (domain && isCompanyDomain(domain) && patch.companyID === undefined && related(b, P.company).length === 0 && !companiesGone(store)) {
         setRelation(store, id, P.company, [createCompany(store, { domain }).id]);
       }
     }
@@ -650,13 +678,14 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
   const sameKey = (name: string, phone = "", company = "") => [name, phone.replace(/\D/g, ""), company].map((x) => x.trim().toLowerCase()).join("\n");
   for (const p of allPeople(store)) {
     if (p.externalID) external.set(p.externalID, external.has(p.externalID) ? null : p);
-    if (p.email) emails.add(p.email.toLowerCase());
+    if (p.email) emails.add(normalizeEmail(p.email) ?? p.email.toLowerCase());
     known.add(sameKey(p.name, p.phone, p.companyName));
     if (p.linkedin) profiles.add(profileKey(p.linkedin));
     const n = p.name.trim().toLowerCase();
     if (n) byPerson.set(n, [...(byPerson.get(n) ?? []), p]);
   }
-  const byDomain = new Map<string, string>(), byName = new Map<string, string>(), noDomain = new Set<string>();
+  // Unter einer gelöschten „Companies“ entsteht allein aus der Domain keine Firma, aus einem Namen in der Datei schon.
+  const byDomain = new Map<string, string>(), byName = new Map<string, string>(), noDomain = new Set<string>(), gone = companiesGone(store);
   for (const b of liveRows(store, COMPANIES_DB_ID)) {
     for (const d of parseDomains(textOf(b, P.domain))) if (!byDomain.has(d)) byDomain.set(d, b.id);
     const n = plainText(b.text ?? "").trim().toLowerCase();
@@ -708,7 +737,7 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
       emails.add(email);
       values[P.email] = pv("email", email);
       const domain = domainOfEmail(email);
-      if (domain && isCompanyDomain(domain)) {
+      if (domain && isCompanyDomain(domain) && (!gone || r.company?.trim())) {
         let companyID = byDomain.get(domain);
         // Dieselbe Firma steht schon ohne Domain da: verbinden statt ein zweites Mal anlegen.
         const named = r.company ? byName.get(r.company.trim().toLowerCase()) : undefined;
@@ -848,7 +877,7 @@ export function noteInteraction(store: WorkspaceStore, i: Interaction): { compan
         if (person) { bump(store, person, P.lastContacted, i.atMs); out.contactID = person.id; }
         return out;
       }
-      company = store.blocks.get(createCompany(store, { domain, atMs: i.atMs }).id);
+      if (!companiesGone(store)) company = store.blocks.get(createCompany(store, { domain, atMs: i.atMs }).id);
     }
     if (company) {
       bump(store, company, P.last, i.atMs);
