@@ -284,6 +284,8 @@
 }
 .based-quick-trigger[aria-expanded="true"] { background: var(--selected); }
 .based-quick-trigger span, .based-quick-line [role="option"] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-quick-trigger .based-quick-name { display: flex; min-width: 0; }
+.based-quick-name > :last-child { flex: none; white-space: pre; }
 .based-quick svg { flex: none; }
 .based-quick-panel {
   position: fixed; inset: auto; margin: 0; padding: var(--space-1); background: var(--surface-card); color: var(--ink); border: 0;

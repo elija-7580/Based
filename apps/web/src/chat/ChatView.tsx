@@ -46,6 +46,7 @@ import type { CodingConnection } from "../coding/connection.js";
 import { chatPictureRecipient, picturesFor } from "../components/PictureDraft.js";
 import { documentsFor } from "../components/DocumentDraft.js";
 import { Composer } from "../components/Composer.js";
+import { projectEntries } from "./projectEntries.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { keyLabel } from "../shell/keyHints.js";
@@ -653,7 +654,7 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
     else step(id ? { name: "chat", projectID: id } : { name: "chat" });
   };
   const scope = history && !showSettings && !showHistory && !cli && !talk
-    ? <ChatScope snap={agents} history={history} onChoose={chooseProject} /> : null;
+    ? <span className="composer-wide"><ChatScope snap={agents} history={history} onChoose={chooseProject} /></span> : null;
   const nothingNew = !projectID && !cli && !talk && pane === "chat" && t.items.length === 0 && !s.chatID;
   /** Sendet eine Nachricht oder führt den Befehl aus. `false`: Der Text bleibt im Feld stehen. */
   const sPictureScope = controller.pictureScope;
@@ -996,6 +997,10 @@ export function ChatView({ client, history, controller, chats, list, mode, pageR
                   pictures={pictures} pictureRecipient={chatPictureRecipient(config.activeModel())} onDraftChange={onDraft}
                   showDetails={false}
                   tools={writable && !showSettings ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
+                  addMenu={(at) => [
+                    ...(writable && !showSettings ? [{ label: "Schedule…", icon: "calendar", run: () => schedule(draft) }] : []),
+                    ...(scope ? projectEntries(agents, chooseProject, at) : []),
+                  ]}
                   inputID={inputID}
                   autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
                   placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based · / for commands"}

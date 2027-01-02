@@ -64,9 +64,10 @@ export const acpKind = (input: JSONValue | undefined): string | undefined => {
   return typeof kind === "string" ? kind : undefined;
 };
 
+export const COMMAND_LABEL = "Run command";
 /** Wie der Schritt für Menschen heißt. Ein Shell-Befehl heißt „Run command“, der Befehl selbst ist das Ziel. */
 export function stepLabel(name: string, input?: JSONValue): string {
-  if (isCommand({ toolName: name, input: input ?? null })) return "Run command";
+  if (isCommand({ toolName: name, input: input ?? null })) return COMMAND_LABEL;
   const { tool } = toolOf(name, input);
   if (tool) return LABELS[tool] ?? humanize(tool);
   const title = name.trim();
@@ -115,6 +116,10 @@ export function stepTarget(part: Pick<ChatPart, "detail" | "input" | "toolName">
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** Das Ziel zum Lesen: Eine Seite heißt nach ihrem Titel. Eine Kennung, zu der es keinen gibt, sagt niemandem etwas. */
 export const targetName = (target: string, title: (id: string) => string | undefined): string => (ID.test(target) ? title(target) ?? "" : target);
+
+/** Woran gleiche Schritte einer Zeile arbeiteten, jedes einmal. Ein roher Befehl ist kein Ziel zum Lesen: Er steht aufgeklappt. */
+export const groupTarget = (parts: readonly ChatPart[], name: (target: string) => string): string =>
+  [...new Set(parts.map((p) => { const target = stepTarget(p); return isCommand(p) && target === p.toolName.trim() ? "" : name(target); }).filter(Boolean))].join(", ");
 
 /** Liest der Schritt nur? Unbekanntes gilt als Änderung und bleibt sichtbar. */
 export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean {

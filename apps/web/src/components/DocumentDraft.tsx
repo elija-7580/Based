@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type Ref } from "react";
 import { BasedIconButton } from "@based/ui/astryx";
 import { pastedSecret } from "@based/brain/secrets";
 import { Icon } from "../icons.js";
 import { DOCUMENT_MARK } from "../chat/sendMainTurn.js";
-import { AttachmentPicker } from "./AttachmentPicker.js";
+import { AttachmentPicker, type AttachmentOpener } from "./AttachmentPicker.js";
 
 type Attachment = { id: number; name: string; recipient: string | undefined; text?: string; error?: string };
 type State = { files: readonly Attachment[]; busy: boolean; sending: boolean; error?: string };
@@ -142,8 +142,8 @@ export function useDocumentDraft(scope?: object) {
 
 type Props = { draft: DocumentDraft; recipient: string | undefined; disabled: boolean };
 
-export function DocumentPicker({ draft, recipient, disabled, add }: Props & { add: (files: File[]) => void }) {
-  return <AttachmentPicker draft={draft} recipient={recipient} disabled={disabled} multiple accept={types + ",image/png,image/jpeg"}
+export function DocumentPicker({ draft, recipient, disabled, add, opener }: Props & { add: (files: File[]) => void; opener?: Ref<AttachmentOpener> }) {
+  return <AttachmentPicker opener={opener} draft={draft} recipient={recipient} disabled={disabled} multiple accept={types + ",image/png,image/jpeg"}
     label="Attach" icon="attach" tooltip={limits + " · PNG or JPEG · 4 pictures, 6 MB total"} onChoose={add} />;
 }
 

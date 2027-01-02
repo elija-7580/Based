@@ -117,3 +117,76 @@ test("Phone composer retains the labeled project schedule and empty general scop
   const tasks = await page.evaluate(() => (globalThis as unknown as Hooks).__based.client.agents<unknown[]>({ op: "tasks" }));
   expect(tasks).toHaveLength(0);
 });
+
+/** Das schmale Feld mit genau einem Modell öffnen: als Seitenleiste am Rechner oder als Chat am Telefon. */
+async function openNarrowField(page: Page, narrow: "panel" | "phone", baseURL: string) {
+  await page.setViewportSize(narrow === "phone" ? { width: 375, height: 812 } : { width: 1280, height: 820 });
+  await page.addInitScript((url) => {
+    (globalThis as { __basedWelcome?: boolean }).__basedWelcome = false;
+    localStorage.setItem("based.ai", JSON.stringify({ providers: { compatible: { baseURL: url, models: ["Meadow large with a long context window"] } } }));
+  }, baseURL);
+  await page.goto(narrow === "phone" ? "/#chat" : "/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  if (narrow === "panel") {
+    const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Launch plan" }));
+    await page.goto("/#page-" + id);
+    await expect(page.getByTestId("agent-button")).toBeVisible();
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+j" : "Control+j");
+  }
+  const view = page.getByTestId(narrow === "phone" ? "chat-page" : "chat-panel");
+  const bar = view.getByRole("group", { name: "Message controls", exact: true });
+  await expect(bar.getByRole("button", { name: /^Model:/ })).toBeVisible();
+  return { view, bar, field: view.getByLabel("Ask Based") };
+}
+
+// Schmales Feld (Seitenleiste, Telefon im Browser): was in die Nachricht kommt, steht unter „+“. So bleibt es bei einer Zeile
+// Knöpfe, auch mit langem Modellnamen, und der Entwurf überlebt jeden Weg durch das Menü.
+for (const narrow of ["panel", "phone"] as const) {
+  test("Narrow chat field keeps one button row and gathers the rest in Add · " + narrow, async ({ page }) => {
+    const { view, bar, field } = await openNarrowField(page, narrow, "http://localhost:9/v1");
+    await page.evaluate(() => (globalThis as unknown as Hooks).__based.client.agents({ op: "createProject", name: "Studio review" }));
+    await field.fill("Review the launch plan");
+    await expect.poll(() => view.getByTestId("chat-permission").evaluate((el) => (el as HTMLElement).innerText.trim()), "Rechte stehen als Wort da, nie nur als Symbol").toMatch(/^Ask/);
+    for (const name of ["Mention", "Attach", "Schedule", "Dictation settings"]) await expect(bar.getByRole("button", { name, exact: true })).toBeHidden();
+    const layout = () => bar.evaluate((el) => {
+      const boxes = [...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
+      const centers = boxes.map((r) => r.top + r.height / 2);
+      return { oneRow: Math.max(...centers) - Math.min(...centers) <= 2, fits: el.scrollWidth <= el.clientWidth + 1 };
+    });
+    await expect.poll(layout).toEqual({ oneRow: true, fits: true });
+
+    const add = bar.getByRole("button", { name: "Add", exact: true });
+    const menu = page.getByRole("menu", { name: "Add", exact: true });
+    await add.press("Enter");
+    await expect(add).toHaveAttribute("aria-expanded", "true");
+    for (const name of ["Mention…", "Attach files…", "Schedule…", "Project…"]) await expect(menu.getByRole("menuitem", { name })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(add).toBeFocused();
+
+    await add.click();
+    const choosing = page.waitForEvent("filechooser");
+    await menu.getByRole("menuitem", { name: "Attach files…" }).click();
+    const chooser = await choosing;
+    expect(chooser.isMultiple()).toBe(true);
+    await chooser.setFiles([]);
+    await add.click();
+    await menu.getByRole("menuitem", { name: "Project…" }).click();
+    await expect(page.getByRole("menu", { name: "Project chats" }).getByRole("menuitem", { name: "Studio review" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(field).toHaveValue("Review the launch plan");
+  });
+
+  // Ein Modell, das je Aufruf kosten kann, darf dafür eine zweite Zeile nehmen; gekürzt wird höchstens sein Name.
+  test("Narrow chat field never cuts where a request goes and that it may charge · " + narrow, async ({ page }) => {
+    const { bar, field } = await openNarrowField(page, narrow, "https://mock.invalid/v1");
+    await field.fill("Review the launch plan");
+    const cost = bar.getByRole("button", { name: /^Model:/ }).getByText("· Remote · May charge").last();
+    await expect(cost).toBeVisible();
+    await expect.poll(() => cost.evaluate((el) => {
+      const own = el.getBoundingClientRect(), button = el.closest("button")!.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth + 1 && own.left >= button.left && own.right <= button.right + 1;
+    })).toBe(true);
+    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  });
+}

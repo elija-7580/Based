@@ -48,7 +48,13 @@ test("project requests and drafts remain separate from general chat", async ({ p
     await scope.click();
     await page.getByRole("menuitem", { name }).click();
   };
-  await choose("Portfolio");
+  // Im schmalen Feld steht die Wahl des Projekts mit den anderen Werkzeugen unter „+“.
+  const enter = async (name: string) => {
+    await page.getByTestId("chat-page").getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Project…" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await enter("Portfolio");
   const input = page.getByLabel("Ask the main agent", { exact: true });
   await input.fill("Select a cover image");
   await page.getByRole("button", { name: "Set up a model", exact: true }).press("Enter");
@@ -58,7 +64,7 @@ test("project requests and drafts remain separate from general chat", async ({ p
   await page.getByRole("button", { name: "Back to project" }).press("Enter");
   await choose("General chat");
   await expect(page.getByTestId("project-thread")).toHaveCount(0);
-  await choose("Portfolio");
+  await enter("Portfolio");
   await expect(input).toHaveValue("Select a cover image");
   await input.press("Enter");
   await expect(page.getByTestId("project-thread")).toContainText("Select a cover image");

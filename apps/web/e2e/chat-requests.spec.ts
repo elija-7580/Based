@@ -220,7 +220,10 @@ test("Befehle: eine Zeile, ruhig, die Rohausgabe erst auf Wunsch", async ({ page
   await ask(page, [...WORK, { text: "I found 9 empty notes." }]);
   const step = answer(page).getByTestId("tool-card").first();
   await expect(answer(page).getByTestId("tool-card"), "#690: eingeklappt ist es eine Zeile").toHaveCount(0);
-  await expect(answer(page).getByTestId("chat-activity")).toContainText("1 didn’t work");
+  // Der zweite Versuch zum selben Zweck gelang: Eingeklappt ist das kein Fehler mehr, aber auch nicht verschwiegen.
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("3 commands");
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("1 retried");
+  await expect(answer(page).getByTestId("chat-activity")).not.toContainText("didn’t work");
   await answer(page).getByRole("button", { name: /^Show details/ }).click();
   await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
   await expect(step).toContainText("Run command");
@@ -234,6 +237,67 @@ test("Befehle: eine Zeile, ruhig, die Rohausgabe erst auf Wunsch", async ({ page
   await expect(step).toContainText("node scripts/check-empty.js /tmp/notes.json");
   await expect(step).toContainText("Exit code 1");
   await expect(step).not.toContainText("```");
+});
+
+test("Ein Befehl, den kein späterer Versuch nachholt, bleibt eingeklappt als Fehler zu sehen", async ({ page }) => {
+  await open(page);
+  await ask(page, [...WORK.slice(0, -2), { text: "I could not check the notes." }]);
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("2 commands");
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("1 didn’t work");
+});
+
+test("Am Telefon kürzt „1 retried“ nicht, was getan wurde, sondern steht darunter", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page);
+  const look = [1, 2, 3].flatMap((i) => [
+    ...call(`r${i}`, "mcp__based__read_page", { kind: "other", rawInput: { page_id: `p${i}` } }, "ok"),
+    ...call(`s${i}`, "mcp__based__search", { kind: "other", rawInput: { query: `q${i}` } }, "ok"),
+  ]);
+  await ask(page, [...look, ...WORK, { text: "Everything fits the week." }]);
+  const line = answer(page).getByTestId("chat-activity");
+  const phrase = line.getByText("Read 3 pages, 3 searches, 3 commands", { exact: true });
+  await expect(phrase).toBeVisible();
+  expect(await phrase.evaluate((el) => el.scrollWidth - el.clientWidth), "nichts abgeschnitten").toBeLessThanOrEqual(0);
+  const [text, note] = [await phrase.boundingBox(), await line.getByText("1 retried", { exact: true }).boundingBox()];
+  expect(note!.y, "eigene Zeile").toBeGreaterThanOrEqual(text!.y + text!.height);
+  expect(Math.abs(note!.x - text!.x), "an der Kante des Textes").toBeLessThanOrEqual(1);
+});
+
+const LONG_TITLE = "Watering plan for the raised beds behind the greenhouse including the rainwater tank maintenance contract";
+
+test("Schmal bleibt neben einem langen Seitennamen stehen, was getan wurde", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page);
+  const id = await page.evaluate(async (title) => /\(id: ([^)]+)\)/.exec((await (globalThis as unknown as Global).__based.client.chatTool("create_page", { title })).text)![1]!, LONG_TITLE);
+  await ask(page, [{ tool: "read_page", input: { page_id: id } }, { text: "Two beds have no watering slot yet." }]);
+  const activity = answer(page).getByTestId("chat-activity");
+  await expect(activity).toContainText(LONG_TITLE);
+  const word = activity.getByRole("button", { name: /^Show details/ }).getByText("Read page", { exact: true }).last();
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => word.evaluate((el) => {
+    const own = el.getBoundingClientRect(), button = el.closest("button")!.getBoundingClientRect(), name = el.closest("section")!.querySelector(".chat-step-target")!.getBoundingClientRect();
+    return el.scrollWidth <= el.clientWidth + 1 && own.right <= button.right + 1 && name.left >= button.right && name.right <= innerWidth;
+  }), "das Verb steht ganz da, gekürzt wird der Name").toBe(true);
+});
+
+test("Eine Freigabe nennt ihren Titel einmal und die fertige Antwort, was gemacht wurde", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page);
+  await page.evaluate((s) => (globalThis as unknown as Global).__basedChat.useScript([s]), [
+    { tool: "search", input: { query: "garden" } }, { tool: "search", input: { query: "watering" } }, { tool: "create_page", input: { title: "Garden week" } }, { text: "Your page is ready." }]);
+  await page.getByLabel("Ask Based").fill("Plan the garden");
+  await page.getByLabel("Ask Based").press("Enter");
+  const approval = answer(page).getByTestId("chat-approval");
+  await expect(approval).toContainText("Based wants to create page “Garden week”.");
+  await expect(approval.getByRole("button", { name: /^Allow/ })).toBeEnabled();
+  expect((await answer(page).innerText()).split("Garden week").length - 1).toBe(1);
+  await approval.getByRole("button", { name: /^Allow/ }).click();
+  await expect(answer(page)).toHaveAttribute("data-done", "");
+  await expect(answer(page).getByTestId("chat-activity")).toContainText("2 searches");
+  await expect(answer(page).getByTestId("chat-activity")).not.toContainText("steps");
+  const made = answer(page).getByTestId("tool-card").last();
+  await expect(made.getByRole("button", { name: /^Undo/ })).toBeVisible();
+  expect(await made.locator(".chat-step-target").evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "auch neben Open und Undo steht der Name ganz da").toBe(true);
 });
 
 for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) for (const theme of ["light", "dark"]) {

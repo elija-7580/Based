@@ -424,7 +424,7 @@ private struct ActivityLine: View {
         HStack(spacing: 8) {
             if model.needs == true { StateMark(state: "needs") } else if model.live == true { StateMark(state: "running") }
             Text(model.label).lineLimit(1)
-            if let count = model.count { Text(count).monospacedDigit() }
+            if let count = model.count { Text(count).lineLimit(1).truncationMode(.tail) }
             if model.live == true, model.needs != true, let since = model.since { Text(Date(timeIntervalSince1970: since / 1000), style: .timer).monospacedDigit().accessibilityHidden(true) }
             if let open { Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).rotationEffect(.degrees(open ? 180 : 0)) }
         }

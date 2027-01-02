@@ -72,6 +72,15 @@
 .chat-step-missed { flex: none; color: var(--muted); }
 .chat-step-end { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
 .chat-step-end button { color: var(--muted); }
+/* Am Telefon steht neben „Open“ und „Undo“ kein Platz für den Namen: Er rückt unter die Handlung, die Zeile bleibt gleich hoch. */
+html[data-phone] .chat-step-end { gap: 0; }
+html[data-phone] .chat-step-end button { padding-inline: var(--space-2); }
+html[data-phone] .chat-step-row:has(> .chat-step-target):has(> .chat-step-end > :nth-child(2)):not(:has(> :is(.chat-step-count, .chat-step-missed))) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0;
+  > :is(.status-circle, .chat-step-end) { grid-row: 1 / span 2; }
+  > :is(.chat-step-label, .chat-step-target) { grid-column: 2; }
+  > .chat-step-end { grid-column: 3; }
+}
 /* Warum ein Zwischenschritt nicht ging: eine ruhige Zeile, das Ganze klappt am Pfeil auf. */
 .chat-step-error { margin: 0 0 var(--space-2) calc(var(--space-4) + var(--space-2)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-step-nested { margin-left: calc(var(--space-4) + var(--space-2)); min-width: 0; }
@@ -223,6 +232,34 @@
   .chat-page .composer-permission .based-picker[data-active] .astryx-button > span:first-child > span:first-child { display: none; }
   .chat-page .composer-context > .astryx-button { padding-inline: var(--space-2); }
 }
+/* Panel und Telefon: Was in die Nachricht kommt, steht im Menü „+“. So bleibt es bei einer Zeile, und Modell und Freigabe
+   stehen auch dort immer als Wort. */
+@container chat-field (max-width: 28rem) {
+  .chat-composer .composer-add { display: inline-flex; flex: none; align-self: flex-end; }
+  .chat-composer .composer-wide, .chat-contexts:not(:has(> :not(.composer-wide))) { display: none; }
+  .composer-bar[data-add] {
+    gap: var(--space-1); flex-wrap: wrap;
+    .composer-context { display: flex; flex: 1 1 0; min-width: 0; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: 0; }
+    .composer-context:has(> .astryx-button) { flex-wrap: wrap; }
+    /* Kostet das Modell je Aufruf, steht das ganz da: Passt es nicht neben „+“, bekommen Mikrofon und Senden ihre eigene Zeile. */
+    .composer-context:has(.based-quick-name) { min-width: min(100% - var(--touch-min), 18rem); justify-content: flex-start; }
+    .composer-context + * { margin-inline-start: auto; }
+    .composer-context .based-picker .astryx-button > span:first-child > span + span { position: static; width: auto; clip-path: none; }
+    .dictation-trigger [aria-label="Dictation settings"], .stop + .send:disabled { display: none; }
+  }
+  html[data-phone] .composer-bar[data-add] {
+    gap: 0;
+    :is(.based-quick-trigger, .based-picker .astryx-button, .composer-context > .astryx-button) {
+      padding-inline: var(--space-2); border-color: transparent; background: none; box-shadow: none; color: var(--muted);
+      font: var(--type-label-weight) var(--type-label-size)/var(--type-label-leading) var(--font-ui);
+    }
+    .composer-permission .astryx-button > span:first-child > span:first-child { display: none; }
+    .composer-context > .astryx-button:first-child, .composer-context > :first-child .based-quick-trigger { padding-inline-start: 0; }
+    .composer-permission .astryx-button { padding-inline-end: 0; }
+    .composer-context:has(.based-quick-name) { order: -1; min-width: 100%; }
+  }
+}
+.chat-contexts:has(> .composer-wide:only-child:empty) { display: none; }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
   .chat-main .composer-bar .details { display: none; }
@@ -288,11 +325,23 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 .chat-about:hover { color: var(--ink); text-decoration: underline; }
 .chat-elsewhere { padding: 0 var(--space-4) var(--space-2); }
 .chat-queue { max-height: 22vh; overflow-y: auto; }
+/* Eine Zeile: Was getan wurde, kürzt sich; Dauer und Fehler bleiben ganz. Der volle Text steht im Tooltip und in den Schritten. */
 .chat-activity {
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); color: var(--muted);
+  display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--muted);
   font-variant-numeric: tabular-nums; margin-inline-start: calc(-1 * var(--space-3));
 }
-.chat-activity button { color: var(--muted); max-width: 100%; }
+.chat-activity > * { flex: none; }
+.chat-activity > button { flex: 0 1 auto; min-width: 0; max-width: 100%; color: var(--muted); }
+/* Passt der Zusatz („1 retried“) nicht daneben, steht er nah unter dem Text, statt ihn zu kürzen. In einer Zeile heben sich die Ränder auf. */
+.chat-activity[data-note] {
+  --chat-activity-text: calc(var(--space-3) + var(--space-4) + var(--space-2));
+  flex-wrap: wrap; row-gap: 0; padding-block: var(--space-1);
+  > button { margin-block: calc(-1 * var(--space-1)); margin-inline-end: calc(-1 * var(--chat-activity-text)); }
+  > .chat-step-missed { margin-inline-start: var(--chat-activity-text); }
+}
+/* Neben einem langen Namen bleibt stehen, was getan wurde; gekürzt wird der Name. */
+.chat-activity[data-target] > button { flex: none; max-width: 70%; }
+.chat-activity :is(.chat-step-target, .chat-activity-done) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-phase { padding-inline-start: var(--space-3); }
 .chat-activity .dot { flex: none; }
 .chat-meta, .chat-thinking-text, .chat-runner { overflow-wrap: anywhere; }
@@ -302,6 +351,13 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 .chat-timing { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); }
 .chat-timing > * { min-width: 0; flex: 1 1 7rem; }
 .chat-timing > .based-picker { flex: 0 1 auto; }
+/* Eine Freigabe steht an der Stelle ihres Schritts: Frage, was sich ändert, darunter die Entscheidung. */
+.chat-step .based-approval-details:empty { display: none; }
+.chat-step .based-approval:not([data-answer]) > :is(.based-approval-details, .based-approval-actions) { flex: 1 0 100%; box-sizing: border-box; padding-inline-start: calc(var(--space-4) + var(--space-3)); }
+/* Schmal zählt, was gemacht wurde und was fehlt; wie oft, steht einen Klick weiter. */
+@container chat-body (max-width: 34rem) {
+  .chat-step-row:has(> .chat-step-missed) > .chat-step-count { display: none; }
+}
 .chat-runner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .chat-runner button { flex-shrink: 0; }
 html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) button { min-height: var(--phone-hit); min-width: var(--phone-hit); }

@@ -2,10 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { ChatPart } from "@based/brain";
-import { approvalDetail, basedTool, groupSteps, isReadStep, plainOutput, requestOf, stepLabel, stepPage, stepTarget, targetName } from "./steps.js";
+import { approvalDetail, basedTool, groupSteps, groupTarget, isReadStep, plainOutput, requestOf, stepLabel, stepPage, stepTarget, targetName } from "./steps.js";
 
 const tool = (id: string, toolName: string, extra: Partial<ChatPart> = {}): ChatPart =>
   ({ id, kind: "tool", text: "", toolName, detail: "", status: "done", provisional: false, ...extra });
+
+describe("Woran gleiche Schritte arbeiteten", () => {
+  const names = (id: string) => ({ a: "Garden week", b: "Watering plan" })[id] ?? id;
+  it("nennt jedes Ziel einmal und lässt rohe Befehle der aufgeklappten Zeile", () => {
+    expect(groupTarget([tool("1", "read_page", { detail: "a" }), tool("2", "read_page", { detail: "b" }), tool("3", "read_page", { detail: "a" })], names)).toBe("Garden week, Watering plan");
+    const run = (id: string, description?: string) => tool(id, "node check.js", { input: { kind: "execute", rawInput: { command: "node check.js", ...(description ? { description } : {}) } } });
+    expect(groupTarget([run("1", "Count notes"), run("2"), run("3", "List notes")], names)).toBe("Count notes, List notes");
+  });
+});
 
 describe("Schritte in normaler Sprache", () => {
   it("erkennt das Based-Werkzeug hinter dem Titel eines Agenten", () => {

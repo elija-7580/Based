@@ -20,6 +20,8 @@ interface Props {
   title: string;
   /** What the button shows where space is tight (`--choice-short`); name and tooltip stay complete. */
   brief?: string | undefined;
+  /** Ende von `title` oder `brief`, das nie gekürzt wird: wohin die Anfrage geht und dass sie Geld kostet. */
+  note?: string | undefined;
   /** Zeichen der Wahl vor dem Namen am Knopf (Logo des Anbieters). */
   icon?: ReactNode;
   scope: string;
@@ -37,8 +39,13 @@ interface Props {
 
 const star = "M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.7l6.4-.9z";
 
+/** Wird es eng, kürzt nur der Name. */
+function Name({ text, note }: { text: string; note: string | undefined }) {
+  return note && text.endsWith(note) ? <span className="based-quick-name"><span>{text.slice(0, -note.length)}</span><span>{note}</span></span> : text;
+}
+
 /** The persistent choice and the current keyboard target are independent. */
-export function BasedQuickPicker({ label, title, brief, icon, scope, value, options, onChange, onFavorite, footer, onOpen, testID, disabled, shortcut, placeholder }: Props) {
+export function BasedQuickPicker({ label, title, brief, note, icon, scope, value, options, onChange, onFavorite, footer, onOpen, testID, disabled, shortcut, placeholder }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -136,7 +143,7 @@ export function BasedQuickPicker({ label, title, brief, icon, scope, value, opti
       onKeyDown={e => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); show(true); }
       }}>
-      {icon}{brief && brief !== title ? <span><span className="based-picker-full">{title}</span><span className="based-picker-short">{brief}</span></span> : <span>{title}</span>}<Glyph d="M7 10l5 5 5-5" size={16} />
+      {icon}{brief && brief !== title ? <span><span className="based-picker-full"><Name text={title} note={note} /></span><span className="based-picker-short"><Name text={brief} note={note} /></span></span> : <span><Name text={title} note={note} /></span>}<Glyph d="M7 10l5 5 5-5" size={16} />
     </button>
     {open && <div ref={panel} id={id} role="dialog" aria-label={label + " selection"} popover="manual" className="based-quick-panel"
       onKeyDown={e => {

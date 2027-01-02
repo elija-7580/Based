@@ -100,9 +100,14 @@ test("Ask: Zurück schließt zuerst die Erwähnungen, ein Ortswechsel schließt 
 
 test("Chat: Zurück schließt die Listen am Schreibfeld, der Chat bleibt", async ({ page }) => {
   await wayTo(page, "home", "chat");
-  // „Mention“ ist eine Liste am Feld, „Permission“ seit Update 18 ein Menü wie überall.
-  for (const [name, list] of [[/^Mention/, page.locator(".composer [role=listbox]")], [/^Permission/, page.getByRole("menu", { name: /^Permission/ })]] as const) {
+  // „Mention…“ steht unter „+“ und öffnet eine Liste am Feld; „+“ und „Permission“ sind Menüs wie überall.
+  for (const [name, list, then] of [
+    [/^Add$/, page.getByRole("menu", { name: "Add", exact: true })],
+    [/^Permission/, page.getByRole("menu", { name: /^Permission/ })],
+    [/^Add$/, page.locator(".composer [role=listbox]"), "Mention…"],
+  ] as const) {
     await page.getByRole("button", { name }).filter({ visible: true }).first().tap();
+    if (then) await page.getByRole("menuitem", { name: then }).tap();
     await expect(list).toBeVisible();
     await page.goBack();
     await expect(list).toHaveCount(0);

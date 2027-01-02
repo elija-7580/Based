@@ -6,6 +6,7 @@
 import type { ChatPart, ChatTurnBuilder, TranscriptItem } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import { groupSteps, isCommand, isReadStep, requestOf, secretAskOf, stepLabel, stepTarget, type StepGroup } from "./steps.js";
+import { workSummary } from "./workSummary.js";
 
 export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
 
@@ -62,7 +63,7 @@ export function requestsByTurn(items: readonly TranscriptItem[], ids: (turn: Cha
   return all;
 }
 
-/** Die eine Zeile über einer Antwort: was gerade geschieht, danach wie viele Schritte es waren. */
+/** Die eine Zeile über einer Antwort: was gerade geschieht, danach was er dafür getan hat (`workSummary`). */
 export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting: boolean, meta: string) {
   const steps = turn.parts.filter((p) => p.kind === "tool");
   const pending = steps.some((p) => p.status === "waiting");
@@ -71,12 +72,13 @@ export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting:
   const phase = reconnecting ? "Waiting for your server" : pending ? "Needs approval" : working ? stepLabel(working.toolName, working.input)
     : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
   if (!active && !steps.length && !thinking) return undefined;
-  const count = steps.length + (steps.length === 1 ? " step" : " steps");
-  const missed = steps.filter((p) => isCommand(p) && p.status === "failed").length;
+  const { phrase, single, missed, retried } = workSummary(steps);
   return {
-    /** Woran er gerade arbeitet, und wie viele Befehle scheiterten: Ihre Zeilen sind eingeklappt. */
-    target: active && working ? stepTarget(working) : "", missed,
-    phase, pending, label: active ? phase : steps.length ? count : thinking ? "Thought" : "Details", count: steps.length ? count : undefined,
+    /** Woran er arbeitet oder gearbeitet hat, und wie viele Befehle offen scheiterten oder erst später klappten: Ihre Zeilen sind eingeklappt. */
+    target: active ? working ? stepTarget(working) : "" : single?.target ?? "", missed, retried,
+    phase, pending, label: active ? phase : single?.label ?? (phrase || (thinking && !steps.length ? "Thought" : "Details")),
+    /** Was bis jetzt erledigt ist, neben dem laufenden Schritt. */
+    done: active && phrase ? phrase : undefined,
     canExpand: !!meta || thinking || steps.some((step) => (isReadStep(step) && step.status === "done") || (isCommand(step) && ended(step)) || !!requestOf(step)),
   };
 }

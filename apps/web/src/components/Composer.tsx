@@ -3,9 +3,12 @@
 // kommen als fertige Bausteine von außen; das Feld zeichnet keine eigenen Menüs (28.12.2026).
 import { isPicture, PictureStrip, transferFiles, usePictures, type PictureDraft } from "./PictureDraft.js";
 import { DocumentNotice, DocumentPicker, useDocumentDraft } from "./DocumentDraft.js";
+import type { AttachmentOpener } from "./AttachmentPicker.js";
+import { ComposerAdd } from "./ComposerAdd.js";
 import "./attachments.css";
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
+import type { MenuEntry } from "@based/ui/native";
 import type { StoreClient } from "../worker/client.js";
 import { mayRefocus, useDictation } from "./useDictation.js";
 import { DraftPages } from "./DraftPages.js";
@@ -60,6 +63,11 @@ export interface ComposerProps {
   commands?: readonly ComposeCommand[];
   /** Weitere Symbol-Knöpfe in der Werkzeugzeile, gleich nach „@“. */
   tools?: ReactNode;
+  /**
+   * Im schmalen Feld rücken Erwähnen, Anhängen und `tools` in ein Menü „+“, damit eine Zeile Knöpfe reicht. Hier stehen
+   * die Einträge für `tools` und für Auswahlen, die dort keinen Platz haben (Klasse `composer-wide`).
+   */
+  addMenu?: (at: Element) => readonly MenuEntry[];
   /** Anhängen (Knopf „+“ erscheint nur damit). */
   onAttach?: () => void;
 }
@@ -69,7 +77,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, pictures, pictureRecipient, recipientPending, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+function ComposerField({ client, pictures, pictureRecipient, recipientPending, pictureIssue, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, addMenu, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const attached = usePictures(pictures);
   const { draft: documents, state: docs } = useDocumentDraft(pictures);
@@ -181,6 +189,17 @@ function ComposerField({ client, pictures, pictureRecipient, recipientPending, p
     if (!(result instanceof Promise)) { done(result); return; }
     result.then(done, fail);
   };
+
+  const cannotMention = disabled || dictation.active;
+  const cannotAttach = disabled || sending || docs.sending || attached.busy || !!recipientPending;
+  const openMention = () => { if (field.current) mention.open(field.current); };
+  const chooser = useRef<AttachmentOpener>(null);
+  const gathered = (at: Element): MenuEntry[] => [
+    ...(client && live ? [{ label: "Mention…", icon: "page", disabled: cannotMention, run: openMention }] : []),
+    ...(pictures && live ? [{ label: "Attach files…", icon: "attach", disabled: cannotAttach, run: () => chooser.current?.open() }] : []),
+    ...(addMenu?.(at) ?? []),
+    ...(dictation.configure ? [{ label: "Dictation settings…", icon: "mic", run: dictation.configure }] : []),
+  ];
 
   const lastRequest = useRef(submitRequest);
   useEffect(() => {
@@ -334,13 +353,14 @@ function ComposerField({ client, pictures, pictureRecipient, recipientPending, p
         ) : (
           <input id={inputID} placeholder="Ask your notes, or tell Based what to do" />
         )}
-        <div className="composer-bar" role="group" aria-label="Message controls">
+        <div className="composer-bar" data-add={addMenu ? "" : undefined} role="group" aria-label="Message controls">
           {/* Ein Zeichen als Text-Knopf wurde bei 900 px auf „…“ gekürzt: das @ ist ein Icon, der Name „Mention“ (Tooltip). */}
-          {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={disabled || dictation.active}
-            onClick={() => { if (field.current) mention.open(field.current); }} />}
-          {pictures && live && <DocumentPicker draft={documents} recipient={pictureRecipient}
-            disabled={disabled || sending || docs.sending || attached.busy || !!recipientPending} add={add} />}
-          {tools}
+          {addMenu && <ComposerAdd disabled={disabled} entries={gathered} />}
+          <span className={addMenu ? "composer-tools composer-wide" : "composer-tools"}>
+            {client && live && <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} disabled={cannotMention} onClick={openMention} />}
+            {pictures && live && <DocumentPicker opener={chooser} draft={documents} recipient={pictureRecipient} disabled={cannotAttach} add={add} />}
+            {tools}
+          </span>
           {/* BSD-300: Anhängen gibt es erst mit einem Ziel dafür – vorher kein toter Knopf. */}
           {onAttach && !pictures ? (
             <button type="button" className="icon-btn" aria-label="Attach" onClick={onAttach}>
